@@ -160,6 +160,7 @@ add_subdirectory("src/lib/spin_angular")
 # MPI support is enabled by default so the standard README build flow also
 # produces the MPI-enabled programs when an MPI Fortran toolchain is available.
 option(GRASP_ENABLE_MPI "Build MPI-dependent libraries and programs" ON)
+option(GRASP_OPENMPI_OSC_SM "Default Suite MPI programs to the Open MPI osc/sm component" OFF)
 option(GRASP_BUILD_SERIAL_APPS "Build serial application targets alongside MPI programs" OFF)
 if(GRASP_ENABLE_MPI)
     if(GRASP_STRICT_ACCEPTANCE)
@@ -184,6 +185,9 @@ if(GRASP_ENABLE_MPI)
 else()
     message("* GRASP_ENABLE_MPI:               OFF")
     message("MPI support disabled. Not building src/lib/mpi or MPI-dependent programs.")
+endif()
+if(GRASP_OPENMPI_OSC_SM AND NOT TARGET mpi_module)
+    message(FATAL_ERROR "GRASP_OPENMPI_OSC_SM requires an MPI-enabled Suite build with Open MPI.")
 endif()
 
 message("* GRASP_BUILD_SERIAL_APPS:        ${GRASP_BUILD_SERIAL_APPS}")

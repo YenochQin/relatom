@@ -11,6 +11,9 @@ contains
 
         ! Module dependencies
         use mpi_f08, only: mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_get_processor_name, mpi_init, mpi_success
+#ifdef GRASP_OPENMPI_OSC_SM
+        use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
+#endif
         implicit none (type, external)
 
         ! Arguments
@@ -20,6 +23,21 @@ contains
         ! Local declarations
         integer :: mpi_return_code
 
+#ifdef GRASP_OPENMPI_OSC_SM
+        interface
+            function setenv(name, value, overwrite) bind(C, name="setenv") result(status)
+                import :: c_char, c_int
+                implicit none (type, external)
+                character(kind=c_char), intent(in) :: name(*), value(*)
+                integer(c_int), value :: overwrite
+                integer(c_int) :: status
+            end function setenv
+        end interface
+
+        ! Open MPI reads MCA settings during initialization. Keep an explicit launcher override.
+        if (setenv(c_char_"OMPI_MCA_osc"//c_null_char, c_char_"sm"//c_null_char, 0_c_int) /= 0_c_int) &
+            error stop "Cannot set the Open MPI OSC default"
+#endif
         call mpi_init (mpi_return_code)
         call mpi_comm_rank (mpi_comm_world, rank, mpi_return_code)
         call mpi_comm_size (mpi_comm_world, process_count, mpi_return_code)

@@ -27,4 +27,24 @@ add_library(mpi_module STATIC
 setup_fortran_modules(mpi_module)
 target_link_libraries_Fortran(mpi_module PRIVATE grasp_shared core)
 target_link_libraries(mpi_module PUBLIC MPI::MPI_Fortran)
+
+set_source_files_properties(mpi_runtime.f90 PROPERTIES Fortran_PREPROCESS ON)
+if(GRASP_OPENMPI_OSC_SM)
+    include(CheckSourceCompiles)
+    block()
+        set(CMAKE_REQUIRED_LIBRARIES MPI::MPI_Fortran)
+        check_source_compiles(Fortran [=[
+program check_openmpi
+    use mpi_f08, only: ompi_major_version
+    implicit none
+    print *, ompi_major_version
+end program check_openmpi
+]=] GRASP_MPI_IS_OPENMPI)
+        if(NOT GRASP_MPI_IS_OPENMPI)
+            message(FATAL_ERROR "GRASP_OPENMPI_OSC_SM requires Open MPI's mpi_f08 module.")
+        endif()
+    endblock()
+    set_property(SOURCE mpi_runtime.f90 APPEND PROPERTY COMPILE_DEFINITIONS GRASP_OPENMPI_OSC_SM)
+endif()
+
 install(TARGETS mpi_module DESTINATION lib/)

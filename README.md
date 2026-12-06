@@ -92,6 +92,13 @@ build directory when switching compilers. In the GraspKit workspace, put build
 directories under `../temp/tests/`. For direct CMake configuration, pass
 `-DCMAKE_Fortran_COMPILER=$FC`.
 
+For MPI builds, `configure.sh` defaults to Open MPI's `osc/sm` component.
+The Suite sets this default before `MPI_Init` in every MPI application. An
+explicit `OMPI_MCA_osc` setting still takes precedence. Pass
+`-DGRASP_OPENMPI_OSC_SM=OFF` to keep the MPI library's component defaults
+or to build with another MPI implementation. Direct CMake configuration
+defaults this option to `OFF`.
+
 CMake enables only Fortran and uses it to find BLAS and LAPACK.
 Cargo builds the bundled reader with Rust 1.99.0 or newer and uses a C
 compiler for its Zstd dependency.

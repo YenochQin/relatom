@@ -6,6 +6,7 @@ build_directory="build"
 # wfn-estimator. Explicit options below may select a smaller or extended scope.
 cmake_args=(-DGRASP_BUILD_SERIAL_APPS=ON -DGRASP_ENABLE_MPI=ON
             -DGRASP_JJ2LSJ_OPENMP=ON)
+mpi_enabled=ON
 
 # Quote command arguments for the fish commands displayed to the user.
 fish_quote() {
@@ -50,6 +51,7 @@ Build configuration
   wfn-estimator:    $wfn_estimator_status
   Serial applications:            $(cache_value GRASP_BUILD_SERIAL_APPS)
   MPI applications:               $(cache_value GRASP_ENABLE_MPI)
+  Open MPI osc/sm default:        $(cache_value GRASP_OPENMPI_OSC_SM)
   OpenMP: jj2lsj=$(cache_value GRASP_JJ2LSJ_OPENMP)
   CSFG extension:                 removed
 
@@ -124,6 +126,8 @@ Python is used for development tests, not production CSF input.
 For descriptor fixture tests, put a V3-capable rcsfs on PATH or set -DRCSFS_TEST_CLI=PATH.
 MPI programs also require a compatible MPI Fortran environment.
 Load the compiler/MPI environment before configuring.
+MPI builds with this script default to Open MPI's osc/sm component.
+Pass -DGRASP_OPENMPI_OSC_SM=OFF to use MPI's component selection defaults.
 Use --debug with --profile f2018-check. Release/audit use Release builds.
 The completion message reports the selected options and exact next commands.
 Reusing a build directory applies these defaults again; repeat any opt-out options.
@@ -136,7 +140,7 @@ while (($#)); do
         -h|--help) show_help; exit 0 ;;
         --debug) build_directory="build-debug"; cmake_args+=(-DCMAKE_BUILD_TYPE=Debug); shift ;;
         --pic) cmake_args+=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON); shift ;;
-        --no-mpi) cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
+        --no-mpi) mpi_enabled=OFF; cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
         --no-serial) cmake_args+=(-DGRASP_BUILD_SERIAL_APPS=OFF); shift ;;
         --no-openmp) cmake_args+=(-DGRASP_JJ2LSJ_OPENMP=OFF); shift ;;
         --profile|--prefix|--build-dir)
@@ -147,10 +151,16 @@ while (($#)); do
                 --build-dir) build_directory="$2";;
             esac
             shift 2 ;;
+        -DGRASP_ENABLE_MPI=*|-DGRASP_ENABLE_MPI:*=*)
+            mpi_enabled=${1#*=}
+            cmake_args+=("$1")
+            shift ;;
         -D*) cmake_args+=("$1"); shift ;;
         *) echo "Unknown option: $1; see ./configure.sh --help" >&2; exit 2 ;;
     esac
 done
+# Put the default first so an explicit OSC choice can override it.
+cmake_args=("-DGRASP_OPENMPI_OSC_SM=$mpi_enabled" "${cmake_args[@]}")
 if [[ -n ${FC:-} ]]; then
     cmake_args+=("-DCMAKE_Fortran_COMPILER=$FC")
     export OMPI_FC="${OMPI_FC:-$FC}"
