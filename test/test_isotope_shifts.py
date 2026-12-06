@@ -31,7 +31,7 @@ class Factors:
 
 
 def numbers(fields: list[str]) -> tuple[float, ...]:
-    return tuple(float(x.replace("D", "E")) for x in fields)
+    return tuple(map(float, fields))
 
 
 def close(

@@ -105,7 +105,7 @@ contains
         if (rmcdhf_debug_flags(11)) then
             call ensure_debug_output()
             write (angular_debug_unit, '("  (",1i2,")"/,"S     (",1i2,1a2,",",1i2,1a2,"|",1i2,1a2,",",1i2,1a2,";",1i2,&
-                &") = ",1p,d19.12)') multipole_rank, orbital_principal_n(orbital_a), orbital_symmetry_labels(orbital_a), &
+                &") = ",es20.12e3)') multipole_rank, orbital_principal_n(orbital_a), orbital_symmetry_labels(orbital_a), &
                 & orbital_principal_n(orbital_c), &
                 & orbital_symmetry_labels(orbital_c), orbital_principal_n(orbital_b)&
                 , orbital_symmetry_labels(orbital_b), orbital_principal_n(orbital_d), orbital_symmetry_labels(orbital_d), &

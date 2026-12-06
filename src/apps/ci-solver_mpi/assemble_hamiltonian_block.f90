@@ -99,7 +99,7 @@ contains
         if (prerun_stage == 2) then
             do prerun_level_index = 1,active_level_count
                 do csf_index = 1,csf_count
-                    write (*,*) prerun_level_index,csf_index, &
+                    write (*, '(1x,i0,1x,i0,1x,es0.16e3)') prerun_level_index,csf_index, &
                         & previous_csf_mixing_coefficients(csf_index+(prerun_level_index-1)*csf_count)
                 end do
             end do

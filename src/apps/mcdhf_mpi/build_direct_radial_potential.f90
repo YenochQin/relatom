@@ -57,7 +57,7 @@ contains
 
             if (rmcdhf_debug_flags(29)) then
                 call ensure_debug_output()
-                write (angular_debug_unit, '(/,25x,"(",1i2,")"/,1x,1p,d21.14,"* Y    (",1i2,1a2,",",1i2,1a2,")")') &
+                write (angular_debug_unit, '(/,25x,"(",1i2,")"/,1x,es22.14e3,"* Y    (",1i2,1a2,",",1i2,1a2,")")') &
                     multipole_rank, direct_coefficient, orbital_principal_n(first_integral_orbital), &
                         & orbital_symmetry_labels(first_integral_orbital), &
                     & orbital_principal_n(second_integral_orbital)&
@@ -85,19 +85,19 @@ contains
                 third_column_grid_index = second_column_grid_index + output_row_count
                 if (third_column_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') &
                         radial_grid(first_column_grid_index),orbital_y_potential(first_column_grid_index), &
                             & radial_grid(second_column_grid_index),orbital_y_potential(second_column_grid_index), &
                             & radial_grid(third_column_grid_index), &
                             orbital_y_potential(third_column_grid_index)
                 else if (second_column_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_column_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_column_grid_index), &
                         & orbital_y_potential(first_column_grid_index), &
                         radial_grid(second_column_grid_index),orbital_y_potential(second_column_grid_index)
                 else
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_column_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_column_grid_index), &
                         & orbital_y_potential(first_column_grid_index)
                 end if
             end do

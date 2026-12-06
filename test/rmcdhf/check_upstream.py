@@ -59,6 +59,8 @@ NATIVE_ARRAY_STORAGE_SNAPSHOT = Path("docs/reference/rmcdhf_native_array_storage
 RADIAL_ORBITAL_SETS_SNAPSHOT = Path("docs/reference/rmcdhf_radial_orbital_sets_snapshot.json")
 OUTPUT_LABELS_SNAPSHOT = Path("docs/reference/rmcdhf_output_labels_snapshot.json")
 NATIVE_IO_SNAPSHOT = Path("docs/reference/rmcdhf_native_io_snapshot.json")
+INTEGRATED_NAMES_SNAPSHOT = Path("docs/reference/rmcdhf_integrated_names_snapshot.json")
+SCIENTIFIC_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_scientific_output_snapshot.json")
 
 
 ACTIVE_SOLVERS = ("rmcdhf", "rmcdhf_mpi")
@@ -814,7 +816,7 @@ def main(root: Path) -> None:
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= native_io["files"]
 
-    integrated_names = read_snapshot(root / "docs/reference/rmcdhf_integrated_names_snapshot.json")
+    integrated_names = read_snapshot(root / INTEGRATED_NAMES_SNAPSHOT)
     main_manifest = root / "docs/reference/rmcdhf_current_names_snapshot.json"
     assert integrated_names["schema_version"] == 1
     assert integrated_names["previous_manifest_sha256"] == hashlib.sha256((root / NATIVE_IO_SNAPSHOT).read_bytes()).hexdigest()
@@ -823,6 +825,16 @@ def main(root: Path) -> None:
     for name, record in integrated_names["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= integrated_names["files"]
+
+    scientific_output = read_snapshot(root / SCIENTIFIC_OUTPUT_SNAPSHOT)
+    assert scientific_output["schema_version"] == 1
+    assert scientific_output["previous_manifest_sha256"] == hashlib.sha256(
+        (root / INTEGRATED_NAMES_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    for name, record in scientific_output["files"].items():
+        assert name in expected or name in added, name
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= scientific_output["files"]
 
     actual = {
         path

@@ -276,7 +276,7 @@ contains
                             do group_coefficient_index = first_group_index, last_group_index
                                 call ensure_debug_output()
                                 write (angular_debug_unit, &
-                                    & '("  T_[",1i2,",",1i4,"] = ",1p,d19.12)') channel_csf_columns(group_coefficient_index, &
+                                    & '("  T_[",1i2,",",1i4,"] = ",es20.12e3)') channel_csf_columns(group_coefficient_index, &
                                     & channel_array_index), &
                                     & channel_matrix_positions(group_coefficient_index,channel_array_index),       &
                                     channel_coefficients(group_coefficient_index,channel_array_index)
@@ -297,7 +297,7 @@ contains
                                 (orbital_c), orbital_principal_n(orbital_d), orbital_symmetry_labels(orbital_d)
                             do group_coefficient_index = first_group_index, last_group_index
                                 call ensure_debug_output()
-                                write (angular_debug_unit, '("  V^[(",1i2,")]_[",1i8,",",1i8,"] = ",1p,d19.12)') &
+                                write (angular_debug_unit, '("  V^[(",1i2,")]_[",1i8,",",1i8,"] = ",es20.12e3)') &
                                     multipole_rank,channel_csf_columns(group_coefficient_index,channel_array_index), &
                                         & channel_matrix_positions(group_coefficient_index, &
                                         & channel_array_index),     &

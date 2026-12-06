@@ -307,7 +307,7 @@ contains
                 case (0)
                     if (first_report_level <= second_report_level) then
 
-                        write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1p,2d20.10)') active_level_indices( &
+                        write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,2es20.10e3)') active_level_indices( &
                 & first_report_level), &
                             & format_j_label(first_level_two_j_plus_one), &
                             parity_labels((level_parity_signs(first_report_level)+3)/2), &
@@ -323,7 +323,7 @@ contains
                 & (first_report_level-1)+second_report_level)
                             lande_g_correction = 0.001160_real64*inverse_angular_momentum_norm* &
                 & reduced_anomalous_elements(active_level_count*(first_report_level-1)+second_report_level)
-                            write (hyperfine_output_unit, '(1x,1i3,5x,2a,1p,5d20.10)') active_level_indices(first_report_level), &
+                            write (hyperfine_output_unit, '(1x,1i3,5x,2a,5es20.10e3)') active_level_indices(first_report_level), &
                                 format_j_label(first_level_two_j_plus_one), &
                                 & parity_labels((level_parity_signs(first_report_level)+3)/2), &
                                 dipole_same_j_scale*reduced_hyperfine_elements(1,active_level_count*(first_report_level-1)+ &
@@ -334,7 +334,7 @@ contains
                     end if
                 ! Off diagonal (J,J-1) A and B factors
                 case (2)
-                    write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1p,2d20.10)') &
+                    write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,2es20.10e3)') &
                         active_level_indices(first_report_level), format_j_label(first_level_two_j_plus_one), &
                 & parity_labels((level_parity_signs(first_report_level)+3)/2), &
                             active_level_indices(&
@@ -346,7 +346,7 @@ contains
                 & (first_report_level-1)+second_report_level)
                 ! Off diagonal (J,J-2) B factor
                 case (4)
-                    write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1p,2d20.10)') &
+                    write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,2es20.10e3)') &
                         active_level_indices(first_report_level), format_j_label(first_level_two_j_plus_one), &
                 & parity_labels((level_parity_signs(first_report_level)+3)/2), &
                             active_level_indices(&
@@ -398,7 +398,7 @@ contains
                             if (wrote_matrix_heading == 0) write (summary_output_unit, '(/,/," Matrix elements:"/,/,&
                                 &" Level1  J Parity  Level2  J Parity    F ",4x,"Matrix element (a.u.)"/)')
                             wrote_matrix_heading = 1
-                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1p,1d20.10)') &
+                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1es20.10e3)') &
                                 active_level_indices(first_recoupling_level), format_j_label(first_level_two_j+1), &
                 & parity_labels((level_parity_signs(first_recoupling_level)+3)&
                                 /2), active_level_indices(second_recoupling_level), format_j_label(second_level_two_j+1), &
@@ -417,7 +417,7 @@ contains
                             if (wrote_matrix_heading == 0) write (summary_output_unit, '(/,/," Matrix elements:"/,/,&
                                 &" Level1  J Parity  Level2  J Parity    F ",4x,"Matrix element (a.u.)"/)')
                             wrote_matrix_heading = 1
-                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1p,1d20.10)') &
+                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1es20.10e3)') &
                                 active_level_indices(first_recoupling_level), format_j_label(first_level_two_j+1), &
                 & parity_labels((level_parity_signs(first_recoupling_level)+3)&
                                 /2), active_level_indices(second_recoupling_level), format_j_label(second_level_two_j+1), &
@@ -435,7 +435,7 @@ contains
                             if (wrote_matrix_heading == 0) write (summary_output_unit, '(/,/," Matrix elements:"/,/,&
                                 &" Level1  J Parity  Level2  J Parity    F ",4x,"Matrix element (a.u.)"/)')
                             wrote_matrix_heading = 1
-                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1p,1d20.10)') &
+                            write (summary_output_unit, '(1x,1i3,5x,2a,2x,1i3,5x,2a,1x,a,4x,1es20.10e3)') &
                                 active_level_indices(first_recoupling_level), format_j_label(first_level_two_j+1), &
                 & parity_labels((level_parity_signs(first_recoupling_level)+3)&
                                 /2), active_level_indices(second_recoupling_level), format_j_label(second_level_two_j+1), &

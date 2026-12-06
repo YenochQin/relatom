@@ -102,7 +102,7 @@ contains
             write (angular_debug_unit, '(1x,1a132)') plot_rows(plot_row_index)
         end do
         call ensure_debug_output()
-        write (angular_debug_unit, '(/,50x,1p," r (max) = ",1d10.3,"Bohr radii,"," Maximum of functions = ",1d10.3)') &
+        write (angular_debug_unit, '(/,50x," r (max) = ",es11.3e3,"Bohr radii,"," Maximum of functions = ",es11.3e3)') &
             maximum_radius, maximum_amplitude
         return
         return

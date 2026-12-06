@@ -235,7 +235,7 @@ contains
                         energy_ev = energy_hartree*hartree_to_ev
                         parity_label_index = (block_parity_sign+3)/2
                         if (mpi_rank == 0)                                           &
-                            write (summary_output_unit,'(1i3,2x,2a,1p,3d22.14)') &
+                            write (summary_output_unit,'(1i3,2x,2a,3es23.14e3)') &
                                 & level_index,format_j_label(block_two_j_plus_one), &
                             & parity_labels(parity_label_index),energy_hartree, &
                             & energy_wavenumber,energy_ev

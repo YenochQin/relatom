@@ -45,7 +45,7 @@ contains
         call read_nucleus_data (nucleus_file_path)
         ! Allow the default speed of light to be overridden for this calculation.
         if (nondefault_options_flag /= 0) then
-            write (error_unit,*) "Revise the physical speed of light (",vacuum_speed_of_light_au,   &
+            write (error_unit, '(1x,a,es0.16e3,a)') "Revise the physical speed of light (",vacuum_speed_of_light_au,   &
                 " atomic units)? (y/n)"
             revise_speed_of_light = read_yes_no ()
             if (revise_speed_of_light) then
@@ -145,7 +145,7 @@ contains
         end if
         if (scale_transverse_frequencies) then
             write(calculation_log_unit,"(a)") "y            ! Modify photon frequencies?"
-            write(calculation_log_unit,*) transverse_photon_frequency_scale,"! Scale factor"
+            write (calculation_log_unit, '(1x,es0.16e3,1x,a)') transverse_photon_frequency_scale,"! Scale factor"
         else
             write(calculation_log_unit,"(a)") "n            ! Modify photon frequencies?"
         end if

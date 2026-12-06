@@ -104,8 +104,9 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
         log = run(binary, generated, f"case\ny\n{option}\n*\n{shift_input}")
         for label, expected in (("radial_grid_scale", rnt), ("transformed_grid_step", step),
                                 ("asymptotic_grid_step", 0.0), ("radial_point_count", grid_points)):
-            match = re.search(rf"^\s*{label}\s*=\s*([\d.D+\-]+)", log, re.MULTILINE)
-            assert match and math.isclose(float(match[1].replace("D", "E")), expected, rel_tol=1e-12), log
+            number = r"\d+" if label == "radial_point_count" else r"-?\d\.\d+E[+-]\d{3}"
+            match = re.search(rf"^\s*{label}\s*=\s*({number})(?=\s|$)", log, re.MULTILINE)
+            assert match and math.isclose(float(match[1]), expected, rel_tol=1e-12), log
         reference = verify_orbitals(generated / "case.initial.wfn", rnt, step, grid_points)
         rows = read_orbital_table(log)
         # Compare the reported P0 and grid extent with the written, orthogonalized 2s orbital.

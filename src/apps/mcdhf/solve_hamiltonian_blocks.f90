@@ -150,7 +150,7 @@ contains
 
             !  Print Hamiltonian matrix and average energy
 
-            if (mpi_rank == 0) write (*, '(" Average energy = ",1p,d18.10," Hartrees")') hamiltonian_energy_shift
+            if (mpi_rank == 0) write (*, '(" Average energy = ",es18.10e3," Hartrees")') hamiltonian_energy_shift
 
             ! Subtract the average energy from the diagonal elements
             ! to reduce the condition number of the matrix

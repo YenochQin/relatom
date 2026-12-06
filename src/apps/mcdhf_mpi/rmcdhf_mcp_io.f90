@@ -109,7 +109,7 @@ contains
             structure, table, solver, peak
         real(real64), intent(in) :: elapsed
         if (.not. logging_enabled) return
-        write(trace_unit,'(2(A,","),13(I0,","),ES16.8,4(",",I0),",",A)') phase,source,mcp_epoch,mpi_rank,orbital,block,channel, &
+        write(trace_unit,'(2(A,","),13(I0,","),ES16.8E3,4(",",I0),",",A)') phase,source,mcp_epoch,mpi_rank,orbital,block,channel, &
             sparsity,groups,skipped,contributions,skipped_contributions,bytes,skipped_bytes,largest,elapsed, &
             structure,table,solver,peak,reason
     end subroutine profile

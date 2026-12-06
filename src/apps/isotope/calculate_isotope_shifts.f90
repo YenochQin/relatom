@@ -280,7 +280,7 @@ contains
         write(summary_output_unit,*)
         write (summary_output_unit,'(" Level  J Parity  Energy")')
         do level_index = 1, active_level_count
-            write (summary_output_unit,'(1x,i3,5x,2a,3x,d20.10,"  (a.u.)")') active_level_indices(level_index), &
+            write (summary_output_unit,'(1x,i3,5x,2a,3x,es20.9e3,"  (a.u.)")') active_level_indices(level_index), &
                 format_j_label(level_two_j_plus_one(level_index)), &
                 & parity_labels((level_parity_signs(level_index)+3)/2), &
                 hamiltonian_energy_shift+shifted_eigenvalues(level_index)
@@ -288,13 +288,13 @@ contains
         write (summary_output_unit,'(//" Level  J Parity  Normal mass shift parameter")')
         do level_index = 1,active_level_count
             write(summary_output_unit,'(/,29x,"<K^1>",13x,"<K^2+K^3>",9x,"<K^1+K^2+K^3>")')
-            write (summary_output_unit,'(1x,i3,5x,2a,3x,3d20.10,"  (a.u.)")') active_level_indices(level_index), &
+            write (summary_output_unit,'(1x,i3,5x,2a,3x,3es20.9e3,"  (a.u.)")') active_level_indices(level_index), &
                 format_j_label(level_two_j_plus_one(level_index)), &
                 & parity_labels((level_parity_signs(level_index)+3)/2), &
                 leading_nms_by_level(level_index),(total_nms_by_level(level_index)-leading_nms_by_level(level_index)), &
                     & total_nms_by_level(level_index)
             leading_nms_hz_u=leading_nms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s
-            write (summary_output_unit,'(20x,3d20.10,2x,"(GHz u)")') leading_nms_hz_u*(1.0e-9_real64), &
+            write (summary_output_unit,'(20x,3es20.9e3,2x,"(GHz u)")') leading_nms_hz_u*(1.0e-9_real64), &
                 (total_nms_by_level(level_index)-leading_nms_by_level(level_index))*electron_mass_u*hartree_to_wavenumber_cm* &
                     & speed_of_light_cm_per_s*(1.0e-9_real64), &
                 total_nms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*(1.0e-9_real64)
@@ -303,19 +303,19 @@ contains
         write (summary_output_unit,'(//" Level  J Parity  Specific mass shift parameter")')
         do level_index = 1,active_level_count
             write(summary_output_unit,'(/,29x,"<K^1>",13x,"<K^2+K^3>",9x,"<K^1+K^2+K^3>")')
-            write (summary_output_unit,'(1x,i3,5x,2a,3x,3d20.10,"  (a.u.)")') active_level_indices(level_index), &
+            write (summary_output_unit,'(1x,i3,5x,2a,3x,3es20.9e3,"  (a.u.)")') active_level_indices(level_index), &
                 format_j_label(level_two_j_plus_one(level_index)), &
                 & parity_labels((level_parity_signs(level_index)+3)/2), &
                 leading_sms_by_level(level_index),total_sms_by_level(level_index)-leading_sms_by_level(level_index), &
                     & total_sms_by_level(level_index)
             leading_sms_hz_u=leading_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s
             if (dabs(leading_sms_hz_u) <= (10**8)) then
-                write (summary_output_unit,'(20x,3d20.10,2x,"(MHz u)")') leading_sms_hz_u*(1.0e-6_real64), &
+                write (summary_output_unit,'(20x,3es20.9e3,2x,"(MHz u)")') leading_sms_hz_u*(1.0e-6_real64), &
                     (total_sms_by_level(level_index)-leading_sms_by_level(level_index))*electron_mass_u*hartree_to_wavenumber_cm* &
                         & speed_of_light_cm_per_s*(1.0e-6_real64), &
                     total_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*(1.0e-6_real64)
             else
-                write (summary_output_unit,'(20x,3d20.10,2x,"(GHz u)")') leading_sms_hz_u*(1.0e-9_real64), &
+                write (summary_output_unit,'(20x,3es20.9e3,2x,"(GHz u)")') leading_sms_hz_u*(1.0e-9_real64), &
                     (total_sms_by_level(level_index)-leading_sms_by_level(level_index))*electron_mass_u*hartree_to_wavenumber_cm* &
                         & speed_of_light_cm_per_s*(1.0e-9_real64), &
                     total_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*(1.0e-9_real64)
@@ -328,7 +328,7 @@ contains
                     & nuclear_model_parameters,nuclear_density_grid_point_count,field_shift_factors_by_level(:,level_index), &
                     & contact_density_at_origin(level_index), &
                     & density_fit_residual_per_mille(level_index))
-                write (summary_output_unit,'(1x,i3,5x,2a,3x,d20.10)') active_level_indices(level_index), &
+                write (summary_output_unit,'(1x,i3,5x,2a,3x,es20.9e3)') active_level_indices(level_index), &
                     format_j_label(level_two_j_plus_one(level_index)), &
                     parity_labels((level_parity_signs(level_index)+3)/2),contact_density_at_origin(level_index)
             end do
@@ -337,7 +337,7 @@ contains
                 &24x,"F0 (GHz/fm^2)",6x," F2 (GHz/fm^4)",6x," F4 (GHz/fm^6)",6x," F6 (GHz/fm^8)",6x,&
                 &" Disc. (per mille)")')
             do level_index = 1,active_level_count
-                write (summary_output_unit,'(1x,i3,5x,2a,3x,4d20.10,f10.4)') active_level_indices(level_index), &
+                write (summary_output_unit,'(1x,i3,5x,2a,3x,4es20.9e3,f10.4)') active_level_indices(level_index), &
                     format_j_label(level_two_j_plus_one(level_index)), &
                     parity_labels((level_parity_signs(level_index)+3)/2),field_shift_factors_by_level(1,level_index), &
                         & field_shift_factors_by_level(2,level_index), &
@@ -348,7 +348,7 @@ contains
                 &" Level  J Parity  Field shift electronic factors (corrected for varying density inside nucleus)"//&
                 &24x,"F0VED0 (GHz/fm^2)   F0VED1 (GHz/fm^4)")')
             do level_index = 1,active_level_count
-                write (summary_output_unit,'(1x,i3,5x,2a,3x,2d20.10)') active_level_indices(level_index), &
+                write (summary_output_unit,'(1x,i3,5x,2a,3x,2es20.9e3)') active_level_indices(level_index), &
                     format_j_label(level_two_j_plus_one(level_index)), &
                     parity_labels((level_parity_signs(level_index)+3)/2),field_shift_factors_by_level(5,level_index), &
                         & field_shift_factors_by_level(6,level_index)
@@ -357,7 +357,7 @@ contains
         else
             write (summary_output_unit,'(//" Electron density in atomic units"//" Level  J Parity",8x,"DENS (a.u.)"/)')
             do level_index = 1,active_level_count
-                write (summary_output_unit,'(1x,i3,5x,2a,3x,d20.10)') active_level_indices(level_index), &
+                write (summary_output_unit,'(1x,i3,5x,2a,3x,es20.9e3)') active_level_indices(level_index), &
                     format_j_label(level_two_j_plus_one(level_index)), &
                     parity_labels((level_parity_signs(level_index)+3)/2),contact_density_by_level(level_index)
             end do

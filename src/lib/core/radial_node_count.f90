@@ -84,7 +84,7 @@ contains
         first_extremum_sign = sign(1.0_real64,radial_values(extremum_grid_indices(1)))
         if (trace_enabled .and. last_radial_index > 300 .and. node_count_trace_rank == 0) then
             call ensure_calculation_log()
-            write (calculation_log_unit,"(A,I0,A,I0,A,ES16.8,A,ES16.8,A,I0)") "COUNT_TRACE orbital=", &
+            write (calculation_log_unit,"(A,I0,A,I0,A,ES16.8E3,A,ES16.8E3,A,I0)") "COUNT_TRACE orbital=", &
                 node_count_trace_orbital_index, " last_radial_index=", last_radial_index, " peak_amplitude=", peak_amplitude, &
                 " extremum_cutoff=", extremum_cutoff, " node_count=", node_count
             call ensure_calculation_log()
@@ -92,7 +92,7 @@ contains
             do sample_index = 1, extremum_count
                 if (extremum_grid_indices(sample_index) > 0) then
                     call ensure_calculation_log()
-                    write (calculation_log_unit,"(I0,A,I0,A,ES16.8,A,ES16.8)") &
+                    write (calculation_log_unit,"(I0,A,I0,A,ES16.8E3,A,ES16.8E3)") &
                         sample_index, ",", extremum_grid_indices(sample_index), ",", &
                         & radial_grid(extremum_grid_indices(sample_index)), ",", &
                         & abs(radial_values(extremum_grid_indices(sample_index)))

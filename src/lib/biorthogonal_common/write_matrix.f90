@@ -23,8 +23,8 @@ contains
         integer :: row_index, column_index
 
         do row_index = 1, printed_row_count
-            write (output_unit, '("0",i5,2x,4(1x,e14.7),/,(" ",7x,4(1x,e14.7)))') row_index, (matrix(row_index,column_index), &
-                column_index=1,printed_column_count)
+            write (output_unit, '("0",i5,2x,4(1x,es14.6e3),/,(" ",7x,4(1x,es14.6e3)))') row_index, &
+                (matrix(row_index,column_index), column_index=1,printed_column_count)
         end do
 
         return

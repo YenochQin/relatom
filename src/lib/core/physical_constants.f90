@@ -42,7 +42,7 @@ contains
         if (general_debug_flags(2)) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,A)') "Reference physical constants"
-            write (angular_debug_unit, '(A,1P,D19.12,1X,A)') &
+            write (angular_debug_unit, '(A,ES20.12E3,1X,A)') &
                 "reference_bohr_radius_cm = ", reference_bohr_radius_cm, "centimeters", &
                 "inverse_fine_structure_constant = ", inverse_fine_structure_constant, "dimensionless", &
                 "reference_speed_of_light_cm_per_s = ", reference_speed_of_light_cm_per_s, "centimeters per second", &

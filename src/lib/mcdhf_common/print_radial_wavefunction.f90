@@ -46,13 +46,13 @@ contains
                 second_grid_index = first_grid_index + row_count
                 if (second_grid_index <= trial_orbital_last_grid_index) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_grid_index), &
                         trial_large_component(first_grid_index), &
                         trial_small_component(first_grid_index), radial_grid(second_grid_index), trial_large_component( &
                         & second_grid_index), trial_small_component(second_grid_index)
                 else if (first_grid_index <= trial_orbital_last_grid_index) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_grid_index), &
                         trial_large_component(first_grid_index), &
                         trial_small_component(first_grid_index)
                 end if
@@ -78,14 +78,14 @@ contains
                     second_grid_index = first_grid_index + row_count
                     if (second_grid_index <= orbital_grid_point_count) then
                         call ensure_debug_output()
-                        write (angular_debug_unit, '(1p,6(1x,1d21.14))') &
+                        write (angular_debug_unit, '(6(1x,1es22.14e3))') &
                             radial_grid(first_grid_index), orbitals%large_components(first_grid_index,printed_orbital_index), &
                                 orbitals%small_components(first_grid_index,printed_orbital_index), &
                             & radial_grid(second_grid_index), orbitals%large_components(second_grid_index,&
                             printed_orbital_index), orbitals%small_components(second_grid_index,printed_orbital_index)
                     else if (first_grid_index <= orbital_grid_point_count) then
                         call ensure_debug_output()
-                        write (angular_debug_unit, '(1p,6(1x,1d21.14))') &
+                        write (angular_debug_unit, '(6(1x,1es22.14e3))') &
                             radial_grid(first_grid_index), orbitals%large_components(first_grid_index,printed_orbital_index), &
                                 orbitals%small_components(first_grid_index,printed_orbital_index)
                     end if

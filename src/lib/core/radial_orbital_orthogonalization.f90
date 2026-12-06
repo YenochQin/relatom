@@ -76,7 +76,7 @@ contains
             if (.not.(rmcdhf_debug_flags(3) .and. projection_count>0)) cycle
 
             call ensure_debug_output()
-            write (angular_debug_unit, '(1p,5(2x,1d10.3," = <",1i2,1a2,"|",1i2,1a2,">"))') &
+            write (angular_debug_unit, '(5(2x,1es11.3e3," = <",1i2,1a2,"|",1i2,1a2,">"))') &
                 (projection_overlaps(projection_index),orbital_principal_n(orbital_index), &
                 & orbital_symmetry_labels(orbital_index),orbital_principal_n(projected_orbital_indices(projection_index)), &
                 & orbital_symmetry_labels(projected_orbital_indices(projection_index)),projection_index=1,projection_count)

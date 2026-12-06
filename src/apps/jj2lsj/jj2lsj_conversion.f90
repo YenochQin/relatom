@@ -1627,9 +1627,9 @@ contains
         write (error_unit,*)
         if (limit_omitted_weight == 1)             &
             write (*,"(A,F8.3)") " Maximum % of omitted composition is ",max_omitted_percent
-        write (*,"(A,ES8.1,A)")   &
+        write (*,"(A,ES9.1E3,A)")   &
             " Below ",coefficient_threshold," the eigenvector component is to be neglected for calculating"
-        write (*,"(A,ES8.1,A)")   &
+        write (*,"(A,ES9.1E3,A)")   &
             " Below ",reporting_weight_threshold," the eigenvector composition is to be neglected for printing"
         ! 2024
         write (error_unit,*)
@@ -2036,7 +2036,7 @@ contains
                     active_level_indices(level_index),j_text(1:j_text_length),               &
                     asf_set_ls%asf(level_index)%parity,(ranked_component_values(component_rank), &
                         ranked_csf_indices(component_rank),component_rank=1,displayed_jj_count)
-                print*, "              Total sum over  weight (in jj) is:",jj_weight_sum
+                write (*, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in jj) is:",jj_weight_sum
                 print *, " "
                 print *, "Definition of leading CSF:"
                 print *, " "
@@ -2066,17 +2066,17 @@ contains
                     if (level_index > 1 .and. (ls_weight_sum*100.0_real32+dabs(max_omitted_percent)) <= 100.0_real32) then
                         write (*,"(A,F5.0,A)")   &
                             "Attention!!!  The program not reach the accuracy",max_omitted_percent," %"
-                        print *, "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
                         print *,""
                     end if
                 else
                     if (level_index > 1 .and. abs(ls_weight_sum) > 1.001_real64) then
                         print*,"Attention!!!  The sum of weights is bigger then 1.0001"
-                        print *, "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
                     end if
                     if (level_index > 1 .and.  abs(ls_weight_sum) < 0.998_real64) then
                         print*,"Attention!!!  The sum of weights is little then .998"
-                        print *, "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
                     end if
                 end if
                 reported_ls_count = ls_csf_count;   leading_ls_count = 0
@@ -2100,7 +2100,7 @@ contains
                     asf_set_ls%asf(level_index)%level_number,j_text(1:j_text_length), &
                     asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%parity,                   &
                     (ranked_ls_weights(component_rank),ranked_csf_indices(component_rank),component_rank=1,5)
-                print*, "              Total sum over  weight (in LSJ) is:",ls_weight_sum
+                write (*, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in LSJ) is:",ls_weight_sum
                 print *, " "
                 print *, "Definition of leading CSF:"
                 print *, " "

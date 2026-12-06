@@ -76,7 +76,8 @@ contains
             end do
 
             if (nondefault_options_flag == 0) then
-                write(calculation_log_unit,*) (level_weights(level_index), level_index = 1, selected_level_count)
+                write (calculation_log_unit, '(*(1x,es24.16e3))') &
+                    (level_weights(level_index), level_index = 1, selected_level_count)
             end if
 
             weight_sum = 1.0_real64/weight_sum

@@ -73,7 +73,7 @@ contains
         if (nondefault_options_flag /= 0) then
             if(mpi_rank == 0) then
                 write (output_unit, *) "The physical speed of light in"
-                write (output_unit, *) " atomic units is", vacuum_speed_of_light_au, ";"
+                write (output_unit, '(1x,a,1x,es0.16e3,a)') " atomic units is", vacuum_speed_of_light_au, ";"
                 revise_speed_of_light = read_yes_no("revise this value? (y/n)", abort_handler=terminal_abort)
                 if (revise_speed_of_light) then
                     write (output_unit, *) "Enter speed_of_light_au in atomic units:"

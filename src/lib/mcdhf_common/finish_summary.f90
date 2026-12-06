@@ -35,7 +35,7 @@ contains
             "Subshell", "Binding energy (hartree)", "origin_parameters", "orbital_origin_exponents", &
             "large_components(2)", "small_components(2)", "Self-consistency error", "last_grid_index"
         do orbital_index = 1, orbital_count
-            write (summary_output_unit, '(4x,i2,a2,1x,1p,d24.10,1x,d17.3,1x,0p,f24.2,1x,1p,2(d19.3,1x),d22.3,1x,i15)') &
+            write (summary_output_unit, '(4x,i2,a2,1x,es24.10e3,1x,es17.3e3,1x,f24.2,1x,2(es19.3e3,1x),es22.3e3,1x,i15)') &
                 orbital_principal_n(orbital_index),orbital_symmetry_labels(orbital_index),orbital_energy_parameters( &
                 & orbital_index), &
                 & orbitals%origin_parameters(orbital_index),orbital_origin_exponents(orbital_index),orbitals%large_components(2, &
@@ -53,7 +53,7 @@ contains
             if (orbital_symmetry_labels(orbital_index) /= "s " .and. orbital_symmetry_labels(orbital_index) /= "p-") then
                 inverse_cubic_radius_moment = integrate_weighted_radial_overlap(orbital_index,orbital_index,-3)
             end if
-            write (summary_output_unit,'(1x,1i2,1a2,1x,1p,6d15.5)') &
+            write (summary_output_unit,'(1x,1i2,1a2,1x,6es15.5e3)') &
                 orbital_principal_n(orbital_index),orbital_symmetry_labels(orbital_index),inverse_cubic_radius_moment, &
                     inverse_radius_moment,radius_moment,radius_squared_moment,radius_fourth_moment, &
                     orbital_occupation_weights(orbital_index)

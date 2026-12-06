@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -116,13 +117,15 @@ def check_mixed_units(binary: Path) -> None:
                 assert (int(row[0:4]), int(row[17:20])) == (upper.number, lower.number), row
                 nms = (upper.nms[column] - lower.nms[column]) * scale
                 sms = (SMS_GHZ[upper.number][relativistic] - SMS_GHZ[lower.number][relativistic]) * scale
-                observed = [float(row[start:start + 18].replace("D", "E")) for start in (62, 80, 98)]
+                fields = [row[start:start + 18].strip() for start in (62, 80, 98)]
+                assert all(re.fullmatch(r"-?\d\.\d{7}E[+-]\d{3}", field) for field in fields), row
+                observed = list(map(float, fields))
                 for actual, expected in zip(observed, (nms, sms, nms + sms), strict=True):
                     assert math.isclose(actual, expected, rel_tol=1e-7, abs_tol=1e-12), (unit, row, actual, expected)
 
             first_field_row = next(line for line in field_block.splitlines() if line[:4].strip().isdigit())
             if fitted:
-                f0 = float(first_field_row[44:62].replace("D", "E"))
+                f0 = float(first_field_row[44:62])
                 assert math.isclose(f0, 0.3 * scale, rel_tol=1e-7), first_field_row
                 assert "NaN" not in field_block, field_block
             else:

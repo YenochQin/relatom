@@ -61,11 +61,11 @@ contains
         end if
         if (effective_nuclear_charge <= 0.0_real64) then
             write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Nuclear charge (",3p,1d16.7,") is too small")') effective_nuclear_charge
+            write (*, '(" Nuclear charge (",1es16.7e3,") is too small")') effective_nuclear_charge
             stop
         else if (effective_nuclear_charge > speed_of_light_au) then
             write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Nuclear charge (",3p,1d16.7,") exceeds C (",1d16.7,")")') &
+            write (*, '(" Nuclear charge (",1es16.7e3,") exceeds C (",1es16.7e3,")")') &
                 effective_nuclear_charge, speed_of_light_au
             stop
         end if
@@ -166,7 +166,7 @@ contains
         end do
         if (last_radial_index == radial_point_count) write (*, '(/,/,/, &
             &" ***** Warning in SUBROUTINE evaluate_dirac_coulomb_orbital *****"/,/&
-            &," Radial grid of insufficient extent:"/," P(",1i4,") = ",1p,1d10.3,", Exceeds cutoff (",1d10.3,")")') &
+            &," Radial grid of insufficient extent:"/," P(",1i4,") = ",1es11.3e3,", Exceeds cutoff (",1es11.3e3,")")') &
             radial_point_count, large_component(radial_point_count), &
             & amplitude_cutoff
         large_component_origin_coefficient = large_component_scale*scaled_radius_multiplier**origin_exponent* &

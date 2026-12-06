@@ -40,9 +40,9 @@ contains
             write (output_unit, *) "Error when opening", report_path
             stop
         end if
-        write (lande_output_unit, '("Nuclear spin                        ",1p,d22.15," au")') nuclear_spin
-        write (lande_output_unit, '("Nuclear magnetic dipole moment      ",1p,d22.15," n.m.")') nuclear_magnetic_dipole_moment
-        write (lande_output_unit, '("Nuclear electric quadrupole moment  ",1p,d22.15," barns")') nuclear_electric_quadrupole_moment
+        write (lande_output_unit, '("Nuclear spin                        ",es23.15e3," au")') nuclear_spin
+        write (lande_output_unit, '("Nuclear magnetic dipole moment      ",es23.15e3," n.m.")') nuclear_magnetic_dipole_moment
+        write (lande_output_unit, '("Nuclear electric quadrupole moment  ",es23.15e3," barns")') nuclear_electric_quadrupole_moment
         write (lande_output_unit, &
             & '(/,/," Interaction constants:"/,/," Level1  J Parity ",10x,"g_J",14x,"delta g_J",11x,"total g_J"/&
             &)')
@@ -53,7 +53,7 @@ contains
             inverse_angular_momentum_norm = sqrt(1.0_real64/(electronic_j*(electronic_j + 1.0_real64)))
             lande_g = vacuum_speed_of_light_au*inverse_angular_momentum_norm*diagonal_magnetic_elements(level_index)
             lande_g_correction = 0.001160_real64*inverse_angular_momentum_norm*diagonal_anomalous_elements(level_index)
-            write (lande_output_unit, '(1x,1i3,5x,2a,1p,3d20.10)') active_level_indices(level_index), &
+            write (lande_output_unit, '(1x,1i3,5x,2a,3es20.10e3)') active_level_indices(level_index), &
                 & format_j_label(two_j_plus_one), &
                 & parity_labels((level_parity_signs(level_index)+3)/2), lande_g, lande_g_correction, &
                 lande_g + lande_g_correction

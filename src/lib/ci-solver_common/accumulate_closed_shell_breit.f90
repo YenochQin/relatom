@@ -97,7 +97,7 @@ contains
                 direct_weight = occupation_product*two*degeneracy_squared*three_j_value*three_j_value/order_times_next_order
                 if (closed_shell_breit_debug_flag /= 0) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(2x,A,I0,2(A,1P,D15.8))') "Direct contribution: radial_integral_order = ", &
+                    write (angular_debug_unit, '(2x,A,I0,2(A,ES16.8E3))') "Direct contribution: radial_integral_order = ", &
                         radial_integral_order, ", three_j_value = ", three_j_value, ", direct_weight = ", direct_weight
                 end if
                 signed_integral_type = integral_type_sign*4
@@ -130,7 +130,7 @@ contains
                         twice_orbital_kappa, radial_integral_order, tensor_rank, exchange_integral_type, 2)
                     if (closed_shell_breit_debug_flag /= 0) then
                         call ensure_debug_output()
-                        write (angular_debug_unit, '(2x,A,1p,d15.8,/,A,7d15.8)') &
+                        write (angular_debug_unit, '(2x,A,es16.8e3,/,A,7es16.8e3)') &
                             "signed_exchange_prefactor = ", signed_exchange_prefactor, &
                             "radial_integral_coefficients = ", &
                             (radial_integral_coefficients(coefficient_slot), coefficient_slot=1,3)
@@ -148,7 +148,7 @@ contains
                         twice_orbital_kappa, radial_integral_order, tensor_rank, exchange_integral_type, 2)
                     if (closed_shell_breit_debug_flag /= 0) then
                         call ensure_debug_output()
-                        write (angular_debug_unit, '(2x,A,1p,d15.8,/,A,7d15.8)') &
+                        write (angular_debug_unit, '(2x,A,es16.8e3,/,A,7es16.8e3)') &
                             "signed_exchange_prefactor = ", signed_exchange_prefactor, &
                             "radial_integral_coefficients = ", &
                             (radial_integral_coefficients(coefficient_slot), coefficient_slot=1,3)
@@ -167,7 +167,7 @@ contains
                 twice_orbital_kappa, radial_integral_order, tensor_rank, exchange_integral_type, 2)
             if (closed_shell_breit_debug_flag /= 0) then
                 call ensure_debug_output()
-                write (angular_debug_unit, '(2x,A,1p,d15.8,/,A,7d15.8)') &
+                write (angular_debug_unit, '(2x,A,es16.8e3,/,A,7es16.8e3)') &
                     "signed_exchange_prefactor = ", signed_exchange_prefactor, &
                     "radial_integral_coefficients = ", &
                     (radial_integral_coefficients(coefficient_slot), coefficient_slot=1,7)

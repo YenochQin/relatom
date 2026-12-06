@@ -95,7 +95,7 @@ contains
                         if (rmcdhf_debug_flags(18) .and. &
                             & (dabs(coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product)          &
                             .gt. matrix_element_screening_cutoff)) then
-                            write (*,'(i5,2x,d12.5,i5,2x,d12.5,2(1x,1i2,1a2),1p,d15.6,1x,d15.6,1x,1a,1x,d15.6)') &
+                            write (*,'(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 initial_csf_index, initial_csf_mixing_coefficients(initial_csf_index+(initial_level_index-1)* &
                                     initial_csf_count), &
                                 final_csf_index, final_csf_mixing_coefficients(final_csf_index+ &
@@ -105,7 +105,7 @@ contains
                                 & orbital_symmetry_labels(final_orbital_index),angular_coefficient, &
                                     coulomb_single_particle_element,"C", &
                                 coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product
-                            write(*,'(62x,1p,d15.6,1x,1a,1x,d15.6)') &
+                            write(*,'(62x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 & babushkin_single_particle_element,"B", &
                                 babushkin_single_particle_element*angular_coefficient*mixing_coefficient_product
                         end if
@@ -115,7 +115,7 @@ contains
                             & coulomb_or_magnetic_amplitude+magnetic_single_particle_element*angular_coefficient* &
                                 mixing_coefficient_product
                         if (rmcdhf_debug_flags(18) .and. (abs(magnetic_contribution) > matrix_element_screening_cutoff)) then
-                            write (*,'(i5,2x,d12.5,i5,2x,d12.5,2(1x,1i2,1a2),1p,d15.6,1x,d15.6,1x,1a,1x,d15.6)') &
+                            write (*,'(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 initial_csf_index, initial_csf_mixing_coefficients(initial_csf_index+(initial_level_index-1)* &
                                     initial_csf_count), &
                                 final_csf_index, final_csf_mixing_coefficients(final_csf_index+ &

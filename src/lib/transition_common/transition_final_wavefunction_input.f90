@@ -53,7 +53,7 @@ contains
                     write (output_unit, *) " for ", final_orbital_principal_n(orbital_index), &
                         final_orbital_symmetry_labels(orbital_index), " orbital; the"
                     write (output_unit, *) " point model for the nucleus"
-                    write (output_unit, *) " is inappropriate for Z > ", speed_of_light_au, "."
+                    write (output_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
                     stop
                 end if
             end if

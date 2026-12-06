@@ -122,7 +122,7 @@ contains
             do bessel_output_column = 1, 3
                 bessel_output_order = transition_multipole_rank - 2 + bessel_output_column
                 call ensure_debug_output()
-                write (angular_debug_unit, '(/," Bessel function of order ",i3,/(1p,7d18.10))') &
+                write (angular_debug_unit, '(/," Bessel function of order ",i3,/(7es18.10e3))') &
                     bessel_output_order, (transition_spherical_bessel_values(trace_radial_index,bessel_output_column), &
                         trace_radial_index=1,radial_point_count)
             end do

@@ -63,12 +63,12 @@ contains
         if (nuclear_mass_in_electron_masses == 0.0_real64) then
             write (summary_output_unit, *) " the nucleus is stationary;"
         else
-            write (summary_output_unit, '(" the mass of the nucleus is ",1p,d19.12," electron masses;")') &
+            write (summary_output_unit, '(" the mass of the nucleus is ",es20.12e3," electron masses;")') &
                 nuclear_mass_in_electron_masses
         end if
         if (nuclear_model_parameter_count == 2) then
             write (summary_output_unit, *) " Fermi nucleus:"
-            write (summary_output_unit, '(A,1P,D19.12,A)') &
+            write (summary_output_unit, '(A,ES20.12E3,A)') &
                 "  Half-density radius (nuclear_model_parameters(1)) = ", nuclear_model_parameters(1), " Bohr radii", &
                 "  Diffuseness (nuclear_model_parameters(2)) = ", nuclear_model_parameters(2), " Bohr radii"
             call format_integer_with_context (first_grid_index_beyond_fermi_c, summary_line, formatted_length, &
@@ -80,13 +80,13 @@ contains
         end if
         ! Report the enabled Hamiltonian corrections.
         write (summary_output_unit, *)
-        write (summary_output_unit, '("Speed of light = ",1p,d19.12," atomic units.")') speed_of_light_au
+        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') speed_of_light_au
         write (summary_output_unit, *)
         if (include_transverse_interaction .or. include_vacuum_polarization .or. include_normal_mass_shift .or. &
             include_specific_mass_shift) then
             write (summary_output_unit, *) "Corrections added to the Dirac-Coulomb Hamiltonian:"
             if (include_transverse_interaction) write (summary_output_unit, '("  Transverse interaction, scale factor for the", &
-                & " photon frequency: ",1p,d15.8,&
+                & " photon frequency: ",es16.8e3,&
                 &";")') transverse_photon_frequency_scale
             if (include_vacuum_polarization) write (summary_output_unit, *) " Vacuum polarization"
             if (include_normal_mass_shift) write (summary_output_unit, *) " Normal mass shift"
@@ -111,7 +111,7 @@ contains
             "Subshell", "Binding energy (hartree)", "origin_parameters", "orbital_origin_exponents", &
             "large_components(2)", "small_components(2)", "last_grid_index"
         do orbital_index = 1, orbital_count
-            write (summary_output_unit, '(4x,i2,a2,1x,1p,d24.10,1x,d17.3,1x,0p,f24.2,1x,1p,2(d19.3,1x),i15)') &
+            write (summary_output_unit, '(4x,i2,a2,1x,es24.10e3,1x,es17.3e3,1x,f24.2,1x,2(es19.3e3,1x),i15)') &
                 orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                     & orbital_energy_parameters(orbital_index), &
                 & current_radial_orbitals%origin_parameters(orbital_index), orbital_origin_exponents(orbital_index), &

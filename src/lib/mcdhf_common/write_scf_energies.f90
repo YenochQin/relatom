@@ -45,7 +45,7 @@ contains
             else
                 parity_label_index = 1
             end if
-            write (summary_output_unit, '(1i3,4x,2a,1p,3d21.12)') level_number, format_j_label(two_j_plus_one), &
+            write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, format_j_label(two_j_plus_one), &
                 & parity_labels(parity_label_index), energy_hartree, &
                 & energy_wavenumber, energy_ev
         end do
@@ -66,7 +66,7 @@ contains
                     else
                         parity_label_index = 1
                     end if
-                    write (summary_output_unit, '(1i3,4x,2a,1p,3d21.12)') level_number, &
+                    write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, &
                         & format_j_label(two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, energy_wavenumber, energy_ev
                 end do
@@ -87,7 +87,7 @@ contains
                     else
                         parity_label_index = 1
                     end if
-                    write (summary_output_unit, '(1i3,4x,2a,1p,3d21.12)') level_number, &
+                    write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, &
                         & format_j_label(two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, energy_wavenumber, energy_ev
                 end do

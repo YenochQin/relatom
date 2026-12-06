@@ -74,7 +74,7 @@ contains
                 0, mpi_comm_world, mpi_error_code)
 
             if (mpi_rank == 0) then
-                write (summary_output_unit,'("block_matrix_element_cutoff = ",1p,d17.10)') block_matrix_element_cutoff
+                write (summary_output_unit,'("block_matrix_element_cutoff = ",es18.10e3)') block_matrix_element_cutoff
                 write (summary_output_unit,'("Dirac-Coulomb one-electron radial integrals:",1i8)') &
                     total_coulomb_one_body_integral_count
                 write (summary_output_unit,'("One-electron angular coefficients above the cutoff: ",1i8)') &
@@ -117,7 +117,7 @@ contains
             write (summary_output_unit,'("Maximum stored lower-triangle element count per rank: ",1i11)') &
                 & max_rank_stored_element_count
             write (summary_output_unit, *)
-            write (summary_output_unit, '("Average energy = ",1p,d19.12," Hartrees.")') hamiltonian_energy_shift
+            write (summary_output_unit, '("Average energy = ",es20.12e3," Hartrees.")') hamiltonian_energy_shift
         end if
 
 

@@ -50,12 +50,12 @@ contains
         if (nuclear_mass_in_electron_masses == 0.0_real64) then
             write (summary_output_unit, *) " the nucleus is stationary;"
         else
-            write (summary_output_unit, '(" the mass of the nucleus is ",1p,d19.12," electron masses;")') &
+            write (summary_output_unit, '(" the mass of the nucleus is ",es20.12e3," electron masses;")') &
                 nuclear_mass_in_electron_masses
         end if
         if (nuclear_model_parameter_count == 2) then
             write (summary_output_unit, *) " Fermi nucleus:"
-            write (summary_output_unit, '(A,1P,D19.12,A)') &
+            write (summary_output_unit, '(A,ES20.12E3,A)') &
                 "  Half-density radius (nuclear_model_parameters(1)) = ", nuclear_model_parameters(1), " Bohr radii", &
                 "  Diffuseness (nuclear_model_parameters(2)) = ", nuclear_model_parameters(2), " Bohr radii"
             call format_integer (first_grid_index_beyond_fermi_c, record, text_length)
@@ -66,7 +66,7 @@ contains
         end if
         ! Report the enabled Hamiltonian corrections.
         write (summary_output_unit, *)
-        write (summary_output_unit, '("Speed of light = ",3p,d19.12," atomic units.")') speed_of_light_au
+        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') speed_of_light_au
         ! Report the radial grid parameters.
         write (summary_output_unit, *)
         call write_radial_grid_summary(summary_output_unit)
@@ -109,8 +109,8 @@ contains
                 write (summary_output_unit, *) "All levels are weighted equally;"
             else
                 write (summary_output_unit, *) " weighted as follows:"
-                write (summary_output_unit, *) (requested_level_weights(selected_level_index),selected_level_index=1, &
-                    selected_level_count)
+                write (summary_output_unit, '(*(1x,es24.16e3))') &
+                    (requested_level_weights(selected_level_index), selected_level_index=1,selected_level_count)
             end if
         end if
 

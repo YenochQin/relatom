@@ -209,7 +209,7 @@ contains
             write(*,"(a,i5)") "block_orbital_count = ", block_orbital_count
             write(*,*) "density matrix:"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,*(1x,es24.16))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(*,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     averaged_density_block(:,block_orbital_index)
             end do
             call diagonalize_density(averaged_density_block, orbital_ordering, natural_occupations, natural_orbital_rotation, &
@@ -228,12 +228,12 @@ contains
             current_radial_orbitals%last_grid_index(block_orbital_indices) = block_radial_point_count
             write(*,*) "occupations in output orbital order:"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,1x,es24.16)") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(*,"(i5,1x,es24.16e3)") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     natural_occupations(block_orbital_index)
             end do
             write(*,*) "eigenvectors in output orbital order (columns printed as rows):"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,*(1x,es24.16))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(*,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     natural_orbital_rotation(:,block_orbital_index)
             end do
             deallocate(block_orbital_indices, averaged_density_block, natural_orbital_rotation, natural_occupations, &

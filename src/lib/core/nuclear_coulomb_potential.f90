@@ -92,7 +92,7 @@ contains
                 third_column_index = second_column_index + table_row_count
                 if (third_column_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,3(1x,d19.12,1x,d31.12))') &
+                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
                         radial_grid(first_column_index), negative_radius_times_potential(first_column_index), &
                         & radial_grid(second_column_index), &
                         & negative_radius_times_potential(second_column_index), radial_grid(third_column_index), &
@@ -100,13 +100,13 @@ contains
                         )
                 else if (second_column_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,3(1x,d19.12,1x,d31.12))') &
+                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
                         radial_grid(first_column_index), negative_radius_times_potential(first_column_index), &
                         & radial_grid(second_column_index), &
                         & negative_radius_times_potential(second_column_index)
                 else
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,3(1x,d19.12,1x,d31.12))') &
+                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
                         radial_grid(first_column_index), negative_radius_times_potential(first_column_index)
                 end if
             end do

@@ -52,7 +52,8 @@ REFERENCE_CONTRACTIONS = {
 def check_root_energies(log: str, work: Path) -> None:
     printed = re.findall(r"^Level +1 +Energy =\s*(\S+)", log, re.M)
     for value, reference in zip(printed, (e for pair in REFERENCE_ENERGIES for e in pair), strict=True):
-        assert math.isclose(float(value.replace("D", "E")), reference, rel_tol=0, abs_tol=1e-9), (value, reference)
+        assert re.fullmatch(r"-?\d\.\d{12}E[+-]\d{3}", value), value
+        assert math.isclose(float(value), reference, rel_tol=0, abs_tol=1e-9), (value, reference)
     blocks = read_stream(work / "case.mix", work / "case_desc.parquet")
     assert [(b.two_j, b.parity, b.roots) for b in blocks] == [(0, 1, [1]), (2, -1, [1])]
     for block, reference in zip(blocks, REFERENCE_ENERGIES[-1], strict=True):

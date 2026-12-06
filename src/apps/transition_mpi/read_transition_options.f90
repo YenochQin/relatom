@@ -49,7 +49,7 @@ contains
         if (nondefault_options_flag /= 0) then
             if (mpi_rank == 0) then
                 print *, "The physical speed of light in"
-                print *, " atomic units is",vacuum_speed_of_light_au,";"
+                write (*, '(1x,a,1x,es0.16e3,a)') " atomic units is",vacuum_speed_of_light_au,";"
                 print *, " revise this value?"
                 revise_speed_of_light = read_yes_no(abort_handler=terminal_abort)
                 if (revise_speed_of_light) then

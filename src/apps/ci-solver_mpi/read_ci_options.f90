@@ -52,7 +52,7 @@ contains
         ! Read any change to the speed of light on rank 0 and broadcast it.
         if (nondefault_options_flag /= 0) then
             if (mpi_rank == 0) then
-                write (error_unit,*) "Revise the physical speed of light (",vacuum_speed_of_light_au,  &
+                write (error_unit, '(1x,a,es0.16e3,a)') "Revise the physical speed of light (",vacuum_speed_of_light_au,  &
                     " atomic units)? (y/n)"
                 revise_speed_of_light = read_yes_no(abort_handler=terminal_abort)
                 if (revise_speed_of_light) then
@@ -134,7 +134,7 @@ contains
             end if
             if (scale_transverse_frequencies) then
                 write(calculation_log_unit,"(a)") "y            ! Modify photon frequencies?"
-                write(calculation_log_unit,*) transverse_photon_frequency_scale,"! Scale factor"
+                write (calculation_log_unit, '(1x,es0.16e3,1x,a)') transverse_photon_frequency_scale,"! Scale factor"
             else
                 write(calculation_log_unit,"(a)") "n            ! Modify photon frequencies?"
             end if

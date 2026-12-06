@@ -46,7 +46,7 @@ contains
                 "or radial grid parameters?"
             revise_setting = read_yes_no()
             if (revise_setting) then
-                write (error_unit, *) "The physical speed of light in ", &
+                write (error_unit, '(1x,2a,1x,es0.16e3,a)') "The physical speed of light in ", &
                     "atomic units is", vacuum_speed_of_light_au, ";"
                 revise_setting = read_yes_no("revise this value? (y/n)")
                 if (revise_setting) then

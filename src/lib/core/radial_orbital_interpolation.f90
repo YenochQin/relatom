@@ -182,7 +182,7 @@ contains
         if (rmcdhf_debug_flags(3) .and. unconverged_point_count>0) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,&
-                &"interpolate_radial_orbital: Interpolation procedure not converged to",1p,1d19.12," for ",1i3," of ",1i3,&
+                &"interpolate_radial_orbital: Interpolation procedure not converged to",1es20.12e3," for ",1i3," of ",1i3,&
                 &" tabulation points")') working_tolerance, unconverged_point_count, &
                 & last_target_index
         end if

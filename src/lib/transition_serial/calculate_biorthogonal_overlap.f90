@@ -26,7 +26,7 @@ contains
                 ! The shared quadrature stops at the shorter of the two radial supports.
                 call calculate_biorthogonal_radial_overlap(initial_orbital_index, final_orbital_index, radial_overlap)
 
-                write (*,'(a,i2,a,a,i2,a,a,e20.13)') "<",initial_orbital_principal_n(initial_orbital_index), &
+                write (*,'(a,i2,a,a,i2,a,a,es20.12e3)') "<",initial_orbital_principal_n(initial_orbital_index), &
                     initial_orbital_symmetry_labels(initial_orbital_index), &
                     "|",final_orbital_principal_n(final_orbital_index),final_orbital_symmetry_labels(final_orbital_index),"> =", &
                     radial_overlap

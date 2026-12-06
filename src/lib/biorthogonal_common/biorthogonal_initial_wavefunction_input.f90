@@ -79,7 +79,7 @@ contains
                 write (output_unit, *) " for ", basis_principal_n(orbital_index), basis_symmetry_labels(orbital_index), &
                     " orbital; the"
                 write (output_unit, *) " point model for the nucleus"
-                write (output_unit, *) " is inappropriate for Z > ", speed_of_light_au, "."
+                write (output_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
                 stop
             end if
         end do
@@ -122,7 +122,7 @@ contains
                         stored_radial_grid, group_ordered_orbital_index, interpolated_norm, abort_handler)
                     initial_radial_orbitals%origin_parameters(group_ordered_orbital_index) = &
                         stored_origin_parameter / sqrt(interpolated_norm)
-                    if (trace_level >= 100) write (*, '(2x,i2,a2,4x,1p,1d22.15,4x,1d22.15)') &
+                    if (trace_level >= 100) write (*, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') &
                         initial_orbital_principal_n(group_ordered_orbital_index), &
                             initial_orbital_symmetry_labels(group_ordered_orbital_index), &
                         initial_orbital_energy_parameters(group_ordered_orbital_index)&
@@ -130,7 +130,8 @@ contains
                     if (trace_level > 1000) then
                         write (*, *) "large_components, small_components, stored_radial_grid"
                         do trace_grid_index = 1, initial_radial_orbitals%last_grid_index(group_ordered_orbital_index)
-                            write (*, *) initial_radial_orbitals%large_components(trace_grid_index,group_ordered_orbital_index), &
+                            write (*, '(3(1x,es24.16e3))') &
+                                initial_radial_orbitals%large_components(trace_grid_index,group_ordered_orbital_index), &
                                 initial_radial_orbitals%small_components(trace_grid_index,group_ordered_orbital_index), &
                                 stored_radial_grid(trace_grid_index)
                         end do
@@ -152,7 +153,7 @@ contains
         if (trace_level >= 100) then
             write (*, *) "Sorted orbitals should follow the ordering in prepare_biorthogonal_subshells"
             do orbital_index = 1, initial_orbital_count
-                write (*, '(2x,i2,a2,4x,1p,1d22.15,4x,1d22.15)') initial_orbital_principal_n(orbital_index), &
+                write (*, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') initial_orbital_principal_n(orbital_index), &
                     initial_orbital_symmetry_labels(orbital_index), initial_orbital_energy_parameters(orbital_index), &
                         interpolated_norm
             end do

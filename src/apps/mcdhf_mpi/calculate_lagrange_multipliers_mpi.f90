@@ -270,7 +270,7 @@ contains
             if (verification_enabled) call log_bits("multiplier",first_constrained_orbital_index,0, &
                 & second_constrained_orbital_index,int(multiplier_index,int64),global_multiplier_value)
 
-            if(mpi_rank == 0)write (*, '(13x,2(2x,1i2,1a2),2x,1p,d16.9)') &
+            if(mpi_rank == 0)write (*, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
                 orbital_principal_n(first_constrained_orbital_index), &
                     & orbital_symmetry_labels(first_constrained_orbital_index), &
                     & orbital_principal_n(second_constrained_orbital_index), &

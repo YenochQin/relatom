@@ -103,14 +103,14 @@ contains
                 second_grid_index = first_grid_index + row_count
                 if (second_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d19.12))') radial_grid(first_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es20.12e3))') radial_grid(first_grid_index), &
                         radial_workspace_b(first_grid_index), fourth_order_potential(first_grid_index), &
                         radial_grid(second_grid_index), radial_workspace_b( &
                         & second_grid_index), fourth_order_potential(&
                         second_grid_index)
                 else if (first_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d19.12))') radial_grid(first_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es20.12e3))') radial_grid(first_grid_index), &
                         radial_workspace_b(first_grid_index), fourth_order_potential(first_grid_index)
                 end if
             end do

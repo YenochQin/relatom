@@ -85,7 +85,7 @@ contains
             symmetry_block_index = level_block_indices(selected_level_index)                       ! Block number of this state
             level_energy = mean_energy_by_block(symmetry_block_index) + shifted_eigenvalues(selected_level_index)
             if (mpi_rank == 0) then
-                write (*, '("Level ",1i2,4x,"Energy = ",1p,1d19.12,4x,"Weight = ",1d12.5)') &
+                write (*, '("Level ",1i2,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
                     & requested_level_indices(selected_level_index), level_energy, &
                     level_average_weights(selected_level_index)
                 if (general_debug_flags(5)) then
@@ -96,7 +96,7 @@ contains
                     call ensure_debug_output()
                     write (angular_debug_unit, '(/,"Configuration mixing coefficients:")')
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1x,1p,6d12.4)') (csf_mixing_coefficients(csf_index + &
+                    write (angular_debug_unit, '(1x,6es13.4e3)') (csf_mixing_coefficients(csf_index + &
                         & mixing_coefficient_offset),csf_index=1, &
                         & csf_counts_by_block(symmetry_block_index))
                     mixing_coefficient_offset = mixing_coefficient_offset + csf_counts_by_block(symmetry_block_index)
@@ -108,12 +108,12 @@ contains
 
             call write_csf_weights (.true.)
             ! Write out average energy
-            if (selected_level_count > 1) write (*, '(/,"Weighted average energy of these levels = ",1p,d18.10)') &
+            if (selected_level_count > 1) write (*, '(/,"Weighted average energy of these levels = ",es18.10e3)') &
                 & weighted_average_energy
             write (error_unit,"(A25,1PD18.10)") "Weighted average energy: ", weighted_average_energy
             ! Write out generalized occupation numbers
             write (*, '(/,"Generalised occupation numbers:"/)')
-            write (*, '(1x,1p,6d12.4)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
+            write (*, '(1x,6es13.4e3)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
 
         end if
 

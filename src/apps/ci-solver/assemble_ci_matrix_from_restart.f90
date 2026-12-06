@@ -31,7 +31,7 @@ contains
         integer(int64) :: block_size
         ! Report integral counts only when the block was assembled in this run.
         if (restart_header_status /= 0) then
-            write (summary_output_unit, '("block_matrix_element_cutoff = ",1p,d17.10)') block_matrix_element_cutoff
+            write (summary_output_unit, '("block_matrix_element_cutoff = ",es18.10e3)') block_matrix_element_cutoff
             write (summary_output_unit, '("Dirac-Coulomb one-electron radial integrals:",1i8)') &
                 block_coulomb_one_body_integral_count
             write (summary_output_unit, '("One-electron angular coefficients above the cutoff: ",1i8)') &
@@ -66,10 +66,11 @@ contains
 
         write (summary_output_unit, '("Stored lower-triangle Hamiltonian elements: ",i0)') &
             block_stored_element_count
-        write (summary_output_unit, '("Density of the H(amiltonian) matrix: ",1p,d22.15)') matrix_density
+        write (summary_output_unit, '("Density of the H(amiltonian) matrix: ",es23.15e3)') matrix_density
         write (summary_output_unit, *)
-        write (summary_output_unit, '("Average energy = ",1p,d19.12," Hartrees.")') hamiltonian_energy_shift
-        write (summary_output_unit, *) hamiltonian_energy_shift, closed_shell_breit_shift, block_assembly_csf_count
+        write (summary_output_unit, '("Average energy = ",es20.12e3," Hartrees.")') hamiltonian_energy_shift
+        write (summary_output_unit, '(2(1x,es24.16e3),1x,i0)') &
+            hamiltonian_energy_shift, closed_shell_breit_shift, block_assembly_csf_count
 
         return
     end subroutine assemble_ci_matrix_from_restart

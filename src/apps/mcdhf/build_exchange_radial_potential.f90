@@ -60,7 +60,7 @@ contains
             ! Debug printout: composition
             if (rmcdhf_debug_flags(27)) then
                 call ensure_debug_output()
-                write (angular_debug_unit, '(/,25x,"(",1i2,")"/,1x,1p,d21.14,"* Y    (",1i2,1a2,",",1i2,1a2,") ","* P (",&
+                write (angular_debug_unit, '(/,25x,"(",1i2,")"/,1x,es22.14e3,"* Y    (",1i2,1a2,",",1i2,1a2,") ","* P (",&
                     &1i2,1a2,")")') multipole_rank, exchange_coefficient, orbital_principal_n(first_integral_orbital), &
                         & orbital_symmetry_labels(first_integral_orbital), &
                     & orbital_principal_n(second_integral_orbital)&
@@ -95,7 +95,7 @@ contains
                 second_column_grid_index = first_column_grid_index + output_row_count
                 if (second_column_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_column_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_column_grid_index), &
                         & large_exchange_source(first_column_grid_index), &
                         small_exchange_source(first_column_grid_index), radial_grid(second_column_grid_index), &
                             & large_exchange_source( &
@@ -103,7 +103,7 @@ contains
                         second_column_grid_index)
                 else if (first_column_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,6(1x,1d21.14))') radial_grid(first_column_grid_index), &
+                    write (angular_debug_unit, '(6(1x,1es22.14e3))') radial_grid(first_column_grid_index), &
                         & large_exchange_source(first_column_grid_index), &
                         small_exchange_source(first_column_grid_index)
                 end if

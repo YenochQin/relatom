@@ -85,7 +85,8 @@ contains
             write (error_unit, "(A)") "Change the default speed of light or radial grid parameters? (y/n)"
             setting_answer = read_yes_no()
             if (setting_answer) then
-                write (error_unit,*) "Revise the speed of light? (y/n) Default in atomic units = ", vacuum_speed_of_light_au
+                write (error_unit, '(1x,a,es0.16e3)') &
+                    "Revise the speed of light? (y/n) Default in atomic units = ", vacuum_speed_of_light_au
                 setting_answer = read_yes_no()
                 if (setting_answer) then
                     write (error_unit, *) "Enter speed_of_light_au in atomic units:"
@@ -119,14 +120,14 @@ contains
                     call write_radial_grid_parameters(error_unit)
                 end if
             end if
-            write (error_unit,*) "Revise the default working_tolerance? (y/n) Current value = ", working_tolerance
+            write (error_unit,'(a,es0.16e3)') " Revise the default working_tolerance? (y/n) Current value = ", working_tolerance
             setting_answer = read_yes_no ()
             if (setting_answer) then
                 write (error_unit,*) "Enter working_tolerance:"
                 call flush_answer_prompt()
                 read *, working_tolerance
                 write (error_unit, "(a)") ""
-                write (error_unit,*) "Revised working_tolerance = ", working_tolerance
+                write (error_unit, '(1x,a,es0.16e3)') "Revised working_tolerance = ", working_tolerance
             end if
         end if
         ! Initialize the radial integration and derivative stencils.

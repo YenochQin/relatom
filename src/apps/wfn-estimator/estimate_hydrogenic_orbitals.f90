@@ -39,7 +39,7 @@ contains
             call flush_answer_prompt()
             read  (input_unit, *) effective_nuclear_charge_shift
             write (error_unit, "(a)") ""
-            write (custom_shift_description, "(A,G0.8)") ", custom Z shift = ", effective_nuclear_charge_shift
+            write (custom_shift_description, "(A,ES0.7E3)") ", custom Z shift = ", effective_nuclear_charge_shift
         end if
         write (error_unit, "(A)") "Screened hydrogenic estimates (effective nuclear charge)"
         do matched_subshell_index = 1, matched_subshell_count
@@ -61,7 +61,7 @@ contains
                 & orbitals%origin_parameters(orbital_index), orbitals%large_components(:,orbital_index), &
                 orbitals%small_components(:,orbital_index), orbitals%last_grid_index(orbital_index))
             orbital_initialized(orbital_index) = .true.
-            write (orbital_source_description(orbital_index), "(A,G0.8,2A)") &
+            write (orbital_source_description(orbital_index), "(A,ES0.7E3,2A)") &
                 "Screened hydrogenic (Z_eff = ", effective_nuclear_charge, trim(custom_shift_description), ")"
         end do
         write (error_unit, *)

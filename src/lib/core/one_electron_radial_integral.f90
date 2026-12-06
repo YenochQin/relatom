@@ -82,7 +82,7 @@ contains
         integrate_one_electron_radial = derivative_term + small_component_mass_term + kappa_term + nuclear_potential_term
         if (potential_mode==0 .and. rmcdhf_debug_flags(4)) then
             call ensure_debug_output()
-            write (angular_debug_unit, '(/," I (",1i2,1a2,",",1i2,1a2,") = ",1p,d19.12,/)') &
+            write (angular_debug_unit, '(/," I (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3,/)') &
                 orbital_principal_n(bra_orbital), &
                 & orbital_symmetry_labels(bra_orbital), &
                 & orbital_principal_n(ket_orbital), orbital_symmetry_labels(ket_orbital), &
@@ -90,7 +90,7 @@ contains
         end if
         if (potential_mode/=0 .and. rmcdhf_debug_flags(5)) then
             call ensure_debug_output()
-            write (angular_debug_unit, '(/," K (",1i2,1a2,",",1i2,1a2,") = ",1p,d19.12,/)') &
+            write (angular_debug_unit, '(/," K (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3,/)') &
                 orbital_principal_n(bra_orbital), &
                 & orbital_symmetry_labels(bra_orbital), &
                 & orbital_principal_n(ket_orbital), orbital_symmetry_labels(ket_orbital), &

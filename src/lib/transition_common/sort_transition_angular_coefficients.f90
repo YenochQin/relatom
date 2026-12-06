@@ -254,7 +254,7 @@ contains
                         final_csf_index = final_csf_indices(coefficient_position)
                         initial_csf_index = initial_csf_index_workspace(coefficient_position)
                         call ensure_debug_output()
-                        write (angular_debug_unit, '(14x,1i6,2x,1i6,2x,1p,1d22.15)') initial_csf_index, final_csf_index, &
+                        write (angular_debug_unit, '(14x,1i6,2x,1i6,2x,1es23.15e3)') initial_csf_index, final_csf_index, &
                             & sorted_angular_coefficients(coefficient_position)
                     end do
                 end if

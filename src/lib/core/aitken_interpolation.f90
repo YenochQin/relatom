@@ -110,8 +110,8 @@ contains
 
         end do
         interpolated_y = estimates(best_estimate_index)
-        if (best_relative_change > relative_tolerance) write (*, '("interpolate_aitken: Accuracy of interpolation (",1p,1d10.3,&
-            &") is"," below input criterion (",1d10.3,").")') best_relative_change, relative_tolerance
+        if (best_relative_change > relative_tolerance) write (*, '("interpolate_aitken: Accuracy of interpolation (",1es11.3e3,&
+            &") is"," below input criterion (",1es11.3e3,").")') best_relative_change, relative_tolerance
         return
         return
     contains

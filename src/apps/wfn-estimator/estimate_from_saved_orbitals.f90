@@ -86,7 +86,7 @@ contains
                     orbital_index, interpolated_norm_squared)
                 if (rmcdhf_debug_flags(3)) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(3x,i2,a2,1x,1p,d25.15,1x,d25.15)') &
+                    write (angular_debug_unit, '(3x,i2,a2,1x,es25.15e3,1x,es25.15e3)') &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                         & orbital_energy_parameters(orbital_index), interpolated_norm_squared
                 end if

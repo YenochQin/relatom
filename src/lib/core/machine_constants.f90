@@ -28,7 +28,7 @@ contains
             write (angular_debug_unit, '(/,A)') "Floating-point limits from LAPACK"
             write (angular_debug_unit, '(A,F8.0)') "maximum_decimal_exponent (machine-base exponent limit) = ", &
                 maximum_decimal_exponent
-            write (angular_debug_unit, '(A,1P,D19.12)') "maximum_exp_argument = ", maximum_exp_argument, &
+            write (angular_debug_unit, '(A,ES20.12E3)') "maximum_exp_argument = ", maximum_exp_argument, &
                 "minimum_exp_argument = ", minimum_exp_argument, "machine_precision = ", machine_precision
         end if
         return

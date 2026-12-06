@@ -116,20 +116,20 @@ program isotope_line_shift_main
     shift_lsj_heading_mev = '(1X,a,5X,a,5X,"Energy (cm-1)",6X,"MS (meV)",9X,"FS (meV)",10X,"IS (meV)")'
 
 
-    mass_row_format = "(i4,a13,i3,a12,f12.2,1P,4d18.7)"
-    mass_lsj_row_format = "(a,a10,a,a10,f12.2,1P,4d18.7)"
-    moment_row_format = "(i4,a13,i3,a12,f12.2,1P,4d18.7)"
-    moment_lsj_row_format = "(a,a10,a,a10,f12.2,1P,4d18.7)"
-    moment_linearity_row_format = "(i4,a13,i3,a12,f12.2,1P,4d18.7,0P,f18.7)"
-    moment_linearity_lsj_format = "(a,a10,a,a10,f12.2,1P,4d18.7,0P,f18.7)"
+    mass_row_format = "(i4,a13,i3,a12,f12.2,4es18.7e3)"
+    mass_lsj_row_format = "(a,a10,a,a10,f12.2,4es18.7e3)"
+    moment_row_format = "(i4,a13,i3,a12,f12.2,4es18.7e3)"
+    moment_lsj_row_format = "(a,a10,a,a10,f12.2,4es18.7e3)"
+    moment_linearity_row_format = "(i4,a13,i3,a12,f12.2,4es18.7e3,f18.7)"
+    moment_linearity_lsj_format = "(a,a10,a,a10,f12.2,4es18.7e3,f18.7)"
 
-    corrected_row_format = "(i4,a13,i3,a12,f12.2,1P,2d18.7)"
-    corrected_lsj_row_format = "(a,a10,a,a10,f12.2,1P,2d18.7)"
-    corrected_linearity_row_format = "(i4,a13,i3,a12,f12.2,1P,2d18.7,0P,f18.7)"
-    corrected_linearity_lsj_format = "(a,a10,a,a10,f12.2,1P,2d18.7,0P,f18.7)"
+    corrected_row_format = "(i4,a13,i3,a12,f12.2,2es18.7e3)"
+    corrected_lsj_row_format = "(a,a10,a,a10,f12.2,2es18.7e3)"
+    corrected_linearity_row_format = "(i4,a13,i3,a12,f12.2,2es18.7e3,f18.7)"
+    corrected_linearity_lsj_format = "(a,a10,a,a10,f12.2,2es18.7e3,f18.7)"
 
-    shift_row_format = "(i4,a13,i3,a12,f12.2,1P,3d18.7)"
-    shift_lsj_row_format = "(a,a10,a,a10,f12.2,1P,3d18.7)"
+    shift_row_format = "(i4,a13,i3,a12,f12.2,3es18.7e3)"
+    shift_lsj_row_format = "(a,a10,a,a10,f12.2,3es18.7e3)"
 
     write(*,*) "Computes line frequency isotope shift parameters and/or energies using"
     write(*,*) "output files from isotope"
@@ -381,16 +381,16 @@ program isotope_line_shift_main
         if(report_mode/="para") then
             write(isotope_shift_output_unit,"(a)") " NUCLEAR RADIAL MOMENTS"
             write(isotope_shift_output_unit,*) "               Isotope 1    Isotope 2     Isotope 1 - Isotope 2"
-            write(isotope_shift_output_unit,"(a16,1P,D11.5,D13.5,D15.5)") " <r^2> [fm^2]: ",isotope_1_radial_moments(1), &
+            write(isotope_shift_output_unit,"(a16,ES13.5E3,ES13.5E3,ES15.5E3)") " <r^2> [fm^2]: ",isotope_1_radial_moments(1), &
                 isotope_2_radial_moments(1),isotope_1_radial_moments(1) &
                 & -isotope_2_radial_moments(1)
-            write(isotope_shift_output_unit,"(a16,1P,D11.5,D13.5,D15.5)") " <r^4> [fm^4]: ",isotope_1_radial_moments(2), &
+            write(isotope_shift_output_unit,"(a16,ES13.5E3,ES13.5E3,ES15.5E3)") " <r^4> [fm^4]: ",isotope_1_radial_moments(2), &
                 isotope_2_radial_moments(2),isotope_1_radial_moments(2) &
                 & -isotope_2_radial_moments(2)
-            write(isotope_shift_output_unit,"(a16,1P,D11.5,D13.5,D15.5)") " <r^6> [fm^6]: ",isotope_1_radial_moments(3), &
+            write(isotope_shift_output_unit,"(a16,ES13.5E3,ES13.5E3,ES15.5E3)") " <r^6> [fm^6]: ",isotope_1_radial_moments(3), &
                 isotope_2_radial_moments(3),isotope_1_radial_moments(3) &
                 & -isotope_2_radial_moments(3)
-            write(isotope_shift_output_unit,"(a16,1P,D11.5,D13.5,D15.5)") " <r^8> [fm^8]: ",isotope_1_radial_moments(4), &
+            write(isotope_shift_output_unit,"(a16,ES13.5E3,ES13.5E3,ES15.5E3)") " <r^8> [fm^8]: ",isotope_1_radial_moments(4), &
                 isotope_2_radial_moments(4),isotope_1_radial_moments(4) &
                 & -isotope_2_radial_moments(4)
             write(isotope_shift_output_unit,*)
@@ -1055,7 +1055,7 @@ contains
             field_start = 21+20*(field_index-1)
             if (record(field_start:field_start+19) == "") error stop "isotope-line-shift: missing "//section_name// &
                 " value in "//trim(report_path)
-            read(record(field_start:field_start+19),"(d20.10)",iostat=parse_status) field_values(field_index)
+            read(record(field_start:field_start+19),"(e20.10)",iostat=parse_status) field_values(field_index)
             if (parse_status /= 0) error stop "isotope-line-shift: invalid "//section_name//" in "//trim(report_path)
             if (.not.ieee_is_finite(field_values(field_index))) error stop "isotope-line-shift: nonfinite "//section_name// &
                 " in "//trim(report_path)
@@ -1176,15 +1176,14 @@ contains
         character(len=200) :: io_message
         integer :: io_status
 
-        ! Formats 315 and 316 have the same three D20.10 fields, followed by
-        ! a unit label. Read the label on every row, since even levels in one
-        ! ISOTOPE file can use different units.
+        ! Each report row has three 20-column fields with E or legacy D exponents.
+        ! Read the unit label on each row because levels can use different units.
         read(report_unit,"(a)",iostat=io_status,iomsg=io_message) record
         if (io_status /= 0) error stop "isotope-line-shift: reading "//parameter_name//" in "//trim(report_path)//": "// &
             trim(io_message)
         if (record(21:40) == "" .or. record(41:60) == "" .or. record(61:80) == "") &
             error stop "isotope-line-shift: incomplete "//parameter_name//" record in "//trim(report_path)
-        read(record,"(20x,3d20.10)",iostat=io_status,iomsg=io_message) mass_terms_ghz_u
+        read(record,"(20x,3e20.10)",iostat=io_status,iomsg=io_message) mass_terms_ghz_u
         if (io_status /= 0) error stop "isotope-line-shift: invalid "//parameter_name//" record in "//trim(report_path)// &
             ": "//trim(io_message)
 

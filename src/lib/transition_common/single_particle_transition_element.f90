@@ -137,7 +137,7 @@ contains
                 ! Print gauge dependent integrand if requested
                 if (rmcdhf_debug_flags(13)) then
                     write (angular_debug_unit, '(/,1x,20x,"Local form of gauge dependent integral for"," orbitals",i3,&
-                        &" and",i3,/,/,100(1x,7(i3,2x,1p,d11.3,2x),/))') first_orbital, second_orbital, (radial_index, &
+                        &" and",i3,/,/,100(1x,7(i3,2x,es11.3e3,2x),/))') first_orbital, second_orbital, (radial_index, &
                             radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                 end if
@@ -146,8 +146,8 @@ contains
                 babushkin_element = coulomb_element + sqrt(next_multipole_rank_real/multipole_rank_real)*gauge_correction
                 ! Print Coulomb and gauge dependent integrals if requested
                 if (rmcdhf_debug_flags(12)) then
-                    write (angular_debug_unit, '(/,1x,"Orbital pair (",i2,",",i2,") integrals:","Coul. gauge ",1p,d13.3,3x,&
-                        &"Gauge contribution",d13.3,3x,"Bab.gauge",d13.3)') first_orbital, second_orbital, coulomb_element, &
+                    write (angular_debug_unit, '(/,1x,"Orbital pair (",i2,",",i2,") integrals:","Coul. gauge ",es13.3e3,3x,&
+                        &"Gauge contribution",es13.3e3,3x,"Bab.gauge",es13.3e3)') first_orbital, second_orbital, coulomb_element, &
                             & gauge_correction, babushkin_element
                 end if
                 ! Calculate the contibutions from various terms if requested
@@ -156,107 +156,107 @@ contains
                     radial_workspace_a(2:integration_last_index) = same_component_product_sum(2:integration_last_index)* &
                         transition_spherical_bessel_values(2:integration_last_index, &
                         2)*radial_grid_derivative(2:integration_last_index)
-                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,1p,d11.3,2x),/),/)') (radial_index, &
+                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,es11.3e3,2x),/),/)') (radial_index, &
                         radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                     call integrate_radial_grid (j_l_integral)
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(/," Integral J(L)  =  ",1p,d28.12)') j_l_integral
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(/," Integral J(L)  =  ",es28.12e3)') j_l_integral
                     j_l_multiplier = -cjl
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Factor multiplying this ",1p,d20.12)') j_l_multiplier
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Factor multiplying this ",es20.12e3)') j_l_multiplier
                     j_l_contribution = j_l_multiplier*j_l_integral
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",1p,d20.12,/)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",es20.12e3,/)') &
                         & j_l_contribution
                     radial_workspace_a(1) = 0.0_real64
                     radial_workspace_a(2:integration_last_index) = &
                         -radial_workspace_b(2:integration_last_index)*transition_spherical_bessel_values(2:integration_last_index, &
                         3)*radial_grid_derivative(2:integration_last_index)
-                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,1p,d11.3,2x),/),/)') (radial_index, &
+                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,es11.3e3,2x),/),/)') (radial_index, &
                         radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                     call integrate_radial_grid (i_plus_l_plus_one_integral)
                     if (rmcdhf_debug_flags(14)) then
-                        write (angular_debug_unit, '(" I + (L+1) integral  = ",1p,d24.12)') i_plus_l_plus_one_integral
-                        write (angular_debug_unit, '(" Factor multiplying this ",1p,d20.12)') cip
+                        write (angular_debug_unit, '(" I + (L+1) integral  = ",es24.12e3)') i_plus_l_plus_one_integral
+                        write (angular_debug_unit, '(" Factor multiplying this ",es20.12e3)') cip
                     end if
                     i_plus_l_plus_one_contribution = cip*i_plus_l_plus_one_integral
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",1p,d20.12,/)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",es20.12e3,/)') &
                         & i_plus_l_plus_one_contribution
                     radial_workspace_a(1) = 0.0_real64
                     radial_workspace_a(2:integration_last_index) = &
                         -radial_workspace_b(2:integration_last_index)*transition_spherical_bessel_values(2:integration_last_index, &
                         1)*radial_grid_derivative(2:integration_last_index)
-                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,1p,d11.3,2x),/),/)') (radial_index, &
+                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,es11.3e3,2x),/),/)') (radial_index, &
                         radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                     call integrate_radial_grid (i_plus_l_minus_one_integral)
                     if (rmcdhf_debug_flags(14)) then
-                        write (angular_debug_unit, '(" I + (L-1) integral  = ",1p,d24.12)') i_plus_l_minus_one_integral
-                        write (angular_debug_unit, '(" Factor multiplying this ",1p,d20.12)') cip
+                        write (angular_debug_unit, '(" I + (L-1) integral  = ",es24.12e3)') i_plus_l_minus_one_integral
+                        write (angular_debug_unit, '(" Factor multiplying this ",es20.12e3)') cip
                     end if
                     i_plus_l_minus_one_contribution = cip*i_plus_l_minus_one_integral
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",1p,d20.12,/)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",es20.12e3,/)') &
                         & i_plus_l_minus_one_contribution
                     radial_workspace_a(1) = 0.0_real64
                     radial_workspace_a(2:integration_last_index) = transition_spherical_bessel_values(2:integration_last_index, &
                         1)*cross_component_product_difference(2:integration_last_index)* &
                             radial_grid_derivative(2:integration_last_index)
-                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,1p,d11.3,2x),/),/)') (radial_index, &
+                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,es11.3e3,2x),/),/)') (radial_index, &
                         radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                     call integrate_radial_grid (i_minus_l_minus_one_integral)
                     if (rmcdhf_debug_flags(14)) then
-                        write (angular_debug_unit, '(" I - (L-1) integral  = ",1p,d24.12)') i_minus_l_minus_one_integral
-                        write (angular_debug_unit, '(" Factor multiplying this ",1p,d20.12)') multipole_rank_real
+                        write (angular_debug_unit, '(" I - (L-1) integral  = ",es24.12e3)') i_minus_l_minus_one_integral
+                        write (angular_debug_unit, '(" Factor multiplying this ",es20.12e3)') multipole_rank_real
                     end if
                     i_minus_l_minus_one_contribution = multipole_rank_real*i_minus_l_minus_one_integral
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",1p,d20.12,/)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",es20.12e3,/)') &
                         & i_minus_l_minus_one_contribution
                     radial_workspace_a(1) = 0.0_real64
                     radial_workspace_a(2:integration_last_index) = -transition_spherical_bessel_values(2:integration_last_index, &
                         3)*cross_component_product_difference(2:integration_last_index)* &
                             radial_grid_derivative(2:integration_last_index)
-                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,1p,d11.3,2x),/),/)') (radial_index, &
+                    if (rmcdhf_debug_flags(15)) write (angular_debug_unit, '(/,100(1x,7(i3,2x,es11.3e3,2x),/),/)') (radial_index, &
                         radial_workspace_a(radial_index),radial_index=1, &
                         & radial_point_count)
                     call integrate_radial_grid (i_minus_l_plus_one_integral)
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" I - (L+1) integral  = ",1p,d24.12)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" I - (L+1) integral  = ",es24.12e3)') &
                         & i_minus_l_plus_one_integral
                     i_minus_l_plus_one_multiplier = next_multipole_rank_real
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Factor multiplying this ",1p,d20.12)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Factor multiplying this ",es20.12e3)') &
                         & i_minus_l_plus_one_multiplier
                     i_minus_l_plus_one_contribution = i_minus_l_plus_one_multiplier*i_minus_l_plus_one_integral
-                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",1p,d20.12,/)') &
+                    if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" Resultant contribution  ",es20.12e3,/)') &
                         & i_minus_l_plus_one_contribution
                     i_integral_contribution_sum = i_plus_l_plus_one_contribution + i_plus_l_minus_one_contribution + &
                         & i_minus_l_minus_one_contribution + i_minus_l_plus_one_contribution
                     if (rmcdhf_debug_flags(14)) then
-                        write (angular_debug_unit, '(" These last four add up to ",1p,d20.12,&
-                            &"    compared to the first which is ",d20.12)') i_integral_contribution_sum, j_l_contribution
+                        write (angular_debug_unit, '(" These last four add up to ",es20.12e3,&
+                            &"    compared to the first which is ",es20.12e3)') i_integral_contribution_sum, j_l_contribution
                     end if
                     debug_reconstructed_sum = i_integral_contribution_sum + j_l_contribution
                     debug_reference_negative_value = -integrated_radial_value
                     if (rmcdhf_debug_flags(14)) then
-                        write (angular_debug_unit, '(" These all add up to ",1p,d20.12," which should equal ",d20.12)') &
+                        write (angular_debug_unit, '(" These all add up to ",es20.12e3," which should equal ",es20.12e3)') &
                             & debug_reconstructed_sum, debug_reference_negative_value
                         write (angular_debug_unit, '(/,18x,"Integral",11x,"Coefficient",8x,"Contribution")')
-                        write (angular_debug_unit, '(" I + (L+1)",1p,3d20.10)') i_plus_l_plus_one_integral, cip, &
+                        write (angular_debug_unit, '(" I + (L+1)",3es20.10e3)') i_plus_l_plus_one_integral, cip, &
                             & i_plus_l_plus_one_contribution
-                        write (angular_debug_unit, '(" I + (L-1)",1p,3d20.10)') i_plus_l_minus_one_integral, cip, &
+                        write (angular_debug_unit, '(" I + (L-1)",3es20.10e3)') i_plus_l_minus_one_integral, cip, &
                             & i_plus_l_minus_one_contribution
-                        write (angular_debug_unit, '(" I - (L-1)",1p,3d20.10)') i_minus_l_minus_one_integral, multipole_rank_real, &
+                        write (angular_debug_unit, '(" I - (L-1)",3es20.10e3)') i_minus_l_minus_one_integral, multipole_rank_real, &
                             & i_minus_l_minus_one_contribution
-                        write (angular_debug_unit, '(" I - (L+1)",1p,3d20.10)') i_minus_l_plus_one_integral, &
+                        write (angular_debug_unit, '(" I - (L+1)",3es20.10e3)') i_minus_l_plus_one_integral, &
                             & i_minus_l_plus_one_multiplier, i_minus_l_plus_one_contribution
-                        write (angular_debug_unit, '(54x,16("-"),/,50x,1p,d20.10)') i_integral_contribution_sum
-                        write (angular_debug_unit, '(" J (L)",4x,1p,3d20.10)') j_l_integral, j_l_multiplier, j_l_contribution
-                        write (angular_debug_unit, '(54x,16("-"),/," Correct figure",1p,d20.10,15x,d20.10)') &
+                        write (angular_debug_unit, '(54x,16("-"),/,50x,es20.10e3)') i_integral_contribution_sum
+                        write (angular_debug_unit, '(" J (L)",4x,3es20.10e3)') j_l_integral, j_l_multiplier, j_l_contribution
+                        write (angular_debug_unit, '(54x,16("-"),/," Correct figure",es20.10e3,15x,es20.10e3)') &
                             & debug_reference_negative_value, debug_reconstructed_sum
                     end if
                 end if
             end if
             if (rmcdhf_debug_flags(12)) then
-                write (angular_debug_unit, '(/,1x,"Orbital pair (",i2,",",i2,") integrals:","Coul. gauge ",1p,d13.3,3x,&
-                    &"Gauge contribution",d13.3,3x,"Bab.gauge",d13.3)') first_orbital, second_orbital, coulomb_element, &
+                write (angular_debug_unit, '(/,1x,"Orbital pair (",i2,",",i2,") integrals:","Coul. gauge ",es13.3e3,3x,&
+                    &"Gauge contribution",es13.3e3,3x,"Bab.gauge",es13.3e3)') first_orbital, second_orbital, coulomb_element, &
                         & gauge_correction, babushkin_element
             end if
         else
@@ -274,12 +274,12 @@ contains
                         & *speed_of_light_au/vacuum_speed_of_light_au
                 end do
                 call integrate_radial_grid (integrated_radial_value)
-                if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" I + (L)  integral",1p,d20.10)') integrated_radial_value
+                if (rmcdhf_debug_flags(14)) write (angular_debug_unit, '(" I + (L)  integral",es20.10e3)') integrated_radial_value
                 magnetic_element = -integrated_radial_value*(multipole_rank_real + next_multipole_rank_real)* &
                     (initial_kappa_real + final_kappa_real)*angular_prefactor/sqrt(multipole_rank_real*next_multipole_rank_real)
             end if
             if (rmcdhf_debug_flags(12)) write (angular_debug_unit, &
-                '(/,1x,"Magnetic single particle matrix element ",1p,d13.3)') magnetic_element
+                '(/,1x,"Magnetic single particle matrix element ",es13.3e3)') magnetic_element
         end if
         return
         return

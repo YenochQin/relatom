@@ -23,7 +23,7 @@ contains
         real(real64), intent(in) :: coefficient
 
         call ensure_debug_output()
-        write (angular_debug_unit, '(2(1x,1i2),4(1x,i2,a2),1x,1i2,1x,1i2,1x,1p,d19.12)') &
+        write (angular_debug_unit, '(2(1x,1i2),4(1x,i2,a2),1x,1i2,1x,1i2,1x,es20.12e3)') &
             bra_csf_index, ket_csf_index, &
             orbital_principal_n(labels(1)), orbital_symmetry_labels(labels(1)), &
             orbital_principal_n(labels(2)), orbital_symmetry_labels(labels(2)), &

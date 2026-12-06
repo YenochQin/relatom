@@ -287,7 +287,7 @@ contains
                 end if
             end if
 
-            write (*, '(13x,2(2x,1i2,1a2),2x,1p,d16.9)') &
+            write (*, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
                 orbital_principal_n(first_constrained_orbital_index), &
                     & orbital_symmetry_labels(first_constrained_orbital_index), &
                     & orbital_principal_n(second_constrained_orbital_index), &

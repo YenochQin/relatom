@@ -83,14 +83,14 @@ contains
                 right_grid_index = left_grid_index + debug_row_count
                 if (right_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,2(1x,d19.12,1x,d22.12,1x,d29.12))') &
+                    write (angular_debug_unit, '(2(1x,es20.12e3,1x,es22.12e3,1x,es29.12e3))') &
                         radial_grid(left_grid_index), radial_grid_derivative(left_grid_index), &
                         & radial_derivative_over_radius(left_grid_index), radial_grid(right_grid_index), &
                         & radial_grid_derivative(right_grid_index), &
                         radial_derivative_over_radius(right_grid_index)
                 else if (left_grid_index <= radial_point_count) then
                     call ensure_debug_output()
-                    write (angular_debug_unit, '(1p,2(1x,d19.12,1x,d22.12,1x,d29.12))') &
+                    write (angular_debug_unit, '(2(1x,es20.12e3,1x,es22.12e3,1x,es29.12e3))') &
                         radial_grid(left_grid_index), radial_grid_derivative(left_grid_index), &
                         & radial_derivative_over_radius(left_grid_index)
                 end if
@@ -104,9 +104,9 @@ contains
         use radial_grid_state, only: radial_grid_scale, transformed_grid_step, asymptotic_grid_step, radial_point_count
         integer, intent(in) :: report_unit
 
-        write (report_unit, '(A,1P,D19.12,A)') "  radial_grid_scale = ", radial_grid_scale, " Bohr radii"
-        write (report_unit, '(A,1P,D19.12,A)') "  transformed_grid_step = ", transformed_grid_step, " (dimensionless)"
-        write (report_unit, '(A,1P,D19.12,A)') "  asymptotic_grid_step = ", asymptotic_grid_step, " Bohr radii"
+        write (report_unit, '(A,ES20.12E3,A)') "  radial_grid_scale = ", radial_grid_scale, " Bohr radii"
+        write (report_unit, '(A,ES20.12E3,A)') "  transformed_grid_step = ", transformed_grid_step, " (dimensionless)"
+        write (report_unit, '(A,ES20.12E3,A)') "  asymptotic_grid_step = ", asymptotic_grid_step, " Bohr radii"
         write (report_unit, '(A,I0)') "  radial_point_count = ", radial_point_count
     end subroutine write_radial_grid_parameters
 
@@ -123,7 +123,7 @@ contains
             write (report_unit, '(A)') "  log(1 + r / radial_grid_scale) + r * transformed_grid_step / asymptotic_grid_step = x"
         end if
         call write_radial_grid_parameters(report_unit)
-        write (report_unit, '(A,1P,D19.12,A)') "  radial_grid(1) = ", radial_grid(1), " Bohr radii", &
+        write (report_unit, '(A,ES20.12E3,A)') "  radial_grid(1) = ", radial_grid(1), " Bohr radii", &
             "  radial_grid(2) = ", radial_grid(2), " Bohr radii", &
             "  radial_grid(radial_point_count) = ", radial_grid(radial_point_count), " Bohr radii"
     end subroutine write_radial_grid_summary

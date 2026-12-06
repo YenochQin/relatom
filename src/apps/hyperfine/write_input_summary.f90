@@ -14,13 +14,13 @@ contains
 
         implicit none (type, external)
         ! Write nuclear data
-        write (summary_output_unit, '("Nuclear spin                        ",1p,d22.15," au")') nuclear_spin
-        write (summary_output_unit, '("Nuclear magnetic dipole moment      ",1p,d22.15," n.m.")') nuclear_magnetic_dipole_moment
-        write (summary_output_unit, '("Nuclear electric quadrupole moment  ",1p,d22.15," barns")') &
+        write (summary_output_unit, '("Nuclear spin                        ",es23.15e3," au")') nuclear_spin
+        write (summary_output_unit, '("Nuclear magnetic dipole moment      ",es23.15e3," n.m.")') nuclear_magnetic_dipole_moment
+        write (summary_output_unit, '("Nuclear electric quadrupole moment  ",es23.15e3," barns")') &
             nuclear_electric_quadrupole_moment
-        write (hyperfine_output_unit, '("Nuclear spin                        ",1p,d22.15," au")') nuclear_spin
-        write (hyperfine_output_unit, '("Nuclear magnetic dipole moment      ",1p,d22.15," n.m.")') nuclear_magnetic_dipole_moment
-        write (hyperfine_output_unit, '("Nuclear electric quadrupole moment  ",1p,d22.15," barns")') &
+        write (hyperfine_output_unit, '("Nuclear spin                        ",es23.15e3," au")') nuclear_spin
+        write (hyperfine_output_unit, '("Nuclear magnetic dipole moment      ",es23.15e3," n.m.")') nuclear_magnetic_dipole_moment
+        write (hyperfine_output_unit, '("Nuclear electric quadrupole moment  ",es23.15e3," barns")') &
             nuclear_electric_quadrupole_moment
     end subroutine write_input_summary
 end module write_input_summary_interface
