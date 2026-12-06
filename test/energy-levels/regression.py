@@ -32,6 +32,7 @@ def run(binary: Path, *files: Path, stdin: str = "") -> subprocess.CompletedProc
 def rows(result: subprocess.CompletedProcess[str]) -> list[list[str]]:
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
+    assert lines[:2] == ["", " Energy levels for ..."], result.stdout
     heading = next(i for i, line in enumerate(lines) if "No Pos  J " in line)
     assert "(a.u.)" in lines[heading + 1] and lines[heading + 1].count("(cm^-1)") == 2
     assert lines[heading + 2].startswith("-----") and lines[-1].startswith("-----")
@@ -40,19 +41,25 @@ def rows(result: subprocess.CompletedProcess[str]) -> list[list[str]]:
 
 def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     mixing = work / "test.mix"
+    labels = mixing.with_suffix(".mcdhf.lsj.labels")
     shutil.copyfile(data / "test.mix", mixing)
-    shutil.copyfile(data / "test.lsj.lbl", mixing.with_suffix(".mcdhf.lsj.labels"))
+    shutil.copyfile(data / "test.lsj.lbl", labels)
     result = run(binary, mixing)
     real = rows(result)
     timestamps = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{4}"
-    for label in ("Start Calculation :", "Calculation Completed :"):
-        assert len(re.findall(rf"^{label} {timestamps}$", result.stderr, re.MULTILINE)) == 1, result.stderr
-    assert len(re.findall(r"^Wall time: \d+ seconds$", result.stderr, re.MULTILINE)) == 1, result.stderr
-    assert result.stderr.splitlines().count("energy-levels: Execution complete.") == 1, result.stderr
-    startup = ("energy-levels\n\n    List sorted energy levels, excitation energies and intervals.\n\nInput files\n"
-               f"  Mixing            {mixing}\n  Level labels      Matching .lsj.labels files (optional)\n\n"
-               "Start Calculation : ")
-    assert startup in result.stderr, result.stderr
+    startup = ("\nenergy-levels\n\n    List sorted energy levels, excitation energies and intervals.\n\nInput files\n"
+               f"  Mixing            {mixing}\n  Level labels      Matching .lsj.labels files (optional)\n\n")
+    mixing_summary = (f"  Mixing file       {mixing}\n"
+                      "    symmetry_block_count = 5   csf_count = 1042\n"
+                      "    orbital_count = 16   electron_count = 28\n"
+                      f"  Level labels      {labels}\n")
+    diagnostics = startup + mixing_summary
+    completion = rf"\nDate and Time: {timestamps}\n"
+    assert re.fullmatch(re.escape(diagnostics) + completion, result.stderr), result.stderr
+    combined = subprocess.run(
+        [binary, mixing], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True, timeout=5
+    ).stdout
+    assert re.fullmatch(re.escape(diagnostics + result.stdout) + completion, combined), combined
     assert len(real) == 9
     expected = [line.split() for line in (data / "test.level").read_text().splitlines()
                 if line.lstrip()[:1].isdigit()]
@@ -84,7 +91,15 @@ def check_multiple_files(binary: Path, work: Path) -> None:
         encoding="ascii",
     )
     rci.with_suffix(".ci.lsj.labels").write_text(label_header + label(1, "3/2", "-", -1.0, "rci_root"), encoding="ascii")
-    assert rows(run(binary, mcdhf, rci)) == [
+    result = run(binary, mcdhf, rci)
+    assert (f"  Mixing file       {mcdhf}\n"
+            "    symmetry_block_count = 2   csf_count = 109\n"
+            "    orbital_count = 4   electron_count = 1\n"
+            f"  Level labels      {mcdhf.with_suffix('.mcdhf.lsj.labels')}\n"
+            f"  Mixing file       {rci}\n"
+            "    symmetry_block_count = 1   csf_count = 5\n"
+            "    orbital_count = 4   electron_count = 1\n") in result.stderr, result.stderr
+    assert rows(result) == [
         ["1", "1", "0", "+", "-2.0000000", "0.00", "0.00"],
         ["2", "3", "3/2", "-", "-1.0000000", "219474.63", "219474.63", long_label],
         ["3", "108", "3/2", "-", "-1.0000000", "219474.63", ".00", "other_degenerate_root"],
@@ -112,7 +127,7 @@ def check_invalid_files(binary: Path, data: Path, work: Path) -> None:
         result = run(binary, bad)
         assert result.returncode != 0 and error in result.stderr, result
         assert "No Pos  J " not in result.stdout
-        assert "energy-levels: Execution complete." not in result.stderr
+        assert "Date and Time:" not in result.stderr
     result = run(binary, work / "missing.cimix")
     assert result.returncode != 0 and "missing.cimix" in result.stderr, result
 

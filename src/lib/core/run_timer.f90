@@ -5,7 +5,7 @@ module run_timer
     implicit none (type, external)
 
     private
-    public :: begin_run_timer, finish_run_timer, write_program_banner, write_run_stage
+    public :: begin_run_timer, finish_run_timer, write_run_startup, write_timestamp, write_program_banner, write_run_stage
 contains
     subroutine write_run_stage(name, log_unit)
         character(*), intent(in) :: name
@@ -29,25 +29,35 @@ contains
         call system_clock (count=start_clock_count)
         timing_output_unit = output_unit
         if (present(log_unit)) timing_output_unit = log_unit
-        write (timing_output_unit, *)
-        if (present(banner)) then
-            call write_program_banner (timing_output_unit, banner)
-        else
-            write (timing_output_unit, "(a)") trim(program_name)
-            if (present(startup)) write (timing_output_unit, "(a)") ""
-        end if
-        if (present(startup)) then
-            write (timing_output_unit, "(4x,a,/,a)") trim(startup%title), ""
-            write (timing_output_unit, "(a)") "Input files"
-            if (present(input_files)) then
-                call write_input_paths (timing_output_unit, input_files)
-            else
-                call write_input_paths (timing_output_unit, startup%inputs)
-            end if
-            write (timing_output_unit, "(a)") ""
-        end if
+        call write_run_startup (timing_output_unit, program_name, banner, startup, input_files)
         call write_timestamp (timing_output_unit, "Start Calculation :")
     end subroutine begin_run_timer
+
+    subroutine write_run_startup (unit, program_name, banner, startup, input_files)
+        integer, intent(in) :: unit
+        character(len=*), intent(in) :: program_name
+        character(len=*), optional, intent(in) :: banner(:)
+        type(startup_description), optional, intent(in) :: startup
+        character(len=*), optional, intent(in) :: input_files(:)
+
+        write (unit, *)
+        if (present(banner)) then
+            call write_program_banner (unit, banner)
+        else
+            write (unit, "(a)") trim(program_name)
+            if (present(startup)) write (unit, "(a)") ""
+        end if
+        if (present(startup)) then
+            write (unit, "(4x,a,/,a)") trim(startup%title), ""
+            write (unit, "(a)") "Input files"
+            if (present(input_files)) then
+                call write_input_paths (unit, input_files)
+            else
+                call write_input_paths (unit, startup%inputs)
+            end if
+            write (unit, "(a)") ""
+        end if
+    end subroutine write_run_startup
 
     subroutine write_input_paths (unit, paths)
         integer, intent(in) :: unit

@@ -2,10 +2,10 @@
 program energy_levels_main
     ! Module dependencies
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use, intrinsic :: iso_fortran_env, only: error_unit, int64, iostat_end, output_unit, real64
+    use, intrinsic :: iso_fortran_env, only: error_unit, iostat_end, output_unit, real64
     use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, read_mixing_levels
     use calculation_state_files, only: read_state_entry, resolve_mixing_file, lsj_label_path
-    use run_timer, only: begin_run_timer, finish_run_timer
+    use run_timer, only: write_run_startup, write_timestamp
     use program_banners, only: energy_levels_startup
     implicit none (type, external)
 
@@ -33,13 +33,12 @@ program energy_levels_main
     type(level), allocatable :: merged_levels(:)
     character(len=:), allocatable :: mixing_path_input
     integer :: argument_index, argument_length, input_read_status, merged_level_count
-    integer(int64) :: start_clock_count
     logical :: include_configuration_column
 
     if (command_argument_count() == 0) then
-        call begin_run_timer (start_clock_count, "energy-levels", log_unit=error_unit, startup=energy_levels_startup)
+        call write_run_startup (error_unit, "energy-levels", startup=energy_levels_startup)
     else
-        call begin_run_timer (start_clock_count, "energy-levels", log_unit=error_unit, startup=energy_levels_startup, &
+        call write_run_startup (error_unit, "energy-levels", startup=energy_levels_startup, &
             input_files=command_inputs())
     end if
     merged_level_count = 0
@@ -73,8 +72,11 @@ program energy_levels_main
         end do
     end select
     if (merged_level_count == 0) call fail('input', 'no energy levels found')
+    flush (error_unit)
     call print_levels(merged_levels(:merged_level_count), include_configuration_column)
-    call finish_run_timer (start_clock_count, "energy-levels", log_unit=error_unit)
+    flush (output_unit)
+    write (error_unit, '(a)') ''
+    call write_timestamp (error_unit, 'Date and Time:')
 
 contains
 
@@ -119,6 +121,9 @@ contains
         write (error_unit, '(a)') '  Mixing file       '//mixing_file_path
         file_level_count = input_file%level_count
         symmetry_block_count = input_file%block_count
+        write (error_unit, '(4x,a,i0,3x,a,i0,/,4x,a,i0,3x,a,i0)') &
+            'symmetry_block_count = ', symmetry_block_count, 'csf_count = ', input_file%csf_count, &
+            'orbital_count = ', input_file%orbital_count, 'electron_count = ', input_file%electron_count
         if (file_level_count < 0 .or. symmetry_block_count < 0 .or. file_level_count > huge(populated_level_count) - &
             populated_level_count) &
             call fail(mixing_file_path, 'invalid mixing header counts')
@@ -169,9 +174,6 @@ contains
             end select
         end if
         populated_level_count = expected_last_file_level_index
-        write (output_unit, *) 'symmetry_block_count = ', symmetry_block_count, '  csf_count = ', input_file%csf_count, &
-            & '  orbital_count = ', input_file%orbital_count, &
-            & '  electron_count = ', input_file%electron_count
     end subroutine read_mixing_file
 
     function format_j(two_j) result(total_j_text)
