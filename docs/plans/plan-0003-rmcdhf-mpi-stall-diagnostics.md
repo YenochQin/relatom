@@ -41,6 +41,37 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 [wchan](https://man7.org/linux/man-pages/man5/proc_pid_wchan.5.html)、
 [内核栈](https://man7.org/linux/man-pages/man5/proc_pid_stack.5.html)。
 
+### 2026-12-07 现场记录：两处 stdout 附近的 CPU 占用下降
+
+#### 初始 Hamiltonian 分块求解，第三条 Davidson 统计附近约 50%
+
+在 `[Self-consistent field iterations]` 与 `Iteration number 1` 之间，连续三次 `Calling solve_davidson_eigenpairs!!! 400 2` 的输出如下。第三条统计出现时，观察到 CPU 使用率降至约 50%。持续时间未记录。
+
+| Davidson 调用顺序 | `Average energy`（Hartree，块内 Hamiltonian 对角元均值） | loops | matrix-vector multiplies |
+| --- | ---: | ---: | ---: |
+| 1 | -1.7657302299E+003 | 124 | 126 |
+| 2 | -1.7654349109E+003 | 132 | 134 |
+| 3 | -1.7651766285E+003 | 140 | 142 |
+
+按 Relatom `a7f7c851`，EOL 在第一轮轨道更新前按对称性块求初始 CI 本征对。每条统计对应一个调用 Davidson 的块。`400` 是该次迭代上限，`2` 是该块所选能级的最高序号。在 `Calling` 与统计行之间，各 rank 用已组装的稀疏 Hamiltonian 做矩阵向量乘，按列分工，再对结果向量求和归约。rank 0 从求解器返回后才打印 `140 loops; 142 matrix-vector multiplies.`。[SCF 入口](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90) · [Davidson 调用和输出](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) · [MPI 矩阵向量乘](../../src/lib/mpi/mpi_sparse_matrix_product.f90)
+
+第三条统计的紧邻下一行是 `Average energy = -1.7640614508E+003 Hartrees`。这是下一求解块的 Hamiltonian 对角元均值。两行之间按以下顺序执行：
+
+1. 各 rank 复制上一块所选本征对并统一本征向量符号。rank 0 将能级和混合系数写入 `.mix`。
+2. 各 rank 从各自的 MCP 分片读取下一块的稀疏结构和自旋角系数，用径向积分乘以角系数，累加到本地 Hamiltonian 矩阵元，随后计算本地对角元之和。[矩阵组装](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)
+3. 各 rank 进入 `MPI_Barrier`，随后用一次标量 `MPI_Allreduce` 对本地对角和求和。rank 0 将总和除以该块的 CSF 数并打印上述均值。该块的对角化在这行之后开始。[分块求解与均值输出](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)
+
+核对约 50% 的低占用时，应对照下一块各 rank 的 `matrix_assembly`、`matrix_barrier` 和 `matrix_reduction` 耗时。先到达屏障的 rank 会等待后到的 rank。若屏障等待较长，需结合到达时间和分片读取情况，判断时间花在组装、等待慢 rank 还是集合通信本身。
+
+#### 第一轮 `Lagrange multipliers:` 标题出现时约 10%，持续约 30 秒
+
+`Include Lagrange multipliers between:` 列出 16 对同 κ 的正交约束：`2p–10p` 至 `9p–10p` 共 8 对，`2p-–10p-` 至 `9p-–10p-` 共 8 对。随后的 `Lagrange multipliers:` 由 rank 0 在逐对求值**之前**打印。此时两遍轨道对筛选和列表输出已完成。到第一条带数值的 `2p  10p` 之间，程序执行：
+
+1. 初始 CI 更新已打开新的密度轮次并清空收缩表。首次构造轨道势系数时，各 rank 的 `prepare_contractions` 扫描各自自旋角系数（MCP）分片的所有块和通道，按需读取稀疏结构及积分组正文，用当前 CSF 密度矩阵加权角系数，建立本轮后续轨道共用的收缩表。[密度轮次与收缩扫描](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) · [势系数入口](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90)
+2. 程序用收缩表组装所需轨道的势系数，构造直接势、交换势并加入非对角积分项。若内层轨道冻结、仅变分 `10p` 和 `10p-`，且未打开双侧势调试输出，则第一对只构造 `10p` 侧势，后续七对复用它。切换到 `2p-  10p-` 时才构造 `10p-` 侧势，并复用同一密度收缩表。每一对仍要做径向积分，并将各 rank 的乘子贡献用一次标量 `MPI_Allreduce` 求和，随后 rank 0 打印该对数值。[轨道对、势复用、积分与输出](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)
+
+这两项均为现场 CPU 读数。本次摘录缺少与 CPU 采样对齐的 stdout 时间戳（含第一条乘子数值）、运行版本和同期逐 rank 采样。要区分读分片、计算和归约等待，可将 stdout 时间与同次作业的每 rank 阶段、线程状态及设备读量对齐。第二处可优先核对 `contraction_scan`、`potential_coefficients`、`multiplier_radial` 和 `multiplier_reduction`。首次 `potential_coefficients` 已包含 `contraction_scan` 的时间。具体等待原因及当时是否出现 D 状态仍待同次作业数据核实。
+
 ## 2. 源码确认的工作量与并行边界
 
 ### 2.1 诊断必须覆盖完整计算链
