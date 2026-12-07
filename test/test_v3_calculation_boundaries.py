@@ -79,7 +79,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
             output = run(program, work, answers, failure=error)
             assert "block 1, CSF 1" in output
         assert not list(work.glob("spin-angular.*"))
-        assert not list(work.glob("mpi_*.spin-angular-index"))
+        assert not list(work.rglob("mpi_*.spin-angular-index"))
         assert not (work / "case.gj").exists()
 
     def check_mcp(work: Path, label: str) -> None:

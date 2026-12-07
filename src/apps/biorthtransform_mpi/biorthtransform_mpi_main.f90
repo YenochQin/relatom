@@ -60,11 +60,6 @@ program biorthtransform_mpi_main
     use mpi_utilities, only: finish_mpi_application
 
     ! Procedure interfaces
-
-    ! Module dependencies
-    use mpi_change_directory, only: change_mpi_directory
-
-    ! Procedure interfaces
     use write_biorthogonal_mcp_interface, only: write_biorthogonal_mcp
     implicit none (type, external)
     integer, parameter :: orbital_transformation_workspace_size = 10000000
@@ -72,8 +67,7 @@ program biorthtransform_mpi_main
         & unused_final_inactive_counts(max_biorthogonal_kappa_groups)
     integer :: global_trace_level, local_trace_level, trace_level, mixing_file_kind, initial_core_subshell_count, &
         & final_core_subshell_count, mxl
-    integer :: permanent_directory_length,scratch_directory_length,startup_directory_length,unused_core_subshell_count
-    integer :: rank_scratch_root_length
+    integer :: unused_core_subshell_count
     integer(int64) :: start_clock_count
     real(real64) :: orbital_transformation_workspace(orbital_transformation_workspace_size)
     real(real64) :: initial_orbital_rotation_matrices(max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups)
@@ -83,7 +77,6 @@ program biorthtransform_mpi_main
     logical :: dump_angular_data
     logical :: read_ci_mixing
     character(state_name_length+1) :: state_names(2)
-    character(len=3)  ::  rank_directory_name
     character(:), allocatable :: nucleus_file_path
     character (len = 128) :: startup_directory,permanent_directory,rank_scratch_root
     character(len(startup_directory)+1+len(state_names)) :: state_path_prefixes(2)
@@ -96,12 +89,9 @@ program biorthtransform_mpi_main
         & start_clock_count,            &
         startup_directory, permanent_directory, rank_scratch_root, "BIORTHTRANSFORM_MPI", banner=biorthtransform_banner, &
             startup=biorthtransform_startup)
-    write (rank_directory_name, "(I3.3)") mpi_rank
     print*, "rank_scratch_root = ", trim(rank_scratch_root)
 
     nucleus_file_path = trim(startup_directory)//"/"//nucleus_data_filename
-    permanent_directory_length = len_trim (permanent_directory)
-    scratch_directory_length = len_trim (rank_scratch_root)
 
     ! Debug flags
     global_trace_level = 0
@@ -227,12 +217,8 @@ program biorthtransform_mpi_main
     if (mpi_rank == 0) call write_transformed_radial_wavefunctions(state_pair%transition_files)
     deallocate(initial_radial_orbitals, final_radial_orbitals)
     ! Prepare angular coefficients and counter-transform the initial state's mixing coefficients.
-    startup_directory_length = len_trim(startup_directory)
-    call change_mpi_directory(trim(startup_directory),startup_directory_length,mpi_error_code)
-    call load_csf_basis_mpi(state_names(1), unused_core_subshell_count, basis_pool)
+    call load_csf_basis_mpi(state_path_prefixes(1), unused_core_subshell_count, basis_pool)
     call basis_pool%bind()
-    rank_scratch_root_length = len_trim(rank_scratch_root)
-    call change_mpi_directory(trim(rank_scratch_root)//"/"//rank_directory_name,rank_scratch_root_length+4,mpi_error_code)
     call initialize_log_factorial_table
     if (mpi_rank == 0) call write_run_stage("Biorthogonal transformation")
     call write_biorthogonal_mcp(state_names(1),startup_directory,1,global_trace_level,mixing_file_kind)
@@ -241,12 +227,8 @@ program biorthtransform_mpi_main
         state_pair%transition_files(1)%mixing)
 
     ! Prepare angular coefficients and counter-transform the final state's mixing coefficients.
-    startup_directory_length = len_trim(startup_directory)
-    call change_mpi_directory(trim(startup_directory),startup_directory_length,mpi_error_code)
-    call load_csf_basis_mpi(state_names(2), unused_core_subshell_count, basis_pool)
+    call load_csf_basis_mpi(state_path_prefixes(2), unused_core_subshell_count, basis_pool)
     call basis_pool%bind()
-    rank_scratch_root_length = len_trim(rank_scratch_root)
-    call change_mpi_directory(trim(rank_scratch_root)//"/"//rank_directory_name,rank_scratch_root_length+4,mpi_error_code)
     call write_biorthogonal_mcp(state_names(2),startup_directory,2,global_trace_level,mixing_file_kind)
     call basis_pool%release()
     call read_biorthogonal_mcp(state_names(2),startup_directory,2,global_trace_level,mixing_file_kind, &

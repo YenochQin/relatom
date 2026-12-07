@@ -7,6 +7,7 @@ program descriptor_rmcdhf
    use connect_mcp_files_interface, only: connect_mcp_files
 #ifdef DESCRIPTOR_MPI
    use mpi_state, only: mpi_init, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_rank, mpi_process_count, mpi_finalize
+   use mpi_indexed_mcp, only: mpi_spin_angular_prefix
    use load_csf_basis_data_mpi_interface, only: load_csf_basis_data_mpi
    use mpi_shared_csf_descriptors, only: release_shared_csf
    use csf_quantum_queries, only: shared_csf_occupations, shared_csf_subshell_codes, shared_csf_angular_codes
@@ -24,7 +25,7 @@ program descriptor_rmcdhf
    call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
    call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
    write(rank_text,'(I3.3)') mpi_rank
-   mcp_prefix="mpi_"//rank_text
+   mcp_prefix=mpi_spin_angular_prefix(".", ".")
 #else
    mpi_rank=0
    mpi_process_count=1

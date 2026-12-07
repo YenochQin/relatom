@@ -240,17 +240,21 @@ def exercise(
         return matches
 
     partial = partial_files()
+    if angular and ranks:
+        for name in partial:
+            path = Path(name)
+            assert path.name.startswith(f"mpi_{path.parent.name}.spin-angular-index.part-"), name
     prepare(middle, "middle", "last", next_package, reject="reject-fresh")
 
     # Repeat over a previously sealed, same-basis generation. In-place files now have stale
     # receipts; MPI angular output keeps its last complete generation until shard rename.
     shutil.copytree(middle_control, middle, dirs_exist_ok=True)
-    earlier_parts = set(middle.glob("*.part-*"))
+    earlier_parts = set(middle.rglob("*.part-*"))
     run(middle, "middle", "interrupted-over-sealed", package=first_package, limit=limit)
     if angular and ranks:
         assert any(middle / name not in earlier_parts for name in partial_files())
-        for shard in middle_control.glob("mpi_*.spin-angular-index"):
-            assert (middle / shard.name).read_bytes() == shard.read_bytes()
+        for shard in Dataset(middle_control).paths:
+            assert (middle / shard.relative_to(middle_control)).read_bytes() == shard.read_bytes()
         prepare(middle, "middle", "last", root / "previous-generation")
         retained_source = "previous complete MPI generation"
     else:

@@ -2,7 +2,7 @@
 ! Rank zero owns the descriptor stream; all ranks retain the ordinary CSF arrays.
 module rangular_mpi_input
     ! Module dependencies
-    use calculation_state_files, only: named_angular_output
+    use calculation_state_files, only: mpi_rank_label, named_angular_output
     use mpi_csf_collectives, only: require_collective_success
     use mpi_shared_csf_descriptors, only: publish_shared_csf
     use mpi_state, only: mpi_allreduce, mpi_max, mpi_abort
@@ -101,7 +101,7 @@ contains
                 print "(A)", "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml] [--timings NEW_FILE.csv]"
                 print "(A)", "--save-lbl-source seals completed outputs. --lbl-reuse DIR reads prepared LBL prefix columns."
                 print "(A)", "Enter a state to read NAME_desc.parquet in the MPI serial I/O directory."
-                print "(A)", "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its scratch root."
+                print "(A)", "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its rank work directory."
                 print "(A)", "Timings: NEW_FILE.rank000.csv, etc.; relative paths use each MPI rank work directory."
                 stop
             case default
@@ -120,7 +120,6 @@ contains
 
         ! Local declarations
         character(len=:), allocatable :: profile_prefix
-        character(len=16) :: rank_suffix
         integer :: prefix_length
         if (len(options%timings_filename) == 0) return
         profile_prefix = options%timings_filename
@@ -128,8 +127,7 @@ contains
         if (prefix_length >= 4) then
             if (profile_prefix(prefix_length-3:) == ".csv") profile_prefix = profile_prefix(:prefix_length-4)
         end if
-        write(rank_suffix,"(I3.3)") mpi_rank
-        call open_stage_profile(profile_prefix//".rank"//trim(rank_suffix)//".csv")
+        call open_stage_profile(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv")
     end subroutine open_mpi_angular_profile
 
     subroutine load_mpi_angular_header(options, permanent_io_directory, core_subshell_count, maximum_symmetry_blocks, block_labels)

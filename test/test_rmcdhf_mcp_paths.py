@@ -224,8 +224,8 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
     execute([*launcher, str(binaries / "spin-angular_mpi")], indexed, "case\nn\n", name="angular")
     raw = {}
     for rank in ("000", "001"):
-        shard = indexed / f"mpi_{rank}.spin-angular-index"
-        assert not list((indexed / rank).glob("*.spin-angular-index"))
+        shard = indexed / rank / f"mpi_{rank}.spin-angular-index"
+        assert not (indexed / shard.name).exists()
         raw[rank] = indexed_blocks(shard)
 
     solver = str(binaries / "mcdhf_mpi")
@@ -282,10 +282,17 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
         total_reads = run_reads
     assert {b"group", b"DA", b"YA", b"XA", b"H", b"multiplier", b"radial"} <= stages
     print(f"Two MPI ranks, two iterations: potential record bytes = {total_reads}")
+    flat = shutil.copytree(indexed, root / "flat")
+    for shard in flat.glob("*/mpi_*.spin-angular-index"):
+        shard.rename(flat / shard.name)
+    execute([*launcher, solver], flat, ANSWERS, name="scf")
+    for suffix, data in retained_outputs.items():
+        assert (flat / ("case" + suffix)).read_bytes() == data
+
     check_multiplier_sides(indexed, [*launcher, solver])
 
     work = shutil.copytree(indexed, root / "four-MiB-boundary")
-    shard = work / "mpi_001.spin-angular-index"
+    shard = work / "001/mpi_001.spin-angular-index"
     pad_first_group(shard, MAX_BATCH_RECORDS)
     log = execute([*launcher, solver, "--spin-angular-trace", "--spin-angular-verify",
                    f"--spin-angular-read-batch={MAX_BATCH_RECORDS}"], work, ANSWERS, name="scf")
@@ -328,22 +335,22 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
         ("sparse-32-overflow", "invalid sparse block dimensions or offset"),
     ]:
         work = shutil.copytree(indexed, root / name)
-        shard = work / "mpi_001.spin-angular-index"
+        shard = work / "001/mpi_001.spin-angular-index"
         if name == "basis":
             for suffix in ("_desc.parquet", "_header.toml"):
                 shutil.copyfile(reordered / f"case{suffix}", work / f"case{suffix}")
         elif name == "rank":
-            shutil.copyfile(work / "mpi_000.spin-angular-index", shard)
+            shutil.copyfile(work / "000/mpi_000.spin-angular-index", shard)
         elif name == "truncated":
             with shard.open("r+b") as stream:
                 stream.truncate(shard.stat().st_size - 1)
         elif name == "missing":
-            shard.unlink()
+            # A flat copy of the missing rank must not complete a partial current layout.
+            shard.rename(work / shard.name)
         elif name == "old-layout":
             for rank in ("000", "001"):
                 target = work / rank
-                target.mkdir(exist_ok=True)
-                (work / f"mpi_{rank}.spin-angular-index").rename(target / "case.mpi.spin-angular-index")
+                (target / f"mpi_{rank}.spin-angular-index").rename(target / "case.mpi.spin-angular-index")
                 shutil.copyfile(target / "case.mpi.spin-angular-index", target / "case.mpi.mcpidx")
         elif name == "group":
             with shard.open("r+b") as stream:

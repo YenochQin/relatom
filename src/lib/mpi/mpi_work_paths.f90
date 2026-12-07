@@ -1,10 +1,23 @@
 module mpi_work_paths
+    use calculation_state_files, only: mpi_rank_label
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: prepare_mpi_work_directories
+    public :: prepare_mpi_work_directories, mpi_scratch_directory
 contains
+    ! Resolve a configured root from the launch directory, even after entering a rank directory.
+    ! Omitting rank selects the root itself, e.g. to read an older flat file set.
+    pure function mpi_scratch_directory(startup_directory, scratch_root, rank) result(path)
+        character(*), intent(in) :: startup_directory, scratch_root
+        integer, optional, intent(in) :: rank
+        character(:), allocatable :: path
+
+        path = trim(scratch_root)
+        if (index(path, "/") /= 1) path = trim(startup_directory)//"/"//path
+        if (present(rank)) path = path//"/"//mpi_rank_label(rank)
+    end function mpi_scratch_directory
+
     ! Preserve the startup directory and select rank zero's serial I/O path.
     ! Enter each rank's numbered subdirectory and return the scratch root above it.
     subroutine prepare_mpi_work_directories (startup_directory, serial_io_directory, rank_scratch_root)
@@ -20,10 +33,10 @@ contains
         integer :: disk_configuration_unit
         character(len=*), intent(out):: startup_directory, serial_io_directory, rank_scratch_root
         integer :: directory_status_sum, mpi_return_code
-        ! Workers receive scratch roots in a fixed-width field. Rank subdirectories use I3.3 below.
-        integer, parameter:: scratch_path_capacity = 128, rank_directory_name_width = 3
+        ! Workers receive the configured scratch root in a fixed-width field.
+        integer, parameter:: scratch_path_capacity = 128
         character(len=scratch_path_capacity) :: scratch_path
-        character(len=rank_directory_name_width) :: rank_directory_name
+        character(:), allocatable :: rank_work_directory
         integer ::   scratch_path_length, destination_rank, startup_directory_length
         logical :: disks_file_exists
         character(:), allocatable :: scratch_environment_path, user_name
@@ -84,9 +97,9 @@ contains
         if (mpi_error_code /= 0) then
             print *, " error161 cannot enter MPI scratch directory ", trim(scratch_path), ", rank = ", mpi_rank
         else
-            write (rank_directory_name,"(I3.3)") mpi_rank
-            call enter_or_create(rank_directory_name, mpi_error_code)
-            if (mpi_error_code /= 0) print *, " error183 cannot enter MPI rank directory ", rank_directory_name
+            rank_work_directory = mpi_scratch_directory(startup_directory, scratch_path, mpi_rank)
+            call enter_or_create(rank_work_directory, mpi_error_code)
+            if (mpi_error_code /= 0) print *, " error183 cannot enter MPI rank directory ", rank_work_directory
         end if
 
         ! Count ranks that could not enter their work directories and abort collectively on any failure.

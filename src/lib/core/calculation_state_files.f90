@@ -12,7 +12,7 @@ module calculation_state_files
     public :: state_files, state_name_length, read_state_name, read_state_settings, files_for_state
     public :: read_state_entry, read_state_pair, property_state_arguments, resolve_mixing_file
     public :: state_pair_output_path
-    public :: named_angular_output
+    public :: mpi_rank_label, named_angular_output
     public :: orbital_input_path, mixing_input_path, ci_mixing_suffix, ci_solver_log_suffix
     public :: natural_orbital_path, isotope_shift_report_path
     public :: lsj_output_stem, lsj_label_path, transition_csv_path
@@ -76,17 +76,22 @@ contains
         files%scf_debug        = trim(name)//".rmcdhf.dbg"
     end function
 
+    pure function mpi_rank_label(rank) result(label)
+        integer, intent(in) :: rank
+        character(:), allocatable :: label
+        character(range(rank)+2) :: digits
+
+        write(digits, "(i0.3)") rank
+        label = trim(digits)
+    end function mpi_rank_label
+
     function rci_restart_path(name, rank) result(path)
         character(*), intent(in) :: name
         integer, optional, intent(in) :: rank
         character(:), allocatable :: path
-        character(16) :: rank_text
 
         path = trim(name)//".rci"
-        if (present(rank)) then
-            write(rank_text,"(I0.3)") rank
-            path = path//".rank"//trim(rank_text)
-        end if
+        if (present(rank)) path = path//".rank"//mpi_rank_label(rank)
         path = path//".restart"
     end function
 
@@ -305,7 +310,7 @@ contains
             end if
             if (len(basename)-suffix_separator_index /= 2 .or. verify(basename(suffix_separator_index+1:), "0123456789") /= 0) &
                 return
-            if (len(channel) == 6) then
+            if (len(channel) >= 6) then
                 if (verify(channel(4:), "0123456789") == 0) channel = channel(:3)
             end if
             named_angular_output = channel == "tmp" .or. stem == spin_angular_prefix

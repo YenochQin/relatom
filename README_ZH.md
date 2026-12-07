@@ -175,7 +175,7 @@ CMake 会自动查找 BLAS/LAPACK，并要求 GNU Fortran 15 或更新版本。
 | `mcdhf` | 同一描述符文件对、初猜轨道和自旋角系数 | 优化轨道 `name.wfn`、OL/EOL 混合系数 `name.mix`、`name.rmcdhf.summary`、`name.rmcdhf.log` |
 | `ci-solver` | 同一描述符文件对和 `name.wfn` | CI 混合系数 `name.cimix`、`name.cisum`、`name.ci-solver.log`、`name.rci.restart` |
 
-MPI 版本由 rank 0 询问状态名。`spin-angular_mpi` 直接在对应 rank 的临时根目录写入 `mpi_RRR.spin-angular-index`，例如 `mpi_tmp/mpi_000.spin-angular-index`。随后用相同基组和 rank 布局运行 `mcdhf_mpi`。求解器要求现行的通道名和分片路径，缺失时须用对应的角系数程序重新生成。缓存与重启文件的路径见[命名迁移](docs/implemented/design-0034-cache-restart-mcp-names.md)。描述符和轨道位于永久 I/O 目录，角系数程序和 SCF 的日志位于启动目录。`nucleus.nml` 提供计算目录共用的核与同位素数据。`ci-solver` 沿用先询问默认设置、再询问状态名的顺序。所有程序的状态名上限均为 127 个字符。双态报告或角系数缓存的文件名超过 255 字节时，写入 `state-pairs/<初态>/<末态><后缀>`，`isotope-line-shift` 使用上态和下态。[MPI 自旋角系数格式和验收](docs/implemented/design-0020-rmcdhf-mcp-io.md)
+MPI 版本由 rank 0 询问状态名。各 rank 的具名临时文件统一放在配置根目录的编号子目录内。例如 rank 0 将角系数分片写到 `mpi_tmp/000/mpi_000.spin-angular-index`，将 CI 续算文件写到 `mpi_tmp/000/name.rci.rank000.restart`。随后用相同基组和 rank 布局运行 `mcdhf_mpi`。求解器要求现行的通道名和分片路径，缺失时须用对应的角系数程序重新生成。缓存与重启文件的路径见[命名迁移](docs/implemented/design-0034-cache-restart-mcp-names.md)。描述符和轨道位于永久 I/O 目录，角系数程序和 SCF 的日志位于启动目录。`nucleus.nml` 提供计算目录共用的核与同位素数据。`ci-solver` 沿用先询问默认设置、再询问状态名的顺序。所有程序的状态名上限均为 127 个字符。双态报告或角系数缓存的文件名超过 255 字节时，写入 `state-pairs/<初态>/<末态><后缀>`，`isotope-line-shift` 使用上态和下态。[MPI 自旋角系数格式和验收](docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
 在计算目录运行 `nucleus`，可生成串行和 MPI 程序共用的 `nucleus.nml`。字段和单位见[输入说明](src/apps/nucleus/README.md)。
 

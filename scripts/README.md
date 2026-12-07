@@ -24,7 +24,7 @@
 
 ## 跨基组 LBL 角系数复用
 
-源层和目标层各使用独立的工作目录。源作业在全相互作用计算时加 `--save-lbl-source`，结束时写出 `spin-angular.lbl-source`（串行）或每个 `mpi_RRR.spin-angular-index.lbl-source`（MPI）。这些文件把实际通道或分片与基组、计算约定和 SHA-256 绑定。旧作业缺少该记录时，需要用源层描述符重新生成一次才能作为来源。复用生成的目标也可同时加此选项，供下一层使用。
+源层和目标层各使用独立的工作目录。源作业在全相互作用计算时加 `--save-lbl-source`，结束时写出 `spin-angular.lbl-source`（串行）或每个 `RRR/mpi_RRR.spin-angular-index.lbl-source`（MPI）。这些文件把实际通道或分片与基组、计算约定和 SHA-256 绑定。旧作业缺少该记录时，需要用源层描述符重新生成一次才能作为来源。复用生成的目标也可同时加此选项，供下一层使用。
 
 下例从含 `AS1/`、`AS2/` 及相邻层清单的计算目录运行。两层描述符均以 `atom` 命名，`suite` 指向 Suite 源码目录，`spin-angular` 和 rCSFs 4.3 或兼容版本在 PATH 上。准备步骤使用含 NumPy 的 Python 3.11 或以上版本。
 
@@ -43,7 +43,7 @@ printf 'atom\ny\n' | spin-angular --lbl-reuse ../AS1-to-AS2
 popd
 ```
 
-MPI 源的 `--source-output` 指向已收齐全部平铺分片及其完成记录的目录。目标 `spin-angular_mpi` 接受相同的 `--lbl-reuse`，所有 rank 须能读取该目录；相对路径按作业启动目录解析。MPI 的交互问题是是否采用 zero-first 分区，全相互作用回答 `n`。目标按自己的 rank 数分配列。LBL 和 RCI 复用相同的 MPI 校验方式。rank 0 顺序读取整块，核对已发布的 SHA-256，同时为每个 rank 生成其负责行或列的摘要。其余 rank 只读取块头、行列目录及自己的载荷进行校验，空分片只需校验元数据。
+MPI 源的 `--source-output` 指向包含各 rank 编号子目录的临时根目录。若 `disks` 将 ranks 分配在不同根目录，先按 `RRR/mpi_RRR.spin-angular-index` 收齐各分片及同目录的 `.lbl-source` 完成记录。已有的整套平铺数据也可读取。目标 `spin-angular_mpi` 接受相同的 `--lbl-reuse`，所有 rank 须能读取该目录；相对路径按作业启动目录解析。MPI 的交互问题是是否采用 zero-first 分区，全相互作用回答 `n`。目标按自己的 rank 数分配列。LBL 和 RCI 复用相同的 MPI 校验方式。rank 0 顺序读取整块，核对已发布的 SHA-256，同时为每个 rank 生成其负责行或列的摘要。其余 rank 只读取块头、行列目录及自己的载荷进行校验，空分片只需校验元数据。
 
 [准备程序](prepare_lbl_angular.py) 调用 `rcsfs match-csfs` 读取并验证两组实际描述符和 header。省略 `--manifest` 时按精确行匹配提取同序前缀；重复对称块可传入 `--block 旧块=新块`（从 0 开始）。程序校验源文件后用临时 SQLite 文件将积分组转为稀疏列，写出各块校验和和 `provenance.json`，全部成功后才发布新的输出目录。各块使用准备主机的字节序。保持已发布目录只读，保留源层普通角系数文件和完成记录以便追溯。
 

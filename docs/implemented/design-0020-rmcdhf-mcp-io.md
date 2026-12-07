@@ -11,9 +11,9 @@ Zn I AS2 已完成目标 XFS 的矩阵分段及逐轮页驻留诊断。Cd I 已�
 
 ## MPI 计算链
 
-直接运行 `rangular_mpi`，各 rank 在配置的临时根目录下生成 `mpi_RRR.spin-angular-index`。
-例如 rank 0 写 `mpi_tmp/mpi_000.spin-angular-index`。同一临时根目录的新计算写完后覆盖相应 rank 的分片。
-随后以相同的 rank 数、进程布局和描述符基组运行 `rmcdhf_mpi`。读取缺失、截断或身份不符的活动分片时通过 MPI 报错。
+运行 `spin-angular_mpi`，各 rank 在配置的临时根目录下生成 `RRR/mpi_RRR.spin-angular-index`。
+例如 rank 0 写 `mpi_tmp/000/mpi_000.spin-angular-index`。同一临时根目录的新计算写完后覆盖相应 rank 的分片。
+随后以相同的 rank 数、进程布局和描述符基组运行 `mcdhf_mpi`。读取缺失、截断或身份不符的活动分片时通过 MPI 报错。
 [旧文件名兼容方式](design-0034-cache-restart-mcp-names.md)
 
 现行普通 MPI 入口使用 EOL，每个对称块至少选择一个 ASF 根。求解器在首次构造势系数时收缩所需积分组，

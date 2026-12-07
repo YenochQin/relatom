@@ -26,7 +26,7 @@ from numpy.typing import NDArray
 
 Array = NDArray[Any]
 CHUNK = 1_000_000
-FLAT_MPI_NAME = re.compile(r"mpi_([0-9]{3,})\.spin-angular-index")
+MPI_SHARD_NAME = re.compile(r"mpi_([0-9]{3,})\.spin-angular-index")
 
 
 class SpinAngularError(ValueError):
@@ -332,13 +332,27 @@ def indexed_coefficient_groups(
         raise SpinAngularError(f"{shard.prefix}: indexed channel contribution total mismatch")
 
 
+def indexed_shard_paths(directory: Path) -> list[Path]:
+    """Choose one layout for the dataset, with numbered rank directories taking precedence."""
+    nested = []
+    for path in directory.glob("[0-9]*/mpi_*.spin-angular-index"):
+        match = MPI_SHARD_NAME.fullmatch(path.name)
+        if match and path.parent.name.isdecimal():
+            if path.parent.name != match[1]:
+                raise SpinAngularError(f"{path}: directory rank does not match filename")
+            nested.append(path)
+    if nested:
+        return sorted(nested)
+    return sorted(path for path in directory.glob("mpi_*.spin-angular-index") if MPI_SHARD_NAME.fullmatch(path.name))
+
+
 class Dataset:
     """A complete serial set or a complete collection of MPI rank files."""
 
     def __init__(self, directory: Path):
         self.directory = directory
         channels = {Path(path.name) for path in directory.glob("spin-angular.[0-9][0-9]")}
-        indexed_paths = sorted(path for path in directory.glob("mpi_*.spin-angular-index") if FLAT_MPI_NAME.fullmatch(path.name))
+        indexed_paths = indexed_shard_paths(directory)
         if indexed_paths:
             if channels:
                 raise SpinAngularError(f"{directory}: mixed indexed and sequential spin-angular file sets")
@@ -432,8 +446,8 @@ class Dataset:
 
     def load_indexed(self, paths: list[Path]) -> None:
         self.shards = []
-        first_path = self.directory / "mpi_000.spin-angular-index"
-        if first_path not in paths:
+        first_path = next((path for path in paths if path.name == "mpi_000.spin-angular-index"), None)
+        if first_path is None:
             raise SpinAngularError(f"{self.directory}: missing indexed shard for rank 0")
         first, self.metadata = read_indexed_shard(first_path)
         self.ncore, self.ncfs, self.ids, self.kmax, _ = self.metadata

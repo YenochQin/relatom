@@ -19,7 +19,7 @@ program rangular_mpi_main
     use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
     use orbital_csf_basis, only: csf_count
     use mcp_generation_options, only: max_coulomb_multipole_rank
-    use calculation_state_files, only: state_files, state_name_length, files_for_state
+    use calculation_state_files, only: mpi_rank_label, state_files, state_name_length, files_for_state
     use mpi_calculation_state, only: read_mpi_state_name, read_mpi_state_settings
 
     ! Procedure interfaces
@@ -52,7 +52,6 @@ program rangular_mpi_main
     logical ::  debug_output_enabled, is_restart, use_zero_first_partition
     character(len=128) :: startup_directory, permanent_directory, scratch_directory
     character(len=8):: block_labels(maximum_input_symmetry_blocks)
-    character(len=3) :: rank_suffix
     type(mpi_angular_input_options) :: input_options
     type(lbl_prefix_block) :: lbl_prefix
     type(state_files) :: calculation_files
@@ -71,7 +70,6 @@ program rangular_mpi_main
             startup=spin_angular_startup, &
         input_files=angular_startup_files(input_options%input_filename, &
             descriptor_header_path(input_options%input_filename, input_options%header_filename), input_options%lbl_directory))
-    write (rank_suffix, "(I3.3)") mpi_rank
     if (len(input_options%lbl_directory) > 0) then
         if (input_options%lbl_directory(1:1) /= "/") &
             input_options%lbl_directory = trim(startup_directory)//"/"//input_options%lbl_directory
@@ -131,7 +129,7 @@ program rangular_mpi_main
             & storage=input_format_name)
         ! Open the temporary spin-angular channels for this symmetry block.
         call open_temporary_mcp_channels (symmetry_block_index, max_coulomb_multipole_rank, &
-            & calculation_files%temporary//rank_suffix)
+            & calculation_files%temporary//mpi_rank_label(mpi_rank))
         call open_lbl_block(input_options%lbl_directory, indexed_output%basis_id, symmetry_block_index, csf_count, &
             lbl_prefix, verify_mpi_block_rows)
         call compute_spin_angular_coefficients_mpi (symmetry_block_index, is_restart, indexed_output, lbl_prefix)

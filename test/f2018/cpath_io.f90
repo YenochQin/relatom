@@ -1,6 +1,7 @@
 program cpath_io
     use, intrinsic :: iso_fortran_env, only: int64
     use mpi_state, only: mpi_process_count, mpi_rank, processor_name, processor_name_length
+    use mpi_work_paths, only: mpi_scratch_directory
     use mpi_utilities, only: initialize_mpi_runtime_with_status, finish_mpi_application
     use mpi_change_directory, only: change_mpi_directory
     use mpi_current_directory, only: get_mpi_working_directory
@@ -18,6 +19,8 @@ program cpath_io
     else
         call get_command_argument(mpi_rank + 1, expected)
     end if
+    if (mpi_scratch_directory(startdir, "relative", 1000) /= trim(startdir)//"/relative/1000") &
+        error stop "CPATH four-digit global rank"
     write(rank_text,"(I3.3)") mpi_rank
     if (trim(tmpdir) /= trim(expected)) error stop "CPATH temporary root"
     call get_mpi_working_directory(current, length)

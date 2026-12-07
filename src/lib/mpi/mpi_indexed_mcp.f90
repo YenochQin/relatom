@@ -6,6 +6,8 @@ module mpi_indexed_mcp
     use grasp_parameters, only: orbital_index_radix
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_bcast, mpi_comm_world, mpi_integer8, mpi_error_code, &
         mpi_barrier, mpi_character
+    use mpi_work_paths, only: mpi_scratch_directory
+    use calculation_state_files, only: mpi_rank_label
     use mpi_io_errors, only: fail_input_io_mpi
     implicit none (type, external)
     private
@@ -15,7 +17,7 @@ module mpi_indexed_mcp
     public :: read_indexed_contributions, indexed_column_count, decode_mcp_label
     public :: mcp_segment_size, mcp_group, contribution_bytes, mcp_group_directory_bytes
     public :: read_indexed_directory, validate_indexed_group, check_sparse_structure
-    public :: mpi_spin_angular_prefix
+    public :: mpi_spin_angular_prefix, mpi_spin_angular_input_prefix
 
     character(len=8), parameter :: magic = "GMCPIDX1", complete_magic = "MCPDONE1"
     character(*), parameter :: index_suffix = ".spin-angular-index"
@@ -56,16 +58,28 @@ module mpi_indexed_mcp
 
 contains
 
-    ! Resolve relative scratch roots against the directory from before the rank chdir.
     function mpi_spin_angular_prefix(startup_directory, scratch_root) result(prefix)
         character(*), intent(in) :: startup_directory, scratch_root
         character(:), allocatable :: prefix
-        character(16) :: rank_text
-
-        write(rank_text,"(I0.3)") mpi_rank
-        prefix = trim(scratch_root)//"/mpi_"//trim(rank_text)
-        if (index(prefix, "/") /= 1) prefix = trim(startup_directory)//"/"//prefix
+        prefix = mpi_scratch_directory(startup_directory, scratch_root, mpi_rank)//"/mpi_"//mpi_rank_label(mpi_rank)
     end function mpi_spin_angular_prefix
+
+    ! Select one layout collectively. A partial new generation must never borrow older flat shards.
+    function mpi_spin_angular_input_prefix(startup_directory, scratch_root) result(prefix)
+        use mpi_f08, only: mpi_allreduce, mpi_logical, mpi_lor, mpi_success
+        character(*), intent(in) :: startup_directory, scratch_root
+        character(:), allocatable :: prefix, flat_prefix
+        logical :: local_shards(2), available_layouts(2)
+        integer :: status
+
+        prefix = mpi_spin_angular_prefix(startup_directory, scratch_root)
+        flat_prefix = mpi_scratch_directory(startup_directory, scratch_root)//"/mpi_"//mpi_rank_label(mpi_rank)
+        inquire(file=prefix//index_suffix, exist=local_shards(1))
+        inquire(file=flat_prefix//index_suffix, exist=local_shards(2))
+        call mpi_allreduce(local_shards, available_layouts, 2, mpi_logical, mpi_lor, mpi_comm_world, status)
+        if (status /= mpi_success) call fail_input_io_mpi(status, -1, "select spin-angular shard directory")
+        if (.not. available_layouts(1) .and. available_layouts(2)) prefix = flat_prefix
+    end function mpi_spin_angular_input_prefix
 
     subroutine check_format(unit)
         integer, intent(in) :: unit

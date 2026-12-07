@@ -187,9 +187,9 @@ enter the same name at each `Name of state:` prompt. For example, the state
 | `mcdhf` | Same descriptor pair, `name.initial.wfn`, `spin-angular.NN` | `name.wfn` (optimized orbitals), `name.mix` (OL/EOL mixing), `name.rmcdhf.summary`, `name.rmcdhf.log` |
 | `ci-solver` | Same descriptor pair and `name.wfn` | `name.cimix` (CI mixing), `name.cisum`, `name.ci-solver.log`, `name.rci.restart` |
 
-MPI uses the same state name for the inputs. Each `spin-angular_mpi` rank writes
-`mpi_RRR.spin-angular-index` directly in its configured scratch root, such as
-`mpi_tmp/mpi_000.spin-angular-index` for rank 0. Run `mcdhf_mpi` with the same
+MPI uses the same state name for the inputs. Each rank writes its named scratch files in a numbered subdirectory of its configured
+scratch root. For example, rank 0 writes `mpi_tmp/000/mpi_000.spin-angular-index` and
+`mpi_tmp/000/name.rci.rank000.restart` during angular generation and CI respectively. Run `mcdhf_mpi` with the same
 basis and rank layout. If the required channels or shards are missing, regenerate them with
 `spin-angular` or `spin-angular_mpi`. For cache and restart paths, see
 [file naming and migration](docs/implemented/design-0034-cache-restart-mcp-names.md).

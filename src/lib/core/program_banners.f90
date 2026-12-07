@@ -40,7 +40,7 @@ module program_banners
         header_input, initial_orbitals, "Angular data      spin-angular.NN", "", "", ""])
     type(startup_description), parameter, public :: mcdhf_mpi_startup = startup_description( &
         mcdhf_startup%title, [character(128) :: nuclear_input, descriptor_input, header_input, &
-        initial_orbitals, "Angular data      <scratch>/mpi_<rank>.spin-angular-index", "", "", ""])
+        initial_orbitals, "Angular data      <scratch>/<rank>/mpi_<rank>.spin-angular-index", "", "", ""])
     type(startup_description), parameter, public :: ci_solver_startup = startup_description( &
         "Compute relativistic configuration interaction energies and mixing coefficients.", &
         [character(128) :: nuclear_input, descriptor_input, &

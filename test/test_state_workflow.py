@@ -30,11 +30,11 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     permanent = root / "serial io"
     permanent.mkdir()
     launch = root / "launch" if launcher else permanent
-    scratch = root / "scratch"
+    scratch_roots = (root / "scratch A", root / "scratch B")
     if launcher:
         launch.mkdir()
-        scratch.mkdir()
-        (launch / "disks").write_text(f"'{permanent}'\n'{scratch}'\n'{scratch}'\n")
+        # Each rank resolves its own relative scratch root from the launch directory.
+        (launch / "disks").write_text(f"'{permanent}'\n" + "".join(f"'../{scratch.name}'\n" for scratch in scratch_roots))
     (permanent / "nucleus.nml").write_bytes(
         (Path(__file__).resolve().parents[1] / "data/nucleus.nml").read_bytes()
     )
@@ -127,13 +127,16 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         for extension in (".rangular.log", ".rmcdhf.log"):
             assert (launch / (name + extension)).read_text().splitlines()[0] == name
         for rank in range(2 if launcher else 1):
+            channel_dir = permanent
             if launcher:
-                shard = scratch / f"mpi_{rank:03d}.spin-angular-index"
+                scratch = scratch_roots[rank]
+                channel_dir = scratch / f"{rank:03d}"
+                assert set(scratch.iterdir()) == {channel_dir}
+                shard = channel_dir / f"mpi_{rank:03d}.spin-angular-index"
                 assert shard.stat().st_size > 0
             else:
                 channels = list(permanent.glob("spin-angular.[0-9][0-9]"))
                 assert len(channels) == 4, channels
-            channel_dir = scratch / f"{rank:03d}" if launcher else permanent
             restart_name = f"{name}.rci.rank{rank:03d}.restart" if launcher else f"{name}.rci.restart"
             restart = channel_dir / restart_name
             assert restart.stat().st_size > 0
@@ -290,7 +293,8 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
 
     # Mark the disposable MCP headers as diagonal-only to exercise the legacy EAL rejection.
     if launcher:
-        for shard in scratch.glob("mpi_*.spin-angular-index"):
+        for rank, scratch in enumerate(scratch_roots):
+            shard = scratch / f"{rank:03d}/mpi_{rank:03d}.spin-angular-index"
             data = bytearray(shard.read_bytes())
             flags_offset = struct.calcsize("=8s8i8q")
             struct.pack_into("=q", data, flags_offset, 1)

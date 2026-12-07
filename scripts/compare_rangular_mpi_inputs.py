@@ -19,6 +19,7 @@ import time
 from typing import Any
 
 from compare_rangular_versions import THREAD_ENVIRONMENT, file_identity, save_json, stop_process
+from spin_angular_compare import indexed_shard_paths
 from verify_csf_descriptors import verify_descriptors
 
 
@@ -116,9 +117,11 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
     root_stages = execution["rank_stages"][0]
     execution["root_input_seconds"] = root_stages["input_header_and_broadcast"] + root_stages["csf_load_and_broadcast"]
     fingerprints = {}
-    for rank in range(arguments.ranks):
-        shard = directory / f"mpi_{rank:03d}.spin-angular-index"
-        fingerprints[shard.name] = mcp_fingerprints(shard)
+    shards = indexed_shard_paths(directory)
+    if {shard.name for shard in shards} != {f"mpi_{rank:03d}.spin-angular-index" for rank in range(arguments.ranks)}:
+        raise ValueError(f"Incomplete MPI spin-angular shard set in {directory}")
+    for shard in shards:
+        fingerprints[str(shard.relative_to(directory))] = mcp_fingerprints(shard)
     execution["output_sha256"] = {path: raw for path, (raw, _) in fingerprints.items()}
     execution["normalized_mcp_sha256"] = {path: normalized for path, (_, normalized) in fingerprints.items()}
     save_json(directory / "execution.json", execution)
@@ -164,8 +167,8 @@ def main() -> int:
     arguments = parser.parse_args()
     for name in ("executable", "csf", "descriptors", "header", "verifier", "mpiexec", "output", "scratch_root"):
         setattr(arguments, name, getattr(arguments, name).resolve())
-    if not 1 <= arguments.ranks <= 999 or arguments.repeat < 1 or not arguments.timeout > 0:
-        parser.error("Require 1..999 ranks, a positive repeat count and timeout")
+    if arguments.ranks < 1 or arguments.repeat < 1 or not arguments.timeout > 0:
+        parser.error("Require a positive rank count, repeat count and timeout")
     if arguments.output.exists():
         parser.error("Output directory must not already exist")
     arguments.output.mkdir(parents=True)

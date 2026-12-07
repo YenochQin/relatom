@@ -72,7 +72,7 @@ class MpiDescriptorTests(unittest.TestCase):
 
     @staticmethod
     def outputs(directory: Path) -> dict[str, bytes]:
-        return {str(path.relative_to(directory)): path.read_bytes() for path in directory.glob("mpi_*.spin-angular-index")}
+        return {str(path.relative_to(directory)): path.read_bytes() for path in directory.glob("*/mpi_*.spin-angular-index")}
 
     def dataset(self, directory: Path) -> spin_angular_compare.Dataset:
         return spin_angular_compare.Dataset(directory)

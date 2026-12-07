@@ -22,7 +22,16 @@
 
 `Participating nodes:` 汇总主机数、MPI rank 总数和每台主机上的 rank 数。配置 rank 本地工作目录的程序还会报告
 启动目录、rank 0 的串行 I/O 目录和并行 I/O 根目录。所有 rank 的路径值相同时显示一行，多个路径按相同值归并并标注
-适用的 rank，例如 `0-2,4`。排序临时文件和 RCI 续算分片等使用对应根目录下的编号子目录，当前角系数索引分片直接发布到临时根目录。
+适用的 rank，例如 `0-2,4`。`prepare_mpi_work_directories` 按 `disks`、`MPI_TMP`、`/scratch/$USER` 的顺序确定根目录，并创建和进入当前 rank 的工作目录。编号使用全局 rank，至少三位，例如 `000`、`001`、`1000`。
+
+| 使用临时目录的程序 | 写入各自 rank 子目录的文件 |
+| --- | --- |
+| `spin-angular_mpi` | 排序中间文件、相对路径的计时文件、索引分片（含发布前的 `.part-*`）和可选的 `.lbl-source` 完成记录 |
+| `mcdhf_mpi` | 角系数读取跟踪和位模式诊断 |
+| `ci-solver_mpi` | 各 rank 的 CI 续算文件及源记录，rank 0 的 `S.ci-solver.log` |
+| `biorthtransform_mpi`、`transition_mpi` | 双正交一体角系数缓存、跃迁多极角系数缓存 |
+
+程序以该工作目录为基准打开 rank 本地文件。需要显式路径时，使用 `mpi_scratch_directory(startup_directory, scratch_root, rank)` 取得同一目录，即使配置的是相对根目录也可在切换工作目录后使用。角系数和 SCF 的主日志写在启动目录。
 
 [`csf_progress_reporter`](../core/csf_progress.f90) 供按 CSF 顺序计算的串行和 MPI 应用复用。
 每个块或块对创建一个新的报告器，在进入本地 CSF 行或列时调用 `report(phase, block_index, csf_index, csf_count)`。
@@ -39,7 +48,7 @@ MPI 版本仅在 rank 0 调用并传入 `distributed=.true.`。跃迁计算还�
 
 ## 角系数分片与 RCI 复用校验
 
-每个 rank 以临时文件写 `GMCPIDX1` 分片，其中按块保存本地列的稀疏结构和 T/V 通道。写完目录与头部后，各 rank 依次同步、写完成尾标并关闭文件，再同步并各自重命名为 `mpi_RRR.spin-angular-index`。读取时通过集合通信选择路径布局并检查生成批次、基组摘要和块分区。只要存在任一平铺分片，所有 rank 都从平铺布局读取。全部 rank 都没有平铺分片时才使用调用方提供的旧路径。[文件布局与诊断](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
+每个 rank 以临时文件写 `GMCPIDX1` 分片，其中按块保存本地列的稀疏结构和 T/V 通道。写完目录与头部后，各 rank 依次同步、写完成尾标并关闭文件，再同步并各自重命名为 `mpi_RRR.spin-angular-index`。读取时通过集合通信选择路径布局并检查生成批次、基组摘要和块分区。优先读取编号子目录中的整套分片。仅当所有参与 rank 的编号子目录都没有对应分片时，才从配置根目录读取旧平铺分片。[文件布局与诊断](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
 跨基组 RCI 复用时，rank 0 核对整个矩阵块的摘要，再向各 rank 分发对应行的摘要。各工作进程读取分给自己的行并独立复核。
 

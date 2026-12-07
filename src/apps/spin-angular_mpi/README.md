@@ -4,7 +4,7 @@
 程序读取 `name_desc.parquet` 和配套的 `name_header.toml`。启用零阶优先分区时，
 从头文件的 `[block_info].zero_order_counts` 取得各块的零阶 CSF 数。
 
-各 rank 在配置的临时根目录生成 `mpi_RRR.spin-angular-index` 分片，rank 0 在启动目录写入 `name.rangular.log`。
+各 rank 在配置的临时根目录生成 `RRR/mpi_RRR.spin-angular-index` 分片，rank 0 在启动目录写入 `name.rangular.log`。
 相对临时根路径从启动目录解析。后续 MPI MCDHF 按相同的基组、进程数和临时目录布局读取分片。
 
 [自旋角系数通道说明](../spin-angular/README.md) · [MPI MCDHF](../mcdhf_mpi/README.md)

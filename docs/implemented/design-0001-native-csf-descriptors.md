@@ -20,7 +20,7 @@
 | `wfn-estimator` | `name_header.toml` 或 `--header FILE.toml`；只读轨道表和含 core 的 `header_info.electron_count`，写出初猜 `name.initial.wfn` |
 
 三步使用同一状态名选择描述符和轨道。串行 `spin-angular` 在工作目录写出 `spin-angular.NN`。
-`spin-angular_mpi` 在每个 rank 的临时根目录写 `mpi_RRR.spin-angular-index`，`mcdhf_mpi` 以相同基组和 rank 布局读取。
+`spin-angular_mpi` 在每个 rank 的编号子目录写 `mpi_RRR.spin-angular-index`，`mcdhf_mpi` 以相同基组和 rank 布局读取。
 旧 MPI 角系数需用当前生成器重新生成。[MPI 自旋角系数格式和验收](design-0020-rmcdhf-mcp-io.md)
 状态名 `name` 对应 `name_desc.parquet` 和 `name_header.toml`。
 串行与 MPI 的自旋角系数位置、日志及状态名输入见[状态名计算流程](../../README_ZH.md#输入与输出)。

@@ -126,6 +126,18 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         )
 
         if source_ranks:
+            # Archived flat shards and their receipts remain valid input for LBL preparation.
+            flat = root / "flat-source"
+            flat.mkdir()
+            for path in old_set.paths:
+                assert path.parent.name == f"{int(path.stem.removeprefix('mpi_')):03d}"
+                for source_file in (path, path.with_suffix(path.suffix + ".lbl-source")):
+                    shutil.copyfile(source_file, flat / source_file.name)
+            flat_package = root / "flat-prefix"
+            subprocess.run(prepare_command(rcsfs, root, flat, flat_package), check=True)
+            for block in package.glob("block-*.bin"):
+                assert (flat_package / block.name).read_bytes() == block.read_bytes()
+
             # A second independent generation in the target layout exercises empty ranks.
             same_layout = root / "same-layout"
             log = angular(same_layout, source_ranks, new, "--lbl-reuse", str(package))
@@ -186,7 +198,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         else:
             # Independent transport fixture: split one physical T term into two equal contributions.
             split_source = shutil.copytree(source, root / "duplicate-source")
-            shard = split_source / "mpi_000.spin-angular-index"
+            shard = split_source / "000/mpi_000.spin-angular-index"
             pad_first_group(shard, 1)
             payload = bytearray(shard.read_bytes())
             directory = HEADER.unpack_from(payload)[-3] - 1
@@ -215,12 +227,13 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
             )
 
             broken_source = shutil.copytree(source, root / "bad-mpi")
-            (broken_source / "mpi_001.spin-angular-index").unlink()
+            missing = broken_source / "001/mpi_001.spin-angular-index"
+            missing.rename(broken_source / missing.name)
             foreign = root / "foreign-mpi"
             angular(foreign, 2, old, "--save-lbl-source")
             mixed = shutil.copytree(source, root / "mixed-mpi")
             for suffix in ("", ".lbl-source"):
-                shard = "mpi_001.spin-angular-index" + suffix
+                shard = "001/mpi_001.spin-angular-index" + suffix
                 shutil.copyfile(foreign / shard, mixed / shard)
             rejected = root / "mixed-prefix"
             attempt = subprocess.run(

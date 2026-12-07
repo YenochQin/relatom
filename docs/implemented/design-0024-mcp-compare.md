@@ -10,7 +10,7 @@
 ## 使用
 
 下列命令从本仓库根目录执行。`reference` 和 `candidate` 是分别保存原版和修改版输出的目录，
-各自保留完整的串行 `spin-angular.NN` 或临时根目录中的 MPI 分片 `mpi_RRR.spin-angular-index`。
+各自保留完整的串行 `spin-angular.NN` 或临时根目录下的 MPI 分片 `RRR/mpi_RRR.spin-angular-index`（也支持整套旧平铺分片）。
 归档时保留生成自旋角系数的 CSF 输入和行序信息。
 
 ```fish

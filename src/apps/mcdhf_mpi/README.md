@@ -27,7 +27,7 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 | --- | --- |
 | [`configure_debug_output.f90`](../mcdhf_mpi/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
 | [`configure_debug_output_mpi.f90`](../mcdhf_mpi/configure_debug_output_mpi.f90) | 在 rank 0 处理调试选项并广播诊断位，使各 rank 采用相同的临时诊断设置。 |
-| [`connect_mcp_files.f90`](../mcdhf_mpi/connect_mcp_files.f90) | 打开临时根目录中的 `mpi_RRR.spin-angular-index`，校验分片身份及布局并安装基组和相互作用元数据。 |
+| [`connect_mcp_files.f90`](../mcdhf_mpi/connect_mcp_files.f90) | 打开临时根目录下的 `RRR/mpi_RRR.spin-angular-index`，校验分片身份及布局并安装基组和相互作用元数据。 |
 | [`load_csf_basis_data_mpi.f90`](../mcdhf_mpi/load_csf_basis_data_mpi.f90) | 调用 MPI 适配器，由 rank 0 验证并读取描述符，各 rank 对照自己的自旋角系数元数据并取得广播的占据和块信息。 |
 | [`read_eol_average_options_mpi.f90`](../mcdhf_mpi/read_eol_average_options_mpi.f90) | rank 0 读取目标根和轨道优化控制，广播各块最高根、请求根列表、权重与更新顺序，为共享波函数更新分配状态。 |
 | [`read_eol_level_weights.f90`](../mcdhf_mpi/read_eol_level_weights.f90) | 等权与统计权用标记保留到根求出后确定。自定义输入要求正权重，立即除以权重总和。 |
