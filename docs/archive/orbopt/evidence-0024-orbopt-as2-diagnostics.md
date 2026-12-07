@@ -131,7 +131,7 @@ degrade the splittings, with AS2 swapping J3/J4. Matching used the dominant
 # 2026-09-01 `mkdisks` 路径解析缺陷记录
 
 Slurm 诊断作业 `511` 已确认：当前实际调用的是
-`graspkit-tools/scripts/mkdisks`，该脚本把第二个参数解释为基础目录，
+`relatom-workflows/scripts/mkdisks`，该脚本把第二个参数解释为基础目录，
 并无条件追加 `/mpi_tmp`。因此调用：
 
 ```sh

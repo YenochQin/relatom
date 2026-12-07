@@ -42,7 +42,7 @@
 
 ## 已复现的 isodata 失败路径
 
-`read_isotope_data` 只在文件不存在的分支设置 `path_length`。当文件存在、底层 OPEN 返回失败时，该例程用 `isotope_file_path(1:path_length)` 输出诊断。异常输入共用的 `open_calculation_file` 返回了失败状态，调用端可以实际到达这条语句。[候选源码诊断位置](https://github.com/YenochQin/grasp-atomic-suite/blob/ec4e727fe79a91affb03bc6da5dd54fc6765f0f9/src/lib/core/isotope_data_input.f90#L35) · [打开文件及返回状态](https://github.com/YenochQin/grasp-atomic-suite/blob/ec4e727fe79a91affb03bc6da5dd54fc6765f0f9/src/lib/core/file_open.f90)
+`read_isotope_data` 只在文件不存在的分支设置 `path_length`。当文件存在、底层 OPEN 返回失败时，该例程用 `isotope_file_path(1:path_length)` 输出诊断。异常输入共用的 `open_calculation_file` 返回了失败状态，调用端可以实际到达这条语句。[候选源码诊断位置](https://github.com/YenochQin/relatom/blob/ec4e727fe79a91affb03bc6da5dd54fc6765f0f9/src/lib/core/isotope_data_input.f90#L35) · [打开文件及返回状态](https://github.com/YenochQin/relatom/blob/ec4e727fe79a91affb03bc6da5dd54fc6765f0f9/src/lib/core/file_open.f90)
 
 用候选提交中的原例程、依赖模块和自带 Ni 的 `data/isodata` 在本机 GNU Fortran 16.2.0 上做隔离对照。正常运行在两种整数初值下均读到核电荷 28。将测试进程的文件描述符上限设为 64，再打开临时文件直至耗尽，保持 `isodata` 存在。在 `-fcheck=all` 下，仅改变用于暴露未赋值整数的编译选项，即得到两种结果。
 

@@ -23,7 +23,7 @@ An earlier phase-1 writeup is already in [evidence-0023-rhfs-mpi-hfsgg-optimizat
 
 File:
 
-- [src/appl/rhfs90/hfsgg_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/rhfs90/hfsgg_mpi.f90)
+- [src/appl/rhfs90/hfsgg_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/rhfs90/hfsgg_mpi.f90)
 
 Main retained changes:
 
@@ -51,7 +51,7 @@ Related commits:
 
 File:
 
-- [src/appl/rhfs90/hfsgg_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/rhfs90/hfsgg_mpi.f90)
+- [src/appl/rhfs90/hfsgg_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/rhfs90/hfsgg_mpi.f90)
 
 Retained change:
 
@@ -70,7 +70,7 @@ Related commit:
 
 File:
 
-- [src/lib/librang90/recop2.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/recop2.f90)
+- [src/lib/librang90/recop2.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/recop2.f90)
 
 Historical change and current outcome:
 
@@ -94,7 +94,7 @@ Related commits:
 
 File:
 
-- [src/lib/librang90/diaga3.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/diaga3.f90)
+- [src/lib/librang90/diaga3.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/diaga3.f90)
 
 Main retained changes:
 
@@ -115,7 +115,7 @@ Related commit:
 
 File:
 
-- [src/lib/librang90/diaga4.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/diaga4.f90)
+- [src/lib/librang90/diaga4.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/lib/librang90/diaga4.f90)
 
 Main retained changes:
 

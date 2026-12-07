@@ -74,7 +74,7 @@ set -gx FC (command -v gfortran)
 set -gx OMPI_FC $FC
 $FC -dumpfullversion
 mpifort -dumpfullversion
-set -l tools_dir (realpath ../graspkit-tools)
+set -l tools_dir (realpath ../relatom-workflows)
 ./configure.sh --build-dir "$build_dir" -DGRASP_BUILD_SERIAL_APPS=ON \
     "-DPython3_EXECUTABLE=$tools_dir/.venv/bin/python" "-DRCSFS_TEST_CLI=$tools_dir/.venv/bin/rcsfs"
 cmake --build "$build_dir" --target rdensity rdensity_mpi test.rdensity_natural_orbitals --parallel 4

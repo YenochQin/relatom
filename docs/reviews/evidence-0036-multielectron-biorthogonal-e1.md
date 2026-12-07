@@ -36,7 +36,7 @@
 
 ```fish
 set -gx TMPDIR (realpath ../temp/tests)
-set -gx RCSFS_TEST_CLI (realpath ../graspkit-tools/.venv/bin/rcsfs)
+set -gx RCSFS_TEST_CLI (realpath ../relatom-workflows/.venv/bin/rcsfs)
 set -gx OMP_NUM_THREADS 1
 set -gx OPENBLAS_NUM_THREADS 1
 for build in ../temp/tests/fv.raqrp1/check ../temp/tests/rci-p1/release

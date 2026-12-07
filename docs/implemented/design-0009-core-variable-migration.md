@@ -1707,7 +1707,7 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 | `start` | `scf_c::nda` | `nda` | `direct_orbital_indices` |
 | `start` | `scf_c::da` | `da` | `direct_coefficients` |
 
-## [run_timer_start.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/0963cd6a764d01d5714df164af3295ac220c3543/src/lib/core/run_timer_start.f90)
+## [run_timer_start.f90](https://github.com/YenochQin/relatom/blob/0963cd6a764d01d5714df164af3295ac220c3543/src/lib/core/run_timer_start.f90)
 
 此处记录首次重命名。当前应用通过 [run_timer.f90](../../src/lib/core/run_timer.f90) 计时。
 
@@ -1722,7 +1722,7 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 
 保留 `nymduhmsm`（仅声明）、`chdate`（仅声明）、`chtime`（仅声明）、`chzone`（仅声明）、`msg`（仅声明）。
 
-## [run_timer_finish.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/0963cd6a764d01d5714df164af3295ac220c3543/src/lib/core/run_timer_finish.f90)
+## [run_timer_finish.f90](https://github.com/YenochQin/relatom/blob/0963cd6a764d01d5714df164af3295ac220c3543/src/lib/core/run_timer_finish.f90)
 
 ### `run_timer_finish → stoptime`
 

@@ -1,17 +1,13 @@
-# grasp-atomic-suite
-
-全部保留的 CSF 消费程序现已使用原生描述符 Parquet + 配套 header TOML。
-输入约定、Rust 依赖与测试方式见[原生输入说明](docs/implemented/design-0001-native-csf-descriptors.md)。
-reader 源码已内置于本仓库，随 suite 编译为 `build/lib/libcsf_descriptor.a`，
-无需外部 rCSFs 源码或预编译 reader 库，计算运行不依赖 Python 转换。
+# RelAtom
 
 中文 | [English](README.md)
 
-`grasp-atomic-suite` 是一个面向相对论原子结构与原子性质计算的 Fortran 研究开发仓库。它保留原版 RMCDHF，并与 `hyperfine`、`isotope`、`gj` 共享 GRASP 数值库，用于轨道优化、超精细结构、同位素位移和 Landé `g_J` 因子的计算、验证与性能优化。
+RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran 程序套件。
+它采用多组态 Dirac–Hartree–Fock（MCDHF）方法变分优化轨道，再通过相对论组态相互作用（RCI）
+计算原子态和能级。性质计算包括辐射跃迁、超精细结构、同位素位移、径向电子密度、自然轨道和 Landé `g_J` 因子。
 
-本仓库不是上游 GRASP 的最小镜像。它保留了传统 GRASP 数值库和应用组织方式，同时加入了 CMake 构建、MPI 目标、`gj` 独立程序、回归数据和面向 `g_J`/MPI 优化的开发文档。
-
-普通应用目录现已去掉旧 `90` 标记，Landé 因子程序命令为 `gj` 和 `gj_mpi`；对应关系和重新构建方式见[程序命名说明](docs/implemented/design-0005-program-naming.md)。
+使用配置态函数（CSF）的程序通过内置读取库读取 Parquet 描述符和配套 TOML 头文件。
+输入约定与构建要求见[原生输入说明](docs/implemented/design-0001-native-csf-descriptors.md)。
 
 ## 代码结构
 
@@ -143,7 +139,7 @@ GraspKit 工作区内的 Suite 根目录配置独立的 Check 构建。服务器
 set build_dir ../temp/tests/suite-gf16-check
 ./configure.sh --debug --profile f2018-check --build-dir "$build_dir" \
   -DRCSFS_TEST_CLI=(command -v rcsfs)
-../graspkit-tools/.venv/bin/python test/f2018/check.py "$build_dir" --jobs 4
+../relatom-workflows/.venv/bin/python test/f2018/check.py "$build_dir" --jobs 4
 ```
 
 优化后的严格验收使用 `--profile f2018-audit`，省略 `--debug`，并另建构建目录。

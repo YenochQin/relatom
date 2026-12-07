@@ -14,7 +14,7 @@
 ```fish
 # 在已有输入目录运行；替换安装路径和问答文件。
 OMP_NUM_THREADS=8 OMP_DYNAMIC=FALSE JJ2LSJ_PROFILE=1 \
-    /path/to/grasp-atomic-suite/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
+    /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 ```
 
 `JJ2LSJ_PROFILE=1` 在当前目录写出 `S.mcdhf.lsj.profile.csv` 或 `S.ci.lsj.profile.csv`，

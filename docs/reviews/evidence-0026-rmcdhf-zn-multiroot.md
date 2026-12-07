@@ -55,6 +55,6 @@
 
 ```fish
 set calculation temp/tests/zn-p1
-env OPENBLAS_NUM_THREADS=1 graspkit-tools/.venv/bin/python "$calculation/analyze.py"
-env OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR="$calculation/tmp/mpl" graspkit-tools/.venv/bin/python "$calculation/extra_checks.py"
+env OPENBLAS_NUM_THREADS=1 relatom-workflows/.venv/bin/python "$calculation/analyze.py"
+env OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR="$calculation/tmp/mpl" relatom-workflows/.venv/bin/python "$calculation/extra_checks.py"
 ```

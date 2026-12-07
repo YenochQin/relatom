@@ -110,7 +110,7 @@
 
 ```fish
 ctest --test-dir build --output-on-failure
-../graspkit-tools/.venv/bin/python scripts/check_explicit_contexts.py build \
+../relatom-workflows/.venv/bin/python scripts/check_explicit_contexts.py build \
     --output build/explicit-contexts.json
 ```
 

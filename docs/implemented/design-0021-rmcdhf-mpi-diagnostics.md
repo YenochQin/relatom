@@ -62,7 +62,7 @@ SETCOF 仍扫描自旋角系数文件；Davidson 的 SPICMVmpi 仍按 rank 分�
 在独立终端运行，从 suite 根目录执行，替换为实际本机 `mpirun` PID 和新输出目录：
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/sample_rmcdhf_mpi.py \
+../relatom-workflows/.venv/bin/python scripts/sample_rmcdhf_mpi.py \
     --pid 12345 \
     --output /path/to/local-diagnostics/run-01 \
     --interval 2 --details-interval 30 --duration 86400 --max-mib 256
@@ -141,8 +141,8 @@ CTest 注册名为 `mcdhf_mpi_sampler`。采样器首版通过 15 项 Python 回
 CTest 当时全部通过，其中包括本采样器。未运行科学计算。
 
 ```fish
-../graspkit-tools/.venv/bin/python test/test_sample_rmcdhf_mpi.py
-../graspkit-tools/.venv/bin/python test/rmcdhf/check_upstream.py .
+../relatom-workflows/.venv/bin/python test/test_sample_rmcdhf_mpi.py
+../relatom-workflows/.venv/bin/python test/rmcdhf/check_upstream.py .
 ```
 
 字段定义：[proc_pid_stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)、

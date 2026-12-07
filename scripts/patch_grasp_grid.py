@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview, apply, check, or restore radial-grid edits to a grasp-atomic-suite tree.
+"""Preview, apply, check, or restore radial-grid edits to a relatom tree.
 
 This patches known source locations, not calculation files or installed binaries.
 The script in scripts/ edits the src/ directory alongside scripts/.
@@ -691,7 +691,7 @@ def main(argv: list[str] | None = None) -> int:
                 apply(root, changes, args.backup_dir)
                 print(
                     "Applied. Rebuild ALL libraries and programs, including MPI, and install them "
-                    "using the grasp-atomic-suite README CMake workflow."
+                    "using the relatom README CMake workflow."
                 )
         elif not args.apply:
             print(

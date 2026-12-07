@@ -92,7 +92,7 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
     --source-restart mpi_tmp/*/case.rci.rank*.restart
 ```
 
-## 批量修改 grasp-atomic-suite 径向网格
+## 批量修改 RelAtom 径向网格
 
 `patch_grasp_grid.py` 根据脚本文件的实际位置找到与 `scripts/` 同级的 `src/`。
 要修改某个 Suite 副本，请运行该副本 `scripts/` 中的脚本。命令行 `--nnnp` 和 TOML
@@ -101,7 +101,7 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
 只传容量时，脚本只修改该中央定义。有限核默认点数引用 `max_radial_points`，因此会随容量改变。
 如需指定有限核运行时的默认点数，使用 `--n` 或 TOML `n`。
 
-脚本使用 Python 3.11 或以上版本的标准库。本工作区使用 `graspkit-tools/.venv`。
+脚本使用 Python 3.11 或以上版本的标准库。本工作区使用 `relatom-workflows/.venv`。
 每组参数使用独立的 Suite 源码副本。修改完成后，按[构建说明](../README_ZH.md)全量重编译
 所有实际使用的串行和 MPI 程序。交互输入和RCI 续算文件 可覆盖新默认网格，
 `GRASP_COUNT_ACCY` 可覆盖工作容差。数值收敛须通过独立计算验证。
@@ -126,7 +126,7 @@ nnnp = 1990
 正常修改需在 `[GRID_PARAMETERS]` 中填写至少一个参数。省略的网格参数保留原赋值。
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/patch_grasp_grid.py
+../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py
 ```
 
 先预览改动，再设置 `RUN_MODE = "apply"` 写入，最后可用 `RUN_MODE = "check"` 验证。
@@ -137,7 +137,7 @@ nnnp = 1990
 显式命令行请求独立于 `config.toml`。以下命令预览当前脚本所属 Suite 的容量修改。
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/patch_grasp_grid.py --nnnp 1990 --diff
+../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py --nnnp 1990 --diff
 ```
 
 在同一命令后加 `--apply` 写入，或加 `--check` 检查。以下选项控制各入口的默认值。
@@ -160,7 +160,7 @@ nnnp = 1990
 且只接受这两个网格参数。下面以扩容到 1990 并保留 590 个有限核默认点为例。
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/patch_grasp_grid.py \
+../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py \
   --capacity-only --nnnp 1990 --n 590 --diff
 ```
 
@@ -171,7 +171,7 @@ nnnp = 1990
 预览、检查及无变化的重复应用不会创建备份。
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/patch_grasp_grid.py \
+../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py \
   --restore /path/to/new-backup --diff
 ```
 
@@ -186,7 +186,7 @@ nnnp = 1990
 ### 离线验证
 
 ```fish
-../graspkit-tools/.venv/bin/python test/test_patch_grasp_grid.py
+../relatom-workflows/.venv/bin/python test/test_patch_grasp_grid.py
 ```
 
 Fortran 编译器可用时，测试会编译最小用例，验证中央容量经转导后能用于共享数组。

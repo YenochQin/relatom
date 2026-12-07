@@ -10,7 +10,7 @@
 ## 1. 共用的 CSF 匹配流程
 
 1. **确定来源和块。** 读取两次运行各自绑定的 V3 Parquet 与 header，验证摘要、电子数、闭壳层和显式块边界。块按来源及对称性 `(2J, 宇称)` 对齐。同一对称性出现多块时，使用可追溯的显式块对应关系。对应有歧义时，该块回到全量计算。新出现的块从头计算。
-2. **取得一对一的行号映射。** LBL 优先读取 `csfs-split` 输出并通过校验的层间前缀。ML 若来自同一全池，以已校验的「全池摘要、全池行号」求交集，并核对每轮入选索引与实际子集、块内次序的绑定。对于独立生成的描述符，先对齐有序轨道表，按 V3 规则补空壳层，逐项比较占据数、资深数（seniority）、子壳层角动量、累计耦合、总角动量和宇称。复用 rCSFs 的 `match_csfs` / `match_indices` 及轨道映射逻辑，为返回的全局位置补上显式块校验。身份重复、耦合顺序冲突或相位约定无法核实时，标记受影响的行并回退。[V3 描述符契约](https://github.com/YenochQin/rCSFs/blob/511ef2db61421fef845eac598794adfd8829f523/docs/CSF_DESCRIPTOR_GUIDE.md) · [rCSFs 精确匹配](https://github.com/YenochQin/rCSFs/blob/511ef2db61421fef845eac598794adfd8829f523/src/descriptor_operations.rs#L260) · [Tools 的全池索引绑定](https://github.com/YenochQin/graspkit-tools/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/ml_csf_choosing/ml_module/index_binding.py)
+2. **取得一对一的行号映射。** LBL 优先读取 `csfs-split` 输出并通过校验的层间前缀。ML 若来自同一全池，以已校验的「全池摘要、全池行号」求交集，并核对每轮入选索引与实际子集、块内次序的绑定。对于独立生成的描述符，先对齐有序轨道表，按 V3 规则补空壳层，逐项比较占据数、资深数（seniority）、子壳层角动量、累计耦合、总角动量和宇称。复用 rCSFs 的 `match_csfs` / `match_indices` 及轨道映射逻辑，为返回的全局位置补上显式块校验。身份重复、耦合顺序冲突或相位约定无法核实时，标记受影响的行并回退。[V3 描述符契约](https://github.com/YenochQin/relatom-csf/blob/511ef2db61421fef845eac598794adfd8829f523/docs/CSF_DESCRIPTOR_GUIDE.md) · [rCSFs 精确匹配](https://github.com/YenochQin/relatom-csf/blob/511ef2db61421fef845eac598794adfd8829f523/src/descriptor_operations.rs#L260) · [Tools 的全池索引绑定](https://github.com/YenochQin/relatom-workflows/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/ml_csf_choosing/ml_module/index_binding.py)
 3. **表示共同、新增和移除的行。** 对每个块，设旧集合为 A，目标集合为 B，共同部分 C = A ∩ B，新增部分 N = B − A。输出 C 的旧、新块内位置，N 的目标位置以及已移除的源位置。映射契约注明索引起点，区分全池序号、块内序号和 MPI 局部位置。LBL 前缀可用一段区间表示，一般交集用行级映射表示。按目标下三角遍历或分段合并，使每个目标对恰好处理一次，避免建立与全部候选对数同规模的查找表。
 4. **校验旧数据的覆盖范围。** 上一步只证明两个 CSF 的身份。各程序还须核对源产物与源基组、计算选项、格式及完成记录的绑定。只有完整覆盖且筛选规则兼容的旧区域，才可把稀疏记录中的缺项解释为零或按阈值省略。坏分片、缺行和未计算区不能这样处理。无法证明兼容的范围交回原计算内核，记录原因。新文件按目标描述符、块序、行序和目标 MPI 布局写出，完成并校验后发布。[现行分片与来源校验](../implemented/design-0034-cache-restart-mcp-names.md)
 
@@ -20,7 +20,7 @@ rCSFs 的 `match-csfs --manifest … --json` 校验并输出相邻 LBL 层的块
 
 **前缀约定适用于同一次 LBL 拆分的输出，按显式对称块成立。** 设某块在上一层有 m 个 CSF，将两层嵌入同一有序轨道表后，新层该块的前 m 行须逐行等于上一层的全部行。新增行接在其后。同一块经过 AS1 → AS2 → AS3 后，AS3 依次包含 AS1 全部行、AS2 新增行、AS3 新增行。例如某块的三层输出可为 `[a,c]`、`[a,c,b]`、`[a,c,b,d]`。前一块增长可使后一块的文件起始行移动，消费者须使用目标 header 的块偏移。
 
-- **入口与输入。** rCSFs 原生命令 `csfs-split` 默认按显式块排列逐层前缀。输入是一份已生成的源描述符、配套 header，以及由小到大排列的目标活性空间。拆分时验证各层轨道限制逐层嵌套。[命令入口](https://github.com/YenochQin/rCSFs/blob/511ef2db61421fef845eac598794adfd8829f523/src/cli/commands.rs#L193) · [现有活性空间拆分](https://github.com/YenochQin/rCSFs/blob/511ef2db61421fef845eac598794adfd8829f523/src/descriptor_operations.rs#L327)
+- **入口与输入。** rCSFs 原生命令 `csfs-split` 默认按显式块排列逐层前缀。输入是一份已生成的源描述符、配套 header，以及由小到大排列的目标活性空间。拆分时验证各层轨道限制逐层嵌套。[命令入口](https://github.com/YenochQin/relatom-csf/blob/511ef2db61421fef845eac598794adfd8829f523/src/cli/commands.rs#L193) · [现有活性空间拆分](https://github.com/YenochQin/relatom-csf/blob/511ef2db61421fef845eac598794adfd8829f523/src/descriptor_operations.rs#L327)
 - **一次扫描，多层输出。** 对源描述符的每个显式块，把每行归到其占据轨道首次满足的目标层，保留同组行在源块中的相对顺序。各层按组累积输出，并写入该层的轨道表及绑定 header。若最大层也需要前缀顺序，将它列为拆分目标并写到独立输出路径。大块可用顺序临时文件分批合并。
 - **把顺序变成可校验的数据。** 拆分时记录相邻两层输出的描述符及 header 的摘要、顺序约定版本、显式块对应和各块父层行数。为公共前缀记录统一轨道表示下的顺序摘要。消费端验证绑定后直接使用块内 `i → i`，顺序校验即可跳过全基组排序和逐行搜索。空增量层允许前缀覆盖全块，新块的父层长度为零。使用独立的层间信息，前缀长度只表达来源顺序，不写入控制物理截断的字段。
 - **失败行为。** 请求 LBL 前缀拆分时，层序不嵌套、块内身份重复或输出前缀校验失败均应报告受影响的层或块，成功校验后才发布本批描述符及其绑定信息。缺少前缀信息的既有描述符按第 1 节作精确匹配。
@@ -35,7 +35,7 @@ rCSFs 的 `match-csfs --manifest … --json` 校验并输出相邻 LBL 层的块
 
 ### ML 固定轨道 RCI
 
-首个可验收范围为固定轨道、全相互作用、常规 Dirac–Coulomb 装配。核对实际读入的径向轨道（含顺序、相位与 P/Q）、网格、核模型、物理常数、算符选项、数值阈值及装配约定。Tools 的 ML 流程在每轮 RCI 前准备轨道，来源文件名相同仍需核对当轮有效输入。启用依赖预计算混合系数的筛选时，首版走全量装配。[ML 计算入口](https://github.com/YenochQin/graspkit-tools/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/initialization_tools/generate_run_script.py#L456) · [RCI 装配与筛选](../../src/apps/ci-solver/assemble_hamiltonian_block.f90)
+首个可验收范围为固定轨道、全相互作用、常规 Dirac–Coulomb 装配。核对实际读入的径向轨道（含顺序、相位与 P/Q）、网格、核模型、物理常数、算符选项、数值阈值及装配约定。Tools 的 ML 流程在每轮 RCI 前准备轨道，来源文件名相同仍需核对当轮有效输入。启用依赖预计算混合系数的筛选时，首版走全量装配。[ML 计算入口](https://github.com/YenochQin/relatom-workflows/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/initialization_tools/generate_run_script.py#L456) · [RCI 装配与筛选](../../src/apps/ci-solver/assemble_hamiltonian_block.f90)
 
 从完整旧矩阵按映射读取共同部分 H[C,C]，重排到本轮位置，计算 H[C,N]、H[N,N]。沿用 `.rci.restart` 对**源基组**的身份校验，在独立的跨基组复用入口读取合格的源行。校验源记录、完整性与计算设置后，重新构造目标块头、对角与能量位移、稀疏行和目标 rank 分片。目标作业在完整 H 上重新求解各根。旧混合系数最多可作为投影初猜，首轮验收使用相同求解器设置与全量装配对照。[续算记录读取器](../../src/lib/ci-solver_common/rci_restart_records.f90) · [MPI 块装配与平均能量](../../src/apps/ci-solver_mpi/assemble_ci_matrix_from_restart.f90)
 

@@ -4,7 +4,7 @@
 48 ranks 的普通 `rmcdhf_mpi` EOL 路径及配套的 `rangular_mpi`。Suite `0f356733` 已完成
 阶段 0–2 的接入与本地回归。阶段 3 以 Zn I、Cd I 对照验证读盘和墙钟收益，以 Suite
 `ec4e727f` 的 Cd I 作业 46、47 验证 C 版完整收敛及当前节点的内存配额。后续扩展验证按需安排。
-[现行格式与本地验收](../implemented/design-0020-rmcdhf-mcp-io.md) · [原实施计划](https://github.com/YenochQin/grasp-atomic-suite/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/docs/plans/rmcdhf_mcp_io_2026-11-22.md)
+[现行格式与本地验收](../implemented/design-0020-rmcdhf-mcp-io.md) · [原实施计划](https://github.com/YenochQin/relatom/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/docs/plans/rmcdhf_mcp_io_2026-11-22.md)
 
 ## 阶段 3 验收结果
 

@@ -29,7 +29,7 @@ The main runtime-facing code paths covered by this branch are:
 
 File:
 
-- [src/appl/ris4/ris_cal_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/ris_cal_mpi.f90)
+- [src/appl/ris4/ris_cal_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/ris_cal_mpi.f90)
 
 Main retained change:
 
@@ -49,10 +49,10 @@ Related commit:
 
 Files:
 
-- [src/appl/ris4/densnew_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_mpi.f90)
-- [src/appl/ris4/densnew_seltz_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_seltz_mpi.f90)
-- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
-- [src/appl/ris4/smsread_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsread_mpi.f90)
+- [src/appl/ris4/densnew_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_mpi.f90)
+- [src/appl/ris4/densnew_seltz_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_seltz_mpi.f90)
+- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
+- [src/appl/ris4/smsread_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsread_mpi.f90)
 
 Main retained changes:
 
@@ -74,8 +74,8 @@ Related commit:
 
 Files:
 
-- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
-- [src/appl/ris4/smsread_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsread_mpi.f90)
+- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
+- [src/appl/ris4/smsread_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsread_mpi.f90)
 
 Main retained changes:
 
@@ -97,8 +97,8 @@ Related commit:
 
 Files:
 
-- [src/appl/ris4/densnew_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_mpi.f90)
-- [src/appl/ris4/densnew_seltz_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_seltz_mpi.f90)
+- [src/appl/ris4/densnew_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_mpi.f90)
+- [src/appl/ris4/densnew_seltz_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/densnew_seltz_mpi.f90)
 
 Main retained changes:
 
@@ -125,7 +125,7 @@ Related commit:
 
 File:
 
-- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
+- [src/appl/ris4/smsnew_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/smsnew_mpi.f90)
 
 Main retained changes:
 
@@ -150,7 +150,7 @@ Related commit:
 
 File:
 
-- [src/appl/ris4/ris_cal_mpi.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/ris_cal_mpi.f90)
+- [src/appl/ris4/ris_cal_mpi.f90](https://github.com/YenochQin/relatom/blob/8b298a6efbe647a5f8e7891a87adf755002cfa5c/src/appl/ris4/ris_cal_mpi.f90)
 
 Main retained change:
 

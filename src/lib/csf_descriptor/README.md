@@ -6,7 +6,7 @@ suite libraries in `<build>/lib/`; installation copies it to `<prefix>/lib/`.
 Neither an rCSFs checkout nor a prebuilt rCSFs library is used by this build.
 
 The initial implementation was copied from
-[rCSFs](https://github.com/YenochQin/rCSFs), revision
+[rCSFs](https://github.com/YenochQin/relatom-csf), revision
 `f17a862d77c45164a6d31ae1e9cfeb4efbd04cf6` (2026-11-17):
 
 - The descriptor transport, reader, and C interface originate from that

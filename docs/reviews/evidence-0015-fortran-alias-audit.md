@@ -73,7 +73,7 @@ end program rci_import_probe
 set -l audit_dir temp/tests/fortran-arrow-rci
 set -l shared_src src/lib/grasp_shared
 for module_name in coulomb_integral_table vacuum_polarization_integral_table
-    git -C grasp-atomic-suite show "e8a15a9:$shared_src/$module_name.f90" > "$audit_dir/$module_name.f90"
+    git -C relatom show "e8a15a9:$shared_src/$module_name.f90" > "$audit_dir/$module_name.f90"
 end
 /usr/bin/gfortran-15 -std=f2018 -cpp -fsyntax-only -J "$audit_dir" -I "$audit_dir" \
     "$audit_dir/coulomb_integral_table.f90" "$audit_dir/vacuum_polarization_integral_table.f90" \

@@ -87,7 +87,7 @@ GNU Fortran 16.2 warning budget for both 16.2.0 and the server's 16.2.1.
 
 Enable `-DGRASP_BUILD_SERIAL_APPS=ON` to build the original serial RMCDHF programs
 alongside serial and MPI property programs. In this workspace, run Python
-scripts/tests with `../graspkit-tools/.venv/bin/python`; do not create another
+scripts/tests with `../relatom-workflows/.venv/bin/python`; do not create another
 environment or run `uv sync`/`uv run` here.
 
 For grid or capacity changes, use [common parameters](docs/implemented/design-0003-shared-grid-parameters.md)

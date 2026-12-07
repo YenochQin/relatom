@@ -1,17 +1,17 @@
-# grasp-atomic-suite
-
-All retained CSF consumers now use native descriptor Parquet + matching header TOML.
-See [native input and build requirements](docs/implemented/design-0001-native-csf-descriptors.md).
-The reader source is bundled in this repository and builds into `build/lib/libcsf_descriptor.a`;
-no external rCSFs checkout or reader library is needed. Python is only used for developer tests.
+# RelAtom
 
 [中文](README_ZH.md) | English
 
-`grasp-atomic-suite` is a Fortran research and development repository for relativistic atomic-structure and atomic-property calculations. It combines MCDHF programs with serial and MPI tools for hyperfine structure, isotope shifts, radial electron densities, natural orbitals, and Landé `g_J` factors.
+RelAtom is a Fortran suite for relativistic atomic structure and property
+calculations built on GRASP. It uses multiconfiguration Dirac–Hartree–Fock
+(MCDHF) to optimize orbitals variationally and relativistic configuration
+interaction (RCI) to calculate atomic states and energy levels. It also computes
+radiative transitions, hyperfine structure, isotope shifts, radial electron
+densities, natural orbitals, and Landé `g_J` factors.
 
-This repository is not a minimal upstream GRASP mirror. It keeps the traditional GRASP numerical libraries and application layout, while adding CMake builds, MPI targets, an extracted `gj` program, regression data, and development notes for `g_J` and MPI optimization work.
-
-Ordinary application directories now omit the old `90` suffix; the Landé-factor commands are `gj` and `gj_mpi`. See the [name mapping and rebuild instructions](docs/implemented/design-0005-program-naming.md).
+Programs that consume configuration state functions (CSFs) read descriptor
+Parquet files and their companion TOML headers through the bundled reader.
+See [native input and build requirements](docs/implemented/design-0001-native-csf-descriptors.md).
 
 ## Source Layout
 

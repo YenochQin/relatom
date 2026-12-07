@@ -28,7 +28,7 @@ math library, options and thread counts; the script does not certify the supplie
 binary directories' provenance automatically.
 
 ```fish
-set suite_venv (realpath ../graspkit-tools/.venv)
+set suite_venv (realpath ../relatom-workflows/.venv)
 set -gx RCSFS_TEST_CLI "$suite_venv/bin/rcsfs"
 set -gx TMPDIR (realpath ../temp/tests)
 "$suite_venv/bin/python" test/f2018/compare_first_sweep.py \
@@ -110,7 +110,7 @@ mpifort -dumpfullversion
 set build_dir ../temp/tests/suite-gf16-check
 ./configure.sh --debug --profile f2018-check --build-dir "$build_dir" \
   -DRCSFS_TEST_CLI=(command -v rcsfs)
-../graspkit-tools/.venv/bin/python test/f2018/check.py "$build_dir" --jobs 4
+../relatom-workflows/.venv/bin/python test/f2018/check.py "$build_dir" --jobs 4
 ```
 
 Current production defaults to `f2018-release` with O2 and target OpenMP only.
@@ -165,7 +165,7 @@ jj2lsj and their applicable tests. A partial
 set -gx FC (command -v gfortran)
 set -gx OMPI_FC $FC
 set matrix_dir ../temp/tests/suite-gf16-matrix
-../graspkit-tools/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
+../relatom-workflows/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
   --rcsfs-cli (command -v rcsfs) \
   --parallel-configs 2 --jobs 3
 ```
@@ -226,12 +226,12 @@ claiming test acceptance. The recorder requires all 16 ordinary diagnostic cases
 overwrite an existing baseline:
 
 ```fish
-../graspkit-tools/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
+../relatom-workflows/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
   --rcsfs-cli (command -v rcsfs) \
   --stage build --parallel-configs 2 --jobs 3
-../graspkit-tools/.venv/bin/python test/f2018/warning_inventory.py record \
+../relatom-workflows/.venv/bin/python test/f2018/warning_inventory.py record \
   "$matrix_dir" --output "$matrix_dir/candidate-warnings.json"
-../graspkit-tools/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
+../relatom-workflows/.venv/bin/python test/f2018/matrix.py "$matrix_dir" \
   --rcsfs-cli (command -v rcsfs) \
   --baseline "$matrix_dir/candidate-warnings.json"
 ```
@@ -246,7 +246,7 @@ diagnostic case, and negative parser, coverage, hash, version and budget cases
 without running atomic calculations.
 
 ```fish
-../graspkit-tools/.venv/bin/python test/f2018/warning_inventory.py report \
+../relatom-workflows/.venv/bin/python test/f2018/warning_inventory.py report \
   --output docs/reference/f2018/evidence-0019-gnu16-warning-baseline.md
 ```
 

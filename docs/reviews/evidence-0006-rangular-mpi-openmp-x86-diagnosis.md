@@ -84,7 +84,7 @@ MPI 输出为 rank 分片；比较器按 CSF 对及系数内容进行语义对�
 | 主线程逐对读回、过滤、编号、写入全局缓冲 | rank 自己完成局部编号、临时文件和稀疏结构 |
 | 主线程排序、写出完整 MCP | 各 rank 并行排序、写出各自 MCP 分片 |
 
-对应实现为 [rangular_parallel.f90](https://github.com/YenochQin/grasp-atomic-suite/blob/c47f4d42b1f60bd77eb04dd3a243f545d124f481/src/appl/rangular90/openmp/rangular_parallel.f90) 的
+对应实现为 [rangular_parallel.f90](https://github.com/YenochQin/relatom/blob/c47f4d42b1f60bd77eb04dd3a243f545d124f481/src/appl/rangular90/openmp/rangular_parallel.f90) 的
 `prepare_batch` / `load_parallel_pair`，以及
 [mcp_gg.f90](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) 和
 [mcpmpi_gg.f90](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)。
@@ -231,7 +231,7 @@ Open MPI 支持 [同节点共享内存通信](https://docs.open-mpi.org/en/v5.0.
 
 ```fish
 set diagnosis_label (date +%Y%m%d-%H%M%S)
-../graspkit-tools/.venv/bin/python build-rangular-diagnosis-20261111/diagnose.py \
+../relatom-workflows/.venv/bin/python build-rangular-diagnosis-20261111/diagnose.py \
     --case block4 --workers 8 --repeat 1 --label review-$diagnosis_label
 ```
 

@@ -2,7 +2,7 @@
 
 Suite `0f35673` 已具备集中容量配置和网格补丁器。D/L/O/ACCY 生产模型对照仍待执行。
 原设计基于 `8b298a6`，包含详细推导、样本选择和实验记录模板。
-[原方案快照](https://github.com/YenochQin/grasp-atomic-suite/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/docs/plans/grasp_grid_parameter_tuning.md)
+[原方案快照](https://github.com/YenochQin/relatom/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/docs/plans/grasp_grid_parameter_tuning.md)
 · [方法审查](../reviews/evidence-0001-radial-grid-methodology-review.md)
 
 ## 基线与配置
@@ -10,7 +10,7 @@ Suite `0f35673` 已具备集中容量配置和网格补丁器。D/L/O/ACCY 生�
 在独立源码和计算目录中比较同一程序变体。固定核模型、同位素、基组、目标根、ASF 权重、
 初始化、冻结及变分轨道、优化设置和物理修正。每次改变编译期容量后全量重编译。
 先在小模型核对实际参数和径向边界，再在最终活性空间复验。
-[补丁器与配置示例](../../scripts/README.md#批量修改-grasp-atomic-suite-径向网格)
+[补丁器与配置示例](../../scripts/README.md#批量修改-relatom-径向网格)
 · [当前容量和初始化规则](../implemented/design-0003-shared-grid-parameters.md)
 
 `nnnp` 选择编译期容量，`n` 选择实际有限核网格点数。仅改变容量的对照应显式保留

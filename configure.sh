@@ -88,9 +88,9 @@ EOF
 
 show_help() {
     local python_option=""
-    if [[ -x "$GRASP/../graspkit-tools/.venv/bin/python" ]]; then
+    if [[ -x "$GRASP/../relatom-workflows/.venv/bin/python" ]]; then
         local shared_python
-        shared_python="$(cd "$GRASP/../graspkit-tools/.venv/bin" && pwd)/python"
+        shared_python="$(cd "$GRASP/../relatom-workflows/.venv/bin" && pwd)/python"
         python_option=" -DPython3_EXECUTABLE=$(fish_quote "$shared_python")"
     fi
     cat <<EOF

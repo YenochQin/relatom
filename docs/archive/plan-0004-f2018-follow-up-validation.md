@@ -520,7 +520,7 @@ set -gx FC (command -v gfortran)
 set -gx OMPI_FC "$FC"
 $FC -dumpfullversion
 mpifort -dumpfullversion
-set suite_venv (realpath ../graspkit-tools/.venv)
+set suite_venv (realpath ../relatom-workflows/.venv)
 set suite_python "$suite_venv/bin/python"
 set -gx RCSFS_TEST_CLI "$suite_venv/bin/rcsfs"
 mkdir -p ../temp/tests

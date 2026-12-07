@@ -13,7 +13,7 @@
 下文旧 profile、含 CSFG 的 32 配置及其验收数字保留为历史计划/证据，不再作为当前构建命令指南。
 
 日期：2026-11-08；实施状态更新：2026-11-09。状态：**优先警告修复第一批完成；Linux Check/Release 的 32/32 配置通过，累计 1,960 次 CTest 全通过、零失败/跳过，全开各 93/93。正确性复核诊断 515→475，已报告的 INTENT 不一致 9→0；完整 P0–P9/F00–F10 迁移未完成**。
-目标仓库：`grasp-atomic-suite`；计划创建基线：`179ca9ecfd96d54a5617d811b888299a611c13b3`；
+目标仓库：`relatom`；计划创建基线：`179ca9ecfd96d54a5617d811b888299a611c13b3`；
 本轮修复基线：`d1260ba404833d20d709b34d9f26b05c32a3b615`。
 此前设施实施基线：`56769d91eae1e00889144e162458aceba0bdfe2a`，严格接口修复已提交为 `b8d6faf`。
 本轮 Linux 基线：`f395146`；累计修复/回归提交为 `80992a9`，
@@ -60,7 +60,7 @@
 
 上轮分析针对的是工作区 `grasp/` 的另一份快照，使用 GNU 16.2.1，获得 19 个程序构建成功及 51/1866 个严格检查失败单元。**这些数量不是本仓库、gfortran 15 的结果。** P0 必须重新盘点；计划不能以该统计宣称 suite 已完成任何阶段。
 
-当时的依据包括[仓库规范](../../AGENTS.md)、[主构建文件](../../CMakeLists.txt)、[参数契约](../implemented/design-0003-shared-grid-parameters.md)和 [NP 集成](https://github.com/YenochQin/grasp-atomic-suite/blob/8298b1ec3901e4a65143755a86e7748383440e02/docs/implemented/design-0022-rmcdhf-nuclear-polarization.md)。
+当时的依据包括[仓库规范](../../AGENTS.md)、[主构建文件](../../CMakeLists.txt)、[参数契约](../implemented/design-0003-shared-grid-parameters.md)和 [NP 集成](https://github.com/YenochQin/relatom/blob/8298b1ec3901e4a65143755a86e7748383440e02/docs/implemented/design-0022-rmcdhf-nuclear-polarization.md)。
 
 ## 2. 程序族与实现位置
 
@@ -140,12 +140,12 @@ cmake -S . -B build-gf15-check \
   -DCMAKE_Fortran_COMPILER="$GF15" \
   -DMPI_Fortran_COMPILER="$MPI15_FC" \
   -DMPIEXEC_EXECUTABLE="$MPI15_EXEC" \
-  -DPython3_EXECUTABLE=../graspkit-tools/.venv/bin/python \
+  -DPython3_EXECUTABLE=../relatom-workflows/.venv/bin/python \
   -DGRASP_FORTRAN_PROFILE=f2018-check \
   -DGRASP_ENABLE_MPI=ON -DGRASP_BUILD_SERIAL_APPS=ON \
   -DGRASP_BUILD_CSFG=ON -DGRASP_JJ2LSJ_OPENMP=ON \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
-../graspkit-tools/.venv/bin/python test/f2018/check.py build-gf15-check --jobs 4
+../relatom-workflows/.venv/bin/python test/f2018/check.py build-gf15-check --jobs 4
 ```
 
 [验证器](../../test/f2018/check.py) 对照 [required.json](../../test/f2018/required.json) 的目标/测试清单及全部实际编译命令，再构建并运行 CTest。
@@ -167,7 +167,7 @@ s=m=0 仍编译共享库、jj2lsj 和适用测试。使用默认容量和构建�
 ```fish
 set -gx FC /usr/bin/gfortran-15
 set -gx OMPI_FC /usr/bin/gfortran-15
-../graspkit-tools/.venv/bin/python test/f2018/matrix.py build-gf15-matrix-20261109 \
+../relatom-workflows/.venv/bin/python test/f2018/matrix.py build-gf15-matrix-20261109 \
   --parallel-configs 2 --jobs 3
 ```
 
@@ -208,10 +208,10 @@ set -gx OMPI_FC /usr/bin/gfortran-15
 
 | 现有测试 | 原有验收标准，迁移时不放宽 |
 | --- | --- |
-| [lib9290_quad](https://github.com/YenochQin/grasp-atomic-suite/blob/d181bf4c14c6aecf55f5549cc1faebabd75cb095/test/lib9290_quad.f90) | 解析积分绝对误差 `<= 1e-12` |
+| [lib9290_quad](https://github.com/YenochQin/relatom/blob/d181bf4c14c6aecf55f5549cc1faebabd75cb095/test/lib9290_quad.f90) | 解析积分绝对误差 `<= 1e-12` |
 | [rdensity_natural_orbitals](../../test/radial_density/natural_orbitals_test.f90) | 解析占据数、旋转/对角化及正交性相关最大误差 `<= 1e-12` |
 | [rdensity regression](../../test/radial_density/regression.py) | 数值差 `<= 2e-10 * max(1,abs(a),abs(b))`，同时保留排序/格式/相位检查 |
-| [NP support](https://github.com/YenochQin/grasp-atomic-suite/blob/8298b1ec3901e4a65143755a86e7748383440e02/test/npol/support.f90) | `abs(actual-expected) <= 64*epsilon(actual)*max(1,abs(expected))`，人工软件常数不视为核素参数 |
+| [NP support](https://github.com/YenochQin/relatom/blob/8298b1ec3901e4a65143755a86e7748383440e02/test/npol/support.f90) | `abs(actual-expected) <= 64*epsilon(actual)*max(1,abs(expected))`，人工软件常数不视为核素参数 |
 | [strict restart（已移除）](../implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md) | 现有单轨道样例能量差 `<1e-10 Hartree`，P/Q 最大逐点差 `<1e-9`，公共网格点精确一致 |
 | [jj2lsj regression](../../test/jj2lsj/check.py) | 系数原始数据、标签和相应科学输出按已有测试逐字节一致，含转换文件回放 |
 | [strict_scf_logic（已移除）](../implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md) | 状态转换、首轮、连续次数与停止原因精确一致 |

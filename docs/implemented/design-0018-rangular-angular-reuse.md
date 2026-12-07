@@ -75,7 +75,7 @@ Linux/macOS 使用针对当前子进程的 `wait4.ru_maxrss` 测量进程峰值 
 ## 对照与适用边界
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/compare_rangular_versions.py \
+../relatom-workflows/.venv/bin/python scripts/compare_rangular_versions.py \
   --reference /path/to/baseline/spin-angular --candidate /path/to/candidate/spin-angular \
   --csf /path/to/rcsf.inp --descriptors /path/to/name_desc.parquet \
   --header /path/to/name_header.toml \

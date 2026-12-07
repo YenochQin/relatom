@@ -46,9 +46,9 @@ add_test(NAME radial_density_natural_orbitals COMMAND test.radial_density_natura
 # Prefer the shared workspace environment; standalone installations can select
 # their interpreter with -DPython3_EXECUTABLE=...
 if(WIN32)
-    set(GRASP_GRID_TEST_PYTHON "${PROJECT_SOURCE_DIR}/../graspkit-tools/.venv/Scripts/python.exe")
+    set(GRASP_GRID_TEST_PYTHON "${PROJECT_SOURCE_DIR}/../relatom-workflows/.venv/Scripts/python.exe")
 else()
-    set(GRASP_GRID_TEST_PYTHON "${PROJECT_SOURCE_DIR}/../graspkit-tools/.venv/bin/python")
+    set(GRASP_GRID_TEST_PYTHON "${PROJECT_SOURCE_DIR}/../relatom-workflows/.venv/bin/python")
 endif()
 if(EXISTS "${GRASP_GRID_TEST_PYTHON}" AND NOT Python3_EXECUTABLE)
     set(Python3_EXECUTABLE "${GRASP_GRID_TEST_PYTHON}")

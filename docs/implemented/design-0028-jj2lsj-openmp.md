@@ -32,10 +32,10 @@ cmake --install build --component jj2lsj_omp
 在计算输入目录中运行已安装的程序，例如：
 
 ```fish
-OMP_NUM_THREADS=8 /path/to/grasp-atomic-suite/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
+OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 ```
 
-`/path/to/grasp-atomic-suite` 是需要替换的安装位置，不是新的输入格式。
+`/path/to/relatom` 是需要替换的安装位置，不是新的输入格式。
 `OMP_NUM_THREADS=1` 使用保留的串行转换路径；也可设置 `JJ2LSJ_SERIAL=1`
 在不改变线程环境的情况下强制走串行路径，以便同一构建做对照。
 其他 `JJ2LSJ_SERIAL` 值按未启用处理。

@@ -56,7 +56,7 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 例如 `KMAX=9` 时，8/64/128 ranks 分别有 96/768/1536 个最终文件。
 无贡献的 k 也写合法空 block；不能直接删除。最高 k 是否为空取决于实际轨道集合，不能一律减掉 KMAX。
 源码依据：[SETMCP](../../src/apps/spin-angular_mpi/connect_mcp_files.f90)、
-[轨道量子数解析](https://github.com/YenochQin/grasp-atomic-suite/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/prsrsl.f90)、
+[轨道量子数解析](https://github.com/YenochQin/relatom/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/prsrsl.f90)、
 [block 主循环](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)。
 
 ## 2. 二进制布局
@@ -66,7 +66,7 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 单个超大逻辑记录可能拆为多个子记录，不能简单用“文件总长是 4 的倍数”判断有效性。
 端序、INTEGER/LOGICAL 宽度和记录标记受编译器及选项影响；本轮样本为小端、4 字节整数/逻辑量、
 4 字节标记、8 字节浮点。[GNU Fortran 官方格式](https://gcc.gnu.org/onlinedocs/gfortran/File-format-of-unformatted-sequential-files.html)
-及 [OPENFL](https://github.com/YenochQin/grasp-atomic-suite/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/openfl.f90) 是依据。
+及 [OPENFL](https://github.com/YenochQin/relatom/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/openfl.f90) 是依据。
 
 下列每一行表示一次逻辑记录，而非每个括号成员各一个记录。
 

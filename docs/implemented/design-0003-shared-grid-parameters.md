@@ -64,7 +64,7 @@ RMCDHF 的 `THRESH=0.05D0`、`METHOD=3`、`ODAMP=0` 保持原版。
 容量修改示例（只预览，不写入）：
 
 ```fish
-../graspkit-tools/.venv/bin/python scripts/patch_grasp_grid.py --nnnp 1990 --diff
+../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py --nnnp 1990 --diff
 ```
 
 追加 `--apply` 才会写入；示例值用于说明接口，当前配置仍为 590。

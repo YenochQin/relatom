@@ -39,7 +39,7 @@ C 由 3 小时 26 分 42 秒缩短到 3 小时 7 分 34 秒，少 19 分 8 秒�
 第 4 块约占这个组合窗口的一半，两版的 rank 中位耗时为 4,447.71、4,132.49 秒。排序及写出占
 20.70%、20.53%。组合窗口同时计入 T/V 角系数计算和临时记录写入。分配窗口包含集合错误检查等待。
 C 的未分段余量覆盖末尾复制组目录、同步和发布分片等操作，汇总未给这些操作单独计时。
-[历史分配例程](https://github.com/YenochQin/grasp-atomic-suite/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/src/lib/mpi/mpi_csf_collectives.f90#L14-L41) · [C 的分片收尾](https://github.com/YenochQin/grasp-atomic-suite/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/src/lib/mpi/mpi_indexed_mcp.f90#L210-L241)
+[历史分配例程](https://github.com/YenochQin/relatom/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/src/lib/mpi/mpi_csf_collectives.f90#L14-L41) · [C 的分片收尾](https://github.com/YenochQin/relatom/blob/0f356733d3a62ff3e9d9c349c3148ab1dd25daf7/src/lib/mpi/mpi_indexed_mcp.f90#L210-L241)
 
 ## 生成期磁盘与内存
 

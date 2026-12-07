@@ -5,7 +5,7 @@
 
 状态：已实现独立工具 [spin_angular_compare.py](../../scripts/spin_angular_compare.py)，
 不修改 `rangular` 或 RMCDHF。需要 Python >= 3.11、NumPy >= 1.24；
-工作区使用既有 `graspkit-tools/.venv`。不需要编译解析器，也不运行原子计算。
+工作区使用既有 `relatom-workflows/.venv`。不需要编译解析器，也不运行原子计算。
 
 ## 使用
 
@@ -15,18 +15,18 @@
 
 ```fish
 # 完整解析、检查结构，并统计各 T / V(k) 通道。
-../graspkit-tools/.venv/bin/python scripts/spin_angular_compare.py inspect /path/to/reference
+../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py inspect /path/to/reference
 
 # 默认零容差，逐项比较每个 CSF 对的角系数贡献。
-../graspkit-tools/.venv/bin/python scripts/spin_angular_compare.py compare \
+../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py compare \
   /path/to/reference /path/to/candidate --json /path/to/comparison.json
 
 # 明确允许浮点差异；这里的阈值只是命令示例，不是物理精度验收标准。
-../graspkit-tools/.venv/bin/python scripts/spin_angular_compare.py compare \
+../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py compare \
   /path/to/reference /path/to/candidate --atol 1e-12 --rtol 1e-10
 
 # 导出 V(k=1) 的前 20 项为 JSON Lines，显示 block、CSF 对、轨道索引和数值。
-../graspkit-tools/.venv/bin/python scripts/spin_angular_compare.py dump \
+../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py dump \
   /path/to/reference --unit 33 --limit 20
 ```
 
@@ -103,7 +103,7 @@
 测试入口：
 
 ```fish
-../graspkit-tools/.venv/bin/python test/test_mcp_compare.py
+../relatom-workflows/.venv/bin/python test/test_mcp_compare.py
 # CMake 重新配置后可运行；缺 NumPy 时此可选工具测试标记为 skipped。
 ctest --test-dir build -R '^mcp_compare$' --output-on-failure
 ```

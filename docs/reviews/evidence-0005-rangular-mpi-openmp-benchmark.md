@@ -54,7 +54,7 @@
 以普通串行文本的 14.93 秒为基准，OpenMP 8 线程加速约 1.41 倍，MPI 8 进程约 3.68 倍。
 OpenMP 1、2 线程均慢于普通串行，不能只用 OpenMP 自身的 1 线程时间描述相对原程序的收益。
 
-[OpenMP 控制器](https://github.com/YenochQin/grasp-atomic-suite/blob/c5f36d216f76bdd7cf9f1f762cc6ce26e3811b81/src/appl/rangular90/openmp/rangular_parallel.f90)按批计算 CSF 对、缓存结果并按原顺序提交，
+[OpenMP 控制器](https://github.com/YenochQin/relatom/blob/c5f36d216f76bdd7cf9f1f762cc6ce26e3811b81/src/appl/rangular90/openmp/rangular_parallel.f90)按批计算 CSF 对、缓存结果并按原顺序提交，
 包含结果复制和批次同步；[原 MCP 控制路径](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)仍串行整理稀疏结构及排序输出。
 8 线程文本输入的阶段中位数为：成对生成及缓冲 7.63 秒、排序及输出 2.34 秒、稀疏结构及输出 0.31 秒。
 其中并行批次 6.40 秒是成对生成阶段的子区间，不能再次相加。

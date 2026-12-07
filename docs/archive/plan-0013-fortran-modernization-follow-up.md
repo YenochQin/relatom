@@ -177,7 +177,7 @@ set -gx FC (command -v gfortran-16; or command -v gfortran)
 set -gx OMPI_FC $FC
 set -gx TMPDIR (path resolve ../temp/tests)/p13t
 mkdir -p "$TMPDIR"
-set tools_bin (path resolve ../graspkit-tools)/.venv/bin
+set tools_bin (path resolve ../relatom-workflows)/.venv/bin
 set check_dir ../temp/tests/plan-0013-check
 set release_dir ../temp/tests/plan-0013-release
 set deps "-DPython3_EXECUTABLE=$tools_bin/python" "-DRCSFS_TEST_CLI=$tools_bin/rcsfs"
