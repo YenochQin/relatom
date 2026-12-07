@@ -53,11 +53,9 @@ def partial_file_limit(control: Path, angular: bool, ranks: int) -> tuple[int, s
     if angular and ranks:
         # The group directory follows the (column, position, binary64) contributions.
         shards = Dataset(control).shards
-        if sys.platform == "darwin":
-            shard = next(s for s in shards if s.prefix.name == "mpi_001.spin-angular-index")
-            return shard.directory_position - 1 - 4, shard.prefix.name + ".part-*"
-        shard = max(shards, key=lambda s: s.directory_position)
-        return shard.directory_position - 1 - 4, "mpi_*.spin-angular-index.part-*"
+        shard_name = f"mpi_{ranks - 1:03d}.spin-angular-index"
+        shard = next(shard for shard in shards if shard.prefix.name == shard_name)
+        return shard.directory_position - 1 - 4, shard_name + ".part-*"
     if angular:
         pattern = "spin-angular.[0-9][0-9]"
         # The final record is an 8-byte terminator. Tear the preceding coefficient payload.
@@ -65,7 +63,7 @@ def partial_file_limit(control: Path, angular: bool, ranks: int) -> tuple[int, s
         end = records(channel)[-1]
         assert end == bytes(8)
         return channel.stat().st_size - (8 + len(end)) - 4 - 4, pattern
-    pattern = "case.rci*.restart"
+    pattern = f"case.rci.rank{ranks - 1:03d}.restart" if ranks else "case.rci*.restart"
     shard_path = max(control.rglob(pattern), key=lambda path: path.stat().st_size)
     # Cut inside the last sparse row, leaving earlier complete records in place.
     return shard_path.stat().st_size - 4 - len(records(shard_path)[-1]) // 2, pattern
@@ -156,11 +154,11 @@ def exercise(
         command = [*(launcher if ranks else []), *worker]
         if limit is not None:
             limited = [sys.executable, "-c", LIMIT_WORKER, str(limit), *worker]
-            if angular and ranks and sys.platform == "darwin":
-                # Rank zero creates Open MPI's file-backed shared CSF window on macOS.
-                # Tear rank one's numeric shard after both ranks have mapped the window.
+            if ranks > 1:
+                # Keep the leader free to allocate the shared CSF window. Apply the
+                # limit only to the last rank, whose control shard determines it.
                 mpiexec, numproc, _ = launcher
-                command = [mpiexec, numproc, "1", *worker, ":", numproc, "1", *limited]
+                command = [mpiexec, numproc, str(ranks - 1), *worker, ":", numproc, "1", *limited]
             else:
                 command = [*(launcher if ranks else []), *limited]
         result = execute(command, work, log, answers)
