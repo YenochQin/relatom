@@ -61,6 +61,7 @@ OUTPUT_LABELS_SNAPSHOT = Path("docs/reference/rmcdhf_output_labels_snapshot.json
 NATIVE_IO_SNAPSHOT = Path("docs/reference/rmcdhf_native_io_snapshot.json")
 INTEGRATED_NAMES_SNAPSHOT = Path("docs/reference/rmcdhf_integrated_names_snapshot.json")
 SCIENTIFIC_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_scientific_output_snapshot.json")
+MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapshot.json")
 
 
 ACTIVE_SOLVERS = ("rmcdhf", "rmcdhf_mpi")
@@ -835,6 +836,17 @@ def main(root: Path) -> None:
         assert name in expected or name in added, name
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= scientific_output["files"]
+
+    rank_scratch = read_snapshot(root / MPI_RANK_SCRATCH_SNAPSHOT)
+    assert rank_scratch["schema_version"] == 1
+    assert rank_scratch["previous_manifest_sha256"] == hashlib.sha256(
+        (root / SCIENTIFIC_OUTPUT_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert rank_scratch["files"].keys() == {"src/appl/rmcdhf_mpi/rscfmpivu.f90"}
+    for name, record in rank_scratch["files"].items():
+        assert name in expected, name
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= rank_scratch["files"]
 
     actual = {
         path

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "purpose": "Select the ranked or legacy flat spin-angular input layout collectively and report the selected prefix.",
+  "suite_commit": "a7f7c85185d49c0d0f24b87d9b4f75b42fbe1a47",
+  "previous_manifest_sha256": "844f8d155bc9ec98c632caed518813a11ecaa3d5e535e5ab220718b738b3468f",
+  "files": {
+    "src/appl/rmcdhf_mpi/rscfmpivu.f90": {
+      "before_suite_sha256": "3755b138f4dadd04c76e49245908f471709c8995d5635b298ff67076042ca26f",
+      "after_suite_sha256": "a5ae49337b2735c3e12e7cdf773ae0539dd62aa3ff0a3be2df02adebde19d640"
+    }
+  }
+}

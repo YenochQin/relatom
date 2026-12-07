@@ -323,10 +323,10 @@
         "item": "1-based command-line argument number.",
         "longest": "Allocated character length of a banner entry, including its label and file path."
       },
-      "energy_levels_main::read_labels::associate@234": {
+      "energy_levels_main::read_labels::associate@236": {
         "matched_level": "Alias of the merged level matched to a label record."
       },
-      "energy_levels_main::print_levels::associate@310": {
+      "energy_levels_main::print_levels::associate@312": {
         "current_level": "Alias of the level at the current position of the sorted output table."
       }
     },
@@ -1213,6 +1213,11 @@
       },
       "calculation_state_files::read_state_settings": {
         "abort_handler": "Optional input-error callback supplied by the serial or MPI caller."
+      },
+      "calculation_state_files::mpi_rank_label": {
+        "digits": "Buffer for the integer MPI rank formatted with at least three digits.",
+        "label": "Padded MPI rank used in scratch directory and restart file names.",
+        "rank": "Zero-based MPI rank to format."
       }
     },
     "src/lib/core/csf_basis_merging.f90": {
@@ -1522,6 +1527,13 @@
         "path_index": "1-based position in the input path list.",
         "paths": "Input path descriptions written to the selected Fortran unit.",
         "unit": "Fortran I/O unit used for the requested progress or input-file report."
+      },
+      "run_timer::write_run_startup": {
+        "banner": "Optional banner lines written before the input descriptions.",
+        "input_files": "Optional input paths or labels supplied by the caller.",
+        "program_name": "Program name printed when no explicit banner is supplied.",
+        "startup": "Optional run title and default input descriptions.",
+        "unit": "Fortran unit receiving the startup banner and input descriptions."
       }
     },
     "src/lib/core/slater_radial_integral.f90": {
@@ -1688,6 +1700,15 @@
       },
       "mpi_indexed_mcp::indexed_column_count": {
         "columns": "Number of CSF columns owned by this rank under cyclic distribution."
+      },
+      "mpi_indexed_mcp::mpi_spin_angular_input_prefix": {
+        "available_layouts": "Collective presence flags for rank-directory shards and legacy flat shards.",
+        "flat_prefix": "Absolute prefix of this rank's legacy flat spin-angular shard.",
+        "local_shards": "Presence flags for the two layouts at this MPI rank.",
+        "prefix": "Absolute prefix of this rank's spin-angular input in the collectively selected layout.",
+        "scratch_root": "Configured scratch directory containing the spin-angular shard layouts.",
+        "startup_directory": "Launch directory used to resolve a relative scratch root.",
+        "status": "MPI return code from the layout presence reduction."
       }
     },
     "src/lib/mpi/mpi_initial_eigenvectors.f90": {
@@ -1796,6 +1817,30 @@
     "src/apps/ci-solver/assemble_ci_matrix_from_restart.f90": {
       "assemble_ci_matrix_from_restart_interface::assemble_ci_matrix_from_restart": {
         "block_size": "Number of CSFs in this Hamiltonian block, promoted to a 64-bit integer before counting lower-triangle positions."
+      }
+    },
+    "src/apps/mcdhf_mpi/rmcdhf_mpi_main.f90": {
+      "rmcdhf_mpi_main": {
+        "angular_input_prefix": "Prefix of the indexed spin-angular input selected for this MPI rank."
+      }
+    },
+    "src/lib/mpi/mpi_runtime.f90": {
+      "mpi_runtime::initialize_mpi_runtime::interface@27::setenv": {
+        "name": "NUL-terminated environment variable name passed to C setenv.",
+        "overwrite": "C integer flag controlling replacement of an existing environment value.",
+        "status": "C setenv return code, zero on success.",
+        "value": "NUL-terminated environment variable value passed to C setenv."
+      }
+    },
+    "src/lib/mpi/mpi_work_paths.f90": {
+      "mpi_work_paths::mpi_scratch_directory": {
+        "path": "Absolute scratch root or numbered rank directory.",
+        "rank": "Optional zero-based MPI rank whose scratch directory is selected.",
+        "scratch_root": "Configured scratch root, either absolute or relative to the startup directory.",
+        "startup_directory": "Launch directory used to resolve a relative scratch root."
+      },
+      "mpi_work_paths::prepare_mpi_work_directories": {
+        "rank_work_directory": "Resolved numbered scratch directory entered by this rank."
       }
     }
   },
