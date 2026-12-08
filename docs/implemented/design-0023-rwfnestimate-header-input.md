@@ -1,7 +1,7 @@
 # wfn-estimator 的 header.toml 输入与 TF 初猜保护
 
-普通串行 `wfn-estimator` 通过 Suite 的 [Rust 描述符库](design-0001-native-csf-descriptors.md)
-读取 rCSFs header TOML。初次实现及 TF 初猜保护的来由见
+普通串行 `wfn-estimator` 通过 RelAtom 的 [Rust 描述符库](design-0001-native-csf-descriptors.md)
+读取 RelAtom CSF header TOML。初次实现及 TF 初猜保护的来由见
 [故障与迁移记录](../reviews/evidence-0008-rwfnestimate-nan-diagnosis.md)。
 
 ## 使用方式
@@ -12,7 +12,7 @@
 # 在 Name of state 提示处输入状态名，读取 name_header.toml
 wfn-estimator
 
-# 显式指定 rCSFs 导出的 header
+# 显式指定 RelAtom CSF 导出的 header
 wfn-estimator --header "configuration_header.toml"
 
 wfn-estimator --help
@@ -54,7 +54,7 @@ core/peel 轨道顺序保持不变，`SCREENPAR` 继续根据原来的 core 定�
 - 电子数必须是正整数、可表示为 suite 整数，并满足
   `core 的满占据电子数 <= electron_count <= 全部列出轨道的容量之和`。
 - 缺少字段、类型错误、重复 TOML key、非法轨道及容量越界均以非零状态退出。
-  对旧 header 缺少电子数的情况明确提示用新版 rCSFs 重新生成，不从元素名、文件名或
+  对旧 header 缺少电子数的情况明确提示用新版 RelAtom CSF 重新生成，不从元素名、文件名或
   block 数量推测电子数。
 
 这是原生 TOML 解析，支持注释、多行数组、字符串转义、字面字符串、inline table
@@ -63,17 +63,17 @@ core/peel 轨道顺序保持不变，`SCREENPAR` 继续根据原来的 core 定�
 
 ## 描述符和 header 的哈希关联
 
-读取 header 不修改文件字节，不重排字段，也不追加电子数，因而不会破坏 rCSFs
+读取 header 不修改文件字节，不重排字段，也不追加电子数，因而不会破坏 RelAtom CSF
 描述符记录的 `source_header_sha256`。
 
 该程序只消费 header，未打开描述符 Parquet，所以不会自行检查“这个 header 是否属于
-某个给定的描述符”。需要配对验证的流程继续使用 rCSFs 的描述符校验/恢复接口。
-若旧 header 缺少 `electron_count`，应使用支持总电子数元数据的 rCSFs 重新导出匹配的
+某个给定的描述符”。需要配对验证的流程继续使用 RelAtom CSF 的描述符校验/恢复接口。
+若旧 header 缺少 `electron_count`，应使用支持总电子数元数据的 RelAtom CSF 重新导出匹配的
 header 和描述符；手工追加字段会改变原始文件的哈希。
 
 ## 构建与依赖
 
-按 [Suite 构建策略](design-0002-fortran-build-profiles.md) 选择编译器。普通初猜程序属于串行目标。
+按 [RelAtom 构建策略](design-0002-fortran-build-profiles.md) 选择编译器。普通初猜程序属于串行目标。
 
 ```fish
 set -gx FC (command -v gfortran)

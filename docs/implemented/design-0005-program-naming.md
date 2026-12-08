@@ -7,8 +7,7 @@
 在 `d9f9787` 的审查基础上，按实际量、编码和计算角色更新了变量、形参和共享状态。
 例如 `csf_two_j_plus_one` 表示 RDENSITY 计算使用的 `2J+1`，
 `decoded_integral_orbital_indices` 表示 RMCDHF 从积分标签解包的四个轨道索引。
-串行和 MPI 的 RMCDHF 轨道势入口现在用同一套形参名称。内存版自旋角系数数据区分每项积分的贡献数、
-CSF 列、稀疏矩阵位置及角系数。三个跃迁实现使用各积分及贡献项的名称。
+串行和 MPI 的 RMCDHF 轨道势入口使用同一套形参名称。三个跃迁实现使用各积分及贡献项的名称。
 
 | 旧源码相对路径 | 现行源码相对路径 |
 | --- | --- |
@@ -16,8 +15,6 @@ CSF 列、稀疏矩阵位置及角系数。三个跃迁实现使用各积分及�
 | `jj2lsj/ls_jj_coefficients_table_3.f90` | [jj2lsj/ls_jj_coefficients_f7.f90](../../src/apps/jj2lsj/ls_jj_coefficients_f7.f90) |
 | `rangular_mpi/open_temporary_mcp_channel.f90` | [spin-angular_mpi/open_temporary_mcp_channels.f90](../../src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90) |
 | `ris4/fical.f90` | [isotope/isotope_line_shift_main.f90](../../src/apps/isotope/isotope_line_shift_main.f90) |
-| `rmcdhf_mem/rmcdhf_main.f90` | [rmcdhf_mem/rmcdhf_mem_main.f90](../../archive/apps/rmcdhf_mem/rmcdhf_mem_main.f90) |
-| `rmcdhf_mem_mpi/rmcdhf_mpi_main.f90` | [rmcdhf_mem_mpi/rmcdhf_mem_mpi_main.f90](../../archive/apps/rmcdhf_mem_mpi/rmcdhf_mem_mpi_main.f90) |
 | `rtransition_phase/rtransition_main.f90` | [transition_phase/rtransition_phase_main.f90](../../src/apps/transition_phase/rtransition_phase_main.f90) |
 
 该阶段沿用当时的可执行目标和命令，包括 `fical`。`rangular_mpi` 的通道打开过程改为复数
@@ -60,7 +57,7 @@ RCI 的 Coulomb 和 Breit 路径各自生成的混合系数文件也逐字节一
 ## 应用文件、模块与过程的命名迁移
 
 应用源码使用小写 snake_case。独立过程文件以过程命名，显式接口文件和模块使用
-`<procedure>_interface`。模块文件采用模块名。串行、MPI 和内存版采用同一术语，并用
+`<procedure>_interface`。模块文件采用模块名。串行和 MPI 版采用同一术语，并用
 `_mpi` 区分需要独立符号的 MPI 过程。旧缩写程序入口源码改用 `*_main.f90`。
 
 | 原名称 | 现名称 |
@@ -68,7 +65,6 @@ RCI 的 Coulomb 和 Breit 路径各自生成的混合系数文件也逐字节一
 | `rscfvu.f90` | [rmcdhf_main.f90](../../src/apps/mcdhf/rmcdhf_main.f90) |
 | `setcof`、`setcof_i` | `assemble_orbital_potential_coefficients`、`assemble_orbital_potential_coefficients_interface` |
 | `bndinv`、`bndinv_i` | `invert_banded_matrix`、`invert_banded_matrix_interface` |
-| `rmcdhf_mem_c` | `rmcdhf_mcp_memory` |
 | `jj2lsj_code` | `jj2lsj_conversion` |
 | `mrgcsl` | `merge_transition_csf_bases` |
 

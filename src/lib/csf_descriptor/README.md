@@ -1,16 +1,15 @@
-# Suite CSF descriptor reader
+# Native CSF descriptor reader in RelAtom
 
-This directory owns the suite's native Parquet/header reader. CMake builds it
-from these local sources and places `libcsf_descriptor.a` beside the other
-suite libraries in `<build>/lib/`; installation copies it to `<prefix>/lib/`.
-Neither an rCSFs checkout nor a prebuilt rCSFs library is used by this build.
+CMake builds RelAtom's native Parquet and TOML header reader from the sources
+in this directory. It writes `libcsf_descriptor.a` to `<build>/lib/` and installs
+it in `<prefix>/lib/`. The bundled sources provide the complete reader.
 
 The initial implementation was copied from
-[rCSFs](https://github.com/YenochQin/relatom-csf), revision
+[RelAtom CSF](https://github.com/YenochQin/relatom-csf), revision
 `f17a862d77c45164a6d31ae1e9cfeb4efbd04cf6` (2026-11-17):
 
 - The descriptor transport, reader, and C interface originate from that
-  revision. The suite reader's tests are in `src/tests.rs`.
+  revision. Reader tests are in `src/tests.rs`.
 - `include/rcsfs_descriptor.h` declares ABI 3 and exposes the accepted format
   through `rcsfs_descriptor_format_version`. The separate radial header entry point serves `wfn-estimator`.
   It shares the TOML parser and returns orbital metadata from the header alone.
@@ -18,7 +17,7 @@ The initial implementation was copied from
   package/library identity, source entry point, and library kinds are changed.
 - The original MIT copyright and permission notice are retained in `LICENSE`.
 
-Future reader fixes belong here and are tested with the Suite. Review upstream
+Future reader fixes belong here and are tested with RelAtom. Review upstream
 changes before importing them.
 
 ## Indexed V3 input
@@ -37,7 +36,7 @@ Each peel subshell contributes occupation, physical seniority, subshell `2J + 1`
 and cumulative `2K + 1`, in header order. The last two channels hold total
 `2J + 1` and parity. Rust validates the subshell states, cumulative couplings,
 electron count, parity, and indexed symmetry as rows are read. The Fortran
-adapter installs the validated rows in the Suite's orbital order. The
+adapter installs the validated rows in RelAtom's orbital order. The
 header-only radial entry point instead reads the orbital table and electron
 count from `[header_info]` for `wfn-estimator`.
 
@@ -62,11 +61,11 @@ Rust 1.99.0 or a newer release, Cargo, and a C compiler are needed at build time
 The lockfile pins third-party dependencies. CMake runs Cargo with `--locked`
 and allows Cargo to download missing dependencies. Set
 `-DGRASP_CSF_READER_OFFLINE=ON` to use the local dependency cache in offline mode.
-This does not fetch rCSFs. Runtime needs neither Python nor Rust tools.
+The installed Fortran programs call the statically linked reader directly.
+They run without Python or Rust tools.
 
 The Rust format, FFI, and lifecycle tests are registered as
-`csf_descriptor_rust` in CTest. They can also be run independently, from the
-suite root:
+`csf_descriptor_rust` in CTest. Run them independently from `relatom/` with Cargo.
 
 ```fish
 cargo test --manifest-path src/lib/csf_descriptor/Cargo.toml \

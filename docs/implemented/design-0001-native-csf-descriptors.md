@@ -8,7 +8,7 @@
 ## 生产输入契约
 
 全部保留的普通 CSF 消费程序直接读取 **V3 descriptor Parquet + 字节匹配的 header TOML**。
-计算进程不调用 Python、PyArrow、rCSFs CLI，不生成 GCSDESC1 或临时 CSF 文本。
+计算进程不调用 Python、PyArrow 或 `rcsfs`，不生成 GCSDESC1 或临时 CSF 文本。
 旧文本选项和自动回退已删除；GCSDESC1 不再是可接受的生产输入。
 
 | 程序 | CSF 输入 |
@@ -47,7 +47,7 @@ serial I/O 目录为基准。其他应用原有状态名及 MPI CPATH 长度限�
 不超过该块总数。普通读入允许筛选后的块含零个零阶 CSF；这种基组回答 `n` 时可计算完整相互作用。缺少计数的基组可用 `rcsfs zero-first`
 重新生成。RCI 在新算例的速度选项之后询问分区，续算沿用 `.rci.restart` 中的设置。
 
-轨道表沿用 rCSFs 的 `spdfghiklmn`，最高为 `l=10`。rangular、新组装矩阵的 RCI、
+轨道表沿用 RelAtom CSF 的 `spdfghiklmn`，最高为 `l=10`。rangular、新组装矩阵的 RCI、
 gj、hyperfine、isotope、radial-density、biorthtransform 和 rtransition 在加载基组时核查自旋角积分项表。
 对于 `j ≥ 9/2` 的部分占据子壳层，项表支持一个或两个电子。即使单空穴与单电子有相同的 J，
 reader 也按实际电子数判断。超出项表范围时，串行和 MPI 都在计算前以非零状态退出，
@@ -68,7 +68,7 @@ RCI 的能级表、性质程序及 SCF 输出使用相同的 J 格式。
 
 | 层 | 归属/实现 |
 | --- | --- |
-| V3 格式 | Suite `src/lib/csf_descriptor/src/descriptor_transport.rs` 定义本地读取布局，与 rCSFs 的 V3 磁盘契约一致 |
+| V3 格式 | Suite `src/lib/csf_descriptor/src/descriptor_transport.rs` 定义本地读取布局，与 RelAtom CSF 的 V3 磁盘契约一致 |
 | Rust I/O | 同目录 `descriptor_reader.rs`：同一 header 字节快照的哈希和 TOML 解析、footer/schema/空值检查、目标块有界批次读取，逐行核对电子数、宇称、子壳层态和累计耦合链 |
 | C ABI 3 | 同目录 `descriptor_ffi.rs`、库内 `include/rcsfs_descriptor.h`：独立句柄、明确容量的调用方缓冲、状态码及 UTF-8 错误信息。独立的 `rcsfs_descriptor_format_version()` 返回 3 |
 | 径向初猜 | [wfn-estimator](design-0023-rwfnestimate-header-input.md) 复用 Rust 的 TOML 解析，通过只读 header 的 C 接口获取轨道表和总电子数 |
@@ -100,7 +100,7 @@ reader 的完整构建源码位于 [src/lib/csf_descriptor](../../src/lib/csf_de
 包含三份 Rust 实现、C 头文件、Cargo manifest/lockfile、测试及原 MIT 许可。
 CMake 将它与其他共享库一起构建，最终链接的归档为 `<build>/lib/libcsf_descriptor.a`，
 安装后位于 `<prefix>/lib/libcsf_descriptor.a`。Cargo 中间产物保存在构建目录内。
-构建不读取相邻 rCSFs checkout，不接收外部 reader 静态库，也不自动同步上游源码。
+构建不读取相邻的 `relatom-csf/` 源码目录，不接收外部 reader 静态库，也不自动同步上游源码。
 原有 ABI 符号名 `rcsfs_descriptor_*` 保留，零阶计数由额外的查询函数取得。
 该库没有 Python、CLI 或 CSF 生成器依赖。
 严格 F2018 验收使用 GNU Fortran 16.2。Rust/Cargo 最低版本为 1.99.0，锁文件选择 Arrow/Parquet 59.3.2。
@@ -142,7 +142,7 @@ cmake -S . -B build-native -DRCSFS_TEST_CLI=/path/to/rcsfs
 ctest --test-dir build-native --output-on-failure
 ```
 
-使用支持 V3 的 rCSFs 将原始 CSF 转换为描述符，再运行程序。
+使用支持 V3 的 `rcsfs` 将原始 CSF 转换为描述符，再运行程序。
 
 ```fish
 rcsfs convert original.c Zn_odd_AS1_desc.parquet
@@ -171,7 +171,7 @@ rcsfs convert original.c Zn_odd_AS1_desc.parquet
 RMCDHF 的实际 SETMCP/加载链路与标准权重，MPI 1/2/4 ranks、单列消息、worker 契约错误、root 输入错误，
 以及左右态不同轨道表的多次插入、顺序冲突和无文本的完整变换/跃迁流程。
 
-[V3 计算边界回归](../../test/test_v3_calculation_boundaries.py) 使用 rCSFs 生成测试输入，在串行和双进程 MPI
+[V3 计算边界回归](../../test/test_v3_calculation_boundaries.py) 使用 `rcsfs` 生成测试输入，在串行和双进程 MPI
 下核对高 j 占据的退出状态、自旋角系数块标签、RCI 混合文件与能级表，以及 gj 的输出。
 
 2026-11-17 原生输入迁移的完整回归结果、基线修正、源码身份和验证边界见

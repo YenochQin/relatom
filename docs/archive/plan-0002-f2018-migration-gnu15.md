@@ -66,7 +66,7 @@
 
 | 程序族 | 当前状态 / 实施位置 | 迁移约束 |
 | --- | --- | --- |
-| 原版 RMCDHF + 可选 NP | 现有 `src/apps/rmcdhf{,_mem,_mpi,_mem_mpi}`，对应同名目标 | 仅这四个保留 NP 输入；旧 orbopt 已移除，保留本系列的独立算法 |
+| 原版 RMCDHF + 可选 NP | 当时保留的原版求解器 | 迁移保留了原版求解器的 NP 输入和独立算法 |
 | strict / diag | 现有 `rmcdhf90_mem_strict_mpi`、`rmcdhf90_mem_diag_mpi` | strict 的连续两轮判据和 diag 的输出开关分别回归 |
 | 属性计算 | 现有 `rhfs90`、`ris4`、`gj90`、`rdensity`，均有串行/MPI 目标 | 输出单位、核矩约定、对角/非对角元、CI/非 CI 输入均要覆盖 |
 | 普通 CSF 后处理 | 现有 `jj2lsj90`，目标 `jj2lsj_omp` | 现有 1/2/4/8 线程逐位一致契约不放宽；无 OpenMP 构建保留 |
@@ -357,7 +357,7 @@ P7 的串行开发可在 P4/P5 后进行，MPI 退出门槛必须等待 P6。阶
 
 **执行状态（2026-11-09）**：memory IOS 修复及一轮/P0 对照保留。strict 平台已定位为归一化前后尺度混用；CONSIS 移至已有归一化后、阻尼前，未改公式/阈值/两轮条件或失败夹具。原 1/2-rank 重启在 O0/O2 均 11 轮收敛，新增生产调用路径解析回归通过，见[strict 报告（已移除）](../implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)。P5 的真实多根、NP 全 SCF、重复初始化及完整状态审计仍未完成。
 
-**修改范围**：原版/NP 的串行、mem 变体的 `SCF/MATRIX/MANEIG/IMPROV/SOLVE/ORTH*` 等；strict/diag 的纯逻辑和诊断组件；共享 workspace 的必要接口。
+**修改范围**：原版求解器的 `SCF/MATRIX/MANEIG/IMPROV/SOLVE/ORTH*` 等过程、strict/diag 的纯逻辑和诊断组件，以及共享 workspace 接口。
 
 **工作**：保持每种 solver 的 EOL/EAL、阻尼、轨道更新、冻结轨道、正交化、失败回退及状态寿命；逐模块移除隐式静态依赖。测试同时覆盖固定轮数与正常收敛，追加进程内重复初始化/执行，暴露错误的持久 FIRST 标志和未释放描述符。
 

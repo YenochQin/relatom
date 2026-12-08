@@ -74,15 +74,15 @@ Next commands (fish; usable from any working directory)
    Result:   $build_abspath/audit/acceptance/summary.json
    Test log: $build_abspath/audit/acceptance/ctest.log
 
-3. Point generated Tools jobs to the built programs:
-   set -gx SUITE_BINDIR $(fish_quote "$build_abspath/bin")
-   For Tools, server_settings.suite_bindir can point to this same directory.
+3. Point generated RelAtom Workflows jobs to the built programs:
+   set -gx RELATOM_BIN_DIR $(fish_quote "$build_abspath/bin")
+   Workflows also reads this directory from server_settings.relatom_bin_dir.
 
 4. Optional: after validation passes, install to $install_prefix:
    cmake --install $build_arg
    Installed programs: $install_prefix/bin
-   To use the installed programs with Tools:
-   set -gx SUITE_BINDIR $(fish_quote "$install_prefix/bin")
+   To use the installed programs with RelAtom Workflows:
+   set -gx RELATOM_BIN_DIR $(fish_quote "$install_prefix/bin")
 EOF
 }
 

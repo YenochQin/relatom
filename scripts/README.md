@@ -26,7 +26,7 @@
 
 源层和目标层各使用独立的工作目录。源作业在全相互作用计算时加 `--save-lbl-source`，结束时写出 `spin-angular.lbl-source`（串行）或每个 `RRR/mpi_RRR.spin-angular-index.lbl-source`（MPI）。这些文件把实际通道或分片与基组、计算约定和 SHA-256 绑定。旧作业缺少该记录时，需要用源层描述符重新生成一次才能作为来源。复用生成的目标也可同时加此选项，供下一层使用。
 
-下例从含 `AS1/`、`AS2/` 及相邻层清单的计算目录运行。两层描述符均以 `atom` 命名，`suite` 指向 Suite 源码目录，`spin-angular` 和 rCSFs 4.3 或兼容版本在 PATH 上。准备步骤使用含 NumPy 的 Python 3.11 或以上版本。
+下例从含 `AS1/`、`AS2/` 及相邻层清单的计算目录运行。两层描述符均以 `atom` 命名，`suite` 指向 RelAtom 源码目录。`PATH` 中需要有 `spin-angular` 和 RelAtom CSF 4.3 或兼容版本提供的 `rcsfs`。准备步骤使用含 NumPy 的 Python 3.11 或以上版本。
 
 ```fish
 pushd AS1
@@ -55,7 +55,7 @@ MPI 源的 `--source-output` 指向包含各 rank 编号子目录的临时根目
 
 重启文件使用 `ci-restart` 签名。准备器核对源分片的基组、自能截止和共同运行标识。计算跨作业物理头摘要时保留签名，仅将运行标识归零。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。
 
-以下纯 Coulomb 串行示例从计算目录运行。两个单块算例各自已有 `case_desc.parquet`、`case_header.toml`、`case.wfn` 和 `nucleus.nml`，并选取第一根。`suite`、`tools_root` 分别指向 Suite 和 GraspKit Tools 的源码目录，两个有绑定的 NPY 来自同一全池。
+以下纯 Coulomb 串行示例从计算目录运行。两个单块算例各自已有 `case_desc.parquet`、`case_header.toml`、`case.wfn` 和 `nucleus.nml`，并选取第一根。`suite`、`tools_root` 分别指向 RelAtom 和 RelAtom Workflows 的源码目录，两个有绑定的 NPY 来自同一全池。
 
 ```fish
 pushd previous
@@ -76,7 +76,7 @@ popd
 
 - **匹配与准备。** `--pool` 路径调用 Tools 的 `match_sampled_rounds` 校验两个 NPY、伴随 JSON 和实际描述符行。独立生成的基组可省略三个全池参数，程序调用 `rcsfs match-csfs` 做精确匹配；重复对称块可用 `--block 旧块=新块` 显式对应。两轮须有相同的有序 core、peel 轨道表。准备程序逐行校验源矩阵，按目标块和下三角坐标重排稀疏项，只保存两端都留用的元素。完整数据和 `provenance.json` 一起发布到新目录。[准备程序](prepare_rci_matrix.py)
 - **计算与续算。** 目标作业使用自己的实际输入。准备程序根据源头记录构造预期目标头，仅替换基组身份、块数及全相互作用的逐块行数。目标比较自己刚写出的头摘要，核对核势、光速、网格、有效径向轨道 P/Q 等记录，并核对数值阈值。每个块输出 `reused_pairs` 和 `computed_pairs`。普通 RCI 装配写出目标稀疏行、重新累计能量位移并求解所选根。随后可从目标的标准重启文件续算；目标冷启动同时加 `--save-matrix-source` 可供下一轮使用。
-- **MPI 与回退。** MPI 源向 `--source-restart` 传入所有 rank 的文件，例如 `previous/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 Suite 的小端 GNU 顺序无格式重启文件（4 字节记录标记和整数、binary64 数值）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
+- **MPI 与回退。** MPI 源向 `--source-restart` 传入所有 rank 的文件，例如 `previous/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 RelAtom 的小端 GNU 顺序无格式重启文件（4 字节记录标记和整数、binary64 数值）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
 
 带修正的两轮计算使用相同的物理选项。目标先校验实际核质量、横向光子频率比例、算符、网格及径向头记录，再逐块核对满壳层掩码、自能最大主量子数及逐轨道积分。分类发生变化的块全量重算。分类相同时，Breit 块的第一个对角元仍走内核，为本轮生成独立的闭壳层位移。旧稀疏行中的对角元已经含自能，复用时保留原值；新增对角元加上本轮自能。输出中的 `reused_pairs` 统计实际跳过的候选对。
 
@@ -95,14 +95,14 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
 ## 批量修改 RelAtom 径向网格
 
 `patch_grasp_grid.py` 根据脚本文件的实际位置找到与 `scripts/` 同级的 `src/`。
-要修改某个 Suite 副本，请运行该副本 `scripts/` 中的脚本。命令行 `--nnnp` 和 TOML
+要修改某个 RelAtom 副本，请运行该副本 `scripts/` 中的脚本。命令行 `--nnnp` 和 TOML
 `nnnp` 都设置 [cal_constants.f90](../src/lib/grasp_shared/cal_constants.f90)
 中的编译期容量 `max_radial_points`。工作区容量按 `max_radial_points + 10` 自动派生。
 只传容量时，脚本只修改该中央定义。有限核默认点数引用 `max_radial_points`，因此会随容量改变。
 如需指定有限核运行时的默认点数，使用 `--n` 或 TOML `n`。
 
 脚本使用 Python 3.11 或以上版本的标准库。本工作区使用 `relatom-workflows/.venv`。
-每组参数使用独立的 Suite 源码副本。修改完成后，按[构建说明](../README_ZH.md)全量重编译
+每组参数使用独立的 RelAtom 源码副本。修改完成后，按[构建说明](../README_ZH.md)全量重编译
 所有实际使用的串行和 MPI 程序。交互输入和RCI 续算文件 可覆盖新默认网格，
 `GRASP_COUNT_ACCY` 可覆盖工作容差。数值收敛须通过独立计算验证。
 见[容量和默认值](../docs/implemented/design-0003-shared-grid-parameters.md)及[网格实验方案](../docs/plans/plan-0001-radial-grid-validation.md)。
@@ -134,7 +134,7 @@ nnnp = 1990
 
 ### 命令行
 
-显式命令行请求独立于 `config.toml`。以下命令预览当前脚本所属 Suite 的容量修改。
+显式命令行请求独立于 `config.toml`。以下命令预览当前脚本所属 RelAtom 的容量修改。
 
 ```fish
 ../relatom-workflows/.venv/bin/python scripts/patch_grasp_grid.py --nnnp 1990 --diff
@@ -179,7 +179,7 @@ nnnp = 1990
 `[GRID_PARAMETERS]` 之前，先用 `RUN_MODE = "preview"`，再用 `RUN_MODE = "apply"`。
 恢复模式忽略网格参数和备份目录。恢复完成后删除 `RESTORE_DIRECTORY`。
 
-请用生成备份的 Suite 副本中的脚本执行恢复。脚本核对源码路径和校验和以保护后续改动。
+请用生成备份的 RelAtom 副本中的脚本执行恢复。脚本核对源码路径和校验和以保护后续改动。
 完整修改计划在写入前生成，写入使用逐文件原子替换，遇到异常会回滚已完成的文件。
 强制终止后可使用备份或保留的源码副本恢复。运行脚本时避免并发编辑同一源码树。
 

@@ -19,7 +19,6 @@ See [native input and build requirements](docs/implemented/design-0001-native-cs
 .
 ├── configure.sh              # out-of-source CMake configuration helper
 ├── CMakeLists.txt            # top-level CMake build
-├── archive/apps/             # historical rmcdhf_mem and rmcdhf_mem_mpi sources
 ├── src/
 │   ├── apps/
 │   │   ├── gj/               # standalone Landé g_J calculator
@@ -33,7 +32,7 @@ See [native input and build requirements](docs/implemented/design-0001-native-cs
 │       ├── davidson_eigensolver/ # Davidson eigensolver (libdavidson_eigensolver.a)
 │       ├── breit_angular_support/ # Breit angular coefficients and external entry points
 │       ├── spin_angular/        # angular algebra, Racah/tensor matrix elements
-│       └── mpi/              # MPI file, path, and parallel helper routines
+│       └── mpi/              # MPI file, path, and parallel helper routines (libmpi_module.a)
 ├── docs/                     # status index and classified documentation
 │   ├── implemented/          # current implementation guides and code traces
 │   ├── plans/                # experiments and validation still to run
@@ -60,7 +59,7 @@ See [native input and build requirements](docs/implemented/design-0001-native-cs
 | `radial-density` | `src/apps/radial-density` | `radial-density`, `radial-density_mpi` | Radial electron densities and statistically averaged natural orbitals; see [implementation and validation](docs/implemented/design-0026-radial-density.md). |
 | `isotope` | `src/apps/isotope` | `isotope`, `isotope_mpi` | Relativistic isotope-shift program. It computes normal mass shift, specific mass shift, and field-shift electronic factors, writing source-specific isotope-shift reports and angular intermediate data. |
 | `isotope-line-shift` | `src/apps/isotope` | `isotope-line-shift` | Standalone [line isotope-shift postprocessor](src/apps/isotope/README.md#isotope-line-shift) for pairs of isotope reports. |
-| GRASP RMCDHF | `src/apps/mcdhf`, `src/apps/mcdhf_mpi` | `mcdhf`, `mcdhf_mpi` | Serial and MPI solvers covered by Suite development and acceptance tests. See the [solver flow and source references](docs/implemented/design-0019-rmcdhf-flow-and-state.md). |
+| GRASP RMCDHF | `src/apps/mcdhf`, `src/apps/mcdhf_mpi` | `mcdhf`, `mcdhf_mpi` | Serial and MPI solvers covered by RelAtom development and acceptance tests. See the [solver flow and source references](docs/implemented/design-0019-rmcdhf-flow-and-state.md). |
 
 The rejected strict/diagnostic RMCDHF variants have been [removed](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md), together with their dedicated tests and runtime entry points.
 
@@ -73,9 +72,9 @@ Fortran MPI environment. Direct CMake configuration still requires
 
 ## Build
 
-Suite can build directly with GNU Fortran 16. The servers provide `gfortran`
+RelAtom can build directly with GNU Fortran 16. The servers provide `gfortran`
 16.2.1 (Red Hat 16.2.1-3). Load compatible MPI and BLAS/LAPACK first.
-Run these commands from the Suite root and check that both the Fortran compiler
+Run these commands from `relatom/` and check that both the Fortran compiler
 and Open MPI's `mpifort` report major version 16.
 
 ```fish
@@ -88,12 +87,12 @@ cmake --build build-gf16 --parallel 4
 ```
 
 Use `gfortran-16` if the server installs a versioned command. Choose a fresh
-build directory when switching compilers. In the GraspKit workspace, put build
+build directory when switching compilers. In the RelAtom workspace, put build
 directories under `../temp/tests/`. For direct CMake configuration, pass
 `-DCMAKE_Fortran_COMPILER=$FC`.
 
 For MPI builds, `configure.sh` defaults to Open MPI's `osc/sm` component.
-The Suite sets this default before `MPI_Init` in every MPI application. An
+RelAtom sets this default before `MPI_Init` in every MPI application. An
 explicit `OMPI_MCA_osc` setting still takes precedence. Pass
 `-DGRASP_OPENMPI_OSC_SM=OFF` to keep the MPI library's component defaults
 or to build with another MPI implementation. Direct CMake configuration
@@ -197,14 +196,14 @@ The descriptor and radial files live in the permanent I/O directory, and the
 angular and SCF logs live in the launch directory. `nucleus.nml` supplies the nuclear
 and isotope data for the calculation directory. See [MPI spin-angular file formats and validation](docs/implemented/design-0020-rmcdhf-mcp-io.md).
 RCI keeps its settings-first prompt order. All programs accept state names of up to 127 characters. When a two-state report or
-angular cache filename would exceed 255 bytes, the Suite writes it under
+angular cache filename would exceed 255 bytes, RelAtom writes it under
 `state-pairs/<initial>/<final><suffix>` (upper/lower for `isotope-line-shift`).
 
 Run `nucleus` in the calculation directory to generate the `&isodata` NAMELIST
 used by both serial and MPI programs. The [input guide](src/apps/nucleus/README.md)
 lists the fields and units.
 
-Suite RMCDHF initializes the nuclear Coulomb potential from `nucleus.nml`.
+RelAtom RMCDHF initializes the nuclear Coulomb potential from `nucleus.nml`.
 The former `npol.inp` input has no effect on the calculation.
 
 RMCDHF and RCI, including their MPI variants, require at least one valid ASF
@@ -213,7 +212,7 @@ per block. A blank line, a zero, or another invalid selection stops the run and
 identifies the affected block. RMCDHF includes each selected root in the shared
 orbital optimization and reads the EOL weight option when multiple roots are
 selected. For legacy diagonal-only (E)AL spin-angular coefficient data, regenerate the angular
-coefficients with the corresponding Suite `spin-angular` program.
+coefficients with the corresponding RelAtom `spin-angular` program.
 
 Spin-angular coefficient data belongs to the working directory. Finish the SCF run for a basis
 before generating another basis there, or use separate work and MPI scratch
@@ -262,7 +261,7 @@ Without arguments, it falls back to the interactive input flow.
 Initial, optimized, biorthogonal and natural orbitals use the `RAD--WFN` raw binary stream.
 Integers are little-endian signed 32-bit values and floating-point values are little-endian IEEE binary64.
 Offsets below are zero-based bytes. Readers require the `RAD--WFN` signature.
-Sequential Fortran `G92RWF` files must be regenerated as Suite streams.
+Sequential Fortran `G92RWF` files must be regenerated as RelAtom streams.
 
 | Byte offset | Data |
 | --- | --- |
@@ -273,7 +272,7 @@ Sequential Fortran `G92RWF` files must be regenerated as Suite streams.
 
 The first matrix row contains the shared radial coordinates in bohr. The following rows contain `P` then `Q`
 for each orbital in table order. Only the first `point_count` samples of each orbital are active and the rest are zero.
-Orbital energies use the Suite binding-energy convention in hartree.
+Orbital energies use RelAtom binding-energy convention in hartree.
 
 ```python
 import struct
@@ -323,7 +322,7 @@ zero-based position in the block's level table. Readers can use the file tables 
 coefficient payload. Readers require the `CSF--MIX` signature. `GRMIXTMP` marks an incomplete write.
 Biorthogonal `*.biorth.mix` and `*.biorth.cimix` files use the same stream and retain the source basis SHA-256.
 See the [ordered-pair handoff](docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告).
-Sequential Fortran `G92MIX` files must be regenerated as Suite streams.
+Sequential Fortran `G92MIX` files must be regenerated as RelAtom streams.
 
 ```python
 from struct import unpack
@@ -397,7 +396,7 @@ Orbital regression runners live in [test/rmcdhf](test/rmcdhf/README.md). Large c
 Shared limits live in [`cal_constants.f90`](src/lib/grasp_shared/cal_constants.f90)
 and are re-exported by [`grasp_parameters.f90`](src/lib/grasp_shared/grasp_parameters.f90).
 See [shared library naming](docs/implemented/design-0006-shared-library-naming.md) for the library and module mapping.
-The Suite defaults are `max_radial_points=590`, `radial_workspace_capacity=600`, `max_orbitals=127`,
+RelAtom defaults are `max_radial_points=590`, `radial_workspace_capacity=600`, `max_orbitals=127`,
 `max_orbitals_minus_one=126`, `max_orbitals_minus_two=125`, and `orbital_index_radix=215`.
 Finite nuclei use `radial_point_count=max_radial_points`. Programs with a point-nucleus branch start at
 `min(220,max_radial_points)`.

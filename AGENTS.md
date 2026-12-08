@@ -37,12 +37,10 @@ pointing to the files at those revisions.
 
 ### Shared libraries and retained programs
 
-The Suite maintains and tests `mcdhf` and `mcdhf_mpi`. The historical
-`rmcdhf_mem` and `rmcdhf_mem_mpi` sources are in `archive/apps/`, outside
-the build, grid patcher, development plans, and acceptance tests.
-The rejected `rmcdhf_orbopt*`,
-`rmcdhf_mem_strict_mpi`, and `rmcdhf_mem_diag_mpi` programs are retired; historical
-documents are not authorization to restore them. See [retirement scope](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md).
+RelAtom maintains and tests `mcdhf` and `mcdhf_mpi`.
+Use these programs for builds, grid patching and acceptance tests.
+See [retirement scope](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)
+for the retired `rmcdhf_orbopt*`, strict and diagnostic programs.
 Retained programs share
 `grasp_shared`, `libcore`, `libdavidson_eigensolver`, and `src/lib/mpi` with the property programs; do not
 introduce a second copy of these libraries. Preserve suite MPI helpers.

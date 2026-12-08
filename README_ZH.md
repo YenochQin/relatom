@@ -15,7 +15,6 @@ RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran �
 .
 ├── configure.sh              # CMake out-of-source 配置入口
 ├── CMakeLists.txt            # CMake 总构建文件
-├── archive/apps/             # rmcdhf_mem 和 rmcdhf_mem_mpi 的历史源码
 ├── src/
 │   ├── apps/
 │   │   ├── gj/               # Landé g_J 独立计算程序
@@ -29,7 +28,7 @@ RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran �
 │       ├── davidson_eigensolver/ # Davidson 本征求解库（libdavidson_eigensolver.a）
 │       ├── breit_angular_support/ # Breit 角系数与外部链接入口
 │       ├── spin_angular/        # 角向代数、Racah/张量矩阵元例程
-│       └── mpi/              # MPI 文件、路径和并行辅助例程
+│       └── mpi/              # MPI 文件、路径和并行辅助例程（libmpi_module.a）
 ├── docs/                     # 状态索引与分类文档
 │   ├── implemented/          # 已实施功能的现行说明与代码追踪
 │   ├── plans/                # 待执行的实验和验证方案
@@ -48,7 +47,7 @@ RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran �
 | 程序 | 源码目录 | CMake 目标及可执行文件 | 说明 |
 | --- | --- | --- | --- |
 | `nucleus` | `src/apps/nucleus` | `nucleus` | 生成计算所用的 [`nucleus.nml`](src/apps/nucleus/README.md)。 |
-| 普通 GRASP 计算链 | `src/apps/spin-angular*`、`wfn-estimator`、`ci-solver*`、`biorthtransform*`、`transition*` | `spin-angular{,_mpi}`、`wfn-estimator`、`ci-solver{,_mpi}`、`biorthtransform{,_mpi}`、`transition{,_phase,_mpi}` | 十个目标复用 Suite 共享库与集中容量参数。[导入记录](docs/archive/2026-11-08-plan-0002-standard-grasp-integration.md) |
+| 普通 GRASP 计算链 | `src/apps/spin-angular*`、`wfn-estimator`、`ci-solver*`、`biorthtransform*`、`transition*` | `spin-angular{,_mpi}`、`wfn-estimator`、`ci-solver{,_mpi}`、`biorthtransform{,_mpi}`、`transition{,_phase,_mpi}` | 十个目标复用 RelAtom 共享库与集中容量参数。[导入记录](docs/archive/2026-11-08-plan-0002-standard-grasp-integration.md) |
 | `jj2lsj_omp` | `src/apps/jj2lsj` | `jj2lsj_omp` | 普通 CSF 的 OpenMP jj–LS 转换，按 LS 行并行并保留原截断顺序；见[构建、运行和验证说明](docs/implemented/design-0028-jj2lsj-openmp.md)。 |
 | `energy-levels` | `src/apps/energy-levels` | 从 RMCDHF `.mix` 和 RCI `.cimix` 生成能级表，可附加 `jj2lsj` 标签。见[用法和输出格式](docs/implemented/design-0025-rlevels.md)。 |
 | `gj` | `src/apps/gj` | `gj`, `gj_mpi` | 从 RHFS 计算链路中拆出的 Landé `g_J` 因子程序，读取 `nucleus.nml`、该状态的 CSF 描述符文件对、`name.mix/name.cimix`、`name.wfn`，输出 `name.gj/name.cigj`。 |
@@ -56,7 +55,7 @@ RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran �
 | `radial-density` | `src/apps/radial-density` | `radial-density`、`radial-density_mpi` | 径向电子密度与按 `2J+1` 平均的自然轨道，详见[迁移与验证说明](docs/implemented/design-0026-radial-density.md)。 |
 | `isotope` | `src/apps/isotope` | `isotope`, `isotope_mpi` | 相对论同位素位移程序，计算正常质量位移、特殊质量位移和场位移电子因子，按混合系数来源输出电子因子报告及中间角向数据。 |
 | `isotope-line-shift` | `src/apps/isotope` | `isotope-line-shift` | 读取两份 `isotope` 态报告和核数据，计算[谱线同位素位移](src/apps/isotope/README.md#isotope-line-shift)。 |
-| 原版 RMCDHF | `src/apps/mcdhf`、`src/apps/mcdhf_mpi` | `mcdhf`、`mcdhf_mpi` | Suite 开发与验收覆盖的串行和 MPI 求解器。见[求解流程及来源](docs/implemented/design-0019-rmcdhf-flow-and-state.md)。 |
+| 原版 RMCDHF | `src/apps/mcdhf`、`src/apps/mcdhf_mpi` | `mcdhf`、`mcdhf_mpi` | RelAtom 开发与验收覆盖的串行和 MPI 求解器。见[求解流程及来源](docs/implemented/design-0019-rmcdhf-flow-and-state.md)。 |
 
 已否决的 strict/diag 独立求解器及专用测试、运行入口均已[移除](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)。
 
@@ -64,8 +63,8 @@ RelAtom 是基于 GRASP 的相对论原子结构与原子性质计算 Fortran �
 
 ## 构建
 
-服务器的 `gfortran` 已升级至 GNU Fortran 16.2.1（Red Hat 16.2.1-3），可以直接编译 Suite。
-先加载配套的 MPI 和 BLAS/LAPACK 环境，再从 Suite 根目录运行以下命令，确认
+服务器的 `gfortran` 已升级至 GNU Fortran 16.2.1（Red Hat 16.2.1-3），可以直接编译 RelAtom。
+先加载配套的 MPI 和 BLAS/LAPACK 环境，再从 RelAtom 根目录运行以下命令，确认
 `gfortran` 和 Open MPI 的 `mpifort` 都报告主版本 16。
 
 ```fish
@@ -78,7 +77,7 @@ cmake --build build-gf16 --parallel 4
 ```
 
 如果服务器使用带版本号的命令名，将 `gfortran` 换成 `gfortran-16`。
-从旧工具链切换时使用新构建目录。在 GraspKit 工作区中，将构建目录放在
+从旧工具链切换时使用新构建目录。在 RelAtom 工作区中，将构建目录放在
 `../temp/tests/` 下。直接调用 CMake 时传入 `-DCMAKE_Fortran_COMPILER=$FC`。
 
 CMake 只启用 Fortran，并用它探测 BLAS 和 LAPACK。
@@ -132,7 +131,7 @@ cmake --build build-serial --target install -j4
 ### 严格 F2018 验收
 
 沿用上面的 `FC` 和 `OMPI_FC` 设置，把支持 V3 的 `rcsfs` 加入 `PATH`，然后在
-GraspKit 工作区内的 Suite 根目录配置独立的 Check 构建。服务器现有的 GNU Fortran 16.2.1
+RelAtom 工作区内的 `relatom/` 根目录配置独立的 Check 构建。服务器现有的 GNU Fortran 16.2.1
 可直接使用默认告警基线。
 
 ```fish
@@ -175,9 +174,9 @@ MPI 版本由 rank 0 询问状态名。各 rank 的具名临时文件统一放�
 
 在计算目录运行 `nucleus`，可生成串行和 MPI 程序共用的 `nucleus.nml`。字段和单位见[输入说明](src/apps/nucleus/README.md)。
 
-Suite 的 RMCDHF 通过 `nucleus.nml` 初始化核库仑势。旧的 `npol.inp` 对计算已无影响。
+RelAtom 的 RMCDHF 通过 `nucleus.nml` 初始化核库仑势。旧的 `npol.inp` 对计算已无影响。
 
-RMCDHF 和 RCI 的串行与 MPI 版本都要求为 CSF 基组中的每个 `J/Parity` 块选择至少一个有效 ASF 根。每块输入一行根编号。空行、`0` 或其他无效选择会终止运行并指出对应的块。RMCDHF 将选中的各根纳入共同的轨道优化。选择多个根时，还需输入 EOL 权重选项。旧的仅对角 (E)AL 自旋角系数数据需要用 Suite 对应的 `spin-angular` 程序重新生成角系数。
+RMCDHF 和 RCI 的串行与 MPI 版本都要求为 CSF 基组中的每个 `J/Parity` 块选择至少一个有效 ASF 根。每块输入一行根编号。空行、`0` 或其他无效选择会终止运行并指出对应的块。RMCDHF 将选中的各根纳入共同的轨道优化。选择多个根时，还需输入 EOL 权重选项。旧的仅对角 (E)AL 自旋角系数数据需要用 RelAtom 对应的 `spin-angular` 程序重新生成角系数。
 
 每个工作目录共用一套自旋角系数。应先完成本基组的 RMCDHF，再在同一目录为下一基组生成角系数。并行计算不同基组时，分别使用独立的工作目录和 MPI scratch 目录。下游程序读取 `.wfn` 轨道文件、`.mix` 的 RMCDHF 系数或 `.cimix` 的 RCI 系数。
 
@@ -214,7 +213,7 @@ mpiexec -n 2 "$suite_bin/gj_mpi" name --ci
 
 ### 径向波函数二进制流
 
-初猜轨道、优化轨道、双正交轨道和自然轨道都采用 `RAD--WFN` 二进制流。文件依次包含 16 字节文件头、每轨道 32 字节的参数表和 `float64` 径向矩阵。数值采用小端序。矩阵沿径向点连续存储，Python 形状为 `(2*K+1, L)`。第 0 行保存共享网格，后续按轨道顺序排列 `P` 和 `Q`。每条轨道仅前 `point_count` 点有效。读取器要求 `RAD--WFN` 签名。旧 `G92RWF` 顺序记录需重新生成 Suite 流文件。具体字段和 NumPy 示例见 [二进制布局](README.md#radial-wavefunction-stream)。
+初猜轨道、优化轨道、双正交轨道和自然轨道都采用 `RAD--WFN` 二进制流。文件依次包含 16 字节文件头、每轨道 32 字节的参数表和 `float64` 径向矩阵。数值采用小端序。矩阵沿径向点连续存储，Python 形状为 `(2*K+1, L)`。第 0 行保存共享网格，后续按轨道顺序排列 `P` 和 `Q`。每条轨道仅前 `point_count` 点有效。读取器要求 `RAD--WFN` 签名。旧 `G92RWF` 顺序记录需重新生成 RelAtom 流文件。具体字段和 NumPy 示例见 [二进制布局](README.md#radial-wavefunction-stream)。
 
 ### ASF 混合系数二进制流
 
@@ -222,7 +221,7 @@ RMCDHF 的 `.mix` 与 RCI 的 `.cimix` 共用 `CSF--MIX`。文件依次包含基
 对称性块目录、ASF 根编号与绝对总能量以及混合系数。每个 ASF 的有符号
 `float64` 系数连续存放，列顺序与对应 V3 描述符块一致。双正交输出 `*.biorth.mix` 和 `*.biorth.cimix` 使用相同格式，保留来源基组的 SHA-256。
 见[有序态对交接](docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)。
-读取器要求 `CSF--MIX` 签名。旧 `G92MIX` 顺序记录需重新生成 Suite 流文件。[字段布局和 NumPy 示例](README.md#indexed-asf-mixing-stream)
+读取器要求 `CSF--MIX` 签名。旧 `G92MIX` 顺序记录需重新生成 RelAtom 流文件。[字段布局和 NumPy 示例](README.md#indexed-asf-mixing-stream)
 
 ## 验证数据
 
@@ -262,7 +261,7 @@ ctest --test-dir build-all --output-on-failure
 ## 径向网格与仓库迁移
 
 公共容量集中定义在 [`cal_constants.f90`](src/lib/grasp_shared/cal_constants.f90)，
-经 [`grasp_parameters.f90`](src/lib/grasp_shared/grasp_parameters.f90) 转导。库名及模块名的完整对照见[共享库命名](docs/implemented/design-0006-shared-library-naming.md)。Suite 的默认值为
+经 [`grasp_parameters.f90`](src/lib/grasp_shared/grasp_parameters.f90) 转导。库名及模块名的完整对照见[共享库命名](docs/implemented/design-0006-shared-library-naming.md)。RelAtom 的默认值为
 `max_radial_points=590`、`radial_workspace_capacity=600`、`max_orbitals=127`、
 `max_orbitals_minus_one=126`、`max_orbitals_minus_two=125` 和 `orbital_index_radix=215`。
 有限核默认使用 `radial_point_count=max_radial_points`，点核分支初值为 `min(220,max_radial_points)`。

@@ -1,4 +1,4 @@
-! Parse command-line options and load orbital metadata from the rCSFs TOML header.
+! Parse command-line options and load orbital metadata from the RelAtom CSF TOML header.
 module wfn_estimator_input
     ! Module dependencies
     use iso_fortran_env, only: error_unit

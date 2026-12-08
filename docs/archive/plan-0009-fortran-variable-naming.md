@@ -103,7 +103,7 @@ end
 - `nucleus`、`energy-levels`、`isotope-line-shift` 和 `jj2lsj_omp` 独立于普通串行和 MPI 构建开关。`GRASP_JJ2LSJ_OPENMP=OFF` 时，`jj2lsj_omp` 仍以同名目标提供串行计算路径。
 - `GRASP_BUILD_SERIAL_APPS=ON` 启用表中其余 11 个串行目标，包括 `wfn-estimator` 和 `transition_phase`。配置出 `mpi_module` 时启用其余 9 个 MPI 目标。应用局部修改按受影响的目标验证，共享代码修改按实际链接的所有受影响目标验证。
 - `nucleus` 生成现行核输入 `nucleus.nml`。涉及核输入的变量清单按现行 NAMELIST 字段和读取器对齐。[核输入生成器](../../src/apps/nucleus/README.md)
-- `rmcdhf_mem` 和 `rmcdhf_mem_mpi` 的源码在 `archive/apps/`，退出普通构建。历史 `rmcdhf_orbopt*`、strict/diag 变体、`rangular_omp` 和 CSFG 专用目标均已退役。相关历史条目标记为退役。[RMCDHF 退役范围](../implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md) · [应用迁移记录](../implemented/design-0005-program-naming.md)
+- 现行 RMCDHF 目标为 `mcdhf` 和 `mcdhf_mpi`。历史 `rmcdhf_orbopt*`、strict/diag 变体、`rangular_omp` 和 CSFG 专用目标均已退役。相关历史条目标记为退役。[RMCDHF 退役范围](../implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md) · [应用迁移记录](../implemented/design-0005-program-naming.md)
 
 ### 应用核定进度
 

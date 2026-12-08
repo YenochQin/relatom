@@ -250,7 +250,6 @@ IMPROV
 ## 7. 与其他文档的关系
 
 - [rangular 计算流程与共享状态](design-0017-rangular-flow-and-state.md)：角系数、稀疏结构的生成端。
-- [RMCDHF 内存版与普通版对比](../reviews/evidence-0007-rmcdhf-memory-variant-comparison.md)：对应主循环相同，但自旋角系数存储、乘子筛选、MPI 乘子公式和径向边界处理存在差异。
 - [已否决变体的移除](adr-0002-retire-strict-and-diagnostic-rmcdhf.md)：普通求解器不继承被否决分支的停止策略或比较时序。
 - [单节点 MPI 诊断计划](../plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md)：实际性能现象及待执行诊断，与本次静态流程梳理互补。
 - [F2018 迁移计划](../archive/plan-0004-f2018-follow-up-validation.md)：标准符合性、接口与状态审计背景；串行正确性和线程安全需分别验证。

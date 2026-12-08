@@ -2,7 +2,7 @@
 
 2026-11-29，步骤 1–5 已实施并通过本地串行及 MPI 回归。源码基线为 Suite `4d2f62bd` 加各步骤开始前的工作树。先解开 CSF 描述符路径解析对 RMCDHF 的依赖，再迁移 Vinti 径向积分。随后按调用方归并应用副本和库内的家族专用模块。现有应用继续提供相同的可执行文件、交互输入、文件格式和数值结果。
 
-**范围。** 普通 `rmcdhf` 和 `rmcdhf_mpi` 参加迁移。`rmcdhf_mem` 和 `rmcdhf_mem_mpi` 可能另行退役，本计划排除这两个应用。它们的源码、目标和专用测试继续沿用自己的文件。只在普通版与内存版之间出现的重复也排除。新库应能在移走这两个目录后独立维护，其源码清单和 Fortran 模块搜索路径均不得指向这两个目录。
+**范围。** 普通 `rmcdhf` 和 `rmcdhf_mpi` 参加迁移。RMCDHF 的验收覆盖这两个程序。
 
 ## 迁移基线
 
@@ -44,10 +44,10 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 | 跃迁角缓存与报告状态 | `transition_common`、`transition_serial` | 三版共用的计算、`transition_angular_cache`、`transition_output_cutoff`、`transition_lsj_labels` 及 LSJ 标签读取和报告写入在 `transition_common`。普通串行与 MPI 使用其中的 `transition_input_summary`。仅普通串行与 phase 共用的例程位于 `transition_serial`。phase 由自己的入口和报告例程输出带符号矩阵元。 |
 | 双正交结果交接 | 现有 `core/biorthogonal_state_files` | 双正交程序发布轨道、混合文件和 manifest，跃迁程序读取并校验。两族共同使用这套格式，均向下依赖 `core`。[交接契约](../../src/lib/core/biorthogonal_state_files.f90) |
 | RCI 重启、积分缓存与求解状态 | `rci_common` | 串行和 MPI 共用 `lookup_slater_integral`、`rci_restart_records`、`ci_restart_units` 和下表中的 RCI 专用状态。网格补丁脚本对库中的重启读入路径应用 ACCY 设置。[重启记录](../../src/lib/ci-solver_common/rci_restart_records.f90) · [补丁登记](../../scripts/patch_grasp_grid.py) |
-| 普通 SCF 过程与共享状态 | `rmcdhf_common`、现有 `grasp_shared` | 该库承接普通串行/MPI 的 31 组候选。内存版也使用的 `scf_damping_factors`、`orbital_lagrange_multipliers`、`scf_orbital_order` 等状态继续由 `grasp_shared` 提供同一实例。普通 MPI 的 MCP 收缩与读盘逻辑仍归其调用方。 |
+| 普通 SCF 过程与共享状态 | `rmcdhf_common`、现有 `grasp_shared` | 该库承接普通串行/MPI 的 31 组候选。`scf_damping_factors`、`orbital_lagrange_multipliers`、`scf_orbital_order` 等状态继续由 `grasp_shared` 提供同一实例。普通 MPI 的 MCP 收缩与读盘逻辑仍归其调用方。 |
 | RANGULAR 摘要与 MCP 生成状态 | `rangular_support` | 两版共用摘要、`rangular_profile`、`locate_mcp_restart_position`、`mcp_generation_options` 和 `angular_coefficient_channels`。 |
 | 同位素角缓存 | 现有 `src/apps/isotope/` | `open_isotope_shift_angular_cache` 已由两个目标从一份源码编译，继续由 isotope 维护一体、二体算符缓存。迁入 `core` 的是 Vinti 计算，isotope 的局部积分数组与 RCI 的查询表各自保留。[同位素缓存](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) |
-| 跨应用基础状态与 MPI 分片 | 现有 `grasp_shared`、`grasp_mpi` | 共享基组、径向网格、波函数、容量和 BLAS/LAPACK 接口留在基础层。`mpi_indexed_mcp` 由生成和读取分片的程序共用，批次号广播、身份校验、完成屏障留在 MPI 层。若以后有串行读者，可单独提取记录布局与标签解码，保留包括内存版在内的现有 MPI 接口。[MPI 分片实现](../../src/lib/mpi/mpi_indexed_mcp.f90) |
+| 跨应用基础状态与 MPI 分片 | 现有 `grasp_shared`、`grasp_mpi` | 共享基组、径向网格、波函数、容量和 BLAS/LAPACK 接口留在基础层。`mpi_indexed_mcp` 由生成和读取分片的程序共用，批次号广播、身份校验、完成屏障留在 MPI 层。若以后有串行读者，可单独提取记录布局与标签解码，保留现有 MPI 接口。[MPI 分片实现](../../src/lib/mpi/mpi_indexed_mcp.f90) |
 
 下表的 16 个状态模块原位于 `grasp_shared`，生产调用方只有 `rci` 与 `rci_mpi`。它们已随 RCI 消费过程迁往 `rci_common`，每个可执行文件只保留一份可变状态。
 
@@ -65,7 +65,7 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 
 ## 实施顺序
 
-1. **先解开描述符路径依赖。已完成。** 将 `descriptor_path(state_name)` 的实现移到 `core/calculation_state_files`。带尾随空格的实参先 `trim`，显式的 `.parquet` 路径直接返回，普通态名交给已有的 `descriptor_input_path` 生成 `<态名>_desc.parquet`。让 `csf_full_basis_reader`、`rci_csf_block_reader` 和 `rmcdhf_csf_input` 都从路径模块导入该函数。`rmcdhf_csf_input` 同名转导这个过程，兼容现有源码的 `USE`。完整基组读取器与 RCI 分块读取器应能在不提供 `rmcdhf_csf_input.mod` 的情况下编译。核对两种输入形式后再开始步骤 2。留在 `core` 的 `load_rmcdhf_descriptors` 和 `rmcdhf_csf_symmetry` 继续服务现有串行、MPI 和内存版入口。[保留的 RMCDHF 导出](../../src/lib/core/rmcdhf_csf_input.f90) · [路径实现](../../src/lib/core/calculation_state_files.f90) · [完整基组读取器](../../src/lib/core/csf_full_basis_reader.f90) · [RCI 分块读取器](../../src/lib/core/rci_csf_block_reader.f90)
+1. **先解开描述符路径依赖。已完成。** 将 `descriptor_path(state_name)` 的实现移到 `core/calculation_state_files`。带尾随空格的实参先 `trim`，显式的 `.parquet` 路径直接返回，普通态名交给已有的 `descriptor_input_path` 生成 `<态名>_desc.parquet`。让 `csf_full_basis_reader`、`rci_csf_block_reader` 和 `rmcdhf_csf_input` 都从路径模块导入该函数。`rmcdhf_csf_input` 同名转导这个过程，兼容现有源码的 `USE`。完整基组读取器与 RCI 分块读取器应能在不提供 `rmcdhf_csf_input.mod` 的情况下编译。核对两种输入形式后再开始步骤 2。留在 `core` 的 `load_rmcdhf_descriptors` 和 `rmcdhf_csf_symmetry` 继续服务串行和 MPI 入口。[保留的 RMCDHF 导出](../../src/lib/core/rmcdhf_csf_input.f90) · [路径实现](../../src/lib/core/calculation_state_files.f90) · [完整基组读取器](../../src/lib/core/csf_full_basis_reader.f90) · [RCI 分块读取器](../../src/lib/core/rci_csf_block_reader.f90)
 2. **迁移 Vinti 径向积分。已完成。** 将一份 `vinti_radial_integral` 移入 `core`，保留 `vinti_radial_integral_interface` 接口，沿用其调用签名、径向工作数组、积分上界与求积次序。迁移前，`isotope` 和 `isotope_mpi` 编译同一份文件，另有 `rci`、`rci_mpi` 各自编译的副本。四个目标一起切换到库实现，删除三份应用副本并更新引用。用具有非零比质量位移贡献的输入对照迁移前后结果。[公共实现](../../src/lib/core/vinti_radial_integral.f90)
 3. **双正交、跃迁和 RANGULAR。已完成。** 迁移 56 组整文件候选，并按归属表移动角缓存与专用状态。双正交库共享 `invert_dense_submatrix`，MPI 应用在矩阵奇异时调用原有的 `abort_input_mpi`。跃迁串行与 phase 共用 `transition_serial`，网格脚本统一更新两者的 `read_transition_options`。RANGULAR 的 `locate_mcp_restart_position` 使用已有串行版的 `POINTER, INTENT(IN)` 形参，该例程只写入指针目标的计数元素。
 4. **RCI 与普通 RMCDHF。已完成。** RCI 迁入 38 组整文件候选、8 个仅有双精度内建函数拼写差异的依赖、重启记录及 16 个专用状态模块。`rci` 和 `rci_mpi` 显式链接同一份 `rci_breit_collector` 对象，只保留绝对值严格大于 `angular_tolerance` 的系数。Breit 支持库继续提供默认入口。`write_ci_eigenvectors` 作为外部诊断过程保存在 `librci_common.a`。普通 RMCDHF 的 31 组候选进入 `rmcdhf_common`，串行和 MPI 各自保有 SCF 驱动和 MCP 读取路径。[RCI 库](../../src/lib/ci-solver_common/CMakeLists.txt) · [普通 SCF 库](../../src/lib/mcdhf_common/CMakeLists.txt) · [迁移来源校验](../reference/rmcdhf_shared_procedures_snapshot.json)
@@ -103,7 +103,7 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 
 复核后，将普通串行和 MPI 的 `solve_radial_orbital` 合入 `rmcdhf_common`。两版原实现只有一处重复的容量常量导入差异，公共实现沿用串行源码，两版各自的 MCP 读取路径仍由应用驱动负责。Apple 平台通过 `csf_descriptor` 链接 CoreFoundation。备用容量测试在独立编译清单中加入了输入错误处理模块。macOS 上使用 GNU Fortran 16.2.0 干净构建，通过 125 项 CTest 及 7 项按范围筛选的补充检查。普通串行和双进程 MPI 各跑两轮 EOL，迁移前后能量、`.mix`、`.wfn` 和 MPI 逐 rank MCP 跟踪一致。
 
-在工作区 `temp/tests/` 中分别保留修改前和候选构建，用相同的 GNU Fortran 16、编译选项、输入和 MPI 进程数做同一变体的前后对照。覆盖仅串行、启用 MPI 且关闭可选串行应用、串行与 MPI 同时启用三种配置。测试中显式编译生产源码、注入同名测试替身或启用诊断编译标志的目标应沿用各自的测试语义。尤其核对 `descriptor_weights_*`、`descriptor_merge_*`、`f2018_rk_count` 和 `f2018_bndinv_precision` 的链接库。两种内存版维持原有构建路径，不作为本计划的迁移验收对象。
+在工作区 `temp/tests/` 中分别保留修改前和候选构建，用相同的 GNU Fortran 16、编译选项、输入和 MPI 进程数做同一变体的前后对照。覆盖仅串行、启用 MPI 且关闭可选串行应用、串行与 MPI 同时启用三种配置。测试中显式编译生产源码、注入同名测试替身或启用诊断编译标志的目标应沿用各自的测试语义。尤其核对 `descriptor_weights_*`、`descriptor_merge_*`、`f2018_rk_count` 和 `f2018_bndinv_precision` 的链接库。
 
 复核后的波函数读取与角系数排序按家族归并到 `biorthogonal_common` 和 `transition_common`。跃迁串行及 phase 保留初末态加载提示，MPI 保留原有的轨道列表和错误诊断。MPI 调用方传入进程数及 rank，双正交空首 κ 组沿用短记录头。仅串行、仅 MPI 及混合构建通过，混合构建通过 16 项相关 CTest。普通串行、phase 和 1、2 进程 MPI 的角缓存与输出文件前后字节一致，候选程序成功复用迁移前的角缓存。
 
@@ -111,17 +111,17 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 
 后续将两版 RCI 的 Slater 查询归入 `rci_common`，将三版跃迁的初末态 LSJ 标签读取归入 `transition_common`。RCI 多极阶参数统一为只读，轨道索引的规范化及查询失败诊断保持原样。两套 MPI 应用继续链接 `grasp_mpi`。GNU Fortran 16.2.0 Release 混合构建通过 34 项相关 CTest，七份旧 Makefile 的生成对照和干净构建均通过。迁移前后的 RCI `.cimix`、重启文件、三版跃迁的 LSJ 报告及同进程数的角缓存逐字节一致。旧重启和角缓存可继续读取，LSJ 文件缺失和为空时沿用原处理，phase 版仍输出带符号矩阵元。
 
-初末态 LSJ 入口现调用同一解析例程。每条级记录在写入数组前检查索引，正常结束时检查标签级数与混合文件一致，级数过多或过少都会报告文件名、预期级数和已读级数。RCI 与跃迁的旧 Makefile 检出应用目录中的退役模块后，会清理指定的 `.mod` 并重编译应用对象。五个受影响的 Make 目标使用迁移前的模块验证了并行清理顺序和编译失败后的重试。混合配置通过 126 项 CTest 及 7 项按范围筛选的补充检查，继续排除两个内存版。
+初末态 LSJ 入口现调用同一解析例程。每条级记录在写入数组前检查索引，正常结束时检查标签级数与混合文件一致，级数过多或过少都会报告文件名、预期级数和已读级数。RCI 与跃迁的旧 Makefile 检出应用目录中的退役模块后，会清理指定的 `.mod` 并重编译应用对象。五个受影响的 Make 目标使用迁移前的模块验证了并行清理顺序和编译失败后的重试。混合配置通过 126 项 CTest 及 7 项按范围筛选的补充检查。
 
 LSJ 跃迁概率写入统一由 `transition_common` 提供，保留各版的诊断文本和原有行尾空格，phase 主报告继续输出带符号矩阵元。RCI 的自能积分计算由 `rci_common` 提供，MPI 入口仍由 rank 0 选定主量子数截止后广播。两套 MPI 应用继续链接 `grasp_mpi`。本轮 35 项相关 CTest 和七份旧 Makefile 的干净构建全部通过。以三个自能截止值对照串行和 1、2、4 进程 MPI 结果，迁移前后的 `.cimix` 和重启文件逐字节一致，旧文件可继续用于重启。
 
-LSJ 写入恢复原有八参数接口，MPI 诊断使用单独入口，两个入口共用报告计算和格式。分别安装两个跃迁子库的任一个时都会清理前缀中的退役 LSJ 模块。串行和 phase 的 Make 依赖跟踪旧模块所在目录，删除旧 `.mod` 即可触发受影响对象的重编译。两种安装顺序均通过升级验证，原接口编译的对象可直接链接新库。升级后完整回归通过 126 项 CTest 及 7 项补充检查，继续排除两个内存版。
+LSJ 写入恢复原有八参数接口，MPI 诊断使用单独入口，两个入口共用报告计算和格式。分别安装两个跃迁子库的任一个时都会清理前缀中的退役 LSJ 模块。串行和 phase 的 Make 依赖跟踪旧模块所在目录，删除旧 `.mod` 即可触发受影响对象的重编译。两种安装顺序均通过升级验证，原接口编译的对象可直接链接新库。升级后完整回归通过 126 项 CTest 及 7 项补充检查。
 
-旧 Makefile 现记录串行和 phase 的跃迁计算对象在编译时选中的 LSJ 模块路径。所选路径变化会触发重编译，成功链接后才清除待链接记录。GNU Make 3.81 上，分别安装两个跃迁子库的四个同秒用例均触发重编译和链接，即使归档及当前 `.mod` 的时间戳保持原样。就地升级验证后，完整串行和 MPI 回归通过 126 项 CTest 及 7 项补充检查，继续排除两个内存版。
+旧 Makefile 现记录串行和 phase 的跃迁计算对象在编译时选中的 LSJ 模块路径。所选路径变化会触发重编译，成功链接后才清除待链接记录。GNU Make 3.81 上，分别安装两个跃迁子库的四个同秒用例均触发重编译和链接，即使归档及当前 `.mod` 的时间戳保持原样。就地升级验证后，完整串行和 MPI 回归通过 126 项 CTest 及 7 项补充检查。
 
 2026-11-29，在 Suite `0c0ea2bc` 的工作树上完成构建和升级复核。启用串行应用时，从任一跃迁子库目录安装会成套更新两个归档和模块。用真实旧前缀分别升级后，串行和 phase 的链接映射均确认初态标签、末态标签和 LSJ 报告过程来自 `transition_common`。同时间戳的旧归档及模块也会替换。仅 MPI 构建可在独立前缀安装。若前缀中的串行归档仍含旧 LSJ 过程，安装程序会提示用启用串行应用的构建升级。[安装回归](../../test/test_transition_install.py)
 
-三版 LSJ 报告统一调用 `transition_lsj_probability`，各调用方显式传入诊断提示。新模块的链接符号要求用新接口编译调用对象。旧 Makefile 比对所用 LSJ 模块的路径和内容，以及已链接的跃迁归档内容。模块接口变化时重新编译，归档变化时重新链接，两种判定都覆盖同秒安装。GNU Make 3.81 下三版分别通过两个安装入口的就地升级验证，随后完整串行和 MPI 回归通过 142 项 CTest，继续排除两个内存版。
+三版 LSJ 报告统一调用 `transition_lsj_probability`，各调用方显式传入诊断提示。新模块的链接符号要求用新接口编译调用对象。旧 Makefile 比对所用 LSJ 模块的路径和内容，以及已链接的跃迁归档内容。模块接口变化时重新编译，归档变化时重新链接，两种判定都覆盖同秒安装。GNU Make 3.81 下三版分别通过两个安装入口的就地升级验证，随后完整串行和 MPI 回归通过 142 项 CTest。
 
 RANGULAR 和普通 RMCDHF 的四个 Make 目标均使用 Suite 模块目录及归档名。四组 `BUILDCONF.sh` 重新生成的清单与仓库文件逐字节一致，干净构建及串行、MPI 状态文件工作流通过。双正交和跃迁的 MPI Make 目标在并行编译前移除旧排序接口。GNU Fortran 16.2.0 的 Release 串行与 MPI 混合构建通过全部 152 项 CTest，包含 6 项旧 Make 构建回归及 1 项跃迁库安装回归。[Make 回归](../../test/test_legacy_make.py)
 

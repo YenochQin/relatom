@@ -10,14 +10,14 @@
 
 ## 跃迁 CSV
 
-唯一的跃迁参数文件是 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。列名和顺序与 GraspKit
+唯一的跃迁参数文件是 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。列名和顺序与 RelAtom Kit 的
 `TransitionLoader.to_dataframe()` 读取常规报告所得的 18 列表格一致。CSV 每条通过当前筛选的谱线写一行，
 按发射方向记录上下能级，保留计算的数值精度。`energy` 单位为 cm⁻¹，`transition_rate_C` 和
 `transition_rate_B` 为 s⁻¹，`wavelength_vacuum_angstrom` 为 Å。`wavelength_air_angstrom` 留空。
 电跃迁的一行包含 C、B 两套数据。磁跃迁用 `_B` 列存放 `A`、`gf` 和 `S`，`_C` 列留空，
 并由 `transition_type` 区分（如 `M1`）。没有谱线通过筛选时，CSV 只写表头。
 
-串行、phase 和 MPI 版的旧 Makefile 都从 `GRASP` 指定的 Suite 构建目录或安装前缀读取静态库和 Fortran 模块。用 `FC` 或 `FC_MPI` 选择与库兼容的编译器，用 `LAPACK_LIBS` 提供 LP64 BLAS/LAPACK 参数。[共享构建规则](../../lib/legacy-application.mk)
+串行、phase 和 MPI 版的旧 Makefile 都从 `GRASP` 指定的 RelAtom 构建目录或安装前缀读取静态库和 Fortran 模块。用 `FC` 或 `FC_MPI` 选择与库兼容的编译器，用 `LAPACK_LIBS` 提供 LP64 BLAS/LAPACK 参数。[共享构建规则](../../lib/legacy-application.mk)
 
 启用 `GRASP_BUILD_SERIAL_APPS` 时，构建 `transition_serial` 会同时构建 `transition_common`。从任一子库目录安装都会更新两个归档和对应的 Fortran 模块，并清理已退役的模块。仅 MPI 构建可以独立安装 `transition_common`。若现有前缀的串行归档仍含旧文本报告、角系数缓存或 CSF 权重输出过程，须用启用串行应用的构建升级该前缀。
 

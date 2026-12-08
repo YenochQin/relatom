@@ -52,7 +52,7 @@ def detect_endian(path: Path) -> str:
 
 
 def read_radial_stream(path: Path) -> dict[tuple[int, int], Orbital]:
-    """Decode the Suite stream independently of the Fortran and GraspKit readers."""
+    """Decode the RelAtom stream independently of the Fortran and RelAtom Kit readers."""
     raw = path.read_bytes()
     signature, count, longest = struct.unpack_from("<8sii", raw)
     matrix_offset = 16 + 32 * count

@@ -4,7 +4,7 @@
 `rmcdhf_mem_diag_mpi`。此前只移除了 orbopt 系列，却错误地在指南、构建和验收清单中
 继续保留这两个变体；本次纠正该遗留状态。
 
-当时保留了四个普通变体。现行构建和验收覆盖 `rmcdhf` 与 `rmcdhf_mpi`，两个内存版的源码已归档到 [archive/apps](../../archive/apps/)。
+现行构建和验收覆盖 `mcdhf` 与 `mcdhf_mpi`。
 F2018 的 Check/Audit 编译诊断配置继续保留；
 它们与本次删除的 SCF 严格停止/P0 追踪程序不是同一功能。
 

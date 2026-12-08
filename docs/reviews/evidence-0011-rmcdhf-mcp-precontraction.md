@@ -3,7 +3,7 @@
 日期：2026-11-16。状态：**只读源码与数学依赖分析；未修改计算代码，未运行新的原子计算、
 矩阵收缩或性能实验。** 源码基准：suite `caaf3a51ce12ec8e85e30622fc854c9e2a070683`；
 上游参考 `63f2e1b29975337a136bcd95eb985ffef8507e89`。
-范围是普通 `rmcdhf{,_mem,_mpi,_mem_mpi}`，以普通 MPI 版追踪主流程。
+本文以普通 MPI 版追踪主流程，并说明串行版的共同数据依赖。
 本篇续接 [MCP 存储分析](evidence-0010-rangular-mpi-mcp-storage.md)，重点是减少要保存的数学数据，
 而非对原始字节做通用压缩。
 
@@ -43,7 +43,7 @@ Suite `0f35673` 已实现普通 MPI 求解器的密度更新后收缩缓存。�
 `.30` 提供的稀疏结构用于矩阵装配/对角化，也将系数的 `INDEX` 映射为 CSF 对。
 SETHAM 丢弃读入的 `ICLMN`，但 SETCOF 用 `ICLMN` 和 `IROW(INDEX)` 得到两个 CSF 编号。
 因此物理上需要的是 CSF 对身份，不是必须保持两个冗余索引字段。
-四种程序需要的数学信息相同；内存版改变读取方式，未使 EOL 的依赖消失。
+串行和 MPI 的 EOL 都需要这些数据。
 
 ## 2. 用同一个角系数映射理解两条路径
 
@@ -133,7 +133,7 @@ H_fixed 不依赖 C，因此 **EOL 继续更新混合系数并不使它失效**�
 
 ### 对 SETLAG 的精确限制
 
-当前四种普通程序都会先构造一对轨道两侧的 SETCOF/势，即使其中一侧固定。
+在本文分析的源码基准上，串行和 MPI 都会先构造一对轨道两侧的 SETCOF/势，即使其中一侧固定。
 但一固定一可变时，最终乘子公式只使用**可变侧**的势：
 普通 MPI 的 `LFIX(M)` 分支用 J 侧，`LFIX(J)` 分支用 M 侧。
 两轨道均固定的对不建立乘子；两轨道均可变时需要两侧势。
@@ -142,9 +142,7 @@ H_fixed 不依赖 C，因此 **EOL 继续更新混合系数并不使它失效**�
 固定侧的部分工作目前是冗余的。但是直接删旧文件中的条目也不是现有程序已支持的路径。
 将来必须调整或兼容这些访问，且先核对固定/可变分支、原占据因子和 MPI 归约。
 依据：[普通 SETLAGMPI](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)、
-[内存 SETLAGMPI](../../archive/apps/rmcdhf_mem_mpi/calculate_lagrange_multipliers_mpi.f90)、
-[串行 SETLAG](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)、
-[内存串行 SETLAG](../../archive/apps/rmcdhf_mem/calculate_lagrange_multipliers.f90)。
+[串行 SETLAG](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)。
 
 ### 收益怎样估算
 

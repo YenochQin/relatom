@@ -96,7 +96,7 @@ Suite `5e5cfe6d9841666c7095f40995a439ecb40722f7` 在 macOS arm64 上重新构建
 依赖 rCSFs 的测试夹具由 4.1.0 原生 CLI 生成。[接入计划归档](../archive/plan-0006-csf-descriptor-v3-integration.md)
 
 - 原生 Rust reader、C ABI 和 Fortran 适配覆盖块定位、损坏输入、失败后重开、描述符数组对照，以及计划指定的三条解析 CSF 和 bra/ket 交换。[原生 reader 集成测试](../../test/test_native_descriptors.py)
-- 回归覆盖串行及 MPI 1、2、4 ranks，核对 MCP 结构和角系数、zero-first 块前缀、四种 RMCDHF 的 MCP/占据输入与标准权重，以及 RCI 的 V3 高 J 边界和续算。[MPI 描述符测试](../../test/rangular/test_mpi_descriptors.py)
+- 回归覆盖串行及 MPI 1、2、4 ranks，核对 MCP 结构和角系数、zero-first 块前缀、RMCDHF 的 MCP/占据输入与标准权重，以及 RCI 的 V3 高 J 边界和续算。[MPI 描述符测试](../../test/rangular/test_mpi_descriptors.py)
 - 双基组合并及端到端变换、跃迁、Landé 因子、JJ2LSJ 和 header-only 径向初猜均纳入本次选测。[CTest 登记](../../test/CMakeLists.txt)
 
 从 Suite 根目录运行。`build_dir` 指向已完成构建的 Check 目录，配置时启用上述目标并通过

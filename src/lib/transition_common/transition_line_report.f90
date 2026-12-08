@@ -6,7 +6,7 @@ module transition_line_report
     public :: open_transition_csv, close_transition_csv, write_transition_line
 
     integer :: csv_output_unit
-    ! Match the column order of GraspKit TransitionLoader's standard report table.
+    ! Match the column order of RelAtom Kit TransitionLoader's standard report table.
     character(*), parameter :: csv_header = &
         'upper_file,upper_pos,upper_j,upper_parity,lower_file,lower_pos,lower_j,lower_parity,energy,' // &
         'transition_rate_C,gf_C,line_strength_C,transition_rate_B,gf_B,line_strength_B,transition_type,' // &
@@ -69,7 +69,7 @@ contains
             if (signed_elements) write(phase_csv, '(",,",es0.16e3)') signed_element(line%primary)
         end if
         write(multipole, '(a,i0)') merge('E', 'M', line%electric), transition_multipole_rank
-        ! Leave the air wavelength empty, as in GraspKit's standard report table.
+        ! Leave the air wavelength empty, as in RelAtom Kit's standard report table.
         write(csv_output_unit, '(2(a,",",i0,2(",",a),","),es0.16e3,",",3a,",",es0.16e3,",",a)') &
             trim(file_label(upper)), level(upper), trim(adjustl(upper_j)), trim(adjustl(parity_labels(parity(upper)))), &
             trim(file_label(lower)), level(lower), trim(adjustl(lower_j)), trim(adjustl(parity_labels(parity(lower)))), &
