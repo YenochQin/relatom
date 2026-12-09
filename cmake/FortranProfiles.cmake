@@ -8,6 +8,9 @@ set_property(CACHE GRASP_FORTRAN_PROFILE PROPERTY STRINGS f2018-release f2018-ch
 if(NOT GRASP_FORTRAN_PROFILE MATCHES "^f2018-(check|audit|release)$")
     message(FATAL_ERROR "Unsupported/retired profile ${GRASP_FORTRAN_PROFILE}; use f2018-release, f2018-check or f2018-audit")
 endif()
+if(NOT BUILD_TESTING AND NOT GRASP_FORTRAN_PROFILE STREQUAL "f2018-release")
+    message(FATAL_ERROR "${GRASP_FORTRAN_PROFILE} requires BUILD_TESTING=ON and a full RelAtom source tree.")
+endif()
 if(NOT CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_Fortran_COMPILER_VERSION VERSION_LESS 15)
     message(FATAL_ERROR "GNU Fortran 15 or newer is required. Use a fresh build directory when changing compilers.")

@@ -3,7 +3,7 @@ option(GRASP_CAPTURE_WARNINGS "Record per-compilation GNU Fortran diagnostics" $
 if(GRASP_FORTRAN_PROFILE STREQUAL "f2018-release" AND GRASP_CAPTURE_WARNINGS)
     message(FATAL_ERROR "Use f2018-audit for compiler warning capture; production builds use GRASP_CAPTURE_WARNINGS=OFF")
 endif()
-if(GRASP_CAPTURE_WARNINGS OR GRASP_STRICT_ACCEPTANCE)
+if(BUILD_TESTING)
     # The test subdirectory's discovery variables are scoped to that directory.
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
@@ -80,7 +80,6 @@ endif()
 if(TARGET mpi_module)
     list(APPEND features mpi)
 endif()
-string(JOIN "," feature_argument ${features})
 get_target_property(grasp_openmp jj2lsj_conversion JJ2LSJ_OPENMP)
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/f2018-features.json" CONTENT
     "{\"profile\":\"${GRASP_FORTRAN_PROFILE}\",\"serial\":$<BOOL:${GRASP_BUILD_SERIAL_APPS}>,\"mpi\":$<TARGET_EXISTS:mpi_module>,\"csfg\":0,\"openmp\":$<BOOL:${grasp_openmp}>}\n")
@@ -91,6 +90,9 @@ if(GRASP_STRICT_ACCEPTANCE)
     if(GRASP_JJ2LSJ_OPENMP AND NOT grasp_openmp)
         message(FATAL_ERROR "Strict OpenMP validation cannot substitute a serial backend")
     endif()
+endif()
+if(BUILD_TESTING)
+    string(JOIN "," feature_argument ${features})
     execute_process(COMMAND "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/test/f2018/check.py" --check-config
         "${PROJECT_BINARY_DIR}" --features "${feature_argument}"

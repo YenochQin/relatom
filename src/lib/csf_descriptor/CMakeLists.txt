@@ -89,14 +89,16 @@ install(FILES "${reader_archive}" DESTINATION lib)
 install(FILES include/rcsfs_descriptor.h DESTINATION include)
 install(FILES LICENSE DESTINATION share/licenses/grasp-csf-descriptor)
 
-get_filename_component(rustc_bin_dir "${GRASP_RUSTC}" DIRECTORY)
-find_program(GRASP_RUSTDOC rustdoc HINTS "${rustc_bin_dir}" NO_DEFAULT_PATH NO_CACHE)
-set(reader_test_environment "RUSTC=${GRASP_RUSTC}")
-if(GRASP_RUSTDOC)
-    list(APPEND reader_test_environment "RUSTDOC=${GRASP_RUSTDOC}")
+if(BUILD_TESTING)
+    get_filename_component(rustc_bin_dir "${GRASP_RUSTC}" DIRECTORY)
+    find_program(GRASP_RUSTDOC rustdoc HINTS "${rustc_bin_dir}" NO_DEFAULT_PATH NO_CACHE)
+    set(reader_test_environment "RUSTC=${GRASP_RUSTC}")
+    if(GRASP_RUSTDOC)
+        list(APPEND reader_test_environment "RUSTDOC=${GRASP_RUSTDOC}")
+    endif()
+    add_test(NAME csf_descriptor_rust
+        COMMAND "${CMAKE_COMMAND}" -E env ${reader_test_environment} "${GRASP_CARGO}" test
+            --manifest-path "${reader_manifest}" --target-dir "${reader_target_dir}"
+            --release --locked ${reader_features} ${cargo_network_args} --jobs 4)
+    set_tests_properties(csf_descriptor_rust PROPERTIES TIMEOUT 300 PROCESSORS 4)
 endif()
-add_test(NAME csf_descriptor_rust
-    COMMAND "${CMAKE_COMMAND}" -E env ${reader_test_environment} "${GRASP_CARGO}" test
-        --manifest-path "${reader_manifest}" --target-dir "${reader_target_dir}"
-        --release --locked ${reader_features} ${cargo_network_args} --jobs 4)
-set_tests_properties(csf_descriptor_rust PROPERTIES TIMEOUT 300 PROCESSORS 4)

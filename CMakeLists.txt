@@ -14,6 +14,16 @@
 cmake_minimum_required(VERSION 3.31)
 
 project(grasp LANGUAGES Fortran)
+
+set(default_build_testing OFF)
+if(EXISTS "${PROJECT_SOURCE_DIR}/test/CMakeLists.txt")
+    set(default_build_testing ON)
+endif()
+option(BUILD_TESTING "Build and register RelAtom development tests" ${default_build_testing})
+if(BUILD_TESTING AND NOT default_build_testing)
+    message(FATAL_ERROR "BUILD_TESTING=ON requires test/ from a full RelAtom source tree.")
+endif()
+# Regenerate the CTest entry point even when tests are disabled in an existing build.
 enable_testing()
 
 # GNU Fortran also searches beside the source file for modules. Old in-source
@@ -228,7 +238,7 @@ if(GRASP_BUILD_CSFG)
 endif()
 
 # Unit and integration tests
-if(EXISTS "${PROJECT_SOURCE_DIR}/test/CMakeLists.txt")
+if(BUILD_TESTING)
     add_subdirectory("test")
 endif()
 
@@ -242,7 +252,7 @@ set(GJ_REGRESSION_CASE "test")
 set(GJ_REGRESSION_DATA_DIR "${PROJECT_SOURCE_DIR}/data")
 set(GJ_REGRESSION_SCRIPT "${PROJECT_SOURCE_DIR}/tests/gj_regression.sh")
 set(GJ_MPI_REGRESSION_SCRIPT "${PROJECT_SOURCE_DIR}/tests/gj_mpi_regression.sh")
-if(TARGET gj
+if(BUILD_TESTING AND TARGET gj
    AND EXISTS "${GJ_REGRESSION_SCRIPT}"
    AND EXISTS "${GJ_REGRESSION_DATA_DIR}/nucleus.nml"
    AND EXISTS "${GJ_REGRESSION_DATA_DIR}/${GJ_REGRESSION_CASE}.c"
@@ -259,7 +269,7 @@ if(TARGET gj
             "${PROJECT_BINARY_DIR}/tests/gj_regression_${GJ_REGRESSION_CASE}"
     )
 endif()
-if(TARGET gj_mpi
+if(BUILD_TESTING AND TARGET gj_mpi
    AND EXISTS "${GJ_MPI_REGRESSION_SCRIPT}"
    AND EXISTS "${GJ_REGRESSION_DATA_DIR}/nucleus.nml"
    AND EXISTS "${GJ_REGRESSION_DATA_DIR}/${GJ_REGRESSION_CASE}.c"

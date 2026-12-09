@@ -29,7 +29,7 @@ $FC -dumpfullversion
 mpifort -dumpfullversion
 
 set build_dir ../temp/tests/relatom-gf16
-./configure.sh --build-dir "$build_dir"
+./configure.sh --build-dir "$build_dir" -DBUILD_TESTING=OFF
 cmake --build "$build_dir" --parallel 4
 set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 ```
@@ -44,6 +44,8 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 `GRASP_BUILD_SERIAL_APPS` 控制的应用，其中包括 `wfn-estimator`。
 重新配置时请重传这些选项。切换编译器时使用新的目录。
 
+`-DBUILD_TESTING=OFF` 只构建生产程序。按 README 稀疏检出时，配置会自动关闭开发测试。
+
 直接调用 CMake 时，传入 `-DCMAKE_Fortran_COMPILER="$FC"`，并用
 `-DGRASP_BUILD_SERIAL_APPS=ON` 启用普通串行应用。`configure.sh` 的 MPI 构建
 默认选择 Open MPI 的 `osc/sm` 组件，运行时显式设置的 `OMPI_MCA_osc` 优先。
@@ -51,20 +53,24 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 `-DGRASP_OPENMPI_OSC_SM=OFF`。
 [旧程序名与现行可执行文件名对照](../docs/implemented/design-0005-program-naming.md)
 
-## 测试与可选安装
-
-如果要运行生成描述符的 CTest 用例，请在配置时将支持 V3 的 `rcsfs` 放在 `PATH`，
-或传入 `-DRCSFS_TEST_CLI=/path/to/rcsfs`。工作区内的开发测试可在配置时用
-`-DPython3_EXECUTABLE` 指向 `relatom-workflows/.venv/bin/python` 的绝对路径。
+## 可选安装
 
 ```fish
-ctest --test-dir "$build_dir" --output-on-failure
 cmake --install "$build_dir"
 set -gx RELATOM_BIN_DIR (realpath "$build_dir/install/bin")
 ```
 
 安装默认写入构建目录下的 `install/`，可在配置时用 `--prefix` 自定义。
 构建产物也可从构建目录的 `bin/` 直接运行。默认构建配置为 `f2018-release`。
-严格验收见 [Fortran 2018 测试说明](../test/f2018/README.md)。
-要调整编译期容量或径向网格默认值，见[网格补丁工具说明](../scripts/README.md)
+
+## 开发测试与严格验收
+
+使用完整源码树运行开发测试。完整检出在新建构建目录时默认启用 `BUILD_TESTING`。
+已有生产构建目录若要启用测试，请用 `-DBUILD_TESTING=ON` 重新配置并编译，再运行 `ctest`。
+生成描述符的测试用例需要支持 V3 的 `rcsfs`，可将其放在 `PATH` 或传入
+`-DRCSFS_TEST_CLI=/path/to/rcsfs`。工作区内可用 `-DPython3_EXECUTABLE`
+指定 `relatom-workflows/.venv/bin/python` 的绝对路径。
+
+`f2018-check` 和 `f2018-audit` 要求启用开发测试，见 [Fortran 2018 测试说明](../test/f2018/README.md)。
+完整源码树也提供[网格补丁工具说明](../scripts/README.md)
 和[共同参数说明](../docs/implemented/design-0003-shared-grid-parameters.md)。

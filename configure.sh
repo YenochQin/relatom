@@ -26,10 +26,6 @@ show_next_steps() {
     local compile_description="Compile the selected program groups"
     local wfn_estimator_status="not selected"
     build_arg=$(fish_quote "$build_abspath")
-    python_executable=$(cache_value Python3_EXECUTABLE)
-    if [[ -z "$python_executable" ]]; then
-        python_executable=$(cache_value _Python3_EXECUTABLE)
-    fi
     install_prefix=$(cache_value CMAKE_INSTALL_PREFIX)
     if grep -Fxq wfn-estimator "$build_abspath/f2018-targets.txt"; then
         wfn_estimator_status="included"
@@ -53,6 +49,7 @@ Build configuration
   MPI applications:               $(cache_value GRASP_ENABLE_MPI)
   Open MPI osc/sm default:        $(cache_value GRASP_OPENMPI_OSC_SM)
   OpenMP: jj2lsj=$(cache_value GRASP_JJ2LSJ_OPENMP)
+  Development tests:              $(cache_value BUILD_TESTING)
   CSFG extension:                 removed
 
 Output locations
@@ -62,10 +59,17 @@ Output locations
 
 Next commands (fish; usable from any working directory)
 
-1. $compile_description:
+$compile_description.
    cmake --build $build_arg --parallel 4
+EOF
+    if [[ -f "$GRASP/test/f2018/check.py" ]] && grep -q . "$build_abspath/f2018-tests.txt"; then
+        python_executable=$(cache_value Python3_EXECUTABLE)
+        if [[ -z "$python_executable" ]]; then
+            python_executable=$(cache_value _Python3_EXECUTABLE)
+        fi
+        cat <<EOF
 
-2. Run all registered tests.
+Run all registered tests.
    ctest --test-dir $build_arg --output-on-failure
 
    The GNU Fortran 16 acceptance runner also checks compiler flags and targets.
@@ -73,12 +77,15 @@ Next commands (fish; usable from any working directory)
    $(fish_quote "$python_executable") $(fish_quote "$GRASP/test/f2018/check.py") $build_arg --jobs 4
    Result:   $build_abspath/audit/acceptance/summary.json
    Test log: $build_abspath/audit/acceptance/ctest.log
+EOF
+    fi
+    cat <<EOF
 
-3. Point generated RelAtom Workflows jobs to the built programs:
+Point generated RelAtom Workflows jobs to the built programs.
    set -gx RELATOM_BIN_DIR $(fish_quote "$build_abspath/bin")
    Workflows also reads this directory from server_settings.relatom_bin_dir.
 
-4. Optional: after validation passes, install to $install_prefix:
+Optionally install to $install_prefix.
    cmake --install $build_arg
    Installed programs: $install_prefix/bin
    To use the installed programs with RelAtom Workflows:
@@ -122,7 +129,9 @@ The bundled CSF reader builds into lib/libcsf_descriptor.a with the other librar
 Cargo uses a C compiler to build the reader's Zstd dependency.
 Cargo uses --locked and downloads missing dependencies by default.
 Set -DGRASP_CSF_READER_OFFLINE=ON to use only cached dependencies.
-Python is used for development tests, not production CSF input.
+Development tests default to ON when test/ is present. Pass -DBUILD_TESTING=OFF
+for a production-only build. The f2018-check and f2018-audit profiles require
+the full source tree and BUILD_TESTING=ON. Development tests require Python.
 For descriptor fixture tests, put a V3-capable rcsfs on PATH or set -DRCSFS_TEST_CLI=PATH.
 MPI programs also require a compatible MPI Fortran environment.
 Load the compiler/MPI environment before configuring.

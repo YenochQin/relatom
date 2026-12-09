@@ -20,15 +20,22 @@ Parquet descriptors and their companion TOML headers.
 Once a version is published on [GitHub Releases](https://github.com/YenochQin/relatom/releases),
 download **Source code (tar.gz)** under **Assets** and extract it.
 
-To get the current `main` branch, including before the first release, use a shallow clone.
+To build the current `main` branch with the manual, use a shallow sparse checkout.
 
 ```fish
-git clone --depth 1 --branch main https://github.com/YenochQin/relatom.git
-cd relatom
+git clone --depth 1 --branch main --filter=blob:none --no-checkout \
+    https://github.com/YenochQin/relatom.git
+and cd relatom
+and git sparse-checkout set --no-cone \
+    '/src/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
+    '/README.md' '/README_ZH.md' '/LICENSE'
+and git checkout main
 ```
 
 Follow the [build and installation guide](manual/build.md) from the extracted or
-cloned source directory.
+cloned source directory. The sparse checkout supports a production build.
+Development tests and the manual's sample data and technical references are in
+the full source tree. Use the full tree for [strict acceptance](test/f2018/README.md).
 
 | Directory | Contents |
 | --- | --- |
