@@ -1,0 +1,63 @@
+# 计算流程与文件交接
+
+## 准备计算目录
+
+1. 为计算建立工作目录。将匹配的 V3 CSF 描述符 `name_desc.parquet` 和 `name_header.toml`
+   放入目录。已有 GRASP 文本 CSF 可用 RelAtom CSF 的 `rcsfs` 生成描述符。
+   头文件和 Parquet 通过哈希绑定，请成对保留和替换。具体要求见[描述符格式及输入约束](../docs/implemented/design-0001-native-csf-descriptors.md)。
+2. 在工作目录中用 [`nucleus`](nucleus.md) 生成 `nucleus.nml`，或放入已有的核参数文件。
+3. 完成[构建与路径设置](build.md)，在计算目录中启动程序。在 `Name of state:` 提示输入
+   `name`，例如 `Zn_odd_AS1`。状态名是非空文件前缀，最长 127 字符，允许连字符和下划线，
+   禁止点号、目录分隔符、空白和控制字符。双态程序分别标出输入顺序。
+
+## 原子结构计算
+
+| 步骤 | 程序 | 主要交接文件 |
+| --- | --- | --- |
+| 1 | [`wfn-estimator`](wfn-estimator.md) | 读取核数据与 TOML 头文件，写 `name.initial.wfn`。 |
+| 2 | [`spin-angular` 或 `spin-angular_mpi`](spin-angular.md) | 读取描述符文件对，写串行通道或 MPI 角系数分片。 |
+| 3 | [`mcdhf` 或 `mcdhf_mpi`](mcdhf.md) | 读取前两步产物、描述符文件对和核数据，写 `name.wfn` 与 `name.mix`。 |
+| 4 | 可选的 [`ci-solver` 或 `ci-solver_mpi`](ci-solver.md) | 读取 `name.wfn`、目标描述符文件对和核数据，写 `name.cimix`。 |
+
+步骤 1 和 2 均使用目标状态的输入，可独立执行。步骤 2、3 使用配套的串行版本，
+或使用进程数和分片布局一致的 MPI 版本。同一工作目录共用一套自旋角系数。
+在该目录为下一个基组生成系数前，先完成这一套系数对应的 MCDHF。
+并行计算不同基组时，每个作业使用独立的工作目录和 MPI 临时根目录。
+
+## 性质计算与后处理
+
+单态性质程序通常读取描述符文件对、`nucleus.nml`、`name.wfn` 和对应的混合系数。
+交互提示询问是否使用 CI 混合系数时，`n` 读取 MCDHF 的 `name.mix`，`y` 读取 RCI 的
+`name.cimix`。支持命令行的程序用 `--nonci` 或 `--ci` 选择来源。
+可用 [`jj2lsj_omp`](jj2lsj.md) 生成供能级表、跃迁或谱线同位素位移使用的 LSJ 标签。
+
+计算不同态间的跃迁时，用相同的初态、末态顺序和混合系数来源运行
+[`biorthtransform`](biorthtransform.md) 和 [`transition`](transition.md) 的对应版本。
+同态跃迁直接使用该态的原始径向与混合系数文件。
+谱线同位素位移先用 [`isotope`](isotope.md) 生成上、下态的电子因子报告，再运行
+[`isotope-line-shift`](isotope-line-shift.md)。
+
+RelAtom 的径向文件使用 `RAD--WFN` 流，混合文件使用 `CSF--MIX` 流。
+若已有的是 GRASP `G92RWF`、`G92MIX` 顺序记录，请重新生成对应的 RelAtom 流文件。
+[文件格式及读取示例](file-formats.md)
+
+## MPI 工作目录
+
+从计算目录通过 `mpiexec` 启动程序，交互回答由 rank 0 读取。
+`spin-angular_mpi`、`mcdhf_mpi`、`ci-solver_mpi`、`biorthtransform_mpi`
+和 `transition_mpi` 使用 `disks` 或 `MPI_TMP` 配置 rank 工作目录。
+下例从计算目录执行，并为当前算例设置临时根目录。
+
+```fish
+mkdir -p mpi_tmp
+set -gx MPI_TMP (realpath mpi_tmp)
+```
+
+没有 `disks` 时，这些程序以启动目录为永久 I/O 目录，使用 `MPI_TMP` 作为临时根目录。
+未设置 `MPI_TMP` 时会尝试 `/scratch/$USER`。需要分开设置时，在启动目录创建
+`disks` 文本文件，第一行为永久 I/O 目录，后面每个 rank 一行临时根目录，从 rank 0 开始。
+用单引号包住每个路径，相对路径以启动目录为基准。每个 rank 在其临时根下使用至少三位的编号子目录。
+例如上述配置中 rank 0 的角系数分片在 `mpi_tmp/000/mpi_000.spin-angular-index`。
+自旋角系数、MCDHF 和 RCI 程序从永久 I/O 目录读取状态输入。自旋角系数与 MCDHF 日志
+写至启动目录。双正交和跃迁 MPI 程序从启动目录读取输入并把共享结果写回该目录。
+[缓存和续算文件位置](../docs/implemented/design-0034-cache-restart-mcp-names.md)

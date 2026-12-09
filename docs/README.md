@@ -5,7 +5,7 @@
 
 ## 阅读入口
 
-- 构建与运行：[仓库说明](../README_ZH.md)、[构建策略](implemented/design-0002-fortran-build-profiles.md)、
+- 构建与运行：[使用手册](../manual/README.md)、[构建策略](implemented/design-0002-fortran-build-profiles.md)、
   [Rust 原生 CSF 输入](implemented/design-0001-native-csf-descriptors.md)、[脚本说明](../scripts/README.md)。
 - 容量与网格：[共同参数](implemented/design-0003-shared-grid-parameters.md)；参数容量与运行时网格点数分别核定。
 - 普通计算链：[rangular 流程](implemented/design-0017-rangular-flow-and-state.md) →

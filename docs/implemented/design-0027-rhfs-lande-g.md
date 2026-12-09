@@ -1,7 +1,7 @@
 # RHFS `g_J` 计算流程报告
 
 当前 Suite 从 `name_desc.parquet` 和 `name_header.toml` 读取 CSF，从 `name.wfn` 读取轨道，
-从 `name.mix` 或 `name.cimix` 读取混合系数。下文的矩阵元说明保留上游内核简称。[输入与输出](../../README_ZH.md#输入与输出)
+从 `name.mix` 或 `name.cimix` 读取混合系数。下文的矩阵元说明保留上游内核简称。[输入与输出](../../manual/gj.md)
 
 > 文档状态：已实施、串行代码流程说明。
 > 核查日期：2026-10-05；源码基准：`8b298a6`。
@@ -62,7 +62,7 @@ GETHFD -> SETRWFA(TRIM(NAME)//'.wfn') -> LODRWF -> INTRPQ -> ORTHSC
 #### 第一步：打开并校验文件头
 
 `SETRWFA` 经共享读取器打开 `name.wfn`，校验 `RAD--WFN` 签名、轨道数、径向点数及文件长度。
-[波函数格式](../../README.md#radial-wavefunction-stream)
+[波函数格式](../../manual/file-formats.md#径向波函数流)
 
 #### 第二步：为所有目标轨道分配存储
 

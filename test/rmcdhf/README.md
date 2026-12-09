@@ -13,7 +13,7 @@ for trials of the retired programs.
 
 CMake registers the original-program tests under `test/f2018`. The fixed-sweep
 comparison driver owns its stdin fixture and has no dependency on retired solvers.
-Configure and compile using the [Suite build instructions](../../README.md#build).
+Configure and compile using the [RelAtom build instructions](../../manual/build.md).
 Use CTest to run the registered regressions.
 
 ```fish

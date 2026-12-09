@@ -24,7 +24,7 @@
 
 ### gj 示例输入
 
-按旧示例直接运行 `gj` 会因缺少 `test_header.toml` 退出。中英文 README 已加入可复现步骤，用支持 V3 的 `rcsfs` 将 `test.c` 转为 `test_desc.parquet` 和配套头文件，然后用归档的 `test.m` 和 `test.w` 运行 MCDHF 模式。通用 `gj_mpi` 命令同时说明工作目录、可执行文件路径及 `--ci` 需要的 `name.cimix` 或 `name.cm`。[英文示例和样本](../../README.md#L217) · [中文示例和样本](../../README_ZH.md#L194) · [状态文件解析](../../src/lib/core/calculation_state_files.f90#L113) · [参考输出](../../data/test.gj)
+按旧示例直接运行 `gj` 会因缺少 `test_header.toml` 退出。中英文 README 已加入可复现步骤，用支持 V3 的 `rcsfs` 将 `test.c` 转为 `test_desc.parquet` 和配套头文件，然后用归档的 `test.m` 和 `test.w` 运行 MCDHF 模式。通用 `gj_mpi` 命令同时说明工作目录、可执行文件路径及 `--ci` 需要的 `name.cimix` 或 `name.cm`。[现行样例与命令](../../manual/gj.md) · [状态文件解析](../../src/lib/core/calculation_state_files.f90#L113) · [参考输出](../../data/test.gj)
 
 ### CSF 编码和共享库过程名
 
@@ -33,7 +33,7 @@
 
 ### 顶层贡献指南的文件命名
 
-中英文 README 已将旧的 `*_I.f90` 和 `*_C.f90` 要求更新为现行约定。应用按职责使用小写 `snake_case` 文件名，迁移后的模块可保留 `*_interface` 名称，`grasp_shared` 模块与文件同名。[英文指南](../../README.md#contributor-notes) · [中文指南](../../README_ZH.md#开发注意事项) · [应用命名规范](../../AGENTS.md#coding-style--naming-conventions) · [共享模块约定](../../AGENTS.md#shared-libraries-and-retained-programs)
+中英文 README 已将旧的 `*_I.f90` 和 `*_C.f90` 要求更新为现行约定。应用按职责使用小写 `snake_case` 文件名，迁移后的模块可保留 `*_interface` 名称，`grasp_shared` 模块与文件同名。[应用命名规范](../../AGENTS.md#coding-style--naming-conventions) · [共享模块约定](../../AGENTS.md#shared-libraries-and-retained-programs)
 
 ## 验证记录
 

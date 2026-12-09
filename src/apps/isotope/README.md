@@ -33,14 +33,7 @@ the output report is opened. [Validation and numerical example](../../../docs/re
 
 The linear-dependence discrepancy is reported as `NaN` when its normalization denominator is zero.
 
-The Suite builds and installs `isotope-line-shift` as a separate executable linked against
-`core`. After configuring Suite, build the target from the repository root.
-Replace `build-gf16` with your configured build directory. The executable is
-written to that directory's `bin/`. [Suite build setup](../../../README.md#build)
-
-```fish
-cmake --build build-gf16 --target isotope-line-shift
-```
+[Build `isotope-line-shift`](../../../manual/build.md) · [Program manual](../../../manual/isotope-line-shift.md)
 
 ### 计算流程
 

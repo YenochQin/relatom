@@ -88,7 +88,7 @@
 各轨道超出其有效点数的尾部补零。轨道能量参数采用 Suite 的束缚能约定，单位为 Hartree。
 文件后缀表达轨道用途，读取器按签名及记录大小识别数据布局。
 [径向流读写实现](../../src/lib/core/radial_wavefunction_format.f90) ·
-[格式说明及读取示例](../../README.md#radial-wavefunction-stream)
+[格式说明及读取示例](../../manual/file-formats.md#径向波函数流)
 
 ### `CSF--MIX` 混合流
 
@@ -105,7 +105,7 @@
 读取端可只访问目录和能级表。写入以 `GRMIXTMP` 标记未完成状态，完成后再写 `CSF--MIX` 签名。
 描述符摘要绑定该侧的 CSF 基组，双正交变换沿用它。当前流头没有配对态、旋转批次或关联轨道的身份字段。
 [混合流读写实现](../../src/lib/core/mixing_file_format.f90) ·
-[格式说明及读取示例](../../README.md#indexed-asf-mixing-stream)
+[格式说明及读取示例](../../manual/file-formats.md#asf-混合系数流)
 
 ### 迁移前的双态交接问题
 

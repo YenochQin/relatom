@@ -3,7 +3,7 @@
 These are software checks. They do not establish atomic-model convergence or
 physical accuracy. The strict `check.py` runner requires GNU Fortran 16 and
 ships a warning budget for the 16.2 series, including the server's 16.2.1.
-For toolchain setup, see the [Suite build instructions](../../README.md#build).
+For toolchain setup, see the [RelAtom build instructions](../../manual/build.md).
 
 The regular CMake/CTest flow registers:
 

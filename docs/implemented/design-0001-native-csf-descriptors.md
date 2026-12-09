@@ -23,7 +23,7 @@
 `spin-angular_mpi` 在每个 rank 的编号子目录写 `mpi_RRR.spin-angular-index`，`mcdhf_mpi` 以相同基组和 rank 布局读取。
 旧 MPI 角系数需用当前生成器重新生成。[MPI 自旋角系数格式和验收](design-0020-rmcdhf-mcp-io.md)
 状态名 `name` 对应 `name_desc.parquet` 和 `name_header.toml`。
-串行与 MPI 的自旋角系数位置、日志及状态名输入见[状态名计算流程](../../README_ZH.md#输入与输出)。
+串行与 MPI 的自旋角系数位置、日志及状态名输入见[计算流程与文件交接](../../manual/workflow.md)。
 命名由 [calculation_state_files](../../src/lib/core/calculation_state_files.f90) 管理。
 [端到端回归](../../test/test_state_workflow.py) 在同一目录使用两个状态名，分别验证串行和 MPI 的 RMCDHF 到 RCI 流程。回归还检查无效状态名在写出前被拒绝。
 
