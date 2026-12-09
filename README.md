@@ -15,6 +15,21 @@ The suite provides serial and MPI executables and an OpenMP jj–LSJ converter.
 Applications that load a configuration state function (CSF) basis use V3
 Parquet descriptors and their companion TOML headers.
 
+## Download and build
+
+Once a version is published on [GitHub Releases](https://github.com/YenochQin/relatom/releases),
+download **Source code (tar.gz)** under **Assets** and extract it.
+
+To get the current `main` branch, including before the first release, use a shallow clone.
+
+```fish
+git clone --depth 1 --branch main https://github.com/YenochQin/relatom.git
+cd relatom
+```
+
+Follow the [build and installation guide](manual/build.md) from the extracted or
+cloned source directory.
+
 | Directory | Contents |
 | --- | --- |
 | [`manual/`](manual/README.md) | Build instructions, calculation workflow, and program manuals. The manual is in Chinese. |
