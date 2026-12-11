@@ -25,18 +25,13 @@ wfn-estimator --help
 
 ## Header 契约
 
-必须有 `[header_info]` 中的五个 `header_lines` 字符串及整数 `electron_count`。
+必须有 `[csf_info]` 中的 `inactive_core` 和 `peel_subshells` 轨道标签数组及整数 `electron_count`。
 例如中性 Ni 的一个最小高角动量轨道表：
 
 ```toml
-[header_info]
-header_lines = [
-    "Core subshells:",
-    "  1s   2s   2p-  2p   3s   3p-  3p",
-    "Peel subshells:",
-    "  3d-  3d   4s   6h-  6h   7i-  7i",
-    "CSF(s):",
-]
+[csf_info]
+inactive_core = ["1s", "2s", "2p-", "2p", "3s", "3p-", "3p"]
+peel_subshells = ["3d-", "3d", "4s", "6h-", "6h", "7i-", "7i"]
 electron_count = 28
 ```
 
@@ -46,8 +41,7 @@ core/peel 轨道顺序保持不变，`SCREENPAR` 继续根据原来的 core 定�
 
 要求和错误处理：
 
-- 标签行分别为 `Core subshells:`、`Peel subshells:`、`CSF(s):`。
-  轨道行可以很长，不按旧文本解析器的定长字符缓冲截断。
+- 两个数组的每个元素都是一个轨道标签，数组顺序与基组轨道顺序一致。
 - 轨道标签使用 `spdfghiklmn`，最高支持 `l=10`（例如 `11n-`、`11n`）。主量子数必须大于轨道角动量，`s-` 无效。
   core/peel 内部及两者之间不得出现重复的 `(n, kappa)`。
 - 空 core、空 peel 都允许，但整个轨道表不能空；轨道总数不得超过配置中的 `NNNW`。
@@ -97,7 +91,7 @@ ctest --test-dir "$build_dir" -R wfn-estimator --output-on-failure
 - `wfn-estimator_Ni_high_l`、`wfn-estimator_Zn_high_l`：默认有限核网格上，各生成
   `n<=10, l<=6` 的 88 个 TF 轨道；检查有限性、正束缚能、归一化和首次 h/i 无节点。
 - `wfn-estimator_header_input` 比较默认与显式 header 路径下的 TF、氢样和自定义 Z 输出；
-  覆盖空 core、纯 core、长轨道行、长路径、Unicode 和空格、TOML 语法及输入错误。
+  覆盖空 core、纯 core、长轨道数组、长路径、Unicode 和空格、TOML 语法及输入错误。
   测试也检查 header 哈希，并验证损坏的配套 Parquet 不影响初猜。
 - 测试核数据为静态、零自旋的 Ni-58 和 Zn-64，保存于
   [fixtures](../../test/rwfnestimate/fixtures)。它们由上游 `rnucleus` 默认有限核参数生成，

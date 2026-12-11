@@ -37,15 +37,14 @@ class Basis:
         raw = header.read_bytes()
         require(hashlib.sha256(raw).hexdigest() == binding["header_sha256"], f"stale header {header}")
         data = tomllib.loads(raw.decode())
-        info = data["header_info"]
-        lines = info["header_lines"]
-        require(data["descriptor_sha256"] == binding["descriptor_sha256"], f"stale basis {header}")
+        info = data["csf_info"]
+        require(data["csf_sha256"] == binding["descriptor_sha256"], f"stale basis {header}")
         require("zero_order_counts" not in data["block_info"], f"zero-first basis {header}")
         return cls(
-            data["descriptor_sha256"],
+            data["csf_sha256"],
             info["electron_count"],
-            lines[1].split(),
-            lines[3].split(),
+            info["inactive_core"],
+            info["peel_subshells"],
             data["block_info"]["blocks"],
         )
 

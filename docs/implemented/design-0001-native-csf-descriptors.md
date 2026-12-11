@@ -17,7 +17,7 @@
 | `mcdhf`、`mcdhf_mpi` | 同一状态的描述符文件对、`name.initial.wfn` 和对应自旋角系数；输出 `name.wfn` 及 OL/EOL 的 `name.mix` |
 | `ci-solver{,_mpi}`、`gj{,_mpi}`、`hyperfine{,_mpi}`、`isotope{,_mpi}`、`radial-density{,_mpi}`、JJ2LSJ | 状态名 `name` 对应 `name_desc.parquet` + `name_header.toml` |
 | `biorthtransform{,_mpi}`、`transition{,_mpi,_phase}` | 初态、末态分别提供上述状态名对应的两套文件 |
-| `wfn-estimator` | `name_header.toml` 或 `--header FILE.toml`；只读轨道表和含 core 的 `header_info.electron_count`，写出初猜 `name.initial.wfn` |
+| `wfn-estimator` | `name_header.toml` 或 `--header FILE.toml`；只读轨道表和含 core 的 `csf_info.electron_count`，写出初猜 `name.initial.wfn` |
 
 三步使用同一状态名选择描述符和轨道。串行 `spin-angular` 在工作目录写出 `spin-angular.NN`。
 `spin-angular_mpi` 在每个 rank 的编号子目录写 `mpi_RRR.spin-angular-index`，`mcdhf_mpi` 以相同基组和 rank 布局读取。
@@ -35,8 +35,10 @@ serial I/O 目录为基准。其他应用原有状态名及 MPI CPATH 长度限�
 配套产物，不能修改 header 后继续搭配旧 Parquet：注释、空白及换行变化也会改变绑定哈希。
 完整 CSF reader 要求声明电子数，读取每条 CSF 时核对其物理量。
 
-索引版 V3 的 TOML 首行固定为 `descriptor_sha256 = "<64 位小写十六进制>"`，以 LF 结束。
+索引版 V3 的 TOML 首行固定为 `csf_sha256 = "<64 位小写十六进制>"`，以 LF 结束。
 它记录最终 Parquet 全文件的 SHA-256。Parquet 中的 `source_header_sha256` 覆盖首行之后的所有 TOML 字节。
+`[csf_info]` 使用 `inactive_core` 和 `peel_subshells` 两个有序轨道标签数组，以及含 core 的 `electron_count`。
+旧格式需要从原始 CSF 文本或生成配置重新导出。
 打开时核对两个哈希及块表覆盖范围。每条 `[[block_info.blocks]]` 记录含物理 `two_j`、`parity`、
 零基逻辑 `start_row` 和 `length`。读取器按块序号定位涉及的 row group，截取对应行，可跳块或重读。
 旧 V3 文件须从 CSF 文本或生成输入重建。

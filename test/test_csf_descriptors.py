@@ -78,10 +78,10 @@ def text_record(record: Record) -> str:
 
 def seal_fixture(parquet_path: Path, header_path: Path) -> None:
     body = header_path.read_bytes()
-    if body.startswith(b"descriptor_sha256 = "):
+    if body.startswith(b"csf_sha256 = "):
         body = body.split(b"\n", 1)[1]
     digest = hashlib.sha256(parquet_path.read_bytes()).hexdigest()
-    header_path.write_bytes(f'descriptor_sha256 = "{digest}"\n'.encode() + body)
+    header_path.write_bytes(f'csf_sha256 = "{digest}"\n'.encode() + body)
 
 
 def write_fixture(
@@ -113,8 +113,8 @@ def write_fixture(
     electron_count = core_electrons + sum(shell.occupation for shell in blocks[0][0].shells)
     header_path = root / "csfs_header.toml"
     header_path.write_text(
-        "[header_info]\nheader_lines = "
-        + json.dumps(header_lines)
+        f"[csf_info]\ninactive_core = {json.dumps(core)}\n"
+        f"peel_subshells = {json.dumps(peel)}"
         + f"\nelectron_count = {electron_count}\n[block_info]\nblock_lengths = "
         + json.dumps([len(block) for block in blocks])
         + "\n"

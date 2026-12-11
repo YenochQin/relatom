@@ -1,6 +1,7 @@
-descriptor_sha256 = "1a965eff0498dd3641f914f1fbdcb626fe8518045431c3ec6bb33b1b3b43acc5"
-[header_info]
-header_lines = ["Core subshells:", "  1s   2s   2p-  2p", "Peel subshells:", "  3s   3p-  3p   3d-  3d   4s   4p-  4p   4d-  4d   4f-  4f", "CSF(s):"]
+csf_sha256 = "aaf7170de83f586eedd94d2ac3e9d1cc4ecb3c1d1022dbe5ca2e3d69b106896b"
+[csf_info]
+inactive_core = ["1s", "2s", "2p-", "2p"]
+peel_subshells = ["3s", "3p-", "3p", "3d-", "3d", "4s", "4p-", "4p", "4d-", "4d", "4f-", "4f"]
 electron_count = 28
 
 [block_info]

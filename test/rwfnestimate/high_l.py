@@ -10,35 +10,32 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-import json
 import tempfile
+from pathlib import Path
 
 
-def field(n: int, symbol: str) -> str:
-    return f"{n:3d}{symbol:<2}"
+def encode_header(core: list[str], peel: list[str], electrons: object) -> str:
+    return (
+        f"[csf_info]\ninactive_core = {json.dumps(core)}\n"
+        f"peel_subshells = {json.dumps(peel)}\nelectron_count = {json.dumps(electrons)}\n"
+    )
 
 
-def header(z: int) -> tuple[str, set[tuple[int, int]]]:
-    core = [field(1, "s"), field(2, "s"), field(2, "p-"), field(2, "p"),
-            field(3, "s"), field(3, "p-"), field(3, "p")]
+def orbital_tables() -> tuple[list[str], list[str], set[tuple[int, int]]]:
+    core = ["1s", "2s", "2p-", "2p", "3s", "3p-", "3p"]
     peel = []
     expected = set()
     for n in range(1, 11):
         for l, symbol in enumerate("spdfghi"[:min(n, 7)]):
             for kappa in ([l, -l - 1] if l else [-1]):
-                label = field(n, symbol + ("-" if kappa > 0 else ""))
+                label = f"{n}{symbol}" + ("-" if kappa > 0 else "")
                 expected.add((n, kappa))
                 if label not in core:
                     peel.append(label)
-    occupation = [("d-", 4), ("d", z - 24)]
-    first = "".join(f"{field(3, symbol)}({q:2d})" for symbol, q in occupation)
-    first += f"{field(4, 's')}( 2)"
-    return "\n".join(["Core subshells:", "".join(core), "Peel subshells:",
-                      "".join(peel), "CSF(s):", first]) + "\n", expected
+    return core, peel, expected
 
 
 def run(binary: Path, directory: Path, stdin: str) -> str:
@@ -100,8 +97,8 @@ def main() -> None:
     directory.mkdir(parents=True, exist_ok=True)
     print(f"Inputs, logs and orbitals: {directory}", flush=True)
     z = {"Ni": 28, "Zn": 30}[args.element]
-    content, expected = header(z)
-    (directory / "case_header.toml").write_text("[header_info]\nheader_lines = " + json.dumps(content.splitlines()[:5]) + "\nelectron_count = " + str(z) + "\n")
+    core, peel, expected = orbital_tables()
+    (directory / "case_header.toml").write_text(encode_header(core, peel, z))
     # Static, spin-zero finite nuclei generated with upstream rnucleus.
     shutil.copyfile(Path(__file__).parent / "fixtures" / f"{args.element}.nucleus.nml",
                     directory / "nucleus.nml")

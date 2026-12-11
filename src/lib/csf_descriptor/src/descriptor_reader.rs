@@ -48,7 +48,6 @@ pub struct DescriptorReader {
     row_group_offsets: Vec<u64>,
     block_starts: Vec<u64>,
     basis_id: [u8; 64],
-    header_lines: [String; 5],
     block_lengths: Vec<u64>,
     zero_order_counts: Option<Vec<i64>>,
     layout: DescriptorLayout,
@@ -72,7 +71,7 @@ fn parse_orbital_label(label: &str) -> Result<Orbital> {
         .unwrap_or(label.len());
     let (n, suffix) = label.split_at(suffix_start);
     ensure!(
-        !n.is_empty() && !suffix.is_empty(),
+        !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()) && !suffix.is_empty(),
         "invalid subshell label {label}"
     );
     ensure!(suffix.len() <= 2, "invalid subshell suffix in {label}");
@@ -103,53 +102,37 @@ fn read_header(header: &Path) -> Result<(Vec<u8>, toml::Value)> {
     read().with_context(|| format!("cannot parse TOML header {}", header.display()))
 }
 
-fn header_info(document: &toml::Value) -> Result<&toml::Table> {
+fn csf_info(document: &toml::Value) -> Result<&toml::Table> {
     document
-        .get("header_info")
+        .get("csf_info")
         .and_then(toml::Value::as_table)
-        .context("missing or invalid [header_info] table")
+        .context("missing or invalid [csf_info] table; regenerate the header with rCSFs")
 }
 
 fn declared_electrons(info: &toml::Table) -> Result<i32> {
     let number = info
         .get("electron_count")
-        .context("header_info.electron_count is required; regenerate old headers with rCSFs")?
+        .context("csf_info.electron_count is required; regenerate old headers with rCSFs")?
         .as_integer()
-        .context("header_info.electron_count must be an integer including core electrons")?;
+        .context("csf_info.electron_count must be an integer including core electrons")?;
     i32::try_from(number)
         .ok()
         .filter(|&n| n > 0)
         .context("electron_count must be positive and fit a suite integer")
 }
 
-fn header_lines(info: &toml::Table) -> Result<[&str; 5]> {
-    let lines = info
-        .get("header_lines")
+fn orbital_labels<'a>(info: &'a toml::Table, key: &str) -> Result<Vec<&'a str>> {
+    info.get(key)
         .and_then(toml::Value::as_array)
-        .context("header_info.header_lines must be an array")?;
-    ensure!(
-        lines.len() == 5,
-        "header_info.header_lines must contain five strings"
-    );
-    let mut result = [""; 5];
-    for (slot, value) in result.iter_mut().zip(lines) {
-        let line = value
-            .as_str()
-            .context("header_info.header_lines must contain strings only")?;
-        ensure!(
-            !line.contains(['\n', '\r', '\0']),
-            "header_lines entries must not contain newline, carriage return or NUL"
-        );
-        *slot = line;
-    }
-    Ok(result)
+        .with_context(|| format!("csf_info.{key} must be an array"))?
+        .iter()
+        .map(|entry| {
+            entry
+                .as_str()
+                .with_context(|| format!("csf_info.{key} entries must be orbital strings"))
+        })
+        .collect()
 }
-
-const HEADER_LABELS: [(usize, &str); 3] = [
-    (0, "Core subshells:"),
-    (2, "Peel subshells:"),
-    (4, "CSF(s):"),
-];
 
 fn header_orbitals(core: &[&str], peel: &[&str]) -> Result<Vec<Orbital>> {
     let orbitals = core
@@ -175,31 +158,13 @@ pub(crate) struct RadialHeader {
 
 #[cfg(feature = "descriptor-ffi")]
 impl RadialHeader {
-    /// Read the ordered orbital lists and declared electron count from `[header_info]` alone.
+    /// Read the ordered orbital lists and declared electron count from `[csf_info]` alone.
     pub fn read(path: &Path) -> Result<Self> {
         let (_, document) = read_header(path)?;
-        let info = header_info(&document)?;
+        let info = csf_info(&document)?;
         let electron_count = declared_electrons(info)?;
-        let lines = header_lines(info)?;
-        for (i, expected) in HEADER_LABELS {
-            ensure!(
-                lines[i].trim_end_matches(' ') == expected,
-                "invalid header label"
-            );
-        }
-        // Preserve the separators accepted by the radial input, including commas.
-        let [core, peel] = [1, 3].map(|i| {
-            lines[i]
-                .split([' ', ',', '\t'])
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-        });
-        for label in core.iter().chain(&peel) {
-            ensure!(
-                label.as_bytes()[0].is_ascii_digit(),
-                "invalid subshell label {label}"
-            );
-        }
+        let core = orbital_labels(info, "inactive_core")?;
+        let peel = orbital_labels(info, "peel_subshells")?;
         Ok(Self {
             orbitals: header_orbitals(&core, &peel)?,
             core_count: core.len(),
@@ -219,30 +184,26 @@ impl DescriptorReader {
         );
         let (bytes, document) = read_header(header)?;
         let expected = document
-            .get("descriptor_sha256")
+            .get("csf_sha256")
             .and_then(toml::Value::as_str)
-            .context("missing descriptor_sha256; regenerate the indexed descriptor pair")?;
+            .context("missing csf_sha256; regenerate the indexed descriptor pair")?;
         ensure!(
             expected.len() == 64
                 && expected
                     .bytes()
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
-            "invalid descriptor_sha256"
+            "invalid csf_sha256"
         );
-        let prefix = format!("descriptor_sha256 = \"{expected}\"\n");
+        let prefix = format!("csf_sha256 = \"{expected}\"\n");
         // The exact first line (including LF) binds the full Parquet file.
         // The Parquet footer's source_header_sha256 binds every TOML byte after that line.
         let body = bytes
             .strip_prefix(prefix.as_bytes())
-            .context("invalid descriptor_sha256 header line")?;
+            .context("invalid csf_sha256 header line")?;
         let digest = format!("{:x}", Sha256::digest(body));
-        let info = header_info(&document)?;
-        let header_lines = header_lines(info)?;
-        for (i, expected) in HEADER_LABELS {
-            ensure!(header_lines[i].trim() == expected, "invalid header label");
-        }
-        let peel: Vec<_> = header_lines[3].split_whitespace().collect();
-        let core: Vec<_> = header_lines[1].split_whitespace().collect();
+        let info = csf_info(&document)?;
+        let core = orbital_labels(info, "inactive_core")?;
+        let peel = orbital_labels(info, "peel_subshells")?;
         let orbitals = header_orbitals(&core, &peel)?;
         let core_count = core.len();
         let layout = DescriptorLayout {
@@ -397,7 +358,7 @@ impl DescriptorReader {
         io::copy(&mut file, &mut file_digest)?;
         ensure!(
             format!("{:x}", file_digest.finalize()) == expected,
-            "descriptor_sha256 does not match the final Parquet file"
+            "csf_sha256 does not match the final Parquet file"
         );
         file.rewind()?;
         let mut row_group_offsets = vec![0];
@@ -420,7 +381,6 @@ impl DescriptorReader {
                 .as_bytes()
                 .try_into()
                 .expect("validated digest length"),
-            header_lines: header_lines.map(str::to_owned),
             block_lengths,
             zero_order_counts,
             layout,
@@ -440,12 +400,6 @@ impl DescriptorReader {
     #[must_use]
     pub fn basis_id(&self) -> &[u8; 64] {
         &self.basis_id
-    }
-
-    /// The five GRASP header lines from the TOML `header_info.header_lines` array.
-    #[must_use]
-    pub fn header_lines(&self) -> &[String; 5] {
-        &self.header_lines
     }
 
     /// Number of rows in each explicit block, in descriptor order.

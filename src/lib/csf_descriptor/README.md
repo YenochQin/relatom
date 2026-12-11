@@ -22,7 +22,7 @@ changes before importing them.
 
 ## Indexed V3 input
 
-The TOML header starts with the exact line `descriptor_sha256 = "<64 lowercase hex digits>"`
+The TOML header starts with the exact line `csf_sha256 = "<64 lowercase hex digits>"`
 followed by LF. The digest covers the entire Parquet file. The Parquet footer's
 `source_header_sha256` covers every TOML byte after that first line. Opening
 checks both digests, the ordered non-null Int8 schema (Parquet physical INT32),
@@ -38,7 +38,7 @@ and cumulative `2K + 1`, in header order. The last two channels hold total
 electron count, parity, and indexed symmetry as rows are read. The Fortran
 adapter installs the validated rows in RelAtom's orbital order. The
 header-only radial entry point instead reads the orbital table and electron
-count from `[header_info]` for `wfn-estimator`.
+count from `[csf_info]` for `wfn-estimator`.
 
 ## C ABI
 

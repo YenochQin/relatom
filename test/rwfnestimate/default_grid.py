@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import argparse
-from itertools import combinations
-import json
 import math
-from pathlib import Path
 import re
 import struct
 import subprocess
 import sys
+from itertools import combinations
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from high_l import field, read_radial_stream, run
+from high_l import encode_header, read_radial_stream, run
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from native_fixture import write_radial_stream
 from compare_rwfn import Orbital, nodes
+from native_fixture import write_radial_stream
 
 
 def radial_overlap(left: Orbital, right: Orbital, rnt: float, step: float) -> float:
@@ -59,11 +58,7 @@ def write_inputs(directory: Path, point_nucleus: bool) -> None:
     if point_nucleus:
         isodata[2] = "    nuclear_mass_number = 0"
     (directory / "nucleus.nml").write_text("\n".join(isodata) + "\n")
-    peel = "".join(field(n, symbol) for n, symbol in ((1, "s"), (2, "s"), (2, "p-"), (2, "p")))
-    header = ["Core subshells:", "", "Peel subshells:", peel, "CSF(s):"]
-    (directory / "case_header.toml").write_text(
-        "[header_info]\nheader_lines = " + json.dumps(header) + "\nelectron_count = 2\n"
-    )
+    (directory / "case_header.toml").write_text(encode_header([], ["1s", "2s", "2p-", "2p"], 2))
 
 
 def read_orbital_table(log: str) -> dict[str, list[str]]:

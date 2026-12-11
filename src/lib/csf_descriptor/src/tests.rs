@@ -45,7 +45,7 @@ fn fixture_metadata(
 fn seal_fixture(path: &Path, header: &Path) -> Result<()> {
     let hash = format!("{:x}", Sha256::digest(std::fs::read(path)?));
     let body = std::fs::read_to_string(header)?;
-    std::fs::write(header, format!("descriptor_sha256 = \"{hash}\"\n{body}"))?;
+    std::fs::write(header, format!("csf_sha256 = \"{hash}\"\n{body}"))?;
     Ok(())
 }
 
@@ -72,7 +72,7 @@ fn fixture_with_index(
     std::fs::write(
         &header,
         format!(
-            "[header_info]\nheader_lines = ['Core subshells:', '1s', 'Peel subshells:', '2s 2p', 'CSF(s):']\nelectron_count=4\n[block_info]\nblock_count=2\nblock_lengths=[1,1]\nblocks={blocks}\n"
+            "[csf_info]\ninactive_core = ['1s']\npeel_subshells = ['2s', '2p']\nelectron_count=4\n[block_info]\nblock_count=2\nblock_lengths=[1,1]\nblocks={blocks}\n"
         ),
     )?;
     let layout = DescriptorLayout { subshell_count: 2 };
@@ -205,7 +205,7 @@ fn rejects_another_valid_parquet_with_the_same_header_body() -> Result<()> {
             .err()
             .unwrap()
             .to_string()
-            .contains("descriptor_sha256")
+            .contains("csf_sha256")
     );
     let (_, legacy_body) =
         original_bytes.split_at(original_bytes.iter().position(|&b| b == b'\n').unwrap() + 1);
@@ -416,7 +416,7 @@ fn closed_core_batches_and_header_binding() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let header = dir.path().join("header.toml");
     let path = dir.path().join("descriptors.parquet");
-    let text = "[header_info]\nheader_lines = ['Core subshells:', '1s', 'Peel subshells:', '', 'CSF(s):']\nelectron_count = 2\n[block_info]\nblock_lengths = [1]\nblocks=[{two_j=0,parity=1,start_row=0,length=1}]\n";
+    let text = "[csf_info]\ninactive_core = ['1s']\npeel_subshells = []\nelectron_count = 2\n[block_info]\nblock_lengths = [1]\nblocks=[{two_j=0,parity=1,start_row=0,length=1}]\n";
     std::fs::write(&header, text)?;
     let layout = DescriptorLayout { subshell_count: 0 };
     let schema = Arc::new(layout.schema());
