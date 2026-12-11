@@ -13,7 +13,7 @@ contains
     !   201. The vacuum-polarization contribution in Eq (2) is omitted.
     subroutine klarsfeld_maquet_self_energy_factor(principal_n, kappa, nuclear_charge, self_energy_factor)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use atomic_calculation_state,           only: speed_of_light_au
         implicit none (type, external)
 
@@ -54,24 +54,24 @@ contains
         end if
         ! Ensure that the principal quantum number is in range
         if (principal_n<1 .or. principal_n>8) then
-            write (*, '("klarsfeld_maquet_self_energy_factor:")')
-            write (*, '(" Principal quantum number, ",1i2,", should be in the range  1--8.")') principal_n
+            write (error_unit, '("klarsfeld_maquet_self_energy_factor:")')
+            write (error_unit, '(" Principal quantum number, ",1i2,", should be in the range  1--8.")') principal_n
             stop
         end if
         ! Determine the azimuthal quantum number
         if (kappa > 0) then
             orbital_angular_momentum = kappa
         else if (kappa == 0) then
-            write (*, '("klarsfeld_maquet_self_energy_factor:")')
-            write (*, '(" Kappa is  0 .")')
+            write (error_unit, '("klarsfeld_maquet_self_energy_factor:")')
+            write (error_unit, '(" Kappa is  0 .")')
             stop
         else
             orbital_angular_momentum = (-kappa) - 1
         end if
         ! Ensure that the azimuthal quantum number is in range
         if (orbital_angular_momentum > principal_n - 1) then
-            write (*, '("klarsfeld_maquet_self_energy_factor:")')
-            write (*, '(" Kappa, ",1i3,", is out of range for n, ",1i2,".")') kappa, principal_n
+            write (error_unit, '("klarsfeld_maquet_self_energy_factor:")')
+            write (error_unit, '(" Kappa, ",1i3,", is out of range for n, ",1i2,".")') kappa, principal_n
             stop
         end if
         ! Find the appropriate entry in the table

@@ -13,7 +13,7 @@ contains
         use debug_output_settings, only: angular_debug_unit
         use debug_output_settings, only: angular_debug_flags, general_debug_flags, rmcdhf_debug_flags
         use calculation_input_defaults, only: nondefault_options_flag
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use yes_no_input, only: read_yes_no
         implicit none (type, external)
 
@@ -32,10 +32,10 @@ contains
 
         enable_debug_option = read_yes_no("Write a debug file? (y/n)")
         if (enable_debug_option) then
-            write (error_unit, "(3A)") "Debug file [", default_debug_path, "]:"
+            write (output_unit, "(3A)") "Debug file [", default_debug_path, "]:"
             call flush_answer_prompt()
             read (*, "(A)") debug_file_path
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (len_trim(debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -43,10 +43,10 @@ contains
                 if (open_status == 0) exit
                 write (error_unit, "(a)") trim(open_message)
                 do
-                    write (error_unit, "(A)") "Enter a new debug file name:"
+                    write (output_unit, "(A)") "Enter a new debug file name:"
                     call flush_answer_prompt()
                     read (*, "(A)") debug_file_path
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     if (len_trim(debug_file_path) > 0) exit
                 end do
             end do

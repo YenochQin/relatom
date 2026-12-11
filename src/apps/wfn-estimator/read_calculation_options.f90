@@ -10,7 +10,7 @@ contains
 
     subroutine read_calculation_options
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: input_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use nucleus_data_format, only: nucleus_data_filename
         use atomic_calculation_state, only: working_tolerance, max_radial_points, nuclear_charge, speed_of_light_au, &
@@ -42,40 +42,40 @@ contains
         end if
         asymptotic_grid_step = 0.0_real64
         if (nondefault_options_flag /= 0) then
-            write (error_unit, *) "Change the default speed of light ", &
+            write (output_unit, *) "Change the default speed of light ", &
                 "or radial grid parameters?"
             revise_setting = read_yes_no()
             if (revise_setting) then
-                write (error_unit, '(1x,2a,1x,es0.16e3,a)') "The physical speed of light in ", &
+                write (output_unit, '(1x,2a,1x,es0.16e3,a)') "The physical speed of light in ", &
                     "atomic units is", vacuum_speed_of_light_au, ";"
                 revise_setting = read_yes_no("revise this value? (y/n)")
                 if (revise_setting) then
-                    write (error_unit, *) "Enter speed_of_light_au in atomic units:"
+                    write (output_unit, *) "Enter speed_of_light_au in atomic units:"
                     call flush_answer_prompt()
                     read (input_unit, *) speed_of_light_au
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                 end if
-                write (error_unit, *) "The default radial grid parameters ", &
+                write (output_unit, *) "The default radial grid parameters ", &
                     "for this case are:"
-                call write_radial_grid_parameters(error_unit)
+                call write_radial_grid_parameters(output_unit)
                 revise_setting = read_yes_no("revise these values? (y/n)")
                 if (revise_setting) then
-                    write (error_unit, *) "Enter radial_grid_scale (Bohr radii):"
+                    write (output_unit, *) "Enter radial_grid_scale (Bohr radii):"
                     call flush_answer_prompt()
                     read (input_unit, *) radial_grid_scale
-                    write (error_unit, "(a)") ""
-                    write (error_unit, *) "Enter transformed_grid_step (dimensionless):"
+                    write (output_unit, "(a)") ""
+                    write (output_unit, *) "Enter transformed_grid_step (dimensionless):"
                     call flush_answer_prompt()
                     read (input_unit, *) transformed_grid_step
-                    write (error_unit, "(a)") ""
-                    write (error_unit, *) "Enter asymptotic_grid_step (Bohr radii, zero for an exponential grid):"
+                    write (output_unit, "(a)") ""
+                    write (output_unit, *) "Enter asymptotic_grid_step (Bohr radii, zero for an exponential grid):"
                     call flush_answer_prompt()
                     read (input_unit, *) asymptotic_grid_step
-                    write (error_unit, "(a)") ""
-                    write (error_unit, *) "Enter radial_point_count (number of grid points):"
+                    write (output_unit, "(a)") ""
+                    write (output_unit, *) "Enter radial_point_count (number of grid points):"
                     call flush_answer_prompt()
                     read (input_unit, *) radial_point_count
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                 end if
             end if
         end if

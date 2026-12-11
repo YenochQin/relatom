@@ -319,7 +319,7 @@ contains
                 if (associated(orbital_swap_counts)) then
                     deallocate(orbital_swap_counts)
                 else
-                    write(*,'(a)') "sort_mcp_coefficients_in_memory: orbital_swap_counts is not allocated"
+                    write(error_unit,'(a)') "sort_mcp_coefficients_in_memory: orbital_swap_counts is not allocated"
                 end if
             end if
         end if

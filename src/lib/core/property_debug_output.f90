@@ -10,7 +10,7 @@ contains
 
     subroutine configure_property_debug_output(application_name, default_file_path, &
         prompt_unit, debug_unit)
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         ! Module dependencies
         use debug_output_settings, only: angular_debug_flags, general_debug_flags, rmcdhf_debug_flags
         use calculation_input_defaults, only: nondefault_options_flag
@@ -41,7 +41,7 @@ contains
             write (prompt_unit, *) " null otherwise:"
             call flush_answer_prompt()
             read (*, "(A)") debug_file_path
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (len_trim(debug_file_path) == 0) debug_file_path = default_file_path
             do
                 open (newunit=debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -53,7 +53,7 @@ contains
                     write (prompt_unit, *) " file that is to be created:"
                     call flush_answer_prompt()
                     read (*, "(A)") debug_file_path
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

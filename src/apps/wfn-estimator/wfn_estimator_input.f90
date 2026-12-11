@@ -48,6 +48,7 @@ contains
 
     subroutine parse_radial_options(input_options)
         ! Arguments
+        use, intrinsic :: iso_fortran_env, only: output_unit
         type(radial_input_options), intent(out) :: input_options
 
         ! Local declarations
@@ -65,11 +66,11 @@ contains
                 call read_argument(argument_index+1, input_options%header_path)
                 header_option_seen = .true.
             case ("--help")
-                print "(A)", "Usage: wfn-estimator [--header FILE.toml]"
-                print "(A)", "Prepare initial radial orbitals for MCDHF."
-                print "(A)", "Uses nucleus.nml and NAME_header.toml for the selected state."
-                print "(A)", "Use --header to select a different TOML header."
-                print "(A)", "Choose how to initialize each orbital. Output: NAME.initial.wfn."
+                write (output_unit, "(A)")  "Usage: wfn-estimator [--header FILE.toml]"
+                write (output_unit, "(A)")  "Prepare initial radial orbitals for MCDHF."
+                write (output_unit, "(A)")  "Uses nucleus.nml and NAME_header.toml for the selected state."
+                write (output_unit, "(A)")  "Use --header to select a different TOML header."
+                write (output_unit, "(A)")  "Choose how to initialize each orbital. Output: NAME.initial.wfn."
                 stop
             case default
                 call require_input(.false., "unknown option "//argument//"; use --help")

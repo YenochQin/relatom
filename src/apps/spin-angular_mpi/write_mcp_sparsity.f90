@@ -66,12 +66,12 @@ contains
         if (associated(column_end_positions)) then
             deallocate(column_end_positions)
         else
-            write(*,'(a)') "write_mcp_sparsity: column_end_positions is not allocated"
+            write(error_unit,'(a)') "write_mcp_sparsity: column_end_positions is not allocated"
         end if
         if (associated(row_indices)) then
             deallocate(row_indices)
         else
-            write(*,'(a)') "write_mcp_sparsity: row_indices is not allocated"
+            write(error_unit,'(a)') "write_mcp_sparsity: row_indices is not allocated"
         end if
         call write_sparsity_summary (print_details, nonzero_element_count, csf_count)
         return

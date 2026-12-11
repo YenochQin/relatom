@@ -15,7 +15,7 @@ contains
     subroutine integrate_radial_inward(orbital_index, matching_grid_index, large_component_values, small_component_values, &
         & last_radial_index)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: max_radial_points
         use atomic_calculation_state,            only: working_tolerance
@@ -76,10 +76,10 @@ contains
             ! Failure if tables not long enough
             if (radial_index >= radial_point_count) then
                 call format_integer (radial_point_count, number_text, text_length)
-                write (output_unit, *) "IN: maximum tabulation point exceeds"
-                write (output_unit, *) " dimensional limit (currently "//number_text(1:text_length)//");"
-                write (output_unit, *) " radial wavefunction may indicate a"
-                write (output_unit, *) " continuum state."
+                write (error_unit, *) "IN: maximum tabulation point exceeds"
+                write (error_unit, *) " dimensional limit (currently "//number_text(1:text_length)//");"
+                write (error_unit, *) " radial wavefunction may indicate a"
+                write (error_unit, *) " continuum state."
                 error stop
             end if
             ! Compute required elements of remaining rows of  L  and  U

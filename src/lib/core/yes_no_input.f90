@@ -1,6 +1,6 @@
 ! Read a case-insensitive yes/no response, prompting again for other characters.
 module yes_no_input
-    use input_error_handling, only: abort_input, fail_input_answer
+    use input_error_handling, only: abort_input, fail_input_answer, flush_answer_prompt
     implicit none (type, external)
 
     ! Module interface
@@ -16,17 +16,16 @@ contains
         character (len = 1) :: response_character
         integer :: read_status
 
-        ! Some callers print a multi-line prompt before entering the shared reader.
-        flush (output_unit)
         do
-            if (present(question)) write (error_unit, "(a)") question
-            flush (error_unit)
+            if (present(question)) write (output_unit, "(a)") question
+            ! Some callers write a multi-line question before entering this reader.
+            call flush_answer_prompt()
             read (input_unit, "(a)", iostat=read_status) response_character
             if (read_status /= 0) then
                 if (present(question)) call fail_input_answer(read_status, question, abort_handler)
                 call fail_input_answer(read_status, "a yes/no answer", abort_handler)
             end if
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             select case (response_character)
             case ("y", "Y")
                 read_yes_no = .true.

@@ -58,7 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 待实施。核查全部 Fortran 应用和共享库，按消息用途将正常输出写入 `output_unit`，并验证诊断流和结构化数据导出。 |
+| [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 已实施。覆盖全部 Fortran 应用及共享库，包含串行、OpenMP 和 MPI；`energy-levels` 提供显式文件导出。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 待实施。统一 80 列行宽、启动区、输入与表格格式及结束信息，覆盖所有程序的同类输出和串行、OpenMP、MPI 变体。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |

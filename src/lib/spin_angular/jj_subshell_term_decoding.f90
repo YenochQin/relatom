@@ -8,6 +8,7 @@ module jj_subshell_term_decoding
 contains
     subroutine decode_jj_subshell_term(term_index,two_orbital_j,two_q,two_seniority,two_term_j)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use subshell_term_multiplicities, only: packed_term_codes_low_j
         use high_j_subshell_term_data, only: packed_term_codes_high_j, packed_term_codes_two_j_9
         use packed_integer_digit, only: extract_packed_integer_digit
@@ -28,7 +29,7 @@ contains
                 unoffset_term_index=term_index-300
                 packed_term_code=packed_term_codes_two_j_9(unoffset_term_index)
             else
-                print*, "ERROR in decode_jj_subshell_term"
+                write (error_unit, *)  "ERROR in decode_jj_subshell_term"
                 stop
             end if
         else

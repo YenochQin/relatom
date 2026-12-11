@@ -9,7 +9,7 @@ contains
 
     subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, maximum_orbital_damping)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
@@ -83,7 +83,7 @@ contains
                 & radial_node_count)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
-                if (mpi_rank == 0) write (*, '(/," Failure; equation for orbital ",1i2,1a2,&
+                if (mpi_rank == 0) write (error_unit, '(/," Failure; equation for orbital ",1i2,1a2,&
                     &" could not be solved using method ",1i1)') &
                     orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                         radial_solution_methods(orbital_index)
@@ -93,7 +93,7 @@ contains
                     call calculate_lagrange_multipliers (extended_optimal_level)
                     cycle
                 else
-                    if (mpi_rank == 0) write (*, '(/,/," ****** Error in SUBROUTINE improve_orbital ******"/,&
+                    if (mpi_rank == 0) write (error_unit, '(/,/," ****** Error in SUBROUTINE improve_orbital ******"/,&
                         &" Convergence not obtained"/)')
                     error stop
                 end if
@@ -152,7 +152,8 @@ contains
         end if
         ! Print details of iteration
         if (mpi_rank == 0)                                                &
-            write (*, '(4x,i2,a2,1x,es16.7e3,1x,i6,6x,es11.3e3,7x,es10.2e3,1x,es10.2e3,1x,f7.3,1x,i19,1x,i15,1x,i14,1x,i12)') &
+            write (output_unit, &
+                '(4x,i2,a2,1x,es16.7e3,1x,i6,6x,es11.3e3,7x,es10.2e3,1x,es10.2e3,1x,f7.3,1x,i19,1x,i15,1x,i14,1x,i12)') &
             orbital_principal_n(orbital_index),orbital_symmetry_labels(orbital_index),orbital_energy_parameters(orbital_index), &
             & radial_solution_methods(orbital_index), &
             & orbitals%origin_parameters(orbital_index),orbital_self_consistency_errors(orbital_index), &

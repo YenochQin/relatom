@@ -47,12 +47,12 @@ def execute(
     ), result.stdout + result.stderr
     if native:
         if binary.name.startswith(("biorthtransform", "transition")):
-            assert result.stderr.count("Name of state:") == 2, result.stderr
+            assert result.stdout.count("Name of state:") == 2, result.stdout
             initial_prompt = "Initial state - Name of state:"
             final_prompt = "Final state - Name of state:"
-            assert result.stderr.index(initial_prompt) < result.stderr.index(final_prompt), result.stderr
+            assert result.stdout.index(initial_prompt) < result.stdout.index(final_prompt), result.stdout
         else:
-            assert result.stderr.count("Name of state:") == 1, result.stderr
+            assert result.stdout.count("Name of state:") == 1, result.stdout
 
 
 def pipeline(

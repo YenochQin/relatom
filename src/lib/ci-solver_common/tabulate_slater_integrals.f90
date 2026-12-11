@@ -9,7 +9,7 @@ contains
     ! Enumerate the canonical Slater quartets in rank order. Assign one-based entry i to rank mod(i, mpi_process_count).
     subroutine tabulate_slater_integrals(mpi_rank, mpi_process_count, slater_integral_count, max_orbital_two_j)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
         use coulomb_rank_offsets, only: maximum_coulomb_multipole_rank, coulomb_integral_offsets_by_rank
         use orbital_csf_basis, only: orbital_count, orbital_l, orbital_two_j
@@ -83,7 +83,7 @@ contains
             end do
 
             if (mpi_rank == 0)                                               &
-                &      print *, "Allocating space for ", slater_integral_count, " Rk integrals"
+                &      write (output_unit, *)  "Allocating space for ", slater_integral_count, " Rk integrals"
 
             gen = .true.
         end do

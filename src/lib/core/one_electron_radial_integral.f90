@@ -9,7 +9,7 @@ contains
     real(real64) function integrate_one_electron_radial (bra_orbital, ket_orbital, potential_mode)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state,           only: speed_of_light_au
         use radial_grid_state, only: radial_grid_derivative, radial_derivative_over_radius, transformed_grid_step
@@ -30,7 +30,7 @@ contains
         integer :: radial_index
         real(real64) :: derivative_term, small_component_mass_term, kappa_term, nuclear_potential_term
         if (orbital_kappa(bra_orbital) /= orbital_kappa(ket_orbital)) then
-            write (*, '("integrate_one_electron_radial: Attempt to calculate I(",1i2,1a2,",",1i2,1a2,")")') &
+            write (error_unit, '("integrate_one_electron_radial: Attempt to calculate I(",1i2,1a2,",",1i2,1a2,")")') &
                 orbital_principal_n(bra_orbital), orbital_symmetry_labels(bra_orbital), &
                 & orbital_principal_n(ket_orbital), orbital_symmetry_labels(ket_orbital)
             stop

@@ -11,7 +11,7 @@ contains
     subroutine contract_transition_amplitudes &
         & (coulomb_or_magnetic_amplitude,babushkin_amplitude,initial_level_index,final_level_index)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,   only: orbital_index_radix
         use biorthogonal_orbital_sets, only: final_csf_count, initial_csf_count
         use debug_output_settings, only: matrix_element_screening_cutoff, rmcdhf_debug_flags
@@ -56,11 +56,11 @@ contains
         final_parity_label = parity_labels(final_parity_label_index)
 
         if (rmcdhf_debug_flags(18)) then
-            write (*,'("Upper level ",i3,2a,10x," Lower level",i3,2a)') &
+            write (output_unit,'("Upper level ",i3,2a,10x," Lower level",i3,2a)') &
                 final_level_indices(final_level_index), final_j_label, final_parity_label, &
                     initial_level_indices(initial_level_index), &
                 initial_j_label, initial_parity_label
-            write (*,'(4x,"i",3x,"Coeff.(i)",5x,"f",2x,"Coeff.(f)",2x,"Orb(i)",1x,"Orb(f)",2x,"MCT coeff.",4x,&
+            write (output_unit,'(4x,"i",3x,"Coeff.(i)",5x,"f",2x,"Coeff.(f)",2x,"Orb(i)",1x,"Orb(f)",2x,"MCT coeff.",4x,&
                 &"Radial Factor",5x,"Contribution")')
         end if
         do integral_index = 1,transition_integral_count
@@ -95,7 +95,8 @@ contains
                         if (rmcdhf_debug_flags(18) .and. &
                             & (dabs(coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product)          &
                             .gt. matrix_element_screening_cutoff)) then
-                            write (*,'(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
+                            write (output_unit, &
+                                '(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 initial_csf_index, initial_csf_mixing_coefficients(initial_csf_index+(initial_level_index-1)* &
                                     initial_csf_count), &
                                 final_csf_index, final_csf_mixing_coefficients(final_csf_index+ &
@@ -105,7 +106,7 @@ contains
                                 & orbital_symmetry_labels(final_orbital_index),angular_coefficient, &
                                     coulomb_single_particle_element,"C", &
                                 coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product
-                            write(*,'(62x,es15.6e3,1x,1a,1x,es15.6e3)') &
+                            write(output_unit,'(62x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 & babushkin_single_particle_element,"B", &
                                 babushkin_single_particle_element*angular_coefficient*mixing_coefficient_product
                         end if
@@ -115,7 +116,8 @@ contains
                             & coulomb_or_magnetic_amplitude+magnetic_single_particle_element*angular_coefficient* &
                                 mixing_coefficient_product
                         if (rmcdhf_debug_flags(18) .and. (abs(magnetic_contribution) > matrix_element_screening_cutoff)) then
-                            write (*,'(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
+                            write (output_unit, &
+                                '(i5,2x,es12.4e3,i5,2x,es12.4e3,2(1x,1i2,1a2),es15.6e3,1x,es15.6e3,1x,1a,1x,es15.6e3)') &
                                 initial_csf_index, initial_csf_mixing_coefficients(initial_csf_index+(initial_level_index-1)* &
                                     initial_csf_count), &
                                 final_csf_index, final_csf_mixing_coefficients(final_csf_index+ &

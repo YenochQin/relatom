@@ -22,6 +22,7 @@ contains
     ! Enter each rank's numbered subdirectory and return the scratch root above it.
     subroutine prepare_mpi_work_directories (startup_directory, serial_io_directory, rank_scratch_root)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use mpi_state, only: mpi_abort, mpi_allreduce, mpi_barrier, mpi_character, mpi_comm_world, mpi_error_code, &
             mpi_in_place, mpi_integer, mpi_process_count, mpi_rank, mpi_recv, mpi_send, mpi_status_ignore, mpi_sum
         use mpi_change_directory, only: change_mpi_directory
@@ -61,20 +62,22 @@ contains
                 serial_io_directory = startup_directory
                 ! Use MPI_TMP for all ranks when disks is absent. Fall back to /scratch/$USER.
                 if(.not.getenv_allocating("MPI_TMP", scratch_environment_path)) then
-                    print *, " warning041 cannot read MPI_TMP, rank = ", mpi_rank
-                    print *, " warning041 using /scratch/USER for MPI work directories"
+                    write (error_unit, *)  " warning041 cannot read MPI_TMP, rank = ", mpi_rank
+                    write (error_unit, *)  " warning041 using /scratch/USER for MPI work directories"
 
                     if(.not.getenv_allocating("USER", user_name)) then
-                        print *, " error061 cannot read USER for the MPI work directory, rank = ", mpi_rank
-                        print *, " error061 MPI work directory setup failed, calling MPI_ABORT"
+                        write (error_unit, *)  " error061 cannot read USER for the MPI work directory, rank = ", mpi_rank
+                        write (error_unit, *)  " error061 MPI work directory setup failed, calling MPI_ABORT"
+                        flush (error_unit)
                         call mpi_abort(mpi_comm_world, mpi_error_code, mpi_return_code)
                     end if
 
                     scratch_environment_path = "/scratch/"//user_name
                 end if
                 if(len(scratch_environment_path) > scratch_path_capacity) then
-                    print *, " error062 MPI_TMP path is too long, rank = ", mpi_rank
-                    print *, " error062 MPI work directory setup failed, calling MPI_ABORT"
+                    write (error_unit, *)  " error062 MPI_TMP path is too long, rank = ", mpi_rank
+                    write (error_unit, *)  " error062 MPI work directory setup failed, calling MPI_ABORT"
+                    flush (error_unit)
                     call mpi_abort(mpi_comm_world, mpi_error_code, mpi_return_code)
                 end if
 
@@ -95,11 +98,11 @@ contains
 
         call enter_or_create(scratch_path(:scratch_path_length), mpi_error_code)
         if (mpi_error_code /= 0) then
-            print *, " error161 cannot enter MPI scratch directory ", trim(scratch_path), ", rank = ", mpi_rank
+            write (error_unit, *)  " error161 cannot enter MPI scratch directory ", trim(scratch_path), ", rank = ", mpi_rank
         else
             rank_work_directory = mpi_scratch_directory(startup_directory, scratch_path, mpi_rank)
             call enter_or_create(rank_work_directory, mpi_error_code)
-            if (mpi_error_code /= 0) print *, " error183 cannot enter MPI rank directory ", rank_work_directory
+            if (mpi_error_code /= 0) write (error_unit, *)  " error183 cannot enter MPI rank directory ", rank_work_directory
         end if
 
         ! Count ranks that could not enter their work directories and abort collectively on any failure.
@@ -108,10 +111,11 @@ contains
         call mpi_allreduce (mpi_in_place,directory_status_sum,1, &
             mpi_integer, mpi_sum, mpi_comm_world, mpi_return_code)
         if (directory_status_sum /= 0) then
-            print *, " error201 MPI work directory setup status = ", mpi_error_code, ", rank = ", mpi_rank
+            write (error_unit, *)  " error201 MPI work directory setup status = ", mpi_error_code, ", rank = ", mpi_rank
             if (mpi_rank == 0) then
-                print *, " error201 MPI work directory setup failed, rank = ", mpi_rank
+                write (error_unit, *)  " error201 MPI work directory setup failed, rank = ", mpi_rank
             end if
+            flush (error_unit)
             call mpi_abort(mpi_comm_world, 1, mpi_return_code)
         end if
 

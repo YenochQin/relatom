@@ -28,7 +28,7 @@ program radial_density
 
     ! Module dependencies
     use log_factorial_table, only: initialize_log_factorial_table
-    use, intrinsic :: iso_fortran_env, only: real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
     implicit none (type, external)
     character(state_name_length+1) :: state_name
     character(256) :: density_report_path, ordering_read_message
@@ -49,7 +49,7 @@ program radial_density
             use_default_settings = read_yes_no("Default settings? (y/n)", abort_handler=density_abort)
             if (.not.use_default_settings) nondefault_options_flag = 1
             if (mpi_process_count > 1 .and. nondefault_options_flag /= 0) then
-                write(*,*) "MPI runs support default settings only, as in RHFS/RIS."
+                write(error_unit,*) "MPI runs support default settings only, as in RHFS/RIS."
                 input_status = 2
             else
                 call read_state_name(state_name, status=input_status)
@@ -92,13 +92,13 @@ program radial_density
     call read_mixing_blocks(state_name, mixing_file_kind)
     call initialize_log_factorial_table
     if (mpi_rank == 0 .and. use_interactive_input) then
-        write(*,*) "How do you want to order your eigenvectors?"
-        write(*,*) "1) Dominant component; 2) Decreasing occupation (preserving pure orbitals)"
+        write(output_unit,*) "How do you want to order your eigenvectors?"
+        write(output_unit,*) "1) Dominant component; 2) Decreasing occupation (preserving pure orbitals)"
         call flush_answer_prompt()
         read(*,*,iostat=ordering_read_status,iomsg=ordering_read_message) orbital_ordering
-        write (error_unit, "(a)") ""
+        write (output_unit, "(a)") ""
         if (ordering_read_status /= 0) then
-            write(*,*) "Cannot read orbital ordering: ", trim(ordering_read_message)
+            write(error_unit,*) "Cannot read orbital ordering: ", trim(ordering_read_message)
             input_status = 2
         else if (orbital_ordering /= 1 .and. orbital_ordering /= 2) then
             input_status = 2

@@ -10,7 +10,7 @@ contains
     subroutine initialize_sparse_eigenvectors (initial_submatrix_limit, csf_count, mpi_rank, mpi_process_count, &
         initial_vector_count, trial_basis, restart_matrix_unit, hamiltonian_energy_shift)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
 
         ! Procedure interfaces
         use blas_lapack_interfaces, only: dcopy, dspevx
@@ -77,12 +77,12 @@ contains
         if (associated(stored_row_values)) then
             deallocate(stored_row_values)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: stored_row_values is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: stored_row_values is not allocated"
         end if
         if (associated(stored_partner_indices)) then
             deallocate(stored_partner_indices)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: stored_partner_indices is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: stored_partner_indices is not allocated"
         end if
 
         allocate(trial_eigenvalues(initial_submatrix_order), stat=storage_status)
@@ -116,32 +116,32 @@ contains
         if (associated(packed_submatrix)) then
             deallocate(packed_submatrix)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: packed_submatrix is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: packed_submatrix is not allocated"
         end if
         if (associated(trial_eigenvalues)) then
             deallocate(trial_eigenvalues)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: trial_eigenvalues is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: trial_eigenvalues is not allocated"
         end if
         if (associated(submatrix_eigenvectors)) then
             deallocate(submatrix_eigenvectors)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: submatrix_eigenvectors is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: submatrix_eigenvectors is not allocated"
         end if
         if (associated(real_workspace)) then
             deallocate(real_workspace)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: real_workspace is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: real_workspace is not allocated"
         end if
         if (associated(integer_workspace)) then
             deallocate(integer_workspace)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: integer_workspace is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: integer_workspace is not allocated"
         end if
         if (associated(failed_eigenvector_indices)) then
             deallocate(failed_eigenvector_indices)
         else
-            write(*,'(a)') "initialize_sparse_eigenvectors: failed_eigenvector_indices is not allocated"
+            write(error_unit,'(a)') "initialize_sparse_eigenvectors: failed_eigenvector_indices is not allocated"
         end if
 
         return

@@ -9,7 +9,7 @@ contains
 
     subroutine write_lande_g_factors(state_name, mixing_file_kind, diagonal_magnetic_elements, diagonal_anomalous_elements)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state,           only: vacuum_speed_of_light_au
         use angular_symmetry_labels,         only: format_j_label, parity_labels
@@ -37,7 +37,7 @@ contains
         open (newunit=lande_output_unit, file=report_path, form="formatted", status="unknown", &
             position="rewind", iostat=open_status)
         if (open_status /= 0) then
-            write (output_unit, *) "Error when opening", report_path
+            write (error_unit, *) "Error when opening", report_path
             stop
         end if
         write (lande_output_unit, '("Nuclear spin                        ",es23.15e3," au")') nuclear_spin

@@ -13,7 +13,7 @@ contains
     !   At Data Nucl Data Tables 29 (1983) 453.
     subroutine mohr_self_energy_factor(principal_n, kappa, nuclear_charge, self_energy_factor)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use aitken_interpolation, only: interpolate_aitken
         implicit none (type, external)
 
@@ -62,8 +62,8 @@ contains
                 call interpolate_aitken (tabulated_nuclear_charges, factors_1s, tabulated_charge_count, nuclear_charge, &
                     & interpolated_factor, interpolation_tolerance)
             else
-                write (*, '("mohr_self_energy_factor:")')
-                write (*, '(" Principal quantum number, ",i12,", kappa, ",1i3,".")') principal_n, kappa
+                write (error_unit, '("mohr_self_energy_factor:")')
+                write (error_unit, '(" Principal quantum number, ",i12,", kappa, ",1i3,".")') principal_n, kappa
                 stop
             end if
         else if (principal_n == 2) then
@@ -78,13 +78,13 @@ contains
                 call interpolate_aitken (tabulated_nuclear_charges, factors_2p_three_halves, tabulated_charge_count, &
                     & nuclear_charge, interpolated_factor, interpolation_tolerance)
             case default
-                write (*, '("mohr_self_energy_factor:")')
-                write (*, '(" Principal quantum number, ",i12,", kappa, ",1i3,".")') principal_n, kappa
+                write (error_unit, '("mohr_self_energy_factor:")')
+                write (error_unit, '(" Principal quantum number, ",i12,", kappa, ",1i3,".")') principal_n, kappa
                 stop
             end select
         else
-            write (*, '("mohr_self_energy_factor:")')
-            write (*, '(" Principal quantum number, ",1i2,", Should be either 1 or 2.")') principal_n
+            write (error_unit, '("mohr_self_energy_factor:")')
+            write (error_unit, '(" Principal quantum number, ",1i2,", Should be either 1 or 2.")') principal_n
             stop
         end if
         self_energy_factor = interpolated_factor

@@ -9,7 +9,7 @@ contains
     ! Canonicalize the quartet in place and find its Slater integral in the precomputed rank interval.
     subroutine lookup_slater_integral(orbital_a, orbital_b, orbital_c, orbital_d, multipole_rank, tegral)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
         use orbital_csf_basis, only: orbital_count
         use coulomb_rank_offsets, only: coulomb_integral_offsets_by_rank
@@ -52,7 +52,7 @@ contains
 
         if (packed_integral_index<local_slater_integral_indices(search_lower_index) .or. &
             packed_integral_index>local_slater_integral_indices(search_upper_index)) then
-            write (*, *) "Something wrong in lookup_slater_integral"
+            write (error_unit, *) "Something wrong in lookup_slater_integral"
             stop
         end if
         ! Search the sorted labels for the requested integral.
@@ -70,8 +70,8 @@ contains
         else if (packed_integral_index == local_slater_integral_indices(search_lower_index)) then
             table_position = search_lower_index
         else
-            write (*, *) multipole_rank, orbital_a, orbital_b, orbital_c, orbital_d, packed_integral_index
-            write (*, *) "lookup_slater_integral Integral not found"
+            write (error_unit, *) multipole_rank, orbital_a, orbital_b, orbital_c, orbital_d, packed_integral_index
+            write (error_unit, *) "lookup_slater_integral Integral not found"
             stop
         end if
         ! Return the value of the integral

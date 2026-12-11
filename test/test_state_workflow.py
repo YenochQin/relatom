@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import selectors
 import struct
 import subprocess
 import tempfile
@@ -55,15 +56,15 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         )
         output = result.stdout + result.stderr
         if failure:
-            assert result.returncode != 0 and failure in output, output
+            assert result.returncode != 0 and failure in result.stderr, output
             assert "Execution complete." not in output, output
         else:
-            assert result.returncode == 0 and "Execution complete." in output, output
-            assert output.count("Calculation Completed :") == 1, output
+            assert result.returncode == 0 and "Execution complete." in result.stdout, output
+            assert result.stdout.count("Calculation Completed :") == 1, output
         assert result.stdout.splitlines().count("Input files") == 1, output
         assert result.stdout.count("Start Calculation :") == 1, output
         assert result.stdout.index("\nInput files\n") < result.stdout.index("Start Calculation :"), output
-        assert output.count("Name of state:") == 1, output
+        assert result.stdout.count("Name of state:") == 1 and "Name of state:" not in result.stderr, output
 
     suffix = "_mpi" if launcher else ""
     previous_files: dict[Path, bytes] = {}
@@ -280,7 +281,35 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     assert len(outputs) == (3 if launcher else 2)
     run("ci-solver" + suffix, ci_answers + "\n1\n", failure="Missing level selection. Block 1 (0+)")
     assert all(item.read_bytes() == previous for item, previous in outputs.items())
-    bad_choices = [(choice, missing_root) for choice in blank_selections]
+
+    command = [*launcher, binaries / ("ci-solver" + suffix)]
+    with subprocess.Popen(command, cwd=launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as process:
+        assert process.stdin is not None and process.stdout is not None
+        try:
+            process.stdin.write((ci_answers + "1\n").encode())
+            process.stdin.flush()
+            prompt = b""
+            with selectors.DefaultSelector() as ready:
+                ready.register(process.stdout, selectors.EVENT_READ)
+                while not any(line.split()[:3] == [b"Block", b"2", b"block_csf_count"]
+                              for line in prompt.split(b"\n")[:-1]):
+                    assert ready.select(timeout=30), prompt.decode()
+                    chunk = os.read(process.stdout.fileno(), 8192)
+                    assert chunk, prompt.decode()
+                    prompt += chunk
+            assert prompt.count(b"Enter the atomic state function indices") == 1, prompt.decode()
+            assert b"symmetry blocks. Columns:" in prompt and b"J/parity" in prompt, prompt.decode()
+            remaining_stdout, stderr = process.communicate(b"\n", timeout=30)
+            assert process.returncode != 0 and missing_root.encode() in stderr, (prompt + remaining_stdout, stderr)
+            assert b"Enter the atomic state function indices" not in stderr
+            assert b"Execution complete." not in prompt + remaining_stdout
+        finally:
+            if process.poll() is None:
+                process.kill()
+    assert all(item.read_bytes() == previous for item, previous in outputs.items())
+
+    bad_choices = [(choice, missing_root) for choice in blank_selections[1:]]
     bad_choices += [(choice, root_requirement) for choice in ("0\n", "1-3\n", "1-\n")]
     if not launcher:
         # Open MPI's stdin forwarding may leave rank 0 waiting after the launcher sees EOF.
@@ -290,6 +319,10 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         assert all(item.read_bytes() == previous for item, previous in outputs.items())
     run("ci-solver" + suffix, "n\nblocks\ny\nn\n1-2\n1\n")
     check_roots(path)
+    summary = (permanent / "blocks.cisum").read_text()
+    # Both spacing tables belong to the primary eigenenergies, before the separate self-energy estimates.
+    assert summary.count("Energy of each level relative to immediately lower level:") == 1, summary
+    assert summary.count("Energy of each level relative to lowest level:") == 1, summary
 
     # Mark the disposable MCP headers as diagonal-only to exercise the legacy EAL rejection.
     if launcher:

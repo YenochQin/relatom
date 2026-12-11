@@ -12,9 +12,11 @@ def main(binary: Path) -> None:
                 raise RuntimeError(f"Wrong empty-table failure: {result.stdout}\n{result.stderr}")
         elif result.returncode or f"PASS interpolation {scenario}" not in result.stdout:
             raise RuntimeError(f"{scenario}: exit={result.returncode}\n{result.stdout}\n{result.stderr}")
-        if scenario == "single" and "accuracy cannot be estimated" not in result.stdout:
+        if scenario == "single" and "accuracy cannot be estimated" not in result.stderr:
             raise RuntimeError("One-point extrapolation must not claim that ACCY was verified")
-        if scenario == "single_node" and "accuracy cannot be estimated" in result.stdout:
+        if "accuracy cannot be estimated" in result.stdout or (
+            scenario == "single_node" and "accuracy cannot be estimated" in result.stderr
+        ):
             raise RuntimeError("Exact table lookup must not be treated as extrapolation")
     print("PASS polynomial, first node, short table, zero, singleton, 71 regular points and rejected empty table")
 

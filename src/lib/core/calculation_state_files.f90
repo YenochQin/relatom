@@ -205,7 +205,7 @@ contains
         inquire(file=ci_path, exist=has_ci)
         if (has_ci .and. has_scf) then
             if (.not. interactive) error stop "Both mixing files exist: specify "//scf_path//" or "//ci_path
-            write(error_unit,"(A)") "Mixing coefficients from a CI calc.? (y/n)"
+            write(output_unit,"(A)") "Mixing coefficients from a CI calc.? (y/n)"
             has_ci = read_yes_no()
         end if
         if (has_scf) path = scf_path
@@ -329,16 +329,16 @@ contains
         ! Local declarations
         character(256) :: input_chunk, io_message
         integer :: chunk_length
-        if (present(role)) write(error_unit,"(A)",advance="no") trim(role)//" - "
-        write(error_unit,"(A)") "Name of state:"
-        flush(error_unit)
+        if (present(role)) write(output_unit,"(A)",advance="no") trim(role)//" - "
+        write(output_unit,"(A)") "Name of state:"
+        flush(output_unit)
         record = ""
         do
             read(input_unit,"(A)",advance="no",size=chunk_length,iostat=status,iomsg=io_message) input_chunk
             if (chunk_length > 0) record = record//input_chunk(:chunk_length)
             if (status /= 0) exit
         end do
-        if (status == iostat_eor .or. (status == iostat_end .and. len(record) > 0)) write(error_unit,"(A)") ""
+        if (status == iostat_eor .or. (status == iostat_end .and. len(record) > 0)) write(output_unit,"(A)") ""
         if (status == iostat_eor) status = 0
         if (present(message) .and. status /= 0) message = io_message
     end subroutine
@@ -499,7 +499,11 @@ contains
         if (status /= 0) then
             usage_message = "Usage: "//program//" name [--ci|--nonci]"
             if (present(ordering)) usage_message = usage_message//" [--order=1|--order=2]"
-            write(error_unit,"(A)") usage_message
+            if (status == 1) then
+                write(output_unit,"(A)") usage_message
+            else
+                write(error_unit,"(A)") usage_message
+            end if
         end if
     end subroutine
 end module calculation_state_files

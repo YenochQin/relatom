@@ -12,7 +12,7 @@ contains
         ! Module dependencies
         use biorthogonal_subshell_layout, only: kappa_coefficient_units
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters,   only: orbital_index_radix
         use orbital_csf_basis, only: csf_count, orbital_count
         use mcp_coefficient_storage, only: mcp_coefficient_values, mcp_packed_orbital_pairs, mcp_coefficient_end_offsets, &
@@ -140,27 +140,27 @@ contains
         if (associated(mcp_bra_csf_indices)) then
             deallocate(mcp_bra_csf_indices)
         else
-            write(*,'(a)') "sort_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
+            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
         end if
         if (associated(mcp_ket_csf_indices)) then
             deallocate(mcp_ket_csf_indices)
         else
-            write(*,'(a)') "sort_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
+            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
         end if
         if (associated(mcp_packed_orbital_pairs)) then
             deallocate(mcp_packed_orbital_pairs)
         else
-            write(*,'(a)') "sort_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
+            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
         end if
         if (associated(mcp_coefficient_values)) then
             deallocate(mcp_coefficient_values)
         else
-            write(*,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_values is not allocated"
+            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_values is not allocated"
         end if
         if (associated(mcp_coefficient_end_offsets)) then
             deallocate(mcp_coefficient_end_offsets)
         else
-            write(*,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
+            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
         end if
         return
         return

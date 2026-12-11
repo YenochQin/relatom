@@ -10,6 +10,7 @@ contains
     subroutine initialize_mpi_runtime (rank, process_count, processor_name, processor_name_length)
 
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use mpi_f08, only: mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_get_processor_name, mpi_init, mpi_success
 #ifdef GRASP_OPENMPI_OSC_SM
         use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
@@ -43,7 +44,7 @@ contains
         call mpi_comm_size (mpi_comm_world, process_count, mpi_return_code)
         call mpi_get_processor_name (processor_name, processor_name_length, mpi_return_code)
         if (mpi_return_code /= mpi_success) &
-            print *, "MPI processor name query failed: mpi_return_code = ", mpi_return_code, " rank = ", rank
+            write (error_unit, *)  "MPI processor name query failed: mpi_return_code = ", mpi_return_code, " rank = ", rank
 
         return
     end subroutine initialize_mpi_runtime
@@ -51,6 +52,7 @@ contains
     subroutine finalize_mpi_runtime (message, rank)
 
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use mpi_f08, only: mpi_barrier, mpi_comm_world, mpi_finalize
         implicit none (type, external)
 
@@ -61,7 +63,7 @@ contains
         ! Local declarations
         integer :: mpi_return_code
 
-        print *, "mpi stopped by node-", rank, " from ", message
+        write (error_unit, *)  "mpi stopped by node-", rank, " from ", message
         call mpi_barrier (mpi_comm_world,mpi_return_code)
         call mpi_finalize (mpi_return_code)
 

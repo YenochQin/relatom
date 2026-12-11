@@ -8,7 +8,7 @@ contains
 
     subroutine read_eol_average_options(block_labels)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,    only: max_orbitals
         use transition_block_indices, only: level_block_indices
         use scf_damping_factors, only: mixing_damping_factors, orbital_damping_factors
@@ -63,19 +63,19 @@ contains
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate mixing_damping_factors"
         mixing_damping_factors(:selected_level_count) = 0.0_real64
         ! Print the list of all subshells
-        write (error_unit, *) "Radial functions"
+        write (output_unit, *) "Radial functions"
         call print_scf_results
         ! Select the varied orbitals and keep all other orbitals fixed.
         is_orbital_fixed(:orbital_count) = .true.
 
-        write (error_unit, *) "Enter orbitals to be varied (Updating order)"
+        write (output_unit, *) "Enter orbitals to be varied (Updating order)"
         call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
 
         is_orbital_fixed(selected_orbital_indices(:selected_subshell_count)) = .false.
         ! Initialize the varied orbitals with a large self-consistency error.
         orbital_self_consistency_errors(selected_orbital_indices(:selected_subshell_count)) = 1.0e20_real64
         fixed_orbital_count = orbital_count - selected_subshell_count
-        if (fixed_orbital_count == orbital_count) write (error_unit, *) &
+        if (fixed_orbital_count == orbital_count) write (output_unit, *) &
             "All subshell radial wavefunctions are fixed;", &
             " performing CI calculation."
 
@@ -91,7 +91,7 @@ contains
         ! Classify the varied orbitals as spectroscopic or correlation orbitals.
         is_correlation_orbital(:orbital_count) = .true.
 
-        write (error_unit, *) "Which of these are spectroscopic orbitals?"
+        write (output_unit, *) "Which of these are spectroscopic orbitals?"
         call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
         if (selected_subshell_count > 0) then
             do selected_subshell_index = 1, selected_subshell_count

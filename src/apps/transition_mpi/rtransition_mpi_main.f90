@@ -94,8 +94,8 @@ program rtransition_mpi_main
     state_path_prefixes(2) = trim(startup_directory) // "/" // trim(state_names(2))
     ! Load and align the initial and final CSF bases in memory.
     if (mpi_rank == 0) then
-        print*,"Initial state path (state_path_prefixes(1)) = ",trim(state_path_prefixes(1))
-        print*,"Final state path (state_path_prefixes(2)) = ",trim(state_path_prefixes(2))
+        write (output_unit, *) "Initial state path (state_path_prefixes(1)) = ",trim(state_path_prefixes(1))
+        write (output_unit, *) "Final state path (state_path_prefixes(2)) = ",trim(state_path_prefixes(2))
     end if
 
     call merge_transition_csf_bases (state_path_prefixes, merged_pool)

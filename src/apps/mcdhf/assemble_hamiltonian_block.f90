@@ -10,7 +10,7 @@ contains
     subroutine assemble_hamiltonian_block(symmetry_block_index, mpi_rank, mpi_process_count)
         ! Module dependencies
         use mcp_file_metadata, only: mcp_input_units
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use grasp_parameters,    only: orbital_index_radix
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets
@@ -228,12 +228,12 @@ contains
                 if (associated(buffered_angular_coefficients)) then
                     deallocate(buffered_angular_coefficients)
                 else
-                    write(*,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
+                    write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
                 end if
                 if (associated(buffered_matrix_positions)) then
                     deallocate(buffered_matrix_positions)
                 else
-                    write(*,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
+                    write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
                 end if
                 contribution_buffer_capacity = contribution_count
                 allocate(buffered_angular_coefficients(contribution_buffer_capacity), stat=storage_status)
@@ -249,8 +249,8 @@ contains
                 sparse_matrix_entry_index = buffered_matrix_positions(contribution_index)
                 wide_sparse_matrix_entry_index = sparse_matrix_entry_index
                 if (wide_sparse_matrix_entry_index > stored_matrix_element_count) then
-                    write (output_unit, *) "  Invalid matrix position for the one-electron contribution"
-                    write (output_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
+                    write (error_unit, *) "  Invalid matrix position for the one-electron contribution"
+                    write (error_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
                         "  stored_matrix_element_count = ", stored_matrix_element_count
                     error stop
                 end if
@@ -304,12 +304,12 @@ contains
                     if (associated(buffered_angular_coefficients)) then
                         deallocate(buffered_angular_coefficients)
                     else
-                        write(*,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
+                        write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
                     end if
                     if (associated(buffered_matrix_positions)) then
                         deallocate(buffered_matrix_positions)
                     else
-                        write(*,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
+                        write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
                     end if
                     contribution_buffer_capacity = contribution_count
                     allocate(buffered_angular_coefficients(contribution_buffer_capacity), stat=storage_status)
@@ -325,8 +325,8 @@ contains
                     sparse_matrix_entry_index = buffered_matrix_positions(contribution_index)
                     wide_sparse_matrix_entry_index = sparse_matrix_entry_index
                     if (wide_sparse_matrix_entry_index > stored_matrix_element_count) then
-                        write (output_unit, *) "  Invalid matrix position for the two-electron contribution"
-                        write (output_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
+                        write (error_unit, *) "  Invalid matrix position for the two-electron contribution"
+                        write (error_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
                             "  stored_matrix_element_count = ", stored_matrix_element_count
                         error stop
                     end if
@@ -345,12 +345,12 @@ contains
         if (associated(buffered_angular_coefficients)) then
             deallocate(buffered_angular_coefficients)
         else
-            write(*,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
+            write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
         end if
         if (associated(buffered_matrix_positions)) then
             deallocate(buffered_matrix_positions)
         else
-            write(*,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
+            write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
         end if
 
         return

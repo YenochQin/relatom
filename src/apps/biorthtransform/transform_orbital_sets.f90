@@ -17,7 +17,7 @@ contains
         ! Module dependencies
         use radial_wavefunctions, only: radial_orbital_set
         use biorthogonal_subshell_layout, only: set_unpaired_rotations, rotate_orbital_metadata
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
         ! Procedure interfaces
@@ -119,9 +119,9 @@ contains
         write (output_unit, *) "  auxiliary_workspace_start = ", auxiliary_workspace_start
         write (output_unit, *) "  next_workspace_index = ", next_workspace_index
         if (workspace_size <= next_workspace_index - 1) then
-            write (output_unit,*)"Insufficient workspace for the orbital transformation."
-            write (output_unit,*)" Increase workspace_size before calling transform_orbital_sets."
-            write (output_unit,*)" Available and required workspace sizes (elements): ", workspace_size, &
+            write (error_unit,*)"Insufficient workspace for the orbital transformation."
+            write (error_unit,*)" Increase workspace_size before calling transform_orbital_sets."
+            write (error_unit,*)" Available and required workspace sizes (elements): ", workspace_size, &
                 next_workspace_index - 1
             stop "Insufficient workspace_size in transform_orbital_sets"
         end if
@@ -292,7 +292,7 @@ contains
                 initial_orbitals%large_components(:radial_point_count,first_initial_orbital:last_initial_orbital)
             final_component_block(:,:final_orbital_count) = &
                 final_orbitals%large_components(:radial_point_count,first_final_orbital:last_final_orbital)
-            write (*, *) "Transformation matrices initial"
+            write (output_unit, *) "Transformation matrices initial"
             call write_matrix (workspace(initial_rotation_start), initial_orbital_count, initial_orbital_count, &
                 & initial_orbital_count, initial_orbital_count)
             call multiply_submatrices (workspace(rotated_components_start), workspace(initial_components_start), &
@@ -301,7 +301,7 @@ contains
                 initial_orbital_count, initial_orbital_count, 0)
             initial_orbitals%large_components(:radial_point_count,first_initial_orbital:last_initial_orbital) = &
                 rotated_component_block(:,:initial_orbital_count)
-            write (*, *) "Transformation matrices final"
+            write (output_unit, *) "Transformation matrices final"
             call write_matrix (workspace(final_rotation_start), final_orbital_count, final_orbital_count, final_orbital_count, &
                 & final_orbital_count)
             call multiply_submatrices (workspace(rotated_components_start), workspace(final_components_start), &

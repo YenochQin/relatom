@@ -12,7 +12,7 @@ contains
         use radial_wavefunction_format, only: wavefunction_layout, read_wavefunction_header, read_orbital_metadata, &
             open_wavefunction_input, read_orbital_payload
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: rmcdhf_debug_flags
         use input_error_handling, only: fail_input_io
@@ -93,17 +93,17 @@ contains
                 if (associated(saved_large_component)) then
                     deallocate(saved_large_component)
                 else
-                    write(*,'(a)') "estimate_from_saved_orbitals: saved_large_component is not allocated"
+                    write(error_unit,'(a)') "estimate_from_saved_orbitals: saved_large_component is not allocated"
                 end if
                 if (associated(saved_small_component)) then
                     deallocate(saved_small_component)
                 else
-                    write(*,'(a)') "estimate_from_saved_orbitals: saved_small_component is not allocated"
+                    write(error_unit,'(a)') "estimate_from_saved_orbitals: saved_small_component is not allocated"
                 end if
                 if (associated(saved_radial_grid)) then
                     deallocate(saved_radial_grid)
                 else
-                    write(*,'(a)') "estimate_from_saved_orbitals: saved_radial_grid is not allocated"
+                    write(error_unit,'(a)') "estimate_from_saved_orbitals: saved_radial_grid is not allocated"
                 end if
                 orbital_initialized(orbital_index) = .true.
                 orbital_source_description(orbital_index) = 'Saved wavefunction "'//trim(saved_wavefunction_path)//'"'

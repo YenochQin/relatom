@@ -9,6 +9,7 @@ contains
 
     subroutine write_transformed_radial_wavefunctions(paths)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use biorthogonal_orbital_sets, only: final_orbital_energy_parameters, initial_orbital_energy_parameters, &
             final_orbital_count, initial_orbital_count, final_orbital_principal_n, final_orbital_kappa, &
             initial_orbital_principal_n, initial_orbital_kappa
@@ -21,10 +22,10 @@ contains
         ! Arguments and local declarations
         type(state_files), intent(in) :: paths(2)
 
-        write (*, *) "initial_orbital_count = ", initial_orbital_count
+        write (output_unit, *) "initial_orbital_count = ", initial_orbital_count
         call write_orbitals(paths(1)%orbitals, initial_radial_orbitals, &
             initial_orbital_principal_n, initial_orbital_kappa, initial_orbital_energy_parameters)
-        write (*, *) "final_orbital_count = ", final_orbital_count
+        write (output_unit, *) "final_orbital_count = ", final_orbital_count
         call write_orbitals(paths(2)%orbitals, final_radial_orbitals, &
             final_orbital_principal_n, final_orbital_kappa, final_orbital_energy_parameters)
 

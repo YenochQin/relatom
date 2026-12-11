@@ -9,7 +9,7 @@ contains
     subroutine evaluate_jj_reduced_cfp(two_orbital_j,bra_term_index,two_bra_q,two_bra_term_j,ket_term_index,two_ket_q, &
         two_ket_term_j,reduced_cfp)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use numeric_constants,          only: zero
         use jj_reduced_coefficients, only: first_opposite_parity_terms_low_j, first_same_parity_terms_low_j
@@ -85,7 +85,7 @@ contains
         else if(two_orbital_j == 9) then
             if(bra_term_index > 300) then
                 if(ket_term_index < 300) then
-                    write(output_unit,"(A)") " ERROR IN  evaluate_jj_reduced_cfp "
+                    write(error_unit,"(A)") " ERROR IN  evaluate_jj_reduced_cfp "
                     stop
                 end if
                 if(two_orbital_j == two_ket_term_j) then

@@ -10,7 +10,7 @@ contains
     subroutine select_subshell_labels(matched_orbital_indices, matched_subshell_count)
         ! Module dependencies
         use calculation_file_units, only: calculation_log_unit, ensure_calculation_log
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -28,7 +28,7 @@ contains
             matched_subshell_count = 0
             call flush_answer_prompt()
             read (*, "(A)") input_line
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
 
             call ensure_calculation_log()
             write(calculation_log_unit,"(a)") trim(input_line)

@@ -13,7 +13,7 @@ contains
         use mixing_file_format, only: mixing_file, open_transformed_mixing_stream, write_mixing_block, close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi
         use input_error_handling, only: fail_input_io
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters,   only: orbital_index_radix, max_orbitals
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use orbital_csf_basis,           only: csf_count
@@ -179,27 +179,27 @@ contains
                 if (associated(mcp_bra_csf_indices)) then
                     deallocate(mcp_bra_csf_indices)
                 else
-                    write(*,'(a)') "read_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
+                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
                 end if
                 if (associated(mcp_ket_csf_indices)) then
                     deallocate(mcp_ket_csf_indices)
                 else
-                    write(*,'(a)') "read_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
+                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
                 end if
                 if (associated(mcp_packed_orbital_pairs)) then
                     deallocate(mcp_packed_orbital_pairs)
                 else
-                    write(*,'(a)') "read_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
+                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
                 end if
                 if (associated(mcp_coefficient_values)) then
                     deallocate(mcp_coefficient_values)
                 else
-                    write(*,'(a)') "read_biorthogonal_mcp: mcp_coefficient_values is not allocated"
+                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_coefficient_values is not allocated"
                 end if
                 if (associated(mcp_coefficient_end_offsets)) then
                     deallocate(mcp_coefficient_end_offsets)
                 else
-                    write(*,'(a)') "read_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
+                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
                 end if
 
             end do
@@ -207,12 +207,12 @@ contains
             if (associated(transfer_power_workspace)) then
                 deallocate(transfer_power_workspace)
             else
-                write(*,'(a)') "read_biorthogonal_mcp: transfer_power_workspace is not allocated"
+                write(error_unit,'(a)') "read_biorthogonal_mcp: transfer_power_workspace is not allocated"
             end if
             if (associated(transformed_ci_workspace)) then
                 deallocate(transformed_ci_workspace)
             else
-                write(*,'(a)') "read_biorthogonal_mcp: transformed_ci_workspace is not allocated"
+                write(error_unit,'(a)') "read_biorthogonal_mcp: transformed_ci_workspace is not allocated"
             end if
             ! Write the rotated CI vectors using the source symmetry directory and basis digest.
             if (mpi_rank == 0) then
@@ -231,17 +231,17 @@ contains
             if (associated(active_level_indices)) then
                 deallocate(active_level_indices)
             else
-                write(*,'(a)') "read_biorthogonal_mcp: active_level_indices is not allocated"
+                write(error_unit,'(a)') "read_biorthogonal_mcp: active_level_indices is not allocated"
             end if
             if (associated(level_two_j_plus_one)) then
                 deallocate(level_two_j_plus_one)
             else
-                write(*,'(a)') "read_biorthogonal_mcp: level_two_j_plus_one is not allocated"
+                write(error_unit,'(a)') "read_biorthogonal_mcp: level_two_j_plus_one is not allocated"
             end if
             if (associated(level_parity_signs)) then
                 deallocate(level_parity_signs)
             else
-                write(*,'(a)') "read_biorthogonal_mcp: level_parity_signs is not allocated"
+                write(error_unit,'(a)') "read_biorthogonal_mcp: level_parity_signs is not allocated"
             end if
         end do
         close (biorthogonal_angular_unit)

@@ -9,7 +9,7 @@ contains
     ! Open the formatted isotopic-shift report.
     subroutine open_summary_file(state_name, mixing_file_kind)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use calculation_state_files, only: isotope_shift_report_path
         use calculation_file_units, only: summary_output_unit
         implicit none (type, external)
@@ -26,7 +26,7 @@ contains
         open (newunit=summary_output_unit, file=report_path, form="formatted", status="unknown", &
             position="rewind", iostat=open_status)
         if (open_status /= 0) then
-            write (output_unit, *) "Error when opening", report_path
+            write (error_unit, *) "Error when opening", report_path
             stop
         end if
         return

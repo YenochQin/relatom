@@ -22,6 +22,7 @@ contains
 
     subroutine load_rmcdhf_descriptors(state_name, core_subshell_count, block_labels, status, expected_basis_id, occupations)
         ! Arguments
+        use, intrinsic :: iso_fortran_env, only: error_unit
         character(len=*), intent(in) :: state_name
         integer, intent(out) :: core_subshell_count, status
         character(len=8), intent(in) :: block_labels(:)
@@ -37,7 +38,7 @@ contains
         if (status /= 0) return
         if (present(expected_basis_id)) then
             if (basis_reader%basis_id /= expected_basis_id) then
-                write(*,*) "spin-angular basis identifier does not match the CSF descriptors: ", trim(state_name)
+                write(error_unit,*) "spin-angular basis identifier does not match the CSF descriptors: ", trim(state_name)
                 call close_descriptor_source(basis_reader)
                 status = 1
                 return
@@ -45,7 +46,7 @@ contains
         end if
         call read_rmcdhf_basis(basis_reader, core_subshell_count, block_labels, status, occupations)
         call close_descriptor_source(basis_reader)
-        if (status /= 0) write(*,*) "RMCDHF descriptor loading or spin-angular data check failed"
+        if (status /= 0) write(error_unit,*) "RMCDHF descriptor loading or spin-angular data check failed"
     end subroutine load_rmcdhf_descriptors
 
     subroutine read_rmcdhf_basis(basis_reader, core_subshell_count, block_labels, status, occupations)

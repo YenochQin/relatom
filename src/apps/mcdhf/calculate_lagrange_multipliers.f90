@@ -10,7 +10,7 @@ contains
     ! Build the constrained orbital pairs on the first call and update their multipliers on every call.
     subroutine calculate_lagrange_multipliers(extended_optimal_level)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32
+        use, intrinsic :: iso_fortran_env, only: real32, output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: orbital_index_radix
         use scf_orbital_order, only: orbital_update_order
@@ -114,15 +114,15 @@ contains
 
             if (mpi_rank == 0) then
                 if (lagrange_multiplier_count == 0) then
-                    write (*, '(/,"Lagrange multipliers are not required")')
+                    write (output_unit, '(/,"Lagrange multipliers are not required")')
                 else
-                    write (*, '(/,"Include Lagrange multipliers between:"/)')
+                    write (output_unit, '(/,"Include Lagrange multipliers between:"/)')
                     do multiplier_index = 1, lagrange_multiplier_count
                         ! Decode index ***
                         packed_orbital_pair_label = lagrange_orbital_pair_labels(multiplier_index)
                         reported_second_orbital_index = packed_orbital_pair_label/orbital_index_radix
                         reported_first_orbital_index = packed_orbital_pair_label - orbital_index_radix*reported_second_orbital_index
-                        write (*, '(13x,2(2x,1i2,1a2))') &
+                        write (output_unit, '(13x,2(2x,1i2,1a2))') &
                             orbital_principal_n(reported_first_orbital_index), &
                                 & orbital_symmetry_labels(reported_first_orbital_index), &
                                 & orbital_principal_n(reported_second_orbital_index), &
@@ -136,7 +136,7 @@ contains
         ! Lagrange multipliers need to be computed also on the first call
 
         if (lagrange_multiplier_count == 0) return
-        if (mpi_rank == 0) write (*, '(/,"Lagrange multipliers:"/)')
+        if (mpi_rank == 0) write (output_unit, '(/,"Lagrange multipliers:"/)')
         previous_first_orbital_index = 0
         previous_second_orbital_index = 0
 
@@ -287,7 +287,7 @@ contains
                 end if
             end if
 
-            write (*, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
+            write (output_unit, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
                 orbital_principal_n(first_constrained_orbital_index), &
                     & orbital_symmetry_labels(first_constrained_orbital_index), &
                     & orbital_principal_n(second_constrained_orbital_index), &

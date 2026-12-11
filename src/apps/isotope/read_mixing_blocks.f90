@@ -44,11 +44,11 @@ contains
         block_count = mixing_input%block_count
         if (int(total_csf_count,int64)*total_level_count > huge(csf_count)) &
             call fail_input_io(0, mixing_input%unit, "Mixing vector size exceeds integer index capacity", abort_handler)
-        write (*, *) "  electron_count = ", electron_count
-        write (*, *) "  total_csf_count = ", total_csf_count
-        write (*, *) "  orbital_count = ", orbital_count
-        write (*, *) "  block_count = ", block_count
-        write (*, *)
+        write (output_unit, *) "  electron_count = ", electron_count
+        write (output_unit, *) "  total_csf_count = ", total_csf_count
+        write (output_unit, *) "  orbital_count = ", orbital_count
+        write (output_unit, *) "  block_count = ", block_count
+        write (output_unit, *)
 
         ! Allocate the assembled level arrays and mixing vectors.
 
@@ -72,14 +72,14 @@ contains
         contributing_csf_count = 0
         weighted_energy_shift_sum = 0.0_real64
 
-        write (*, '(A)') "Mixing file blocks (configuration state functions, levels, angular degeneracy and parity)"
-        write (*, '(5(1X,A))') "stored_block_index", "block_csf_count", "block_level_count", &
+        write (output_unit, '(A)') "Mixing file blocks (configuration state functions, levels, angular degeneracy and parity)"
+        write (output_unit, '(5(1X,A))') "stored_block_index", "block_csf_count", "block_level_count", &
             "block_two_j_plus_one", "block_parity_sign"
         do block_index = 1, block_count
 
             call next_mixing_block(mixing_input, stored_block_index, block_csf_count, block_level_count, &
                 & block_two_j_plus_one, block_parity_sign)
-            write (*, "(1X,I18,1X,I15,1X,I17,1X,I20,1X,I17)") stored_block_index, block_csf_count, block_level_count, &
+            write (output_unit, "(1X,I18,1X,I15,1X,I17,1X,I20,1X,I17)") stored_block_index, block_csf_count, block_level_count, &
                 block_two_j_plus_one, block_parity_sign
 
             if (block_level_count > 0) then

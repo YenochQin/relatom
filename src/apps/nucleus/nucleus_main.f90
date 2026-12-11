@@ -1,6 +1,6 @@
 ! Validate nuclear parameters and create nucleus.nml in the calculation directory.
 program nucleus_main
-    use, intrinsic :: iso_fortran_env, only: error_unit, input_unit, output_unit, int64, real64
+    use, intrinsic :: iso_fortran_env, only: input_unit, output_unit, int64, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_quiet_nan, ieee_value
     use nucleus_data_format, only: nucleus_data, nucleus_data_filename, transfer_nucleus_namelist, nucleus_data_error
     use program_banners, only: nucleus_banner, nucleus_startup
@@ -53,11 +53,11 @@ contains
         integer :: read_status
         character(512) :: input_line
 
-        write (error_unit, "(a)") prompt
-        flush (error_unit)
+        write (output_unit, "(a)") prompt
+        flush (output_unit)
         read (input_unit, "(a)", iostat=read_status) input_line
         if (read_status /= 0) error stop "Missing input for "//prompt
-        write (error_unit, "(a)") ""
+        write (output_unit, "(a)") ""
         ! A null list-directed value leaves the NaN sentinel in place.
         parsed_number = ieee_value(0.0_real64, ieee_quiet_nan)
         read (input_line, *, iostat=read_status) parsed_number

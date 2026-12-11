@@ -10,7 +10,7 @@ contains
 
     subroutine read_transition_options(state_paths)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: input_unit, output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters, only: max_radial_points
         use atomic_calculation_state, only: working_tolerance, max_radial_points, nuclear_charge, speed_of_light_au, &
@@ -48,15 +48,15 @@ contains
         ! Rank zero reads changes to the speed of light and broadcasts its choice.
         if (nondefault_options_flag /= 0) then
             if (mpi_rank == 0) then
-                print *, "The physical speed of light in"
-                write (*, '(1x,a,1x,es0.16e3,a)') " atomic units is",vacuum_speed_of_light_au,";"
-                print *, " revise this value?"
+                write (output_unit, *)  "The physical speed of light in"
+                write (output_unit, '(1x,a,1x,es0.16e3,a)') " atomic units is",vacuum_speed_of_light_au,";"
+                write (output_unit, *)  " revise this value?"
                 revise_speed_of_light = read_yes_no(abort_handler=terminal_abort)
                 if (revise_speed_of_light) then
-                    print *, "Enter speed_of_light_au in atomic units:"
+                    write (output_unit, *)  "Enter speed_of_light_au in atomic units:"
                     call flush_answer_prompt()
                     read *,speed_of_light_au
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                 else
                     speed_of_light_au = vacuum_speed_of_light_au
                 end if
@@ -92,19 +92,19 @@ contains
                     write (output_unit, *) "Enter radial_grid_scale (Bohr radii):"
                     call flush_answer_prompt()
                     read (input_unit, *) radial_grid_scale
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter transformed_grid_step (dimensionless):"
                     call flush_answer_prompt()
                     read (input_unit, *) transformed_grid_step
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter asymptotic_grid_step (Bohr radii, zero for an exponential grid):"
                     call flush_answer_prompt()
                     read (input_unit, *) asymptotic_grid_step
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter radial_point_count (number of grid points):"
                     call flush_answer_prompt()
                     read (input_unit, *) radial_point_count
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                 end if
             end if
             call mpi_bcast(radial_grid_scale,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)

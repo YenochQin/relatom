@@ -11,7 +11,7 @@ contains
     !    functions defined in tables 1 and 3 of Fullerton and Rinker.
     real(real64) function fullerton_rinker_k_function (kernel_argument, kernel_order)
         !  Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         implicit none (type, external)
 
         ! Arguments
@@ -73,7 +73,7 @@ contains
                 coefficient_column = kernel_order - 1
                 argument_power = 1.0_real64/kernel_argument**4
             case default
-                write (*, '(/," Attempt to calculate FUNK (X,N) for N other than"," 0, 1, 3 and 5.")')
+                write (error_unit, '(/," Attempt to calculate FUNK (X,N) for N other than"," 0, 1, 3 and 5.")')
                 stop
             end select
             if (kernel_argument <= 1.0_real64) then
@@ -113,7 +113,7 @@ contains
             return
         end if
         if (kernel_order /= 0) then
-            write (*, '(/," Attempt to calculate FUNK (0,N) for N > 0")')
+            write (error_unit, '(/," Attempt to calculate FUNK (0,N) for N > 0")')
             stop
         end if
         fullerton_rinker_k_function = polynomial_coefficients(1,1)

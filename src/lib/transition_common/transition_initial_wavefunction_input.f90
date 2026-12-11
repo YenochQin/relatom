@@ -11,7 +11,7 @@ contains
         ! Module dependencies
         use radial_wavefunction_format, only: wavefunction_layout, read_wavefunction_header, read_orbital_metadata, &
             open_wavefunction_input, read_orbital_payload
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
         use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
@@ -53,12 +53,12 @@ contains
                 if (squared_kappa >= squared_nuclear_coupling) then
                     initial_orbital_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
                 else
-                    write (output_unit, *) "read_initial_radial_wavefunctions: Imaginary gamma parameter"
-                    write (output_unit, *) " for ", initial_orbital_principal_n(orbital_index), &
+                    write (error_unit, *) "read_initial_radial_wavefunctions: Imaginary gamma parameter"
+                    write (error_unit, *) " for ", initial_orbital_principal_n(orbital_index), &
                         initial_orbital_symmetry_labels(orbital_index), &
                         " orbital; the"
-                    write (output_unit, *) " point model for the nucleus"
-                    write (output_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
+                    write (error_unit, *) " point model for the nucleus"
+                    write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
                     stop
                 end if
             end if

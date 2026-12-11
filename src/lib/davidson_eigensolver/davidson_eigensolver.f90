@@ -31,7 +31,7 @@ contains
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
         solve_high_end, iteration_count, matrix_vector_product_count, solver_status)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
         use davidson_solver_control, only: control_davidson_solver
@@ -74,7 +74,7 @@ contains
         operation_code = 0
 
         if (initial_vector_count == 0) then
-            write (output_unit, *) "Davidson eigensolver requires an initial estimate."
+            write (error_unit, *) "Davidson eigensolver requires an initial estimate."
             solver_status = -1000
             return
         end if

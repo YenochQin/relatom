@@ -19,7 +19,7 @@ contains
         use satisfies_breit_group2_triangle_interface, only: satisfies_breit_group2_triangle
 
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -87,7 +87,7 @@ contains
             end do
 
             if (mpi_rank == 0)                                        &
-                print *, "Computing",integral_count," Breit integrals of type 2"
+                write (output_unit, *)  "Computing",integral_count," Breit integrals of type 2"
 
             compute_values = .true.
         end do

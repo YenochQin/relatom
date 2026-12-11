@@ -14,7 +14,7 @@ contains
         use debug_output_settings, only: angular_coefficient_debug_flag, closed_shell_breit_debug_flag, ibug3, &
             angular_debug_flags, general_debug_flags
         use calculation_input_defaults, only: nondefault_options_flag
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use yes_no_input, only: read_yes_no
         implicit none (type, external)
 
@@ -43,13 +43,13 @@ contains
         debug_output_enabled = read_yes_no("Generate debug printout? (y/n)")
         if (debug_output_enabled) then
             ! Create a new formatted file on the configured angular debug unit.
-            write (error_unit,*) "File ", default_debug_path," will be created as the"    &
+            write (output_unit,*) "File ", default_debug_path," will be created as the"    &
                 &,                 " rangular debug File; "
-            write (error_unit,*) " enter another file name if this is not "     &
+            write (output_unit,*) " enter another file name if this is not "     &
                 &,                 "acceptable; null otherwise:"
             call flush_answer_prompt()
             read (*,"(A)") debug_file_path
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (len_trim (debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -57,11 +57,11 @@ contains
                 if (open_status == 0) exit
                 write (error_unit, "(a)") trim(open_message)
                 do
-                    write (error_unit,*) "Enter a name for the rangular debug"&
+                    write (output_unit,*) "Enter a name for the rangular debug"&
                         &,                    " file that is to be created:"
                     call flush_answer_prompt()
                     read (*,"(A)") debug_file_path
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

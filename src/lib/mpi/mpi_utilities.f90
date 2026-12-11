@@ -53,7 +53,7 @@ contains
             end if
             write (output_unit, *) "Output files: " // trim(output_file_description)
         else if (quiet_workers) then
-            ! Reconnect the standard stream used by WRITE(*) and PRINT.
+            ! Reconnect the worker's normal output stream.
             open (unit=output_unit, file="/dev/null", status="OLD", action="WRITE", &
                 iostat=output_open_status, iomsg=output_message)
             ! A failed redirect is a warning. The worker continues to participate in collectives.

@@ -41,6 +41,7 @@ module rci_matrix_reuse
     logical, allocatable :: recorded(:), self_energy_ready(:)
 contains
     subroutine parse_matrix_reuse_options()
+        use, intrinsic :: iso_fortran_env, only: output_unit
         character(:), allocatable :: argument
         integer :: index, length
         directory = ""
@@ -62,7 +63,7 @@ contains
                 allocate(character(length) :: directory)
                 call get_command_argument(index, directory)
             case ("--help")
-                print '(a)', "Options: [--save-matrix-source] [--reuse-matrix DIR]"
+                write (output_unit, '(a)')  "Options: [--save-matrix-source] [--reuse-matrix DIR]"
                 stop
             case default
                 error stop "Unknown RCI option; use --help"
@@ -294,10 +295,11 @@ contains
     end function
 
     subroutine finish_reuse_block(cache, index, rank)
+        use, intrinsic :: iso_fortran_env, only: output_unit
         type(reuse_block), intent(inout) :: cache
         integer, intent(in) :: index, rank
         if (cache%unit /= -1) close(cache%unit)
-        if (cache%report) write(*,'(4(a,i0))') "RCI block=",index," rank=",rank," reused_pairs=",cache%reused, &
+        if (cache%report) write(output_unit,'(4(a,i0))') "RCI block=",index," rank=",rank," reused_pairs=",cache%reused, &
             " computed_pairs=",cache%calculated
     end subroutine
 end module

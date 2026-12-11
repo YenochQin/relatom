@@ -11,6 +11,7 @@ contains
     subroutine calculate_oscillator_strengths(name, paths, signed_elements, process_layout, &
         reduce_amplitudes, report_directory, reduce_angular_counts)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use calculation_state_files, only: state_files
         use mixing_file_format, only: mixing_file
         use transition_basis_blocks, only: transition_csf_basis_ids
@@ -81,11 +82,11 @@ contains
             initial_orbital_count = initial_mixing%orbital_count
             initial_transition_block_count = initial_mixing%block_count
             if (report_here .and. transition_type_index == 1) then
-                write (*, *) "  electron_count = ", electron_count
-                write (*, *) "  initial_csf_count = ", initial_csf_count
-                write (*, *) "  initial_orbital_count = ", initial_orbital_count
-                write (*, *) "  initial_transition_block_count = ", initial_transition_block_count
-                write (*, *)
+                write (output_unit, *) "  electron_count = ", electron_count
+                write (output_unit, *) "  initial_csf_count = ", initial_csf_count
+                write (output_unit, *) "  initial_orbital_count = ", initial_orbital_count
+                write (output_unit, *) "  initial_transition_block_count = ", initial_transition_block_count
+                write (output_unit, *)
             end if
 
             ! Reuse or generate angular coefficients for all pairs of blocks.
@@ -101,11 +102,11 @@ contains
                 final_orbital_count = final_mixing%orbital_count
                 final_transition_block_count = final_mixing%block_count
                 if (report_here .and. transition_type_index == 1 .and. initial_block_index == 1) then
-                    write (*, *) "  electron_count = ", electron_count
-                    write (*, *) "  final_csf_count = ", final_csf_count
-                    write (*, *) "  final_orbital_count = ", final_orbital_count
-                    write (*, *) "  final_transition_block_count = ", final_transition_block_count
-                    write (*, *)
+                    write (output_unit, *) "  electron_count = ", electron_count
+                    write (output_unit, *) "  final_csf_count = ", final_csf_count
+                    write (output_unit, *) "  final_orbital_count = ", final_orbital_count
+                    write (output_unit, *) "  final_transition_block_count = ", final_transition_block_count
+                    write (output_unit, *)
                 end if
 
                 do final_block_index = 1, final_transition_block_count
@@ -117,27 +118,27 @@ contains
                     if (associated(final_shifted_eigenvalues)) then
                         deallocate(final_shifted_eigenvalues)
                     else
-                        write(*,'(a)') "calculate_oscillator_strengths: final_shifted_eigenvalues is not allocated"
+                        write(error_unit,'(a)') "calculate_oscillator_strengths: final_shifted_eigenvalues is not allocated"
                     end if
                     if (associated(final_csf_mixing_coefficients)) then
                         deallocate(final_csf_mixing_coefficients)
                     else
-                        write(*,'(a)') "calculate_oscillator_strengths: final_csf_mixing_coefficients is not allocated"
+                        write(error_unit,'(a)') "calculate_oscillator_strengths: final_csf_mixing_coefficients is not allocated"
                     end if
                     if (associated(final_level_indices)) then
                         deallocate(final_level_indices)
                     else
-                        write(*,'(a)') "calculate_oscillator_strengths: final_level_indices is not allocated"
+                        write(error_unit,'(a)') "calculate_oscillator_strengths: final_level_indices is not allocated"
                     end if
                     if (associated(final_level_two_j_plus_one)) then
                         deallocate(final_level_two_j_plus_one)
                     else
-                        write(*,'(a)') "calculate_oscillator_strengths: final_level_two_j_plus_one is not allocated"
+                        write(error_unit,'(a)') "calculate_oscillator_strengths: final_level_two_j_plus_one is not allocated"
                     end if
                     if (associated(final_level_parity_signs)) then
                         deallocate(final_level_parity_signs)
                     else
-                        write(*,'(a)') "calculate_oscillator_strengths: final_level_parity_signs is not allocated"
+                        write(error_unit,'(a)') "calculate_oscillator_strengths: final_level_parity_signs is not allocated"
                     end if
 
                 end do
@@ -145,27 +146,27 @@ contains
                 if (associated(initial_shifted_eigenvalues)) then
                     deallocate(initial_shifted_eigenvalues)
                 else
-                    write(*,'(a)') "calculate_oscillator_strengths: initial_shifted_eigenvalues is not allocated"
+                    write(error_unit,'(a)') "calculate_oscillator_strengths: initial_shifted_eigenvalues is not allocated"
                 end if
                 if (associated(initial_csf_mixing_coefficients)) then
                     deallocate(initial_csf_mixing_coefficients)
                 else
-                    write(*,'(a)') "calculate_oscillator_strengths: initial_csf_mixing_coefficients is not allocated"
+                    write(error_unit,'(a)') "calculate_oscillator_strengths: initial_csf_mixing_coefficients is not allocated"
                 end if
                 if (associated(initial_level_indices)) then
                     deallocate(initial_level_indices)
                 else
-                    write(*,'(a)') "calculate_oscillator_strengths: initial_level_indices is not allocated"
+                    write(error_unit,'(a)') "calculate_oscillator_strengths: initial_level_indices is not allocated"
                 end if
                 if (associated(initial_level_two_j_plus_one)) then
                     deallocate(initial_level_two_j_plus_one)
                 else
-                    write(*,'(a)') "calculate_oscillator_strengths: initial_level_two_j_plus_one is not allocated"
+                    write(error_unit,'(a)') "calculate_oscillator_strengths: initial_level_two_j_plus_one is not allocated"
                 end if
                 if (associated(initial_level_parity_signs)) then
                     deallocate(initial_level_parity_signs)
                 else
-                    write(*,'(a)') "calculate_oscillator_strengths: initial_level_parity_signs is not allocated"
+                    write(error_unit,'(a)') "calculate_oscillator_strengths: initial_level_parity_signs is not allocated"
                 end if
 
             end do
@@ -177,7 +178,7 @@ contains
         if (allocated(requested_multipole_codes)) then
             deallocate(requested_multipole_codes)
         else
-            write(*,'(a)') "calculate_oscillator_strengths: requested_multipole_codes is not allocated"
+            write(error_unit,'(a)') "calculate_oscillator_strengths: requested_multipole_codes is not allocated"
         end if
         call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
             cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &

@@ -59,8 +59,8 @@ program rci_main
     mpi_rank = 0
     mpi_process_count = 1
 
-    write(*,*) "Outputfiles: name.cimix, name.cisum, name"//ci_solver_log_suffix
-    write(*,*)
+    write(output_unit,*) "Outputfiles: name.cimix, name.cisum, name"//ci_solver_log_suffix
+    write(output_unit,*)
 
     ! Read the default settings and restart choices.
     use_default_settings = read_yes_no("Default settings? (y/n)")
@@ -98,13 +98,13 @@ program rci_main
         call open_summary_file (state_name)
 
         call write_run_stage("Input")
-        write (*, "(2x,a)") "Basis descriptor  "//descriptor_input_path(state_name)
+        write (output_unit, "(2x,a)") "Basis descriptor  "//descriptor_input_path(state_name)
         call load_csf_basis_data (descriptor_input_path(state_name), core_subshell_count, maximum_input_symmetry_blocks, &
             & block_labels)
         ! Set up the state-specific restart file; determine if this is a restart.
         call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), block_labels, is_restart)
         ! Validate the requested eigenpairs before writing mixing and restart records.
-        if (is_restart) write (*, "(2x,a)") "Restart state     "//restart_file_path
+        if (is_restart) write (output_unit, "(2x,a)") "Restart state     "//restart_file_path
         call open_mixing_output (state_name, block_labels)
         if (.not. is_restart) call write_ci_restart_header()
         call write_run_stage("Configuration interaction")
@@ -120,9 +120,9 @@ program rci_main
         call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         ! Tabulate the two Breit integral groups when that interaction is enabled.
         if (include_transverse_interaction) then
-            print *, "Calling tabulate_breit_integrals_1..."
+            write (output_unit, *)  "Calling tabulate_breit_integrals_1..."
             call tabulate_breit_integrals_1 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
-            print *, "Calling tabulate_breit_integrals_2..."
+            write (output_unit, *)  "Calling tabulate_breit_integrals_2..."
             call tabulate_breit_integrals_2 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         end if
         ! Proceed with the CI calculation

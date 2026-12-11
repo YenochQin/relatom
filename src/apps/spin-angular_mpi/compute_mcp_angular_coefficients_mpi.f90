@@ -18,7 +18,7 @@ contains
         use mcp_generation_options, only: mcp_temporary_units, angular_coefficient_cutoff
         use calculation_file_units, only: summary_output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64, error_unit
         use rangular_profile, only: stage_clock, record_stage
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
         use mpi_state,           only:  mpi_rank, mpi_process_count
@@ -81,7 +81,7 @@ contains
         if (storage_status /= 0) error stop "compute_spin_angular_coefficients_mpi: cannot allocate two_electron_counts_by_rank"
         ! The application entry point starts a fresh generation for each block.
         if (is_restart) then
-            print *, "Not ready for RESTART"
+            write (error_unit, *)  "Not ready for RESTART"
             stop
         else
             first_bra_csf_column_index = 1 + mpi_rank
@@ -271,7 +271,7 @@ contains
         if (associated(two_electron_counts_by_rank)) then
             deallocate(two_electron_counts_by_rank)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients_mpi: two_electron_counts_by_rank is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients_mpi: two_electron_counts_by_rank is not allocated"
         end if
     contains
 

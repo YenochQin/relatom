@@ -150,7 +150,7 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
                 deallocate(matrix_partner_indices)
 
@@ -179,17 +179,17 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(failed_eigenvector_indices)) then
                     deallocate(failed_eigenvector_indices)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: failed_eigenvector_indices is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: failed_eigenvector_indices is not allocated"
                 end if
                 deallocate(hamiltonian_values)
 
@@ -209,12 +209,12 @@ contains
                 if (associated(dense_eigenvalues)) then
                     deallocate(dense_eigenvalues)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: dense_eigenvalues is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvalues is not allocated"
                 end if
                 if (associated(dense_eigenvectors)) then
                     deallocate(dense_eigenvectors)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: dense_eigenvectors is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvectors is not allocated"
                 end if
 
             else
@@ -321,7 +321,7 @@ contains
                         if (associated(real_workspace)) then
                             deallocate(real_workspace)
                         else
-                            write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                            write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                         end if
                         deallocate(matrix_partner_indices)
 
@@ -415,17 +415,17 @@ contains
                 if (associated(matrix_diagonal)) then
                     deallocate(matrix_diagonal)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(selected_pair_indices)) then
                     deallocate(selected_pair_indices)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
 
                 write (summary_output_unit, *) " ", iteration_count, " iterations;"
@@ -446,7 +446,7 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
 
                 ! Rearrange and reallocate storage for the eigenpairs
@@ -474,7 +474,7 @@ contains
                     if (associated(integer_workspace)) then
                         deallocate(integer_workspace)
                     else
-                        write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                        write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                     end if
                     shifted_eigenvalues = shifted_eigenvalues(:active_level_count)
                     csf_mixing_coefficients = csf_mixing_coefficients(:int(csf_count,int64)*active_level_count)

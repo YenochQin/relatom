@@ -8,7 +8,7 @@ module packed_integer_digit
 contains
     integer function extract_packed_integer_digit(packed_value,digit_position,radix) result(digit_value)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         implicit none (type, external)
 
         ! Arguments
@@ -24,7 +24,7 @@ contains
         else if(digit_position == 5) then
             digit_value=mod(packed_value/(radix*radix*radix*radix),radix)
         else
-            write(output_unit,"(A)") " ERROR IN extract_packed_integer_digit "
+            write(error_unit,"(A)") " ERROR IN extract_packed_integer_digit "
             stop
         end if
         return

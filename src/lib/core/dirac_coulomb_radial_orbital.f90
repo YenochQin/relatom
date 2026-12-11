@@ -10,7 +10,7 @@ contains
         & large_component_origin_coefficient, &
         & large_component, small_component, last_radial_index)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters, only: max_radial_points
         use atomic_calculation_state ,          only: speed_of_light_au, working_tolerance
         use radial_grid_state, only: radial_grid, radial_point_count
@@ -40,32 +40,32 @@ contains
             & radius_power, first_radial_series, second_radial_series, radial_envelope, amplitude_cutoff
         real(real64) :: series_factorial_index, scaled_radius_multiplier
         if (principal_n <= 0) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Principal quantum number is ",1i3)') principal_n
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Principal quantum number is ",1i3)') principal_n
             stop
         end if
         if (kappa == 0) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Angular quantum number is 0")')
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Angular quantum number is 0")')
             stop
         else if (kappa == principal_n) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Angular quantum number (",1i3,") is out of range for"," principal quantum number (",1i3,&
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Angular quantum number (",1i3,") is out of range for"," principal quantum number (",1i3,&
                 &")")') kappa, principal_n
             stop
         else if (abs(kappa) > principal_n) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Angular quantum number (",1i3,") is out of range for"," principal quantum number (",1i3,&
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Angular quantum number (",1i3,") is out of range for"," principal quantum number (",1i3,&
                 &")")') kappa, principal_n
             stop
         end if
         if (effective_nuclear_charge <= 0.0_real64) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Nuclear charge (",1es16.7e3,") is too small")') effective_nuclear_charge
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Nuclear charge (",1es16.7e3,") is too small")') effective_nuclear_charge
             stop
         else if (effective_nuclear_charge > speed_of_light_au) then
-            write (*, '("evaluate_dirac_coulomb_orbital:")')
-            write (*, '(" Nuclear charge (",1es16.7e3,") exceeds C (",1es16.7e3,")")') &
+            write (error_unit, '("evaluate_dirac_coulomb_orbital:")')
+            write (error_unit, '(" Nuclear charge (",1es16.7e3,") exceeds C (",1es16.7e3,")")') &
                 effective_nuclear_charge, speed_of_light_au
             stop
         end if
@@ -164,7 +164,7 @@ contains
             small_component(last_radial_index) = 0.0_real64
             last_radial_index = last_radial_index - 1
         end do
-        if (last_radial_index == radial_point_count) write (*, '(/,/,/, &
+        if (last_radial_index == radial_point_count) write (error_unit, '(/,/,/, &
             &" ***** Warning in SUBROUTINE evaluate_dirac_coulomb_orbital *****"/,/&
             &," Radial grid of insufficient extent:"/," P(",1i4,") = ",1es11.3e3,", Exceeds cutoff (",1es11.3e3,")")') &
             radial_point_count, large_component(radial_point_count), &

@@ -1,7 +1,7 @@
 ! Calculate the electronic isotope-shift factors across MPI ranks.
 program isotope_mpi_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
     use calculation_state_files, only: report_state_inputs
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
@@ -90,7 +90,7 @@ program isotope_mpi_main
                 else
                     mixing_file_kind = 1
                 end if
-                write (error_unit, *)
+                write (output_unit, *)
             end if
         end if
     end if

@@ -16,7 +16,7 @@ contains
         use mcp_generation_options, only: mcp_temporary_units, angular_coefficient_cutoff
         use calculation_file_units, only: summary_output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use iso_fortran_env, only: int64
         use rangular_profile, only: stage_clock, record_stage
         use rangular_reuse, only: reuse_requested, begin_reuse_block, end_reuse_block, load_reused_pair
@@ -100,7 +100,7 @@ contains
         !
         ! The application entry point starts a fresh generation for each block.
         if (is_restart) then
-            print *, "Not ready for RESTART"
+            write (error_unit, *)  "Not ready for RESTART"
             stop
         else
             first_bra_csf_column_index = 1 + mpi_rank
@@ -222,7 +222,7 @@ contains
             end do
             if (mod(bra_csf_column_index,100) == 0) then
                 if (bra_csf_column_index == 1 .or. bra_csf_column_index == csf_count .or. mod (bra_csf_column_index,100) == 0) then
-                    print *, "Row ", bra_csf_column_index, ", matrix_element_position = ", matrix_element_position, &
+                    write (output_unit, *)  "Row ", bra_csf_column_index, ", matrix_element_position = ", matrix_element_position, &
                         ", symmetry_block_index = ", symmetry_block_index
                 end if
             end if
@@ -299,27 +299,27 @@ contains
         if (allocated(channel_coefficients)) then
             deallocate(channel_coefficients)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients: channel_coefficients is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients: channel_coefficients is not allocated"
         end if
         if (allocated(channel_csf_columns)) then
             deallocate(channel_csf_columns)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients: channel_csf_columns is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients: channel_csf_columns is not allocated"
         end if
         if (allocated(channel_matrix_positions)) then
             deallocate(channel_matrix_positions)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients: channel_matrix_positions is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients: channel_matrix_positions is not allocated"
         end if
         if (allocated(channel_packed_orbital_labels)) then
             deallocate(channel_packed_orbital_labels)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients: channel_packed_orbital_labels is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients: channel_packed_orbital_labels is not allocated"
         end if
         if (associated(two_electron_counts_by_rank)) then
             deallocate(two_electron_counts_by_rank)
         else
-            write(*,'(a)') "compute_spin_angular_coefficients: two_electron_counts_by_rank is not allocated"
+            write(error_unit,'(a)') "compute_spin_angular_coefficients: two_electron_counts_by_rank is not allocated"
         end if
     contains
         ! Both retained and newly generated contributions follow the existing memory/spill policy.

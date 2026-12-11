@@ -30,7 +30,7 @@ contains
 
     subroutine open_isotope_shift_angular_cache(state_name,cache_available,operator_kind,cache_io_status,cache_unit)
         !  Module dependencies
-        use, intrinsic :: iso_fortran_env, only: iostat_end
+        use, intrinsic :: iso_fortran_env, only: iostat_end, error_unit, output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -66,8 +66,8 @@ contains
             if (cache_io_status /= 0) return
         end if
         if (.not.cache_exists) then
-            if (operator_kind==1) print *, " One-body angular file not available"
-            if (operator_kind==2) print *, " Two-body angular file not available"
+            if (operator_kind==1) write (output_unit, *)  " One-body angular file not available"
+            if (operator_kind==2) write (output_unit, *)  " Two-body angular file not available"
             cache_available = .false.
             return
         end if
@@ -105,8 +105,8 @@ contains
         if (cache_available) then
             rewind(unit=cache_unit,iostat=cache_io_status)
             if (cache_io_status == 0) then
-                if (operator_kind==1) print *, " One-body angular file available"
-                if (operator_kind==2) print *, " Two-body angular file available"
+                if (operator_kind==1) write (output_unit, *)  " One-body angular file available"
+                if (operator_kind==2) write (output_unit, *)  " Two-body angular file available"
                 return
             end if
         end if
@@ -115,7 +115,7 @@ contains
         if (close_status /= 0 .and. cache_io_status == 0) cache_io_status = close_status
         if (cache_io_status /= 0) return
         cache_unit = -1
-        print *, " Angular file incomplete or incompatible: ", trim(cache_path), "; iostat=", trailer_io_status
+        write (error_unit, *)  " Angular file incomplete or incompatible: ", trim(cache_path), "; iostat=", trailer_io_status
         return
     end subroutine open_isotope_shift_angular_cache
 end module open_isotope_shift_angular_cache_interface

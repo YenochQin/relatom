@@ -37,7 +37,7 @@ contains
             do
                 call flush_answer_prompt()
                 read (*, "(A)") multipole_input_record
-                write (error_unit, "(a)") ""
+                write (output_unit, "(a)") ""
                 requested_multipole_count = 0
                 ! Scan space-, comma- or semicolon-delimited tokens with an E or M prefix and a one-digit rank.
                 token_start = 0
@@ -56,22 +56,22 @@ contains
                                 is_electric = .false.
                                 is_magnetic = .true.
                             else
-                                write (output_unit, *) "read_multipole_options: Transitions must be of type"
-                                write (output_unit, *) " E or type M; reenter ..."
+                                write (error_unit, *) "read_multipole_options: Transitions must be of type"
+                                write (error_unit, *) " E or type M; reenter ..."
                                 exit
                             end if
                             rank_text_length = token_end - token_start
                             if (rank_text_length /= 1) then
-                                write (output_unit, *) "read_multipole_options: Transition multipolarities"
-                                write (output_unit, *) " must be integers between 1 and 9;"
-                                write (output_unit, *) " reenter ..."
+                                write (error_unit, *) "read_multipole_options: Transition multipolarities"
+                                write (error_unit, *) " must be integers between 1 and 9;"
+                                write (error_unit, *) " reenter ..."
                                 exit
                             end if
                             token_character = multipole_input_record(token_end:token_end)
                             read (token_character, "(1I1)", iostat=io_status) multipole_rank
                             if (io_status /= 0) then
-                                write (output_unit, *) "read_multipole_options: Unable to decode multipolarity"
-                                write (output_unit, *) " "//token_character//"; reenter ..."
+                                write (error_unit, *) "read_multipole_options: Unable to decode multipolarity"
+                                write (error_unit, *) " "//token_character//"; reenter ..."
                                 exit
                             end if
                             requested_multipole_count = requested_multipole_count + 1

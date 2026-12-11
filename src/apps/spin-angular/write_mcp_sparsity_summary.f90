@@ -8,7 +8,7 @@ contains
 
     subroutine write_mcp_sparsity_summary(print_details,nonzero_element_count, csf_count)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         implicit none (type, external)
 
@@ -35,7 +35,7 @@ contains
             call ensure_debug_output()
             write (angular_debug_unit, '(" Number of nonzero elements in H(DC): ",1i4)') reported_nonzero_count
 
-            write (output_unit, *) "This part not finished. See ", routine_name
+            write (error_unit, *) "This part not finished. See ", routine_name
             call ensure_debug_output()
             write (angular_debug_unit, *) "This part not finished. See ", routine_name
         end if

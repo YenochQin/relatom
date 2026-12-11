@@ -11,7 +11,7 @@ contains
         ! Module dependencies
         use biorthogonal_subshell_layout, only: kappa_coefficient_units
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
-        use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64, error_unit
         use csf_progress, only: csf_progress_reporter
         use grasp_parameters,   only: max_orbitals, orbital_index_radix
         use csf_coupling_data, only: csf_angular_codes, csf_subshell_quantum_codes
@@ -141,7 +141,7 @@ contains
                                 first_record_csf_index = ket_csf_index - first_block_csf_index + 1
                                 second_record_csf_index = bra_csf_index - first_block_csf_index + 1
                             else
-                                write (*, *) "Incompatible orbital order codes: initial_orbital_order_code = ", &
+                                write (error_unit, *) "Incompatible orbital order codes: initial_orbital_order_code = ", &
                                     initial_orbital_order_code, ", final_orbital_order_code = ", final_orbital_order_code
                                 stop
                             end if

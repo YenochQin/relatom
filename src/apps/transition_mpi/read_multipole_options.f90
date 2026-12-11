@@ -44,7 +44,7 @@ contains
                 do
                     call flush_answer_prompt()
                     read (*, "(A)") multipole_line
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     requested_multipole_count = 0
                     ! Scan multipole tokens from left to right.
                     token_start_column = 0
@@ -63,22 +63,22 @@ contains
                                     is_electric = .false.
                                     is_magnetic = .true.
                                 else
-                                    write (output_unit, *) "read_multipole_options: Transitions must be of type"
-                                    write (output_unit, *) " E or type M; reenter ..."
+                                    write (error_unit, *) "read_multipole_options: Transitions must be of type"
+                                    write (error_unit, *) " E or type M; reenter ..."
                                     exit
                                 end if
                                 rank_digit_count = token_end_column - token_start_column
                                 if (rank_digit_count /= 1) then
-                                    write (output_unit, *) "read_multipole_options: Transition multipolarities"
-                                    write (output_unit, *) " must be integers between 1 and 9;"
-                                    write (output_unit, *) " reenter ..."
+                                    write (error_unit, *) "read_multipole_options: Transition multipolarities"
+                                    write (error_unit, *) " must be integers between 1 and 9;"
+                                    write (error_unit, *) " reenter ..."
                                     exit
                                 end if
                                 multipole_rank_digit = multipole_line(token_end_column:token_end_column)
                                 read (multipole_rank_digit, "(1I1)", iostat=rank_read_status) multipole_rank
                                 if (rank_read_status /= 0) then
-                                    write (output_unit, *) "read_multipole_options: Unable to decode multipolarity"
-                                    write (output_unit, *) " "//multipole_rank_digit//"; reenter ..."
+                                    write (error_unit, *) "read_multipole_options: Unable to decode multipolarity"
+                                    write (error_unit, *) " "//multipole_rank_digit//"; reenter ..."
                                     exit
                                 end if
                                 requested_multipole_count = requested_multipole_count + 1
@@ -112,7 +112,7 @@ contains
         if(mpi_rank == 0) then
             do multipole_index = 1, requested_multipole_count
                 if (requested_multipole_codes(multipole_index) == 1) then
-                    write (*, *)                                         &
+                    write (output_unit, *)                                         &
                         "M1 transitions only between levels with different J?"
                     restrict_m1_to_different_j = read_yes_no(abort_handler=terminal_abort)
                     if (restrict_m1_to_different_j) then
@@ -122,7 +122,7 @@ contains
                     end if
                 end if
                 if (requested_multipole_codes(multipole_index) /= 2) cycle
-                write (*, *)                                            &
+                write (output_unit, *)                                            &
                     "E2 transitions only between levels with different J?"
                 restrict_e2_to_different_j = read_yes_no(abort_handler=terminal_abort)
                 if (restrict_e2_to_different_j) then

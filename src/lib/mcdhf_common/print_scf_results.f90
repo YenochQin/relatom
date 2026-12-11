@@ -10,7 +10,7 @@ contains
     subroutine print_scf_results
         ! Module dependencies
         use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_principal_n, orbital_symmetry_labels
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use integer_format, only: format_integer
         implicit none (type, external)
 
@@ -21,7 +21,7 @@ contains
         do orbital_index = 1, orbital_count
             ordered_orbital_index = orbital_index
             if (record_end > 75) then
-                write (error_unit, *) record(1:record_end)
+                write (output_unit, *) record(1:record_end)
                 record_end = 0
             end if
             if (record_end > 0) then
@@ -42,7 +42,7 @@ contains
             record_end = field_start + text_length - 1
             record(field_start:record_end) = orbital_symmetry_labels(ordered_orbital_index)(1:text_length)
         end do
-        if (record_end > 1) write (error_unit, *) record(1:record_end)
+        if (record_end > 1) write (output_unit, *) record(1:record_end)
         return
     end subroutine print_scf_results
 end module print_scf_results_interface

@@ -11,7 +11,7 @@ contains
         & packed_hamiltonian)
 
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use mpi_utilities, only: allreduce_mpi_real_sum
         use mpi_state, only: mpi_error_code, mpi_process_count, mpi_rank
 
@@ -91,32 +91,32 @@ contains
         if (associated(packed_submatrix)) then
             deallocate(packed_submatrix)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: packed_submatrix is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: packed_submatrix is not allocated"
         end if
         if (associated(trial_eigenvalues)) then
             deallocate(trial_eigenvalues)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: trial_eigenvalues is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: trial_eigenvalues is not allocated"
         end if
         if (associated(submatrix_eigenvectors)) then
             deallocate(submatrix_eigenvectors)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: submatrix_eigenvectors is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: submatrix_eigenvectors is not allocated"
         end if
         if (associated(real_workspace)) then
             deallocate(real_workspace)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: real_workspace is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: real_workspace is not allocated"
         end if
         if (associated(integer_workspace)) then
             deallocate(integer_workspace)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: integer_workspace is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: integer_workspace is not allocated"
         end if
         if (associated(failed_eigenvector_indices)) then
             deallocate(failed_eigenvector_indices)
         else
-            write(*,'(a)') "initialize_dense_eigenvectors: failed_eigenvector_indices is not allocated"
+            write(error_unit,'(a)') "initialize_dense_eigenvectors: failed_eigenvector_indices is not allocated"
         end if
 
         return

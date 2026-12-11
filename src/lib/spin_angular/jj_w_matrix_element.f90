@@ -9,7 +9,7 @@ contains
     subroutine evaluate_jj_w(bra_shell_codes,bra_shell_values,ket_shell_codes,ket_shell_values,w_angular_rank, &
         q_projection_1,q_projection_2,w_matrix_element)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use numeric_constants,          only: zero, tenth, one, two, angular_tolerance
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
         use jj_w_matrix_element_high_j, only: evaluate_high_j_w
@@ -40,7 +40,7 @@ contains
                     ket_shell_values,w_matrix_element)
                 return
             else
-                print*, "ERROR in  evaluate_jj_w"
+                write (error_unit, *)  "ERROR in  evaluate_jj_w"
                 stop
             end if
         else if(ket_shell_codes(3) > 9) then

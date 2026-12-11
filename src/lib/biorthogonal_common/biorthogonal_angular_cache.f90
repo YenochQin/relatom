@@ -39,6 +39,7 @@ contains
     end function current_cache_key
 
     subroutine open_cache_file(path, key, save_cache, unit, available)
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         character(*), intent(in) :: path
         type(angular_cache_key), intent(in) :: key
         logical, intent(in) :: save_cache
@@ -68,11 +69,11 @@ contains
             end if
             if (available) then
                 rewind(unit)
-                write(*,*) "Angular data read from file: ", path
+                write(output_unit,*) "Angular data read from file: ", path
                 return
             end if
             close(unit)
-            write(*,*) "Rebuilding incompatible or incomplete angular cache: ", path
+            write(error_unit,*) "Rebuilding incompatible or incomplete angular cache: ", path
         end if
         ! The caller writes the same angular records to a persistent or scratch file.
         if (save_cache) then

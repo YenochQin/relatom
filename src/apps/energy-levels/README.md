@@ -1,7 +1,7 @@
 # energy-levels：能级表
 
-`energy-levels` 将一个或多个 MCDHF 或 CI 混合文件中的能级按总能量合并排序，向标准输出写出
-总能量（Hartree）、激发能和相邻能级的间隔（cm⁻¹）。
+`energy-levels` 将一个或多个 MCDHF 或 CI 混合文件中的能级按总能量合并排序。表中列出总能量（Hartree）、激发能和相邻能级间隔（cm⁻¹）。
+默认在标准输出显示能级表。使用 `--output FILE` 单独导出能级表，供下游读取。
 
 可提供状态名或 `name.mix`、`name.cimix` 混合文件路径。同一状态同时有两种文件时，命令行须给出具体文件名，交互模式会询问是否使用 CI 文件。
 如果有配套的 `name.mcdhf.lsj.labels` 或 `name.ci.lsj.labels`，能级表还会显示匹配到的主要构型标签。缺少标签文件时输出能级和量子数。

@@ -1,7 +1,7 @@
 ! Optimize radial orbitals and CSF mixing coefficients with a serial MCDHF calculation.
 program rmcdhf_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use hamiltonian_symmetry_blocks, only: symmetry_block_count
     use orbital_csf_basis, only: csf_count
@@ -54,7 +54,7 @@ program rmcdhf_main
     calculation_files = files_for_state(state_name)
     call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     call write_run_stage("Input")
-    write (*, "(2x,a)") "State             "//trim(state_name), &
+    write (output_unit, "(2x,a)") "State             "//trim(state_name), &
         "Basis descriptor  "//calculation_files%descriptors, "Basis header      "//calculation_files%header, &
         "Initial orbitals  "//calculation_files%initial_orbitals
 
@@ -82,15 +82,15 @@ program rmcdhf_main
     call open_summary_file (calculation_files%scf_summary)
 
     call write_run_stage("Spin-angular coefficients")
-    write (*, "(2x,a)") "Angular data      "//spin_angular_prefix//".NN"
+    write (output_unit, "(2x,a)") "Angular data      "//spin_angular_prefix//".NN"
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
         spin_angular_prefix)
     call load_csf_basis_data (calculation_files%descriptors, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "RMCDHF: closed-core subshell count mismatch"
 
     if (mpi_rank == 0) then
-        write (*, "(2x,a,i0)") "Configuration state functions (csf_count) = ", csf_count
-        write (*, "(2x,a,i0)") "Symmetry blocks (symmetry_block_count) = ", symmetry_block_count
+        write (output_unit, "(2x,a,i0)") "Configuration state functions (csf_count) = ", csf_count
+        write (output_unit, "(2x,a,i0)") "Symmetry blocks (symmetry_block_count) = ", symmetry_block_count
     end if
 
     ! Read the SCF controls and prepare the radial orbitals.
@@ -110,8 +110,8 @@ program rmcdhf_main
     call run_scf_iterations (extended_optimal_level, calculation_files%orbitals)
     close (calculation_log_unit)
     call write_run_stage("Output")
-    write (*, "(2x,a)") "Orbitals          "//calculation_files%orbitals
-    if (extended_optimal_level) write (*, "(2x,a)") "Mixing            "//calculation_files%mixing
+    write (output_unit, "(2x,a)") "Orbitals          "//calculation_files%orbitals
+    if (extended_optimal_level) write (output_unit, "(2x,a)") "Mixing            "//calculation_files%mixing
 
     ! Report elapsed time.
 

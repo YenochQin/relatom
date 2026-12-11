@@ -184,7 +184,7 @@ contains
         & selected_global_levels,first_csf_index, &
         & last_csf_index,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32
+        use, intrinsic :: iso_fortran_env, only: real32, output_unit
         use selected_level_indices, only: active_level_indices
 !$    USE omp_lib, ONLY: omp_get_max_threads
         implicit none (type, external)
@@ -227,7 +227,7 @@ contains
         batch_level_indices = selected_global_levels(symmetry_block_index,1:selected_level_count)
         cumulative_weights = 0.0_real64
         weight_target_reached = .false.
-        write(*,"(A,I0,A,I0)") " jj2lsj OpenMP: max threads=",max_threads, &
+        write(output_unit,"(A,I0,A,I0)") " jj2lsj OpenMP: max threads=",max_threads, &
             ", LS rows per batch=",ls_rows_per_batch
 
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
@@ -246,7 +246,7 @@ contains
             ! Reproduce the scalar accumulation, strict comparison and first
             ! stopping row exactly; speculative later rows are never committed.
             do ls_csf_index = first_ls_row, last_ls_row
-                if (mod(ls_csf_index,2000) == 0) write (*,"(A,I0)") "  ls_csf_index = ",ls_csf_index
+                if (mod(ls_csf_index,2000) == 0) write (output_unit,"(A,I0)") "  ls_csf_index = ",ls_csf_index
                 batch_row_index = ls_csf_index-first_ls_row+1
                 if (.not. batch_row_active(batch_row_index)) cycle
                 do selection_index = 1,selected_level_count
@@ -312,7 +312,7 @@ contains
         & symmetry_block_index,selected_global_levels,first_csf_index,     &
         last_csf_index,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32
+        use, intrinsic :: iso_fortran_env, only: real32, output_unit
         use, intrinsic :: iso_fortran_env, only: int64
         use eigenstate_expansions,          only: csf_mixing_coefficients
         use selected_level_indices,          only: active_level_indices
@@ -338,7 +338,7 @@ contains
         if (transformation_output_mode /= 0) call check_transformation_block(transformation_output_mode, &
             symmetry_block_index, retained_csf_mask(first_csf_index:last_csf_index))
         do ls_csf_index = 1, asf_set_ls%csf_set_ls%ls_csf_count
-            if (mod(ls_csf_index,2000) == 0) write (*,"(A,I0)") "  ls_csf_index = ",ls_csf_index
+            if (mod(ls_csf_index,2000) == 0) write (output_unit,"(A,I0)") "  ls_csf_index = ",ls_csf_index
             if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+"       &
                 ! states
                 ! .and.  ISPAR(iw1) == 1)  .or.                              &
@@ -1389,7 +1389,7 @@ contains
         write_csf_list,write_ls_expansion, &
         write_unique_labels,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, error_unit
+        use, intrinsic :: iso_fortran_env, only: real32, error_unit, output_unit
         use orbital_csf_basis,           only: csf_count, orbital_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
@@ -1489,9 +1489,9 @@ contains
             d_shell_label_convention = 1
         ! 2024 end
         else
-            write (error_unit,*) "All levels (Y/N)"
+            write (output_unit,*) "All levels (Y/N)"
             reply_yes = read_yes_no ()
-            write (error_unit,*)
+            write (output_unit,*)
             if (reply_yes) then
                 global_level_index = 0
                 do block_index = 1, transition_block_count
@@ -1510,18 +1510,18 @@ contains
                     preceding_level_counts(block_index+1) = transition_level_counts_by_block(block_index) + &
                         preceding_level_counts(block_index)
                 end do
-                write (error_unit,*) "Maximum number of ASFs is:",active_level_count
-                write (error_unit,*) "Enter the level numbers of the ASF which are to be transformed,"
+                write (output_unit,*) "Maximum number of ASFs is:",active_level_count
+                write (output_unit,*) "Enter the level numbers of the ASF which are to be transformed,"
                 do
-                    write (error_unit,*) "Enter the block number"
+                    write (output_unit,*) "Enter the block number"
                     call flush_answer_prompt()
                     read (*, "(I2)") requested_block
-                    write (error_unit, "(a)") ""
-                    write (error_unit,*) "The block number is:",requested_block
-                    write (error_unit,*) " e.g. 1 3 4  7 - 20  48  69 - 85 :"
+                    write (output_unit, "(a)") ""
+                    write (output_unit,*) "The block number is:",requested_block
+                    write (output_unit,*) " e.g. 1 3 4  7 - 20  48  69 - 85 :"
                     call flush_answer_prompt()
                     read (*, "(a)") selection_record
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     call parse_level_selection(selection_record,requested_block_levels,requested_level_count,invalid_selection)
                     if (invalid_selection) then
                         write (error_unit,*) "Unable to interprete the serial level numbers; redo ..."
@@ -1536,19 +1536,19 @@ contains
                         selected_global_levels(requested_block,selection_index) = preceding_level_counts(requested_block) + &
                             requested_block_levels(selection_index)
                     end do
-                    write (error_unit,*) ""
+                    write (output_unit,*) ""
                     reply_yes = read_yes_no("Do you need to include more levels?  (y/n)")
                     if (.not. reply_yes) exit
                 end do
             end if
             do
-                write (error_unit,*) "Maximum % of omitted composition"
+                write (output_unit,*) "Maximum % of omitted composition"
                 ! 2024
-                write (error_unit,*) "(default setting: 1.000)"
+                write (output_unit,*) "(default setting: 1.000)"
                 ! 2024 end
                 call flush_answer_prompt()
                 read *, max_omitted_percent
-                write (error_unit, "(a)") ""
+                write (output_unit, "(a)") ""
                 if(max_omitted_percent == zero) then
                     limit_omitted_weight = 0
                     coefficient_threshold = angular_tolerance*angular_tolerance
@@ -1556,38 +1556,38 @@ contains
                     write_ls_expansion = 1
                 else if( max_omitted_percent > zero) then
                     limit_omitted_weight = 1
-                    write (error_unit,*) "What is the value below which an eigenvector component"
-                    write (error_unit,*) "is to be neglected in the determination of the LSJ expansion:"
-                    write (error_unit,"(A,F8.5)") " should be smaller than:",max_omitted_percent*0.01_real64
+                    write (output_unit,*) "What is the value below which an eigenvector component"
+                    write (output_unit,*) "is to be neglected in the determination of the LSJ expansion:"
+                    write (output_unit,"(A,F8.5)") " should be smaller than:",max_omitted_percent*0.01_real64
                     ! 2024
-                    write (error_unit,*) "(default setting: 0.005)"
+                    write (output_unit,*) "(default setting: 0.005)"
                     ! 2024 end
                     call flush_answer_prompt()
                     read *, coefficient_threshold
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                 else
                     write (error_unit,*) " The maximum of omitted composition can be 100%"
                     cycle
                 end if
                 exit
             end do
-            write (error_unit,*) "What is the value below which an eigenvector composition"
-            write (error_unit,*) "is to be neglected for printing?"
+            write (output_unit,*) "What is the value below which an eigenvector composition"
+            write (output_unit,*) "is to be neglected for printing?"
             ! 2024
-            write (error_unit,*) "(default setting: 0.001)"
+            write (output_unit,*) "(default setting: 0.001)"
             ! 2024 end
             call flush_answer_prompt()
             read *, reporting_weight_threshold
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if( max_omitted_percent > zero) then
-                write (error_unit,"(A)") "Do you need the output file "//csf_list_path//"?  (y/n)"
+                write (output_unit,"(A)") "Do you need the output file "//csf_list_path//"?  (y/n)"
                 reply_yes = read_yes_no ()
                 if (reply_yes) then
                     write_csf_list = 1
                 else
                     write_csf_list = 0
                 end if
-                write (error_unit,"(A)") "Do you need the output file "//expansion_path//"?  (y/n)"
+                write (output_unit,"(A)") "Do you need the output file "//expansion_path//"?  (y/n)"
                 reply_yes = read_yes_no ()
                 if (reply_yes) then
                     write_ls_expansion = 1
@@ -1596,13 +1596,13 @@ contains
                 end if
             end if
             if(max_omitted_percent == zero) then
-                write (error_unit,*)                                            &
+                write (output_unit,*)                                            &
                     "Do you need the transformation output file *.lsj.transform.cache?  (y/n)"
                 reply_yes = read_yes_no ()
                 if (reply_yes) then
                     transformation_output_mode = 1
                 else
-                    write (error_unit,*)                                         &
+                    write (output_unit,*)                                         &
                         "Will you use the transformation file *.lsj.transform.cache?  (y/n)"
                     reply_yes = read_yes_no ()
                     if (reply_yes) then
@@ -1615,41 +1615,41 @@ contains
                 transformation_output_mode = 0
             end if
             ! 2024
-            write (error_unit,*)                                               &
+            write (output_unit,*)                                               &
                 "Which convention should be used for d shell identification?"
-            write (error_unit,*)                                               &
+            write (output_unit,*)                                               &
                 "Seniority notation / Nielson-Koster indexes (0/1)"
             call flush_answer_prompt()
             read *, d_shell_label_convention
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             ! 2024 end
         end if
-        write (error_unit,*)
+        write (output_unit,*)
         if (limit_omitted_weight == 1)             &
-            write (*,"(A,F8.3)") " Maximum % of omitted composition is ",max_omitted_percent
-        write (*,"(A,ES9.1E3,A)")   &
+            write (output_unit,"(A,F8.3)") " Maximum % of omitted composition is ",max_omitted_percent
+        write (output_unit,"(A,ES9.1E3,A)")   &
             " Below ",coefficient_threshold," the eigenvector component is to be neglected for calculating"
-        write (*,"(A,ES9.1E3,A)")   &
+        write (output_unit,"(A,ES9.1E3,A)")   &
             " Below ",reporting_weight_threshold," the eigenvector composition is to be neglected for printing"
         ! 2024
-        write (error_unit,*)
+        write (output_unit,*)
         if (d_shell_label_convention == 0) then
-            write (*,"(A)") " Seniority notation is used for d shell identification"
+            write (output_unit,"(A)") " Seniority notation is used for d shell identification"
         else
-            write (*,"(A)") " Nielson-Koster indexes are used for d shell identification in"
-            write (*,"(A)") "   "//label_path
-            if (write_unique_labels == 1) write (*,"(A)") "   "//unique_label_path, "   "//unique_summary_path
-            if (write_ls_expansion == 1) write (*,"(A)") "   "//expansion_path
-            write (*,"(A)") " Seniority notation is used in other files"
+            write (output_unit,"(A)") " Nielson-Koster indexes are used for d shell identification in"
+            write (output_unit,"(A)") "   "//label_path
+            if (write_unique_labels == 1) write (output_unit,"(A)") "   "//unique_label_path, "   "//unique_summary_path
+            if (write_ls_expansion == 1) write (output_unit,"(A)") "   "//expansion_path
+            write (output_unit,"(A)") " Seniority notation is used in other files"
         end if
         ! 2024 end
-        print *, " "
+        write (output_unit, *)  " "
         if (transformation_output_mode /= 0) call open_transformation_cache(state_name, transformation_output_mode)
         if(write_csf_list == 1) then
             open (newunit=ls_csf_output_unit, file=csf_list_path, form="formatted", status="unknown", &
                 position="rewind", iostat=io_status)
             if (io_status /= 0) then
-                print *, "Error when opening ",csf_list_path
+                write (error_unit, *)  "Error when opening ",csf_list_path
                 stop
             end if
         end if
@@ -1657,7 +1657,7 @@ contains
         open (newunit=lsj_label_unit, file=label_path, form="formatted", status="unknown", position="rewind", &
             iostat=io_status)
         if (io_status /= 0) then
-            print *, "Error when opening ",label_path
+            write (error_unit, *)  "Error when opening ",label_path
             stop
         end if
         ! 2017
@@ -1665,13 +1665,13 @@ contains
             open (newunit=unique_label_unit, file=unique_label_path, form="formatted", status="unknown", &
                 position="rewind", iostat=io_status)
             if (io_status /= 0) then
-                print *, "Error when opening ",unique_label_path
+                write (error_unit, *)  "Error when opening ",unique_label_path
                 stop
             end if
             open (newunit=unique_summary_unit, file=unique_summary_path, form="formatted", status="unknown", &
                 position="rewind", iostat=io_status)
             if (io_status /= 0) then
-                print *, "Error when opening ",unique_summary_path
+                write (error_unit, *)  "Error when opening ",unique_summary_path
                 stop
             end if
         end if
@@ -1681,7 +1681,7 @@ contains
             open (newunit=ls_expansion_unit, file=expansion_path, form="formatted", status="unknown", &
                 position="rewind", iostat=io_status)
             if (io_status /= 0) then
-                print *, "Error when opening ",expansion_path
+                write (error_unit, *)  "Error when opening ",expansion_path
                 stop
             end if
             write (ls_expansion_unit,"(2X,A6,A,F5.1,A,I3,A,I7)" )    &
@@ -1844,7 +1844,7 @@ contains
     !
     subroutine run_ls_coupling_conversion
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32
+        use, intrinsic :: iso_fortran_env, only: real32, error_unit, output_unit
         use, intrinsic :: iso_fortran_env, only: int64
         use eigenstate_expansions,          only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use orbital_csf_basis,           only: csf_count
@@ -1911,7 +1911,7 @@ contains
             call profile_emit("screen",phase_start,symmetry_block_index,items= &
                 & count(retained_csf_mask(first_csf_index:last_csf_index)==1))
             phase_start=profile_time()
-            write(*,*)"The program generates a list of CSFs in LS-coupling"
+            write(output_unit,*)"The program generates a list of CSFs in LS-coupling"
             call build_ls_basis(retained_csf_mask,first_csf_index,last_csf_index)
             call profile_emit("ls_basis",phase_start,symmetry_block_index,items=asf_set_ls%csf_set_ls%ls_csf_count)
             phase_start=profile_time()
@@ -1961,23 +1961,23 @@ contains
                 end do
                 call profile_emit("jj_rank",phase_start,symmetry_block_index,level_index)
                 if(selection_index == 1) then
-                    print *, " "
-                    write(*,"(A,A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .",&
+                    write (output_unit, *)  " "
+                    write(output_unit,"(A,A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .",&
                         "  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  ."
-                    write(*, "(A,2X,I4,16X,A,I3)")                            &
+                    write(output_unit, "(A,2X,I4,16X,A,I3)")                            &
                         " Under investigation is the block:",symmetry_block_index,             &
                         " The number of eigenvectors:", level_counts_by_block(symmetry_block_index)
-                    write(*,"(A,I10,10X,A,I10)")                              &
+                    write(output_unit,"(A,I10,10X,A,I10)")                              &
                         " The number of CSF (in jj-coupling):",transition_csf_counts_by_block(symmetry_block_index), &
                         " The number of CSF (in LS-coupling):",asf_set_ls%csf_set_ls%ls_csf_count
                 else
-                    print *, " "
-                    write(*,"(A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  ."
-                    write(*,"(A)") " The new level is under investigation."
+                    write (output_unit, *)  " "
+                    write(output_unit,"(A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  ."
+                    write(output_unit,"(A)") " The new level is under investigation."
                 end if
                 ! perform the transformation
                 if(selection_index == 1) then
-                    write(*,*)                                              &
+                    write(output_unit,*)                                              &
                         "The program generates a list of transformation matrix"
                     phase_start=profile_time()
                     call transform_asf_to_ls                                             &
@@ -2008,12 +2008,12 @@ contains
                 end if
                 ! output to the screen jj- coupling
                 phase_start=profile_time()
-                print *, "Weights of major contributors to ASF in jj-coupling:"
-                print *, " "
-                print *, " Level  J Parity      CSF contributions"
-                print *, " "
+                write (output_unit, *)  "Weights of major contributors to ASF in jj-coupling:"
+                write (output_unit, *)  " "
+                write (output_unit, *)  " Level  J Parity      CSF contributions"
+                write (output_unit, *)  " "
                 if (level_index > 1   .and.   dabs(jj_weight_sum) > 1.0001_real64) then
-                    write (*,"(A,I0,A,G0)") "  level_index = ",level_index,", jj_weight_sum = ",jj_weight_sum
+                    write (output_unit,"(A,I0,A,G0)") "  level_index = ",level_index,", jj_weight_sum = ",jj_weight_sum
                     stop "run_ls_coupling_conversion(): program stop A."
                 end if
                 displayed_jj_count = 5
@@ -2032,23 +2032,24 @@ contains
                 end if
                 asf_set_ls%asf(level_index)%two_j = csf_total_j_code(ranked_csf_indices(1)+first_csf_index-1) - 1
                 call format_half_integer(asf_set_ls%asf(level_index)%two_j,j_text,j_text_length)
-                print '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))', &
+                write (output_unit, &
+                    '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))')  &
                     active_level_indices(level_index),j_text(1:j_text_length),               &
                     asf_set_ls%asf(level_index)%parity,(ranked_component_values(component_rank), &
                         ranked_csf_indices(component_rank),component_rank=1,displayed_jj_count)
-                write (*, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in jj) is:",jj_weight_sum
-                print *, " "
-                print *, "Definition of leading CSF:"
-                print *, " "
+                write (output_unit, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in jj) is:",jj_weight_sum
+                write (output_unit, *)  " "
+                write (output_unit, *)  "Definition of leading CSF:"
+                write (output_unit, *)  " "
                 ! CGG            call prCSFjj(-1,iw(1))
-                call write_jj_csf(-1,ranked_csf_indices(1)+first_csf_index-1,ranked_csf_indices(1))
+                call write_jj_csf(ranked_csf_indices(1)+first_csf_index-1,ranked_csf_indices(1))
                 ! output to the screen LS- coupling
-                print *, " "
-                print *, " "
-                print *, "Weights of major contributors to ASF in LS-coupling:"
-                print *, " "
-                print *, " Level  J Parity      CSF contributions"
-                print *, " "
+                write (output_unit, *)  " "
+                write (output_unit, *)  " "
+                write (output_unit, *)  "Weights of major contributors to ASF in LS-coupling:"
+                write (output_unit, *)  " "
+                write (output_unit, *)  " Level  J Parity      CSF contributions"
+                write (output_unit, *)  " "
                 call profile_emit("jj_stdout",phase_start,symmetry_block_index,level_index)
                 phase_start=profile_time()
                 displayed_ls_count = 0
@@ -2064,19 +2065,19 @@ contains
                 phase_start=profile_time()
                 if(limit_omitted_weight == 1) then
                     if (level_index > 1 .and. (ls_weight_sum*100.0_real32+dabs(max_omitted_percent)) <= 100.0_real32) then
-                        write (*,"(A,F5.0,A)")   &
+                        write (error_unit,"(A,F5.0,A)")   &
                             "Attention!!!  The program not reach the accuracy",max_omitted_percent," %"
-                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
-                        print *,""
+                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (error_unit, *) ""
                     end if
                 else
                     if (level_index > 1 .and. abs(ls_weight_sum) > 1.001_real64) then
-                        print*,"Attention!!!  The sum of weights is bigger then 1.0001"
-                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (error_unit, *) "Attention!!!  The sum of weights is bigger then 1.0001"
+                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
                     end if
                     if (level_index > 1 .and.  abs(ls_weight_sum) < 0.998_real64) then
-                        print*,"Attention!!!  The sum of weights is little then .998"
-                        write (*, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                        write (error_unit, *) "Attention!!!  The sum of weights is little then .998"
+                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
                     end if
                 end if
                 reported_ls_count = ls_csf_count;   leading_ls_count = 0
@@ -2096,19 +2097,20 @@ contains
                 call profile_emit("candidate_select",phase_start,symmetry_block_index,level_index,reported_ls_count)
                 phase_start=profile_time()
                 call format_half_integer(asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%two_j,j_text,j_text_length)
-                print '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))', &
+                write (output_unit, &
+                    '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))')  &
                     asf_set_ls%asf(level_index)%level_number,j_text(1:j_text_length), &
                     asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%parity,                   &
                     (ranked_ls_weights(component_rank),ranked_csf_indices(component_rank),component_rank=1,5)
-                write (*, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in LSJ) is:",ls_weight_sum
-                print *, " "
-                print *, "Definition of leading CSF:"
-                print *, " "
+                write (output_unit, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in LSJ) is:",ls_weight_sum
+                write (output_unit, *)  " "
+                write (output_unit, *)  "Definition of leading CSF:"
+                write (output_unit, *)  " "
                 if(displayed_ls_count > 5) displayed_ls_count = 5
                 do  ls_csf_index = 1,csf_count
                     do  component_rank = 1, displayed_ls_count
                         if (ls_csf_index == ranked_csf_indices(component_rank)) then
-                            call write_ls_csf (-1,asf_set_ls%csf_set_ls,reported_ls_csf_indices(component_rank))
+                            call write_ls_csf (output_unit,asf_set_ls%csf_set_ls,reported_ls_csf_indices(component_rank))
                             exit
                         end if
                     end do
@@ -2203,6 +2205,7 @@ contains
     !
     subroutine pack_ls_csf_label(csf_set_ls,csf_index,packed_csf_label)
         ! Procedure interfaces
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use ls_jj_subshell_terms, only: subshell_term_ls
         use pack_ls_subshell_label_interface, only: pack_ls_subshell_label
         implicit none (type, external)
@@ -2248,7 +2251,7 @@ contains
             nl_labels(occupied_shell_index)(3:3) = orbital_letters(csf_set_ls%shell(occupied_shell_indices(occupied_shell_index))%l)
         end do
         if(occupied_shell_count > 18) then
-            write (*,"(A,I0)") "  occupied_peel_shell_count = ",occupied_shell_count
+            write (output_unit,"(A,I0)") "  occupied_peel_shell_count = ",occupied_shell_count
             stop "pack_ls_csf_label: A"
         end if
         do occupied_shell_index = 1,occupied_shell_count
@@ -2282,8 +2285,9 @@ contains
     !     Print all information about the single CSF scheme csf_set in
     !     a nead format on stream.
     !
-    subroutine write_jj_csf(output_unit,csf_index,csf_number_local)
+    subroutine write_jj_csf(csf_index,csf_number_local)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use orbital_csf_basis,           only: orbital_count, orbital_principal_n, orbital_kappa
         use csf_pair_angular_state,             only: core_orbital_count
         use csf_quantum_queries, only: csf_total_j_code, csf_occupation, csf_subshell_quantum_code
@@ -2292,7 +2296,7 @@ contains
 
         ! Arguments and local declarations
         save  ! Preserve the legacy serial controller workspace.
-        integer, intent(in) :: output_unit, csf_index, csf_number_local
+        integer, intent(in) :: csf_index, csf_number_local
         integer                                 :: occupied_orbital_index, orbital_index, occupied_orbital_count, text_length
         integer, pointer          :: occupied_orbital_indices(:)
         character(len=4), pointer :: shell_j_labels(:), intermediate_j_labels(:)
@@ -2341,15 +2345,14 @@ contains
                 orbital_labels(occupied_orbital_index)(4:4) = "-"
             end if
         end do
-        if (output_unit == -1) then
-            write(*,'(4x,i9,")",100(a4,"(",i2,")",2x))') csf_number_local,(orbital_labels(occupied_orbital_index), &
-                csf_occupation(occupied_orbital_indices(occupied_orbital_index),csf_index),occupied_orbital_index=1, &
-                    occupied_orbital_count)
-            write(*,'(18x,a4,100(6x,a4))')(shell_j_labels(occupied_orbital_index),occupied_orbital_index=1,occupied_orbital_count)
-            call format_half_integer(csf_total_j_code(csf_index)-1,formatted_j,text_length)
-            write(*,'(31x,a4,100(6x,a5))')(intermediate_j_labels(occupied_orbital_index),occupied_orbital_index=2, &
-                occupied_orbital_count-1),formatted_j(1:text_length)
-        end if
+        write(output_unit,'(4x,i9,")",100(a4,"(",i2,")",2x))') csf_number_local,(orbital_labels(occupied_orbital_index), &
+            csf_occupation(occupied_orbital_indices(occupied_orbital_index),csf_index),occupied_orbital_index=1, &
+                occupied_orbital_count)
+        write(output_unit,'(18x,a4,100(6x,a4))')(shell_j_labels(occupied_orbital_index), &
+            occupied_orbital_index=1,occupied_orbital_count)
+        call format_half_integer(csf_total_j_code(csf_index)-1,formatted_j,text_length)
+        write(output_unit,'(31x,a4,100(6x,a5))')(intermediate_j_labels(occupied_orbital_index),occupied_orbital_index=2, &
+            occupied_orbital_count-1),formatted_j(1:text_length)
         deallocate(occupied_orbital_indices)
         deallocate(shell_j_labels)
         deallocate(intermediate_j_labels)
@@ -2358,14 +2361,15 @@ contains
     !     Print all information about the single CSF scheme csf_set in
     !     a nead format on stream.
     !
-    subroutine write_ls_csf(output_unit,csf_set_ls,csf_index)
+    subroutine write_ls_csf(destination_unit,csf_set_ls,csf_index)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use half_integer_format, only: format_half_integer
         implicit none (type, external)
 
         ! Arguments and local declarations
         save  ! Preserve the legacy serial controller workspace.
-        integer, intent(in)            :: output_unit, csf_index
+        integer, intent(in)            :: destination_unit, csf_index
         type(csf_basis_ls), intent(in) :: csf_set_ls
         integer                                 :: occupied_shell_index, shell_index, occupied_shell_count, text_length
         integer, pointer          :: occupied_shell_indices(:)
@@ -2397,20 +2401,20 @@ contains
             nl_labels(occupied_shell_index)(1:2) = principal_n_text(1:2)
             nl_labels(occupied_shell_index)(3:3) = orbital_letters(csf_set_ls%shell(occupied_shell_indices(occupied_shell_index))%l)
         end do
-        if (output_unit == -1) then
-            write(*,'(i10,")",4x,100(a3,"(",i2,")",2x))')csf_index,(nl_labels(occupied_shell_index), &
+        if (destination_unit == output_unit) then
+            write(destination_unit,'(i10,")",4x,100(a3,"(",i2,")",2x))')csf_index,(nl_labels(occupied_shell_index), &
                 csf_set_ls%csf(csf_index)%occupation(occupied_shell_indices(occupied_shell_index)),occupied_shell_index=1, &
                     occupied_shell_count)
             call format_half_integer(csf_set_ls%csf(csf_index)%two_j,formatted_j,text_length)
-            write(*,'(19x,a4,100(5x,a4))')(shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
+            write(destination_unit,'(19x,a4,100(5x,a4))')(shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
                 occupied_shell_count),(intermediate_term_labels(occupied_shell_index),occupied_shell_index=2,occupied_shell_count),&
                 formatted_j(1:text_length)
         else
-            write(output_unit,'(8(1x,a3,"(",i2,")"))')(nl_labels(occupied_shell_index),                         &
+            write(destination_unit,'(8(1x,a3,"(",i2,")"))')(nl_labels(occupied_shell_index),                         &
                 csf_set_ls%csf(csf_index)%occupation(occupied_shell_indices(occupied_shell_index)),occupied_shell_index=1, &
                     occupied_shell_count)
             call format_half_integer(csf_set_ls%csf(csf_index)%two_j,formatted_j,text_length)
-            write(output_unit,'(1x,15(a4))')(shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
+            write(destination_unit,'(1x,15(a4))')(shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
                 occupied_shell_count),(intermediate_term_labels(occupied_shell_index),occupied_shell_index=2,occupied_shell_count)
         end if
         deallocate(nl_labels)
@@ -2701,6 +2705,7 @@ contains
         !
         recursive subroutine count_ls_basis_jobs(shell_index, generated_csf_count)
             ! Module dependencies
+            use, intrinsic :: iso_fortran_env, only: output_unit
             use ls_jj_subshell_terms, only: subshell_term_ls
             use angular_triangle_and_parity, only: satisfies_angular_triangle_and_parity
             implicit none (type, external)
@@ -2715,7 +2720,7 @@ contains
             integer :: max_coupled_two_l,min_coupled_two_l,max_coupled_two_s,min_coupled_two_s,trial_two_s,trial_two_l
             integer :: l_shell, subshell_occupation
             if(shell_index>(asf_set_ls%csf_set_ls%shell_count) .or. shell_index<1) then
-                write (*,"(A,I0)") "  ls_shell_index = ",shell_index
+                write (output_unit,"(A,I0)") "  ls_shell_index = ",shell_index
                 stop "count_ls_basis_jobs(): program stop A."
             end if
             if(shell_index<=asf_set_ls%csf_set_ls%shell_count) then
@@ -3019,7 +3024,7 @@ contains
     !
     subroutine assign_unique_lsj_labels(lsj_label_unit, unique_summary_unit, unique_label_unit)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: iostat_end
+        use, intrinsic :: iso_fortran_env, only: iostat_end, error_unit, output_unit
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use input_error_handling, only: fail_input_io
         use iso_fortran_env, only: int32
@@ -3086,7 +3091,7 @@ contains
             do
                 block_level_count = block_level_count + 1
                 if(block_level_count > level_capacity) then
-                    write (*,"(A,I0)") "  level_capacity = ",level_capacity
+                    write (output_unit,"(A,I0)") "  level_capacity = ",level_capacity
                     call fail_input_io(0,lsj_label_unit,"assign_unique_lsj_labels: level capacity exceeded")
                 end if
                 read(lsj_label_unit,"(A)",iostat=io_status) input_record
@@ -3103,7 +3108,7 @@ contains
                 do
                     component_count = component_count + 1
                     if(component_count > component_capacity) then
-                        write (*,"(A,I0)") "  component_capacity = ",component_capacity
+                        write (output_unit,"(A,I0)") "  component_capacity = ",component_capacity
                         call fail_input_io(0,lsj_label_unit,"assign_unique_lsj_labels: component capacity exceeded")
                     end if
                     read(lsj_label_unit,"(A)",iostat=io_status) input_record
@@ -3191,7 +3196,7 @@ contains
                     (chosen_level_index) - 1
                 if(level_component_rank_offsets(chosen_level_index) > level_component_counts(chosen_level_index) &
                     .and. level_component_rank_offsets(chosen_level_index) /= 1) then
-                    print*,                                                   &
+                    write (error_unit, *)                                                     &
                         "The program is not able perform the identification for", &
                         " level = ",chosen_level_index
                     call fail_input_io(0,lsj_label_unit,"assign_unique_lsj_labels: no unique identification")

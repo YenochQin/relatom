@@ -8,7 +8,7 @@ module complex_gamma
 contains
     subroutine complex_gamma_value(argument_real, argument_imaginary, gamma_real, gamma_imaginary)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use atomic_calculation_state, only: maximum_exp_argument, minimum_exp_argument, pi, machine_precision
         use nonnegative_atan2, only: nonnegative_angle
         implicit none (type, external)
@@ -49,7 +49,8 @@ contains
             if (argument_real <= 0.0_real64) then
                 distance_to_integer = abs(dble(nint(argument_real)) - argument_real)
                 if (distance_to_integer <= machine_precision + machine_precision) then
-                    write (*, '("complex_gamma_value: Argument (",1es20.12e3,",",1es20.12e3,")"," too close to a pole.")') &
+                    write (error_unit, &
+                        '("complex_gamma_value: Argument (",1es20.12e3,",",1es20.12e3,")"," too close to a pole.")') &
                         argument_real, argument_imaginary
                     stop
                 else
@@ -130,7 +131,8 @@ contains
         if (log_gamma_real<=maximum_exp_argument .and. log_gamma_real>=minimum_exp_argument) then
             scale_factor = exp(log_gamma_real)
         else
-            write (*, '("complex_gamma_value: Argument to exponential function"," (",1es20.12e3,") out of range.")') log_gamma_real
+            write (error_unit, &
+                '("complex_gamma_value: Argument to exponential function"," (",1es20.12e3,") out of range.")') log_gamma_real
             stop
         end if
         gamma_real = scale_factor*cos(log_gamma_imaginary)

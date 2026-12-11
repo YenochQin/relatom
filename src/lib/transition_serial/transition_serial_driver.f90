@@ -50,11 +50,11 @@ contains
             startup=merge(transition_phase_startup, transition_startup, signed_elements))
         nucleus_file_path = nucleus_data_filename
         if (signed_elements) then
-            write(*,*) "Output file: name1.name2.{mcdhf,ci}.transition.phase.csv"
+            write(output_unit,*) "Output file: name1.name2.{mcdhf,ci}.transition.phase.csv"
         else
-            write(*,*) "Output file: name1.name2.{mcdhf,ci}.transition.csv"
+            write(output_unit,*) "Output file: name1.name2.{mcdhf,ci}.transition.csv"
         end if
-        write(*,*) "              <length>.name1.name2.rtransition.<multipole>.angular.cache (angular files)         "
+        write(output_unit,*) "              <length>.name1.name2.rtransition.<multipole>.angular.cache (angular files)         "
 
         yes = read_yes_no("Default settings? (y/n)")
         if (yes) then

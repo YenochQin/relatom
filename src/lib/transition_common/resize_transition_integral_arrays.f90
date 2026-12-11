@@ -12,7 +12,7 @@ contains
         & transition_angular_coefficients, &
         & integral_capacity, resize_mode, populated)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         implicit none (type, external)
 
@@ -59,20 +59,20 @@ contains
             if (allocated(transition_bra_csf_indices)) then
                 deallocate(transition_bra_csf_indices)
             else
-                write(*,'(a)') "resize_transition_integral_arrays: transition_bra_csf_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_integral_arrays: transition_bra_csf_indices is not allocated"
             end if
             if (allocated(transition_ket_csf_indices)) then
                 deallocate(transition_ket_csf_indices)
             else
-                write(*,'(a)') "resize_transition_integral_arrays: transition_ket_csf_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_integral_arrays: transition_ket_csf_indices is not allocated"
             end if
             if (allocated(transition_angular_coefficients)) then
                 deallocate(transition_angular_coefficients)
             else
-                write(*,'(a)') "resize_transition_integral_arrays: transition_angular_coefficients is not allocated"
+                write(error_unit,'(a)') "resize_transition_integral_arrays: transition_angular_coefficients is not allocated"
             end if
         case default
-            write (output_unit, *) "resize_transition_integral_arrays: Invalid resize_mode = ", resize_mode
+            write (error_unit, *) "resize_transition_integral_arrays: Invalid resize_mode = ", resize_mode
             stop
         end select
         return

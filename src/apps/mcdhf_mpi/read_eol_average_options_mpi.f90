@@ -8,7 +8,7 @@ contains
 
     subroutine read_eol_average_options_mpi(block_labels)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,    only: max_orbitals
         use transition_block_indices, only: level_block_indices
         use scf_damping_factors, only: mixing_damping_factors, orbital_damping_factors
@@ -89,14 +89,14 @@ contains
         mixing_damping_factors(:selected_level_count) = 0.0_real64
         ! Print the list of all subshells
         if (mpi_rank == 0) then
-            write (error_unit, *) "Radial functions"
+            write (output_unit, *) "Radial functions"
             call print_scf_results
         end if
         ! Select the varied orbitals and keep all other orbitals fixed.
         is_orbital_fixed(:orbital_count) = .true.
 
         if (mpi_rank == 0) then
-            write (error_unit, *) "Enter orbitals to be varied (Updating order)"
+            write (output_unit, *) "Enter orbitals to be varied (Updating order)"
             call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
         end if
         call mpi_bcast (selected_subshell_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
@@ -110,7 +110,7 @@ contains
         fixed_orbital_count = orbital_count - selected_subshell_count
         if (fixed_orbital_count == orbital_count) then
             if(mpi_rank == 0)                                                 &
-                write (error_unit,*)"All subshell radial wavefunctions are fixed;",&
+                write (output_unit,*)"All subshell radial wavefunctions are fixed;",&
                 " performing CI calculations with RCI."
         end if
 
@@ -127,7 +127,7 @@ contains
         is_correlation_orbital(:orbital_count) = .true.
 
         if (mpi_rank == 0) then
-            write (error_unit, *) "Which of these are spectroscopic orbitals?"
+            write (output_unit, *) "Which of these are spectroscopic orbitals?"
             call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
         end if
         call mpi_bcast (selected_subshell_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)

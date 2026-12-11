@@ -13,7 +13,7 @@ contains
         use calculation_file_units, only: angular_log_unit
         use csf_block_cutoffs, only: active_csf_cutoffs
         use calculation_input_defaults, only: nondefault_options_flag
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use mcp_generation_options, only: diagonal_only, use_first_order_restriction
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         use yes_no_input, only: read_yes_no
@@ -38,13 +38,13 @@ contains
             end if
             ! The first ICCUT CSFs in each block remain in the variational space.
             if (use_first_order_restriction) then
-                write (error_unit,*) "For each block, enter the number of configuration state functions to treat variationally."
-                write (error_unit,*) "The remaining functions are treated by first-order perturbation theory."
+                write (output_unit,*) "For each block, enter the number of configuration state functions to treat variationally."
+                write (output_unit,*) "The remaining functions are treated by first-order perturbation theory."
                 do symmetry_block_index = 1,symmetry_block_count
-                    write(error_unit,*) "Enter active_csf_cutoffs for block ",symmetry_block_index
+                    write(output_unit,*) "Enter active_csf_cutoffs for block ",symmetry_block_index
                     call flush_answer_prompt()
                     read *, active_csf_cutoffs(symmetry_block_index)
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     write(angular_log_unit,*) active_csf_cutoffs(symmetry_block_index), &
                         "! active_csf_cutoffs for block ", symmetry_block_index
 

@@ -8,7 +8,7 @@ module angular_coefficient_buffer
 contains
     subroutine manage_angular_coefficient_buffer(buffer_operation, retained_terms)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit, real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
 
         use angular_coefficient_buffer_state,       only: angular_coefficient_labels, angular_coefficients, angular_buffer_capacity
         implicit none (type, external)
@@ -43,15 +43,15 @@ contains
             if (allocated(angular_coefficient_labels)) then
                 deallocate(angular_coefficient_labels)
             else
-                write(*,'(a)') "manage_angular_coefficient_buffer: angular_coefficient_labels is not allocated"
+                write(error_unit,'(a)') "manage_angular_coefficient_buffer: angular_coefficient_labels is not allocated"
             end if
             if (allocated(angular_coefficients)) then
                 deallocate(angular_coefficients)
             else
-                write(*,'(a)') "manage_angular_coefficient_buffer: angular_coefficients is not allocated"
+                write(error_unit,'(a)') "manage_angular_coefficient_buffer: angular_coefficients is not allocated"
             end if
         case default
-            write (output_unit, *) "manage_angular_coefficient_buffer: Invalid buffer_operation = ", buffer_operation
+            write (error_unit, *) "manage_angular_coefficient_buffer: Invalid buffer_operation = ", buffer_operation
             stop
         end select
         return

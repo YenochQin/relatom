@@ -320,28 +320,28 @@ contains
             if (allocated(angular_coefficients)) then
                 deallocate(angular_coefficients)
             else
-                write(*,'(a)') "sort_mcp_coefficients: angular_coefficients is not allocated"
+                write(error_unit,'(a)') "sort_mcp_coefficients: angular_coefficients is not allocated"
             end if
             if (associated(csf_column_indices)) then
                 deallocate(csf_column_indices)
             else
-                write(*,'(a)') "sort_mcp_coefficients: csf_column_indices is not allocated"
+                write(error_unit,'(a)') "sort_mcp_coefficients: csf_column_indices is not allocated"
             end if
             if (associated(matrix_element_positions)) then
                 deallocate(matrix_element_positions)
             else
-                write(*,'(a)') "sort_mcp_coefficients: matrix_element_positions is not allocated"
+                write(error_unit,'(a)') "sort_mcp_coefficients: matrix_element_positions is not allocated"
             end if
             if (associated(packed_orbital_labels)) then
                 deallocate(packed_orbital_labels)
             else
-                write(*,'(a)') "sort_mcp_coefficients: packed_orbital_labels is not allocated"
+                write(error_unit,'(a)') "sort_mcp_coefficients: packed_orbital_labels is not allocated"
             end if
             if (mcp_channel_index == 33) then
                 if (associated(orbital_swap_counts)) then
                     deallocate(orbital_swap_counts)
                 else
-                    write(*,'(a)') "sort_mcp_coefficients: orbital_swap_counts is not allocated"
+                    write(error_unit,'(a)') "sort_mcp_coefficients: orbital_swap_counts is not allocated"
                 end if
             end if
         end if

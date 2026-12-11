@@ -13,7 +13,7 @@ contains
         use mpi_mcp_calculation_input, only: indexed_input
         use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage, verification_enabled, log_bits
         use mcp_density_contractions, only: record_solver_workspace
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use scf_damping_factors, only: mixing_damping_factors
@@ -129,7 +129,7 @@ contains
 
             !  Print Hamiltonian matrix and average energy
 
-            if (mpi_rank == 0) write (*, '(" Average energy = ",es18.10e3," Hartrees")') hamiltonian_energy_shift
+            if (mpi_rank == 0) write (output_unit, '(" Average energy = ",es18.10e3," Hartrees")') hamiltonian_energy_shift
 
             ! Subtract the average energy from the diagonal elements
             ! to reduce the condition number of the matrix
@@ -219,7 +219,7 @@ contains
             if (associated(mixing_vector_workspace)) then
                 deallocate(mixing_vector_workspace)
             else
-                write(*,'(a)') "solve_hamiltonian_blocks_mpi: mixing_vector_workspace is not allocated"
+                write(error_unit,'(a)') "solve_hamiltonian_blocks_mpi: mixing_vector_workspace is not allocated"
             end if
         else
             first_hamiltonian_solve = .false.

@@ -11,7 +11,7 @@ contains
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use atomic_calculation_state, only: electron_mass_u, hartree_to_wavenumber_cm, nuclear_charge, &
@@ -88,9 +88,9 @@ contains
 
         ! Set the magnitude cutoff used for angular contributions.
 
-        write(*,*) "-------------------------------"
-        write(*,*) "calculate_isotope_shifts: Execution Begins ..."
-        write(*,*) "-------------------------------"
+        write(output_unit,*) "-------------------------------"
+        write(output_unit,*) "calculate_isotope_shifts: Execution Begins ..."
+        write(output_unit,*) "-------------------------------"
 
         compute_higher_order_field_shift = read_yes_no("Compute higher order field shift electronic factors? (y/n)")
 
@@ -211,22 +211,22 @@ contains
         if (cache_status /= 0) call fail_input_io(cache_status,two_body_cache_unit, &
             & "isotope: two-body angular cache "//trim(state_name))
         if ((.not. one_body_cache_available) .and. (.not. two_body_cache_available)) then
-            print *," Save ang. coefficients of one- and two-body op.?"
+            write (output_unit, *) " Save ang. coefficients of one- and two-body op.?"
             save_angular_cache = read_yes_no ()
-            print *
+            write (output_unit, *)
             if(save_angular_cache) then
                 one_body_cache_mode = 1
                 two_body_cache_mode = 1
             end if
         else if (.not. one_body_cache_available) then
-            print *," Save ang. coefficients of one-body op. ?"
+            write (output_unit, *) " Save ang. coefficients of one-body op. ?"
             save_angular_cache = read_yes_no ()
-            print *
+            write (output_unit, *)
             if(save_angular_cache) one_body_cache_mode = 1
         else if (.not. two_body_cache_available) then
-            print *," Save ang. coefficients of two-body op. ?"
+            write (output_unit, *) " Save ang. coefficients of two-body op. ?"
             save_angular_cache = read_yes_no ()
-            print *
+            write (output_unit, *)
             if(save_angular_cache) two_body_cache_mode = 1
         end if
         if (one_body_cache_available) then
@@ -367,52 +367,52 @@ contains
         if (associated(leading_sms_by_level)) then
             deallocate(leading_sms_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: leading_sms_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: leading_sms_by_level is not allocated"
         end if
         if (associated(total_sms_by_level)) then
             deallocate(total_sms_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: total_sms_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: total_sms_by_level is not allocated"
         end if
         if (associated(contact_density_by_level)) then
             deallocate(contact_density_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: contact_density_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: contact_density_by_level is not allocated"
         end if
         if (associated(total_nms_by_level)) then
             deallocate(total_nms_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: total_nms_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: total_nms_by_level is not allocated"
         end if
         if (associated(radius_by_level)) then
             deallocate(radius_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: radius_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: radius_by_level is not allocated"
         end if
         if (associated(radius_squared_by_level)) then
             deallocate(radius_squared_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: radius_squared_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: radius_squared_by_level is not allocated"
         end if
         if (associated(inverse_radius_by_level)) then
             deallocate(inverse_radius_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: inverse_radius_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: inverse_radius_by_level is not allocated"
         end if
         if (associated(inverse_radius_squared_by_level)) then
             deallocate(inverse_radius_squared_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: inverse_radius_squared_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: inverse_radius_squared_by_level is not allocated"
         end if
         if (associated(leading_nms_by_level)) then
             deallocate(leading_nms_by_level)
         else
-            write(*,'(a)') "calculate_isotope_shifts: leading_nms_by_level is not allocated"
+            write(error_unit,'(a)') "calculate_isotope_shifts: leading_nms_by_level is not allocated"
         end if
 
-        write(*,*) "-------------------------------"
-        write(*,*) "calculate_isotope_shifts: Execution Finished ..."
-        write(*,*) "-------------------------------"
+        write(output_unit,*) "-------------------------------"
+        write(output_unit,*) "calculate_isotope_shifts: Execution Finished ..."
+        write(output_unit,*) "-------------------------------"
 
         return
 

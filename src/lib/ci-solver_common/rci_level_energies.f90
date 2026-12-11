@@ -8,7 +8,7 @@ module rci_level_energies
 contains
 
     ! Restore the common shift and convert Hartrees using the current wavenumber and eV factors.
-    ! Modes 1 and 2 add adjacent or lowest-level spacings, respectively. Mode 3 adds both.
+    ! Mode 0 prints only absolute energies. Modes 1 and 2 add adjacent or lowest-level spacings, and mode 3 adds both.
     subroutine write_level_energies(hamiltonian_energy_shift, shifted_eigenvalues, block_two_j_plus_one, block_parity_sign, &
         level_indices, level_count, mode)
         ! Module dependencies

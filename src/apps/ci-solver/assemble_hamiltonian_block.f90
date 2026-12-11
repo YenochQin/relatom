@@ -11,7 +11,7 @@ contains
         & closed_shell_breit_shift,first_local_csf_column, initial_stored_element_count, &
         inverse_nuclear_mass,csf_self_energies)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, int64
+        use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
         use grasp_parameters, only: orbital_index_radix
         use breit_core_occupations, only: breit_core_orbital_occupations
         use breit_integral_tables, only: breit_integral_counts
@@ -94,7 +94,7 @@ contains
         logical :: reuse_row
         real(real64) :: matrix_element, prerun_weight_product, one_body_angular_coefficient, coulomb_angular_coefficient, &
             & breit_contribution
-        print *, "Calling assemble_hamiltonian_block ..."
+        write (output_unit, *)  "Calling assemble_hamiltonian_block ..."
         matrix_element_screening_cutoff = rci_element_cutoff
 
         stored_matrix_element_count = initial_stored_element_count
@@ -104,7 +104,7 @@ contains
         if (prerun_stage == 2) then
             do prerun_level_index = 1,active_level_count
                 do csf_index = 1,csf_count
-                    write (*, '(1x,i0,1x,i0,1x,es0.16e3)') prerun_level_index,csf_index, &
+                    write (output_unit, '(1x,i0,1x,i0,1x,es0.16e3)') prerun_level_index,csf_index, &
                         & previous_csf_mixing_coefficients(csf_index+(prerun_level_index-1)*csf_count)
                 end do
             end do
@@ -360,7 +360,7 @@ contains
 
             if (mod (bra_csf_index, 100) == 0 .or. &
                 bra_csf_index < mpi_process_count*2 .or. bra_csf_index > (csf_count-mpi_process_count*2)) then
-                print *, "Row ", bra_csf_index, ": ", stored_row_element_count, " nonzero elements;" &
+                write (output_unit, *)  "Row ", bra_csf_index, ": ", stored_row_element_count, " nonzero elements;" &
                     , "  block = ", symmetry_block_index
             end if
             ! Update the counter for the total number of elements

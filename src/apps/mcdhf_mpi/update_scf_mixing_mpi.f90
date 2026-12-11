@@ -11,7 +11,7 @@ contains
     subroutine update_scf_mixing_mpi(weighted_average_energy)
         ! Module dependencies
         use mcp_density_contractions, only: begin_density_epoch
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use debug_output_settings, only: general_debug_flags
@@ -78,14 +78,14 @@ contains
                 mpi_sum, mpi_comm_world, mpi_error_code)
         end do
         ! Write out level energies and weights
-        if(mpi_rank == 0) write (*, '(/,"Optimise on the following level(s):"/)')
+        if(mpi_rank == 0) write (output_unit, '(/,"Optimise on the following level(s):"/)')
         weighted_average_energy = 0.0_real64
         mixing_coefficient_offset = 0
         do selected_level_index = 1, selected_level_count
             symmetry_block_index = level_block_indices(selected_level_index)                       ! Block number of this state
             level_energy = mean_energy_by_block(symmetry_block_index) + shifted_eigenvalues(selected_level_index)
             if (mpi_rank == 0) then
-                write (*, '("Level ",1i2,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
+                write (output_unit, '("Level ",1i2,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
                     & requested_level_indices(selected_level_index), level_energy, &
                     level_average_weights(selected_level_index)
                 if (general_debug_flags(5)) then
@@ -108,12 +108,12 @@ contains
 
             call write_csf_weights (.true.)
             ! Write out average energy
-            if (selected_level_count > 1) write (*, '(/,"Weighted average energy of these levels = ",es18.10e3)') &
+            if (selected_level_count > 1) write (output_unit, '(/,"Weighted average energy of these levels = ",es18.10e3)') &
                 & weighted_average_energy
-            write (error_unit,"(A25,1PD18.10)") "Weighted average energy: ", weighted_average_energy
+            write (output_unit,"(A25,1PD18.10)") "Weighted average energy: ", weighted_average_energy
             ! Write out generalized occupation numbers
-            write (*, '(/,"Generalised occupation numbers:"/)')
-            write (*, '(1x,6es13.4e3)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
+            write (output_unit, '(/,"Generalised occupation numbers:"/)')
+            write (output_unit, '(1x,6es13.4e3)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
 
         end if
 

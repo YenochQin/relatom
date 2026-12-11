@@ -12,7 +12,7 @@ contains
     !   Fullerton and Rinker.
     real(real64) function fullerton_rinker_l_function (kernel_argument, kernel_order)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         implicit none (type, external)
 
         ! Arguments
@@ -40,7 +40,7 @@ contains
         if (kernel_order>=0 .and. kernel_order<=1) then
             if (kernel_argument == 0.0_real64) then
                 if (kernel_order == 1) then
-                    write (*, '(/,"fullerton_rinker_l_function: Undefined for x = 0 and k = 1")')
+                    write (error_unit, '(/,"fullerton_rinker_l_function: Undefined for x = 0 and k = 1")')
                     stop
                 end if
                 sum = polynomial_coefficients(1,1)
@@ -75,7 +75,7 @@ contains
             fullerton_rinker_l_function = sum
             return
         end if
-        write (*, '(/,"fullerton_rinker_l_function: K must be either 0 or 1")')
+        write (error_unit, '(/,"fullerton_rinker_l_function: K must be either 0 or 1")')
         stop
         return
     end function fullerton_rinker_l_function

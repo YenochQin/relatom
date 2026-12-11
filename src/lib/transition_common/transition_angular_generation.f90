@@ -20,7 +20,7 @@ contains
     subroutine prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
         process_layout, reduce_angular_counts)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use csf_progress, only: csf_progress_reporter
         use grasp_parameters,   only: orbital_index_radix, max_orbitals
@@ -157,12 +157,12 @@ contains
                 if (allocated(record_integral_labels)) then
                     deallocate(record_integral_labels)
                 else
-                    write(*,'(a)') "write_transition_angular_coefficients: record_integral_labels is not allocated"
+                    write(error_unit,'(a)') "write_transition_angular_coefficients: record_integral_labels is not allocated"
                 end if
                 if (allocated(record_angular_coefficients)) then
                     deallocate(record_angular_coefficients)
                 else
-                    write(*,'(a)') "write_transition_angular_coefficients: record_angular_coefficients is not allocated"
+                    write(error_unit,'(a)') "write_transition_angular_coefficients: record_angular_coefficients is not allocated"
                 end if
                 ! Reorder the block pair's records by packed orbital label for radial contraction.
                 call sort_transition_angular_coefficients(coefficient_scratch_unit, transition_angular_unit, &

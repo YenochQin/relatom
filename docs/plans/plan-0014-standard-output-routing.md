@@ -1,6 +1,6 @@
 # Plan 0014 · RelAtom 标准输出与诊断流
 
-2026-12-08，待实施。源码基准为 RelAtom `ef4033f4`。
+2026-12-08 制订，计划源码基准为 RelAtom `ef4033f4`。2026-12-11 实施，改动前对照为 `c035186`。
 
 ## 输出规则
 
@@ -41,3 +41,22 @@
   按受影响程序补齐覆盖，使用工作区 `temp/tests/` 下的构建和夹具目录。
 - 验证分流捕获和合并日志两种调用方式。对照输出文件、所选能级及已有数值断言，
   确认输出流调整后计算结果与原基准一致。
+
+## 实施记录
+
+以启用串行应用、OpenMP 和 MPI 的 CMake 编译清单覆盖全部 652 个 Fortran 源文件和 24 个 Fortran 可执行目标。
+核查了默认写出、显式终端单元、共享过程接收的单元及专用文件单元。
+
+- 交互入口共用的状态名、是非问答、ASF 和轨道选择写至标准输出，使用现有的读前刷新。串行、MPI 和 OpenMP 入口沿用各自的问答和进度路径。
+  [状态文件](../../src/lib/core/calculation_state_files.f90) · [问答](../../src/lib/core/yes_no_input.f90) · [ASF 选择](../../src/lib/core/block_level_selection.f90)
+- 启动、阶段和计时通过原有报告过程输出。MPI 保留 rank 0 报告和原有 worker 输出规则，输入错误及工作目录故障在中止前刷新诊断。
+  [计时](../../src/lib/core/run_timer.f90) · [MPI 启动](../../src/lib/mpi/mpi_utilities.f90) · [MPI 工作目录](../../src/lib/mpi/mpi_work_paths.f90)
+- 能级表通过 `energy-levels --output FILE` 导出。Workflows 的 MCDHF、CI 和 ML 调用显式导出，保留程序消息和能级表组成的合并日志。
+  [能级表契约](../implemented/design-0025-rlevels.md)
+- 串行 CI 汇总对照发现，后估自能校正的附表读取了上游遗留的未初始化模式值。串行与 MPI 统一选择仅列绝对能量的模式，主本征能量表继续列出两种能级间隔。
+  [能量表](../../src/lib/ci-solver_common/rci_level_energies.f90) · [状态工作流](../../test/test_state_workflow.py)
+
+使用 GNU Fortran 16.2.1 验证。串行和双进程 MPI 状态夹具各有 28 份轨道、混合、汇总和标签文件与基准逐字节一致。
+管道交互在回答前收到完整的对称块表和第二块提示，无效回答从标准错误报告并非零退出。
+Ni I 的 9 个能级及 CI 夹具分别通过 `.level` 和 `.cilevel` 导出，和原表逐字节一致，
+并由实际 CSV 转换器读取。CI 夹具也通过 ML 的 `Pos` 与混合矩阵行对齐检查。

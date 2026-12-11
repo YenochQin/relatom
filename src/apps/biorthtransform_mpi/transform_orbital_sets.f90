@@ -17,7 +17,7 @@ contains
         ! Module dependencies
         use radial_wavefunctions, only: radial_orbital_set
         use biorthogonal_subshell_layout, only: set_unpaired_rotations, rotate_orbital_metadata
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
         ! Procedure interfaces
@@ -109,9 +109,9 @@ contains
         auxiliary_workspace_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2 + max_kappa_group_size*(max_kappa_group_size + 1)
         if (workspace_size <= next_workspace_index - 1) then
-            write (output_unit,*)"Insufficient workspace for the orbital transformation."
-            write (output_unit,*)" Increase workspace_size before calling transform_orbital_sets."
-            write (output_unit,*)" Available and required workspace sizes (elements): ", workspace_size, &
+            write (error_unit,*)"Insufficient workspace for the orbital transformation."
+            write (error_unit,*)" Increase workspace_size before calling transform_orbital_sets."
+            write (error_unit,*)" Available and required workspace sizes (elements): ", workspace_size, &
                 next_workspace_index - 1
             stop "Insufficient workspace_size in transform_orbital_sets"
         end if

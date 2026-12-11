@@ -6,7 +6,7 @@
 ! Original jj2lsj copyright (c) 2025 G. Gaigalas and Ch. F. Fischer.
 program jj2lsj_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use jj2lsj_profile, only: profile_finish, profile_start
     use jj2lsj_conversion, only: run_ls_coupling_conversion
@@ -19,7 +19,7 @@ program jj2lsj_main
     integer(int64) :: start_clock_count
     call begin_run_timer (start_clock_count, "jj2lsj_omp", banner=jj2lsj_banner, startup=jj2lsj_startup)
     call profile_start()
-    write (*, "(A)") &
+    write (output_unit, "(A)") &
         "", &
         "  Labels: name.mcdhf.lsj.labels or name.ci.lsj.labels", &
         "  Optional reports use the same name.mcdhf.lsj or name.ci.lsj stem:", &

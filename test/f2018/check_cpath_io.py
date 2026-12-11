@@ -38,7 +38,7 @@ def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
     wall_seconds = re.findall(r"^Wall time: (\d+) seconds$", result.stdout, re.MULTILINE)
     assert len(wall_seconds) == 1 and int(wall_seconds[0]) >= (2 if use_disks else 0), result.stdout
     assert lines.count("CPATH_IO: Execution complete.") == 1, result.stdout
-    assert "mpi stopped by node-" not in result.stdout, result.stdout
+    assert "mpi stopped by node-" not in result.stdout + result.stderr, (result.stdout, result.stderr)
     return lines
 
 

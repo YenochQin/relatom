@@ -133,7 +133,7 @@ class HeaderInput(unittest.TestCase):
         self.assertIn("TOML header: header.toml", report)
         self.assertNotIn("CSFs", report)
         self.assertTrue((directory / "case.wfn-estimator.dbg").is_file())
-        self.assertIn("Orbital estimates before orthogonalization", result.stderr)
+        self.assertIn("Orbital estimates before orthogonalization", result.stdout)
         final_report = report.split("Initial orbitals after orthogonalization", 1)[1]
         self.assertIn("Binding energy (hartree)", final_report)
         self.assertIn("Screened hydrogenic (Z_eff = ", final_report)

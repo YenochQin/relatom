@@ -43,7 +43,7 @@ contains
             write (output_unit, *) " null otherwise:"
             call flush_answer_prompt()
             read (*, "(A)") debug_file_path
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (len_trim(debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -55,7 +55,7 @@ contains
                     write (output_unit, *) " file that is to be created:"
                     call flush_answer_prompt()
                     read (*, "(A)") debug_file_path
-                    write (error_unit, "(a)") ""
+                    write (output_unit, "(a)") ""
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

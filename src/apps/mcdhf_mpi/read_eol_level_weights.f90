@@ -11,7 +11,7 @@ contains
     subroutine read_eol_level_weights(nondefault_options_flag, selected_level_count, level_weights)
         ! Module dependencies
         use calculation_file_units, only: calculation_log_unit
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -32,14 +32,14 @@ contains
 
         ! Select a weighting method for multiple levels.
 
-        write (error_unit, *) "level weights (1 equal;  5 standard;  9 user)"
+        write (output_unit, *) "level weights (1 equal;  5 standard;  9 user)"
 
         ! Allow up to ten attempts to enter a supported weighting method.
 
         do level_index = 1, 10
             call flush_answer_prompt()
             read (input_unit, *) weighting_mode
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (weighting_mode==1 .or. weighting_mode==5 .or. weighting_mode==9) exit
             write (error_unit, *) "Input not correct, do it again. tried=", level_index
         end do
@@ -57,11 +57,11 @@ contains
             level_weights = -1.0_real64
         case (9)                                   ! User-input weight
             do
-                write (error_unit, *) "Enter the (relative) weights of the", selected_level_count, &
+                write (output_unit, *) "Enter the (relative) weights of the", selected_level_count, &
                     " levels :"
                 call flush_answer_prompt()
                 read (input_unit, *) (level_weights(level_index),level_index=1,selected_level_count)
-                write (error_unit, "(a)") ""
+                write (output_unit, "(a)") ""
 
                 weight_sum = 0.0_real64
                 do level_index = 1, selected_level_count

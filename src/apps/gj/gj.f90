@@ -1,7 +1,7 @@
 ! Calculate electronic Landé factors and anomalous magnetic moment corrections for selected levels.
 program gj
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
     use calculation_state_files, only: report_state_inputs
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
@@ -42,9 +42,9 @@ program gj
     character(state_name_length+1) :: state_name
     integer(int64) :: start_clock_count
 
-    call begin_run_timer (start_clock_count, "GJ", log_unit=error_unit, banner=g_factor_banner, &
+    call begin_run_timer (start_clock_count, "GJ", log_unit=output_unit, banner=g_factor_banner, &
         startup=g_factor_startup)
-    write (error_unit, *) "Output files: name.gj or name.cigj"
+    write (output_unit, *) "Output files: name.gj or name.cigj"
     use_default_settings = read_yes_no("Default settings? (y/n)")
     if (use_default_settings) then
         nondefault_options_flag = 0
@@ -61,7 +61,7 @@ program gj
     call configure_debug_output("gj.dbg")
     call initialize_machine_constants
     call initialize_physical_constants
-    call report_state_inputs(state_name, mixing_file_kind == 0, error_unit)
+    call report_state_inputs(state_name, mixing_file_kind == 0, output_unit)
     call load_angular_csf_basis(state_name, unused_core_subshell_count)
     call read_nucleus_data(nucleus_data_filename)
     call read_hyperfine_options(state_name)
@@ -71,19 +71,19 @@ program gj
     if (storage_status /= 0) error stop "GJ: cannot allocate diagonal_magnetic_elements"
     allocate(diagonal_anomalous_elements(active_level_count), stat=storage_status)
     if (storage_status /= 0) error stop "GJ: cannot allocate diagonal_anomalous_elements"
-    call write_run_stage("Landé g factors", error_unit)
+    call write_run_stage("Landé g factors", output_unit)
     call compute_gj_only(diagonal_magnetic_elements, diagonal_anomalous_elements)
     call write_lande_g_factors(state_name, mixing_file_kind, diagonal_magnetic_elements, diagonal_anomalous_elements)
     if (associated(diagonal_magnetic_elements)) then
         deallocate(diagonal_magnetic_elements)
     else
-        write(*,'(a)') "GJ: diagonal_magnetic_elements is not allocated"
+        write(error_unit,'(a)') "GJ: diagonal_magnetic_elements is not allocated"
     end if
     if (associated(diagonal_anomalous_elements)) then
         deallocate(diagonal_anomalous_elements)
     else
-        write(*,'(a)') "GJ: diagonal_anomalous_elements is not allocated"
+        write(error_unit,'(a)') "GJ: diagonal_anomalous_elements is not allocated"
     end if
-    call finish_run_timer (start_clock_count, "GJ", log_unit=error_unit)
+    call finish_run_timer (start_clock_count, "GJ", log_unit=output_unit)
     stop
 end program gj

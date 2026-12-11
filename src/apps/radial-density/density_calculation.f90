@@ -25,7 +25,7 @@ module density_calculation
 contains
     recursive subroutine calculate_density(state_name, mixing_file_kind, orbital_ordering)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
 
         ! Arguments
         character(*), intent(in) :: state_name
@@ -49,7 +49,7 @@ contains
         ! Assign CSF columns cyclically. Each rank has its own angular workspace, including ranks with no columns.
         do column_csf_index = mpi_rank+1,csf_count,mpi_process_count
             if (mpi_rank == 0 .and. mod((column_csf_index-1)/mpi_process_count,100) == 0) &
-                write(*,"(a,i0)") "Processing root CSF column: ", column_csf_index
+                write(output_unit,"(a,i0)") "Processing root CSF column: ", column_csf_index
             do row_csf_index = column_csf_index,csf_count
                 if (csf_two_j_plus_one(column_csf_index) /= csf_two_j_plus_one(row_csf_index) .or. &
                     csf_parity_signs(column_csf_index) /= &
@@ -163,7 +163,7 @@ contains
 
     recursive subroutine make_natural_orbitals(natural_orbital_output_path, orbital_ordering, density_by_level)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use radial_wavefunction_format, only: write_radial_orbitals
 
         ! Arguments
@@ -205,11 +205,11 @@ contains
                 averaged_density_block = averaged_density_block+real(level_two_j_plus_one(level_index),real64)* &
                     density_by_level(block_orbital_indices,block_orbital_indices,level_index)/total_statistical_weight
             end do
-            write(*,"(a,i5)") "kappa = ", kappa
-            write(*,"(a,i5)") "block_orbital_count = ", block_orbital_count
-            write(*,*) "density matrix:"
+            write(output_unit,"(a,i5)") "kappa = ", kappa
+            write(output_unit,"(a,i5)") "block_orbital_count = ", block_orbital_count
+            write(output_unit,*) "density matrix:"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(output_unit,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     averaged_density_block(:,block_orbital_index)
             end do
             call diagonalize_density(averaged_density_block, orbital_ordering, natural_occupations, natural_orbital_rotation, &
@@ -226,14 +226,14 @@ contains
             current_radial_orbitals%small_components(:block_radial_point_count,block_orbital_indices) = small_components
             current_radial_orbitals%origin_parameters(block_orbital_indices) = origin_coefficients
             current_radial_orbitals%last_grid_index(block_orbital_indices) = block_radial_point_count
-            write(*,*) "occupations in output orbital order:"
+            write(output_unit,*) "occupations in output orbital order:"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,1x,es24.16e3)") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(output_unit,"(i5,1x,es24.16e3)") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     natural_occupations(block_orbital_index)
             end do
-            write(*,*) "eigenvectors in output orbital order (columns printed as rows):"
+            write(output_unit,*) "eigenvectors in output orbital order (columns printed as rows):"
             do block_orbital_index = 1,block_orbital_count
-                write(*,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
+                write(output_unit,"(i5,*(1x,es24.16e3))") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     natural_orbital_rotation(:,block_orbital_index)
             end do
             deallocate(block_orbital_indices, averaged_density_block, natural_orbital_rotation, natural_occupations, &
@@ -246,6 +246,6 @@ contains
         call write_radial_orbitals(natural_orbital_unit)
         close(natural_orbital_unit, iostat=io_status)
         if (io_status /= 0) call density_fail("Error writing natural-orbital file: "//natural_orbital_output_path)
-        write(*,*) "Natural orbitals written to ", natural_orbital_output_path
+        write(output_unit,*) "Natural orbitals written to ", natural_orbital_output_path
     end subroutine make_natural_orbitals
 end module density_calculation

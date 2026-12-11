@@ -104,8 +104,8 @@ def check_mixed_units(binary: Path) -> None:
             result, report = run_line_shift(binary, Path(work), unit, ci=ci, relativistic=relativistic, fitted=fitted)
             assert result.returncode == 0 and "program isotope-line-shift finished" in result.stdout, result.stderr + result.stdout
             assert result.stdout.splitlines().count("isotope-line-shift: Execution complete.") == 1, result.stdout
-            assert result.stderr.count("Name of state:") == 2
-            assert "Upper state" in result.stderr and "Lower state" in result.stderr
+            assert result.stdout.count("Name of state:") == 2
+            assert "Upper state" in result.stdout and "Lower state" in result.stdout
             block, field_block = report.read_text().split("LINE MASS SHIFT PARAMETERS", 1)[1].split(
                 "LINE FIELD SHIFT PARAMETERS", 1,
             )

@@ -13,7 +13,7 @@ contains
         use atomic_calculation_state, only: requested_level_indices, selected_level_count
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             highest_selected_level_by_block, symmetry_block_count
-        use, intrinsic :: iso_fortran_env, only: error_unit, input_unit
+        use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
         use input_error_handling, only: fail_input_io
         use level_selection_parser, only: parse_level_selection, no_levels_selected
         implicit none (type, external)
@@ -32,30 +32,30 @@ contains
         character(len=256) :: selection_input
         character(len=128) :: selection_error
 
-        write (error_unit, *) "There are ", symmetry_block_count, " symmetry blocks. Columns: ", &
+        write (output_unit, *) "There are ", symmetry_block_count, " symmetry blocks. Columns: ", &
             "block index, angular momentum J/parity, configuration state function count."
-        write (error_unit, "( 4(I3, 1X, A, I8, 5X) )") (display_block_index,trim(block_labels(display_block_index)), &
+        write (output_unit, "( 4(I3, 1X, A, I8, 5X) )") (display_block_index,trim(block_labels(display_block_index)), &
             & csf_counts_by_block(display_block_index),display_block_index=1&
             ,symmetry_block_count)
 
         eigenvector_counts_by_block = 0
         highest_selected_level_by_block = 0
 
-        write (error_unit, *)
-        write (error_unit, *) "Enter the atomic state function indices for each symmetry block"
-        write (error_unit, *) "Select at least one eigenstate in each block."
+        write (output_unit, *)
+        write (output_unit, *) "Enter the atomic state function indices for each symmetry block"
+        write (output_unit, *) "Select at least one eigenstate in each block."
 
         selected_level_count = 0
         do block_index = 1, symmetry_block_count
             block_csf_count = csf_counts_by_block(block_index)
-            write (error_unit, *) "Block ", block_index, "  block_csf_count = ", block_csf_count, "  J/parity = ", &
+            write (output_unit, *) "Block ", block_index, "  block_csf_count = ", block_csf_count, "  J/parity = ", &
                 trim(block_labels(block_index))
 
             previous_selection_count = selected_level_count
             parse_status = no_levels_selected
             call flush_answer_prompt()
             read (input_unit, "(A)", iostat=input_status) selection_input
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (input_status == 0) then
                 call ensure_calculation_log()
                 write (calculation_log_unit, "(A)") trim(selection_input)

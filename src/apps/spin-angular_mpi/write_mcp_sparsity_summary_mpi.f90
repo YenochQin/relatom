@@ -8,7 +8,7 @@ contains
 
     subroutine write_mcp_sparsity_summary_mpi(print_details,nonzero_element_count, csf_count)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit, int64
+        use, intrinsic :: iso_fortran_env, only: output_unit, int64, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use mpi_state, only: mpi_comm_world, mpi_error_code, mpi_integer8, mpi_rank, mpi_reduce, mpi_sum
         implicit none (type, external)
@@ -42,7 +42,7 @@ contains
                 write (angular_debug_unit, *) "From ", routine_name, " :"
                 call ensure_debug_output()
                 write (angular_debug_unit, '(" Number of nonzero elements in H(DC): ",i0)') global_nonzero_count
-                write (output_unit, *) "This part not finished. See ", routine_name
+                write (error_unit, *) "This part not finished. See ", routine_name
                 call ensure_debug_output()
                 write (angular_debug_unit, *) "This part not finished. See ", routine_name
             end if

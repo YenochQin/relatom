@@ -14,7 +14,7 @@ contains
         cached_forward_magnetic_elements, cached_reverse_magnetic_elements, lab, nptr, &
         matrix_element_capacity, resize_mode, populated)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         implicit none (type, external)
 
@@ -90,55 +90,55 @@ contains
             if (allocated(cached_first_orbital_indices)) then
                 deallocate(cached_first_orbital_indices)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_first_orbital_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_first_orbital_indices is not allocated"
             end if
             if (allocated(cached_second_orbital_indices)) then
                 deallocate(cached_second_orbital_indices)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_second_orbital_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_second_orbital_indices is not allocated"
             end if
             if (allocated(cached_forward_babushkin_elements)) then
                 deallocate(cached_forward_babushkin_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_forward_babushkin_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_forward_babushkin_elements is not allocated"
             end if
             if (allocated(cached_reverse_babushkin_elements)) then
                 deallocate(cached_reverse_babushkin_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_reverse_babushkin_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_reverse_babushkin_elements is not allocated"
             end if
             if (allocated(cached_forward_coulomb_elements)) then
                 deallocate(cached_forward_coulomb_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_forward_coulomb_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_forward_coulomb_elements is not allocated"
             end if
             if (allocated(cached_reverse_coulomb_elements)) then
                 deallocate(cached_reverse_coulomb_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_reverse_coulomb_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_reverse_coulomb_elements is not allocated"
             end if
             if (allocated(cached_forward_magnetic_elements)) then
                 deallocate(cached_forward_magnetic_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_forward_magnetic_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_forward_magnetic_elements is not allocated"
             end if
             if (allocated(cached_reverse_magnetic_elements)) then
                 deallocate(cached_reverse_magnetic_elements)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: cached_reverse_magnetic_elements is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: cached_reverse_magnetic_elements is not allocated"
             end if
             if (allocated(lab)) then
                 deallocate(lab)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: lab is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: lab is not allocated"
             end if
             if (allocated(nptr)) then
                 deallocate(nptr)
             else
-                write(*,'(a)') "resize_transition_matrix_arrays: nptr is not allocated"
+                write(error_unit,'(a)') "resize_transition_matrix_arrays: nptr is not allocated"
             end if
         case default
-            write (output_unit, *) "resize_transition_matrix_arrays: Invalid resize_mode = ", resize_mode
+            write (error_unit, *) "resize_transition_matrix_arrays: Invalid resize_mode = ", resize_mode
             stop
         end select
         return

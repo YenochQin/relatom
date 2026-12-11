@@ -71,14 +71,14 @@ program biorthtransform_main
     global_trace_level = 0
     local_trace_level = 0
     trace_level = max0(local_trace_level,global_trace_level)
-    write(*,*) "This program transforms the initial and final wave"
-    write(*,*) "functions so that standard tensor albegra can be"
-    write(*,*) "used in evaluation of the transition parameters"
-    write(*,*) "              name2_desc.parquet, name2.wfn, name2.mix/name2.cimix         "
-    print*,"              name1.biorth.angular.cache, name2.biorth.angular.cache (optional angular files)"
-    write(*,*) "Output: biorth/<initial>/<final>/<mcdhf|ci>/ (two orbitals, two mixing files, manifest)"
-    write(*,*) "              name1.biorth.angular.cache, name2.biorth.angular.cache (angular files)"
-    write(*,*)
+    write(output_unit,*) "This program transforms the initial and final wave"
+    write(output_unit,*) "functions so that standard tensor albegra can be"
+    write(output_unit,*) "used in evaluation of the transition parameters"
+    write(output_unit,*) "              name2_desc.parquet, name2.wfn, name2.mix/name2.cimix         "
+    write (output_unit, *) "              name1.biorth.angular.cache, name2.biorth.angular.cache (optional angular files)"
+    write(output_unit,*) "Output: biorth/<initial>/<final>/<mcdhf|ci>/ (two orbitals, two mixing files, manifest)"
+    write(output_unit,*) "              name1.biorth.angular.cache, name2.biorth.angular.cache (angular files)"
+    write(output_unit,*)
 
     use_default_settings = read_yes_no("Default settings? (y/n)")
     if (use_default_settings) then
@@ -114,7 +114,7 @@ program biorthtransform_main
     ! Resolve the input paths and prepare output for the transformed orbitals and mixing coefficients.
     call read_state_pair(state_names(1), state_names(2))
     if (state_names(1) == state_names(2)) then
-        write(*, "(a)") "Same state on both sides. Run transition with the original orbital and mixing files."
+        write(output_unit, "(a)") "Same state on both sides. Run transition with the original orbital and mixing files."
         call finish_run_timer (start_clock_count, "BIORTHTRANSFORM")
         stop
     end if
@@ -138,11 +138,11 @@ program biorthtransform_main
     call read_initial_radial_wavefunctions (state_names(1), global_trace_level)
     call read_final_radial_wavefunctions (state_names(2), global_trace_level)
     ! Calculate the radial overlap matrices
-    write (*, *)
-    write (*, *) " ******************************************"
-    write (*, *) "  Overlap matrix before orbital rotations"
-    write (*, *) " *****************************************"
-    write (*, *)
+    write (output_unit, *)
+    write (output_unit, *) " ******************************************"
+    write (output_unit, *) "  Overlap matrix before orbital rotations"
+    write (output_unit, *) " *****************************************"
+    write (output_unit, *)
 
     call calculate_orbital_overlap_matrix
 
@@ -159,11 +159,11 @@ program biorthtransform_main
             & global_trace_level, &
         initial_orbital_rotation_matrices, initial_orbital_rotation_values, final_orbital_rotation_matrices, &
             & final_orbital_rotation_values)
-    write (*, *)
-    write (*, *) " ****************************************"
-    write (*, *) "  Overlap matrix after orbital rotations"
-    write (*, *) " ****************************************"
-    write (*, *)
+    write (output_unit, *)
+    write (output_unit, *) " ****************************************"
+    write (output_unit, *) "  Overlap matrix after orbital rotations"
+    write (output_unit, *) " ****************************************"
+    write (output_unit, *)
 
     call calculate_orbital_overlap_matrix
     ! Write the transformed radial functions to file

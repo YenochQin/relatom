@@ -13,7 +13,7 @@ contains
         use debug_output_settings, only: angular_debug_unit
         use debug_output_settings, only: angular_debug_flags, general_debug_flags, rmcdhf_debug_flags
         use calculation_input_defaults, only: nondefault_options_flag
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use yes_no_input, only: read_yes_no
         implicit none (type, external)
 
@@ -35,20 +35,20 @@ contains
         ! Even in non-default, the user can choose not to have debug
         ! print-out
 
-        write (error_unit, "(A)", advance="NO") "Generate debug output?  (y/n) "
+        write (output_unit, "(A)", advance="NO") "Generate debug output?  (y/n) "
         if (.not.read_yes_no()) return
 
         debug_path_length = len_trim(debug_file_path)
 
-        write (error_unit, *) "File  ", debug_file_path(1:debug_path_length), &
+        write (output_unit, *) "File  ", debug_file_path(1:debug_path_length), &
             "  will be                           created as the RSCF92 DeBuG Printout&
             & File;"
-        write (error_unit, *) "enter another file name if this is not", &
+        write (output_unit, *) "enter another file name if this is not", &
             " acceptable; null otherwise:"
         do
             call flush_answer_prompt()
             read (*, "(A)") file_path
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
 
             file_path = adjustl(file_path)
             specified_path_length = len_trim(file_path)
@@ -80,26 +80,26 @@ contains
         rmcdhf_debug_flags(3) = read_yes_no("Printout from LODRWF? (y/n)")
         rmcdhf_debug_flags(4) = read_yes_no("Print out I(ab) integrals? (y/n)")
         rmcdhf_debug_flags(10) = read_yes_no("Print out Slater integrals? (y/n)")
-        write (error_unit, *) "Make summary printout on progress", &
+        write (output_unit, *) "Make summary printout on progress", &
             " of each iteration in SOLVE?"
         rmcdhf_debug_flags(22) = read_yes_no()
-        write (error_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and make printer plots", &
             " of subshell radial functions on", " each iteration in SOLVE?"
         rmcdhf_debug_flags(23) = read_yes_no()
-        write (error_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and make printer plots", &
             " of subshell radial functions", " after each SCF cycle?"
         rmcdhf_debug_flags(24) = read_yes_no()
-        write (error_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and make printer plots", &
             " of subshell radial functions on", " convergence?"
         rmcdhf_debug_flags(25) = read_yes_no()
-        write (error_unit, *) "List compositions of exchange", " potentials?"
+        write (output_unit, *) "List compositions of exchange", " potentials?"
         rmcdhf_debug_flags(27) = read_yes_no()
-        write (error_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and make printer plots", &
             " of exchange potentials?"
         rmcdhf_debug_flags(28) = read_yes_no()
-        write (error_unit, *) "List compositions of direct", " potentials?"
+        write (output_unit, *) "List compositions of direct", " potentials?"
         rmcdhf_debug_flags(29) = read_yes_no()
-        write (error_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and make printer plots", &
             " of direct potentials?"
         rmcdhf_debug_flags(30) = read_yes_no()
         rmcdhf_debug_flags(1:30) = .true.

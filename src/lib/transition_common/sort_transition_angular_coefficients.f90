@@ -11,7 +11,7 @@ contains
     subroutine sort_transition_angular_coefficients(coefficient_scratch_unit, transition_angular_unit, print_details, &
         & initial_block_index, final_block_index, process_layout)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: iostat_end, output_unit
+        use, intrinsic :: iso_fortran_env, only: iostat_end, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: orbital_index_radix
@@ -83,7 +83,7 @@ contains
                 record_coefficients(record_entry_index),record_entry_index=1, &
                 & record_coefficient_count)
             if (io_status /= 0) then
-                write (output_unit, *) "sort_transition_angular_coefficients: Error reading CSF-based file."
+                write (error_unit, *) "sort_transition_angular_coefficients: Error reading CSF-based file."
                 stop
             end if
             if (initial_csf_index==0 .or. final_csf_index==0 .or. record_coefficient_count==0) cycle
@@ -265,12 +265,12 @@ contains
         if (allocated(record_integral_labels)) then
             deallocate(record_integral_labels)
         else
-            write(*,'(a)') "sort_transition_angular_coefficients: record_integral_labels is not allocated"
+            write(error_unit,'(a)') "sort_transition_angular_coefficients: record_integral_labels is not allocated"
         end if
         if (allocated(record_coefficients)) then
             deallocate(record_coefficients)
         else
-            write(*,'(a)') "sort_transition_angular_coefficients: record_coefficients is not allocated"
+            write(error_unit,'(a)') "sort_transition_angular_coefficients: record_coefficients is not allocated"
         end if
         call resize_transition_label_arrays (first_coefficient_indices, node_integral_labels, parent_nodes, &
             & left_child_nodes, coefficient_end_offsets, right_child_nodes, sorted_integral_labels, &

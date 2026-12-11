@@ -9,7 +9,7 @@ contains
 
     subroutine calculate_biorthogonal_overlap
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use biorthogonal_orbital_sets, only: final_orbital_symmetry_labels, initial_orbital_symmetry_labels, &
             final_orbital_count, initial_orbital_count, final_orbital_principal_n, final_orbital_kappa, &
             initial_orbital_principal_n, initial_orbital_kappa
@@ -26,7 +26,7 @@ contains
                 ! The shared quadrature stops at the shorter of the two radial supports.
                 call calculate_biorthogonal_radial_overlap(initial_orbital_index, final_orbital_index, radial_overlap)
 
-                write (*,'(a,i2,a,a,i2,a,a,es20.12e3)') "<",initial_orbital_principal_n(initial_orbital_index), &
+                write (output_unit,'(a,i2,a,a,i2,a,a,es20.12e3)') "<",initial_orbital_principal_n(initial_orbital_index), &
                     initial_orbital_symmetry_labels(initial_orbital_index), &
                     "|",final_orbital_principal_n(final_orbital_index),final_orbital_symmetry_labels(final_orbital_index),"> =", &
                     radial_overlap

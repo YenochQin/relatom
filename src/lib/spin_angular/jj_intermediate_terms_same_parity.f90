@@ -11,7 +11,7 @@ contains
         intermediate_shell_codes,intermediate_shell_values,two_tensor_rank,first_intermediate_term, &
         last_intermediate_term,occupation_change) result(coupling_allowed)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use numeric_constants,          only: half
         use jj_reduced_coefficients, only: last_same_parity_terms_low_j, first_same_parity_terms_low_j
         use jj_reduced_coefficients_9, only: last_same_parity_terms_two_j_9, first_same_parity_terms_two_j_9
@@ -57,7 +57,7 @@ contains
                 last_bra_range_term=last_same_parity_terms_two_j_9(bra_term_lookup_index)
                 last_intermediate_term=last_same_parity_terms_two_j_9(ket_term_lookup_index)
             else
-                print*, "ERROR in select_same_parity_intermediate_terms"
+                write (error_unit, *)  "ERROR in select_same_parity_intermediate_terms"
                 stop
             end if
         else

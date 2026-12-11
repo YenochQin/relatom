@@ -11,7 +11,7 @@ contains
     subroutine diagonalize_hamiltonian_block(first_davidson_solve, print_details, symmetry_block_index, &
         block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use ci_root_phase, only: orient_ci_root
         use atomic_calculation_state, only: requested_level_indices
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
@@ -95,7 +95,7 @@ contains
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
             if (csf_count > submatrix_order_limit) then
-                write (*, *) "Calling solve_davidson_eigenpairs!!!", iteration_limit
+                write (output_unit, *) "Calling solve_davidson_eigenpairs!!!", iteration_limit
 
                 ! Call Davidson eigensolver
 
@@ -129,22 +129,23 @@ contains
                 if (associated(matrix_diagonal)) then
                     deallocate(matrix_diagonal)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(selected_pair_indices)) then
                     deallocate(selected_pair_indices)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
 
-                write (*, '("solve_davidson_eigenpairs: ",1i3," loops; ",1i3," matrix-vector multiplies.")') iteration_count, &
+                write (output_unit, &
+                    '("solve_davidson_eigenpairs: ",1i3," loops; ",1i3," matrix-vector multiplies.")') iteration_count, &
                     & matrix_vector_product_count
-                if (eigensolver_status /= 0) write (*, &
+                if (eigensolver_status /= 0) write (error_unit, &
                     & '(" Davidson eigensolver returned eigensolver_status = ",1i4)') eigensolver_status
             end if
             ! Copy the requested eigenpairs from the workspace.
@@ -167,7 +168,7 @@ contains
             if (associated(real_workspace)) then
                 deallocate(real_workspace)
             else
-                write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
             end if
         end if
         do solved_root_index = 1, eigenvector_counts_by_block(symmetry_block_index)

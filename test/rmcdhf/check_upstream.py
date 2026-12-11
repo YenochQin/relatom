@@ -62,6 +62,7 @@ NATIVE_IO_SNAPSHOT = Path("docs/reference/rmcdhf_native_io_snapshot.json")
 INTEGRATED_NAMES_SNAPSHOT = Path("docs/reference/rmcdhf_integrated_names_snapshot.json")
 SCIENTIFIC_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_scientific_output_snapshot.json")
 MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapshot.json")
+STANDARD_OUTPUT_ROUTING_SNAPSHOT = Path("docs/reference/rmcdhf_standard_output_routing_snapshot.json")
 
 
 ACTIVE_SOLVERS = ("rmcdhf", "rmcdhf_mpi")
@@ -847,6 +848,16 @@ def main(root: Path) -> None:
         assert name in expected, name
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= rank_scratch["files"]
+
+    output_routing = read_snapshot(root / STANDARD_OUTPUT_ROUTING_SNAPSHOT)
+    assert output_routing["schema_version"] == 1
+    assert output_routing["previous_manifest_sha256"] == hashlib.sha256(
+        (root / MPI_RANK_SCRATCH_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    for name, record in output_routing["files"].items():
+        assert (name in expected or name in added) and name.endswith(".f90"), name
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= output_routing["files"]
 
     actual = {
         path

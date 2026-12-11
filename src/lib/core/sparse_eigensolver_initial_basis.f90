@@ -10,7 +10,7 @@ contains
         & start_vectors_and_eigenvalues, &
         & sparse_matrix_values, column_end_offsets, row_indices)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, int64
+        use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit
         use blas_lapack_interfaces, only: dcopy, dspevx
         implicit none (type, external)
 
@@ -77,32 +77,32 @@ contains
         if (associated(packed_submatrix)) then
             deallocate(packed_submatrix)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: packed_submatrix is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: packed_submatrix is not allocated"
         end if
         if (associated(eigenvalues)) then
             deallocate(eigenvalues)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: eigenvalues is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: eigenvalues is not allocated"
         end if
         if (associated(eigenvectors)) then
             deallocate(eigenvectors)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: eigenvectors is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: eigenvectors is not allocated"
         end if
         if (associated(real_workspace)) then
             deallocate(real_workspace)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: real_workspace is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: real_workspace is not allocated"
         end if
         if (associated(integer_workspace)) then
             deallocate(integer_workspace)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: integer_workspace is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: integer_workspace is not allocated"
         end if
         if (associated(failed_eigenvector_indices)) then
             deallocate(failed_eigenvector_indices)
         else
-            write(*,'(a)') "estimate_sparse_initial_basis: failed_eigenvector_indices is not allocated"
+            write(error_unit,'(a)') "estimate_sparse_initial_basis: failed_eigenvector_indices is not allocated"
         end if
 
         return

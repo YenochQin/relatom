@@ -9,6 +9,7 @@ contains
     subroutine select_one_electron_tensor_recoupling(active_shell_count,first_shell_position,second_shell_position,tensor_rank, &
         & coupling_allowed)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use csf_pair_angular_state,             only: peel_orbital_count, bra_intermediate_couplings, &
             ket_intermediate_couplings, peel_orbital_indices, bra_subshell_quantum_codes, ket_subshell_quantum_codes
         use angular_triangle_and_parity, only: satisfies_angular_triangle_and_parity
@@ -37,7 +38,7 @@ contains
             two_bra_chain_j=bra_subshell_quantum_codes(3,orbital_index)-1
             two_ket_chain_j=ket_subshell_quantum_codes(3,orbital_index)-1
         else
-            print*, "ERROR in select_one_electron_tensor_recoupling"
+            write (error_unit, *)  "ERROR in select_one_electron_tensor_recoupling"
             stop
         end if
 

@@ -9,7 +9,7 @@ contains
     subroutine evaluate_jj_aw(bra_shell_codes,bra_shell_values,ket_shell_codes,ket_shell_values,w_angular_rank, &
         total_angular_rank,q_projection_1,q_projection_2,q_projection_3,aw_matrix_element)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use numeric_constants,          only: zero, two, tenth, angular_tolerance
         use jj_intermediate_terms_ket_parity, only: select_ket_parity_intermediate_terms
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
@@ -46,7 +46,7 @@ contains
                     bra_shell_codes,bra_shell_values,ket_shell_codes,ket_shell_values,aw_matrix_element)
                 return
             else
-                print*, "ERROR in evaluate_jj_aw"
+                write (error_unit, *)  "ERROR in evaluate_jj_aw"
                 stop
             end if
         else if(ket_shell_codes(3) > 9) then

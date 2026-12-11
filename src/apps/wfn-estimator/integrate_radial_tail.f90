@@ -12,7 +12,7 @@ contains
     subroutine integrate_radial_tail(orbital_index, large_component_values, small_component_values, &
         matching_grid_index, inward_start_grid_index)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters, only: max_radial_points
         use atomic_calculation_state, only: working_tolerance, speed_of_light_au, maximum_exp_argument
         use radial_grid_state, only: radial_point_count, radial_grid
@@ -53,7 +53,7 @@ contains
                 if (.not.(tail_decay_constant*(radial_grid(radial_index)-matching_radius) > tail_start_exponent_threshold)) cycle
                 inward_start_grid_index = radial_index
             else
-                write (*, '("integrate_radial_tail: Grid may be of insufficient extent")')
+                write (error_unit, '("integrate_radial_tail: Grid may be of insufficient extent")')
                 inward_start_grid_index = outermost_inward_start_index
             end if
             exit

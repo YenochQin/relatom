@@ -8,6 +8,7 @@ contains
     ! Create a directory from the first path_length characters and return the system status.
     subroutine create_mpi_directory (directory_path, path_length, directory_status)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use posix_services, only: make_directory
         implicit none (type, external)
 
@@ -24,7 +25,7 @@ contains
 
         call make_directory (directory_path(1:path_length), directory_status)
         if (directory_status/=0) then
-            print*, " create_mpi_directory error message = ", trim(mkdir_error_message)
+            write (error_unit, *)  " create_mpi_directory error message = ", trim(mkdir_error_message)
         end if
         return
     end subroutine create_mpi_directory

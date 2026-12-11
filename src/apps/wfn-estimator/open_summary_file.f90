@@ -11,7 +11,7 @@ contains
     subroutine open_summary_file(default_summary_path)
         ! Module dependencies
         use calculation_file_units, only: summary_output_unit
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -21,10 +21,10 @@ contains
         integer :: open_status
         character(256) :: open_message
         character :: summary_file_path*256
-        write (error_unit, "(3A)") "Summary file [", default_summary_path, "]:"
+        write (output_unit, "(3A)") "Summary file [", default_summary_path, "]:"
         call flush_answer_prompt()
         read (*, "(A)") summary_file_path
-        write (error_unit, "(a)") ""
+        write (output_unit, "(a)") ""
         if (len_trim(summary_file_path) == 0) summary_file_path = default_summary_path
         do
             open (newunit=summary_output_unit, file=summary_file_path, form="formatted", status="unknown", &
@@ -32,10 +32,10 @@ contains
             if (open_status == 0) exit
             write (error_unit, "(a)") trim(open_message)
             do
-                write (error_unit, "(A)") "Enter a new summary file name:"
+                write (output_unit, "(A)") "Enter a new summary file name:"
                 call flush_answer_prompt()
                 read (*, "(A)") summary_file_path
-                write (error_unit, "(a)") ""
+                write (output_unit, "(a)") ""
                 if (len_trim(summary_file_path) > 0) exit
             end do
         end do

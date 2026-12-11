@@ -12,7 +12,7 @@ contains
         use input_error_handling, only: abort_input
         use radial_wavefunction_format, only: wavefunction_layout, read_wavefunction_header, read_orbital_metadata, &
             open_wavefunction_input, read_orbital_payload
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use calculation_state_files, only: orbital_input_path
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
@@ -72,11 +72,11 @@ contains
             if (squared_kappa >= squared_nuclear_coupling) then
                 basis_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
             else
-                write (output_unit, *) "read_final_radial_wavefunctions: Imaginary gamma parameter"
-                write (output_unit, *) " for ", basis_principal_n(orbital_index), basis_symmetry_labels(orbital_index), &
+                write (error_unit, *) "read_final_radial_wavefunctions: Imaginary gamma parameter"
+                write (error_unit, *) " for ", basis_principal_n(orbital_index), basis_symmetry_labels(orbital_index), &
                     " orbital; the"
-                write (output_unit, *) " point model for the nucleus"
-                write (output_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
+                write (error_unit, *) " point model for the nucleus"
+                write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
                 stop
             end if
         end do
@@ -84,9 +84,9 @@ contains
         if (io_status /= 0) error stop "Invalid radial wavefunction header"
 
         if (trace_level >= 100) then
-            write (*, *) "******************"
-            write (*, *) " Entering lodrwff"
-            write (*, *) "******************"
+            write (output_unit, *) "******************"
+            write (output_unit, *) " Entering lodrwff"
+            write (output_unit, *) "******************"
         end if
 
         do
@@ -119,15 +119,16 @@ contains
                         stored_radial_grid, group_ordered_orbital_index, interpolated_norm, abort_handler)
                     final_radial_orbitals%origin_parameters(group_ordered_orbital_index) = &
                         stored_origin_parameter / sqrt(interpolated_norm)
-                    if (trace_level >= 100) write (*, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') final_orbital_principal_n &
+                    if (trace_level >= 100) write (output_unit, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') &
+                        final_orbital_principal_n &
                         (group_ordered_orbital_index), &
                         final_orbital_symmetry_labels(group_ordered_orbital_index), &
                             final_orbital_energy_parameters(group_ordered_orbital_index)&
                         , interpolated_norm
                     if (trace_level > 1000) then
-                        write (*, *) "large_components, small_components, stored_radial_grid"
+                        write (output_unit, *) "large_components, small_components, stored_radial_grid"
                         do trace_grid_index = 1, final_radial_orbitals%last_grid_index(group_ordered_orbital_index)
-                            write (*, '(3(1x,es24.16e3))') &
+                            write (output_unit, '(3(1x,es24.16e3))') &
                                 final_radial_orbitals%large_components(trace_grid_index,group_ordered_orbital_index), &
                                 final_radial_orbitals%small_components(trace_grid_index,group_ordered_orbital_index), &
                                 stored_radial_grid(trace_grid_index)
@@ -149,15 +150,15 @@ contains
         end if
         write (output_unit, *) "Finished reading radial wavefunctions for the final state."
         if (trace_level >= 100) then
-            write (*, *) "Sorted orbitals should follow the ordering in prepare_biorthogonal_subshells"
+            write (output_unit, *) "Sorted orbitals should follow the ordering in prepare_biorthogonal_subshells"
             do orbital_index = 1, final_orbital_count
-                write (*, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') final_orbital_principal_n(orbital_index), &
+                write (output_unit, '(2x,i2,a2,4x,1es23.15e3,4x,1es23.15e3)') final_orbital_principal_n(orbital_index), &
                     final_orbital_symmetry_labels(orbital_index), final_orbital_energy_parameters(orbital_index), interpolated_norm
             end do
-            write (*, *)
-            write (*, *) "*****************"
-            write (*, *) " Leaving lodrwff"
-            write (*, *) "*****************"
+            write (output_unit, *)
+            write (output_unit, *) "*****************"
+            write (output_unit, *) " Leaving lodrwff"
+            write (output_unit, *) "*****************"
         end if
 
         return

@@ -12,7 +12,7 @@ contains
         ! Module dependencies
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
-        use, intrinsic :: iso_fortran_env, only: real64, int64
+        use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use grasp_parameters,   only: max_orbitals
         use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
@@ -80,8 +80,7 @@ contains
         integer(int64) :: max_rank_stored_element_count
         integer :: block_two_j_plus_one, block_parity_sign
         integer :: previous_block_index, local_csf_record_count, level_index, coefficient_csf_index, orbital_index
-        integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index, &
-            & energy_difference_mode
+        integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index
         ! Initialize the state shared by the symmetry blocks.
         call prepare_correction_integral_tables (max_orbital_two_j, inverse_nuclear_mass)
 
@@ -130,7 +129,7 @@ contains
 
             if (estimate_self_energy) then
                 if (mpi_rank == 0) then
-                    print *, "Entering QED ..."
+                    write (output_unit, *)  "Entering QED ..."
 
                     write (summary_output_unit,*)
                     write (summary_output_unit,*) " Self Energy Corrections: "
@@ -195,7 +194,7 @@ contains
                         hamiltonian_energy_shift + shifted_eigenvalues(:active_level_count), &
                         csf_mixing_coefficients(:int(csf_count,int64)*active_level_count), abort_input_mpi)
 
-                    print *, "RCI90 MIXing coefficients File generated."
+                    write (output_unit, *)  "RCI90 MIXing coefficients File generated."
                 end if
                 ! Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then
@@ -210,7 +209,7 @@ contains
                 ! eigenvalues and eigenvectors are not modified by these
                 ! estimates
                 if (.not.estimate_self_energy) then
-                    if (mpi_rank == 0)            print *, "Entering QED ..."
+                    if (mpi_rank == 0)            write (output_unit, *)  "Entering QED ..."
                     allocate(corrected_level_energies(active_level_count), stat=storage_status)
                     if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate corrected_level_energies"
                     if (mpi_rank == 0) then
@@ -248,19 +247,19 @@ contains
                         call write_level_energies &
                             & (hamiltonian_energy_shift, corrected_level_energies, block_two_j_plus_one, &
                             block_parity_sign, active_level_indices, &
-                            active_level_count,energy_difference_mode)
+                            active_level_count, mode=0)
                     end if
                     if (associated(corrected_level_energies)) then
                         deallocate(corrected_level_energies)
                     else
-                        write(*,'(a)') "solve_hamiltonian_blocks: corrected_level_energies is not allocated"
+                        write(error_unit,'(a)') "solve_hamiltonian_blocks: corrected_level_energies is not allocated"
                     end if
                 end if
 
                 if (associated(active_level_indices)) then
                     deallocate(active_level_indices)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: active_level_indices is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: active_level_indices is not allocated"
                 end if
                 deallocate(shifted_eigenvalues)
                 deallocate(csf_mixing_coefficients)
@@ -271,12 +270,12 @@ contains
             if (associated(csf_self_energies)) then
                 deallocate(csf_self_energies)
             else
-                write(*,'(a)') "solve_hamiltonian_blocks: csf_self_energies is not allocated"
+                write(error_unit,'(a)') "solve_hamiltonian_blocks: csf_self_energies is not allocated"
             end if
             if (associated(orbital_occupation_weights)) then
                 deallocate(orbital_occupation_weights)
             else
-                write(*,'(a)') "solve_hamiltonian_blocks: orbital_occupation_weights is not allocated"
+                write(error_unit,'(a)') "solve_hamiltonian_blocks: orbital_occupation_weights is not allocated"
             end if
 
         end do
@@ -287,50 +286,50 @@ contains
         if (associated(csf_counts_by_block)) then
             deallocate(csf_counts_by_block)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: csf_counts_by_block is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: csf_counts_by_block is not allocated"
         end if
         if (associated(eigenvector_counts_by_block)) then
             deallocate(eigenvector_counts_by_block)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: eigenvector_counts_by_block is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: eigenvector_counts_by_block is not allocated"
         end if
         if (associated(highest_selected_level_by_block)) then
             deallocate(highest_selected_level_by_block)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: highest_selected_level_by_block is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: highest_selected_level_by_block is not allocated"
         end if
         if (associated(csf_cutoff_by_block)) then
             deallocate(csf_cutoff_by_block)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: csf_cutoff_by_block is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: csf_cutoff_by_block is not allocated"
         end if
         if (allocated(requested_level_indices)) then
             deallocate(requested_level_indices)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: requested_level_indices is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: requested_level_indices is not allocated"
         end if
 
         if (associated(local_slater_integral_values)) then
             deallocate(local_slater_integral_values)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: local_slater_integral_values is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: local_slater_integral_values is not allocated"
         end if
         if (associated(local_slater_integral_indices)) then
             deallocate(local_slater_integral_indices)
         else
-            write(*,'(a)') "solve_hamiltonian_blocks: local_slater_integral_indices is not allocated"
+            write(error_unit,'(a)') "solve_hamiltonian_blocks: local_slater_integral_indices is not allocated"
         end if
         ! Release the Dirac-Coulomb integral lists.
         if (coulomb_integral_count > 0) then
             if (allocated(coulomb_integral_indices)) then
                 deallocate(coulomb_integral_indices)
             else
-                write(*,'(a)') "solve_hamiltonian_blocks: coulomb_integral_indices is not allocated"
+                write(error_unit,'(a)') "solve_hamiltonian_blocks: coulomb_integral_indices is not allocated"
             end if
             if (allocated(coulomb_integral_values)) then
                 deallocate(coulomb_integral_values)
             else
-                write(*,'(a)') "solve_hamiltonian_blocks: coulomb_integral_values is not allocated"
+                write(error_unit,'(a)') "solve_hamiltonian_blocks: coulomb_integral_values is not allocated"
             end if
         end if
         ! Release the Breit integral lists.
@@ -339,72 +338,72 @@ contains
                 if (allocated(breit_integral_indices_1)) then
                     deallocate(breit_integral_indices_1)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_1 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_1 is not allocated"
                 end if
                 if (allocated(breit_integral_values_1)) then
                     deallocate(breit_integral_values_1)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_1 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_1 is not allocated"
                 end if
             end if
             if (breit_integral_counts(2) > 0) then
                 if (allocated(breit_integral_indices_2)) then
                     deallocate(breit_integral_indices_2)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_2 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_2 is not allocated"
                 end if
                 if (allocated(breit_integral_values_2)) then
                     deallocate(breit_integral_values_2)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_2 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_2 is not allocated"
                 end if
             end if
             if (breit_integral_counts(3) > 0) then
                 if (allocated(breit_integral_indices_3)) then
                     deallocate(breit_integral_indices_3)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_3 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_3 is not allocated"
                 end if
                 if (allocated(breit_integral_values_3)) then
                     deallocate(breit_integral_values_3)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_3 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_3 is not allocated"
                 end if
             end if
             if (breit_integral_counts(4) > 0) then
                 if (allocated(breit_integral_indices_4)) then
                     deallocate(breit_integral_indices_4)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_4 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_4 is not allocated"
                 end if
                 if (allocated(breit_integral_values_4)) then
                     deallocate(breit_integral_values_4)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_4 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_4 is not allocated"
                 end if
             end if
             if (breit_integral_counts(5) > 0) then
                 if (allocated(breit_integral_indices_5)) then
                     deallocate(breit_integral_indices_5)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_5 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_5 is not allocated"
                 end if
                 if (allocated(breit_integral_values_5)) then
                     deallocate(breit_integral_values_5)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_5 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_5 is not allocated"
                 end if
             end if
             if (breit_integral_counts(6) > 0) then
                 if (allocated(breit_integral_indices_6)) then
                     deallocate(breit_integral_indices_6)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_6 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_6 is not allocated"
                 end if
                 if (allocated(breit_integral_values_6)) then
                     deallocate(breit_integral_values_6)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: breit_integral_values_6 is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_6 is not allocated"
                 end if
             end if
         end if
@@ -414,12 +413,12 @@ contains
                 if (allocated(kinetic_integral_indices)) then
                     deallocate(kinetic_integral_indices)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: kinetic_integral_indices is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: kinetic_integral_indices is not allocated"
                 end if
                 if (allocated(kinetic_integral_values)) then
                     deallocate(kinetic_integral_values)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: kinetic_integral_values is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: kinetic_integral_values is not allocated"
                 end if
             end if
         end if
@@ -428,12 +427,12 @@ contains
                 if (allocated(vinti_integral_indices)) then
                     deallocate(vinti_integral_indices)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: vinti_integral_indices is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vinti_integral_indices is not allocated"
                 end if
                 if (allocated(vinti_integral_values)) then
                     deallocate(vinti_integral_values)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: vinti_integral_values is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vinti_integral_values is not allocated"
                 end if
             end if
         end if
@@ -443,12 +442,12 @@ contains
                 if (allocated(vacuum_polarization_integral_indices)) then
                     deallocate(vacuum_polarization_integral_indices)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_indices is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_indices is not allocated"
                 end if
                 if (allocated(vacuum_polarization_integral_values)) then
                     deallocate(vacuum_polarization_integral_values)
                 else
-                    write(*,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_values is not allocated"
+                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_values is not allocated"
                 end if
             end if
         end if

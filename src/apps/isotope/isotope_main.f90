@@ -1,7 +1,7 @@
 ! Calculate the electronic mass-shift and field-shift factors used in isotope shifts.
 program isotope_main
     !  Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
     use calculation_state_files, only: report_state_inputs
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
@@ -42,7 +42,7 @@ program isotope_main
     integer :: mixing_file_kind, unused_core_subshell_count
     integer(int64) :: start_clock_count
 
-    call begin_run_timer (start_clock_count, "isotope_main", log_unit=error_unit, banner=isotope_shift_banner, &
+    call begin_run_timer (start_clock_count, "isotope_main", log_unit=output_unit, banner=isotope_shift_banner, &
         startup=isotope_startup)
     ! Matrix elements smaller than CUTOFF are not accumulated
     matrix_element_screening_cutoff = 1.0e-10_real64
@@ -54,7 +54,7 @@ program isotope_main
     end if
 
     call read_state_name(state_name)
-    print *
+    write (output_unit, *)
 
     read_ci_mixing = read_yes_no("Mixing coefficients from a CI calc.? (y/n)")
     if (read_ci_mixing) then
@@ -62,7 +62,7 @@ program isotope_main
     else
         mixing_file_kind = 1
     end if
-    write (error_unit, *)
+    write (output_unit, *)
 
     call configure_debug_output
     ! Initialize machine-dependent constants.
@@ -70,7 +70,7 @@ program isotope_main
     ! Initialize physical constants.
     call initialize_physical_constants
     ! Load the configuration state functions from the descriptor pair.
-    call report_state_inputs(state_name, mixing_file_kind == 0, error_unit)
+    call report_state_inputs(state_name, mixing_file_kind == 0, output_unit)
     call load_angular_csf_basis(state_name,unused_core_subshell_count)
     ! Prepare the radial grid and load the orbitals.
     call read_nucleus_data(nucleus_data_filename)
@@ -84,9 +84,9 @@ program isotope_main
     ! Initialize the log-factorial table for angular algebra.
     call initialize_log_factorial_table
     ! Proceed with the RIS calculation
-    call write_run_stage("Isotope shifts", error_unit)
+    call write_run_stage("Isotope shifts", output_unit)
     call calculate_isotope_shifts(state_name)
 
-    call finish_run_timer (start_clock_count, "isotope_main", log_unit=error_unit)
+    call finish_run_timer (start_clock_count, "isotope_main", log_unit=output_unit)
     stop
 end  program isotope_main

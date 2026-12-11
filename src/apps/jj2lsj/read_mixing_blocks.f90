@@ -12,7 +12,7 @@ contains
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use calculation_state_files, only: mixing_input_path
         use atomic_calculation_state, only: electron_count
@@ -123,7 +123,7 @@ contains
         if (preceding_level_count /= total_level_count) error stop "JJ2LSJ mixing blocks disagree with total level count"
         hamiltonian_energy_shift = csf_weighted_energy_shift/energy_shift_csf_count
 
-        if (total_csf_count /= energy_shift_csf_count) write (output_unit, *) &
+        if (total_csf_count /= energy_shift_csf_count) write (error_unit, *) &
             "Not all blocks are diagonalized --- Average E ", "not correct"
 
         ! Express all retained energies relative to the shared origin.

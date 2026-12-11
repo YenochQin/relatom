@@ -10,7 +10,7 @@ contains
     ! Handle a scalar directly and report a singular matrix through fail_input_io.
     subroutine invert_dense_submatrix(matrix, inverse_workspace, leading_dimension, submatrix_order, abort_handler)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
         ! Procedure interfaces
@@ -44,7 +44,7 @@ contains
                 & inversion_status, leading_dimension)
         end if
         if (inversion_status /= 0) then
-            write (output_unit, "(A,I3)") "Matrix inversion failed with inversion_status = ", inversion_status
+            write (error_unit, "(A,I3)") "Matrix inversion failed with inversion_status = ", inversion_status
             call fail_input_io(0, -1, "Singular biorthogonal overlap matrix", abort_handler)
         end if
         trace_level = 0

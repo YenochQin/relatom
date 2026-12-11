@@ -10,6 +10,7 @@ contains
         & include_closed_shell_terms, &
         interaction_type)
         ! Module dependencies
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use csf_pair_angular_state, only: bra_intermediate_couplings, ket_intermediate_couplings, bra_subshell_quantum_codes, &
             ket_subshell_quantum_codes, peel_orbital_indices, core_orbital_indices, core_orbital_count, peel_orbital_count, &
@@ -46,7 +47,7 @@ contains
         if (check_two_electron_csf_pair(bra_csf_index,ket_csf_index) == 0) return
         call prepare_csf_pair_quantum_numbers (bra_csf_index,ket_csf_index)
         if (orbital_count < 1) then
-            print *, "No subshells for two-electron angular coefficients."
+            write (error_unit, *)  "No subshells for two-electron angular coefficients."
             stop
         end if
         if (peel_orbital_count /= 0 .and. peel_orbital_count /= 1) then
@@ -132,7 +133,7 @@ contains
                 ! The changed shell pair is already known. Loop only over occupied partners.
                 last_outer_position = 1
             case default
-                write (*,'(A,I0)') "Unexpected total occupation difference: ", total_occupation_difference
+                write (error_unit,'(A,I0)') "Unexpected total occupation difference: ", total_occupation_difference
                 stop
             end select
             do outer_peel_position = 1,last_outer_position

@@ -254,17 +254,17 @@ contains
                     if (associated(channel_coefficients)) then
                         deallocate(channel_coefficients)
                     else
-                        write(*,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
+                        write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
                     end if
                     if (associated(channel_csf_columns)) then
                         deallocate(channel_csf_columns)
                     else
-                        write(*,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
+                        write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
                     end if
                     if (associated(channel_matrix_positions)) then
                         deallocate(channel_matrix_positions)
                     else
-                        write(*,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
+                        write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
                     end if
                     coefficient_buffer_size = contribution_count
                     allocate(channel_coefficients(coefficient_buffer_size), stat=storage_status)
@@ -417,17 +417,18 @@ contains
                         if (associated(channel_coefficients)) then
                             deallocate(channel_coefficients)
                         else
-                            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
+                            write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
                         end if
                         if (associated(channel_csf_columns)) then
                             deallocate(channel_csf_columns)
                         else
-                            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
+                            write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
                         end if
                         if (associated(channel_matrix_positions)) then
                             deallocate(channel_matrix_positions)
                         else
-                            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
+                            write(error_unit,'(a)') &
+                                "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
                         end if
                         coefficient_buffer_size = contribution_count
                         allocate(channel_coefficients(coefficient_buffer_size), stat=storage_status)
@@ -697,17 +698,17 @@ contains
         if (associated(channel_coefficients)) then
             deallocate(channel_coefficients)
         else
-            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
+            write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_coefficients is not allocated"
         end if
         if (associated(channel_csf_columns)) then
             deallocate(channel_csf_columns)
         else
-            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
+            write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_csf_columns is not allocated"
         end if
         if (associated(channel_matrix_positions)) then
             deallocate(channel_matrix_positions)
         else
-            write(*,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
+            write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
         end if
 
         return

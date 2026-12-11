@@ -113,12 +113,12 @@ program gj_mpi
     if (associated(diagonal_magnetic_elements)) then
         deallocate(diagonal_magnetic_elements)
     else
-        write(*,'(a)') "GJ_MPI: diagonal_magnetic_elements is not allocated"
+        write(error_unit,'(a)') "GJ_MPI: diagonal_magnetic_elements is not allocated"
     end if
     if (associated(diagonal_anomalous_elements)) then
         deallocate(diagonal_anomalous_elements)
     else
-        write(*,'(a)') "GJ_MPI: diagonal_anomalous_elements is not allocated"
+        write(error_unit,'(a)') "GJ_MPI: diagonal_anomalous_elements is not allocated"
     end if
     call release_shared_csf()
     call finish_mpi_application(mpi_rank, start_clock_count, "GJ_MPI")

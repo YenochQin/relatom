@@ -8,7 +8,7 @@ module aitken_interpolation
 contains
     subroutine interpolate_aitken(tabulated_x, tabulated_y, table_size, target_x, interpolated_y, relative_tolerance)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         implicit none (type, external)
 
         ! Arguments
@@ -35,11 +35,11 @@ contains
         if (target_x < tabulated_x(1)) then
             lower_bracket_index = 1
             upper_bracket_index = 1
-            write (*, '("interpolate_aitken: Extrapolating, not interpolating.")')
+            write (error_unit, '("interpolate_aitken: Extrapolating, not interpolating.")')
         else if (target_x > tabulated_x(table_size)) then
             lower_bracket_index = table_size
             upper_bracket_index = table_size
-            write (*, '("interpolate_aitken: Extrapolating, not interpolating.")')
+            write (error_unit, '("interpolate_aitken: Extrapolating, not interpolating.")')
         else
             candidate_node_index = 0
             do
@@ -93,7 +93,7 @@ contains
         end do
         if (stencil_size == 1) then
             interpolated_y = estimates(1)
-            write (*,"(A)") "interpolate_aitken: One-point extrapolation; accuracy cannot be estimated."
+            write (error_unit,"(A)") "interpolate_aitken: One-point extrapolation; accuracy cannot be estimated."
             return
         end if
         ! Select the diagonal estimate with the smallest change relative to the previous estimate.
@@ -110,7 +110,8 @@ contains
 
         end do
         interpolated_y = estimates(best_estimate_index)
-        if (best_relative_change > relative_tolerance) write (*, '("interpolate_aitken: Accuracy of interpolation (",1es11.3e3,&
+        if (best_relative_change > relative_tolerance) write (error_unit, &
+            '("interpolate_aitken: Accuracy of interpolation (",1es11.3e3,&
             &") is"," below input criterion (",1es11.3e3,").")') best_relative_change, relative_tolerance
         return
         return

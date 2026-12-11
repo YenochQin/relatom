@@ -12,7 +12,7 @@ contains
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter, report_csf_completion
         use calculation_file_units, only: hyperfine_output_unit, summary_output_unit
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters,   only: max_orbitals
         use hamiltonian_correction_flags, only: use_first_order_csf_perturbation
         use atomic_calculation_state, only: vacuum_speed_of_light_au
@@ -531,17 +531,17 @@ contains
         if (associated(reduced_hyperfine_elements)) then
             deallocate(reduced_hyperfine_elements)
         else
-            write(*,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_hyperfine_elements is not allocated"
+            write(error_unit,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_hyperfine_elements is not allocated"
         end if
         if (associated(reduced_magnetic_elements)) then
             deallocate(reduced_magnetic_elements)
         else
-            write(*,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_magnetic_elements is not allocated"
+            write(error_unit,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_magnetic_elements is not allocated"
         end if
         if (associated(reduced_anomalous_elements)) then
             deallocate(reduced_anomalous_elements)
         else
-            write(*,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_anomalous_elements is not allocated"
+            write(error_unit,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_anomalous_elements is not allocated"
         end if
     end subroutine calculate_hyperfine_matrix_elements_mpi
 end module calculate_hyperfine_matrix_elements_mpi_interface

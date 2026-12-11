@@ -11,7 +11,7 @@ contains
     subroutine accumulate_closed_shell_breit(bra_csf_index, ket_csf_index, bra_list_position, bra_list_code, ket_core_list_position)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use breit_core_occupations, only: breit_core_orbital_occupations
         use numeric_constants, only: two, zero
         use debug_output_settings, only: closed_shell_breit_debug_flag
@@ -110,7 +110,7 @@ contains
         ! Calculate exchange interactions
         if (exchange_integral_type < 0) return
         if (exchange_nu_count > max_radial_order_count) then
-            write (*, '("accumulate_closed_shell_breit: Exchange radial order exceeds capacity.")')
+            write (error_unit, '("accumulate_closed_shell_breit: Exchange radial order exceeds capacity.")')
             stop
         end if
         exchange_coefficients(:,:exchange_nu_count) = zero

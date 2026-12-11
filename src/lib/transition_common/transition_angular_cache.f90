@@ -19,6 +19,7 @@ module transition_angular_cache
 
 contains
     subroutine open_cache(names, multipole, ranks, rank, unit, key, available)
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         character(*), intent(in) :: names(2)
         integer, intent(in) :: multipole, ranks, rank
         integer, intent(out) :: unit
@@ -65,11 +66,11 @@ contains
             end if
             if (available) then
                 rewind(unit)
-                write(*,*) "Angular data read from file: ", path
+                write(output_unit,*) "Angular data read from file: ", path
                 return
             end if
             close(unit)
-            write(*,*) "Rebuilding incompatible or incomplete transition cache: ", path
+            write(error_unit,*) "Rebuilding incompatible or incomplete transition cache: ", path
         end if
         ! Scratch and persistent files use the same angular record layout.
         if (angular_output_dump_flag == 1) then

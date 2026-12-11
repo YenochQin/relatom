@@ -89,7 +89,7 @@ program biorthtransform_mpi_main
         & start_clock_count,            &
         startup_directory, permanent_directory, rank_scratch_root, "BIORTHTRANSFORM_MPI", banner=biorthtransform_banner, &
             startup=biorthtransform_startup)
-    print*, "rank_scratch_root = ", trim(rank_scratch_root)
+    write (output_unit, *)  "rank_scratch_root = ", trim(rank_scratch_root)
 
     nucleus_file_path = trim(startup_directory)//"/"//nucleus_data_filename
 
@@ -98,8 +98,8 @@ program biorthtransform_mpi_main
     local_trace_level = 0
     trace_level = max0(local_trace_level,global_trace_level)
     if (mpi_rank == 0) then
-        print *
-        print *
+        write (output_unit, *)
+        write (output_unit, *)
 
         use_default_settings = read_yes_no("Default settings? (y/n)", abort_handler=terminal_abort)
         if (use_default_settings) then
@@ -140,7 +140,8 @@ program biorthtransform_mpi_main
     ! Resolve the input paths and prepare output for the transformed orbitals and mixing coefficients.
     call read_mpi_state_pair(state_names)
     if (state_names(1) == state_names(2)) then
-        if (mpi_rank == 0) write(*, "(a)") "Same state on both sides. Run transition with the original orbital and mixing files."
+        if (mpi_rank == 0) write(output_unit, "(a)") &
+            "Same state on both sides. Run transition with the original orbital and mixing files."
         call finish_mpi_application (mpi_rank, start_clock_count, "BIORTHTRANSFORM_MPI")
         stop
     end if
@@ -154,13 +155,13 @@ program biorthtransform_mpi_main
         call mpi_bcast(selected_final_j_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         call mpi_bcast(selected_final_two_j_plus_one, selected_final_j_count, mpi_integer, 0, mpi_comm_world, mpi_error_code)
     end if
-    print *, "mpi_rank = ",mpi_rank, " state_names(1) = ", trim(state_names(1))
-    print *, "mpi_rank = ",mpi_rank, " state_names(2) = ", trim(state_names(2))
+    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_names(1) = ", trim(state_names(1))
+    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_names(2) = ", trim(state_names(2))
     state_path_prefixes(1) = trim(startup_directory) // "/" // trim(state_names(1))
     state_path_prefixes(2) = trim(startup_directory) // "/" // trim(state_names(2))
-    print *, "mpi_rank = ",mpi_rank, " startup_directory = ", trim(startup_directory)
-    print *, "mpi_rank = ",mpi_rank, " state_path_prefixes(1) = ", trim(state_path_prefixes(1))
-    print *, "mpi_rank = ",mpi_rank, " state_path_prefixes(2) = ", trim(state_path_prefixes(2))
+    write (output_unit, *)  "mpi_rank = ",mpi_rank, " startup_directory = ", trim(startup_directory)
+    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_path_prefixes(1) = ", trim(state_path_prefixes(1))
+    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_path_prefixes(2) = ", trim(state_path_prefixes(2))
     ! Load the initial-state CSF descriptors.
     call load_csf_basis_mpi(state_path_prefixes(1), initial_core_subshell_count, basis_pool)
     csf_basis_ids(1) = basis_pool%basis_ids(1)
@@ -182,11 +183,11 @@ program biorthtransform_mpi_main
     call read_final_radial_wavefunctions (state_path_prefixes(2), global_trace_level, abort_input_mpi)
     ! Calculate the radial overlap matrices
     if (mpi_rank == 0) then
-        write (*, *)
-        write (*, *) " ******************************************"
-        write (*, *) "  Overlap matrix before orbital rotations"
-        write (*, *) " *****************************************"
-        write (*, *)
+        write (output_unit, *)
+        write (output_unit, *) " ******************************************"
+        write (output_unit, *) "  Overlap matrix before orbital rotations"
+        write (output_unit, *) " *****************************************"
+        write (output_unit, *)
     end if
 
     call calculate_orbital_overlap_matrix
@@ -205,11 +206,11 @@ program biorthtransform_mpi_main
         initial_orbital_rotation_matrices, initial_orbital_rotation_values, final_orbital_rotation_matrices, &
             & final_orbital_rotation_values)
     if (mpi_rank == 0) then
-        write (*, *)
-        write (*, *) " ****************************************"
-        write (*, *) "  Overlap matrix after orbital rotations"
-        write (*, *) " ****************************************"
-        write (*, *)
+        write (output_unit, *)
+        write (output_unit, *) " ****************************************"
+        write (output_unit, *) "  Overlap matrix after orbital rotations"
+        write (output_unit, *) " ****************************************"
+        write (output_unit, *)
     end if
 
     call calculate_orbital_overlap_matrix

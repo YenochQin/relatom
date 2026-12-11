@@ -79,7 +79,7 @@ program rangular_mpi_main
     calculation_files = files_for_state(state_name)
     if (mpi_rank == 0) call write_run_stage("Input")
     if (input_options%input_filename == "") input_options%input_filename = calculation_files%descriptors
-    if (mpi_rank == 0) write (*, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
+    if (mpi_rank == 0) write (output_unit, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
         "Basis header      "//descriptor_header_path(input_options%input_filename, input_options%header_filename)
     if (mpi_rank == 0) then
         open(newunit=angular_log_unit,file=trim(startup_directory)//"/"//calculation_files%angular_log,status="UNKNOWN")

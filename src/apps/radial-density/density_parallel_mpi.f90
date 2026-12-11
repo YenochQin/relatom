@@ -74,9 +74,10 @@ contains
 
     subroutine density_fail(message)
         ! Arguments
+        use, intrinsic :: iso_fortran_env, only: error_unit
         character(*), intent(in) :: message
 
-        write(*,*) radial_density_program_name//" rank ", mpi_rank, ": ", message
+        write(error_unit,*) radial_density_program_name//" rank ", mpi_rank, ": ", message
         call density_abort()
         error stop 1
     end subroutine density_fail

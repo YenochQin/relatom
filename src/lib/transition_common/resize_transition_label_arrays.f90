@@ -12,7 +12,7 @@ contains
         & left_child_nodes, coefficient_end_offsets, right_child_nodes, sorted_integral_labels, &
         label_capacity, resize_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         implicit none (type, external)
 
         ! Arguments
@@ -74,40 +74,40 @@ contains
             if (allocated(first_coefficient_indices)) then
                 deallocate(first_coefficient_indices)
             else
-                write(*,'(a)') "resize_transition_label_arrays: first_coefficient_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: first_coefficient_indices is not allocated"
             end if
             if (allocated(node_integral_labels)) then
                 deallocate(node_integral_labels)
             else
-                write(*,'(a)') "resize_transition_label_arrays: node_integral_labels is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: node_integral_labels is not allocated"
             end if
             if (allocated(parent_nodes)) then
                 deallocate(parent_nodes)
             else
-                write(*,'(a)') "resize_transition_label_arrays: parent_nodes is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: parent_nodes is not allocated"
             end if
             if (allocated(left_child_nodes)) then
                 deallocate(left_child_nodes)
             else
-                write(*,'(a)') "resize_transition_label_arrays: left_child_nodes is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: left_child_nodes is not allocated"
             end if
             if (allocated(coefficient_end_offsets)) then
                 deallocate(coefficient_end_offsets)
             else
-                write(*,'(a)') "resize_transition_label_arrays: coefficient_end_offsets is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: coefficient_end_offsets is not allocated"
             end if
             if (allocated(right_child_nodes)) then
                 deallocate(right_child_nodes)
             else
-                write(*,'(a)') "resize_transition_label_arrays: right_child_nodes is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: right_child_nodes is not allocated"
             end if
             if (allocated(sorted_integral_labels)) then
                 deallocate(sorted_integral_labels)
             else
-                write(*,'(a)') "resize_transition_label_arrays: sorted_integral_labels is not allocated"
+                write(error_unit,'(a)') "resize_transition_label_arrays: sorted_integral_labels is not allocated"
             end if
         case default
-            write (output_unit, *) "resize_transition_label_arrays: Invalid resize_mode = ", resize_mode
+            write (error_unit, *) "resize_transition_label_arrays: Invalid resize_mode = ", resize_mode
             stop
         end select
         return

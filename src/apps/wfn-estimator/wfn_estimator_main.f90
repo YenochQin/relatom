@@ -65,7 +65,7 @@ program wfn_estimator_main
     call initialize_physical_constants
     if (nondefault_options_flag /= 0) call open_summary_file(calculation_files%estimate_summary)
     call write_run_stage("Input")
-    write (*, "(2x,a)") "State             "//trim(state_name), "Basis header      "//input_options%header_path
+    write (output_unit, "(2x,a)") "State             "//trim(state_name), "Basis header      "//input_options%header_path
     call load_radial_header(input_options, core_subshell_count)
     call set_hydrogenic_screening (core_subshell_count)
     call read_calculation_options
@@ -93,6 +93,6 @@ program wfn_estimator_main
     end if
 
     call write_run_stage("Output")
-    write (*, "(2x,a)") "Initial orbitals  "//calculation_files%initial_orbitals
+    write (output_unit, "(2x,a)") "Initial orbitals  "//calculation_files%initial_orbitals
     call finish_run_timer(start_clock_count, "wfn-estimator")
 end program wfn_estimator_main

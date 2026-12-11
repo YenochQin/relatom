@@ -25,13 +25,19 @@ def label(ordinal: int, j: str, parity: str, energy: float, configuration: str) 
     )
 
 
-def run(binary: Path, *files: Path, stdin: str = "") -> subprocess.CompletedProcess[str]:
+def run(binary: Path, *files: Path | str, stdin: str = "") -> subprocess.CompletedProcess[str]:
     return subprocess.run([binary, *files], input=stdin, text=True, capture_output=True, check=False, timeout=5)
 
 
+def table(stdout: str) -> str:
+    start = stdout.index("\n Energy levels for ...\n")
+    end = stdout.index("\nDate and Time:", start)
+    return stdout[start:end]
+
+
 def rows(result: subprocess.CompletedProcess[str]) -> list[list[str]]:
-    assert result.returncode == 0, result.stderr
-    lines = result.stdout.splitlines()
+    assert result.returncode == 0 and not result.stderr, result.stderr
+    lines = table(result.stdout).splitlines()
     assert lines[:2] == ["", " Energy levels for ..."], result.stdout
     heading = next(i for i, line in enumerate(lines) if "No Pos  J " in line)
     assert "(a.u.)" in lines[heading + 1] and lines[heading + 1].count("(cm^-1)") == 2
@@ -53,13 +59,19 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
                       "    symmetry_block_count = 5   csf_count = 1042\n"
                       "    orbital_count = 16   electron_count = 28\n"
                       f"  Level labels      {labels}\n")
-    diagnostics = startup + mixing_summary
     completion = rf"\nDate and Time: {timestamps}\n"
-    assert re.fullmatch(re.escape(diagnostics) + completion, result.stderr), result.stderr
+    report = startup + mixing_summary + table(result.stdout)
+    assert re.fullmatch(re.escape(report) + completion, result.stdout), result.stdout
     combined = subprocess.run(
         [binary, mixing], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True, timeout=5
     ).stdout
-    assert re.fullmatch(re.escape(diagnostics + result.stdout) + completion, combined), combined
+    assert re.fullmatch(re.escape(report) + completion, combined), combined
+    exported = work / "export with spaces.level"
+    export = run(binary, mixing, "--output", exported)
+    assert export.returncode == 0 and not export.stderr, export
+    assert "Wrote energy levels to " + str(exported) in export.stdout
+    assert "No Pos  J " not in export.stdout
+    assert exported.read_text() == table(result.stdout)
     assert len(real) == 9
     expected = [line.split() for line in (data / "test.level").read_text().splitlines()
                 if line.lstrip()[:1].isdigit()]
@@ -69,7 +81,7 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     shutil.copyfile(data / "test.lsj.lbl", unlabelled.with_suffix(".lsj.lbl"))
     shutil.copyfile(data / "test.lsj.lbl", unlabelled.with_suffix(".mcdhf.lsj.labels.txt"))
     result = run(binary, stdin=f"{unlabelled}\n\n")
-    assert "Configuration" not in result.stdout and "Name of state:" in result.stderr
+    assert "Configuration" not in result.stdout and "Name of state:" in result.stdout
     assert rows(result) == [row[:7] for row in real]
     assert rows(run(binary, stdin=str(unlabelled))) == [row[:7] for row in real]
 
@@ -98,7 +110,7 @@ def check_multiple_files(binary: Path, work: Path) -> None:
             f"  Level labels      {mcdhf.with_suffix('.mcdhf.lsj.labels')}\n"
             f"  Mixing file       {rci}\n"
             "    symmetry_block_count = 1   csf_count = 5\n"
-            "    orbital_count = 4   electron_count = 1\n") in result.stderr, result.stderr
+            "    orbital_count = 4   electron_count = 1\n") in result.stdout, result.stdout
     assert rows(result) == [
         ["1", "1", "0", "+", "-2.0000000", "0.00", "0.00"],
         ["2", "3", "3/2", "-", "-1.0000000", "219474.63", "219474.63", long_label],
@@ -127,9 +139,20 @@ def check_invalid_files(binary: Path, data: Path, work: Path) -> None:
         result = run(binary, bad)
         assert result.returncode != 0 and error in result.stderr, result
         assert "No Pos  J " not in result.stdout
-        assert "Date and Time:" not in result.stderr
+        assert "Date and Time:" not in result.stdout
     result = run(binary, work / "missing.cimix")
     assert result.returncode != 0 and "missing.cimix" in result.stderr, result
+    help_result = run(binary, "--help")
+    assert help_result.returncode == 0 and "Usage:" in help_result.stdout and not help_result.stderr
+    missing_output = run(binary, "--output")
+    assert missing_output.returncode != 0 and "--output requires a file path" in missing_output.stderr
+    invalid_output = work / "missing directory" / "failed.level"
+    failure = run(binary, data / "test.mix", "--output", invalid_output)
+    assert failure.returncode != 0 and str(invalid_output) in failure.stderr and not invalid_output.exists(), failure
+    untouched = work / "untouched.level"
+    untouched.write_text("previous export")
+    failure = run(binary, bad, "--output", untouched)
+    assert failure.returncode != 0 and untouched.read_text() == "previous export", failure
 
 
 def check_degenerate_symmetries(binary: Path, work: Path) -> None:
@@ -179,7 +202,7 @@ def check_state_selection(binary: Path, work: Path) -> None:
     assert scf_rows != ci_rows
     for choice, expected in (("n", scf_rows), ("y", ci_rows)):
         result = run(binary, stdin=f"{state}\n{choice}\n\n")
-        assert rows(result) == expected and "Mixing coefficients from a CI calc.?" in result.stderr, result
+        assert rows(result) == expected and "Mixing coefficients from a CI calc.?" in result.stdout, result
     ambiguous = run(binary, state)
     assert ambiguous.returncode != 0 and str(scf) in ambiguous.stderr and str(ci) in ambiguous.stderr
     scf.unlink()

@@ -13,7 +13,7 @@ contains
         & radial_node_count)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use grasp_parameters,    only: max_radial_points
         use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state, only: speed_of_light_au, minimum_radial_solver_iterations
@@ -104,7 +104,8 @@ contains
             if (orbital_energy_parameters(orbital_index) > 0.0_real64) then
                 lower_trial_energy_bound = orbital_energy_parameters(orbital_index)
             else
-                write (*, '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; reset to lower_trial_energy_bound")') &
+                write (error_unit, &
+                    '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; reset to lower_trial_energy_bound")') &
                     orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), orbital_energy_parameters( &
                     & orbital_index)
                 orbital_energy_parameters(orbital_index) = lower_trial_energy_bound
@@ -115,7 +116,7 @@ contains
                         & orbital_energy_parameters(orbital_index), trial_large_origin_parameter, &
                         & trial_large_component, trial_small_component, &
                         & trial_orbital_last_grid_index)
-                    write (*, '(" Returned hydrogenic function for ",1i2,1a2," with"," effective charge ",f7.3)') &
+                    write (output_unit, '(" Returned hydrogenic function for ",1i2,1a2," with"," effective charge ",f7.3)') &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), asymptotic_nuclear_charge
                     return
                 end if
@@ -128,7 +129,7 @@ contains
                 upper_trial_energy_bound = min(tenej,twocsq)
                 initial_upper_trial_energy_bound = upper_trial_energy_bound
                 if (orbital_energy_parameters(orbital_index) > twocsq) then
-                    write (*, '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; limited to 2*c^2 (twocsq)")') &
+                    write (error_unit, '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; limited to 2*c^2 (twocsq)")') &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                         & orbital_energy_parameters(orbital_index)
                     orbital_energy_parameters(orbital_index) = twocsq
@@ -140,7 +141,7 @@ contains
             trial_large_origin_parameter = current_radial_orbitals%origin_parameters(orbital_index)
             if (solve_iteration > 1) then
                 ! Check that bounds are ordered correctly
-                if (upper_trial_energy_bound <= lower_trial_energy_bound) write (*, &
+                if (upper_trial_energy_bound <= lower_trial_energy_bound) write (error_unit, &
                     '(" Warning: difficulty with node-counting procedure"/,&
                     &" lower bound on energy (",es12.4e3,") exceeds upper bound (",1es12.4e3,&
                     &"); orbital_energy_parameters(",1i2,1a2,") = ",1es12.4e3)') &
@@ -150,10 +151,11 @@ contains
                     )
                 if (solve_iteration>maximum_solve_iterations .or. &
                     & upper_trial_energy_bound-lower_trial_energy_bound<1.0_real64/dble(orbital_principal_n(orbital_index))**3) then
-                    write (*, '(" Method ",1i1," unable to solve for ",1i2,1a2," orbital")') &
+                    write (error_unit, '(" Method ",1i1," unable to solve for ",1i2,1a2," orbital")') &
                         radial_solution_methods(orbital_index), orbital_principal_n(orbital_index), &
                             orbital_symmetry_labels(orbital_index)
-                    write (*, '(" Iteration number: ",1i2,", limit: ",1i2,/," trial_large_origin_parameter = ",1es21.13e3,/,&
+                    write (error_unit, '(" Iteration number: ",1i2,", limit: ",1i2,/, &
+                        " trial_large_origin_parameter = ",1es21.13e3,/,&
                         &" orbital_energy_parameters = ",1es21.13e3,", energy_correction = ",1es21.13e3,/, &
                         &" Lower bound on energy: ",1es21.13e3,&
                         &", upper bound: ",1es21.13e3,/," Join point: ",1i4,", Maximum tabulation point:",1i4,/,&

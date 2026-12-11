@@ -11,7 +11,7 @@ contains
     subroutine select_biorthogonal_symmetries()
         ! Module dependencies
         use input_error_handling, only: fail_input_io
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use biorthogonal_transition_selection, only: selected_initial_two_j_plus_one, selected_final_two_j_plus_one, &
             selected_initial_j_count, selected_final_j_count, restrict_j_symmetries_flag
         use yes_no_input, only: read_yes_no
@@ -28,26 +28,26 @@ contains
             write (output_unit, *) " Number of initial state J symmetries to be transformed"
             call flush_answer_prompt()
             read (*, *) selected_initial_j_count
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (selected_initial_j_count < 0 .or. selected_initial_j_count > size(selected_initial_two_j_plus_one)) &
                 call fail_input_io(0, -1, "Invalid number of selected J symmetries")
             write (output_unit, *) " Give the J symmetries in the form 2*J"
             call flush_answer_prompt()
             read (*, *) (selected_initial_two_j_plus_one(selected_symmetry_index),selected_symmetry_index=1, &
                 selected_initial_j_count)
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             selected_initial_two_j_plus_one(:selected_initial_j_count) = &
                 selected_initial_two_j_plus_one(:selected_initial_j_count) + 1
             write (output_unit, *) " Number of final state J symmetries to be transformed"
             call flush_answer_prompt()
             read (*, *) selected_final_j_count
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             if (selected_final_j_count < 0 .or. selected_final_j_count > size(selected_final_two_j_plus_one)) &
                 call fail_input_io(0, -1, "Invalid number of selected J symmetries")
             write (output_unit, *) " Give the J symmetries in the form 2*J"
             call flush_answer_prompt()
             read (*, *) (selected_final_two_j_plus_one(selected_symmetry_index),selected_symmetry_index=1,selected_final_j_count)
-            write (error_unit, "(a)") ""
+            write (output_unit, "(a)") ""
             selected_final_two_j_plus_one(:selected_final_j_count) = selected_final_two_j_plus_one(:selected_final_j_count) + 1
         end if
 

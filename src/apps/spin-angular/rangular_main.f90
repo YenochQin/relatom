@@ -59,13 +59,13 @@ program rangular_main
     calculation_files = files_for_state(state_name)
     call write_run_stage("Input")
     if (input_options%input_filename == "") input_options%input_filename = calculation_files%descriptors
-    write (*, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
+    write (output_unit, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
         "Basis header      "//descriptor_header_path(input_options%input_filename, input_options%header_filename)
     input_format_name = "descriptors"
     program_start_count = stage_clock()
-    write(*,*) "Output files: ", spin_angular_prefix, ".30, ", spin_angular_prefix, ".31, ..."
-    write(*,*) calculation_files%angular_log
-    write(*,*)
+    write(output_unit,*) "Output files: ", spin_angular_prefix, ".30, ", spin_angular_prefix, ".31, ..."
+    write(output_unit,*) calculation_files%angular_log
+    write(output_unit,*)
     open(newunit=angular_log_unit,file=calculation_files%angular_log,status="UNKNOWN")
     write(angular_log_unit,"(A)") trim(state_name)
     mpi_rank = 0

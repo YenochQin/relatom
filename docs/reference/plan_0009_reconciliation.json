@@ -257,7 +257,7 @@
       "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       },
-      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@132": {
+      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@131": {
         "input_status": "Status from loading the selected CSF descriptor block (zero on success)."
       }
     },
@@ -317,17 +317,36 @@
       }
     },
     "src/apps/energy-levels/energy_levels_main.f90": {
-      "energy_levels_main::command_inputs": {
+      "energy_levels_main::read_command_line": {
         "argument_size": "Length of one command-line argument in characters.",
-        "input_files": "Banner input descriptions, one entry per input path or standard companion input.",
         "item": "1-based command-line argument number.",
-        "longest": "Allocated character length of a banner entry, including its label and file path."
+        "longest": "Maximum command argument length used for the path and argument buffers.",
+        "paths": "Mixing-file or state arguments in their original order.",
+        "path_count": "Number of input paths collected from command arguments.",
+        "export_path": "File named by --output, allocated only when requested.",
+        "argument": "Current command-line argument.",
+        "argument_status": "Status returned while reading an argument.",
+        "expecting_output_path": "Whether the next argument names the level export file."
       },
-      "energy_levels_main::read_labels::associate@236": {
+      "energy_levels_main::read_labels::associate@264": {
         "matched_level": "Alias of the merged level matched to a label record."
       },
-      "energy_levels_main::print_levels::associate@312": {
+      "energy_levels_main::print_levels::associate@341": {
         "current_level": "Alias of the level at the current position of the sorted output table."
+      },
+      "energy_levels_main": {
+        "usage": "Command-line usage for interactive display or explicit table export.",
+        "mixing_paths": "Positional mixing-file paths or state names, in user-supplied order.",
+        "input_files": "Startup input descriptions for the positional files and companion labels.",
+        "output_path": "Optional path to a standalone energy table.",
+        "output_message": "Fortran I/O message for a failed export open or close.",
+        "file_index": "Index of a positional mixing-file path.",
+        "file_count": "Number of positional mixing-file paths supplied.",
+        "table_unit": "Destination of the energy table, stdout or the named export file.",
+        "output_status": "Fortran I/O status for the export open or close."
+      },
+      "energy_levels_main::print_levels": {
+        "table_unit": "Destination unit of the formatted energy table."
       }
     },
     "src/apps/gj/compute_gj_only.f90": {
@@ -685,7 +704,7 @@
       }
     },
     "src/apps/spin-angular/rangular_input.f90": {
-      "rangular_input::parse_angular_options::block@100": {
+      "rangular_input::parse_angular_options::block@101": {
         "argument_value": "Character buffer receiving one command-line option."
       }
     },
@@ -1825,7 +1844,7 @@
       }
     },
     "src/lib/mpi/mpi_runtime.f90": {
-      "mpi_runtime::initialize_mpi_runtime::interface@27::setenv": {
+      "mpi_runtime::initialize_mpi_runtime::interface@28::setenv": {
         "name": "NUL-terminated environment variable name passed to C setenv.",
         "overwrite": "C integer flag controlling replacement of an existing environment value.",
         "status": "C setenv return code, zero on success.",
@@ -1841,6 +1860,11 @@
       },
       "mpi_work_paths::prepare_mpi_work_directories": {
         "rank_work_directory": "Resolved numbered scratch directory entered by this rank."
+      }
+    },
+    "src/apps/jj2lsj/jj2lsj_conversion.f90": {
+      "jj2lsj_conversion::write_ls_csf": {
+        "destination_unit": "Terminal or CSF report file selected by the caller."
       }
     }
   },

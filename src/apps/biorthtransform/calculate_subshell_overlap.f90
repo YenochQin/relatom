@@ -9,7 +9,7 @@ contains
 
     subroutine calculate_subshell_overlap(overlap_matrix, initial_orbital_count, final_orbital_count)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use radial_grid_state, only: radial_grid_derivative
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
         use radial_wavefunctions, only: final_radial_orbitals, initial_radial_orbitals
@@ -48,9 +48,9 @@ contains
                 overlap_matrix(initial_orbital_index,final_orbital_index) = radial_overlap
             end do
         end do
-        write (*, *) "********************"
-        write (*, *) " S matrix from calculate_subshell_overlap"
-        write (*, *) "********************"
+        write (output_unit, *) "********************"
+        write (output_unit, *) " S matrix from calculate_subshell_overlap"
+        write (output_unit, *) "********************"
 
         call write_matrix (overlap_matrix, initial_orbital_count, final_orbital_count, initial_orbital_count, final_orbital_count)
         return

@@ -11,7 +11,7 @@ contains
     subroutine resize_transition_coefficient_arrays(coefficient_sort_links, initial_csf_index_workspace, final_csf_indices, &
         & sorted_angular_coefficients, coefficient_capacity, resize_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         implicit none (type, external)
 
@@ -54,25 +54,25 @@ contains
             if (allocated(coefficient_sort_links)) then
                 deallocate(coefficient_sort_links)
             else
-                write(*,'(a)') "resize_transition_coefficient_arrays: coefficient_sort_links is not allocated"
+                write(error_unit,'(a)') "resize_transition_coefficient_arrays: coefficient_sort_links is not allocated"
             end if
             if (allocated(initial_csf_index_workspace)) then
                 deallocate(initial_csf_index_workspace)
             else
-                write(*,'(a)') "resize_transition_coefficient_arrays: initial_csf_index_workspace is not allocated"
+                write(error_unit,'(a)') "resize_transition_coefficient_arrays: initial_csf_index_workspace is not allocated"
             end if
             if (allocated(final_csf_indices)) then
                 deallocate(final_csf_indices)
             else
-                write(*,'(a)') "resize_transition_coefficient_arrays: final_csf_indices is not allocated"
+                write(error_unit,'(a)') "resize_transition_coefficient_arrays: final_csf_indices is not allocated"
             end if
             if (allocated(sorted_angular_coefficients)) then
                 deallocate(sorted_angular_coefficients)
             else
-                write(*,'(a)') "resize_transition_coefficient_arrays: sorted_angular_coefficients is not allocated"
+                write(error_unit,'(a)') "resize_transition_coefficient_arrays: sorted_angular_coefficients is not allocated"
             end if
         case default
-            write (output_unit, *) "resize_transition_coefficient_arrays: Invalid resize_mode = ", resize_mode
+            write (error_unit, *) "resize_transition_coefficient_arrays: Invalid resize_mode = ", resize_mode
             stop
         end select
         return

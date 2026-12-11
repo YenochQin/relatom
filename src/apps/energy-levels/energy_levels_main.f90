@@ -12,6 +12,7 @@ program energy_levels_main
     real(real64), parameter :: rydberg_wavenumber_cm = 109737.31568508_real64
     real(real64), parameter :: hartree_to_wavenumber_cm = 2.0_real64*rydberg_wavenumber_cm
     real(real64), parameter :: label_energy_tolerance_hartree = 1.0e-8_real64
+    character(len=*), parameter :: usage = 'Usage: energy-levels [--output FILE] [file1.mix file2.cimix ...]'
     integer, parameter :: lsj_label_start_column = 37, lsj_label_width = 164 ! jj2lsj_omp LSJ label layout
 
     ! Derived types
@@ -31,22 +32,28 @@ program energy_levels_main
     end type symmetry_block
 
     type(level), allocatable :: merged_levels(:)
-    character(len=:), allocatable :: mixing_path_input
-    integer :: argument_index, argument_length, input_read_status, merged_level_count
+    character(len=:), allocatable :: mixing_path_input, mixing_paths(:), output_path, input_files(:)
+    character(len=512) :: output_message
+    integer :: file_index, file_count, input_read_status, merged_level_count, table_unit, output_status
     logical :: include_configuration_column
 
-    if (command_argument_count() == 0) then
-        call write_run_startup (error_unit, "energy-levels", startup=energy_levels_startup)
+    call read_command_line(mixing_paths, file_count, output_path)
+    if (file_count == 0) then
+        call write_run_startup (output_unit, "energy-levels", startup=energy_levels_startup)
     else
-        call write_run_startup (error_unit, "energy-levels", startup=energy_levels_startup, &
-            input_files=command_inputs())
+        allocate(character(max(len(energy_levels_startup%inputs), 18+len(mixing_paths))) :: input_files(file_count+1))
+        do file_index = 1, file_count
+            input_files(file_index) = "Mixing            "//trim(mixing_paths(file_index))
+        end do
+        input_files(file_count+1) = energy_levels_startup%inputs(2)
+        call write_run_startup (output_unit, "energy-levels", startup=energy_levels_startup, input_files=input_files)
     end if
     merged_level_count = 0
     include_configuration_column = .false.
     allocate(merged_levels(0))
-    select case (command_argument_count())
+    select case (file_count)
     case (0)
-        write (error_unit, '(A)') 'Usage: energy-levels file1.mix file2.cimix ...', &
+        write (output_unit, '(A)') usage, &
             'Enter one state name or mixing file per line (blank line or EOF to finish).'
         do
             call read_state_entry(mixing_path_input, input_read_status)
@@ -60,42 +67,63 @@ program energy_levels_main
             if (input_read_status == iostat_end) exit
         end do
     case default
-        do argument_index = 1, command_argument_count()
-            call get_command_argument(argument_index, length=argument_length, status=input_read_status)
-            if (input_read_status /= 0 .or. argument_length == 0) call fail('command line', 'expected a mixing file name')
-            allocate(character(len=argument_length) :: mixing_path_input)
-            call get_command_argument(argument_index, value=mixing_path_input, status=input_read_status)
-            if (input_read_status /= 0) call fail('command line', 'cannot read mixing file name')
-            call read_mixing_file(resolve_mixing_file(mixing_path_input, interactive=.false.), merged_levels, &
+        do file_index = 1, file_count
+            call read_mixing_file(resolve_mixing_file(trim(mixing_paths(file_index)), interactive=.false.), merged_levels, &
                 merged_level_count, include_configuration_column)
-            deallocate(mixing_path_input)
         end do
     end select
     if (merged_level_count == 0) call fail('input', 'no energy levels found')
-    flush (error_unit)
-    call print_levels(merged_levels(:merged_level_count), include_configuration_column)
-    flush (output_unit)
-    write (error_unit, '(a)') ''
-    call write_timestamp (error_unit, 'Date and Time:')
+    table_unit = output_unit
+    if (allocated(output_path)) then
+        open (newunit=table_unit, file=output_path, status='replace', action='write', &
+            iostat=output_status, iomsg=output_message)
+        if (output_status /= 0) call fail(output_path, trim(output_message))
+    end if
+    call print_levels(table_unit, merged_levels(:merged_level_count), include_configuration_column)
+    if (allocated(output_path)) then
+        close (table_unit, iostat=output_status, iomsg=output_message)
+        if (output_status /= 0) call fail(output_path, trim(output_message))
+        write (output_unit, '(2A)') '  Wrote energy levels to ', output_path
+    end if
+    write (output_unit, '(a)') ''
+    call write_timestamp (output_unit, 'Date and Time:')
 
 contains
 
-    function command_inputs() result(input_files)
-        character(len=:), allocatable :: input_files(:)
-        integer :: item, argument_size, longest
+    subroutine read_command_line(paths, path_count, export_path)
+        character(len=:), allocatable, intent(out) :: paths(:), export_path
+        integer, intent(out) :: path_count
+        character(len=:), allocatable :: argument
+        integer :: item, argument_size, longest, argument_status
+        logical :: expecting_output_path
 
-        longest = len(energy_levels_startup%inputs)
+        longest = 0
         do item = 1, command_argument_count()
             call get_command_argument(item, length=argument_size)
-            longest = max(longest, 18+argument_size)
+            longest = max(longest, argument_size)
         end do
-        allocate(character(longest) :: input_files(command_argument_count()+1))
+        allocate(character(longest) :: paths(command_argument_count()), argument)
+        expecting_output_path = .false.
+        path_count = 0
         do item = 1, command_argument_count()
-            input_files(item) = "Mixing            "
-            call get_command_argument(item, value=input_files(item)(19:))
+            call get_command_argument(item, value=argument, status=argument_status)
+            if (argument_status /= 0 .or. len_trim(argument) == 0) call fail('command line', 'empty or unreadable argument')
+            if (expecting_output_path) then
+                export_path = trim(argument)
+                expecting_output_path = .false.
+            else if (argument == '--output') then
+                if (allocated(export_path)) call fail('command line', '--output can only be used once')
+                expecting_output_path = .true.
+            else if (command_argument_count() == 1 .and. (argument == '--help' .or. argument == '-h')) then
+                write (output_unit, '(A)') usage
+                stop
+            else
+                path_count = path_count + 1
+                paths(path_count) = argument
+            end if
         end do
-        input_files(size(input_files)) = energy_levels_startup%inputs(2)
-    end function command_inputs
+        if (expecting_output_path) call fail('command line', '--output requires a file path')
+    end subroutine read_command_line
 
     subroutine read_mixing_file(mixing_file_path, level_table, populated_level_count, include_configuration_column)
         ! Arguments
@@ -118,10 +146,10 @@ contains
 
         suffix_start = index(mixing_file_path, '.', back=.true.)
         call open_mixing_input(input_file, mixing_file_path)
-        write (error_unit, '(a)') '  Mixing file       '//mixing_file_path
+        write (output_unit, '(a)') '  Mixing file       '//mixing_file_path
         file_level_count = input_file%level_count
         symmetry_block_count = input_file%block_count
-        write (error_unit, '(4x,a,i0,3x,a,i0,/,4x,a,i0,3x,a,i0)') &
+        write (output_unit, '(4x,a,i0,3x,a,i0,/,4x,a,i0,3x,a,i0)') &
             'symmetry_block_count = ', symmetry_block_count, 'csf_count = ', input_file%csf_count, &
             'orbital_count = ', input_file%orbital_count, 'electron_count = ', input_file%electron_count
         if (file_level_count < 0 .or. symmetry_block_count < 0 .or. file_level_count > huge(populated_level_count) - &
@@ -208,7 +236,7 @@ contains
         if (.not. label_file_exists) return
         open (newunit=label_input_unit, file=label_file_path, form='formatted', status='old', action='read', iostat=label_io_status)
         if (label_io_status /= 0) call fail(label_file_path, 'cannot open LSJ labels')
-        write (error_unit, '(a)') '  Level labels      '//label_file_path
+        write (output_unit, '(a)') '  Level labels      '//label_file_path
         read (label_input_unit, '(A)', iostat=label_io_status) label_record
         if (label_io_status /= 0) call fail(label_file_path, 'cannot read LSJ label header')
         if (index(label_record, 'Energy Total') == 0) call fail(label_file_path, 'invalid LSJ label header')
@@ -277,8 +305,9 @@ contains
         level_order = merge_workspace
     end subroutine sort_by_energy
 
-    subroutine print_levels(level_table, include_configuration_column)
+    subroutine print_levels(table_unit, level_table, include_configuration_column)
         ! Arguments
+        integer, intent(in) :: table_unit
         type(level), intent(in) :: level_table(:)
         logical, intent(in) :: include_configuration_column
 
@@ -293,19 +322,19 @@ contains
         level_order = [(table_row_index, table_row_index=1,size(level_table))]
         call sort_by_energy(level_table, level_order, merge_workspace)
 
-        write (output_unit, '(A)') '', ' Energy levels for ...'
-        write (output_unit, '(A,F14.5)') ' Rydberg constant is ', rydberg_wavenumber_cm
+        write (table_unit, '(A)') '', ' Energy levels for ...'
+        write (table_unit, '(A,F14.5)') ' Rydberg constant is ', rydberg_wavenumber_cm
         table_heading = ' No Pos  J Parity Energy Total    Levels     Splitting'
         if (include_configuration_column) then
             table_heading = table_heading//'     Configuration'
             table_rule = repeat('-', 90)
-            write (output_unit, '(A)') ' Splitting is the energy difference with the lower neighbor'
+            write (table_unit, '(A)') ' Splitting is the energy difference with the lower neighbor'
         else
             table_rule = repeat('-', 73)
-            write (output_unit, '(A)') ' No - Serial number of the state; Pos - Position of the state within the ', &
+            write (table_unit, '(A)') ' No - Serial number of the state; Pos - Position of the state within the ', &
                 ' J/P block; Splitting is the energy difference with the lower neighbor'
         end if
-        write (output_unit, '(A)') table_rule, table_heading, '                      (a.u.)      (cm^-1)     (cm^-1)', table_rule
+        write (table_unit, '(A)') table_rule, table_heading, '                      (a.u.)      (cm^-1)     (cm^-1)', table_rule
         ground_energy_hartree = level_table(level_order(1))%energy_hartree
         previous_level_energy_hartree = ground_energy_hartree
         do table_row_index = 1, size(level_order)
@@ -319,13 +348,13 @@ contains
                     & excitation_wavenumber_cm < 1.0e7_real64) then
                     fixed_width_j_text = adjustr(current_level%total_j_text(:4))
                     if (scan(fixed_width_j_text, '/') == 0) fixed_width_j_text = fixed_width_j_text(2:)//' '
-                    write (output_unit, '(2I3,1X,A4,1X,A1,2X,F14.7,2F12.2,2X,A)') &
+                    write (table_unit, '(2I3,1X,A4,1X,A1,2X,F14.7,2F12.2,2X,A)') &
                         table_row_index, current_level%root_position_in_symmetry_block, fixed_width_j_text, &
                             current_level%parity_symbol, current_level%energy_hartree, excitation_wavenumber_cm, &
                                 neighbor_interval_cm, &
                             & trim(current_level%leading_lsj_label)
                 else
-                    write (output_unit, '(I0,1X,I0,1X,A,1X,A1,1X,F0.7,1X,F0.2,1X,F0.2,2X,A)') &
+                    write (table_unit, '(I0,1X,I0,1X,A,1X,A1,1X,F0.7,1X,F0.2,1X,F0.2,2X,A)') &
                         table_row_index, current_level%root_position_in_symmetry_block, trim(current_level%total_j_text), &
                             current_level%parity_symbol, current_level%energy_hartree, &
                         excitation_wavenumber_cm, neighbor_interval_cm, trim(current_level%leading_lsj_label)
@@ -333,7 +362,7 @@ contains
                 previous_level_energy_hartree = current_level%energy_hartree
             end associate
         end do
-        write (output_unit, '(A)') table_rule
+        write (table_unit, '(A)') table_rule
     end subroutine print_levels
 
     subroutine fail(input_context, message)

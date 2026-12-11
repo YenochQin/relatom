@@ -13,7 +13,7 @@ contains
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
         solve_high_end, iteration_count, solver_status)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use davidson_initial_subspace, only: initialize_davidson_subspace
         use davidson_iteration, only: iterate_davidson_solver
@@ -116,12 +116,12 @@ contains
                     integer_workspace_size < 6*subspace_limit + spectrum_end_pair_count) solver_status = solver_status + 512
 
                 if (initial_vector_count > subspace_limit) then
-                    write (output_unit, *) "WARNING: Too many initial estimates.?"
-                    write (output_unit, *) "The routine needs at most:", subspace_limit
+                    write (error_unit, *) "WARNING: Too many initial estimates.?"
+                    write (error_unit, *) "The routine needs at most:", subspace_limit
                     solver_status = solver_status + 4096
                 else if (initial_vector_count < spectrum_end_pair_count) then
-                    write (output_unit, *) "WARNING: Not enough initial estimates"
-                    write (output_unit, *) spectrum_end_pair_count - initial_vector_count, " Lanczos vectors will be added"
+                    write (error_unit, *) "WARNING: Not enough initial estimates"
+                    write (error_unit, *) spectrum_end_pair_count - initial_vector_count, " Lanczos vectors will be added"
                 end if
 
                 if (solver_status /= 0) return

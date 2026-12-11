@@ -361,21 +361,23 @@ def regression(root: Path, binary: Path, launcher: list[str]) -> None:
     ranks = 2 if launcher else 1
     assert len(caches) == ranks
 
-    def repeat(message: str, count: int, restricted: bool = False) -> None:
+    def repeat(message: str, count: int, restricted: bool = False, *, diagnostic: bool = False) -> None:
         assert transition(work, restricted=restricted) == strong
-        output = (work / (binary.name + ".stdout")).read_text()
-        assert output.count(message) == count, output
+        stdout = (work / (binary.name + ".stdout")).read_text()
+        stderr = (work / (binary.name + ".stderr")).read_text()
+        expected, other = (stderr, stdout) if diagnostic else (stdout, stderr)
+        assert expected.count(message) == count and message not in other, (stdout, stderr)
 
     repeat("Angular data read from file:", 2 * ranks)
     shard = caches[-1]
     shutil.copyfile(root / "donor" / shard.relative_to(work), shard)
-    repeat("Rebuilding incompatible", 1)
+    repeat("Rebuilding incompatible", 1, diagnostic=True)
     shard.write_bytes(shard.read_bytes()[:-8])
-    repeat("Rebuilding incompatible", 1)
+    repeat("Rebuilding incompatible", 1, diagnostic=True)
     if launcher:
         shutil.copyfile(caches[0], shard)
-        repeat("Rebuilding incompatible", 1)
-    repeat("Rebuilding incompatible", ranks, restricted=True)
+        repeat("Rebuilding incompatible", 1, diagnostic=True)
+    repeat("Rebuilding incompatible", ranks, restricted=True, diagnostic=True)
 
     # Reject the former colliding state pairs before opening a report.
     old_report = work / ("left.dot.right" + report_suffix)

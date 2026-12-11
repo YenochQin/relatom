@@ -115,7 +115,7 @@ contains
             end do
 
         else
-            if(mpi_rank==0) write(*,*) "csf_count = ", csf_count, " dense_initial_csf_limit = ", dense_initial_csf_limit
+            if(mpi_rank==0) write(output_unit,*) "csf_count = ", csf_count, " dense_initial_csf_limit = ", dense_initial_csf_limit
             if (csf_count <= dense_initial_csf_limit) then
                 if (mpi_rank == 0) then
                     write (output_unit, *) &
@@ -157,7 +157,7 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
                 deallocate(matrix_partner_indices)
 
@@ -191,17 +191,17 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(failed_eigenvector_indices)) then
                     deallocate(failed_eigenvector_indices)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: failed_eigenvector_indices is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: failed_eigenvector_indices is not allocated"
                 end if
                 deallocate(hamiltonian_values)
 
@@ -221,26 +221,26 @@ contains
                 if (associated(dense_eigenvalues)) then
                     deallocate(dense_eigenvalues)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: dense_eigenvalues is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvalues is not allocated"
                 end if
                 if (associated(dense_eigenvectors)) then
                     deallocate(dense_eigenvectors)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: dense_eigenvectors is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvectors is not allocated"
                 end if
 
             else
 
                 if (mpi_rank == 0) write (summary_output_unit,*)"solve_davidson_eigenpairs routine selected" &
                     //" for eigenvalue problem;"
-                if (mpi_rank == 0) print *,"stored_matrix_element_count = ",stored_matrix_element_count
+                if (mpi_rank == 0) write (output_unit, *) "stored_matrix_element_count = ",stored_matrix_element_count
 
                 ! Use the largest sparse element count across ranks and estimate the packed dense count per rank.
 
                 sparse_element_count = max_rank_stored_element_count
                 estimated_dense_elements_per_rank = (int(csf_count,int64)+mpi_process_count-1)/mpi_process_count
                 estimated_dense_elements_per_rank = estimated_dense_elements_per_rank*((int(csf_count,int64)+1)/2)
-                if (mpi_rank == 0) write(*,*) "sparse_element_count = ", sparse_element_count, &
+                if (mpi_rank == 0) write(output_unit,*) "sparse_element_count = ", sparse_element_count, &
                     " estimated_dense_elements_per_rank = ", estimated_dense_elements_per_rank, &
                     " per_rank_matrix_element_limit = ", per_rank_matrix_element_limit
                 use_restart_storage = .false.
@@ -261,7 +261,7 @@ contains
                 matrix_diagonal = 0.0_real64
                 if (use_restart_storage) then
                     if (mpi_rank == 0)  then
-                        write (*, *) " matrix stored on disc;"
+                        write (output_unit, *) " matrix stored on disc;"
                         write (summary_output_unit, *) " matrix stored on disc;"
                     end if
 
@@ -269,7 +269,7 @@ contains
 
                     matrix_storage_mode = 1
 
-                    print *, mpi_rank, "Reading the diagonal from restart_matrix_unit = ", restart_matrix_unit
+                    write (output_unit, *)  mpi_rank, "Reading the diagonal from restart_matrix_unit = ", restart_matrix_unit
                     read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
                     if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) &
                         & stop &
@@ -281,7 +281,7 @@ contains
                             (unused_partner_index, stored_entry_index=1,stored_entry_count)
                         matrix_diagonal(matrix_row_index) = stored_diagonal_value - hamiltonian_energy_shift
                     end do
-                    print *, " finished"
+                    write (output_unit, *)  " finished"
                 else
                     use_restart_storage = .false.
                     if (use_sparse_storage) then
@@ -289,7 +289,7 @@ contains
                         ! Read the restart rows into sparse storage.
                         if (mpi_rank == 0) then
                             write (summary_output_unit, *) " sparse matrix stored in memory"
-                            write ( *, *) " sparse matrix stored in memory"
+                            write ( output_unit, *) " sparse matrix stored in memory"
                         end if
 
                         matrix_storage_mode = 2
@@ -316,7 +316,7 @@ contains
                         ! Read the restart rows into packed dense storage.
                         if (mpi_rank == 0) then
                             write (summary_output_unit,*) " full matrix stored in memory"
-                            write ( *,*) " full matrix stored in memory"
+                            write ( output_unit,*) " full matrix stored in memory"
                         end if
 
                         matrix_storage_mode = 3
@@ -355,7 +355,7 @@ contains
                         if (associated(real_workspace)) then
                             deallocate(real_workspace)
                         else
-                            write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                            write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                         end if
                         deallocate(matrix_partner_indices)
 
@@ -407,16 +407,16 @@ contains
                 select case (matrix_storage_mode)
                 case (1)
                     ! Use the restart file for sparse matrix-vector products.
-                    if (mpi_rank == 0) print *, " Initializing eigenvectors from the sparse matrix on disk"
+                    if (mpi_rank == 0) write (output_unit, *)  " Initializing eigenvectors from the sparse matrix on disk"
                     call position_calculation_file (0, restart_matrix_unit, nposition)
                     call initialize_sparse_eigenvectors (dense_initial_csf_limit, csf_count, mpi_rank, mpi_process_count, &
                         & initial_vector_count, &
                         & real_workspace, &
                         & restart_matrix_unit, &
                         hamiltonian_energy_shift)
-                    print *, "Finished initializing eigenvectors from the restart matrix."
+                    write (output_unit, *)  "Finished initializing eigenvectors from the restart matrix."
                     if (csf_count> dense_initial_csf_limit) then
-                        print *, "Calling solve_davidson_eigenpairs"
+                        write (output_unit, *)  "Calling solve_davidson_eigenpairs"
                         call solve_davidson_eigenpairs (multiply_restart_hamiltonian,csf_count,subspace_limit,matrix_diagonal, &
                             & lowest_pair_index, &
                             & highest_pair_index,            &
@@ -430,7 +430,7 @@ contains
 
                 case (2)
                     ! Use in-memory sparse matrix-vector products.
-                    if (mpi_rank == 0) print *, " Initializing eigenvectors from the sparse matrix in memory"
+                    if (mpi_rank == 0) write (output_unit, *)  " Initializing eigenvectors from the sparse matrix in memory"
                     call estimate_mpi_initial_eigenvectors (dense_initial_csf_limit, &
                         & csf_count,initial_vector_count,real_workspace, &
                         & hamiltonian_values, &
@@ -450,7 +450,7 @@ contains
 
                 case (3)
                     ! Use in-memory dense matrix-vector products.
-                    if (mpi_rank == 0) print *, " Initializing eigenvectors from the dense matrix in memory"
+                    if (mpi_rank == 0) write (output_unit, *)  " Initializing eigenvectors from the dense matrix in memory"
                     call initialize_dense_eigenvectors &
                         & (dense_initial_csf_limit,csf_count,initial_vector_count,real_workspace,hamiltonian_values)
                     if (csf_count> dense_initial_csf_limit) then
@@ -469,17 +469,17 @@ contains
                 if (associated(matrix_diagonal)) then
                     deallocate(matrix_diagonal)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(selected_pair_indices)) then
                     deallocate(selected_pair_indices)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
                 if (mpi_rank == 0) then
                     write (summary_output_unit, *) " ", iteration_count, " iterations;"
@@ -500,7 +500,7 @@ contains
                 if (associated(real_workspace)) then
                     deallocate(real_workspace)
                 else
-                    write(*,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
+                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
                 end if
 
                 ! Rearrange and reallocate storage for the eigenpairs
@@ -528,7 +528,7 @@ contains
                     if (associated(integer_workspace)) then
                         deallocate(integer_workspace)
                     else
-                        write(*,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
+                        write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                     end if
                     shifted_eigenvalues = shifted_eigenvalues(:active_level_count)
                     csf_mixing_coefficients = csf_mixing_coefficients(:int(csf_count,int64)*active_level_count)

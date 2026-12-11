@@ -10,7 +10,7 @@ contains
     subroutine normal_mass_shift_radial_integral (bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real32
+        use, intrinsic :: iso_fortran_env, only: real32, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: radial_workspace_capacity
         use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
@@ -42,7 +42,7 @@ contains
         ket_kappa = orbital_kappa(ket_orbital_index)
         ! The orbital pair contributes only when both kappa values match.
         if (bra_kappa /= ket_kappa) then
-            write (*,'("normal_mass_shift_radial_integral: Attempt to calculate I(",1i2,1a2,",",1i2,1a2,")")') &
+            write (error_unit,'("normal_mass_shift_radial_integral: Attempt to calculate I(",1i2,1a2,",",1i2,1a2,")")') &
                 orbital_principal_n(bra_orbital_index),orbital_symmetry_labels(bra_orbital_index), &
                     & orbital_principal_n(ket_orbital_index), &
                 & orbital_symmetry_labels(ket_orbital_index)

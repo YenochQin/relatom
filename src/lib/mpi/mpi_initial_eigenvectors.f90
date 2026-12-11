@@ -9,7 +9,7 @@ contains
     subroutine estimate_mpi_initial_eigenvectors (submatrix_order_limit, csf_count, initial_vector_count, basis_vectors, &
         hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, int64
+        use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit
         use mpi_state, only: mpi_error_code, mpi_process_count, mpi_rank
 
         use blas_lapack_interfaces, only: dcopy, dspevx
@@ -91,32 +91,32 @@ contains
         if (associated(packed_submatrix)) then
             deallocate(packed_submatrix)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: packed_submatrix is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: packed_submatrix is not allocated"
         end if
         if (associated(initial_eigenvalues)) then
             deallocate(initial_eigenvalues)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: initial_eigenvalues is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: initial_eigenvalues is not allocated"
         end if
         if (associated(submatrix_eigenvectors)) then
             deallocate(submatrix_eigenvectors)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: submatrix_eigenvectors is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: submatrix_eigenvectors is not allocated"
         end if
         if (associated(lapack_real_workspace)) then
             deallocate(lapack_real_workspace)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: lapack_real_workspace is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: lapack_real_workspace is not allocated"
         end if
         if (associated(lapack_integer_workspace)) then
             deallocate(lapack_integer_workspace)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: lapack_integer_workspace is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: lapack_integer_workspace is not allocated"
         end if
         if (associated(failed_vector_indices)) then
             deallocate(failed_vector_indices)
         else
-            write(*,'(a)') "estimate_mpi_initial_eigenvectors: failed_vector_indices is not allocated"
+            write(error_unit,'(a)') "estimate_mpi_initial_eigenvectors: failed_vector_indices is not allocated"
         end if
 
         return
