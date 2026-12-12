@@ -2,7 +2,7 @@
 
 2026-12-11，已登记。登记时 RelAtom 的已提交版本为 `c035186`。
 
-2026-12-12 分四批实施，改动前基准为 [Plan 0014 · RelAtom 标准输出与诊断流](../plans/plan-0014-standard-output-routing.md)
+2026-12-12 分四批实施，改动前基准为 [Plan 0014 · RelAtom 标准输出与诊断流](plan-0014-standard-output-routing.md)
 的 `cf96d73d`。实施版本 `681cb0a` 已通过串行、OpenMP 和多进程 MPI 验收，当日结项。
 
 ## 分批实施记录

@@ -1,6 +1,7 @@
 # Plan 0014 · RelAtom 标准输出与诊断流
 
-2026-12-08 制订，计划源码基准为 RelAtom `ef4033f4`。2026-12-11 实施，改动前对照为 `c035186`。
+**2026-12-12 结项。** 2026-12-08 制订，计划源码基准为 RelAtom `ef4033f4`。2026-12-11 实施，改动前对照为 `c035186`。
+输出分流与能级导出见 `cf96d73`，输入文件保护和 MPI 工作目录修复见 `bb33304`，结项复验版本为 `681cb0a`。
 
 ## 输出规则
 
@@ -42,7 +43,7 @@
 - 验证分流捕获和合并日志两种调用方式。对照输出文件、所选能级及已有数值断言，
   确认输出流调整后计算结果与原基准一致。
 
-## 实施记录
+## 实施记录（2026-12-11，`cf96d73`）
 
 以启用串行应用、OpenMP 和 MPI 的 CMake 编译清单覆盖全部 652 个 Fortran 源文件和 24 个 Fortran 可执行目标。
 核查了默认写出、显式终端单元、共享过程接收的单元及专用文件单元。
@@ -61,10 +62,10 @@
 Ni I 的 9 个能级及 CI 夹具分别通过 `.level` 和 `.cilevel` 导出，和原表逐字节一致，
 并由实际 CSV 转换器读取。CI 夹具也通过 ML 的 `Pos` 与混合矩阵行对齐检查。
 
-## MPI 多进程复验（2026-12-12，待完成）
+## MPI 工作目录修复（`bb33304`）
 
-本次复验基于 `cf96d73d` 及工作区的 [MPI 工作目录修复](../../src/lib/mpi/mpi_work_paths.f90)。
-上文的双进程结果早于这次修复。无 `disks` 文件时，若 `MPI_TMP` 和 `USER` 均未设置（`error061`）
+上文的双进程结果早于 [MPI 工作目录修复](../../src/lib/mpi/mpi_work_paths.f90)。
+无 `disks` 文件时，若 `MPI_TMP` 和 `USER` 均未设置（`error061`）
 或 `MPI_TMP` 超过 128 个字符（`error062`），程序现在会刷新标准错误并以错误码 1 调用 `MPI_ABORT`。
 直接以单进程启动 `spin-angular_mpi`、`mcdhf_mpi` 和 `ci-solver_mpi`，两种情况均在 `stderr`
 收到相应诊断，退出码均为 1。
@@ -73,17 +74,28 @@ Ni I 的 9 个能级及 CI 夹具分别通过 `.level` 和 `.cilevel` 导出，�
 `bind() failed for port 0: Operation not permitted (1)`。单独运行 `mpiexec -n 2 /usr/bin/true`
 也以 213 退出。启动器的非零退出码不能用来确认多进程异常处理生效。
 
-在允许 MPI 本地通信、至少有 4 个可用进程槽位的 Linux 计算节点上，用包含上述修复、启用串行应用和 MPI
-的测试构建复验。从 RelAtom 仓库根目录执行，按实际构建位置调整 `build_dir`。
+## 结项复验（2026-12-12，`681cb0a`）
+
+在 Linux 上使用 GNU Fortran 16.2.1、Open MPI 5.0.11 和 rcsfs 4.3.3，启用串行应用、OpenMP 和 MPI。
+编译清单覆盖 654 个生产 Fortran 源文件和 24 个 Fortran 可执行目标。分两组执行的 9 项定向 CTest 均通过。
+
+- [f2018_cpath_io_mpi](../../test/f2018/check_cpath_io.py) 验证双进程下 `error061` 和 `error062` 只写入 `stderr`，
+  作业非零退出且不打印正常结束信息。双进程共享目录和四进程分目录的摘要及计时均只输出一次。
+- [state_workflow_mpi](../../test/test_state_workflow.py) 验证双进程状态工作流和所选能级。
+  管道在回答第二块前收到对称块表和 ASF 提示，空回答触发非零退出，诊断写入 `stderr`。
+- [f2018_worker_output](../../test/f2018/check_worker_output.py) 验证双进程下 worker 输出的隐藏、显示和重定向失败时的非致命告警。
+- 另 6 项为 `state_workflow_serial`、`energy_levels_file_output`、`terminal_output_layout`、
+  `jj2lsj_parallel_regression`、`f2018_application_source_style` 和 `f2018_library_source_style`。
+
+[Plan 0015](../archive/plan-0015-program-stdout-adjustments.md) 调整了能级表的表头、分隔线和列宽。
+本次按字段核对旧表，未重复初次实施时的全部文件逐字节对照。Workflows `620a33e` 的 261 项定向测试通过。
+实际 CSV 转换器读取了 Ni I 的 9 个能级和乱序 CI 夹具的 3 个能级，ML 将 CI 表中的 `Pos` 依次映射到混合矩阵行 `[2, 1, 0]`。
+
+从 RelAtom 仓库根目录复跑上述 3 项 MPI 测试时，按实际构建位置调整 `build_dir`，确保本地通信可用且至少有 4 个进程槽位。
 
 ```fish
 set build_dir ../temp/tests/suite-gf16
-env TMPDIR="$PWD/../temp/tests" ctest --test-dir "$build_dir" --output-on-failure --no-tests=error \
-    -R '^(f2018_cpath_io_mpi|state_workflow_mpi)$'
+env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/bin/rcsfs" \
+    ctest --test-dir "$build_dir" --output-on-failure --no-tests=error \
+    -R '^(f2018_cpath_io_mpi|state_workflow_mpi|f2018_worker_output)$'
 ```
-
-确认以下两项均被执行并通过，再补记源码版本、MPI 版本和结果。
-
-- [f2018_cpath_io_mpi](../../test/f2018/check_cpath_io.py) 核对双进程异常退出时的诊断只写入 `stderr`，
-  作业非零退出且不打印正常结束信息。正常路径核对双进程共享目录和四进程分目录的摘要及计时只输出一次。
-- [state_workflow_mpi](../../test/test_state_workflow.py) 核对双进程状态工作流能正常完成，ASF 选择与结果检查通过。
