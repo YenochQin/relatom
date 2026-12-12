@@ -58,6 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 已实施。定长入口支持 1024 字节，154 项注册测试分批通过。[待跟进](plans/plan-0016-path-length-capacity.md#待跟进)包括 Linux 超长路径读写、GNU 16 告警基线及中断重试的后端差异。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 首轮与追加要求均已完成，154 项注册测试分批通过，9 对结果文件逐字节一致。 |
 | [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 原分流与能级导出已完成，9 项定向回归通过。2026-12-12 追加 [MPI 多进程终端输出排查](plans/plan-0014-standard-output-routing.md#mpi-多进程终端输出排查)，已核对九个 MPI 入口，输出调整待实施。 |
