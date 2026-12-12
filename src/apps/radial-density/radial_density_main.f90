@@ -31,7 +31,8 @@ program radial_density
     use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
     implicit none (type, external)
     character(state_name_length+1) :: state_name
-    character(256) :: density_report_path, ordering_read_message
+    character(256) :: ordering_read_message
+    character(:), allocatable :: density_report_path
     integer :: mixing_file_kind, orbital_ordering, input_status, ordering_read_status, core_subshell_count
     logical :: use_default_settings, density_output_exists, use_interactive_input
     logical :: use_ci_mixing

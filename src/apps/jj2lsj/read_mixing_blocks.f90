@@ -35,7 +35,7 @@ contains
         integer :: total_level_count, preceding_level_count, preceding_csf_count, energy_shift_csf_count
         real(real64) :: csf_weighted_energy_shift
         integer(int64) :: preceding_mixing_value_count, mixing_vector_stride
-        character(len=256) :: mixing_file_path
+        character(:), allocatable :: mixing_file_path
         type(mixing_file) :: input_file
 
         mixing_file_path = mixing_input_path(state_name, mixing_file_kind == 0)

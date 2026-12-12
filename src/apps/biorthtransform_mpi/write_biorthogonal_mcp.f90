@@ -39,7 +39,7 @@ contains
         integer, intent(in) :: global_trace_level
         integer  :: unused_mixing_file_kind
         character(*), intent(in) :: state_name
-        character  :: startup_directory*128
+        character(*), intent(in) :: startup_directory
 
         ! Local constants
         integer, parameter :: nvmax = 100

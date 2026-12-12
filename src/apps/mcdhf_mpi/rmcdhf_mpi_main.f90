@@ -1,6 +1,7 @@
 ! Optimize orbitals with the MPI MCDHF solver using rank-local MCP files.
 program rmcdhf_mpi_main
     ! Module dependencies
+    use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
@@ -51,7 +52,7 @@ program rmcdhf_mpi_main
     character(state_name_length+1) :: state_name
     logical :: extended_optimal_level, use_default_settings
     character :: block_labels(maximum_input_symmetry_blocks)*8
-    character (len = 128) :: startup_directory,serial_io_directory,rank_scratch_root
+    character(max_path_length) :: startup_directory, serial_io_directory, rank_scratch_root
     character(:), allocatable :: csf_descriptor_path, nucleus_file_path, initial_radial_file_path
     character(:), allocatable :: mixing_output_path, radial_output_path, angular_input_prefix
 

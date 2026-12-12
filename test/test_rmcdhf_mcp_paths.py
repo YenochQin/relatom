@@ -201,6 +201,9 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
         lines = (work / rank / "case.spin-angular.bits").read_bytes().splitlines()
         return [line.split() for line in lines if line.startswith((b"multiplier_radial ", b"multiplier "))]
 
+    # Keep the original launch-directory regression even on hosts with a short TMPDIR.
+    parent = indexed.parent / ("deep-launch-" + "d" * 120)
+    parent.mkdir()
     # 27 prints the exchange-potential composition, including the frozen member.
     # Five general flags and nine radial flags precede it. Six debug flags follow.
     debug = "case\nn\ny\n\n" + "n\n" * 14 + "y\n" + "n\n" * 6
@@ -209,7 +212,7 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
         runs = []
         for name, answers in [("ordinary", "case\ny\n" + controls),
                               ("debug", debug + "n\nn\n" + controls + "n\n1\n")]:
-            work = shutil.copytree(indexed, indexed.parent / f"multipliers-{varied}-{name}")
+            work = shutil.copytree(indexed, parent / f"multipliers-{varied}-{name}")
             execute([*solver, "--spin-angular-verify", "--spin-angular-trace"], work, answers, name="scf")
             runs.append(work)
         ordinary, diagnostic = runs

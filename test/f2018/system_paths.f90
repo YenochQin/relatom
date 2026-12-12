@@ -20,8 +20,8 @@ program system_paths
     if (status /= 0) error stop "chdir failed"
     call get_mpi_working_directory(after,length)
     if (trim(after) /= trim(before)//"/"//nested) error stop "cwd changed incorrectly"
-    status = working_directory(short)
-    if (status == 0) error stop "short cwd buffer accepted"
+    status = working_directory(short, length)
+    if (status == 0 .or. short /= '' .or. length /= len_trim(after)) error stop "short cwd buffer accepted"
     open(newunit=unit,file="regular-file",status="new")
     close(unit)
     call create_mpi_directory("regular-file/child",len("regular-file/child"),status)

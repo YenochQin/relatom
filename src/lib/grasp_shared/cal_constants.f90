@@ -11,6 +11,8 @@ module cal_constants
     ! Orbital letters follow increasing l. The maximum 2j corresponds to the last letter and j = l + 1/2.
     character(len=*), parameter, public :: csf_orbital_letters = "spdfghiklmn"
     integer, parameter, public :: maximum_orbital_two_j = 2*len(csf_orbital_letters)-1
+    ! External fixed-width paths, in bytes. C terminators and derived suffixes are extra.
+    integer, parameter, public :: max_path_length = 1024
     ! Packed integral labels use orbital indices as digits in this radix.
     integer, parameter :: orbital_index_radix = 215
     integer, parameter :: max_radial_points = 590

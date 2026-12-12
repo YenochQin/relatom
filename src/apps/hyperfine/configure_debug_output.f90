@@ -1,7 +1,7 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
     use terminal_output, only: write_line
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -28,7 +28,7 @@ contains
         logical :: enable_debug_output
         logical :: enable_radial_output
         logical :: enable_angular_output
-        character :: debug_file_path*256
+        character(:), allocatable :: debug_file_path
         ! Initialize the diagnostic output flags.
         angular_debug_flags = .false.
         general_debug_flags = .false.
@@ -42,9 +42,7 @@ contains
             write (output_unit, *) "Enter another"
             write (output_unit, *) " file name if this is not acceptable;"
             write (output_unit, *) " null otherwise:"
-            call flush_answer_prompt()
-            read (*, "(A)") debug_file_path
-            write (output_unit, "(a)") ""
+            call read_path_answer(debug_file_path, "Debug file")
             if (len_trim(debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -54,9 +52,7 @@ contains
                 do
                     write (output_unit, *) "Enter a name for the debug printout"
                     write (output_unit, *) " file that is to be created:"
-                    call flush_answer_prompt()
-                    read (*, "(A)") debug_file_path
-                    write (output_unit, "(a)") ""
+                    call read_path_answer(debug_file_path, "Debug file")
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

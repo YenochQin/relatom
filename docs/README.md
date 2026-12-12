@@ -58,7 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 2026-12-12 登记，待实施。固定路径入口统一支持 1024 字节，派生路径动态分配，覆盖串行、OpenMP、MPI 和长路径边界回归。 |
+| [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 已实施。定长入口支持 1024 字节，154 项注册测试分批通过。[待跟进](plans/plan-0016-path-length-capacity.md#待跟进)包括 Linux 超长路径读写、GNU 16 告警基线及中断重试的后端差异。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 首轮与追加要求均已完成，154 项注册测试分批通过，9 对结果文件逐字节一致。 |
 | [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 原分流与能级导出已完成，9 项定向回归通过。2026-12-12 追加 [MPI 多进程终端输出排查](plans/plan-0014-standard-output-routing.md#mpi-多进程终端输出排查)，已核对九个 MPI 入口，输出调整待实施。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |

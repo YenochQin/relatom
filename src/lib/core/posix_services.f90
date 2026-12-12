@@ -1,7 +1,7 @@
 ! Wrap POSIX process, filesystem, and directory operations for Fortran callers.
 module posix_services
     ! Module dependencies
-    use iso_c_binding, only: c_char, c_int, c_size_t, c_ptr, c_null_char, c_associated
+    use iso_c_binding, only: c_char, c_int, c_size_t, c_ptr, c_null_char, c_associated, c_null_ptr, c_f_pointer
     implicit none (type, external)
 
     ! Module interface
@@ -30,14 +30,25 @@ module posix_services
         end function c_chdir
         function c_getcwd(buffer, capacity) bind(c, name="getcwd") result(address)
             ! Module dependencies
-            import c_char, c_size_t, c_ptr
+            import c_size_t, c_ptr
             implicit none (type, external)
 
             ! Arguments
-            character(kind=c_char), intent(out) :: buffer(*)
+            type(c_ptr), value :: buffer
             integer(c_size_t), value :: capacity
             type(c_ptr) :: address
         end function c_getcwd
+        function c_strlen(address) bind(c, name="strlen") result(length)
+            import c_ptr, c_size_t
+            implicit none (type, external)
+            type(c_ptr), value :: address
+            integer(c_size_t) :: length
+        end function c_strlen
+        subroutine c_free(address) bind(c, name="free")
+            import c_ptr
+            implicit none (type, external)
+            type(c_ptr), value :: address
+        end subroutine c_free
     end interface
 contains
 
@@ -72,23 +83,30 @@ contains
         status = c_chdir(c_path)
     end function change_directory
 
-    integer function working_directory(path) result(directory_status)
-        ! Arguments
+    ! Darwin and glibc allocate the complete, NUL-terminated name for getcwd(NULL, 0).
+    ! A failed lookup returns length zero. Never copy a partial name to the caller.
+    integer function working_directory(path, path_length) result(directory_status)
         character(*), intent(out) :: path
-
-        ! Local declarations
-        character(kind=c_char) :: c_path(len(path)+1)
+        integer, optional, intent(out) :: path_length
+        character(kind=c_char), pointer :: c_path(:)
         type(c_ptr) :: buffer_address
-        integer :: character_index
+        integer :: actual_length, character_index
+
         path = ""
-        buffer_address = c_getcwd(c_path, int(size(c_path),c_size_t))
+        if (present(path_length)) path_length = 0
         directory_status = 1
-        if (.not.c_associated(buffer_address)) return
-        do character_index = 1, len(path)
-            if (c_path(character_index) == c_null_char) exit
-            path(character_index:character_index) = c_path(character_index)
-        end do
-        directory_status = 0
+        buffer_address = c_getcwd(c_null_ptr, 0_c_size_t)
+        if (.not. c_associated(buffer_address)) return
+        actual_length = int(c_strlen(buffer_address))
+        if (present(path_length)) path_length = actual_length
+        if (actual_length <= len(path)) then
+            call c_f_pointer(buffer_address, c_path, [actual_length])
+            do character_index = 1, actual_length
+                path(character_index:character_index) = c_path(character_index)
+            end do
+            directory_status = 0
+        end if
+        call c_free(buffer_address)
     end function working_directory
 
     ! Quote the path as one shell argument, including any literal single quotes.

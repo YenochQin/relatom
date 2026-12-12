@@ -1,7 +1,7 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
     use terminal_output, only: write_line
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -22,9 +22,9 @@ contains
         character(len=*) , intent(in) :: debug_file_path
 
         ! Local declarations
-        integer :: debug_path_length, specified_path_length, open_status
+        integer :: debug_path_length, open_status
         character(256) :: open_message
-        character(len = len (debug_file_path)) :: file_path
+        character(:), allocatable :: file_path
         ! Initialize the diagnostic output flags.
         ! These serve as the default settings.
         angular_debug_flags = .false.
@@ -45,18 +45,10 @@ contains
         write (output_unit, *) "enter another file name if this is not", &
             " acceptable; null otherwise:"
         do
-            call flush_answer_prompt()
-            read (*, "(A)") file_path
-            write (output_unit, "(a)") ""
+            call read_path_answer(file_path, "SCF debug file")
 
             file_path = adjustl(file_path)
-            specified_path_length = len_trim(file_path)
-            if (specified_path_length == 0) then
-                file_path = debug_file_path
-            else if (specified_path_length > debug_path_length) then
-                write (error_unit, *) "File name too long, (> ", debug_path_length, "); redo..."
-                cycle
-            end if
+            if (len_trim(file_path) == 0) file_path = debug_file_path
 
             open (newunit=angular_debug_unit, file=file_path, form="formatted", status="unknown", &
                 position="rewind", iostat=open_status, iomsg=open_message)

@@ -43,7 +43,7 @@ contains
         integer(int64) :: start_clock_count
         logical :: yes
         character(state_name_length+1) :: name(2)
-        character(len=128) :: nucleus_file_path
+        character(len(nucleus_data_filename)) :: nucleus_file_path
 
         type(biorthogonal_pair) :: pair
 

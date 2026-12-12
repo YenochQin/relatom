@@ -34,6 +34,8 @@ def main() -> None:
             "use jj2lsj_profile\nimplicit none\ncontains\n"
             + routine[0] + "\nend module\n")
         subprocess.run([compiler, "-std=f2018", "-fcheck=all", "-fbacktrace",
+                        str(root / "src/lib/grasp_shared/cal_constants.f90"),
+                        str(root / "src/lib/grasp_shared/grasp_parameters.f90"),
                         str(root / "src/lib/grasp_shared/input_error_handling.f90"),
                         str(root / "src/apps/jj2lsj/jj2lsj_profile.f90"),
                         "unique.f90", str(root / "test/jj2lsj/unique_io.f90"),

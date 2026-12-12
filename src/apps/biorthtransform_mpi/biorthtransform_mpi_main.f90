@@ -6,7 +6,7 @@ program biorthtransform_mpi_main
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
-    use grasp_parameters,   only: max_orbitals, max_radial_points
+    use grasp_parameters,   only: max_orbitals, max_radial_points, max_path_length
     use calculation_input_defaults,       only: nondefault_options_flag, angular_output_dump_flag
     use biorthogonal_subshell_layout,         only: max_biorthogonal_kappa_groups, kappa_group_count, &
         initial_orbital_counts_by_group, final_orbital_counts_by_group
@@ -78,7 +78,7 @@ program biorthtransform_mpi_main
     logical :: read_ci_mixing
     character(state_name_length+1) :: state_names(2)
     character(:), allocatable :: nucleus_file_path
-    character (len = 128) :: startup_directory,permanent_directory,rank_scratch_root
+    character(max_path_length) :: startup_directory, permanent_directory, rank_scratch_root
     character(len(startup_directory)+1+len(state_names)) :: state_path_prefixes(2)
     ! Initialize MPI and set up the I/O and scratch directories.
     type(biorthogonal_pair) :: state_pair

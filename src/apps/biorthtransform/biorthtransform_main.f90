@@ -60,7 +60,7 @@ program biorthtransform_main
     logical :: dump_angular_data
     logical :: read_ci_mixing
     character(state_name_length+1) :: state_names(2)
-    character(len=128) :: nucleus_file_path
+    character(len(nucleus_data_filename)) :: nucleus_file_path
 
     type(biorthogonal_pair) :: state_pair
     character(64) :: csf_basis_ids(2)

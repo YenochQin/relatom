@@ -1,6 +1,7 @@
 """Check the installed-command contract with a GRASP case and small native mixing streams."""
 
 from pathlib import Path
+import errno
 import re
 import shutil
 import struct
@@ -92,6 +93,25 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     result = run(binary, wide)
     assert str(wide) in logical_paths(result.stdout, wide), result.stdout
     assert rows(result) == [row[:7] for row in real]
+    # Command-line, interactive and derived label paths remain dynamically sized.
+    deep = work
+    for _ in range(2):
+        deep = deep.joinpath(*(["long component with spaces"] * 20))
+        try:
+            deep.mkdir(parents=True)
+            source = deep / "test.mix"
+            shutil.copyfile(mixing, source)
+            shutil.copyfile(labels, source.with_suffix(".mcdhf.lsj.labels"))
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            print("Filesystem rejected long energy-levels path", deep)
+            break
+        assert rows(run(binary, source)) == real
+        assert rows(run(binary, stdin=f"{source}\n\n")) == real
+        target = deep / "result.level"
+        assert run(binary, source, "--output", target).returncode == 0
+        assert target.read_bytes() == exported.read_bytes()
     unlabelled = work / "unlabelled.mix"
     shutil.copyfile(mixing, unlabelled)
     shutil.copyfile(data / "test.lsj.lbl", unlabelled.with_suffix(".lsj.lbl"))

@@ -33,6 +33,11 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 
 ### `cpath`
 
+[Plan 0016](../plans/plan-0016-path-length-capacity.md) 在 `e4079665` 基础上统一目录容量。
+`disks` 先读完整记录，按列表输入规则解码后检查长度。目录查询失败或配置超长时调用
+`abort_input_mpi`，避免其他 rank 阻塞在接收或汇集操作。日志按每个字段的声明长度汇集，
+仅在显示时换行。
+
 | 原名 | 迁移后 | 用途 |
 | --- | --- | --- |
 | `startdir` | `startup_directory` | 各进程进入程序时的工作目录。 |
@@ -40,7 +45,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `tmpdir` | `rank_scratch_root` | 返回当前 rank 的临时根目录，其下的编号子目录是实际工作目录。 |
 | `ierr_all_nodes` | `directory_status_sum` | 各 rank 目录操作状态的求和结果。 |
 | `ierr2m` | `mpi_return_code` | 通信调用返回码。 |
-| `lendisk0` | `scratch_path_capacity` | 路径通信缓冲区的固定字符数，128。 |
+| `lendisk0` | `max_path_length` | 从 `grasp_parameters` 导入，固定入口容量为 1024 字节。收发按 `len(scratch_path)` 计。 |
 | `lenidstring` | `rank_directory_name_width` | rank 子目录名宽度，3，对应 I3.3 格式。 |
 | `disk` | `scratch_path` | 读入或收发临时根目录路径的固定长度缓冲区。 |
 | `idstring` | `rank_directory_name` | 以零补齐的 rank 子目录名。 |
@@ -477,7 +482,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | 原名 | 迁移后 | 用途 |
 | --- | --- | --- |
 | `dir` | `directory_path` | 返回的当前工作目录。 |
-| `lcwd` | `path_length` | 返回的工作目录有效字符数。 |
+| `lcwd` | `path_length` | 完整工作目录的字节数，排除 C 终止符。超出调用方容量时仍返回实际长度。 |
 | `status` | `getcwd_status` | 查询工作目录的返回码。 |
 
 ## [mpi_make_directory.f90](../../src/lib/mpi/mpi_make_directory.f90)
@@ -489,7 +494,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `dir` | `directory_path` | 要创建的目录路径。 |
 | `lendir` | `path_length` | 传给系统例程的路径字符数。 |
 | `ierr` | `directory_status` | 创建目录操作的返回码。 |
-| `mkdir_error_message` | `mkdir_error_message` | 保留现有的创建目录失败消息缓冲。 |
+| `mkdir_error_message` | — | 创建失败时直接输出完整路径和系统等待状态。 |
 
 ## 外部变量与常量的本地名称
 

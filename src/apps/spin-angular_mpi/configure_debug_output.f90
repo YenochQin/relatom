@@ -1,7 +1,7 @@
 ! Reset the angular diagnostics. The entry point returns before the interactive prompts.
 module configure_debug_output_interface
     use terminal_output, only: write_line
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -26,7 +26,7 @@ contains
         ! Local declarations
         integer :: debug_flag_index, open_status
         character(256) :: open_message
-        character(len = len (default_debug_path)) :: debug_file_path
+        character(:), allocatable :: debug_file_path
         ! Initialize the diagnostic output flags.
         do debug_flag_index = 1, 5
             angular_debug_flags(debug_flag_index) = .false.
@@ -43,9 +43,7 @@ contains
             call write_line(output_unit, "Angular debug file: "//default_debug_path)
             write (output_unit,*) " enter another file name if this is not "     &
                 &,                 "acceptable; null otherwise:"
-            call flush_answer_prompt()
-            read (*,"(A)") debug_file_path
-            write (output_unit, "(a)") ""
+            call read_path_answer(debug_file_path, "Debug file", terminal_abort)
             if (len_trim (debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -55,9 +53,7 @@ contains
                 do
                     write (output_unit,*) "Enter a name for the rangular debug"&
                         &,                    " file that is to be created:"
-                    call flush_answer_prompt()
-                    read (*,"(A)") debug_file_path
-                    write (output_unit, "(a)") ""
+                    call read_path_answer(debug_file_path, "Debug file", terminal_abort)
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

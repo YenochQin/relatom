@@ -339,7 +339,8 @@ contains
             end if
             ! Set the number of extra orbital updates per SCF iteration.
             write (output_unit, *) "After each orbital sweep, update the least self-consistent orbitals again."
-            write (output_unit, "(a,i0,a)") "Revise orbital_updates_per_scf_iteration = ", orbital_updates_per_scf_iteration, "? (y/n)"
+            write (output_unit, "(a,i0,a)") "Revise orbital_updates_per_scf_iteration = ", &
+                orbital_updates_per_scf_iteration, "? (y/n)"
             setting_answer = read_yes_no(abort_handler=terminal_abort)
             if (setting_answer) then
                 write (output_unit, *) "Enter orbital_updates_per_scf_iteration:"
@@ -350,7 +351,8 @@ contains
             ! Set the lower bound on the radial solver iteration limit.
             write (output_unit, *) "The radial iteration limit is the larger of minimum_radial_solver_iterations"
             write (output_unit, *) "and three times the principal quantum number."
-            write (output_unit, "(a,i0,a)") "Revise minimum_radial_solver_iterations = ", minimum_radial_solver_iterations, "? (y/n)"
+            write (output_unit, "(a,i0,a)") "Revise minimum_radial_solver_iterations = ", &
+                minimum_radial_solver_iterations, "? (y/n)"
             setting_answer = read_yes_no(abort_handler=terminal_abort)
             if (setting_answer) then
                 write (output_unit, *) "Enter minimum_radial_solver_iterations:"

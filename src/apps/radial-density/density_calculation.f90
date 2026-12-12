@@ -122,7 +122,7 @@ contains
         ! Local declarations
         real(real64), allocatable :: radius_squared_density(:)
         integer :: density_output_unit, io_status, level_index, first_orbital_index, second_orbital_index, radial_index
-        character(256) :: density_report_path
+        character(:), allocatable :: density_report_path
 
         density_report_path = trim(state_name)//".density"
         if (mixing_file_kind == 0) density_report_path = trim(state_name)//".cidensity"

@@ -35,7 +35,7 @@ contains
             preceding_csf_count, preceding_coefficient_count, contributing_csf_count, block_index, stored_block_index, &
                 & block_csf_count, block_level_count, block_two_j_plus_one, block_parity_sign
         real(real64) :: weighted_energy_shift_sum
-        character :: mixing_file_path*256
+        character(:), allocatable :: mixing_file_path
         type(mixing_file) :: mixing_input
         logical, allocatable :: root_seen(:)
         integer :: flattened_level_index, root_index

@@ -19,7 +19,7 @@ contains
 
         ! Local declarations
         integer   :: state_name_first_blank, open_status
-        character :: diagonal_report_path*256, off_diagonal_report_path*256
+        character(:), allocatable :: diagonal_report_path, off_diagonal_report_path
         state_name_first_blank = index(state_name," ")
         if (mixing_file_kind == 0) then
             diagonal_report_path = state_name(1:state_name_first_blank-1)//".cihyperfine"

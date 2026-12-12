@@ -1,7 +1,7 @@
 ! Dispatch the selected methods for constructing the initial orbitals.
 module generate_initial_radial_wavefunctions_interface
     use terminal_output, only: write_line
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: flush_answer_prompt, read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -48,7 +48,7 @@ contains
         real(real64) :: nuclear_charge_ratio_squared, kappa_squared
         logical :: all_initialized, input_file_exists
         logical, save :: revise_estimates = .false.
-        character(len=max(128, len(default_orbital_path))) :: input_orbital_path
+        character(:), allocatable :: input_orbital_path
 
         ! The node counter ignores extrema below 5% of the sampled peak amplitude.
         relative_extremum_cutoff = 0.05_real64
@@ -104,9 +104,7 @@ contains
                 if (estimation_method == 1) then
                     do
                         call write_line(output_unit, "Saved wavefunction file ["//default_orbital_path//"]:")
-                        call flush_answer_prompt()
-                        read (input_unit, "(A)") input_orbital_path
-                        write (output_unit, "(a)") ""
+                        call read_path_answer(input_orbital_path, "Saved wavefunction")
                         if (len_trim(input_orbital_path) == 0) input_orbital_path = default_orbital_path
 
                         if (len_trim(input_orbital_path) >= 2) then

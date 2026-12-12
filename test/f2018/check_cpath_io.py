@@ -1,6 +1,7 @@
 """Check MPI directory setup and run summaries with shared and split scratch roots."""
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 import re
@@ -9,23 +10,37 @@ import sys
 import tempfile
 
 
-def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
+def nested(base: Path, size: int) -> Path:
+    remaining = size - len(os.fsencode(base))
+    while remaining > 48:
+        base /= "d" * 39
+        remaining -= 40
+    assert remaining >= 2
+    path = base / ("x" * (remaining - 1))
+    assert len(os.fsencode(path)) == size
+    return path
+
+
+def run(work: Path, roots: list[Path], *, use_disks: bool, permanent: Path | None = None) -> list[str]:
+    permanent = permanent or work
     command = [sys.argv[1], "-n", str(len(roots)), str(Path(sys.argv[2]).resolve())]
     if use_disks:
-        (work / "disks").write_text("".join(f'"{path}"\n' for path in [work, *roots]))
-        command.extend(str(root) for root in roots)
+        (work / "disks").write_text("".join(f'"{path}"\n' for path in [permanent, *roots]))
+        command.extend(str(root) for root in [*roots, permanent])
+    else:
+        (work / "disks").unlink(missing_ok=True)
 
     result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=30,
                             env=os.environ | {"MPI_TMP": str(roots[0])})
     assert result.returncode == 0, result.stdout + result.stderr
-    assert all((root / f"{rank:03d}").is_dir() for rank, root in enumerate(roots))
+    assert all((work / root / f"{rank:03d}").is_dir() for rank, root in enumerate(roots))
 
     assert max(map(len, result.stdout.splitlines())) <= 80, result.stdout
     # Reassemble path components split across terminal records.
     report = result.stdout.replace("/\n", "/")
     lines = report.splitlines()
     assert lines.count(f"Start Dir: {work}") == 1, result.stdout
-    assert lines.count(f"Serial I/O Dir (rank 0): {work}") == 1, result.stdout
+    assert lines.count(f"Serial I/O Dir (rank 0): {permanent}") == 1, result.stdout
     node_headers = [line for line in lines if line.startswith("Participating nodes:")]
     assert len(node_headers) == 1, result.stdout
     node_header = re.fullmatch(r"Participating nodes: hosts=(\d+), MPI ranks=(\d+)", node_headers[0])
@@ -39,7 +54,7 @@ def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
         assert len(timestamps) == 1, result.stdout
         assert re.fullmatch(f"{label} {timestamp_pattern}", timestamps[0]), result.stdout
     wall_seconds = re.findall(r"^Wall time: (\d+) seconds$", result.stdout, re.MULTILINE)
-    assert len(wall_seconds) == 1 and int(wall_seconds[0]) >= (2 if use_disks else 0), result.stdout
+    assert len(wall_seconds) == 1 and int(wall_seconds[0]) >= (2 if len(roots) == 4 else 0), result.stdout
     assert lines.count("=" * 80) == 1 and "Execution complete." not in result.stdout
     assert "mpi stopped by node-" not in result.stdout + result.stderr, (result.stdout, result.stderr)
     return lines
@@ -49,13 +64,54 @@ def check_setup_failures(work: Path, launcher: list[str], binary: Path) -> None:
     # Set the environment on the ranks so the launcher cannot restore USER.
     for options, diagnostic in (
         (["-u", "MPI_TMP", "-u", "USER"], "error061 cannot read USER"),
-        (["MPI_TMP=" + "x" * 129], "error062 MPI_TMP path is too long"),
+        (["MPI_TMP=" + "x" * 1025], "error062 MPI_TMP path is too long: 1025 bytes, capacity 1024"),
+        (["-u", "MPI_TMP", "USER=" + "x" * 1016], "/scratch/$USER path is too long: 1025 bytes, capacity 1024"),
     ):
         result = subprocess.run([*launcher, "env", *options, binary], cwd=work,
                                 capture_output=True, text=True, timeout=15)
         assert result.returncode != 0, result.stdout + result.stderr
         assert diagnostic in result.stderr and diagnostic not in result.stdout, result
         assert "Calculation Completed :" not in result.stdout, result.stdout
+
+    for index, label in enumerate(("serial I/O", "rank 000", "rank 001")):
+        paths = [work, work / "rank zero", work / "worker"]
+        paths[index] = nested(work, 1025)
+        (work / "disks").write_text("".join(f"'{path}'\n" for path in paths))
+        result = subprocess.run([*launcher, binary], cwd=work, capture_output=True, text=True, timeout=15)
+        assert result.returncode != 0, result.stdout
+        assert f"disks {label} path is too long: 1025 bytes, capacity 1024" in result.stderr, result
+        assert not Path(str(paths[index])[:-1]).exists()
+    (work / "disks").write_text(f"'{work}'\n'{work}'\nunquoted/worker\n")
+    result = subprocess.run([*launcher, binary], cwd=work, capture_output=True, text=True, timeout=15)
+    assert result.returncode != 0 and "disks rank 001: quote the path" in result.stderr, result
+    assert not (work / "unquoted").exists()
+    (work / "disks").unlink()
+
+
+def check_lengths(work: Path) -> None:
+    # Use relative roots to keep even the 127-byte case independent of TMPDIR.
+    for size in (127, 128, 129, 255, 256, 257, 1023, 1024):
+        root = nested(Path("长路径 with spaces"), size)
+        try:
+            (work / root / "000").mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            # Darwin limits individual pathname operations to 1023 bytes.
+            # The serial field still exercises the full input and log boundary.
+            print(f"Filesystem rejected rank directory for {size} bytes")
+        else:
+            lines = run(work, [root] * 2, use_disks=False)
+            assert f"Work Dir (Parallel I/O): {root}" in lines, lines
+        if size >= 1023:
+            run(work, [work / "short"] * 2, use_disks=True, permanent=nested(work, size))
+
+    launch = nested(work, max(320, len(os.fsencode(work)) + 80))
+    launch.mkdir(parents=True)
+    roots = [launch / f"worker {i}" for i in range(4)]
+    lines = run(launch, roots, use_disks=True, permanent=nested(work, 512))
+    for rank, root in enumerate(roots):
+        assert f"  {root} (ranks {rank})" in lines, lines
 
 
 def main() -> None:
@@ -66,6 +122,7 @@ def main() -> None:
         root_b.mkdir()
 
         check_setup_failures(work, [sys.argv[1], "-n", "2"], Path(sys.argv[2]).resolve())
+        check_lengths(work)
         lines = run(work, [root_a] * 2, use_disks=False)
         assert lines.count(f"Work Dir (Parallel I/O): {root_a}") == 1, lines
 

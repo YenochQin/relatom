@@ -53,7 +53,7 @@ program rci_main
     logical :: use_default_settings
     logical :: is_restart
     character(state_name_length+1) :: state_name
-    character(len=128) :: nucleus_file_path
+    character(len(nucleus_data_filename)) :: nucleus_file_path
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
 
     call parse_matrix_reuse_options()

@@ -2,8 +2,8 @@
 module calculation_state_files
     ! Module dependencies
     use terminal_output, only: write_line, report_csf_inputs
-    use iso_fortran_env, only: input_unit, error_unit, output_unit, iostat_eor, iostat_end
-    use input_error_handling, only: abort_input
+    use iso_fortran_env, only: input_unit, error_unit, output_unit, iostat_end
+    use input_error_handling, only: abort_input, read_input_record
     use run_timer, only: write_run_stage
     use yes_no_input, only: read_yes_no
     implicit none (type, external)
@@ -329,19 +329,12 @@ contains
         character(*), optional, intent(out) :: message
 
         ! Local declarations
-        character(256) :: input_chunk, io_message
-        integer :: chunk_length
+        character(256) :: io_message
         if (present(role)) write(output_unit,"(A)",advance="no") trim(role)//" - "
         write(output_unit,"(A)") "Name of state:"
         flush(output_unit)
-        record = ""
-        do
-            read(input_unit,"(A)",advance="no",size=chunk_length,iostat=status,iomsg=io_message) input_chunk
-            if (chunk_length > 0) record = record//input_chunk(:chunk_length)
-            if (status /= 0) exit
-        end do
-        if (status == iostat_eor .or. (status == iostat_end .and. len(record) > 0)) write(output_unit,"(A)") ""
-        if (status == iostat_eor) status = 0
+        call read_input_record(input_unit, record, status, io_message)
+        if (status == 0 .or. (status == iostat_end .and. len(record) > 0)) write(output_unit,"(A)") ""
         if (present(message) .and. status /= 0) message = io_message
     end subroutine
 

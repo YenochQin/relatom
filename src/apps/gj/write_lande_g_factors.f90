@@ -26,7 +26,7 @@ contains
                 & diagonal_anomalous_elements(active_level_count)
         integer :: level_index, open_status, two_j_plus_one, state_name_first_blank
         real(real64) :: electronic_j, inverse_angular_momentum_norm, lande_g, lande_g_correction
-        character :: report_path*256
+        character(:), allocatable :: report_path
 
         state_name_first_blank = index(state_name," ")
         if (mixing_file_kind == 0) then

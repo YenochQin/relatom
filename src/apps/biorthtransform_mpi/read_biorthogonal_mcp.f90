@@ -42,7 +42,7 @@ contains
 
         ! Arguments
         character(*), intent(in) :: state_name
-        character(len=128), intent(in) :: startup_directory
+        character(*), intent(in) :: startup_directory
         character(*), intent(in) :: output_path
         integer, intent(in) :: state_side, global_trace_level, mixing_file_kind
 

@@ -1,6 +1,7 @@
 ! Assemble and diagonalize the relativistic CI Hamiltonian across MPI ranks.
 program rci_mpi_main
     ! Module dependencies
+    use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
     use csf_descriptor_reader, only: descriptor_header_path
@@ -63,7 +64,7 @@ program rci_mpi_main
     logical :: use_default_settings
     logical :: is_restart
     character(state_name_length+1) :: state_name
-    character(len=128) :: startup_directory, scratch_directory, permanent_directory
+    character(max_path_length) :: startup_directory, scratch_directory, permanent_directory
     character(:), allocatable :: state_path_prefix, nucleus_file_path, radial_file_path, descriptor_file_path
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
     ! Initialize MPI and set up the I/O and scratch directories.

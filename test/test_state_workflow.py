@@ -43,7 +43,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
 
     def run(
         program: str, answers: str, directory: Path | None = None, *, failure: str | None = None
-    ) -> None:
+    ) -> str:
         mpi = program.endswith("_mpi")
         result = subprocess.run(
             [*(launcher if mpi else []), binaries / program],
@@ -113,6 +113,8 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             assert "  CSF header       <state>_header.toml" in result.stdout, output
         assert result.stdout.count("Name of state:") == 1 and "Name of state:" not in result.stderr, output
 
+        return result.stdout
+
     suffix = "_mpi" if launcher else ""
     previous_files: dict[Path, bytes] = {}
     solver = "mcdhf" + suffix
@@ -145,7 +147,23 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             initial.write_bytes(short)
             run(solver, f"{name}\ny\n1\n1s\n\n1\n", failure="fewer than three supported target points")
             initial.write_bytes(valid)
-        run(solver, f"{name}\ny\n1\n1s\n\n1\n")
+        scf_answers = f"{name}\ny\n1\n1s\n\n1\n"
+        reference = run(solver, scf_answers)
+        if name == "N":
+            # Use identical descriptor bytes and rank counts under a second, deep launch root.
+            deep = root.joinpath(*(["长路径 with spaces"] * 14))
+            deep.mkdir(parents=True)
+            for filename in ("nucleus.nml", "N_header.toml", "N_desc.parquet"):
+                (deep / filename).write_bytes((permanent / filename).read_bytes())
+            if launcher:
+                (deep / "disks").write_text(f"'{deep}'\n" + "'scratch'\n" * 2)
+            run("wfn-estimator", "N\ny\n2\n*\n", deep)
+            run("spin-angular" + suffix, "N\n" + ("n\n" if launcher else "y\n"), deep)
+            actual = run(solver, scf_answers, deep)
+            for extension in (".initial.wfn", ".wfn", ".mix"):
+                assert (deep / ("N" + extension)).read_bytes() == (permanent / ("N" + extension)).read_bytes(), extension
+            records_pattern = r"^(?: Iteration number|Average energy|1s )[^\n]*"
+            assert re.findall(records_pattern, actual, re.M) == re.findall(records_pattern, reference, re.M)
         run(
             "ci-solver" + suffix,
             f"y\n{name}\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1\n",

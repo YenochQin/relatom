@@ -9,8 +9,8 @@
 
 [`cal_constants.f90`](../../src/lib/grasp_shared/cal_constants.f90) 是容量常量的唯一来源；
 [`grasp_parameters.f90`](../../src/lib/grasp_shared/grasp_parameters.f90) 用 `USE cal_constants, ONLY: ...`
-直接转导六个语义名称。共享库和各串行/MPI 程序继续 `USE grasp_parameters`，
-修改配置不需要逐个修改调用方。配置模块默认值与参考原版相同。
+直接转导六个原版容量名称及 RelAtom 的路径容量。共享库和各串行/MPI 程序继续 `USE grasp_parameters`，
+修改配置不需要逐个修改调用方。网格和轨道默认值与参考原版相同。
 网格的 `radial_grid_defaults` 集中初始化模块不使用，各入口保留原版初始化。
 
 | 配置模块和应用使用的名称 | 默认值 | 含义 |
@@ -21,6 +21,7 @@
 | `max_orbitals` | 127 | 轨道容量 |
 | `max_orbitals_minus_one` | 126 | 轨道容量减一 |
 | `max_orbitals_minus_two` | 125 | 轨道容量减二 |
+| `max_path_length` | 1024 | 定长路径入口的字节容量，网格脚本只校验定义和导出 |
 
 在 `cal_constants.f90` 修改表中第一列的基础常量；工作区容量和两个轨道容量派生量自动计算。
 无需修改转导模块。修改后须全量重编译。`max_radial_points` 与运行时点数 `radial_point_count` 不同。

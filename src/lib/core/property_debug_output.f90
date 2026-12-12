@@ -1,6 +1,6 @@
 ! Reset property diagnostics and open formatted debug output when requested.
 module property_debug_output
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -25,7 +25,7 @@ contains
         integer :: open_status
         character(256) :: open_message
         logical :: reply_yes
-        character(256) :: debug_file_path
+        character(:), allocatable :: debug_file_path
         ! Clear all shared debug flags even when the caller uses default settings.
         angular_debug_flags = .false.
         general_debug_flags = .false.
@@ -39,9 +39,7 @@ contains
             write (prompt_unit, *) " "//application_name//" DeBuG Printout File; enter another"
             write (prompt_unit, *) " file name if this is not acceptable;"
             write (prompt_unit, *) " null otherwise:"
-            call flush_answer_prompt()
-            read (*, "(A)") debug_file_path
-            write (output_unit, "(a)") ""
+            call read_path_answer(debug_file_path, "Debug file")
             if (len_trim(debug_file_path) == 0) debug_file_path = default_file_path
             do
                 open (newunit=debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -51,9 +49,7 @@ contains
                 do
                     write (prompt_unit, *) "Enter a name for the "//application_name//" DeBuG Printout"
                     write (prompt_unit, *) " file that is to be created:"
-                    call flush_answer_prompt()
-                    read (*, "(A)") debug_file_path
-                    write (output_unit, "(a)") ""
+                    call read_path_answer(debug_file_path, "Debug file")
                     if (len_trim(debug_file_path) /= 0) exit
                 end do
             end do

@@ -1,7 +1,8 @@
 # Plan 0016 · RelAtom 路径容量与长路径支持
 
-2026-12-12 登记，待实施。基准为 RelAtom `4d2bfad` 加上工作区内已完成的
-[Plan 0015](plan-0015-program-stdout-adjustments.md) 追加修改。范围覆盖 RelAtom 全部应用和共享库。
+2026-12-12 登记，2026-12-13 已在 RelAtom `e4079665` 基础上实施，包含
+[Plan 0015](plan-0015-program-stdout-adjustments.md) 的追加修改。范围覆盖 RelAtom 全部应用和共享库。
+[实施与验收记录](#实施与验收记录)列出适用范围和平台限制。
 
 ## 目标与触发用例
 
@@ -12,13 +13,13 @@
 深层测试目录令 `mcdhf_mpi` 在启动阶段报告 `Could not read the current working directory`。
 缩短测试根目录后该用例通过。实施时保留长目录作为回归输入，不能依赖缩短工作目录绕过问题。
 
-当前有两个独立的限制。
+实施前存在两个独立的限制。
 
-1. [MCDHF MPI 入口](../../src/apps/mcdhf_mpi/rmcdhf_mpi_main.f90)为启动目录分配 128 个字符。
+1. [MCDHF MPI 入口](../../src/apps/mcdhf_mpi/rmcdhf_mpi_main.f90)原先为启动目录分配 128 个字符。
    [MPI 当前目录查询](../../src/lib/mpi/mpi_current_directory.f90)将该缓冲区传给
    [POSIX 包装过程](../../src/lib/core/posix_services.f90)，后者只为 C 字符串另留一个终止字节。
    即使 `MPI_TMP` 很短，过长的启动目录仍会失败。
-2. [MPI 工作目录管理](../../src/lib/mpi/mpi_work_paths.f90)另设 `scratch_path_capacity = 128`，
+2. [MPI 工作目录管理](../../src/lib/mpi/mpi_work_paths.f90)原先另设 `scratch_path_capacity = 128`，
    用于检查 `MPI_TMP` 和向各 rank 收发临时根目录。`disks` 直接读入定长变量，超长值有被截断的风险。
 
 ## 统一约定
@@ -70,3 +71,74 @@
    `.initial.wfn`、`.wfn` 和 `.mix` 文件。含路径或时间的报告单独比对数值和记录数。
 4. **构建与回归**。覆盖串行、OpenMP、MPI 及仍维护的 Make 构建。逐批执行定向回归，最终核对所有注册测试，
    分别记录失败、跳过和未执行项。验收限于路径处理、文件兼容性和输出一致性，不评价物理收敛或精度。
+
+## 实施与验收记录
+
+统一容量由 `cal_constants` 定义，`grasp_parameters` 导出。网格脚本校验该名称的唯一定义和公开导出。
+[共享输入过程](../../src/lib/grasp_shared/input_error_handling.f90)读取完整记录，区分用户填写的文件名和程序生成的默认路径。
+MPI 启动时取得完整工作目录，先检查长度再复制。配置记录先按整行长度分配解码空间，保留单引号和双引号，
+拒绝可能被列表输入当作分隔符的未加引号路径。配置错误通过 MPI 中止处理，目录创建失败报告完整路径和等待状态。
+
+下表覆盖 24 个构建目标。除专门列出的长路径对照外，其他目标按源码调用链核查，并使用原有功能测试验证兼容性。
+
+| 目标 | 从输入到文件落点 | 对应验证 |
+| --- | --- | --- |
+| `spin-angular`、`spin-angular_mpi` | 描述符、头文件、LBL 与计时选项保留动态长度。MPI 从永久目录读状态文件，在启动目录写日志，在 rank 目录写分片，仍可读取旧平铺布局。 | 状态工作流、LBL 复用、旧分片及中断重试 |
+| `mcdhf`、`mcdhf_mpi` | 状态名派生轨道和混合文件。MPI 从临时根读取角系数，在永久目录写结果。自定义调试文件不再受默认名长度限制。 | 串行及双进程长短目录对照、深目录 `mcdhf_mcp_paths` |
+| `ci-solver`、`ci-solver_mpi` | 输入和报告由状态前缀生成。矩阵复用目录保留动态长度，MPI 重启文件留在 rank 目录。 | 状态工作流、串行及 1/2/4 rank 重启、矩阵复用 |
+| `biorthtransform`、`biorthtransform_mpi` | 双态输入和变换结果使用状态路径。MPI 读写 MCP 的目录参数都改为假定长度，共享结果仍写回启动目录。 | 双态及多电子回归 |
+| `transition`、`transition_mpi`、`transition_phase` | 串行与相位版共用驱动，MPI 前缀按启动目录和状态名计算长度。双态报告、CSV 与临时文件沿用既有命名。 | 辐射跃迁、相位和双基组流程 |
+| `wfn-estimator` | 头文件选项按实长分配。保存轨道输入、调试和摘要先检查完整回答，来源表保留完整有效路径。 | 默认网格、相同长前缀的同名文件、超限保护 |
+| `nucleus` | 固定写入当前目录的 `nucleus.nml`，无外部文件名入口。 | 核数据读写回归 |
+| `jj2lsj_omp` | 混合输入按状态名和后缀分配。既有标签、展开和缓存路径按实际长度生成。 | 状态工作流、并行和唯一标签回归 |
+| `energy-levels` | 命令行、交互混合文件与导出路径保留动态长度，按完整名称查找配套标签。 | 深目录命令行和交互读入、导出结果对照 |
+| `gj`、`gj_mpi` | 共享超精细程序的混合文件读取和调试路径输入，按状态生成 Landé 报告。 | 串行及 MPI Landé 因子 |
+| `hyperfine`、`hyperfine_mpi` | 动态生成混合输入与对角、非对角报告路径。 | 串行及 MPI 超精细常数 |
+| `isotope`、`isotope_mpi` | 按状态生成混合输入与位移报告，调试路径走共享检查。 | 位移与角缓存回归 |
+| `radial-density`、`radial-density_mpi` | 混合输入、密度文件存在性检查及最终写入均使用动态路径。 | 串行及 1/2/4 rank 密度回归 |
+| `isotope-line-shift` | 两态位移报告和线移输出已按实际长度生成，保留长文件名的分目录规则。 | 混合质量位移单位回归 |
+
+[目录探针](../../test/f2018/check_cpath_io.py)核对 rank 实际目录、还原启动目录、日志路径和失败状态。
+[状态工作流](../../test/test_state_workflow.py)使用相同的 N 态输入，在串行和双进程各自对照中，
+三类二进制文件共六对逐字节一致，迭代、轨道及平均能量记录一致。
+[波函数回归](../../test/rwfnestimate/default_grid.py)验证 1024 字节的文件名完整到达查询，
+1025 字节在查询或打开前拒绝，原 256 字节前缀指向的文件未被改写。
+
+同步了 [MCDHF 源码快照](../reference/rmcdhf_path_length_snapshot.json)和
+[编译作用域清单](../reference/plan_0009_compiled_scopes.tsv)。为通过 F2018 编译，
+另将串行和 MPI 的两处超长提示语句分行，并补齐共享径向求解器格式字符串的续行符。
+
+### 本机验证范围
+
+2026-12-13，macOS arm64，GNU Fortran 16.2.0，`f2018-check` 开启串行、OpenMP、MPI 和运行时检查。
+测试夹具使用工作区 `relatom-csf` 的 `d5e373f` 构建的 `rcsfs` 4.3.4。
+4.3.3 生成的 LBL 前缀清单与当前原生复用测试契约不符。7 个维护中的 Make 构建均通过。
+
+- Open MPI 使用 `mmap` 和本机 TCP 回环接口 `lo0`。FlexiBLAS 选择 `OPENBLASOPENMP` 时全量 CTest
+  通过 153 项，失败 1 项，跳过和未执行均为 0。`cross_basis_interrupted_retry` 未观察到预期的
+  802 字节中断文件。改用 `NETLIB` 单独复测，串行和 MPI 的 LBL、CI 中断与重试均通过。
+- 127、128、129、255、256、257 字节的相对临时根实际建目录并验证了工作位置。1023、1024 字节
+  的永久目录字段通过配置读入和日志核对。1025 字节的环境变量、回退路径、永久目录、rank 0 和
+  worker 配置均按来源和长度报错。macOS 拒绝在 1023、1024 字节的临时根下创建 rank 子目录，
+  也拒绝超过 1024 字节的能级文件路径。派生路径的内存长度检查通过，完整的超长文件读写仍需在
+  支持更长路径的系统上复测。
+- 独立的 GNU 16 告警预算比对未通过。现行编译清单中的 `native_lbl_reuse.f90`、`terminal_output.f90`、
+  `scf_iteration_output.f90` 和 `terminal_output_probe.f90` 均已存在于 `e4079665`，
+  但未纳入旧预算。本次没有修改这四个文件或重录告警基线。
+- 本次验证限于路径处理和文件兼容性，未评估物理精度或收敛性。
+
+### 待跟进
+
+1. **在支持更长路径的 Linux 文件系统上补验实际读写。** 复跑
+   [MPI 目录测试](../../test/f2018/check_cpath_io.py)和[能级文件测试](../../test/energy-levels/regression.py)。
+   两项测试遇到 `ENAMETOOLONG` 会打印 `Filesystem rejected` 并跳过相应操作，CTest 仍可显示通过。
+   补验时检查详细日志，确认 1023、1024 字节临时根下各 rank 实际进入编号目录并恢复启动目录，
+   同时确认超过 1024 字节的混合文件、配套标签和导出文件都完成读写，结果与短路径一致。
+2. **单独复核 GNU 16 告警基线。** `check-s1-m1-c0-o1-a0` 在比对源文件集合时停止，
+   尚未比较各条告警的次数。按 [F2018 验收说明](../../test/f2018/README.md)生成完整诊断矩阵的候选基线，
+   核对上述四个文件及各目标的告警差异，审查后再更新基线并重跑严格验收。
+3. **复现中断重试的后端差异。** 固定编译产物、`rcsfs` 4.3.4、MPI 配置和并行度，
+   分别用 `OPENBLASOPENMP` 和 `NETLIB` 单独运行
+   [中断重试测试](../../test/test_cross_basis_retry.py)，用各自独立的 `--work` 目录保留日志和中断文件。
+   先检查串行 LBL 写入是否产生 802 字节的残留文件，再核对重试和下一层复用结果。
+   本次全量运行和单项复测的环境不同，尚不能确定失败原因。

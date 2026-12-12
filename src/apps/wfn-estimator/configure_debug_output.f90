@@ -1,7 +1,7 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
     use terminal_output, only: write_line
-    use input_error_handling, only: flush_answer_prompt
+    use input_error_handling, only: read_path_answer
     implicit none (type, external)
 
     ! Module interface
@@ -25,7 +25,7 @@ contains
         integer :: open_status
         character(256) :: open_message
         logical :: enable_debug_option
-        character :: debug_file_path*256
+        character(:), allocatable :: debug_file_path
         angular_debug_flags = .false.
         general_debug_flags = .false.
         rmcdhf_debug_flags = .false.
@@ -34,9 +34,7 @@ contains
         enable_debug_option = read_yes_no("Write a debug file? (y/n)")
         if (enable_debug_option) then
             call write_line(output_unit, "Debug file ["//default_debug_path//"]:")
-            call flush_answer_prompt()
-            read (*, "(A)") debug_file_path
-            write (output_unit, "(a)") ""
+            call read_path_answer(debug_file_path, "Debug file")
             if (len_trim(debug_file_path) == 0) debug_file_path = default_debug_path
             do
                 open (newunit=angular_debug_unit, file=debug_file_path, form="formatted", status="unknown", &
@@ -45,9 +43,7 @@ contains
                 write (error_unit, "(a)") trim(open_message)
                 do
                     write (output_unit, "(A)") "Enter a new debug file name:"
-                    call flush_answer_prompt()
-                    read (*, "(A)") debug_file_path
-                    write (output_unit, "(a)") ""
+                    call read_path_answer(debug_file_path, "Debug file")
                     if (len_trim(debug_file_path) > 0) exit
                 end do
             end do

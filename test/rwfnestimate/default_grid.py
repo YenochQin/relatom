@@ -224,6 +224,35 @@ def exercise(binary: Path, root: Path) -> None:
     log = run(binary, mixed, "case\ny\n1\nfirst/seed.wfn\n1s\n1\nsecond/seed.wfn\n*\n")
     assert "[Output]\nsource_wfn_1 = first/seed.wfn\nsource_wfn_2 = second/seed.wfn\n" in log
     assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
+    deep = Path(*(["同名 long prefix"] * 18))
+    sources = [deep / folder / "seed.wfn" for folder in ("first", "second")]
+    for source in sources:
+        (mixed / source).parent.mkdir(parents=True)
+        (mixed / source).write_bytes((mixed / "first/seed.wfn").read_bytes())
+    log = run(binary, mixed, f"case\ny\n1\n{sources[0]}\n1s\n1\n{sources[1]}\n*\n")
+    for index, source in enumerate(sources, 1):
+        assert f"source_wfn_{index} = {source}" in log.replace("\n", ""), log
+    assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
+
+    # The truncated prefix at the former 256-byte limit points at an existing file.
+    prefix = "/".join(["d" * 62] * 4 + ["keep"])
+    sentinel = mixed / prefix
+    sentinel.parent.mkdir(parents=True)
+    sentinel.write_bytes(b"unchanged")
+    oversized = prefix + "长" * 256 + "z"
+    assert len(oversized.encode()) == 1025
+    # A nonexistent 1024-byte input reaches the file lookup intact, even on
+    # filesystems where an actual open of that length is unsupported.
+    boundary = "/".join(["x" * 63] * 15 + ["尾" + "y" * 61])
+    assert len(boundary.encode()) == 1024
+    log = run(binary, mixed, f"case\ny\n1\n{boundary}\nfirst/seed.wfn\n*\n")
+    assert "File not found: " + boundary in log, log
+    for answers, label in (("case\ny\n1\n", "Saved wavefunction"), ("case\nn\ny\n", "Debug file"),
+                           ("case\nn\nn\n", "Summary file")):
+        result = subprocess.run([binary], cwd=mixed, input=answers + oversized + "\n", text=True,
+                                capture_output=True, timeout=10)
+        assert result.returncode != 0 and f"{label} path is too long: 1025 bytes, capacity 1024" in result.stderr, result
+        assert sentinel.read_bytes() == b"unchanged"
     check_bad_inputs(binary, root / "finite")
     print("Rejected malformed saved-orbital streams before publishing initial orbitals")
 

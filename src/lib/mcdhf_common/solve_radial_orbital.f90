@@ -159,7 +159,7 @@ contains
                         radial_solution_methods(orbital_index), orbital_principal_n(orbital_index), &
                             orbital_symmetry_labels(orbital_index)
                     write (error_unit, '(" Iteration number: ",1i2,", limit: ",1i2,/, &
-                        " trial_large_origin_parameter = ",1es21.13e3,/,&
+                        &" trial_large_origin_parameter = ",1es21.13e3,/,&
                         &" orbital_energy_parameters = ",1es21.13e3,", energy_correction = ",1es21.13e3,/, &
                         &" Lower bound on energy: ",1es21.13e3,&
                         &", upper bound: ",1es21.13e3,/," Join point: ",1i4,", Maximum tabulation point:",1i4,/,&

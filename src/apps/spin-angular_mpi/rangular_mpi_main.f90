@@ -1,6 +1,7 @@
 ! Generate indexed rank-local angular-coefficient shards for MPI MCDHF.
 program rangular_mpi_main
     ! Module dependencies
+    use grasp_parameters, only: max_path_length
     use terminal_output, only: report_csf_inputs
     use, intrinsic :: iso_fortran_env, only: output_unit
     use csf_descriptor_reader, only: descriptor_header_path
@@ -55,7 +56,7 @@ program rangular_mpi_main
     logical ::  debug_output_enabled, use_zero_first_partition
     type(reuse_source) :: reuse
     logical :: reuse_previous_layer
-    character(len=128) :: startup_directory, permanent_directory, scratch_directory
+    character(max_path_length) :: startup_directory, permanent_directory, scratch_directory
     character(len=8):: block_labels(maximum_input_symmetry_blocks)
     type(mpi_angular_input_options) :: input_options
     type(lbl_prefix_block) :: lbl_prefix

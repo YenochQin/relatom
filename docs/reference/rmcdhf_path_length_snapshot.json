@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "purpose": "Plan 0016 on e4079665. Preserve complete MPI and debug paths and correct F2018 continuations in MCDHF output.",
+  "previous_manifest_sha256": "b97fd135f3495fbb32cc399549eebd180c6951af1c74883a8f306cdd4cb66fd9",
+  "files": {
+    "src/appl/rmcdhf/getscd.f90": {
+      "before_suite_sha256": "92b29d6407c52807280aad5df2ebf1a42af6bb094bdb58192bdad5832e4fa3d9",
+      "after_suite_sha256": "0cd2cf2b75c1b3b76a60546b9b6f16bbe787746a47aca017c6e612630eb2e46f"
+    },
+    "src/appl/rmcdhf/setdbg.f90": {
+      "before_suite_sha256": "543f088440e9c7d57746c531ae636cd62e9d55f2fca3a7964dbb4e55d681dca0",
+      "after_suite_sha256": "5751f0616bee264ca17bcbeca15b4b908f28a4cac9a3f40d5de2aa57ff54532f"
+    },
+    "src/appl/rmcdhf/solve.f90": {
+      "before_suite_sha256": "d2410d258ecd176ac9e16ec7c49a949d3a54be7857dbc62535f204678fbfa981",
+      "after_suite_sha256": "de809342f92f48b9d6e511217c6fa9e35d5c50b0a31535d048c27001c1b8f115"
+    },
+    "src/appl/rmcdhf_mpi/getscdmpi.f90": {
+      "before_suite_sha256": "7d2a58d9fff8635f2c09b015245f294dbe2389931799882515617359fce71bab",
+      "after_suite_sha256": "2ecc31ae758360529d867fa5b2bbe507be25750fe9108a65f4fadd3bb6515f68"
+    },
+    "src/appl/rmcdhf_mpi/rscfmpivu.f90": {
+      "before_suite_sha256": "9248a8123c972164abb703289736dbf75a421dc5e1c7b102f03d629956eefcea",
+      "after_suite_sha256": "3e5352e5014f10f868338f547777a2ef6e31d6477e0a9ee1a7b0327e996271a4"
+    },
+    "src/appl/rmcdhf_mpi/setdbg.f90": {
+      "before_suite_sha256": "2db3373c24d1eaa51d81c5725ec6bbe38603bf80421653d536347532f7d195b2",
+      "after_suite_sha256": "a5f6b5db8d640d2e5da0719ceaafa3b89bb7c58230ffb27380089896a80a887a"
+    },
+    "src/appl/rmcdhf_mpi/solve.f90": {
+      "before_suite_sha256": "d2410d258ecd176ac9e16ec7c49a949d3a54be7857dbc62535f204678fbfa981",
+      "after_suite_sha256": "de809342f92f48b9d6e511217c6fa9e35d5c50b0a31535d048c27001c1b8f115"
+    }
+  }
+}

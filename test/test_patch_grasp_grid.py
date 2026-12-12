@@ -588,7 +588,10 @@ class PatchGridTests(unittest.TestCase):
         )
         self.assertEqual(count, 1, "fixture must remove exactly one required re-export")
         wrapper.write_text(incomplete)
-        with self.assertRaisesRegex(ValueError, "must re-export all six"):
+        with self.assertRaisesRegex(ValueError, "must re-export all"):
+            grid.plan(root, grid.Settings(nnnp=1990))
+        wrapper.write_text(original.replace(", max_path_length", ""))
+        with self.assertRaisesRegex(ValueError, "must re-export all"):
             grid.plan(root, grid.Settings(nnnp=1990))
         wrapper.write_text(original.replace("max_radial_points,", "max_radial_points => max_orbitals,"))
         with self.assertRaisesRegex(ValueError, "must use the semantic capacity names directly"):
@@ -629,7 +632,7 @@ class PatchGridTests(unittest.TestCase):
         changes = grid.plan(root, grid.Settings(nnnp=1990))
         self.assertEqual([change.relative for change in changes], [grid.SUITE_CONFIG_FILE])
         wrapper.write_text(source.replace(f"public :: {names}", "public :: max_radial_points"))
-        with self.assertRaisesRegex(ValueError, "must re-export all six"):
+        with self.assertRaisesRegex(ValueError, "must re-export all"):
             grid.plan(root, grid.Settings(nnnp=1990))
 
     @unittest.skipUnless(shutil.which(FORTRAN_COMPILER), "Fortran compiler is not available")

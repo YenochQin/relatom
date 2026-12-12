@@ -1705,6 +1705,27 @@
         "abort_handler": "Optional input-error callback supplied by the serial or MPI caller.",
         "question": "Text of the yes/no question or identifying description in an error report.",
         "status": "Fortran input IOSTAT that triggered rejection of an interactive answer."
+      },
+      "input_error_handling::read_input_record": {
+        "chunk": "Buffer for one nonadvancing read.",
+        "count": "Bytes transferred in the current chunk.",
+        "message": "Runtime diagnostic for an unsuccessful input record read.",
+        "record": "Complete input record before decoding or length checks.",
+        "status": "Status of the formatted input operation.",
+        "unit": "Formatted input unit."
+      },
+      "input_error_handling::check_path_length": {
+        "abort_handler": "Optional callback to abort the MPI communicator on invalid input.",
+        "actual": "Number of bytes in the supplied path.",
+        "capacity": "Maximum bytes the destination accepts.",
+        "source": "Input label for the path diagnostic."
+      },
+      "input_error_handling::read_path_answer": {
+        "abort_handler": "Optional callback to abort the MPI communicator on invalid input.",
+        "message": "Runtime diagnostic for an unsuccessful input record read.",
+        "path": "Path supplied by the input record.",
+        "source": "Input label for the path diagnostic.",
+        "status": "Status of the formatted input operation."
       }
     },
     "src/lib/grasp_shared/isotope_properties.f90": {
@@ -1955,7 +1976,16 @@
         "startup_directory": "Launch directory used to resolve a relative scratch root."
       },
       "mpi_work_paths::prepare_mpi_work_directories": {
-        "rank_work_directory": "Resolved numbered scratch directory entered by this rank."
+        "rank_work_directory": "Resolved numbered scratch directory entered by this rank.",
+        "io_status": "Status of opening the disks configuration."
+      },
+      "mpi_work_paths::prepare_mpi_work_directories::read_disk_path": {
+        "message": "Runtime diagnostic for an unsuccessful input record read.",
+        "path": "Path supplied by the input record.",
+        "record": "Complete input record before decoding or length checks.",
+        "source": "Input label for the path diagnostic.",
+        "status": "Status of the formatted input operation.",
+        "value": "Decoded list-directed field with room for the entire record."
       }
     },
     "src/apps/jj2lsj/jj2lsj_conversion.f90": {
@@ -2175,6 +2205,24 @@
     "src/lib/mcdhf_common/solve_radial_orbital.f90": {
       "solve_radial_orbital_interface::solve_radial_orbital": {
         "report_energy_reset": "Allow this caller to print a trial energy reset diagnostic."
+      }
+    },
+    "src/lib/core/posix_services.f90": {
+      "posix_services::interface@12::c_strlen": {
+        "address": "Address of the C-allocated working-directory string.",
+        "length": "Byte length before the first NUL."
+      },
+      "posix_services::interface@12::c_free": {
+        "address": "Address of the C-allocated working-directory string."
+      },
+      "posix_services::working_directory": {
+        "actual_length": "Working-directory byte count without the C terminator.",
+        "path_length": "Optional full byte count even when the caller buffer is too short."
+      }
+    },
+    "src/lib/grasp_shared/cal_constants.f90": {
+      "cal_constants": {
+        "max_path_length": "Byte capacity of fixed external path inputs."
       }
     }
   },

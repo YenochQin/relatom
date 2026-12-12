@@ -51,6 +51,7 @@ SUITE_PARAMETER_NAMES = (
     "max_orbitals",
     "max_orbitals_minus_one",
     "max_orbitals_minus_two",
+    "max_path_length",
 )
 LEGACY_CAPACITY_RE = re.compile(r"\b(?:keyorb|nnnp|nnn1|nnnw|nnnwm1|nnnwm2)\b")
 CAPACITY_RE = re.compile(
@@ -255,7 +256,7 @@ def source_path(root: Path, relative: str) -> Path:
 
 
 def validate_suite_exports(config: str, wrapper: str) -> None:
-    """Require the suite's central definitions and six direct public imports."""
+    """Require the suite's central definitions and direct public imports."""
     names = set(SUITE_PARAMETER_NAMES)
     config_code = "\n".join(line.partition("!")[0].lower() for line in config.splitlines())
     lines = (line.partition("!")[0].strip().lower() for line in wrapper.splitlines())
@@ -288,7 +289,7 @@ def validate_suite_exports(config: str, wrapper: str) -> None:
         raise ValueError("grasp_parameters must use the semantic capacity names directly")
     exported = (imported if default_public else explicit_public) - explicit_private
     if not names <= imported & exported:
-        raise ValueError("grasp_parameters must re-export all six cal_constants limits")
+        raise ValueError("grasp_parameters must re-export all cal_constants limits")
 
     legacy_name = LEGACY_CAPACITY_RE.search(config_code)
     if legacy_name:

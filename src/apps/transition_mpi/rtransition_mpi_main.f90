@@ -3,6 +3,7 @@
 program rtransition_mpi_main
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64
+    use grasp_parameters, only: max_path_length
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
@@ -45,7 +46,7 @@ program rtransition_mpi_main
     logical :: dump_angular_data
     logical :: read_ci_mixing
     character(state_name_length+1) :: state_names(2)
-    character(len=128) :: startup_directory, permanent_directory, scratch_directory
+    character(max_path_length) :: startup_directory, permanent_directory, scratch_directory
     character(len(startup_directory)+1+len(state_names)) :: state_path_prefixes(2)
     type(biorthogonal_pair) :: state_pair
     type(shared_csf_pool), asynchronous :: merged_pool

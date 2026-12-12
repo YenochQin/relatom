@@ -35,7 +35,7 @@ contains
             preceding_csf_count, preceding_mixing_value_count, energy_shift_csf_count, block_index, file_block_number, &
             block_csf_count, block_level_count, block_two_j_plus_one, block_parity_sign
         real(real64) :: csf_weighted_energy_shift
-        character :: mixing_file_path*256
+        character(:), allocatable :: mixing_file_path
         type(mixing_file) :: input_file
 
         mixing_file_path = mixing_input_path(state_name, mixing_file_kind == 0)
