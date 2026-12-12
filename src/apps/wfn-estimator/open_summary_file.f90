@@ -1,5 +1,6 @@
 ! Open the selected summary at its first record, prompting again if the file cannot be opened.
 module open_summary_file_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -21,7 +22,7 @@ contains
         integer :: open_status
         character(256) :: open_message
         character :: summary_file_path*256
-        write (output_unit, "(3A)") "Summary file [", default_summary_path, "]:"
+        call write_line(output_unit, "Summary file ["//default_summary_path//"]:")
         call flush_answer_prompt()
         read (*, "(A)") summary_file_path
         write (output_unit, "(a)") ""

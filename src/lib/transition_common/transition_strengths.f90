@@ -82,10 +82,10 @@ contains
             initial_orbital_count = initial_mixing%orbital_count
             initial_transition_block_count = initial_mixing%block_count
             if (report_here .and. transition_type_index == 1) then
-                write (output_unit, *) "  electron_count = ", electron_count
-                write (output_unit, *) "  initial_csf_count = ", initial_csf_count
-                write (output_unit, *) "  initial_orbital_count = ", initial_orbital_count
-                write (output_unit, *) "  initial_transition_block_count = ", initial_transition_block_count
+                write (output_unit, "(a,i0)") "  electron_count                 = ", electron_count
+                write (output_unit, "(a,i0)") "  initial_csf_count              = ", initial_csf_count
+                write (output_unit, "(a,i0)") "  initial_orbital_count          = ", initial_orbital_count
+                write (output_unit, "(a,i0)") "  initial_transition_block_count = ", initial_transition_block_count
                 write (output_unit, *)
             end if
 
@@ -102,10 +102,10 @@ contains
                 final_orbital_count = final_mixing%orbital_count
                 final_transition_block_count = final_mixing%block_count
                 if (report_here .and. transition_type_index == 1 .and. initial_block_index == 1) then
-                    write (output_unit, *) "  electron_count = ", electron_count
-                    write (output_unit, *) "  final_csf_count = ", final_csf_count
-                    write (output_unit, *) "  final_orbital_count = ", final_orbital_count
-                    write (output_unit, *) "  final_transition_block_count = ", final_transition_block_count
+                    write (output_unit, "(a,i0)") "  electron_count                 = ", electron_count
+                    write (output_unit, "(a,i0)") "  final_csf_count                = ", final_csf_count
+                    write (output_unit, "(a,i0)") "  final_orbital_count            = ", final_orbital_count
+                    write (output_unit, "(a,i0)") "  final_transition_block_count   = ", final_transition_block_count
                     write (output_unit, *)
                 end if
 

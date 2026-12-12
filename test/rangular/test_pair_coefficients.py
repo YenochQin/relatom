@@ -31,7 +31,7 @@ def generate(directory: Path, command: list[str], descriptor: Path, answers: str
         [*command, "--csf-descriptors", str(descriptor)], cwd=directory,
         input=f"case\n{answers}", text=True, capture_output=True, env=env, timeout=45, check=False,
     )
-    assert result.returncode == 0 and "Execution complete" in result.stdout, result.stdout + result.stderr
+    assert result.returncode == 0 and "Calculation Completed :" in result.stdout, result.stdout + result.stderr
     return spin_angular_compare.Dataset(directory)
 
 

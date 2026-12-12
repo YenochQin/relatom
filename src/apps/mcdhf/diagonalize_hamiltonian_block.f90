@@ -95,7 +95,9 @@ contains
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
             if (csf_count > submatrix_order_limit) then
-                write (output_unit, *) "Calling solve_davidson_eigenpairs!!!", iteration_limit
+                write (output_unit, "(a,/,a,t32,a,i0,/,a,t32,a,i0)") &
+                    "Davidson eigensolver", "iteration_limit", "= ", iteration_limit, &
+                    "requested_davidson_root_count", "= ", requested_davidson_root_count
 
                 ! Call Davidson eigensolver
 
@@ -142,9 +144,8 @@ contains
                     write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
 
-                write (output_unit, &
-                    '("solve_davidson_eigenpairs: ",1i3," loops; ",1i3," matrix-vector multiplies.")') iteration_count, &
-                    & matrix_vector_product_count
+                write (output_unit, "(a,t32,a,i0)") "iteration_count", "= ", iteration_count, &
+                        "matrix_vector_product_count", "= ", matrix_vector_product_count
                 if (eigensolver_status /= 0) write (error_unit, &
                     & '(" Davidson eigensolver returned eigensolver_status = ",1i4)') eigensolver_status
             end if

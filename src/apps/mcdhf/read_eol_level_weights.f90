@@ -57,8 +57,7 @@ contains
             level_weights = -1.0_real64
         case (9)                                   ! User-input weight
             do
-                write (output_unit, *) "Enter the (relative) weights of the", selected_level_count, &
-                    " levels :"
+                write (output_unit, "(a,i0,a)") "Enter the (relative) weights of the ", selected_level_count, " levels:"
                 call flush_answer_prompt()
                 read (input_unit, *) (level_weights(level_index),level_index=1,selected_level_count)
                 write (output_unit, "(a)") ""

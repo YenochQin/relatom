@@ -260,7 +260,7 @@ contains
                             " matrix stored in sparse representation in core;"
 
                         matrix_storage_mode = 2
-                        write (output_unit, *) "stored_matrix_element_count = ", stored_matrix_element_count
+                        write (output_unit, "(a,i0)") "stored_matrix_element_count = ", stored_matrix_element_count
                         allocate(hamiltonian_values(stored_matrix_element_count))
                         allocate(matrix_partner_indices(stored_matrix_element_count))
                         allocate(stored_segment_end_offsets(0:csf_count))

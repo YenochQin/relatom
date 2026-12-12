@@ -194,7 +194,6 @@ contains
                         hamiltonian_energy_shift + shifted_eigenvalues(:active_level_count), &
                         csf_mixing_coefficients(:int(csf_count,int64)*active_level_count), abort_input_mpi)
 
-                    write (output_unit, *)  "RCI90 MIXing coefficients File generated."
                 end if
                 ! Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then

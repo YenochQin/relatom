@@ -295,11 +295,10 @@ contains
     end function
 
     subroutine finish_reuse_block(cache, index, rank)
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use terminal_output, only: report_pair_counts
         type(reuse_block), intent(inout) :: cache
         integer, intent(in) :: index, rank
         if (cache%unit /= -1) close(cache%unit)
-        if (cache%report) write(output_unit,'(4(a,i0))') "RCI block=",index," rank=",rank," reused_pairs=",cache%reused, &
-            " computed_pairs=",cache%calculated
+        if (cache%report) call report_pair_counts("RCI", index, rank, cache%reused, "computed_pairs", cache%calculated)
     end subroutine
 end module

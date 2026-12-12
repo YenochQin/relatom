@@ -88,14 +88,13 @@ contains
             write (output_unit, *) " Grouping orbitals by kappa"
             write (output_unit, *) "******************"
             write (output_unit, *)
-            write (output_unit, *) "There are", initial_orbital_count, "orbitals in the initial state"
-            write (output_unit, *) "with the following n and kappa quantum numbers"
+            write (output_unit, "(a,i0,/,a)") "initial_orbital_count = ", initial_orbital_count, &
+                "  orbital     n  kappa"
         end if
 
         do orbital_index = 1, initial_orbital_count
-            if (trace_level >= 10) write (output_unit, *) "orbital number", orbital_index, "n and kappa", &
-                initial_orbital_principal_n&
-                (orbital_index), initial_orbital_kappa(orbital_index)
+            if (trace_level >= 10) write (output_unit, "(i9,i6,i7)") orbital_index, &
+                initial_orbital_principal_n(orbital_index), initial_orbital_kappa(orbital_index)
             if (orbital_index <= initial_core_subshell_count) then
                 do kappa_group_index = 1, kappa_group_count
                     if (kappa_by_group(kappa_group_index) /= initial_orbital_kappa(orbital_index)) cycle
@@ -119,11 +118,11 @@ contains
         end do
 
         if (trace_level >= 10) then
-            write (output_unit, *) "There are", final_orbital_count, "orbitals in the final state"
-            write (output_unit, *) "with the following n and kappa quantum numbers"
+            write (output_unit, "(a,i0,/,a)") "final_orbital_count = ", final_orbital_count, &
+                "  orbital     n  kappa"
         end if
         do orbital_index = 1, final_orbital_count
-            if (trace_level >= 10) write (output_unit, *) "orbital number", orbital_index, "n and kappa=", &
+            if (trace_level >= 10) write (output_unit, "(i9,i6,i7)") orbital_index, &
                 final_orbital_principal_n(orbital_index), final_orbital_kappa(orbital_index)
             if (orbital_index <= final_core_subshell_count) then
                 do kappa_group_index = 1, kappa_group_count
@@ -148,40 +147,38 @@ contains
         end do
 
         if (trace_level >= 10) then
-            write (output_unit, *) "Total number of different kappa", kappa_group_count
+            write (output_unit, "(a,i0)") "kappa_group_count = ", kappa_group_count
+            write (output_unit, "(4a18)") "kappa_group_index", "kappa", "Initial orbitals", "Final orbitals"
             do kappa_group_index = 1, kappa_group_count
-                write (output_unit, *) "kappa_group_index = ", kappa_group_index, " has kappa = ", kappa_by_group(kappa_group_index)
-                write (output_unit, *) "Initial orbitals with this kappa = ", initial_orbital_counts_by_group(kappa_group_index)
-                write (output_unit, *) "Final orbitals with this kappa = ", final_orbital_counts_by_group(kappa_group_index)
+                write (output_unit, "(4i18)") kappa_group_index, kappa_by_group(kappa_group_index), &
+                    initial_orbital_counts_by_group(kappa_group_index), final_orbital_counts_by_group(kappa_group_index)
             end do
             do kappa_group_index = 1, kappa_group_count
                 write (output_unit, *) "Position in initial state list"
                 do orbital_position_in_group = 1, initial_orbital_counts_by_group(kappa_group_index)
-                    write (output_unit, *) "kappa_group_index = ", kappa_group_index, &
-                        " orbital_position_in_group = ", orbital_position_in_group, ", orbital index = ", &
+                    write (output_unit, "(a,t27,a,i0)") "kappa_group_index", "= ", kappa_group_index, &
+                        "orbital_position_in_group", "= ", orbital_position_in_group, "orbital index", "= ", &
                         & initial_orbitals_by_group(kappa_group_index,orbital_position_in_group)
                 end do
-                write (output_unit, *) "Position in final   state list"
+                write (output_unit, *) "Position in final state list"
                 do orbital_position_in_group = 1, final_orbital_counts_by_group(kappa_group_index)
-                    write (output_unit, *) "kappa_group_index = ", kappa_group_index, &
-                        " orbital_position_in_group = ", orbital_position_in_group, ", orbital index = ", &
+                    write (output_unit, "(a,t27,a,i0)") "kappa_group_index", "= ", kappa_group_index, &
+                        "orbital_position_in_group", "= ", orbital_position_in_group, "orbital index", "= ", &
                         & final_orbitals_by_group(kappa_group_index,orbital_position_in_group)
                 end do
                 write (output_unit, *) "Relative positions for initial state orbitals"
                 do orbital_index = 1, initial_orbital_count
                     if (initial_orbital_positions_by_group(kappa_group_index,orbital_index) == 0) cycle
-                    write (output_unit, *) "Orbital", orbital_index, " has position ", &
-                        initial_orbital_positions_by_group(kappa_group_index, &
-                        & orbital_index), "with kappa"&
-                        , kappa_by_group(kappa_group_index)
+                    write (output_unit, "(a,i0,a,i0,a,i0)") "Orbital ", orbital_index, " has position ", &
+                        initial_orbital_positions_by_group(kappa_group_index,orbital_index), &
+                        " with kappa ", kappa_by_group(kappa_group_index)
                 end do
                 write (output_unit, *) "Relative positions for final state orbitals"
                 do orbital_index = 1, final_orbital_count
                     if (final_orbital_positions_by_group(kappa_group_index,orbital_index) == 0) cycle
-                    write (output_unit, *) "Orbital", orbital_index, " has position ", &
-                        final_orbital_positions_by_group(kappa_group_index, &
-                        & orbital_index), "with kappa"&
-                        , kappa_by_group(kappa_group_index)
+                    write (output_unit, "(a,i0,a,i0,a,i0)") "Orbital ", orbital_index, " has position ", &
+                        final_orbital_positions_by_group(kappa_group_index,orbital_index), &
+                        " with kappa ", kappa_by_group(kappa_group_index)
                 end do
             end do
 

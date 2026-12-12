@@ -19,7 +19,7 @@ contains
         use mcp_file_metadata, only: max_mcp_file_multipole_rank
         use rmcdhf_mcp_options, only: mcp_diagonal_only, mcp_first_order_perturbation
         use serial_mpi_context, only: mpi_process_count, mpi_rank
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
         use integer_format, only: format_integer
         implicit none (type, external)
@@ -53,7 +53,7 @@ contains
         if (max_mcp_file_multipole_rank < 0 .or. max_mcp_file_multipole_rank > 67) &
             call fail_input_io(0, sparse_input_unit, "spin-angular input invalid multipole rank for two-digit channels")
         if (symmetry_block_count>input_symmetry_block_count .or. symmetry_block_count<1) then
-            write (output_unit, *) "connect_mcp_files: symmetry_block_count = ", symmetry_block_count
+            write (error_unit, "(a,i0)") "connect_mcp_files: symmetry_block_count = ", symmetry_block_count
             call fail_input_io(0, sparse_input_unit, "spin-angular input invalid block count")
         end if
 

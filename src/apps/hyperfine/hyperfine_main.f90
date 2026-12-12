@@ -22,6 +22,7 @@
 !**   sequential damage.                                             ***
 program hyperfine_main
     ! Module dependencies
+    use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use calculation_state_files, only: report_state_inputs
     use run_timer, only: write_run_stage
@@ -64,8 +65,9 @@ program hyperfine_main
     integer(int64) :: start_clock_count
 
     call begin_run_timer (start_clock_count, "HYPERFINE", log_unit=output_unit, banner=hyperfine_banner, &
-        startup=hyperfine_startup)
+        defer_rule=.true., startup=hyperfine_startup)
     write (output_unit, *) "Output files: name.(ci)hyperfine, name.(ci)hyperfine.off-diagonal"
+    write (output_unit, "(a)") startup_rule
 
     use_default_settings = read_yes_no("Default settings? (y/n)")
     if (use_default_settings) then
@@ -104,6 +106,6 @@ program hyperfine_main
     call write_run_stage("Hyperfine structure", output_unit)
     call calculate_hyperfine_matrix_elements
 
-    call finish_run_timer (start_clock_count, "HYPERFINE", log_unit=output_unit)
+    call finish_run_timer (start_clock_count, log_unit=output_unit)
     stop
 end program hyperfine_main

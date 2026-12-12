@@ -47,6 +47,7 @@ PROCEDURE_SOURCES = (
     "lib/core/radial_orbital_interpolation.f90",
     "lib/core/radial_wavefunction_format.f90",
     "apps/wfn-estimator/estimate_from_saved_orbitals.f90",
+    "lib/core/terminal_output.f90",
     "apps/wfn-estimator/write_initial_wavefunction_summary.f90",
 )
 

@@ -35,8 +35,8 @@ contains
         integer, pointer :: row_indices(:)
         character :: mcp_record_signature*3
 
-        if (mpi_rank == 0) write (output_unit, *) &
-            "Analysing sparse matrix array definition file ...", 30
+        if (mpi_rank == 0) write (output_unit, "(/,a)") &
+            "Analysing sparse matrix array definition file"
 
         read (mcp_temporary_units(30)) mcp_record_signature, stored_symmetry_block_index
         if (symmetry_block_index /= stored_symmetry_block_index) then

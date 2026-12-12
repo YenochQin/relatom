@@ -1,6 +1,7 @@
 ! Merge MCDHF or CI levels into an energy table with optional LSJ labels.
 program energy_levels_main
     ! Module dependencies
+    use terminal_output, only: write_line, terminal_columns
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: error_unit, iostat_end, output_unit, real64
     use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, read_mixing_levels
@@ -87,7 +88,7 @@ program energy_levels_main
     if (allocated(output_path)) then
         close (table_unit, iostat=output_status, iomsg=output_message)
         if (output_status /= 0) call fail(output_path, trim(output_message))
-        write (output_unit, '(2A)') '  Wrote energy levels to ', output_path
+        call write_line(output_unit, '  Wrote energy levels to '//output_path)
     end if
     write (output_unit, '(a)') ''
     call write_timestamp (output_unit, 'Date and Time:')
@@ -169,12 +170,12 @@ contains
         suffix_start = index(mixing_file_path, '.', back=.true.)
         call check_input_path(mixing_file_path)
         call open_mixing_input(input_file, mixing_file_path)
-        write (output_unit, '(a)') '  Mixing file       '//mixing_file_path
+        call write_line(output_unit, '  Mixing file       '//mixing_file_path)
         file_level_count = input_file%level_count
         symmetry_block_count = input_file%block_count
-        write (output_unit, '(4x,a,i0,3x,a,i0,/,4x,a,i0,3x,a,i0)') &
-            'symmetry_block_count = ', symmetry_block_count, 'csf_count = ', input_file%csf_count, &
-            'orbital_count = ', input_file%orbital_count, 'electron_count = ', input_file%electron_count
+        write (output_unit, '(4x,a,i0)') &
+            'symmetry_block_count = ', symmetry_block_count, 'csf_count            = ', input_file%csf_count, &
+            'orbital_count        = ', input_file%orbital_count, 'electron_count       = ', input_file%electron_count
         if (file_level_count < 0 .or. symmetry_block_count < 0 .or. file_level_count > huge(populated_level_count) - &
             populated_level_count) &
             call fail(mixing_file_path, 'invalid mixing header counts')
@@ -263,7 +264,7 @@ contains
         call check_input_path(label_file_path)
         open (newunit=label_input_unit, file=label_file_path, form='formatted', status='old', action='read', iostat=label_io_status)
         if (label_io_status /= 0) call fail(label_file_path, 'cannot open LSJ labels')
-        write (output_unit, '(a)') '  Level labels      '//label_file_path
+        call write_line(output_unit, '  Level labels      '//label_file_path)
         read (label_input_unit, '(A)', iostat=label_io_status) label_record
         if (label_io_status /= 0) call fail(label_file_path, 'cannot read LSJ label header')
         if (index(label_record, 'Energy Total') == 0) call fail(label_file_path, 'invalid LSJ label header')
@@ -341,6 +342,7 @@ contains
         ! Local declarations
         character(len=:), allocatable :: table_rule, table_heading
         character(len=4) :: fixed_width_j_text
+        character(1200) :: row
         integer, allocatable :: level_order(:), merge_workspace(:)
         integer :: table_row_index, max_fixed_j_width
         real(real64) :: ground_energy_hartree, previous_level_energy_hartree, excitation_wavenumber_cm, neighbor_interval_cm
@@ -351,17 +353,17 @@ contains
 
         write (table_unit, '(A)') '', ' Energy levels for ...'
         write (table_unit, '(A,F14.5)') ' Rydberg constant is ', rydberg_wavenumber_cm
-        table_heading = ' No Pos  J Parity Energy Total    Levels     Splitting'
+        table_heading = ' No Pos  J Parity Energy Total  Levels   Splitting'
         if (include_configuration_column) then
             table_heading = table_heading//'     Configuration'
-            table_rule = repeat('-', 90)
+            table_rule = repeat('-', terminal_columns)
             write (table_unit, '(A)') ' Splitting is the energy difference with the lower neighbor'
         else
             table_rule = repeat('-', 73)
             write (table_unit, '(A)') ' No - Serial number of the state; Pos - Position of the state within the ', &
                 ' J/P block; Splitting is the energy difference with the lower neighbor'
         end if
-        write (table_unit, '(A)') table_rule, table_heading, '                      (a.u.)      (cm^-1)     (cm^-1)', table_rule
+        write (table_unit, '(A)') table_rule, table_heading, '                    (a.u.)     (cm^-1)    (cm^-1)', table_rule
         ground_energy_hartree = level_table(level_order(1))%energy_hartree
         previous_level_energy_hartree = ground_energy_hartree
         do table_row_index = 1, size(level_order)
@@ -369,22 +371,29 @@ contains
                 excitation_wavenumber_cm = (current_level%energy_hartree - ground_energy_hartree)*hartree_to_wavenumber_cm
                 neighbor_interval_cm = (current_level%energy_hartree - previous_level_energy_hartree)*hartree_to_wavenumber_cm
                 max_fixed_j_width = merge(4, 3, index(current_level%total_j_text, '/') > 0)
+                ! Keep one separating blank even when F11.2 rounds the excitation up to eight integer digits.
                 if (table_row_index <= 999 .and. current_level%root_position_in_symmetry_block <= 99 .and. &
                     & len_trim(current_level%total_j_text) <= max_fixed_j_width .and. abs(current_level%energy_hartree) <= &
                         99999.0_real64 .and. &
-                    & excitation_wavenumber_cm < 1.0e7_real64) then
+                    & excitation_wavenumber_cm < 1.0e7_real64 - 0.005_real64) then
                     fixed_width_j_text = adjustr(current_level%total_j_text(:4))
                     if (scan(fixed_width_j_text, '/') == 0) fixed_width_j_text = fixed_width_j_text(2:)//' '
-                    write (table_unit, '(2I3,1X,A4,1X,A1,2X,F14.7,2F12.2,2X,A)') &
+                    write (row, '(2I3,1X,A4,1X,A1,1X,F14.7,2F11.2,1X,A)') &
                         table_row_index, current_level%root_position_in_symmetry_block, fixed_width_j_text, &
                             current_level%parity_symbol, current_level%energy_hartree, excitation_wavenumber_cm, &
                                 neighbor_interval_cm, &
                             & trim(current_level%leading_lsj_label)
                 else
-                    write (table_unit, '(I0,1X,I0,1X,A,1X,A1,1X,F0.7,1X,F0.2,1X,F0.2,2X,A)') &
+                    write (row, '(I0,1X,I0,1X,A,1X,A1,1X,F0.7,1X,F0.2,1X,F0.2,1X,A)') &
                         table_row_index, current_level%root_position_in_symmetry_block, trim(current_level%total_j_text), &
                             current_level%parity_symbol, current_level%energy_hartree, &
                         excitation_wavenumber_cm, neighbor_interval_cm, trim(current_level%leading_lsj_label)
+                end if
+                ! File readers require one record per level. Mark terminal continuations explicitly.
+                if (table_unit == output_unit) then
+                    call write_line(table_unit, row, continuation="  | ")
+                else
+                    write (table_unit, "(a)") trim(row)
                 end if
                 previous_level_energy_hartree = current_level%energy_hartree
             end associate

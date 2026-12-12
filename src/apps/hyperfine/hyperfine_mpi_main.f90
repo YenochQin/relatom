@@ -149,6 +149,6 @@ program hyperfine_mpi_main
             hyperfine_matrix_element_seconds, " s"
     end if
     call release_shared_csf()
-    call finish_mpi_application(mpi_rank, start_clock_count, "HYPERFINE_MPI")
+    call finish_mpi_application(mpi_rank, start_clock_count)
     stop
 end program hyperfine_mpi_main

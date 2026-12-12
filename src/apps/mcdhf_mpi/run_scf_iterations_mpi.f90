@@ -1,5 +1,6 @@
 ! Coordinate the distributed Hamiltonian solve and successive orbital updates.
 module run_scf_iterations_mpi_interface
+    use scf_iteration_output, only: write_orbital_heading
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -78,9 +79,9 @@ contains
         else
             if (mpi_rank == 0) then
                 do
-                    write (output_unit, *) "Orthonomalization order? "
+                    write (output_unit, *) "Orthonormalization order?"
                     write (output_unit, *) "     1 -- Update order"
-                    write (output_unit, *) "     2 -- Self consistency connected"
+                    write (output_unit, *) "     2 -- Order by self-consistency"
                     call flush_answer_prompt()
                     read (input_unit, *) orbital_index
                     write (output_unit, "(a)") ""
@@ -177,9 +178,7 @@ contains
             ! Improve all orbitals in turn
 
             maximum_orbital_damping = 0.0
-            if (mpi_rank == 0) write (output_unit, '(A8,1X,A16,1X,A6,1X,A16,1X,A16,1X,A10,1X,A7,1X,A19,1X,A15,1X,A14,1X,A12)') &
-                "Subshell", "Energy (hartree)", "Method", "Origin parameter", "Self-consistency", "Norm - 1", "Damping", &
-                "matching_grid_index", "last_grid_index", "Sign reversals", "Radial nodes"
+            if (mpi_rank == 0) call write_orbital_heading()
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle

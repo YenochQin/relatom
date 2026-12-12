@@ -17,6 +17,7 @@ SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
 from spin_angular_compare import Dataset, compare
+from reuse_output import pair_counts
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 from test_rmcdhf_mcp_paths import (
     ANSWERS,
@@ -90,7 +91,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         )
 
     def counts(log: str, reused: int, regular: int) -> None:
-        rows = re.findall(r"reused_pairs=(\d+) regular_pair_visits=(\d+)", log)
+        rows = pair_counts(log, "LBL")
         assert rows and [sum(map(int, column)) for column in zip(*rows)] == [reused, regular], log
 
     # Added 3d shells precede old p shells, shifting their packed indices and adding k=4,5.
@@ -187,7 +188,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
             cmd = command("spin-angular", 0) + ["--csf-descriptors", str(new)]
             answers = "case\nn\n" + "1\n" * len(reference.ncfs)
             log = execute(cmd + ["--lbl-reuse", str(package)], restricted, answers, name="reuse")
-            assert "target interaction options" in log and "reused_pairs=" in log
+            assert "target interaction options" in log and "reused_pairs = " in log
             full_restricted = root / "full-restricted"
             full_restricted.mkdir()
             execute(cmd, full_restricted, answers, name="cold")

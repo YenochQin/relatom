@@ -1,6 +1,9 @@
 ! Solve the serial relativistic CI problem for a fixed set of radial orbitals.
 program rci_main
     ! Module dependencies
+    use block_level_selection, only: report_symmetry_blocks
+    use terminal_output, only: startup_rule, report_csf_inputs, write_line
+    use csf_descriptor_reader, only: descriptor_header_path
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: calculation_log_unit
@@ -54,12 +57,14 @@ program rci_main
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
 
     call parse_matrix_reuse_options()
-    call begin_run_timer (start_clock_count, "RCI", banner=ci_solver_banner, startup=ci_solver_startup)
+    call begin_run_timer (start_clock_count, "RCI", banner=ci_solver_banner, defer_rule=.true., &
+        startup=ci_solver_startup)
     prerun_stage = 0
     mpi_rank = 0
     mpi_process_count = 1
 
-    write(output_unit,*) "Outputfiles: name.cimix, name.cisum, name"//ci_solver_log_suffix
+    write(output_unit,*) "Output files: name.cimix, name.cisum, name"//ci_solver_log_suffix
+    write (output_unit, "(a)") startup_rule
     write(output_unit,*)
 
     ! Read the default settings and restart choices.
@@ -98,38 +103,34 @@ program rci_main
         call open_summary_file (state_name)
 
         call write_run_stage("Input")
-        write (output_unit, "(2x,a)") "Basis descriptor  "//descriptor_input_path(state_name)
+        call report_csf_inputs(output_unit, descriptor_input_path(state_name), &
+            descriptor_header_path(descriptor_input_path(state_name)))
         call load_csf_basis_data (descriptor_input_path(state_name), core_subshell_count, maximum_input_symmetry_blocks, &
             & block_labels)
         ! Set up the state-specific restart file; determine if this is a restart.
+        call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), block_labels, is_restart)
         ! Validate the requested eigenpairs before writing mixing and restart records.
-        if (is_restart) write (output_unit, "(2x,a)") "Restart state     "//restart_file_path
+        if (is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output (state_name, block_labels)
         if (.not. is_restart) call write_ci_restart_header()
         call write_run_stage("Configuration interaction")
         call bind_matrix_run(restart_file_path, is_restart)
         ! Record the input settings in the calculation report.
-        write (output_unit, *) "Calling write_input_summary..."
         call write_input_summary
         ! Initialize the log-factorial table for angular algebra.
-        write (output_unit, *) "Calling initialize_log_factorial_table..."
         call initialize_log_factorial_table
         ! Calculate all the needed Rk integrals
-        write (output_unit, *) "Calling tabulate_slater_integrals..."
         call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         ! Tabulate the two Breit integral groups when that interaction is enabled.
         if (include_transverse_interaction) then
-            write (output_unit, *)  "Calling tabulate_breit_integrals_1..."
             call tabulate_breit_integrals_1 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
-            write (output_unit, *)  "Calling tabulate_breit_integrals_2..."
             call tabulate_breit_integrals_2 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         end if
         ! Proceed with the CI calculation
-        write (output_unit, *) "Calling solve_hamiltonian_blocks..."
+        write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j)
-        call write_run_stage("Output")
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)
 
@@ -137,13 +138,10 @@ program rci_main
         prerun_stage = 2
     end do
 
-    if (mpi_rank == 0) then
-        write (output_unit, *)
-        write (output_unit, *)
-        write (output_unit, *) "Finish time, Statistics"
-        write (output_unit, *)
-    end if
     close(calculation_log_unit)
-    call finish_run_timer (start_clock_count, "RCI")
+    call write_run_stage("Output")
+    call write_line(output_unit, "  Mixing            "//trim(state_name)//ci_mixing_suffix)
+    call write_line(output_unit, "  Summary           "//trim(state_name)//".cisum")
+    call finish_run_timer (start_clock_count)
     stop
 end program rci_main

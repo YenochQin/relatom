@@ -91,7 +91,7 @@ contains
         integer, pointer :: integer_workspace(:), failed_eigenvector_indices(:), selected_pair_indices(:)
 
         absolute_eigenvalue_tolerance = 2*dlamch("S")
-        if (mpi_rank == 0) write (output_unit, *) "Calling maneig..."
+        if (mpi_rank == 0) write (output_unit, "(a)") "Diagonalizing Hamiltonian block"
 
         ! The restart block contains a header followed by the rows assigned to this rank.
 
@@ -115,7 +115,8 @@ contains
             end do
 
         else
-            if(mpi_rank==0) write(output_unit,*) "csf_count = ", csf_count, " dense_initial_csf_limit = ", dense_initial_csf_limit
+            if(mpi_rank==0) write(output_unit,"(a,t25,a,i0)") "csf_count", "= ", csf_count, &
+                "dense_initial_csf_limit", "= ", dense_initial_csf_limit
             if (csf_count <= dense_initial_csf_limit) then
                 if (mpi_rank == 0) then
                     write (output_unit, *) &
@@ -233,16 +234,17 @@ contains
 
                 if (mpi_rank == 0) write (summary_output_unit,*)"solve_davidson_eigenpairs routine selected" &
                     //" for eigenvalue problem;"
-                if (mpi_rank == 0) write (output_unit, *) "stored_matrix_element_count = ",stored_matrix_element_count
+                if (mpi_rank == 0) write (output_unit, "(a,t35,a,i0)") &
+                    "stored_matrix_element_count", "= ", stored_matrix_element_count
 
                 ! Use the largest sparse element count across ranks and estimate the packed dense count per rank.
 
                 sparse_element_count = max_rank_stored_element_count
                 estimated_dense_elements_per_rank = (int(csf_count,int64)+mpi_process_count-1)/mpi_process_count
                 estimated_dense_elements_per_rank = estimated_dense_elements_per_rank*((int(csf_count,int64)+1)/2)
-                if (mpi_rank == 0) write(output_unit,*) "sparse_element_count = ", sparse_element_count, &
-                    " estimated_dense_elements_per_rank = ", estimated_dense_elements_per_rank, &
-                    " per_rank_matrix_element_limit = ", per_rank_matrix_element_limit
+                if (mpi_rank == 0) write(output_unit,"(a,t35,a,i0)") "sparse_element_count", "= ", sparse_element_count, &
+                    "estimated_dense_elements_per_rank", "= ", estimated_dense_elements_per_rank, &
+                    "per_rank_matrix_element_limit", "= ", per_rank_matrix_element_limit
                 use_restart_storage = .false.
                 if ( sparse_element_count > per_rank_matrix_element_limit) then
                     use_restart_storage =.true.
@@ -269,7 +271,7 @@ contains
 
                     matrix_storage_mode = 1
 
-                    write (output_unit, *)  mpi_rank, "Reading the diagonal from restart_matrix_unit = ", restart_matrix_unit
+                    if (mpi_rank == 0) write (output_unit, "(a)") "Reading the restart matrix diagonal"
                     read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
                     if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) &
                         & stop &
@@ -281,7 +283,6 @@ contains
                             (unused_partner_index, stored_entry_index=1,stored_entry_count)
                         matrix_diagonal(matrix_row_index) = stored_diagonal_value - hamiltonian_energy_shift
                     end do
-                    write (output_unit, *)  " finished"
                 else
                     use_restart_storage = .false.
                     if (use_sparse_storage) then
@@ -293,7 +294,8 @@ contains
                         end if
 
                         matrix_storage_mode = 2
-                        write (output_unit, *) "stored_matrix_element_count = ", stored_matrix_element_count
+                        if (mpi_rank /= 0) write (output_unit, "(a,i0,a,i0)") &
+                            "Rank ", mpi_rank, " stored_matrix_element_count = ", stored_matrix_element_count
                         allocate(hamiltonian_values(stored_matrix_element_count))
                         allocate(matrix_partner_indices(stored_matrix_element_count))
                         allocate(stored_segment_end_offsets(0:csf_count))
@@ -414,9 +416,9 @@ contains
                         & real_workspace, &
                         & restart_matrix_unit, &
                         hamiltonian_energy_shift)
-                    write (output_unit, *)  "Finished initializing eigenvectors from the restart matrix."
+                    if (mpi_rank == 0) write (output_unit, "(a)") "Initialized eigenvectors from the restart matrix."
                     if (csf_count> dense_initial_csf_limit) then
-                        write (output_unit, *)  "Calling solve_davidson_eigenpairs"
+                        if (mpi_rank == 0) write (output_unit, "(a)") "Solving Davidson eigenpairs"
                         call solve_davidson_eigenpairs (multiply_restart_hamiltonian,csf_count,subspace_limit,matrix_diagonal, &
                             & lowest_pair_index, &
                             & highest_pair_index,            &

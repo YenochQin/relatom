@@ -44,7 +44,7 @@ def main() -> None:
                 env=environment,
                 timeout=45,
             )
-            assert result.returncode == 0 and "Execution complete" in result.stdout, (
+            assert result.returncode == 0 and "Calculation Completed :" in result.stdout, (
                 result.stdout + result.stderr
             )
             result = subprocess.run(

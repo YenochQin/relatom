@@ -161,11 +161,10 @@ contains
     end function
 
     subroutine finish_lbl_block(prefix, block, rank)
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use terminal_output, only: report_pair_counts
         type(lbl_prefix_block), intent(inout) :: prefix
         integer, intent(in) :: block, rank
         if (prefix%unit /= -1) close(prefix%unit)
-        write(output_unit,'(4(a,i0))') "LBL block=",block," rank=",rank," reused_pairs=",prefix%reused_pairs, &
-            " regular_pair_visits=",prefix%generated_pairs
+        call report_pair_counts("LBL", block, rank, prefix%reused_pairs, "regular_pair_visits", prefix%generated_pairs)
     end subroutine
 end module

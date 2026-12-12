@@ -102,7 +102,7 @@ def run(executable: Path, work: Path, mode: str, threads: int,
     (work / "run.log").write_text(output)
     assert result.returncode == 0, (executable, work.name, mode, threads, result.returncode, output)
     assert output.count("Name of state:") == 1, output
-    assert "Execution complete" in output or "Coefficient dump complete" in output, output
+    assert "Calculation Completed :" in output or "Coefficient dump complete" in output, output
     assert "program stop" not in output.lower(), output
     return output
 
@@ -143,9 +143,16 @@ def main() -> None:
             assert ["mix_orbital_count", "=", "2"] in lines, output
             assert ["block_count", "=", "1"] in lines, output
             assert re.search(r"(?m)^\s*(nelec|ncftot|nw|nblock)\s*=", output) is None, output
-            block_header = ["block_index", "block_csf_count", "block_level_count", "two_j_plus_one", "parity_sign"]
+            counts = [line for line in output.splitlines() if line.strip().split(" ")[0] in
+                      {"electron_count", "total_csf_count", "mix_orbital_count", "block_count"}]
+            assert len(counts) == 4 and {line.index("=") for line in counts} == {21}, counts
+            block_header = ["block", "block_csf", "block_ASF", "2J+1", "parity"]
             assert block_header in lines, output
             assert lines[lines.index(block_header) + 1] == ["1", "1", "1", "1", "1"], output
+            heading = lines.index(block_header)
+            assert [m.end() for m in re.finditer(r"\S+", output.splitlines()[heading])] == [
+                m.end() for m in re.finditer(r"\S+", output.splitlines()[heading + 1])
+            ]
             label_line = (work / "test.mcdhf.lsj.labels").read_text().splitlines()[2]
             assert label_line.split()[-1] == "3d(10)_1S", (mode, label_line)
 

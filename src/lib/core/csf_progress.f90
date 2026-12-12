@@ -1,5 +1,6 @@
 ! Report the current CSF with a wall-clock interval based on the block size.
 module csf_progress
+    use terminal_output, only: write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     implicit none (type, external)
     private
@@ -25,6 +26,7 @@ contains
         integer(int64) :: current_tick, ticks_per_second, interval_seconds
         character(32) :: block_label
         character(9) :: rank_suffix
+        character(len(phase) + 80) :: progress_line
 
         call system_clock(current_tick)
         if (progress%last_report_tick >= 0) then
@@ -57,8 +59,9 @@ contains
         if (present(distributed)) then
             if (distributed) rank_suffix = " (rank 0)"
         end if
-        write (output_unit, "(3a,i0,a,i0,a)") trim(phase), trim(block_label), &
+        write (progress_line, "(3a,i0,a,i0,a)") trim(phase), trim(block_label), &
             ": CSF ", csf_index, "/", csf_count, trim(rank_suffix)
+        call write_line(output_unit, progress_line)
         flush (output_unit)
         call system_clock(current_tick, ticks_per_second)
         progress%last_report_tick = max(current_tick, 0_int64)
@@ -69,8 +72,10 @@ contains
     subroutine report_csf_completion(phase, csf_count)
         character(*), intent(in) :: phase
         integer, intent(in) :: csf_count
+        character(len(phase) + 32) :: progress_line
 
-        write (output_unit, "(2a,i0,a)") trim(phase), " complete (", csf_count, " CSFs)"
+        write (progress_line, "(2a,i0,a)") trim(phase), " complete (", csf_count, " CSFs)"
+        call write_line(output_unit, progress_line)
         flush (output_unit)
     end subroutine report_csf_completion
 end module csf_progress

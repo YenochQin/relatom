@@ -87,7 +87,7 @@ contains
             end do
 
             if (mpi_rank == 0)                                        &
-                write (output_unit, *)  "Computing",integral_count," Breit integrals of type 2"
+                write (output_unit, "(a,i0,a)") "Computing ", integral_count, " Breit integrals of type 2"
 
             compute_values = .true.
         end do

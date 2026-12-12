@@ -17,7 +17,7 @@ contains
     end subroutine parallel_start
 
     subroutine parallel_finish
-        call finish_run_timer (start_clock_count, radial_density_program_name)
+        call finish_run_timer (start_clock_count)
     end subroutine parallel_finish
 
     subroutine broadcast_options(state_name, mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status)

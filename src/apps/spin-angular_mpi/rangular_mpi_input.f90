@@ -100,13 +100,15 @@ contains
                 timings_selected = .true.
             case ("--help")
                 write (output_unit, "(A)") &
-                    "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml] [--timings NEW_FILE.csv]"
+                    "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml]", &
+                    "    [--timings NEW_FILE.csv]"
                 write (output_unit, "(A)") &
-                    "--save-lbl-source seals completed outputs. --lbl-reuse DIR reads prepared LBL prefix columns."
+                    "--save-lbl-source seals completed outputs.", &
+                    "--lbl-reuse DIR reads prepared LBL prefix columns."
                 write (output_unit, "(A)")  "Enter a state to read NAME_desc.parquet in the MPI serial I/O directory."
                 write (output_unit, "(A)") &
-                    "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its rank work directory."
-                write (output_unit, "(A)")  "Timings: NEW_FILE.rank000.csv, etc.; relative paths use each MPI rank work directory."
+                    "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its work dir."
+                write (output_unit, "(A)")  "Timings: NEW_FILE.rank000.csv, etc. Relative paths use each rank directory."
                 stop
             case default
                 error stop "Unknown spin-angular_mpi option; use --help"

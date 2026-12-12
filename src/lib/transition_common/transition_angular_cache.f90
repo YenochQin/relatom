@@ -1,5 +1,6 @@
 ! Cache one radiative multipole for an ordered pair of CSF bases.
 module transition_angular_cache
+    use terminal_output, only: write_line
     use calculation_state_files, only: state_pair_output_path
     use calculation_input_defaults, only: angular_output_dump_flag
     use orbital_csf_basis, only: orbital_count
@@ -66,7 +67,7 @@ contains
             end if
             if (available) then
                 rewind(unit)
-                write(output_unit,*) "Angular data read from file: ", path
+                call write_line(output_unit, "Angular data read from file: "//path)
                 return
             end if
             close(unit)

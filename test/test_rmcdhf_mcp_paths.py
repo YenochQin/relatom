@@ -173,7 +173,7 @@ def execute(
         assert result.returncode != 0 and failure in output, output
         assert "SIGSEGV" not in output, output
     else:
-        assert result.returncode == 0 and "Execution complete." in output, output
+        assert result.returncode == 0 and "Calculation Completed :" in output, output
     return output
 
 

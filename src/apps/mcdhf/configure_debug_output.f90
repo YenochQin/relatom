@@ -1,5 +1,6 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -40,9 +41,7 @@ contains
 
         debug_path_length = len_trim(debug_file_path)
 
-        write (output_unit, *) "File  ", debug_file_path(1:debug_path_length), &
-            "  will be                           created as the RSCF92 DeBuG Printout&
-            & File;"
+        call write_line(output_unit, "SCF debug file: "//debug_file_path(1:debug_path_length))
         write (output_unit, *) "enter another file name if this is not", &
             " acceptable; null otherwise:"
         do
@@ -83,23 +82,23 @@ contains
         write (output_unit, *) "Make summary printout on progress", &
             " of each iteration in SOLVE?"
         rmcdhf_debug_flags(22) = read_yes_no()
-        write (output_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and plot", &
             " of subshell radial functions on", " each iteration in SOLVE?"
         rmcdhf_debug_flags(23) = read_yes_no()
-        write (output_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and plot", &
             " of subshell radial functions", " after each SCF cycle?"
         rmcdhf_debug_flags(24) = read_yes_no()
-        write (output_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and plot", &
             " of subshell radial functions on", " convergence?"
         rmcdhf_debug_flags(25) = read_yes_no()
         write (output_unit, *) "List compositions of exchange", " potentials?"
         rmcdhf_debug_flags(27) = read_yes_no()
-        write (output_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and plot", &
             " of exchange potentials?"
         rmcdhf_debug_flags(28) = read_yes_no()
         write (output_unit, *) "List compositions of direct", " potentials?"
         rmcdhf_debug_flags(29) = read_yes_no()
-        write (output_unit, *) "Tabulate and make printer plots", &
+        write (output_unit, *) "Tabulate and plot", &
             " of direct potentials?"
         rmcdhf_debug_flags(30) = read_yes_no()
         rmcdhf_debug_flags(1:30) = .true.

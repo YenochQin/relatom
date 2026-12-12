@@ -27,7 +27,7 @@ contains
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_double_precision, mpi_error_code, mpi_integer, mpi_logical, mpi_rank
         use expected_orbital_nodes, only: expected_radial_node_counts
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
-        use orbital_csf_basis, only: orbital_kappa, orbital_symmetry_labels, orbital_principal_n, orbital_count
+        use orbital_csf_basis, only: orbital_kappa, orbital_principal_n, orbital_count
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
         use scf_iteration_state, only: orbital_self_consistency_errors, radial_solution_methods
         use radial_wavefunctions, only: max_orbitals
@@ -43,7 +43,7 @@ contains
         use read_eol_average_options_mpi_interface, only: read_eol_average_options_mpi
 
         ! Module dependencies
-        use integer_format, only: format_integer
+        use print_scf_results_interface, only: print_scf_results
         use subshell_label_selection, only: select_subshell_labels
         implicit none (type, external)
 
@@ -59,11 +59,9 @@ contains
         ! Local declarations
         integer :: radial_method_code, selected_subshell_index
         integer  :: selected_orbital_indices(max_orbitals)
-        integer :: orbital_index, orbital_label_index, label_line_length, label_fragment_start, text_length, &
-            & selected_subshell_count, selected_orbital_index
+        integer :: orbital_index, selected_subshell_count, selected_orbital_index
         real(real64) :: requested_orbital_damping, requested_mixing_damping
         logical :: setting_answer
-        character :: orbital_label_line*80, number_text*20
         ! Read the nuclear parameters from nucleus.nml.
         call read_mpi_nucleus_data (nucleus_file_path)
         ! Set default speed of light and grid parameters
@@ -86,8 +84,8 @@ contains
                 write (output_unit, "(A)") "Change the default speed of light or radial grid parameters? (y/n)"
                 setting_answer = read_yes_no(abort_handler=terminal_abort)
                 if (setting_answer) then
-                    write (output_unit, '(1x,a,es0.16e3)') &
-                        "Revise the speed of light? (y/n) Default in atomic units = ", vacuum_speed_of_light_au
+                    write (output_unit, "(a,es0.16e3,/,a)") "Default speed of light (atomic units) = ", &
+                        vacuum_speed_of_light_au, "Revise the speed of light? (y/n)"
                     setting_answer = read_yes_no(abort_handler=terminal_abort)
                     if (setting_answer) then
                         write (output_unit, *) "Enter speed_of_light_au in atomic units:"
@@ -121,7 +119,7 @@ contains
                         call write_radial_grid_parameters(output_unit)
                     end if
                 end if
-                write(output_unit,'(a,es0.16e3)') " Revise the default working_tolerance? (y/n) Current value = ",working_tolerance
+                write(output_unit,'(a,es0.16e3)') " Revise working_tolerance? (y/n) Current value = ",working_tolerance
                 setting_answer = read_yes_no(abort_handler=terminal_abort)
                 if (setting_answer) then
                     write (output_unit,*) "Enter working_tolerance:"
@@ -172,7 +170,7 @@ contains
         call read_eol_average_options_mpi (block_labels)
 
         if(mpi_rank == 0) then
-            write (output_unit,*) "Enter the maximum number of self-consistent field iterations (maximum_scf_iterations):"
+            write (output_unit,*) "Enter the maximum number of SCF iterations (maximum_scf_iterations):"
             call flush_answer_prompt()
             read (*,*) maximum_scf_iterations
             write (output_unit, "(a)") ""
@@ -219,44 +217,12 @@ contains
 
             do radial_method_code = 1, 4
 
-                do orbital_label_index = 1, orbital_count
-                    if (.not.(radial_solution_methods(orbital_label_index)==radial_method_code .and. &
-                        & .not.is_orbital_fixed(orbital_label_index))) cycle
-                    write (output_unit, *) "Method ", radial_method_code, " is used for ", &
-                        "integrating the radial differential ", &
-                        "equation for subshells"
-                    exit
-                end do
-                if (orbital_label_index > orbital_count) cycle
-
-                label_line_length = 0
-                do orbital_label_index = 1, orbital_count
-                    if (radial_solution_methods(orbital_label_index)==radial_method_code .and. &
-                        & .not.is_orbital_fixed(orbital_label_index)) then
-                        label_fragment_start = label_line_length + 1
-                        label_line_length = label_fragment_start
-                        orbital_label_line(label_fragment_start:label_line_length) = " "
-                        call format_integer (orbital_principal_n(orbital_label_index), number_text, text_length)
-                        label_fragment_start = label_line_length + 1
-                        label_line_length = label_fragment_start + text_length - 1
-                        orbital_label_line(label_fragment_start:label_line_length) = number_text(1:text_length)
-                        label_fragment_start = label_line_length + 1
-                        if (orbital_kappa(orbital_label_index) < 0) then
-                            label_line_length = label_fragment_start
-                            orbital_label_line(label_fragment_start:label_line_length) = &
-                                & orbital_symmetry_labels(orbital_label_index)(1:1)
-                        else
-                            label_line_length = label_fragment_start + 1
-                            orbital_label_line(label_fragment_start:label_line_length) = &
-                                & orbital_symmetry_labels(orbital_label_index)(1:2)
-                        end if
-                    end if
-                    if (label_line_length <= 76) cycle
-                    write (output_unit, *) orbital_label_line(1:label_line_length)
-                    label_line_length = 0
-                end do
-                if (label_line_length<=0 .or. mpi_rank/=0) cycle
-                write (output_unit, *) orbital_label_line(1:label_line_length)
+                if (.not. any(radial_solution_methods(:orbital_count) == radial_method_code .and. &
+                    .not. is_orbital_fixed(:orbital_count))) cycle
+                write (output_unit, "(a,i0,a)") "Radial integration method ", radial_method_code, &
+                    " is used for subshells"
+                call print_scf_results(radial_solution_methods(:orbital_count) == radial_method_code .and. &
+                    .not. is_orbital_fixed(:orbital_count))
             end do
 
 
@@ -265,7 +231,7 @@ contains
             setting_answer = read_yes_no(abort_handler=terminal_abort)
             if (setting_answer) then
                 do radial_method_code = 1, 4
-                    write (output_unit, *) "Method ", radial_method_code, ":"
+                    write (output_unit, "(a,i0,a)") "Method ", radial_method_code, ":"
                     call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
                     do selected_subshell_index = 1, selected_subshell_count
                         selected_orbital_index = selected_orbital_indices(selected_subshell_index)
@@ -280,30 +246,7 @@ contains
             if (any(suppress_radial_inversion(:orbital_count) .and. .not.is_orbital_fixed(:orbital_count))) then
                 write (output_unit, *) "of the following radial wavefunctions ", &
                     "will be required to be positive"
-                label_line_length = 0
-                do orbital_index = 1, orbital_count
-                    if (suppress_radial_inversion(orbital_index) .and. .not.is_orbital_fixed(orbital_index)) then
-                        label_fragment_start = label_line_length + 1
-                        label_line_length = label_fragment_start
-                        orbital_label_line(label_fragment_start:label_line_length) = " "
-                        call format_integer (orbital_principal_n(orbital_index), number_text, text_length)
-                        label_fragment_start = label_line_length + 1
-                        label_line_length = label_fragment_start + text_length - 1
-                        orbital_label_line(label_fragment_start:label_line_length) = number_text(1:text_length)
-                        label_fragment_start = label_line_length + 1
-                        if (orbital_kappa(orbital_index) < 0) then
-                            label_line_length = label_fragment_start
-                            orbital_label_line(label_fragment_start:label_line_length) = orbital_symmetry_labels(orbital_index)(1:1)
-                        else
-                            label_line_length = label_fragment_start + 1
-                            orbital_label_line(label_fragment_start:label_line_length) = orbital_symmetry_labels(orbital_index)(1:2)
-                        end if
-                    end if
-                    if (label_line_length <= 76) cycle
-                    write (output_unit, *) orbital_label_line(1:label_line_length)
-                    label_line_length = 0
-                end do
-                if (label_line_length > 0) write (output_unit, *) orbital_label_line(1:label_line_length)
+                call print_scf_results(suppress_radial_inversion(:orbital_count) .and. .not. is_orbital_fixed(:orbital_count))
                 write (output_unit, *) "Revise this?"
             else
                 write (output_unit, *) "of all radial wavefunctions will be required ", &
@@ -381,9 +324,8 @@ contains
                     "for each eigenvector?"
                 setting_answer = read_yes_no(abort_handler=terminal_abort)
                 if (setting_answer) then
-                    write (output_unit, *) "Enter a mixing damping factor for"
-                    call format_integer (selected_level_count, orbital_label_line, text_length)
-                    write (output_unit, *) " each of the "//orbital_label_line(1:text_length)//" levels :"
+                    write (output_unit, "(a,i0,a)") "Enter a mixing damping factor for each of the ", selected_level_count, &
+                        " levels:"
                     call flush_answer_prompt()
                     read (*, *) (mixing_damping_factors(orbital_index),orbital_index=1,selected_level_count)
                     write (output_unit, "(a)") ""
@@ -397,7 +339,7 @@ contains
             end if
             ! Set the number of extra orbital updates per SCF iteration.
             write (output_unit, *) "After each orbital sweep, update the least self-consistent orbitals again."
-            write (output_unit, *) "Revise orbital_updates_per_scf_iteration = ", orbital_updates_per_scf_iteration, "? (y/n)"
+            write (output_unit, "(a,i0,a)") "Revise orbital_updates_per_scf_iteration = ", orbital_updates_per_scf_iteration, "? (y/n)"
             setting_answer = read_yes_no(abort_handler=terminal_abort)
             if (setting_answer) then
                 write (output_unit, *) "Enter orbital_updates_per_scf_iteration:"
@@ -406,9 +348,9 @@ contains
                 write (output_unit, "(a)") ""
             end if
             ! Set the lower bound on the radial solver iteration limit.
-            write (output_unit, *) "The radial solver iteration limit is the larger of minimum_radial_solver_iterations"
+            write (output_unit, *) "The radial iteration limit is the larger of minimum_radial_solver_iterations"
             write (output_unit, *) "and three times the principal quantum number."
-            write (output_unit, *) "Revise minimum_radial_solver_iterations = ", minimum_radial_solver_iterations, "? (y/n)"
+            write (output_unit, "(a,i0,a)") "Revise minimum_radial_solver_iterations = ", minimum_radial_solver_iterations, "? (y/n)"
             setting_answer = read_yes_no(abort_handler=terminal_abort)
             if (setting_answer) then
                 write (output_unit, *) "Enter minimum_radial_solver_iterations:"

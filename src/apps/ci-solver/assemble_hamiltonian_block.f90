@@ -94,14 +94,15 @@ contains
         logical :: reuse_row
         real(real64) :: matrix_element, prerun_weight_product, one_body_angular_coefficient, coulomb_angular_coefficient, &
             & breit_contribution
-        write (output_unit, *)  "Calling assemble_hamiltonian_block ..."
+        write (output_unit, "(a,i0)") "Assembling Hamiltonian block ", symmetry_block_index
         matrix_element_screening_cutoff = rci_element_cutoff
 
         stored_matrix_element_count = initial_stored_element_count
 
         inverse_nuclear_mass = 1.0_real64/nuclear_mass_in_electron_masses
 
-        if (prerun_stage == 2) then
+        if (prerun_stage == 2 .and. mpi_rank == 0) then
+            write (output_unit, "(a)") "Prerun level  CSF  Mixing coefficient"
             do prerun_level_index = 1,active_level_count
                 do csf_index = 1,csf_count
                     write (output_unit, '(1x,i0,1x,i0,1x,es0.16e3)') prerun_level_index,csf_index, &
@@ -360,8 +361,8 @@ contains
 
             if (mod (bra_csf_index, 100) == 0 .or. &
                 bra_csf_index < mpi_process_count*2 .or. bra_csf_index > (csf_count-mpi_process_count*2)) then
-                write (output_unit, *)  "Row ", bra_csf_index, ": ", stored_row_element_count, " nonzero elements;" &
-                    , "  block = ", symmetry_block_index
+                write (output_unit, "(a,i0,a,i0,a,i0,a)") "Block ", symmetry_block_index, ", row ", bra_csf_index, &
+                    ": ", stored_row_element_count, " nonzero elements"
             end if
             ! Update the counter for the total number of elements
             stored_matrix_element_count = stored_matrix_element_count + stored_row_element_count

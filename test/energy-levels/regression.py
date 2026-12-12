@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unicodedata import east_asian_width
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mixing_stream import Block, write_stream
@@ -32,7 +33,17 @@ def run(binary: Path, *files: Path | str, stdin: str = "") -> subprocess.Complet
 def table(stdout: str) -> str:
     start = stdout.index("\n Energy levels for ...\n")
     end = stdout.index("\nDate and Time:", start)
-    return stdout[start:end]
+    for line in stdout.splitlines():
+        assert sum(2 if east_asian_width(char) in "FW" else 1 for char in line) <= 80, line
+    return stdout[start:end].replace("\n  | ", "")
+
+
+def logical_paths(output: str, *paths: Path) -> str:
+    """Reassemble only wrapped paths, retaining all characters including blanks."""
+    for path in sorted(paths, key=lambda item: -len(str(item))):
+        pattern = r"\n?".join(map(re.escape, str(path)))
+        output = re.sub(pattern, lambda _: str(path), output)
+    return output
 
 
 def rows(result: subprocess.CompletedProcess[str]) -> list[list[str]]:
@@ -54,28 +65,33 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     real = rows(result)
     timestamps = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{4}"
     startup = ("\nenergy-levels\n\n    List sorted energy levels, excitation energies and intervals.\n\nInput files\n"
-               f"  Mixing            {mixing}\n  Level labels      Matching .lsj.labels files (optional)\n\n")
+               f"  Mixing            {mixing}\n  Level labels      Matching .lsj.labels files (optional)\n" + "=" * 80 + "\n")
     mixing_summary = (f"  Mixing file       {mixing}\n"
-                      "    symmetry_block_count = 5   csf_count = 1042\n"
-                      "    orbital_count = 16   electron_count = 28\n"
+                      "    symmetry_block_count = 5\n    csf_count            = 1042\n"
+                      "    orbital_count        = 16\n    electron_count       = 28\n"
                       f"  Level labels      {labels}\n")
     completion = rf"\nDate and Time: {timestamps}\n"
     report = startup + mixing_summary + table(result.stdout)
-    assert re.fullmatch(re.escape(report) + completion, result.stdout), result.stdout
+    assert re.fullmatch(re.escape(report) + completion, logical_paths(result.stdout, mixing, labels)), result.stdout
     combined = subprocess.run(
         [binary, mixing], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True, timeout=5
     ).stdout
-    assert re.fullmatch(re.escape(report) + completion, combined), combined
+    assert re.fullmatch(re.escape(report) + completion, logical_paths(combined, mixing, labels)), combined
     exported = work / "export with spaces.level"
     export = run(binary, mixing, "--output", exported)
     assert export.returncode == 0 and not export.stderr, export
-    assert "Wrote energy levels to " + str(exported) in export.stdout
+    assert "Wrote energy levels to " + str(exported) in logical_paths(export.stdout, exported)
     assert "No Pos  J " not in export.stdout
     assert exported.read_text() == table(result.stdout)
     assert len(real) == 9
     expected = [line.split() for line in (data / "test.level").read_text().splitlines()
                 if line.lstrip()[:1].isdigit()]
     assert real == expected
+    wide = work / ("能级 结果 " + "路径" * 24 + ".mix")
+    shutil.copyfile(mixing, wide)
+    result = run(binary, wide)
+    assert str(wide) in logical_paths(result.stdout, wide), result.stdout
+    assert rows(result) == [row[:7] for row in real]
     unlabelled = work / "unlabelled.mix"
     shutil.copyfile(mixing, unlabelled)
     shutil.copyfile(data / "test.lsj.lbl", unlabelled.with_suffix(".lsj.lbl"))
@@ -104,19 +120,35 @@ def check_multiple_files(binary: Path, work: Path) -> None:
     )
     rci.with_suffix(".ci.lsj.labels").write_text(label_header + label(1, "3/2", "-", -1.0, "rci_root"), encoding="ascii")
     result = run(binary, mcdhf, rci)
+    report = logical_paths(result.stdout, mcdhf, rci, mcdhf.with_suffix(".mcdhf.lsj.labels"))
     assert (f"  Mixing file       {mcdhf}\n"
-            "    symmetry_block_count = 2   csf_count = 109\n"
-            "    orbital_count = 4   electron_count = 1\n"
+            "    symmetry_block_count = 2\n    csf_count            = 109\n"
+            "    orbital_count        = 4\n    electron_count       = 1\n"
             f"  Level labels      {mcdhf.with_suffix('.mcdhf.lsj.labels')}\n"
             f"  Mixing file       {rci}\n"
-            "    symmetry_block_count = 1   csf_count = 5\n"
-            "    orbital_count = 4   electron_count = 1\n") in result.stdout, result.stdout
+            "    symmetry_block_count = 1\n    csf_count            = 5\n"
+            "    orbital_count        = 4\n    electron_count       = 1\n") in report, result.stdout
+    exported = work / "combined.level"
+    export = run(binary, "--output", exported, mcdhf, rci)
+    assert export.returncode == 0 and not export.stderr
+    assert "\n  | " in result.stdout and exported.read_text() == table(result.stdout)
     assert rows(result) == [
         ["1", "1", "0", "+", "-2.0000000", "0.00", "0.00"],
         ["2", "3", "3/2", "-", "-1.0000000", "219474.63", "219474.63", long_label],
         ["3", "108", "3/2", "-", "-1.0000000", "219474.63", ".00", "other_degenerate_root"],
         ["4", "5", "3/2", "-", "-1.0000000", "219474.63", "0.00", "rci_root"],
     ]
+
+
+def check_rounding_boundary(binary: Path, work: Path) -> None:
+    mixing = work / "boundary.mix"
+    gap = 9_999_999.999 / (2 * 109737.31568508)
+    write_stream(mixing, 1, 4, [block(1, 1, [1, 2], -100.0, [0.0, gap])])
+    result = run(binary, mixing)
+    assert rows(result)[1][5:] == ["10000000.00", "10000000.00"]
+    exported = work / "boundary.level"
+    assert run(binary, mixing, "--output", exported).returncode == 0
+    assert exported.read_text() == table(result.stdout)
 
 
 def check_output_conflicts(binary: Path, work: Path) -> None:
@@ -268,6 +300,7 @@ def main() -> None:
         work = Path(directory)
         check_real_fixture(binary, data, work)
         check_multiple_files(binary, work)
+        check_rounding_boundary(binary, work)
         check_output_conflicts(binary, work)
         check_degenerate_symmetries(binary, work)
         check_invalid_files(binary, data, work)

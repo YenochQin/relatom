@@ -168,8 +168,8 @@ contains
                 close(kappa_coefficient_units(coefficient_group_index))
             end do
             first_block_csf_index = cumulative_csf_counts(symmetry_block_index) + 1
-            write (output_unit, "(2a,i0,a,i0)") trim(phase), " block ", symmetry_block_index, &
-                " sorted one-electron coefficients = ", sum(int(coefficient_counts_by_group,int64))
+            write (output_unit, "(2a,i0,a,/,a,i0)") trim(phase), " block ", symmetry_block_index, &
+                " sorted", "one-electron coefficients = ", sum(int(coefficient_counts_by_group,int64))
             flush (output_unit)
         end do
         call finish_cache_file(biorthogonal_angular_unit, cache_key)

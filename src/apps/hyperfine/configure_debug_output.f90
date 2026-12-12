@@ -1,5 +1,6 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -37,8 +38,8 @@ contains
         enable_debug_output = read_yes_no("Generate debug printout? (y/n)")
         if (enable_debug_output) then
             ! Open the formatted diagnostic file.
-            write (output_unit, *) "File  ", default_debug_path, "  will be created as the"
-            write (output_unit, *) " debug printout file; enter another"
+            call write_line(output_unit, "Debug file: "//default_debug_path)
+            write (output_unit, *) "Enter another"
             write (output_unit, *) " file name if this is not acceptable;"
             write (output_unit, *) " null otherwise:"
             call flush_answer_prompt()

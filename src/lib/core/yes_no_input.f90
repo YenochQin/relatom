@@ -1,5 +1,6 @@
 ! Read a case-insensitive yes/no response, prompting again for other characters.
 module yes_no_input
+    use terminal_output, only: write_line
     use input_error_handling, only: abort_input, fail_input_answer, flush_answer_prompt
     implicit none (type, external)
 
@@ -17,7 +18,7 @@ contains
         integer :: read_status
 
         do
-            if (present(question)) write (output_unit, "(a)") question
+            if (present(question)) call write_line(output_unit, question)
             ! Some callers write a multi-line question before entering this reader.
             call flush_answer_prompt()
             read (input_unit, "(a)", iostat=read_status) response_character

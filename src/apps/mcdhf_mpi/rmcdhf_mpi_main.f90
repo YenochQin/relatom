@@ -1,6 +1,8 @@
 ! Optimize orbitals with the MPI MCDHF solver using rank-local MCP files.
 program rmcdhf_mpi_main
     ! Module dependencies
+    use block_level_selection, only: report_symmetry_blocks
+    use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use hamiltonian_symmetry_blocks, only: symmetry_block_count
@@ -77,10 +79,10 @@ program rmcdhf_mpi_main
     nondefault_options_flag = merge(0, 1, use_default_settings)
     if (mpi_rank == 0) then
         call write_run_stage("Input")
-        write (output_unit, "(2x,a)") "State             "//trim(state_name), &
-            "Basis descriptor  "//trim(serial_io_directory)//"/"//calculation_files%descriptors, &
-            "Basis header      "//trim(serial_io_directory)//"/"//calculation_files%header, &
-            "Initial orbitals  "//trim(serial_io_directory)//"/"//calculation_files%initial_orbitals
+        call write_line(output_unit, "  State             "//state_name)
+        call report_csf_inputs(output_unit, trim(serial_io_directory)//"/"//calculation_files%descriptors, &
+            trim(serial_io_directory)//"/"//calculation_files%header)
+        call write_line(output_unit, "  Initial orbitals  "//trim(serial_io_directory)//"/"//calculation_files%initial_orbitals)
         open(newunit=calculation_log_unit,file=trim(startup_directory)//"/"//calculation_files%scf_log,status="UNKNOWN")
         write(calculation_log_unit,"(A)") trim(state_name)
         write(calculation_log_unit,"(A)") merge("y","n",use_default_settings)//"            ! Default settings"
@@ -96,7 +98,7 @@ program rmcdhf_mpi_main
     angular_input_prefix = mpi_spin_angular_input_prefix(startup_directory, rank_scratch_root)
     if (mpi_rank == 0) then
         call write_run_stage("Spin-angular coefficients")
-        write (output_unit, "(2x,a)") "Angular data      "//angular_input_prefix//".spin-angular-index"
+        call write_line(output_unit, "Angular data      "//angular_input_prefix//".spin-angular-index")
     end if
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
         angular_input_prefix)
@@ -105,8 +107,9 @@ program rmcdhf_mpi_main
     if (closed_core_subshell_count /= core_subshell_count) error stop "rmcdhf_mpi_main: closed-core subshell count mismatch"
 
     if (mpi_rank == 0) then
-        write (output_unit, "(2x,a,i0)") "Configuration state functions (csf_count) = ", csf_count
-        write (output_unit, "(2x,a,i0)") "Symmetry blocks (symmetry_block_count) = ", symmetry_block_count
+        write (output_unit, "(a,t43,a,i0)") "Configuration state functions (csf_count)", "= ", csf_count, &
+            "Symmetry blocks (symmetry_block_count)", "= ", symmetry_block_count
+        call report_symmetry_blocks(block_labels)
     end if
 
     ! Read the SCF controls and prepare the radial orbitals.
@@ -134,12 +137,12 @@ program rmcdhf_mpi_main
     call close_mcp_input()
     if (mpi_rank == 0) then
         call write_run_stage("Output")
-        write (output_unit, "(2x,a)") "Orbitals          "//radial_output_path
-        if (extended_optimal_level) write (output_unit, "(2x,a)") "Mixing            "//mixing_output_path
+        call write_line(output_unit, "  Orbitals          "//radial_output_path)
+        if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//mixing_output_path)
     end if
 
     ! Report elapsed time.
 
-    call finish_mpi_application (mpi_rank, start_clock_count, "RMCDHF_MPI")
+    call finish_mpi_application (mpi_rank, start_clock_count)
 
 end program rmcdhf_mpi_main

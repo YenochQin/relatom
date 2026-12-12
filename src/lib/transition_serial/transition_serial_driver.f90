@@ -6,6 +6,7 @@ module transition_serial_driver
 contains
     subroutine run_serial_transition(signed_elements)
         ! Module dependencies
+        use terminal_output, only: startup_rule
         use, intrinsic :: iso_fortran_env, only: int64, output_unit
         use nucleus_data_format, only: nucleus_data_filename
         use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
@@ -47,14 +48,15 @@ contains
         type(biorthogonal_pair) :: pair
 
         call begin_run_timer (start_clock_count, "RTRANSITION", banner=transition_banner, &
-            startup=merge(transition_phase_startup, transition_startup, signed_elements))
+            defer_rule=.true., startup=merge(transition_phase_startup, transition_startup, signed_elements))
         nucleus_file_path = nucleus_data_filename
         if (signed_elements) then
             write(output_unit,*) "Output file: name1.name2.{mcdhf,ci}.transition.phase.csv"
         else
             write(output_unit,*) "Output file: name1.name2.{mcdhf,ci}.transition.csv"
         end if
-        write(output_unit,*) "              <length>.name1.name2.rtransition.<multipole>.angular.cache (angular files)         "
+        write(output_unit,*) "Angular files: <length>.name1.name2.rtransition.<multipole>.angular.cache"
+        write (output_unit, "(a)") startup_rule
 
         yes = read_yes_no("Default settings? (y/n)")
         if (yes) then
@@ -93,6 +95,6 @@ contains
         deallocate(initial_radial_orbitals, final_radial_orbitals)
 
         call release_biorthogonal_lock(pair)
-        call finish_run_timer (start_clock_count, "RTRANSITION")
+        call finish_run_timer (start_clock_count)
     end subroutine run_serial_transition
 end module transition_serial_driver

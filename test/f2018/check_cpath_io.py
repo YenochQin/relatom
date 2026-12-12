@@ -20,7 +20,10 @@ def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
     assert result.returncode == 0, result.stdout + result.stderr
     assert all((root / f"{rank:03d}").is_dir() for rank, root in enumerate(roots))
 
-    lines = result.stdout.splitlines()
+    assert max(map(len, result.stdout.splitlines())) <= 80, result.stdout
+    # Reassemble path components split across terminal records.
+    report = result.stdout.replace("/\n", "/")
+    lines = report.splitlines()
     assert lines.count(f"Start Dir: {work}") == 1, result.stdout
     assert lines.count(f"Serial I/O Dir (rank 0): {work}") == 1, result.stdout
     node_headers = [line for line in lines if line.startswith("Participating nodes:")]
@@ -31,13 +34,13 @@ def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
     assert len(host_counts) == int(node_header[1]) and sum(map(int, host_counts)) == len(roots), result.stdout
 
     timestamp_pattern = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
-    for label in ("Start Calculation :", "Calculation Completed :"):
+    for label in ("Start Calculation:", "Calculation Completed :"):
         timestamps = [line for line in lines if line.startswith(label)]
         assert len(timestamps) == 1, result.stdout
         assert re.fullmatch(f"{label} {timestamp_pattern}", timestamps[0]), result.stdout
     wall_seconds = re.findall(r"^Wall time: (\d+) seconds$", result.stdout, re.MULTILINE)
     assert len(wall_seconds) == 1 and int(wall_seconds[0]) >= (2 if use_disks else 0), result.stdout
-    assert lines.count("CPATH_IO: Execution complete.") == 1, result.stdout
+    assert lines.count("=" * 80) == 1 and "Execution complete." not in result.stdout
     assert "mpi stopped by node-" not in result.stdout + result.stderr, (result.stdout, result.stderr)
     return lines
 

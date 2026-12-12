@@ -240,19 +240,19 @@ def run_case(root: Path, label: str, binary: Path, launcher: list[str]) -> None:
         assert (
             code != 0
             and errors[label] in log.lower()
-            and "Execution complete" not in log
+            and "Calculation Completed :" not in log
         ), (work, log)
         assert not list(work.rglob("manifest")), work
         if label.startswith("missing_"):
             assert "Overlap matrix before orbital rotations" not in log, (work, log)
     else:
-        assert code == 0 and "Execution complete" in log, (work, log)
+        assert code == 0 and "Calculation Completed :" in log, (work, log)
         assert (
             "Reverse orbital ordering"
             if label == "reverse"
             else "Normal orbital ordering"
         ) in log
-        assert log.count("initial_orbital_count = ") == log.count("final_orbital_count = ") == 1, (work, log)
+        assert log.count("initial_orbital_count = ") == log.count("final_orbital_count   = ") == 1, (work, log)
         metrics = check_result(work, orders)
         print(label, metrics, flush=True)
         (work / "metrics.json").write_text(json.dumps(metrics) + "\n")
@@ -294,7 +294,7 @@ def check_rotated_support(root: Path, binary: Path, launcher: list[str]) -> None
             assert code != 0 and "fewer than three supported target points" in log, log
             assert not list(work.rglob("manifest"))
             continue
-        assert code == 0 and "Execution complete" in log, (work, log)
+        assert code == 0 and "Calculation Completed :" in log, (work, log)
         pair = work / "biorth/left/right/mcdhf"
         for side in ("initial", "final"):
             result = read_radial_stream(pair / f"{side}.biorth.wfn")
@@ -320,7 +320,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
 
     def repeat(tag: str, answers: str = "y\nn\nleft\nright\ny\n") -> str:
         code, log = execute(work, binary, launcher, answers, tag)
-        assert code == 0 and "Execution complete" in log, (tag, log)
+        assert code == 0 and "Calculation Completed :" in log, (tag, log)
         return log
 
     pair = work / "biorth/left/right/mcdhf"
@@ -333,7 +333,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     for stem in ("left", "right"):
         state(donor, stem, (1, 2), False, swap_csfs=(stem == "left"))
     code, log = execute(donor, binary, launcher)
-    assert code == 0 and "Execution complete" in log, log
+    assert code == 0 and "Calculation Completed :" in log, log
     caches = sorted(work.rglob("left.biorth.angular.cache"))
     assert len(caches) == ranks
     # Replace a single shard with angular data for a different CSF row order.

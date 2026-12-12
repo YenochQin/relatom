@@ -15,6 +15,7 @@ add_library(rmcdhf_common STATIC
     exchange_angular_coefficient.f90
     find_least_consistent_orbital.f90
     finish_summary.f90
+    scf_iteration_output.f90
     integrate_radial_inward.f90
     integrate_radial_outward.f90
     orthogonalize_same_kappa_orbitals.f90

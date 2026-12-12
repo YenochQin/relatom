@@ -45,7 +45,7 @@ contains
         call read_nucleus_data (nucleus_file_path)
         ! Allow the default speed of light to be overridden for this calculation.
         if (nondefault_options_flag /= 0) then
-            write (output_unit, '(1x,a,es0.16e3,a)') "Revise the physical speed of light (",vacuum_speed_of_light_au,   &
+            write (output_unit, '(1x,a,es0.16e3,a)') "Revise the speed of light (",vacuum_speed_of_light_au,   &
                 " atomic units)? (y/n)"
             revise_speed_of_light = read_yes_no ()
             if (revise_speed_of_light) then
@@ -61,8 +61,7 @@ contains
         end if
         ! Select any first-order partition of the CSF basis.
         if (nondefault_options_flag /= 0) then
-            write (output_unit,*) "Treat contributions of some configuration state functions",            &
-                " as first-order perturbations?"
+            write (output_unit,*) "Treat contributions of some CSFs as first-order perturbations?"
             use_first_order_csf_perturbation = read_yes_no ()
         else
             use_first_order_csf_perturbation = .false.
@@ -78,26 +77,19 @@ contains
         else
 
             ! Read the first-order cutoff for each symmetry block.
-            write (output_unit,*) "There are ", symmetry_block_count, " symmetry blocks:"
-            write (output_unit,*) "Block index, angular momentum J/parity, configuration state function count"
-            do symmetry_block_index = 1, symmetry_block_count
-                write (output_unit,*) symmetry_block_index, trim(block_labels(symmetry_block_index)), &
-                    & csf_counts_by_block(symmetry_block_index)
-            end do
-
             write (output_unit,*)
             write (output_unit,*) &
-                "For each block, enter requested_csf_cutoff, the number of variational configuration state functions."
+                "For each block, enter requested_csf_cutoff, the number of variational CSFs."
             do cutoff_block_index = 1, symmetry_block_count
-                write (output_unit,*) "Block ", cutoff_block_index, "  csf_counts_by_block = ", &
+                write (output_unit, "(a,i0,a,i0,2a)") "Block ", cutoff_block_index, "  block_csf_count = ", &
                     csf_counts_by_block(cutoff_block_index) &
-                    , "  J/parity = ", trim(block_labels(cutoff_block_index))
+                    , "  J/parity = ", trim(adjustl(block_labels(cutoff_block_index)))
                 do
                     call flush_answer_prompt()
                     read (input_unit,*) requested_csf_cutoff
                     write (output_unit, "(a)") ""
                     if (requested_csf_cutoff >= 0 .and. requested_csf_cutoff <= csf_counts_by_block(cutoff_block_index)) exit
-                    write (output_unit,*) "Enter requested_csf_cutoff between 0 and ", &
+                    write (output_unit, "(a,i0,a)") "Enter requested_csf_cutoff between 0 and ", &
                         csf_counts_by_block(cutoff_block_index), " (inclusive):"
                 end do
                 csf_cutoff_by_block(cutoff_block_index) = requested_csf_cutoff
@@ -126,7 +118,7 @@ contains
         estimate_self_energy = read_yes_no("Estimate self-energy? (y/n)")
         if (estimate_self_energy.eqv..true.) then
             write (output_unit,*)                                             &
-                "Enter self_energy_max_principal_n, the largest principal quantum number for the self-energy estimate."
+                "Enter self_energy_max_principal_n (largest n for the self-energy estimate)."
             write (output_unit,*) "Enter an integer from 0 to 8."
             call flush_answer_prompt()
             read (*, *, iostat=input_status) self_energy_max_principal_n

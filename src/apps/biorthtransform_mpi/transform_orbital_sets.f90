@@ -73,13 +73,13 @@ contains
         max_initial_group_size = find_integer_extremum(initial_orbital_counts_by_group,kappa_group_count,1)
         max_final_group_size = find_integer_extremum(final_orbital_counts_by_group,kappa_group_count,1)
         max_kappa_group_size = max(max_initial_group_size,max_final_group_size)
-        if (trace_level >= 10) write (output_unit, *) &
-            "max_initial_group_size = ", max_initial_group_size, ", max_final_group_size = ", max_final_group_size, &
-            ", max_kappa_group_size = ", max_kappa_group_size
+        if (trace_level >= 10) write (output_unit, "(a,t24,a,i0)") &
+            "max_initial_group_size", "= ", max_initial_group_size, "max_final_group_size", "= ", max_final_group_size, &
+            "max_kappa_group_size", "= ", max_kappa_group_size
         total_initial_orbitals = sum(initial_orbital_counts_by_group)
         total_final_orbitals = sum(final_orbital_counts_by_group)
-        if (trace_level >= 10) write (output_unit, *) &
-            "total_initial_orbitals = ", total_initial_orbitals, ", total_final_orbitals = ", total_final_orbitals
+        if (trace_level >= 10) write (output_unit, "(a,t24,a,i0)") &
+            "total_initial_orbitals", "= ", total_initial_orbitals, "total_final_orbitals", "= ", total_final_orbitals
         ! Scratch space for orbital rotations
         next_workspace_index = 1
         initial_components_start = next_workspace_index
@@ -126,7 +126,7 @@ contains
 
         do kappa_group_index = 1, kappa_group_count
             if (trace_level >= 5) then
-                write (output_unit, *) "  kappa_group_index = ", kappa_group_index
+                write (output_unit, "(2x,a,t30,a,i0)") "kappa_group_index", "= ", kappa_group_index
                 write (output_unit, *) "       Orbital rotation..."
             end if
             ! Locate this kappa group's block in the packed rotation matrices.
@@ -139,8 +139,8 @@ contains
             end if
             if (trace_level >= 1) then
                 write (output_unit, *)
-                write (output_unit, *) &
-                    " Subshell transformations for kappa_group_index = ",kappa_group_index
+                write (output_unit, "(a,i0)") &
+                    "Subshell transformations for kappa_group_index = ", kappa_group_index
                 write (output_unit, *)
             end if
             initial_orbital_count = initial_orbital_counts_by_group(kappa_group_index)

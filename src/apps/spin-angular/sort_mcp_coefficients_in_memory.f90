@@ -39,29 +39,20 @@ contains
 
         ! Local declarations
         integer, pointer :: orbital_swap_counts(:)
-        integer :: text_length, channel_number_text_length, io_status, coefficient_index, heap_root_index, &
+        integer :: channel_number_text_length, io_status, coefficient_index, heap_root_index, &
             & heap_end_index, saved_csf_column, saved_matrix_position, &
             & saved_orbital_label, saved_swap_count, group_coefficient_index, group_orbital_label, first_group_index, &
                 & last_group_index, &
             & group_contribution_count, orbital_a, orbital_b, multipole_rank, orbital_d, orbital_c, &
             channel_array_index
         real(real64) :: saved_angular_coefficient
-        character :: number_text*20, channel_number_text*2
+        character :: channel_number_text*2
         character (len = len (output_file_prefix) + 3):: file_path
 
         if(mcp_channel_index == 31) then
             channel_array_index = 1
         else
             channel_array_index = mcp_channel_index - 30
-        end if
-        call format_integer (coefficient_count, number_text, text_length)
-        if (mcp_channel_index > 31) then
-            call format_integer (mcp_channel_index - 32, channel_number_text, channel_number_text_length)
-            write (output_unit, *) "Sorting "//number_text(1:text_length)//" V(k="// &
-                & channel_number_text(1:channel_number_text_length)//&
-                ") coefficients ...", mcp_channel_index
-        else
-            write (output_unit, *) "Sorting "//number_text(1:text_length)//" T coefficients ...", mcp_channel_index
         end if
         call format_integer (mcp_channel_index, channel_number_text, channel_number_text_length)
         if (channel_number_text_length > 2) then

@@ -2,7 +2,44 @@
 
 2026-12-11，已登记。登记时 RelAtom 的已提交版本为 `c035186`。
 
-后续实施以 [Plan 0014 · RelAtom 标准输出与诊断流](plan-0014-standard-output-routing.md) 的验收版本为基准。
+2026-12-12 分四批实施，改动前基准为 [Plan 0014 · RelAtom 标准输出与诊断流](plan-0014-standard-output-routing.md)
+的 `cf96d73d`。串行、OpenMP 和直接启动的单进程 MPI 已核对，多进程 MPI 待复验。
+
+## 分批实施记录
+
+| 批次 | 已实施内容 | 验收依据 |
+| --- | --- | --- |
+| 一 | 统一启动时间、输入模板、实际 CSF 路径和分隔线。保留结束时间与耗时，兼容旧日志。 | [共享终端输出](../../src/lib/core/terminal_output.f90)和[状态工作流](../../test/test_state_workflow.py)覆盖长状态名、结束状态和失败分支。 |
+| 二 | 整理角系数统计和混合文件表。MCDHF 与 CI 的对称块总表只列一次，逐块读取 ASF。 | [选态过程](../../src/lib/core/block_level_selection.f90)与管道测试核对读前刷新、顺序和输入校验。[属性工作流](../../test/test_descriptor_pipeline.py)核对初末态标签。 |
+| 三 | 调整核模型、网格、初始轨道摘要和每轮 SCF 更新表。保留实际求解和节点诊断。 | [初始轨道测试](../../test/rwfnestimate/default_grid.py)覆盖点核、有限核和复用波函数。[SCF 表](../../src/lib/mcdhf_common/scf_iteration_output.f90)已纳入[源码快照](../reference/rmcdhf_program_stdout_adjustments_snapshot.json)。 |
+| 四 | 核对各入口的 80 列行宽、能级计数与文件导出。 | [能级测试](../../test/energy-levels/regression.py)覆盖单文件、多文件、宽字符路径、长构型和数值进位。 |
+
+普通能级表的终端内容和导出文件逐字节相同。超长记录仅在终端使用 `  | ` 续行，去掉换行及续行前缀后与导出内容相同。
+导出文件保持每个能级一条记录，现有逐行解析器可直接读取。用工作流的 CSV 转换脚本读取样例 `.level` 和 `.cilevel`，
+分别得到 9 条和 1 条能级。
+
+使用 GNU Fortran 16.2 构建串行、OpenMP 及 MPI 程序。154 项 CTest 中，无需 MPI 启动器的 99 项全部通过。
+另外直接启动单进程 MPI 程序，核对状态工作流和六个属性程序。对照改动前后的状态工作流，串行和单进程 MPI 各有 27 个结果文件
+逐字节一致，包含波函数、混合系数、能级标签和计算摘要。上述检查针对输出与文件兼容性，不评价物理收敛性。
+
+本机的 Open MPI 启动器在进入应用前因端口绑定被拒绝而退出，依赖启动器的 55 项未完成。待在允许本地进程通信的环境中运行完整 CTest，
+重点核对 [MPI 工作目录与计时](../../test/f2018/check_cpath_io.py)、[工作进程输出](../../test/f2018/check_worker_output.py)、
+多进程状态工作流和属性程序的 rank 0 输出、交互广播及退出状态。
+
+### 同类输出补查
+
+按应用入口和共享写出过程复查了常规输出、非默认交互、缓存复用和调试分支。补查发现的改动及验证如下。
+
+| 范围 | 补查结果 |
+| --- | --- |
+| `isotope-line-shift` | 按交互读取顺序修正 `[Input]` 中标反的上、下能级报告。统一显示实际输出文件，移除重复结束行。[回归](../../test/ris4/isotope_line_shift_units.py)覆盖两类混合文件和长状态名。 |
+| `ci-solver` 及 MPI 版 | 全部对称块完成后只显示一次 `[Output]`，列出实际的 `.cimix` 和 `.cisum` 路径。[状态工作流](../../test/test_state_workflow.py)检查文件和日志。 |
+| `mcdhf` 及 MPI 版 | 非默认菜单将默认光速与修改提示分行，按完整轨道标签换行，整理 Davidson 求解器计数及正交化顺序提示。[交互测试](../../test/test_serial_mcp_identity.py)用两种菜单路径选择相同参数，并逐字节比较波函数和混合文件。 |
+| LBL 角系数与 RCI 矩阵复用 | 每个计数独占一行，并保留块号和 rank。[边界测试](../../test/check_terminal_output.py)覆盖 64 位计数、不同 rank 交错输出，以及轨道列表行尾只余 4 列的情况。 |
+| `wfn-estimator`、`jj2lsj_omp` | 核对文件提示、轨道来源和可选导出路径。长路径换行后保留完整名称。 |
+| `biorthtransform`、`transition` 及对应变体 | 整理调试向量、计数和跃迁贡献表。在临时串行构建中打开贡献明细，检查电、磁多极跃迁的数值列和表头。常规构建保持原调试设置。 |
+
+串行复用样例另行检查了 LBL、CI 续算和中断重试。测试中的交错日志用于检查计数配对，多进程实际输出仍需用 MPI 启动器验证。
 
 ## 全部程序的行宽
 

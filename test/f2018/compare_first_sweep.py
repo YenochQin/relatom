@@ -47,7 +47,7 @@ METADATA = (
     r"\s*Time \(Hr/Min/Sec\): \d{2}/\d{2}/\d{2}\.\d+\s*",
     r"\s*Zone: [+-]\d{4}\s*",
 )
-RUN_TIMESTAMP = re.compile(r"(Date and Time:|Finish Date and Time:|Start Calculation :|Calculation Completed :) "
+RUN_TIMESTAMP = re.compile(r"(Date and Time:|Finish Date and Time:|Start Calculation ?:|Calculation Completed :) "
                            r"\d{4}-\d{2}-\d{2} "
                            r"\d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{4}")
 
@@ -74,7 +74,7 @@ def normalize(text: str) -> str:
         elif wall_time and re.fullmatch(r"\s*\d+ seconds\s*", line):
             result.append("<wall seconds>\n")
         elif timestamp:
-            label = {"Start Calculation :": "Date and Time:",
+            label = {"Start Calculation:": "Date and Time:", "Start Calculation :": "Date and Time:",
                      "Calculation Completed :": "Finish Date and Time:"}.get(timestamp[1], timestamp[1])
             result.append(f"{label} <date/time metadata>\n")
         elif any(re.fullmatch(pattern, line) for pattern in METADATA):
@@ -109,7 +109,9 @@ def run(binary: Path, program: str, stdin: str, work: Path) -> dict[str, object]
         raise RuntimeError(f"{binary.name} exited {result.returncode}: {work}")
     combined = result.stdout + result.stderr
     marker = {"wfn-estimator": "wfn-estimator", "spin-angular": "RANGULAR", "mcdhf": "RMCDHF"}[program]
-    if f"{marker}: Execution complete." not in combined:
+    if f"{marker}: Execution complete." not in combined and not re.search(
+        r"^Calculation Completed : .+\nWall time: (?:\d+ seconds|unavailable)$", combined, re.M
+    ):
         raise ValueError(f"{binary.name}: missing completion marker")
     if program == "mcdhf":
         if re.findall(r"Iteration number\s+(\d+)", combined) != ["1"]:

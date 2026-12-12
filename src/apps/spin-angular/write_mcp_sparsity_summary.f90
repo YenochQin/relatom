@@ -8,7 +8,7 @@ contains
 
     subroutine write_mcp_sparsity_summary(print_details,nonzero_element_count, csf_count)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, int64, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         implicit none (type, external)
 
@@ -24,8 +24,9 @@ contains
         integer :: reported_nonzero_count
         reported_nonzero_count = nonzero_element_count
 
-        write(output_unit, *)" ... complete; density of non-zero elements of H(DC):", &
-            reported_nonzero_count, "/", (csf_count*(csf_count + 1))/2
+        write (output_unit, "(a)") "------ complete ------", "density of non-zero elements of H(DC):"
+        write (output_unit, "(i0,a,i0)") reported_nonzero_count, " / ", &
+            int(csf_count,int64)*(int(csf_count,int64)+1)/2
 
         if (print_details) then
             call ensure_debug_output()

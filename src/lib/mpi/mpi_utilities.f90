@@ -24,6 +24,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: error_unit, int64, output_unit
         use mpi_run_logging, only: report_mpi_rank_values
         use program_banners, only: startup_description
+        use terminal_output, only: write_line, startup_rule
         use run_timer, only: begin_run_timer
 
         implicit none (type, external)
@@ -44,14 +45,14 @@ contains
 
         call initialize_mpi_runtime (rank, process_count, processor_name, processor_name_length)
         start_ticks = 0_int64
-        if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup)
+        if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup, defer_rule=.true.)
 
         if (rank == 0) then
             if (.not. present(startup)) then
-                write (output_unit, *) trim(description)
-                write (output_unit, *) "Input files:  " // trim(input_file_description)
+                call write_line(output_unit, description)
+                call write_line(output_unit, " Input files:  "//input_file_description)
             end if
-            write (output_unit, *) "Output files: " // trim(output_file_description)
+            call write_line(output_unit, " Output files: "//output_file_description)
         else if (quiet_workers) then
             ! Reconnect the worker's normal output stream.
             open (unit=output_unit, file="/dev/null", status="OLD", action="WRITE", &
@@ -64,7 +65,7 @@ contains
         end if
 
         call report_mpi_rank_values (rank, process_count, "Participating nodes:", processor_name, as_hosts=.true.)
-        return
+        if (rank == 0) write (output_unit, "(a)") startup_rule
     end subroutine start_mpi_application
 
     ! Start MPI and configure per-rank work paths. Rank zero reports host and path groups.
@@ -75,6 +76,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: int64, output_unit
         use mpi_run_logging, only: report_mpi_rank_values
         use program_banners, only: startup_description
+        use terminal_output, only: write_line, startup_rule
         use run_timer, only: begin_run_timer
         use mpi_work_paths, only: prepare_mpi_work_directories
 
@@ -92,7 +94,8 @@ contains
 
         call initialize_mpi_runtime (rank, process_count, processor_name, processor_name_length)
         start_ticks = 0_int64
-        if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup, input_files=input_files)
+        if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup, &
+            input_files=input_files, defer_rule=.true.)
         call report_mpi_rank_values (rank, process_count, "Participating nodes:", processor_name, as_hosts=.true.)
 
         ! Keep the serial I/O directory for rank 0 and select a scratch root for each rank.
@@ -100,14 +103,14 @@ contains
 
         call report_mpi_rank_values (rank, process_count, "Start Dir:", startup_directory, as_hosts=.false.)
         if (rank == 0) then
-            write (output_unit, "(2a)") "Serial I/O Dir (rank 0): ", trim(serial_io_directory)
+            call write_line(output_unit, "Serial I/O Dir (rank 0): "//serial_io_directory)
         end if
         call report_mpi_rank_values (rank, process_count, "Work Dir (Parallel I/O):", rank_scratch_root, as_hosts=.false.)
-        return
+        if (rank == 0) write (output_unit, "(a)") startup_rule
     end subroutine initialize_mpi_runtime_with_status
 
     ! All ranks finalize MPI before rank 0 reports the end of the run.
-    subroutine finish_mpi_application (rank, start_ticks, program_name)
+    subroutine finish_mpi_application (rank, start_ticks)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: int64, output_unit
         use mpi_f08, only: mpi_finalize, mpi_success
@@ -117,7 +120,6 @@ contains
         ! Arguments
         integer, intent(in) :: rank
         integer(int64), intent(in) :: start_ticks
-        character(len=*), intent(in) :: program_name
 
         ! Local declarations
         integer :: mpi_return_code
@@ -125,7 +127,7 @@ contains
         flush (output_unit)
         call mpi_finalize (mpi_return_code)
         if (mpi_return_code /= mpi_success) error stop "MPI_Finalize failed"
-        if (rank == 0) call finish_run_timer (start_ticks, program_name)
+        if (rank == 0) call finish_run_timer (start_ticks)
 
         return
     end subroutine finish_mpi_application

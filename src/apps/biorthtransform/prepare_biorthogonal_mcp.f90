@@ -9,6 +9,7 @@ contains
 
     subroutine prepare_biorthogonal_mcp(state_name, state_side, global_trace_level, mixing_file_kind, output_path)
         ! Module dependencies
+        use terminal_output, only: write_line
         use, intrinsic :: iso_fortran_env, only: output_unit
 
         ! Procedure interfaces
@@ -33,7 +34,7 @@ contains
         integer :: unused_core_subshell_count
 
         write (output_unit, *)
-        write (output_unit, *) "prepare_biorthogonal_mcp: Execution begins for ", state_name
+        call write_line(output_unit, "Preparing angular coefficients for "//state_name)
         ! Load the state's descriptor basis before processing its angular coefficients.
         call load_merged_csf_basis (state_name, unused_core_subshell_count,3)
         ! Set up the table of logarithms of factorials for use by

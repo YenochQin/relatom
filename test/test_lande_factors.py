@@ -123,12 +123,12 @@ def run(
     log = p.stdout + p.stderr
     (work / (tag + ".log")).write_text(log)
     if error:
-        assert p.returncode != 0 and error in log and "Execution complete" not in log, (
+        assert p.returncode != 0 and error in log and "Calculation Completed :" not in log, (
             tag,
             log,
         )
     else:
-        assert p.returncode == 0 and "Execution complete" in log, (tag, log)
+        assert p.returncode == 0 and "Calculation Completed :" in log, (tag, log)
 
 
 def match_levels(mcdhf: list[Block], ci: list[Block]) -> dict[Level, Level]:

@@ -101,9 +101,17 @@ contains
     end subroutine initialize_radial_grid
 
     subroutine write_radial_grid_parameters(report_unit)
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use radial_grid_state, only: radial_grid_scale, transformed_grid_step, asymptotic_grid_step, radial_point_count
         integer, intent(in) :: report_unit
 
+        if (report_unit == output_unit) then
+            write (report_unit, "(2x,a,t25,a,es20.12e3,a)") "radial_grid_scale", "= ", radial_grid_scale, " Bohr radii", &
+                "transformed_grid_step", "= ", transformed_grid_step, " (dimensionless)", &
+                "asymptotic_grid_step", "= ", asymptotic_grid_step, " Bohr radii"
+            write (report_unit, "(2x,a,t25,a,i0)") "radial_point_count", "= ", radial_point_count
+            return
+        end if
         write (report_unit, '(A,ES20.12E3,A)') "  radial_grid_scale = ", radial_grid_scale, " Bohr radii"
         write (report_unit, '(A,ES20.12E3,A)') "  transformed_grid_step = ", transformed_grid_step, " (dimensionless)"
         write (report_unit, '(A,ES20.12E3,A)') "  asymptotic_grid_step = ", asymptotic_grid_step, " Bohr radii"

@@ -9,6 +9,7 @@ contains
 
     subroutine read_mixing_blocks(state_name, mixing_file_kind)
         ! Module dependencies
+        use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use csf_descriptor_reader, only: loaded_csf_basis_id
@@ -47,11 +48,7 @@ contains
         total_csf_count = mixing_input%csf_count
         total_level_count = mixing_input%level_count
         block_count = mixing_input%block_count
-        write (output_unit, *) "  electron_count = ", electron_count
-        write (output_unit, *) "  total_csf_count = ", total_csf_count
-        write (output_unit, *) "  orbital_count = ", orbital_count
-        write (output_unit, *) "  block_count = ", block_count
-        write (output_unit, *)
+        call report_mixing_counts(electron_count, total_csf_count, orbital_count, block_count, "orbital_count")
 
         ! Allocate the assembled level arrays and mixing vectors.
 
@@ -75,15 +72,13 @@ contains
         contributing_csf_count = 0
         weighted_energy_shift_sum = 0.0_real64
 
-        write (output_unit, '(A)') "Mixing file blocks (configuration state functions, levels, angular degeneracy and parity)"
-        write (output_unit, '(5(1X,A))') "stored_block_index", "block_csf_count", "block_level_count", &
-            "block_two_j_plus_one", "block_parity_sign"
+        call report_mixing_heading(stored=.true.)
         do block_index = 1, block_count
 
             call next_mixing_block(mixing_input, stored_block_index, block_csf_count, block_level_count, &
                 block_two_j_plus_one, block_parity_sign)
-            write (output_unit, "(1X,I18,1X,I15,1X,I17,1X,I20,1X,I17)") stored_block_index, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign
+            call report_mixing_block(stored_block_index, block_csf_count, block_level_count, &
+                block_two_j_plus_one, block_parity_sign)
             if (block_index /= stored_block_index .or. block_csf_count /= cumulative_csf_counts(block_index)-preceding_csf_count) &
                 call fail_input_io(0, mixing_input%unit, "Mixing block does not match the CSF partition")
             if (block_two_j_plus_one /= csf_total_j_code(preceding_csf_count+1) .or. &

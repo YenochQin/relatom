@@ -29,8 +29,8 @@ contains
         call mpi_reduce (rank_nonzero_count, global_nonzero_count, 1, mpi_integer8, mpi_sum, 0,  &
             mpi_comm_world, mpi_error_code)
         if (mpi_rank == 0) then
-            write(output_unit, *)" ... complete; density of non-zero elements of H(DC):", &
-            global_nonzero_count, "/", triangle_count
+            write (output_unit, "(a)") "------ complete ------", "density of non-zero elements of H(DC):"
+            write (output_unit, "(i0,a,i0)") global_nonzero_count, " / ", triangle_count
             flush (output_unit)
         end if
 

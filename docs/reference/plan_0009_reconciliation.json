@@ -13,7 +13,9 @@
   },
   "newly_indexed_source_files": [
     "src/lib/ci-solver_common/radial_integral_cache.f90",
-    "src/lib/core/csf_progress.f90"
+    "src/lib/core/csf_progress.f90",
+    "src/lib/core/terminal_output.f90",
+    "src/lib/mcdhf_common/scf_iteration_output.f90"
   ],
   "former_batch_files_outside_current_build": {
     "src/apps/biorthtransform_mpi/load_biorthogonal_csf_basis_mpi.f90": "removed in 3a6db536",
@@ -328,12 +330,6 @@
         "argument_status": "Status returned while reading an argument.",
         "expecting_output_path": "Whether the next argument names the level export file."
       },
-      "energy_levels_main::read_labels::associate@264": {
-        "matched_level": "Alias of the merged level matched to a label record."
-      },
-      "energy_levels_main::print_levels::associate@341": {
-        "current_level": "Alias of the level at the current position of the sorted output table."
-      },
       "energy_levels_main": {
         "usage": "Command-line usage for interactive display or explicit table export.",
         "mixing_paths": "Positional mixing-file paths or state names, in user-supplied order.",
@@ -343,10 +339,31 @@
         "file_index": "Index of a positional mixing-file path.",
         "file_count": "Number of positional mixing-file paths supplied.",
         "table_unit": "Destination of the energy table, stdout or the named export file.",
-        "output_status": "Fortran I/O status for the export open or close."
+        "output_status": "Fortran I/O status for the export open or close.",
+        "output_exists": "Whether the requested table destination exists before any input is read."
       },
       "energy_levels_main::print_levels": {
-        "table_unit": "Destination unit of the formatted energy table."
+        "table_unit": "Destination unit of the formatted energy table.",
+        "row": "Formatted record for a row of the output table."
+      },
+      "energy_levels_main::read_labels::associate@292": {
+        "matched_level": "Alias of the merged level matched to a label record."
+      },
+      "energy_levels_main::print_levels::associate@370": {
+        "current_level": "Alias of the level at the current position of the sorted output table."
+      },
+      "energy_levels_main::open_table": {
+        "file_status": "Fortran status for opening an existing or new energy table."
+      },
+      "energy_levels_main::check_input_path": {
+        "connected_unit": "Unit connected to the resolved input path, if any.",
+        "path": "File or directory path included in the report or checked for input aliasing.",
+        "status": "I/O status from the path inquiry."
+      },
+      "energy_levels_main::read_mixing_file::block@206": {
+        "block_energies": "Energies read for one symmetry block.",
+        "block_roots": "One-based positions of the roots in this symmetry block.",
+        "hamiltonian_energy_shift": "Energy origin for the block in hartree."
       }
     },
     "src/apps/gj/compute_gj_only.f90": {
@@ -685,7 +702,8 @@
     },
     "src/apps/spin-angular/compute_mcp_angular_coefficients.f90": {
       "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "progress": "Throttled progress reporter local to the current angular block."
       },
       "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients::store_contribution": {
         "buffered_counts": "Number of buffered records in each sorting channel.",
@@ -874,16 +892,35 @@
       }
     },
     "src/apps/wfn-estimator/wfn_estimator_main.f90": {
-      "wfn_estimator_main::block@50": {
+      "wfn_estimator_main::block@51": {
         "header_basename": "Final path component of the input header, compared with reserved estimator output names."
       }
     },
     "src/apps/wfn-estimator/write_initial_wavefunction_summary.f90": {
       "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary": {
-        "heading_format": "Fortran formats for the orbital-summary heading and its data rows.",
-        "real_separator": "Sixteen dashes under each 16-character real-valued table heading.",
-        "row_format": "Fortran formats for the orbital-summary heading and its data rows.",
-        "subshell_heading": "Subshell column heading in the initial wavefunction summary."
+        "cells": "Formatted numbers for each initial orbital and numeric column.",
+        "integer_exponents": "True when all unrounded origin exponents are integral.",
+        "normal_width": "Default widths of the four real columns and the grid index.",
+        "row": "Formatted record for a row of the output table.",
+        "widths": "Column widths after accounting for scientific notation and grid indices."
+      },
+      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@35": {
+        "values": "Formatted fields for one orbital."
+      },
+      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@59": {
+        "source": "Initial orbital source or the basename of its saved wavefunction."
+      },
+      "write_initial_wavefunction_summary_interface::append_cells": {
+        "column": "One-based numeric column in the current orbital report.",
+        "edge": "Last display column of the right-aligned field.",
+        "row": "Formatted record for a row of the output table.",
+        "values": "Formatted fields for one orbital.",
+        "widths": "Column widths after accounting for scientific notation and grid indices."
+      },
+      "write_initial_wavefunction_summary_interface::orbital_number": {
+        "text": "Formatted text for display.",
+        "value": "Unrounded orbital property.",
+        "width": "Available field width in display columns."
       }
     },
     "src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90": {
@@ -1217,7 +1254,11 @@
         "names": "The two state names, initial then final.",
         "pair": "Paired initial/final state file description.",
         "roles": "Banner labels Initial and Final, in state order.",
-        "side": "Index selecting the initial or final side of a state pair."
+        "side": "Index selecting the initial or final side of a state pair.",
+        "label": "Aligned CSF input field including the initial or final state role."
+      },
+      "biorthogonal_state_files::report_pair_inputs::associate@40": {
+        "files": "Original input paths for the selected state of the pair."
       }
     },
     "src/lib/core/calculation_state_files.f90": {
@@ -1331,11 +1372,13 @@
         "phase": "Text identifying the computation in the progress report.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval.",
         "rank_suffix": "Optional text identifying the report as emitted by MPI rank zero.",
-        "ticks_per_second": "SYSTEM_CLOCK count rate, in ticks per second."
+        "ticks_per_second": "SYSTEM_CLOCK count rate, in ticks per second.",
+        "progress_line": "Formatted CSF progress or completion message before wrapping for the terminal."
       },
       "csf_progress::report_csf_completion": {
         "csf_count": "Number of CSFs represented by the current basis or block.",
-        "phase": "Text identifying the computation in the progress report."
+        "phase": "Text identifying the computation in the progress report.",
+        "progress_line": "Formatted CSF progress or completion message before wrapping for the terminal."
       }
     },
     "src/lib/core/csf_quantum_queries.f90": {
@@ -1392,23 +1435,20 @@
         "nuclear_input": "Literal startup banner description of nuclear input, including its file naming convention.",
         "nucleus_startup": "Program-specific startup description: title and ordered input lines for nucleus.",
         "orbital_input": "Literal startup banner description of orbital input, including its file naming convention.",
-        "pair_descriptors": "Literal startup banner description of pair descriptors, including its file naming convention.",
-        "pair_headers": "Literal startup banner description of pair headers, including its file naming convention.",
         "pair_mixing": "Literal startup banner description of pair mixing, including its file naming convention.",
         "pair_orbitals": "Literal startup banner description of pair orbitals, including its file naming convention.",
         "radial_density_startup": "Program-specific startup description: title and ordered input lines for radial-density.",
         "spin_angular_startup": "Program-specific startup description: title and ordered input lines for spin angular.",
         "transition_phase_startup": "Program-specific startup description: title and ordered input lines for transition phase.",
         "transition_startup": "Program-specific startup description: title and ordered input lines for transition.",
-        "wfn_estimator_startup": "Program-specific startup description: title and ordered input lines for wfn estimator."
+        "wfn_estimator_startup": "Program-specific startup description: title and ordered input lines for wfn estimator.",
+        "pair_csf": "Startup templates for initial and final CSF pairs."
       },
       "program_banners::startup_description": {
         "inputs": "Input descriptions printed with the program banner.",
         "title": "Program title printed with the startup banner."
       },
       "program_banners::angular_startup_files": {
-        "descriptor_path": "Resolved descriptor, header and angular-reuse package paths respectively.",
-        "header_path": "Resolved descriptor, header and angular-reuse package paths respectively.",
         "inputs": "Input descriptions printed with the program banner.",
         "lbl_directory": "Resolved descriptor, header and angular-reuse package paths respectively."
       },
@@ -1540,7 +1580,8 @@
       },
       "run_timer::begin_run_timer": {
         "input_files": "Banner input descriptions, one entry per input path or standard companion input.",
-        "startup": "Structured program title and input descriptions passed to the run timer."
+        "startup": "Structured program title and input descriptions passed to the run timer.",
+        "defer_rule": "Delay the startup separator until additional application or MPI details have been printed."
       },
       "run_timer::write_input_paths": {
         "path_index": "1-based position in the input path list.",
@@ -1552,7 +1593,9 @@
         "input_files": "Optional input paths or labels supplied by the caller.",
         "program_name": "Program name printed when no explicit banner is supplied.",
         "startup": "Optional run title and default input descriptions.",
-        "unit": "Fortran unit receiving the startup banner and input descriptions."
+        "unit": "Fortran unit receiving the startup banner and input descriptions.",
+        "defer_rule": "Delay the startup separator until additional application or MPI details have been printed.",
+        "timed": "Print the start timestamp immediately after the program description."
       }
     },
     "src/lib/core/slater_radial_integral.f90": {
@@ -1865,6 +1908,97 @@
     "src/apps/jj2lsj/jj2lsj_conversion.f90": {
       "jj2lsj_conversion::write_ls_csf": {
         "destination_unit": "Terminal or CSF report file selected by the caller."
+      }
+    },
+    "src/lib/core/block_level_selection.f90": {
+      "block_level_selection::report_symmetry_blocks": {
+        "block": "One-based symmetry block index.",
+        "block_labels": "J and parity labels in descriptor order."
+      }
+    },
+    "src/lib/core/terminal_output.f90": {
+      "terminal_output": {
+        "startup_rule": "Separator closing the application startup report.",
+        "terminal_columns": "Maximum number of display columns in a terminal record."
+      },
+      "terminal_output::write_line": {
+        "boundary": "Last byte of the path component or word before the wrap.",
+        "byte": "Byte value in the UTF-8 input string.",
+        "columns": "Display columns occupied in the current output record.",
+        "continuation": "Optional prefix identifying a continuation record.",
+        "current": "Byte index of the next character to inspect.",
+        "first": "First unprinted byte of the report.",
+        "last": "Last non-padding byte of the report.",
+        "prefix": "Prefix for the current physical line.",
+        "text": "Input record to wrap without losing any filename bytes.",
+        "unit": "Fortran unit receiving the formatted report.",
+        "width": "Display width of the current UTF-8 character, including expansion of tabs."
+      },
+      "terminal_output::report_csf_inputs": {
+        "descriptor": "Path to the CSF descriptor input.",
+        "header": "Path to the corresponding CSF header.",
+        "unit": "Fortran unit receiving the formatted report."
+      },
+      "terminal_output::report_mixing_counts": {
+        "blocks": "Number of symmetry blocks in the mixing file.",
+        "csfs": "Number of configuration state functions in the file or block.",
+        "electrons": "Electron count in the mixing file.",
+        "orbital_label": "Program-specific field name for the orbital count.",
+        "orbitals": "Orbital count in the mixing file."
+      },
+      "terminal_output::report_mixing_heading": {
+        "stored": "Use the stored block index heading for a property report."
+      },
+      "terminal_output::report_mixing_block": {
+        "block": "One-based symmetry block index.",
+        "csfs": "Number of configuration state functions in the file or block.",
+        "degeneracy": "Angular degeneracy 2J+1 of the mixing block.",
+        "levels": "Number of stored atomic state functions in the block.",
+        "parity": "Integer parity sign of the block."
+      },
+      "terminal_output::report_sorted_coefficients": {
+        "block": "One-based symmetry block index.",
+        "one_electron": "Number of sorted one-electron coefficients in the block.",
+        "two_electron": "Number of sorted two-electron coefficients across multipole ranks."
+      },
+      "terminal_output::report_pair_counts": {
+        "block": "One-based symmetry block index.",
+        "other_count": "Number of ordinary pair visits or computed matrix pairs.",
+        "other_label": "Name of the non-reused pair count for the active calculation.",
+        "rank": "Zero-based MPI rank reporting this block.",
+        "reused": "Number of pairs replayed from the source calculation.",
+        "source": "Program responsible for the reported pair counts (LBL or RCI)."
+      }
+    },
+    "src/lib/mcdhf_common/scf_iteration_output.f90": {
+      "scf_iteration_output::write_orbital_update": {
+        "damping": "Damping factor applied to the orbital.",
+        "label": "Principal quantum number and relativistic subshell label.",
+        "matching_grid": "Grid index at which the radial integrations are matched.",
+        "norm_error": "Orbital norm minus one before normalization.",
+        "orbital": "Index of the updated orbital."
+      }
+    },
+    "src/lib/mpi/mpi_run_logging.f90": {
+      "mpi_run_logging::report_mpi_rank_values": {
+        "rank_count": "Decimal number of ranks on the reported host."
+      },
+      "mpi_run_logging::write_rank_ranges": {
+        "interval": "A single rank or the inclusive endpoints of a consecutive range.",
+        "line": "Work path followed by the ordered rank ranges that share it.",
+        "path": "File or directory path included in the report or checked for input aliasing."
+      }
+    },
+    "src/lib/transition_common/transition_csf_contraction.f90": {
+      "transition_csf_contraction::contract_transition_amplitudes": {
+        "contribution_format": "Two terminal records for each CSF pair, its orbital labels, radial factor and contribution."
+      }
+    },
+    "src/lib/mcdhf_common/print_scf_results.f90": {
+      "print_scf_results_interface::print_scf_results": {
+        "label_length": "Display length of the next complete subshell label.",
+        "orbital_label": "Principal number and symmetry label for the current orbital.",
+        "selected": "Optional mask of subshell labels to list for the current SCF method or radial inversion setting."
       }
     }
   },

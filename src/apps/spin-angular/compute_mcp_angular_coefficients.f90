@@ -12,11 +12,13 @@ contains
     subroutine compute_spin_angular_coefficients (symmetry_block_index, is_restart, mpi_rank, mpi_process_count, &
         & output_file_prefix, temporary_file_prefix, lbl_prefix)
         ! Module dependencies
+        use terminal_output, only: report_sorted_coefficients
         use lbl_angular_reuse, only: prefix_record, lbl_prefix_block, read_lbl_column
         use mcp_generation_options, only: mcp_temporary_units, angular_coefficient_cutoff
         use calculation_file_units, only: summary_output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use csf_progress, only: csf_progress_reporter
         use iso_fortran_env, only: int64
         use rangular_profile, only: stage_clock, record_stage
         use rangular_reuse, only: reuse_requested, begin_reuse_block, end_reuse_block, load_reused_pair
@@ -70,6 +72,7 @@ contains
         integer, parameter :: initial_sort_buffer_capacity = 8388608
 
         ! Local declarations
+        type(csf_progress_reporter) :: progress
         integer :: storage_status
         integer, pointer :: two_electron_counts_by_rank(:)
         logical :: channel_spilled_to_disk(31:32+max_coulomb_multipole_rank)
@@ -220,12 +223,7 @@ contains
                 if ((ket_csf_row_index == bra_csf_column_index) .or. (.not. increment_matrix_position))   &
                     write (mcp_temporary_units(30)) bra_csf_column_index, ket_csf_row_index, matrix_element_position
             end do
-            if (mod(bra_csf_column_index,100) == 0) then
-                if (bra_csf_column_index == 1 .or. bra_csf_column_index == csf_count .or. mod (bra_csf_column_index,100) == 0) then
-                    write (output_unit, *)  "Row ", bra_csf_column_index, ", matrix_element_position = ", matrix_element_position, &
-                        ", symmetry_block_index = ", symmetry_block_index
-                end if
-            end if
+            call progress%report("Angular coefficients", symmetry_block_index, bra_csf_column_index, csf_count)
         end do
         call record_stage("pair_generation_and_buffering", symmetry_block_index, stage_start_count, &
             int(one_electron_coefficient_count,int64) + sum(int(two_electron_counts_by_rank,int64)), &
@@ -296,6 +294,8 @@ contains
                 write (summary_output_unit,*) "multipole_rank = ", multipole_rank, &
                     ", distinct Slater integrals = ", distinct_radial_integral_count
         end do
+        call report_sorted_coefficients(symmetry_block_index, int(one_electron_coefficient_count,int64), &
+            sum(int(two_electron_counts_by_rank,int64)))
         if (allocated(channel_coefficients)) then
             deallocate(channel_coefficients)
         else

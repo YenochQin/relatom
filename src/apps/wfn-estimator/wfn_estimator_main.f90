@@ -1,6 +1,7 @@
 ! Construct initial radial orbitals for an MCDHF calculation from orbital metadata and nuclear data.
 program wfn_estimator_main
     ! Module dependencies
+    use terminal_output, only: write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use calculation_file_units, only: summary_output_unit
@@ -65,7 +66,8 @@ program wfn_estimator_main
     call initialize_physical_constants
     if (nondefault_options_flag /= 0) call open_summary_file(calculation_files%estimate_summary)
     call write_run_stage("Input")
-    write (output_unit, "(2x,a)") "State             "//trim(state_name), "Basis header      "//input_options%header_path
+    call write_line(output_unit, "  State             "//state_name)
+    call write_line(output_unit, "  CSF header       "//input_options%header_path)
     call load_radial_header(input_options, core_subshell_count)
     call set_hydrogenic_screening (core_subshell_count)
     call read_calculation_options
@@ -78,7 +80,8 @@ program wfn_estimator_main
     call generate_initial_radial_wavefunctions(calculation_files%orbitals)
     call orthogonalize_radial_orbitals
     ! The final table uses orthogonalized orbitals. The binary writer then releases the radial arrays.
-    write (output_unit, "(/,A)") "Initial orbitals after orthogonalization"
+    call write_run_stage("Output")
+    write (output_unit, "(a)") "Initial orbitals after orthogonalization"
     call write_initial_wavefunction_summary(output_unit)
     flush(output_unit)
     if (nondefault_options_flag /= 0) then
@@ -86,13 +89,12 @@ program wfn_estimator_main
         call write_initial_wavefunction_summary(summary_output_unit)
     end if
     call write_initial_radial_wavefunctions(calculation_files%initial_orbitals)
-    write (output_unit, "(/,2A)") "Wrote initial wavefunction: ", calculation_files%initial_orbitals
+    write (output_unit, *)
+    call write_line(output_unit, "Wrote initial wavefunction: "//calculation_files%initial_orbitals)
     if (nondefault_options_flag /= 0) then
         write (summary_output_unit, "(/,2A)") "Wrote initial wavefunction: ", calculation_files%initial_orbitals
         close(summary_output_unit)
     end if
 
-    call write_run_stage("Output")
-    write (output_unit, "(2x,a)") "Initial orbitals  "//calculation_files%initial_orbitals
-    call finish_run_timer(start_clock_count, "wfn-estimator")
+    call finish_run_timer(start_clock_count)
 end program wfn_estimator_main

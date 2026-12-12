@@ -80,7 +80,7 @@ contains
         do selected_level_index = 1, selected_level_count
             symmetry_block_index = level_block_indices(selected_level_index)                       ! Block number of this state
             level_energy = mean_energy_by_block(symmetry_block_index) + shifted_eigenvalues(selected_level_index)
-            write (output_unit, '("Level ",1i2,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
+            write (output_unit, '("Level ",i0,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
                 & requested_level_indices(selected_level_index), level_energy, &
                 level_average_weights(selected_level_index)
             if (general_debug_flags(5)) then

@@ -83,7 +83,7 @@ contains
             end do
 
             if (mpi_rank == 0)                                               &
-                &      write (output_unit, *)  "Allocating space for ", slater_integral_count, " Rk integrals"
+                &      write (output_unit, "(a,i0,a)") "Allocating space for ", slater_integral_count, " Rk integrals"
 
             gen = .true.
         end do

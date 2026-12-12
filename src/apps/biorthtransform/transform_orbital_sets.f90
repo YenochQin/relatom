@@ -72,52 +72,52 @@ contains
         max_initial_group_size = find_integer_extremum(initial_orbital_counts_by_group,kappa_group_count,1)
         max_final_group_size = find_integer_extremum(final_orbital_counts_by_group,kappa_group_count,1)
         max_kappa_group_size = max(max_initial_group_size,max_final_group_size)
-        if (trace_level >= 10) write (output_unit, *) &
-            "max_initial_group_size = ", max_initial_group_size, ", max_final_group_size = ", max_final_group_size, &
-            ", max_kappa_group_size = ", max_kappa_group_size
+        if (trace_level >= 10) write (output_unit, "(a,t24,a,i0)") &
+            "max_initial_group_size", "= ", max_initial_group_size, "max_final_group_size", "= ", max_final_group_size, &
+            "max_kappa_group_size", "= ", max_kappa_group_size
         total_initial_orbitals = sum(initial_orbital_counts_by_group)
         total_final_orbitals = sum(final_orbital_counts_by_group)
-        if (trace_level >= 10) write (output_unit, *) &
-            "total_initial_orbitals = ", total_initial_orbitals, ", total_final_orbitals = ", total_final_orbitals
+        if (trace_level >= 10) write (output_unit, "(a,t24,a,i0)") &
+            "total_initial_orbitals", "= ", total_initial_orbitals, "total_final_orbitals", "= ", total_final_orbitals
         ! Scratch space for orbital rotations
         next_workspace_index = 1
         initial_components_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_initial_group_size*radial_point_count
-        write (output_unit, *) "  initial_components_start = ", initial_components_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "initial_components_start", "= ", initial_components_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         final_components_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_final_group_size*radial_point_count
-        write (output_unit, *) "  final_components_start = ", final_components_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "final_components_start", "= ", final_components_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         rotated_components_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size*radial_point_count
-        write (output_unit, *) "  rotated_components_start = ", rotated_components_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "rotated_components_start", "= ", rotated_components_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         ! Reserve workspace for the full overlap matrix and its per-kappa blocks.
         full_overlap_start = next_workspace_index
         next_workspace_index = next_workspace_index + total_initial_orbitals*total_final_orbitals
-        write (output_unit, *) "  full_overlap_start = ", full_overlap_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "full_overlap_start", "= ", full_overlap_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         overlap_block_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2
-        write (output_unit, *) "  overlap_block_start = ", overlap_block_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "overlap_block_start", "= ", overlap_block_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         inverse_overlap_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2
-        write (output_unit, *) "  inverse_overlap_start = ", inverse_overlap_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "inverse_overlap_start", "= ", inverse_overlap_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         initial_rotation_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2
-        write (output_unit, *) "  initial_rotation_start = ", initial_rotation_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "initial_rotation_start", "= ", initial_rotation_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         final_rotation_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2
-        write (output_unit, *) "  final_rotation_start = ", final_rotation_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "final_rotation_start", "= ", final_rotation_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         auxiliary_workspace_start = next_workspace_index
         next_workspace_index = next_workspace_index + max_kappa_group_size**2 + max_kappa_group_size*(max_kappa_group_size + 1)
-        write (output_unit, *) "  auxiliary_workspace_start = ", auxiliary_workspace_start
-        write (output_unit, *) "  next_workspace_index = ", next_workspace_index
+        write (output_unit, "(2x,a,t30,a,i0)") "auxiliary_workspace_start", "= ", auxiliary_workspace_start
+        write (output_unit, "(2x,a,t30,a,i0)") "next_workspace_index", "= ", next_workspace_index
         if (workspace_size <= next_workspace_index - 1) then
             write (error_unit,*)"Insufficient workspace for the orbital transformation."
             write (error_unit,*)" Increase workspace_size before calling transform_orbital_sets."
@@ -136,7 +136,7 @@ contains
 
         do kappa_group_index = 1, kappa_group_count
             if (trace_level >= 5) then
-                write (output_unit, *) "  kappa_group_index = ", kappa_group_index
+                write (output_unit, "(2x,a,t30,a,i0)") "kappa_group_index", "= ", kappa_group_index
                 write (output_unit, *) "       Orbital rotation..."
             end if
             ! Locate this kappa group's block in the packed rotation matrices.
@@ -149,8 +149,8 @@ contains
             end if
             if (trace_level >= 1) then
                 write (output_unit, *)
-                write (output_unit, *) &
-                    " Subshell transformations for kappa_group_index = ",kappa_group_index
+                write (output_unit, "(a,i0)") &
+                    "Subshell transformations for kappa_group_index = ", kappa_group_index
                 write (output_unit, *)
             end if
             initial_orbital_count = initial_orbital_counts_by_group(kappa_group_index)

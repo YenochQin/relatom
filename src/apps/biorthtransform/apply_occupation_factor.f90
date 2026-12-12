@@ -72,8 +72,8 @@ contains
         end where
         if (trace_level >= 100) then
             write (output_unit, *)
-            write (output_unit, *) "Input and output vectors for subshell_index = ", subshell_index, &
-                ", kappa_group_index = ", kappa_group_index
+            write (output_unit, "(a,/,2(a,i0,:,/))") "Input and output vectors", &
+                "subshell_index    = ", subshell_index, "kappa_group_index = ", kappa_group_index
             call write_matrix (input_mixing_coefficients, csf_count, level_count, csf_count, level_count)
             write (output_unit, *)
             call write_matrix (transformed_mixing_coefficients, csf_count, level_count, csf_count, level_count)

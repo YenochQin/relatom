@@ -1,6 +1,8 @@
 ! Optimize radial orbitals and CSF mixing coefficients with a serial MCDHF calculation.
 program rmcdhf_main
     ! Module dependencies
+    use block_level_selection, only: report_symmetry_blocks
+    use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use hamiltonian_symmetry_blocks, only: symmetry_block_count
@@ -54,9 +56,10 @@ program rmcdhf_main
     calculation_files = files_for_state(state_name)
     call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     call write_run_stage("Input")
-    write (output_unit, "(2x,a)") "State             "//trim(state_name), &
-        "Basis descriptor  "//calculation_files%descriptors, "Basis header      "//calculation_files%header, &
-        "Initial orbitals  "//calculation_files%initial_orbitals
+    call write_line(output_unit, "  State             "//state_name)
+    call report_csf_inputs(output_unit, calculation_files%descriptors, &
+        calculation_files%header)
+    call write_line(output_unit, "  Initial orbitals  "//calculation_files%initial_orbitals)
 
     open(newunit=calculation_log_unit,file=calculation_files%scf_log,status="UNKNOWN")
     write(calculation_log_unit,"(A)") trim(state_name)
@@ -82,15 +85,16 @@ program rmcdhf_main
     call open_summary_file (calculation_files%scf_summary)
 
     call write_run_stage("Spin-angular coefficients")
-    write (output_unit, "(2x,a)") "Angular data      "//spin_angular_prefix//".NN"
+    call write_line(output_unit, "Angular data      "//spin_angular_prefix//".NN")
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
         spin_angular_prefix)
     call load_csf_basis_data (calculation_files%descriptors, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "RMCDHF: closed-core subshell count mismatch"
 
     if (mpi_rank == 0) then
-        write (output_unit, "(2x,a,i0)") "Configuration state functions (csf_count) = ", csf_count
-        write (output_unit, "(2x,a,i0)") "Symmetry blocks (symmetry_block_count) = ", symmetry_block_count
+        write (output_unit, "(a,t43,a,i0)") "Configuration state functions (csf_count)", "= ", csf_count, &
+            "Symmetry blocks (symmetry_block_count)", "= ", symmetry_block_count
+        call report_symmetry_blocks(block_labels)
     end if
 
     ! Read the SCF controls and prepare the radial orbitals.
@@ -110,12 +114,12 @@ program rmcdhf_main
     call run_scf_iterations (extended_optimal_level, calculation_files%orbitals)
     close (calculation_log_unit)
     call write_run_stage("Output")
-    write (output_unit, "(2x,a)") "Orbitals          "//calculation_files%orbitals
-    if (extended_optimal_level) write (output_unit, "(2x,a)") "Mixing            "//calculation_files%mixing
+    call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)
+    if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//calculation_files%mixing)
 
     ! Report elapsed time.
 
-    call finish_run_timer (start_clock_count, "RMCDHF")
+    call finish_run_timer (start_clock_count)
 
     stop
 end program rmcdhf_main

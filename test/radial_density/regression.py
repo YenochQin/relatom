@@ -144,7 +144,7 @@ def run(
     output = result.stdout + result.stderr
     (folder / "run.log").write_text(output)
     if success:
-        assert result.returncode == 0 and "Execution complete." in output, output
+        assert result.returncode == 0 and "Calculation Completed :" in output, output
     else:
         assert result.returncode != 0, output
     return output
@@ -185,15 +185,22 @@ def read_blocks(output: str, title: str) -> dict[int, list[list[float]]]:
     kappa = ndim = 0
     result: dict[int, list[list[float]]] = {}
     for i, line in enumerate(lines):
-        if line.startswith("kappa ="):
+        if line.split()[:2] == ["kappa", "="]:
             kappa = int(line.split()[-1])
         elif line.startswith("block_orbital_count ="):
             ndim = int(line.split()[-1])
         elif line.strip() == title:
-            result[kappa] = [
-                [float(x) for x in row.split()[1:]]
-                for row in lines[i + 1 : i + ndim + 1]
-            ]
+            result[kappa] = []
+            columns = 1 if title == "occupations in output orbital order:" else ndim
+            records = iter(lines[i + 1:])
+            for _ in range(ndim):
+                values = next(records).split()[1:]
+                while len(values) < columns:
+                    continuation = next(records)
+                    assert continuation.startswith("     "), continuation
+                    values.extend(continuation.split())
+                assert len(values) == columns
+                result[kappa].append([float(x) for x in values])
     return result
 
 

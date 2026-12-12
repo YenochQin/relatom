@@ -1,5 +1,6 @@
 ! Dispatch the selected methods for constructing the initial orbitals.
 module generate_initial_radial_wavefunctions_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -101,7 +102,7 @@ contains
 
                 if (estimation_method == 1) then
                     do
-                        write (output_unit, "(3A)") "Saved wavefunction file [", default_orbital_path, "]:"
+                        call write_line(output_unit, "Saved wavefunction file ["//default_orbital_path//"]:")
                         call flush_answer_prompt()
                         read (input_unit, "(A)") input_orbital_path
                         write (output_unit, "(a)") ""

@@ -18,7 +18,7 @@ contains
         implicit none (type, external)
 
         logical :: requested_self_energy_setting
-        write(output_unit, *) "Calling read_ci_restart ..."
+        write (output_unit, "(a)") "Reading CI restart data"
         call read_rci_restart_header(restart_matrix_unit)
         requested_self_energy_setting = read_yes_no( &
             "Estimate contributions from the self-energy? (must match the saved matrix) (y/n)")

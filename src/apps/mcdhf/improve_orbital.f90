@@ -9,7 +9,8 @@ contains
 
     subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, maximum_orbital_damping)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use scf_iteration_output, only: write_orbital_update
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
@@ -150,16 +151,8 @@ contains
             orthogonalization_orbital_count = orbital_count
             call orthogonalize_same_kappa_orbitals (orthogonalization_orbital_count, orbital_index, sort_by_self_consistency)
         end if
-        ! Print details of iteration
-        if (mpi_rank == 0)                                                &
-            write (output_unit, &
-                '(4x,i2,a2,1x,es16.7e3,1x,i6,6x,es11.3e3,7x,es10.2e3,1x,es10.2e3,1x,f7.3,1x,i19,1x,i15,1x,i14,1x,i12)') &
-            orbital_principal_n(orbital_index),orbital_symmetry_labels(orbital_index),orbital_energy_parameters(orbital_index), &
-            & radial_solution_methods(orbital_index), &
-            & orbitals%origin_parameters(orbital_index),orbital_self_consistency_errors(orbital_index), &
-            ! Report the orbital norm error and applied damping factor.
-            sqrt(radial_norm_squared)-1,orbital_damping_factor,matching_grid_index,orbitals%last_grid_index(orbital_index), &
-            & orbital_sign_reversal_count,radial_node_count
+        if (mpi_rank == 0) call write_orbital_update(orbital_index, sqrt(radial_norm_squared)-1, &
+            orbital_damping_factor, matching_grid_index)
         maximum_orbital_damping = max(maximum_orbital_damping,abs(orbital_damping_factor))
 
         return

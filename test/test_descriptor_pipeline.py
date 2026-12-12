@@ -43,16 +43,36 @@ def execute(
         assert result.returncode != 0 and failure in result.stderr, result.stdout + result.stderr
         return
     assert (
-        result.returncode == 0 and "Execution complete" in result.stdout + result.stderr
+        result.returncode == 0 and "Calculation Completed :" in result.stdout + result.stderr
     ), result.stdout + result.stderr
     if native:
+        assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
+        assert result.stdout.splitlines().count("=" * 80) == 1, result.stdout
         if binary.name.startswith(("biorthtransform", "transition")):
+            startup, actual = result.stdout.split("[Input]")
+            actual = actual.replace("\n", "")
+            for role in ("Initial", "Final"):
+                state = actual.split(f"  {role} state: ")[1].split(f"  {role} CSF file")[0]
+                assert state in stdin.splitlines(), actual
+                for label, suffix in (("file", "_desc.parquet"), ("header", "_header.toml")):
+                    field = f"  {role + ' CSF ' + label:<20}"
+                    assert field + f"<{role.lower()}>" + suffix in startup, startup
+                    assert actual.split(field)[1].split(suffix)[0].endswith(state), actual
+                    assert state + suffix in actual.split(field)[1], actual
             assert result.stdout.count("Name of state:") == 2, result.stdout
             initial_prompt = "Initial state - Name of state:"
             final_prompt = "Final state - Name of state:"
             assert result.stdout.index(initial_prompt) < result.stdout.index(final_prompt), result.stdout
         else:
             assert result.stdout.count("Name of state:") == 1, result.stdout
+            if binary.name.startswith(("gj", "hyperfine", "isotope")):
+                assert "  CSF file         case_desc.parquet" in result.stdout, result.stdout
+                assert "  CSF header       case_header.toml" in result.stdout, result.stdout
+                heading = "Mixing file blocks\nstored_block   block_csf   block_ASF   2J+1 parity\n"
+                assert result.stdout.count(heading) == 1, result.stdout
+                if binary.name.startswith("isotope"):
+                    assert "[Output]\n  Isotope shifts    case.mcdhf.isotope-shift" in result.stdout, result.stdout
+                    assert "Execution Begins" not in result.stdout and "Execution Finished" not in result.stdout
 
 
 def pipeline(

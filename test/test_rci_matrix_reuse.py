@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from mixing_stream import read_stream
 from radial_density.regression import records
+from reuse_output import pair_counts
 from test_csf_descriptors import Record, Shell, write_fixture
 from test_rmcdhf_mcp_paths import execute
 
@@ -219,7 +220,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         return package
 
     def counts(log: str, expected: tuple[int, int]) -> None:
-        observed = re.findall(r"reused_pairs=(\d+) computed_pairs=(\d+)", log)
+        observed = pair_counts(log, "RCI")
         assert observed and tuple(sum(map(int, col)) for col in zip(*observed)) == expected, (expected, log)
 
     report = {}

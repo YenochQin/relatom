@@ -1,5 +1,6 @@
 ! Set diagnostic output options for the calculation.
 module configure_debug_output_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -32,7 +33,7 @@ contains
 
         enable_debug_option = read_yes_no("Write a debug file? (y/n)")
         if (enable_debug_option) then
-            write (output_unit, "(3A)") "Debug file [", default_debug_path, "]:"
+            call write_line(output_unit, "Debug file ["//default_debug_path//"]:")
             call flush_answer_prompt()
             read (*, "(A)") debug_file_path
             write (output_unit, "(a)") ""

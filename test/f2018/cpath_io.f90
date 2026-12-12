@@ -34,5 +34,5 @@ program cpath_io
         call execute_command_line("sleep 2", exitstat=status)
         if (status /= 0) error stop "CPATH worker delay"
     end if
-    call finish_mpi_application (mpi_rank, start_ticks, "CPATH_IO")
+    call finish_mpi_application (mpi_rank, start_ticks)
 end program cpath_io

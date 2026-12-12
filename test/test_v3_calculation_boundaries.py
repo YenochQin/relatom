@@ -57,7 +57,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         )
         output = result.stdout + result.stderr
         if failure is None:
-            assert result.returncode == 0 and "Execution complete." in output, output
+            assert result.returncode == 0 and "Calculation Completed :" in output, output
         else:
             assert result.returncode != 0 and failure in output, output
         return output

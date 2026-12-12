@@ -104,7 +104,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         (work / "stdout.log").write_text(result.stdout)
         (work / "stderr.log").write_text(result.stderr)
         output = result.stdout + result.stderr
-        complete = "Execution complete." in output
+        complete = "Calculation Completed :" in output
         if diagnostic:
             if not (result.returncode != 0 and not complete and all(part in output for part in diagnostic)):
                 failures.append(f"{work.name}: exit={result.returncode}, expected {diagnostic}; see {work}")

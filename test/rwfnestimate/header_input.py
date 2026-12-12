@@ -59,7 +59,9 @@ class HeaderInput(unittest.TestCase):
 
     def assert_success(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("wfn-estimator: Execution complete.", result.stdout)
+        self.assertIn("Calculation Completed :", result.stdout)
+        self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80, result.stdout)
+        self.assertNotIn("TOML header:", result.stdout)
 
     def assert_rejected(self, toml: str, message: str) -> None:
         result, directory = self.run_case(toml=toml)
@@ -79,6 +81,7 @@ class HeaderInput(unittest.TestCase):
                 self.assertEqual((default_dir / "case.initial.wfn").read_bytes(), (toml_dir / "case.initial.wfn").read_bytes())
                 self.assertFalse((toml_dir / "rcsf.inp").exists())
                 if mode == "tf":
+                    self.assertRegex(new.stdout, r"(?m)^\d+\w-?\s+\S+\s+\d\.\d{6}E-\d{3}\s+")
                     validate(toml_dir / "case.initial.wfn", self.expected, 28)
 
     def test_no_core_and_closed_core_only(self) -> None:
@@ -130,15 +133,17 @@ class HeaderInput(unittest.TestCase):
         summary = directory / "case.wfn-estimator.summary"
         report = summary.read_text()
         self.assertTrue(report.startswith("wfn-estimator\n"))
-        self.assertIn("TOML header: header.toml", report)
+        self.assertIn("CSF header: header.toml", report)
         self.assertNotIn("CSFs", report)
         self.assertTrue((directory / "case.wfn-estimator.dbg").is_file())
         self.assertIn("Orbital estimates before orthogonalization", result.stdout)
         final_report = report.split("Initial orbitals after orthogonalization", 1)[1]
-        self.assertIn("Binding energy (hartree)", final_report)
+        self.assertIn("Subshell     Binding", final_report)
+        self.assertIn("energy    parameter   exponent (Bohr radii)", final_report)
         self.assertIn("Screened hydrogenic (Z_eff = ", final_report)
         self.assertIn("Wrote initial wavefunction: case.initial.wfn", final_report)
         self.assertIn(final_report, result.stdout)
+        self.assertEqual(result.stdout.split("[Output]")[1].count("case.initial.wfn"), 1)
         self.assertFalse(summary.with_suffix(".summary.txt").exists())
 
     def test_missing_and_invalid_electron_counts(self) -> None:

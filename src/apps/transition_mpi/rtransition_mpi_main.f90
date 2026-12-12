@@ -2,7 +2,7 @@
 ! Use orbitals transformed by biorthtransform so the two orbital sets are biorthogonal.
 program rtransition_mpi_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    use, intrinsic :: iso_fortran_env, only: int64
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
@@ -93,11 +93,6 @@ program rtransition_mpi_main
     state_path_prefixes(1) = trim(startup_directory) // "/" // trim(state_names(1))
     state_path_prefixes(2) = trim(startup_directory) // "/" // trim(state_names(2))
     ! Load and align the initial and final CSF bases in memory.
-    if (mpi_rank == 0) then
-        write (output_unit, *) "Initial state path (state_path_prefixes(1)) = ",trim(state_path_prefixes(1))
-        write (output_unit, *) "Final state path (state_path_prefixes(2)) = ",trim(state_path_prefixes(2))
-    end if
-
     call merge_transition_csf_bases (state_path_prefixes, merged_pool)
     state_pair = files_for_biorthogonal_pair(state_names, input_mixing_file_kind == 0, startup_directory)
     if (mpi_rank == 0) call report_pair_inputs(state_pair, state_names, include_transformed=.true.)
@@ -118,7 +113,7 @@ program rtransition_mpi_main
 
     deallocate(initial_radial_orbitals, final_radial_orbitals)
     call merged_pool%release()
-    call finish_mpi_application (mpi_rank, start_clock_count, "RTRANSITION_MPI")
+    call finish_mpi_application (mpi_rank, start_clock_count)
     if (mpi_rank == 0) call release_biorthogonal_lock(state_pair)
 
 contains

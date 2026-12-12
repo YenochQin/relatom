@@ -1,6 +1,9 @@
 ! Assemble and diagonalize the relativistic CI Hamiltonian across MPI ranks.
 program rci_mpi_main
     ! Module dependencies
+    use block_level_selection, only: report_symmetry_blocks
+    use terminal_output, only: report_csf_inputs, write_line
+    use csf_descriptor_reader, only: descriptor_header_path
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
@@ -121,11 +124,13 @@ program rci_mpi_main
         call initialize_physical_constants
         if (mpi_rank == 0)  call open_summary_file (state_path_prefix)
         if (mpi_rank == 0) call write_run_stage("Input")
-        if (mpi_rank == 0) write (output_unit, "(2x,a)") "Basis descriptor  "//descriptor_file_path
+        if (mpi_rank == 0) call report_csf_inputs(output_unit, descriptor_file_path, &
+            descriptor_header_path(descriptor_file_path))
         call open_csf_blocks_mpi (descriptor_file_path, core_subshell_count, block_labels)
+        if (mpi_rank == 0) call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, radial_file_path, block_labels, is_restart)
         ! Validate the requested eigenpairs before writing mixing and restart records.
-        if (mpi_rank == 0 .and. is_restart) write (output_unit, "(2x,a)") "Restart state     "//restart_file_path
+        if (mpi_rank == 0 .and. is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output_mpi (state_path_prefix, block_labels)
         if (.not. is_restart) call write_ci_restart_header()
         if (mpi_rank == 0) call write_run_stage("Configuration interaction")
@@ -144,19 +149,22 @@ program rci_mpi_main
         end if
 
         ! Proceed with the CI calculation
-        write (output_unit, *) "Calling solve_hamiltonian_blocks..."
+        if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j)
-        if (mpi_rank == 0) call write_run_stage("Output")
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)
 
         if (prerun_stage /= 1) exit
         prerun_stage = 2
     end do
-    ! Report elapsed time.
 
-    call finish_mpi_application (mpi_rank, start_clock_count, "RCI_MPI")
+    if (mpi_rank == 0) then
+        call write_run_stage("Output")
+        call write_line(output_unit, "  Mixing            "//trim(state_path_prefix)//ci_mixing_suffix)
+        call write_line(output_unit, "  Summary           "//trim(state_path_prefix)//".cisum")
+    end if
+    call finish_mpi_application (mpi_rank, start_clock_count)
 
     stop
 end program rci_mpi_main

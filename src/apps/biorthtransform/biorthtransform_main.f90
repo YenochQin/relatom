@@ -3,6 +3,7 @@
 ! Counter-transform the mixing coefficients so the initial and final atomic states are preserved.
 program biorthtransform_main
     ! Module dependencies
+    use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
     use nucleus_data_format, only: nucleus_data_filename
     use grasp_parameters,   only: max_orbitals, max_radial_points
@@ -65,20 +66,16 @@ program biorthtransform_main
     character(64) :: csf_basis_ids(2)
 
     call begin_run_timer (start_clock_count, "BIORTHTRANSFORM", banner=biorthtransform_banner, &
-        startup=biorthtransform_startup)
+        defer_rule=.true., startup=biorthtransform_startup)
     nucleus_file_path = nucleus_data_filename
     ! Debug flags
     global_trace_level = 0
     local_trace_level = 0
     trace_level = max0(local_trace_level,global_trace_level)
-    write(output_unit,*) "This program transforms the initial and final wave"
-    write(output_unit,*) "functions so that standard tensor albegra can be"
-    write(output_unit,*) "used in evaluation of the transition parameters"
-    write(output_unit,*) "              name2_desc.parquet, name2.wfn, name2.mix/name2.cimix         "
-    write (output_unit, *) "              name1.biorth.angular.cache, name2.biorth.angular.cache (optional angular files)"
-    write(output_unit,*) "Output: biorth/<initial>/<final>/<mcdhf|ci>/ (two orbitals, two mixing files, manifest)"
-    write(output_unit,*) "              name1.biorth.angular.cache, name2.biorth.angular.cache (angular files)"
-    write(output_unit,*)
+    write (output_unit, "(a)") "Output: biorth/<initial>/<final>/<mcdhf|ci>/", &
+        "  Two orbital files, two mixing files and a manifest", &
+        "  name1.biorth.angular.cache, name2.biorth.angular.cache"
+    write (output_unit, "(a)") startup_rule
 
     use_default_settings = read_yes_no("Default settings? (y/n)")
     if (use_default_settings) then
@@ -114,8 +111,8 @@ program biorthtransform_main
     ! Resolve the input paths and prepare output for the transformed orbitals and mixing coefficients.
     call read_state_pair(state_names(1), state_names(2))
     if (state_names(1) == state_names(2)) then
-        write(output_unit, "(a)") "Same state on both sides. Run transition with the original orbital and mixing files."
-        call finish_run_timer (start_clock_count, "BIORTHTRANSFORM")
+        write(output_unit, "(a)") "Same state on both sides. Use the original orbital and mixing files."
+        call finish_run_timer (start_clock_count)
         stop
     end if
     state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, ".")
@@ -175,7 +172,7 @@ program biorthtransform_main
     call prepare_biorthogonal_mcp (state_names(2), 2, global_trace_level, mixing_file_kind, state_pair%transition_files(2)%mixing)
 
     call complete_biorthogonal_output(state_pair, state_names, csf_basis_ids)
-    call finish_run_timer (start_clock_count, "BIORTHTRANSFORM")
+    call finish_run_timer (start_clock_count)
 
     stop
 end program biorthtransform_main

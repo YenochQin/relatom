@@ -79,8 +79,8 @@ contains
             transformed_mixing_coefficients = input_mixing_coefficients
         end if
         do subshell_index = inactive_subshell_count + 1, subshell_count
-            if (trace_level >= 100) write (output_unit, *) &
-                "subshell_index = ", subshell_index, ", kappa_group_index = ", kappa_group_index
+            if (trace_level >= 100) write (output_unit, "(a,t19,a,i0)") &
+                "subshell_index", "= ", subshell_index, "kappa_group_index", "= ", kappa_group_index
             ! Apply the diagonal factor for this subshell.
             diagonal_element = transformation_matrix(subshell_index,subshell_index)
             call apply_occupation_factor (input_mixing_coefficients, csf_count, level_count, subshell_index, kappa_group_index, &
@@ -91,7 +91,7 @@ contains
             ! Sum transfer powers through the subshell capacity, weighted by inverse factorials.
             inverse_factorial = 1.0_real64
             do transfer_order = 1, 2*iabs(orbital_kappa(active_orbitals_by_group(kappa_group_index,subshell_index)))
-                if (trace_level >= 100) write (output_unit, *) " transfer_order = ", transfer_order
+                if (trace_level >= 100) write (output_unit, "(a,t19,a,i0)") "transfer_order", "= ", transfer_order
                 ! Apply one more transfer to the previous power.
                 input_mixing_coefficients = transfer_power_coefficients
                 call apply_subshell_transfer (input_mixing_coefficients,csf_count,level_count,subshell_index,kappa_group_index, &
@@ -107,7 +107,7 @@ contains
             input_mixing_coefficients = transformed_mixing_coefficients
         end do
         if (trace_level >= 100) then
-            write (output_unit, *) " Transformed configuration interaction vectors for kappa_group_index = ", kappa_group_index
+            write (output_unit, "(a,i0)") "Transformed CI vectors for kappa_group_index = ", kappa_group_index
             call write_matrix (transformed_mixing_coefficients, csf_count, level_count, csf_count, level_count)
         end if
         return

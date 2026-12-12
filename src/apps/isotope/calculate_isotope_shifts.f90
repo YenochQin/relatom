@@ -88,10 +88,6 @@ contains
 
         ! Set the magnitude cutoff used for angular contributions.
 
-        write(output_unit,*) "-------------------------------"
-        write(output_unit,*) "calculate_isotope_shifts: Execution Begins ..."
-        write(output_unit,*) "-------------------------------"
-
         compute_higher_order_field_shift = read_yes_no("Compute higher order field shift electronic factors? (y/n)")
 
         nuclear_density_grid_point_count = 0
@@ -409,10 +405,6 @@ contains
         else
             write(error_unit,'(a)') "calculate_isotope_shifts: leading_nms_by_level is not allocated"
         end if
-
-        write(output_unit,*) "-------------------------------"
-        write(output_unit,*) "calculate_isotope_shifts: Execution Finished ..."
-        write(output_unit,*) "-------------------------------"
 
         return
 

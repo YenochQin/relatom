@@ -34,7 +34,7 @@ contains
 
     subroutine parallel_finish
         call release_shared_csf()
-        call finish_mpi_application(mpi_rank, start_clock_count, radial_density_program_name)
+        call finish_mpi_application(mpi_rank, start_clock_count)
     end subroutine parallel_finish
 
     subroutine broadcast_options(state_name, mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status)

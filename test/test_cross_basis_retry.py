@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -17,6 +16,7 @@ SUITE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SUITE / "scripts"))
 from radial_density.regression import records
 from spin_angular_compare import Dataset, compare
+from reuse_output import pair_counts
 from test_rci_matrix_reuse import compare_runs
 
 # Set limits inside each worker, before exec. The launcher, captured stdout pipe
@@ -163,9 +163,9 @@ def exercise(
                 command = [*(launcher if ranks else []), *limited]
         result = execute(command, work, log, answers)
         if limit is not None or expect_seal_error:
-            assert result.returncode != 0 and "Execution complete." not in result.stdout, result.stdout
+            assert result.returncode != 0 and "Calculation Completed :" not in result.stdout, result.stdout
         else:
-            assert result.returncode == 0 and "Execution complete." in result.stdout, result.stdout
+            assert result.returncode == 0 and "Calculation Completed :" in result.stdout, result.stdout
         return result.stdout
 
     def prepare(
@@ -219,7 +219,7 @@ def exercise(
         return compare_runs(reference, candidate)
 
     def counts(log: str, expected: tuple[int, int]) -> None:
-        rows = re.findall(r"reused_pairs=(\d+) (?:regular_pair_visits|computed_pairs)=(\d+)", log)
+        rows = pair_counts(log, "LBL" if angular else "RCI")
         assert len(rows) == (ranks or 1) and tuple(sum(map(int, col)) for col in zip(*rows)) == expected, log
 
     first, middle, middle_control = (root / name for name in ("first-source", "retry", "middle-control"))

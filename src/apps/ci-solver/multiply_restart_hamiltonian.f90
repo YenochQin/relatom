@@ -10,7 +10,6 @@ contains
     ! Stream the stored lower triangle from the CI restart file.
     subroutine multiply_restart_hamiltonian(matrix_order, vector_count, input_vectors, output_vectors)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift
         use ci_restart_units, only: restart_matrix_unit
@@ -32,7 +31,6 @@ contains
             , stored_entry_count, stored_entry_index, rhs_vector_index
         real(real64) :: stored_column_values(matrix_order)
         real(real64) :: stored_column_energy, output_with_diagonal, off_diagonal_dot_product
-        write (output_unit, *) "Calling multiply_restart_hamiltonian..."
         mpi_rank = 0
         mpi_process_count = 1
         csf_count = matrix_order

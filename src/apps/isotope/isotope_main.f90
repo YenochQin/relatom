@@ -2,7 +2,8 @@
 program isotope_main
     !  Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
-    use calculation_state_files, only: report_state_inputs
+    use calculation_state_files, only: report_state_inputs, isotope_shift_report_path
+    use terminal_output, only: write_line
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
@@ -87,6 +88,8 @@ program isotope_main
     call write_run_stage("Isotope shifts", output_unit)
     call calculate_isotope_shifts(state_name)
 
-    call finish_run_timer (start_clock_count, "isotope_main", log_unit=output_unit)
+    call write_run_stage("Output")
+    call write_line(output_unit, "  Isotope shifts    "//isotope_shift_report_path(state_name, mixing_file_kind == 0))
+    call finish_run_timer (start_clock_count, log_unit=output_unit)
     stop
 end  program isotope_main

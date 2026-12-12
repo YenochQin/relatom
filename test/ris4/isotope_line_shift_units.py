@@ -102,8 +102,15 @@ def check_mixed_units(binary: Path) -> None:
     for unit, scale, ci, relativistic, fitted in cases:
         with tempfile.TemporaryDirectory(prefix="isotope-line-shift-mixed-units-") as work:
             result, report = run_line_shift(binary, Path(work), unit, ci=ci, relativistic=relativistic, fitted=fitted)
-            assert result.returncode == 0 and "program isotope-line-shift finished" in result.stdout, result.stderr + result.stdout
-            assert result.stdout.splitlines().count("isotope-line-shift: Execution complete.") == 1, result.stdout
+            assert result.returncode == 0 and report.is_file(), result.stderr + result.stdout
+            startup, interaction = result.stdout.split("=" * 80)
+            assert "Output file:" in startup and "Default settings" in interaction
+            source = "ci" if ci else "mcdhf"
+            assert (f"[Input]\n  Upper report      upper.{source}.isotope-shift\n"
+                    f"  Lower report      lower.{source}.isotope-shift\n") in interaction, interaction
+            assert f"[Output]\n  Line shifts       {report.name}\n" in interaction, interaction
+            assert "program isotope-line-shift finished" not in result.stdout
+            assert result.stdout.count("Calculation Completed :") == 1, result.stdout
             assert result.stdout.count("Name of state:") == 2
             assert "Upper state" in result.stdout and "Lower state" in result.stdout
             block, field_block = report.read_text().split("LINE MASS SHIFT PARAMETERS", 1)[1].split(
@@ -170,6 +177,9 @@ def check_long_state_names(binary: Path) -> None:
                 capture_output=True, text=True, timeout=10,
             )
             assert result.returncode == 0, result.stdout + result.stderr
+            assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
+            assert initial + ".mcdhf.isotope-shift" in result.stdout.replace("\n", "")
+            assert final + ".mcdhf.isotope-shift" in result.stdout.replace("\n", "")
             report = (directory / f"{initial}.{final}.fi" if length == 124
                       else directory / "state-pairs" / initial / f"{final}.fi")
             assert report.read_text().split("LINE MASS SHIFT PARAMETERS")[1] == (

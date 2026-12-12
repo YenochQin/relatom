@@ -1,8 +1,9 @@
 ! File handoff between the biorthogonal transform and radiative transitions.
 module biorthogonal_state_files
+    use terminal_output, only: write_line
     use, intrinsic :: iso_c_binding, only: c_int, c_null_char
     use, intrinsic :: iso_fortran_env, only: iostat_end, output_unit
-    use calculation_state_files, only: state_name_length, state_files, mixing_input_path, orbital_input_path
+    use calculation_state_files, only: state_name_length, state_files, mixing_input_path, files_for_state, orbital_input_path
     use input_error_handling, only: abort_input, fail_input_io
     use run_timer, only: write_run_stage
     use posix_services, only: make_directory
@@ -30,18 +31,26 @@ contains
         character(*), intent(in) :: names(2)
         logical, intent(in) :: include_transformed
         character(7), parameter :: roles(2) = [character(7) :: "Initial", "Final"]
+        character(20) :: label
         integer :: side
 
         call write_run_stage("Input")
         do side = 1, 2
-            if (side == 2 .and. names(1) == names(2)) exit
-            write (output_unit, "(2x,3a)") trim(roles(side)), " state: ", trim(names(side))
-            write (output_unit, "(4x,a)") pair%original_files(side)%orbitals, pair%original_files(side)%mixing
+            call write_line(output_unit, "  "//trim(roles(side))//" state: "//names(side))
+            associate (files => pair%original_files(side))
+                label = trim(roles(side))//" CSF file"
+                call write_line(output_unit, "  "//label//files%descriptors)
+                label = trim(roles(side))//" CSF header"
+                call write_line(output_unit, "  "//label//files%header)
+                call write_line(output_unit, "    "//files%orbitals)
+                call write_line(output_unit, "    "//files%mixing)
+            end associate
         end do
         if (include_transformed .and. allocated(pair%result_directory)) then
-            write (output_unit, "(2x,a)") "Biorthogonal manifest: "//pair%result_directory//"/manifest"
+            call write_line(output_unit, "  Biorthogonal manifest: "//pair%result_directory//"/manifest")
             do side = 1, 2
-                write (output_unit, "(4x,a)") pair%transition_files(side)%orbitals, pair%transition_files(side)%mixing
+                call write_line(output_unit, "    "//pair%transition_files(side)%orbitals)
+                call write_line(output_unit, "    "//pair%transition_files(side)%mixing)
             end do
         end if
     end subroutine report_pair_inputs
@@ -59,7 +68,7 @@ contains
         pair%mixing_source_label = merge("ci   ", "mcdhf", from_ci)
         do side_index = 1, 2
             original_state_prefix = startup_path_prefix//trim(names(side_index))
-            pair%original_files(side_index)%orbitals = orbital_input_path(original_state_prefix)
+            pair%original_files(side_index) = files_for_state(original_state_prefix)
             pair%original_files(side_index)%mixing = mixing_input_path(original_state_prefix, from_ci)
         end do
         if (names(1) == names(2)) then
@@ -121,7 +130,7 @@ contains
         if (manifest_io_status /= 0) call fail_input_io(manifest_io_status, manifest_unit, "Cannot complete "//manifest_path, &
             abort_handler)
         call write_run_stage("Output")
-        write(output_unit, "(a)") "Biorthogonal result directory: "//pair%result_directory
+        call write_line(output_unit, "Biorthogonal result directory: "//pair%result_directory)
         call release_biorthogonal_lock(pair)
     end subroutine
 

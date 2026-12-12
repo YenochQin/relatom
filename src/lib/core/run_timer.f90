@@ -1,6 +1,7 @@
 ! Report the elapsed wall-clock time for a serial, OpenMP, or MPI application.
 module run_timer
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    use terminal_output, only: write_line, startup_rule
     use program_banners, only: startup_description
     implicit none (type, external)
 
@@ -16,7 +17,7 @@ contains
         if (present(log_unit)) stage_output_unit = log_unit
         write (stage_output_unit, "(/,3a)") "[", trim(name), "]"
     end subroutine write_run_stage
-    subroutine begin_run_timer (start_clock_count, program_name, log_unit, banner, startup, input_files)
+    subroutine begin_run_timer (start_clock_count, program_name, log_unit, banner, startup, input_files, defer_rule)
         integer(int64), intent(out) :: start_clock_count
         character(len=*), intent(in) :: program_name
         integer, optional, intent(in) :: log_unit
@@ -24,21 +25,24 @@ contains
         type(startup_description), optional, intent(in) :: startup
         character(len=*), optional, intent(in) :: input_files(:)
 
+        logical, optional, intent(in) :: defer_rule
         integer :: timing_output_unit
 
         call system_clock (count=start_clock_count)
         timing_output_unit = output_unit
         if (present(log_unit)) timing_output_unit = log_unit
-        call write_run_startup (timing_output_unit, program_name, banner, startup, input_files)
-        call write_timestamp (timing_output_unit, "Start Calculation :")
+        call write_run_startup (timing_output_unit, program_name, banner, startup, input_files, timed=.true., &
+            defer_rule=defer_rule)
     end subroutine begin_run_timer
 
-    subroutine write_run_startup (unit, program_name, banner, startup, input_files)
+    subroutine write_run_startup (unit, program_name, banner, startup, input_files, timed, defer_rule)
         integer, intent(in) :: unit
         character(len=*), intent(in) :: program_name
         character(len=*), optional, intent(in) :: banner(:)
         type(startup_description), optional, intent(in) :: startup
         character(len=*), optional, intent(in) :: input_files(:)
+
+        logical, optional, intent(in) :: timed, defer_rule
 
         write (unit, *)
         if (present(banner)) then
@@ -47,16 +51,23 @@ contains
             write (unit, "(a)") trim(program_name)
             if (present(startup)) write (unit, "(a)") ""
         end if
+        if (present(startup)) write (unit, "(4x,a)") trim(startup%title)
+        if (present(timed)) then
+            if (timed) call write_timestamp (unit, "Start Calculation:")
+        end if
         if (present(startup)) then
-            write (unit, "(4x,a,/,a)") trim(startup%title), ""
+            write (unit, "(a)") ""
             write (unit, "(a)") "Input files"
             if (present(input_files)) then
                 call write_input_paths (unit, input_files)
             else
                 call write_input_paths (unit, startup%inputs)
             end if
-            write (unit, "(a)") ""
         end if
+        if (present(defer_rule)) then
+            if (defer_rule) return
+        end if
+        write (unit, "(a)") startup_rule
     end subroutine write_run_startup
 
     subroutine write_input_paths (unit, paths)
@@ -65,7 +76,7 @@ contains
         integer :: path_index
 
         do path_index = 1, size(paths)
-            if (len_trim(paths(path_index)) > 0) write (unit, "(2x,a)") trim(paths(path_index))
+            if (len_trim(paths(path_index)) > 0) call write_line(unit, "  "//paths(path_index))
         end do
     end subroutine write_input_paths
 
@@ -80,9 +91,8 @@ contains
         write (unit, "(a)") ""
     end subroutine write_program_banner
 
-    subroutine finish_run_timer (start_clock_count, program_name, log_unit)
+    subroutine finish_run_timer (start_clock_count, log_unit)
         integer(int64), intent(in) :: start_clock_count
-        character(len=*), intent(in) :: program_name
         integer, optional, intent(in) :: log_unit
 
         integer :: timing_output_unit
@@ -103,7 +113,6 @@ contains
         else
             write (timing_output_unit, "(a)") "Wall time: unavailable"
         end if
-        write (timing_output_unit, "(a)") trim(program_name) // ": Execution complete."
     end subroutine finish_run_timer
 
     subroutine write_timestamp (unit, label)

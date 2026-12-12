@@ -9,6 +9,7 @@ contains
 
     subroutine read_mixing_blocks(state_name, mixing_file_kind)
         ! Module dependencies
+        use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use mixing_file_format, only: validate_mixing_basis
@@ -45,11 +46,7 @@ contains
         block_count = input_file%block_count
         if (int(total_csf_count,int64)*total_level_count > huge(csf_count)) &
             call density_fail("Mixing vector size exceeds integer index capacity")
-        write (output_unit, *) "  electron_count = ", electron_count
-        write (output_unit, *) "  total_csf_count = ", total_csf_count
-        write (output_unit, *) "  orbital_count = ", orbital_count
-        write (output_unit, *) "  block_count = ", block_count
-        write (output_unit, *)
+        call report_mixing_counts(electron_count, total_csf_count, orbital_count, block_count, "orbital_count")
 
         ! Allocate level data and mixing vectors for the full CSF basis.
 
@@ -73,15 +70,13 @@ contains
         energy_shift_csf_count = 0
         csf_weighted_energy_shift = 0.0_real64
 
-        write (output_unit, '(A)') "Mixing file blocks (configuration state functions, levels, angular degeneracy and parity)"
-        write (output_unit, '(5(1X,A))') "file_block_number", "block_csf_count", "block_level_count", &
-            "block_two_j_plus_one", "block_parity_sign"
+        call report_mixing_heading(stored=.true.)
         do block_index = 1, block_count
 
             call next_mixing_block(input_file, file_block_number, block_csf_count, block_level_count, block_two_j_plus_one, &
                 block_parity_sign)
-            write (output_unit, "(1X,I17,1X,I15,1X,I17,1X,I20,1X,I17)") file_block_number, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign
+            call report_mixing_block(file_block_number, block_csf_count, block_level_count, &
+                block_two_j_plus_one, block_parity_sign)
 
             if (block_level_count > 0) then
 

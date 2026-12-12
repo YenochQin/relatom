@@ -6,6 +6,7 @@
 ! Original jj2lsj copyright (c) 2025 G. Gaigalas and Ch. F. Fischer.
 program jj2lsj_main
     ! Module dependencies
+    use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use jj2lsj_profile, only: profile_finish, profile_start
@@ -17,7 +18,7 @@ program jj2lsj_main
     use physical_constants, only: initialize_physical_constants
     implicit none (type, external)
     integer(int64) :: start_clock_count
-    call begin_run_timer (start_clock_count, "jj2lsj_omp", banner=jj2lsj_banner, startup=jj2lsj_startup)
+    call begin_run_timer (start_clock_count, "jj2lsj_omp", banner=jj2lsj_banner, defer_rule=.true., startup=jj2lsj_startup)
     call profile_start()
     write (output_unit, "(A)") &
         "", &
@@ -26,12 +27,13 @@ program jj2lsj_main
         "    .csf-list, .expansion, .unique-labels, .unique-labels.summary, .profile.csv", &
         "  Optional transformation cache for input or output: name.lsj.transform.cache", &
         ""
+    write (output_unit, "(a)") startup_rule
     ! Initialize the log-factorial table for angular algebra.
     call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data(nucleus_data_filename)
     call run_ls_coupling_conversion
     call profile_finish()
-    call finish_run_timer (start_clock_count, "jj2lsj_omp")
+    call finish_run_timer (start_clock_count)
     stop
 end program jj2lsj_main

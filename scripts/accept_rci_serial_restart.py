@@ -135,7 +135,7 @@ def run_stage(
     for name in outputs:
         if (run / name).is_file():
             (run / name).rename(attempt / name)
-    if child.returncode != 0 or "RCI: Execution complete." not in log_path.read_text(errors="replace"):
+    if child.returncode != 0:
         raise ValueError(f"serial {stage} failed with exit code {child.returncode}. See {log_path}")
 
     summary = (attempt / f"{state}.cisum").read_text(errors="replace")

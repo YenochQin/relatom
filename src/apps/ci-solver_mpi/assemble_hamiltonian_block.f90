@@ -96,7 +96,8 @@ contains
 
         inverse_nuclear_mass = 1.0_real64/nuclear_mass_in_electron_masses
 
-        if (prerun_stage == 2) then
+        if (prerun_stage == 2 .and. mpi_rank == 0) then
+            write (output_unit, "(a)") "Prerun level  CSF  Mixing coefficient"
             do prerun_level_index = 1,active_level_count
                 do csf_index = 1,csf_count
                     write (output_unit, '(1x,i0,1x,i0,1x,es0.16e3)') prerun_level_index,csf_index, &

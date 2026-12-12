@@ -67,7 +67,7 @@ class MpiDescriptorTests(unittest.TestCase):
             label, ranks, options, interactive_input=interactive_input, default_text=default_text
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Execution complete", result.stdout)
+        self.assertIn("Calculation Completed :", result.stdout)
         return directory
 
     @staticmethod

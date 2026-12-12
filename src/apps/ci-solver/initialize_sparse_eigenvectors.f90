@@ -47,7 +47,7 @@ contains
         allocate(stored_partner_indices(csf_count), stat=storage_status)
         if (storage_status /= 0) error stop "initialize_sparse_eigenvectors: cannot allocate stored_partner_indices"
         read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
-        if (mpi_rank == 0) write (output_unit, *)  "initialize_sparse_eigenvectors ..........."
+        if (mpi_rank == 0) write (output_unit, "(a)") "Initializing sparse eigenvectors"
         if (csf_count /= file_csf_count .or.  mpi_rank /= file_mpi_rank                       &
             .or. file_mpi_process_count /= mpi_process_count)                         &
             stop "initialize_sparse_eigenvectors: restart file CSF count mismatch"

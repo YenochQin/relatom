@@ -54,7 +54,7 @@ contains
 
         ! Report how many assigned rows were recovered.
 
-        write (output_unit, *) restart_rows_read, " (total ", local_row_count, ") rows read from restart file"
+        write (output_unit, "(i0,a,i0,a)") restart_rows_read, " (total ", local_row_count, ") rows read from restart file"
         if (mpi_rank == 0) write (summary_output_unit, *) restart_rows_read, " (total ", local_row_count, &
             ") rows read from restart file"
 

@@ -34,7 +34,7 @@ def run_case(
         },
     )
     output = result.stdout + result.stderr
-    assert result.returncode == 0 and "RCI_MPI: Execution complete." in output, output
+    assert result.returncode == 0 and "Calculation Completed :" in output, output
     assert ("Breit integrals of type 1" in output) == breit, output
     # For ranks 1 through 7 the fixture admits 96, 97, 68, 34, 12, 3, 0
     # ordered orbital pairs. Type 2 combines two such pairs of equal rank.

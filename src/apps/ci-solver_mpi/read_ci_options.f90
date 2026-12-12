@@ -47,12 +47,12 @@ contains
         logical :: revise_speed_of_light
         integer :: i, input_status
         ! Load the nuclear and isotope parameters for the CI Hamiltonian.
-        if (mpi_rank == 0) write (output_unit, *)  "Calling read_nucleus_data ..."
+        if (mpi_rank == 0) write (output_unit, "(a)") "Reading nuclear data"
         call read_mpi_nucleus_data (nucleus_file_path)
         ! Read any change to the speed of light on rank 0 and broadcast it.
         if (nondefault_options_flag /= 0) then
             if (mpi_rank == 0) then
-                write (output_unit, '(1x,a,es0.16e3,a)') "Revise the physical speed of light (",vacuum_speed_of_light_au,  &
+                write (output_unit, '(1x,a,es0.16e3,a)') "Revise the speed of light (",vacuum_speed_of_light_au,  &
                     " atomic units)? (y/n)"
                 revise_speed_of_light = read_yes_no(abort_handler=terminal_abort)
                 if (revise_speed_of_light) then
@@ -73,7 +73,7 @@ contains
         input_status = 0
         if (mpi_rank == 0) then
             use_first_order_csf_perturbation = read_yes_no( &
-                "Use zero-first partition from descriptor header? (y/n)", abort_handler=terminal_abort)
+                "Use zero-first partition from CSF header? (y/n)", abort_handler=terminal_abort)
             write (calculation_log_unit,"(A)") merge("y", "n", use_first_order_csf_perturbation) &
                 & //"            ! Use zero-first partition from descriptor header"
             if (use_first_order_csf_perturbation) call read_csf_zero_order_counts(csf_cutoff_by_block, input_status)
@@ -115,7 +115,7 @@ contains
             estimate_self_energy = read_yes_no("Estimate self-energy? (y/n)", abort_handler=terminal_abort)
             if (estimate_self_energy.eqv..true.) then
                 write (output_unit,*)                                           &
-                    "Enter self_energy_max_principal_n, the largest principal quantum number for the self-energy estimate."
+                    "Enter self_energy_max_principal_n (largest n for the self-energy estimate)."
                 write (output_unit,*) "Enter an integer from 0 to 8."
                 call flush_answer_prompt()
                 read (*, *, iostat=input_status) self_energy_max_principal_n

@@ -18,17 +18,30 @@ def run(root: Path, binaries: Path) -> None:
         execute([str(binaries / "spin-angular")], folder, "case\ny\n", name="angular")
     execute([str(binaries / "wfn-estimator")], original, "case\ny\n2\n*\n", name="orbitals")
     command = [str(binaries / "mcdhf")]
+    custom = shutil.copytree(original, root / "custom")
     log = execute(command, original, ANSWERS, name="valid")
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
     assert "Self-consistent field did not converge within maximum_scf_iterations = 2" in log, log
-    headings = [line.split() for line in log.splitlines() if "matching_grid_index" in line]
-    assert len(headings) == 2
-    assert all(fields[-6:] == ["matching_grid_index", "last_grid_index", "Sign", "reversals", "Radial", "nodes"]
-               for fields in headings), headings
+    headings = [line.split() for line in log.splitlines() if "matching_grid" in line]
+    assert headings == [["Damping", "matching_grid", "last_grid"]] * 2, log
+    assert "Sign reversals" not in log and "Radial nodes" not in log
+    assert re.search(r"(?m)^\s*\d\w-?\s+-?\d\.\d{7}E[+-]\d{3} .*\n +[-\d]+\.\d{3} +\d+ +\d+$", log), log
+    assert log.count("Columns: block index,   J/parity,    CSF count.") == 1
     blocks = read_stream(original / "case.mix", original / "case_desc.parquet")
     assert [(b.two_j, b.parity, b.csf_count, b.roots) for b in blocks] == [(0, 1, 4, [1]), (2, -1, 1, [1])]
     assert [f"{b.energies[0]:.9f}" for b in blocks] == ["-774.686229925", "-488.684316182"]
     saved = {name: (original / name).read_bytes() for name in ("case.mix", "case.wfn")}
+
+    # Walk both optional menus, keeping the same physics and orbital update order.
+    settings = "case\nn\nn\ny\nn\nn\nn\n" + ANSWERS.removeprefix("case\ny\n")
+    settings += "y\n" + "n\n" * 8 + "1\n"
+    options = execute(command, custom, settings, name="nondefault")
+    prompts = options.split("Change the default speed", 1)[1].split("[Self-consistent field iterations]", 1)[0]
+    assert all(len(line) <= 80 for line in prompts.splitlines()), prompts
+    assert re.search(r"Default speed of light \(atomic units\) = \S+\nRevise the speed of light\? \(y/n\)", prompts)
+    assert "Radial integration method 1 is used for subshells\n1s\n" in prompts, prompts
+    assert "Orthonormalization order?" in options
+    assert all((custom / name).read_bytes() == data for name, data in saved.items())
 
     def reject(folder: Path, message: str, location: str) -> None:
         log = execute(command, folder, ANSWERS, name="rejected", failure=message)

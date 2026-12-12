@@ -195,7 +195,6 @@ contains
                     active_level_indices(:active_level_count), &
                     hamiltonian_energy_shift + shifted_eigenvalues(:active_level_count), &
                     csf_mixing_coefficients(:int(csf_count,int64)*active_level_count))
-                write (output_unit, *)  "RCI92 MIXing coefficients File generated."
                 !    Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then
                     do level_index = 1, active_level_count

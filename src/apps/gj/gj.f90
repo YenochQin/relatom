@@ -1,6 +1,7 @@
 ! Calculate electronic Landé factors and anomalous magnetic moment corrections for selected levels.
 program gj
     ! Module dependencies
+    use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
     use calculation_state_files, only: report_state_inputs
     use run_timer, only: write_run_stage
@@ -43,8 +44,9 @@ program gj
     integer(int64) :: start_clock_count
 
     call begin_run_timer (start_clock_count, "GJ", log_unit=output_unit, banner=g_factor_banner, &
-        startup=g_factor_startup)
+        defer_rule=.true., startup=g_factor_startup)
     write (output_unit, *) "Output files: name.gj or name.cigj"
+    write (output_unit, "(a)") startup_rule
     use_default_settings = read_yes_no("Default settings? (y/n)")
     if (use_default_settings) then
         nondefault_options_flag = 0
@@ -84,6 +86,6 @@ program gj
     else
         write(error_unit,'(a)') "GJ: diagonal_anomalous_elements is not allocated"
     end if
-    call finish_run_timer (start_clock_count, "GJ", log_unit=output_unit)
+    call finish_run_timer (start_clock_count, log_unit=output_unit)
     stop
 end program gj

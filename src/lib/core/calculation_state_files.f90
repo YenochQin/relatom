@@ -1,6 +1,7 @@
 ! Shared state-name input and paths for Suite calculations.
 module calculation_state_files
     ! Module dependencies
+    use terminal_output, only: write_line, report_csf_inputs
     use iso_fortran_env, only: input_unit, error_unit, output_unit, iostat_eor, iostat_end
     use input_error_handling, only: abort_input
     use run_timer, only: write_run_stage
@@ -53,9 +54,10 @@ contains
         if (present(include_orbitals)) report_orbitals = include_orbitals
         files = files_for_state(name)
         call write_run_stage("Input", unit)
-        write (unit, "(2x,a)") "State             "//trim(name), "Basis descriptor  "//files%descriptors, &
-            "Basis header      "//files%header, "Mixing            "//mixing_input_path(name, use_ci)
-        if (report_orbitals) write (unit, "(2x,a)") "Radial orbitals   "//files%orbitals
+        call write_line(unit, "  State             "//name)
+        call report_csf_inputs(unit, files%descriptors, files%header)
+        call write_line(unit, "  Mixing            "//mixing_input_path(name, use_ci))
+        if (report_orbitals) call write_line(unit, "  Radial orbitals   "//files%orbitals)
     end subroutine report_state_inputs
     function files_for_state(name) result(files)
         ! Arguments

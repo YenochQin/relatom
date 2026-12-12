@@ -111,9 +111,11 @@ contains
                 reuse_memory_mib = parsed_memory_limit_mib
                 reuse_selected = .true.
             case ("--help")
-                write (output_unit, "(A)")  "spin-angular [--csf-descriptors FILE] [--header FILE.toml] [--timings NEW_FILE.csv]"
+                write (output_unit, "(A)")  "spin-angular [--csf-descriptors FILE] [--header FILE.toml]", &
+                    "    [--timings NEW_FILE.csv]"
                 write (output_unit, "(A)") &
-                    "--save-lbl-source seals completed outputs. --lbl-reuse DIR reads prepared LBL prefix columns."
+                    "--save-lbl-source seals completed outputs.", &
+                    "--lbl-reuse DIR reads prepared LBL prefix columns."
                 write (output_unit, "(A)")  "Enter a state to read NAME_desc.parquet and write spin-angular.NN."
                 write (output_unit, "(A)")  "Serial only: --reuse-cache-mib N [--reuse-stats NEW_FILE.csv]; default 0 (off)."
                 stop

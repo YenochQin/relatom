@@ -96,12 +96,6 @@ contains
             & nuclear_density_grid_point_count, higher_order_field_shift_flag
         integer :: table_bra_orbital_index
         integer :: one_body_cache_available_flag, two_body_cache_available_flag, write_cache_on_root_flag, cache_status
-        if (mpi_rank == 0) then
-            write(output_unit,*) "-------------------------------"
-            write(output_unit,*) "calculate_isotope_shifts_mpi: Execution Begins ..."
-            write(output_unit,*) "-------------------------------"
-        end if
-
         one_body_cache_mode = 0
         two_body_cache_mode = 0
         higher_order_field_shift_flag = 0
@@ -521,11 +515,6 @@ contains
             write(error_unit,'(a)') "calculate_isotope_shifts_mpi: leading_nms_by_level is not allocated"
         end if
 
-        if (mpi_rank == 0) then
-            write(output_unit,*) "-------------------------------"
-            write(output_unit,*) "calculate_isotope_shifts_mpi: Execution Finished ..."
-            write(output_unit,*) "-------------------------------"
-        end if
         return
     end subroutine calculate_isotope_shifts_mpi
 end module calculate_isotope_shifts_mpi_interface

@@ -89,7 +89,6 @@ program biorthtransform_mpi_main
         & start_clock_count,            &
         startup_directory, permanent_directory, rank_scratch_root, "BIORTHTRANSFORM_MPI", banner=biorthtransform_banner, &
             startup=biorthtransform_startup)
-    write (output_unit, *)  "rank_scratch_root = ", trim(rank_scratch_root)
 
     nucleus_file_path = trim(startup_directory)//"/"//nucleus_data_filename
 
@@ -141,8 +140,8 @@ program biorthtransform_mpi_main
     call read_mpi_state_pair(state_names)
     if (state_names(1) == state_names(2)) then
         if (mpi_rank == 0) write(output_unit, "(a)") &
-            "Same state on both sides. Run transition with the original orbital and mixing files."
-        call finish_mpi_application (mpi_rank, start_clock_count, "BIORTHTRANSFORM_MPI")
+            "Same state on both sides. Use the original orbital and mixing files."
+        call finish_mpi_application (mpi_rank, start_clock_count)
         stop
     end if
     state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, trim(startup_directory))
@@ -155,13 +154,8 @@ program biorthtransform_mpi_main
         call mpi_bcast(selected_final_j_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         call mpi_bcast(selected_final_two_j_plus_one, selected_final_j_count, mpi_integer, 0, mpi_comm_world, mpi_error_code)
     end if
-    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_names(1) = ", trim(state_names(1))
-    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_names(2) = ", trim(state_names(2))
     state_path_prefixes(1) = trim(startup_directory) // "/" // trim(state_names(1))
     state_path_prefixes(2) = trim(startup_directory) // "/" // trim(state_names(2))
-    write (output_unit, *)  "mpi_rank = ",mpi_rank, " startup_directory = ", trim(startup_directory)
-    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_path_prefixes(1) = ", trim(state_path_prefixes(1))
-    write (output_unit, *)  "mpi_rank = ",mpi_rank, " state_path_prefixes(2) = ", trim(state_path_prefixes(2))
     ! Load the initial-state CSF descriptors.
     call load_csf_basis_mpi(state_path_prefixes(1), initial_core_subshell_count, basis_pool)
     csf_basis_ids(1) = basis_pool%basis_ids(1)
@@ -236,6 +230,6 @@ program biorthtransform_mpi_main
         state_pair%transition_files(2)%mixing)
 
     if (mpi_rank == 0) call complete_biorthogonal_output(state_pair, state_names, csf_basis_ids, abort_input_mpi)
-    call finish_mpi_application (mpi_rank, start_clock_count, "BIORTHTRANSFORM_MPI")
+    call finish_mpi_application (mpi_rank, start_clock_count)
     stop
 end program biorthtransform_mpi_main

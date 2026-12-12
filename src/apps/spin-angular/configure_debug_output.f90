@@ -1,5 +1,6 @@
 ! Reset the angular diagnostics. The entry point returns before the interactive prompts.
 module configure_debug_output_interface
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -43,8 +44,7 @@ contains
         debug_output_enabled = read_yes_no("Generate debug printout? (y/n)")
         if (debug_output_enabled) then
             ! Create a new formatted file on the configured angular debug unit.
-            write (output_unit,*) "File ", default_debug_path," will be created as the"    &
-                &,                 " rangular debug File; "
+            call write_line(output_unit, "Angular debug file: "//default_debug_path)
             write (output_unit,*) " enter another file name if this is not "     &
                 &,                 "acceptable; null otherwise:"
             call flush_answer_prompt()

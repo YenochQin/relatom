@@ -1,6 +1,7 @@
 ! Generate sparse Hamiltonian structure and angular coefficients for serial MCDHF runs.
 program rangular_main
     ! Module dependencies
+    use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use csf_descriptor_reader, only: descriptor_header_path
     use calculation_file_units, only: angular_log_unit, summary_output_unit
@@ -52,19 +53,18 @@ program rangular_main
 
     call parse_angular_options(input_options)
     call begin_run_timer (start_clock_count, "RANGULAR", banner=spin_angular_banner, startup=spin_angular_startup, &
-        input_files=angular_startup_files(input_options%input_filename, &
-            descriptor_header_path(input_options%input_filename, input_options%header_filename), input_options%lbl_directory))
+        input_files=angular_startup_files(input_options%lbl_directory))
     call read_state_name(state_name)
     call read_state_settings("Full interaction? (y/n)", use_full_interaction)
     calculation_files = files_for_state(state_name)
     call write_run_stage("Input")
     if (input_options%input_filename == "") input_options%input_filename = calculation_files%descriptors
-    write (output_unit, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
-        "Basis header      "//descriptor_header_path(input_options%input_filename, input_options%header_filename)
+    call report_csf_inputs(output_unit, input_options%input_filename, &
+        descriptor_header_path(input_options%input_filename, input_options%header_filename))
     input_format_name = "descriptors"
     program_start_count = stage_clock()
     write(output_unit,*) "Output files: ", spin_angular_prefix, ".30, ", spin_angular_prefix, ".31, ..."
-    write(output_unit,*) calculation_files%angular_log
+    call write_line(output_unit, calculation_files%angular_log)
     write(output_unit,*)
     open(newunit=angular_log_unit,file=calculation_files%angular_log,status="UNKNOWN")
     write(angular_log_unit,"(A)") trim(state_name)
@@ -98,8 +98,7 @@ program rangular_main
     do symmetry_block_index = 1, symmetry_block_count
         csf_count = csf_counts_by_block(symmetry_block_index)
         if (mpi_rank == 0) then
-            write (output_unit, *)
-            write (output_unit, *) "Block ", symmetry_block_index, ", csf_count = ", csf_count
+            write (output_unit, "(/,a,i0,a,i0,/)") "Block = ", symmetry_block_index, " , csf_count = ", csf_count
         end if
         stage_start_count = stage_clock()
         allocate(csf_subshell_occupations(max_orbitals, csf_count))
@@ -125,6 +124,6 @@ program rangular_main
     if (summary_output_unit /= -1) close(summary_output_unit)
     close(angular_log_unit)
     if (debug_output_enabled .and. angular_debug_unit /= -1) close(angular_debug_unit)
-    call finish_run_timer (start_clock_count, "RANGULAR")
+    call finish_run_timer (start_clock_count)
     stop
 end program rangular_main

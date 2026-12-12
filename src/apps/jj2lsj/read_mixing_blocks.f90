@@ -9,10 +9,11 @@ contains
 
     subroutine read_mixing_blocks(state_name, mixing_file_kind)
         ! Module dependencies
+        use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use calculation_state_files, only: mixing_input_path
         use atomic_calculation_state, only: electron_count
@@ -50,11 +51,7 @@ contains
             error stop "JJ2LSJ mixing header does not match descriptor basis"
         end if
         if (total_level_count < 1 .or. total_level_count > csf_count) error stop "JJ2LSJ invalid mixing level count"
-        write (output_unit, "(A,I0)") &
-            "  electron_count = ", electron_count, &
-            "  total_csf_count = ", total_csf_count, &
-            "  mix_orbital_count = ", mix_orbital_count, &
-            "  block_count = ", block_count
+        call report_mixing_counts(electron_count, total_csf_count, mix_orbital_count, block_count, "mix_orbital_count")
         mixing_vector_stride = total_csf_count
 
         ! Allocate the flattened level and CSF arrays used by LSJ conversion.
@@ -76,13 +73,11 @@ contains
         energy_shift_csf_count = 0
         csf_weighted_energy_shift = 0.0_real64
 
-        write (output_unit, "(/,A11,1X,A15,1X,A17,1X,A14,1X,A11)") &
-            "block_index", "block_csf_count", "block_level_count", "two_j_plus_one", "parity_sign"
+        call report_mixing_heading(stored=.false.)
         do expected_block_index = 1, block_count
 
             call next_mixing_block(input_file, block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign)
-            write (output_unit, "(I11,1X,I15,1X,I17,1X,I14,1X,I11)") &
-                block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign
+            call report_mixing_block(block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign)
             if (expected_block_index /= block_index .or. &
                 block_csf_count /= cumulative_csf_counts(expected_block_index) - preceding_csf_count) then
                 error stop "JJ2LSJ mixing block does not match descriptor CSF partition"

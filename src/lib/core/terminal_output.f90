@@ -1,0 +1,102 @@
+! Terminal reports only. Scientific files retain their own record formats.
+module terminal_output
+    use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    implicit none (type, external)
+    private
+    integer, parameter, public :: terminal_columns = 80
+    character(*), parameter, public :: startup_rule = repeat("=", terminal_columns)
+    public :: write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
+    public :: report_mixing_counts, report_mixing_block, report_mixing_heading
+contains
+    ! Prefer complete path components or words. Never drop bytes from long filenames.
+    ! Count UTF-8 sequences as one or (conservatively) two columns, keeping them intact.
+    subroutine write_line(unit, text, continuation)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: text
+        character(*), optional, intent(in) :: continuation
+        character(:), allocatable :: prefix
+        integer :: first, last, current, columns, boundary, width, byte
+
+        prefix = ""
+        first = 1
+        last = len_trim(text)
+        do while (last - first + 1 + len(prefix) > terminal_columns .or. index(text(first:last), achar(9)) /= 0)
+            current = first
+            boundary = 0
+            columns = len(prefix)
+            do while (current <= last)
+                byte = iachar(text(current:current))
+                width = 1
+                if (byte >= 224) width = 2
+                if (byte == 9) width = 8 - mod(columns, 8)
+                if (columns + width > terminal_columns) exit
+                columns = columns + width
+                if (.not. present(continuation) .and. text(current:current) == "/") boundary = current
+                current = current + 1
+                do while (current <= last)
+                    byte = iachar(text(current:current))
+                    if (byte < 128 .or. byte >= 192) exit
+                    current = current + 1
+                end do
+            end do
+            if (current > last) exit
+            if (boundary <= first) boundary = index(text(first:current-1), " ", back=.true.) + first - 1
+            if (boundary <= first) boundary = current - 1
+            write (unit, "(2a)") prefix, text(first:boundary)
+            if (present(continuation)) prefix = continuation
+            first = boundary + 1
+        end do
+        write (unit, "(2a)") prefix, text(first:last)
+    end subroutine write_line
+
+    subroutine report_csf_inputs(unit, descriptor, header)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: descriptor, header
+
+        call write_line(unit, "  CSF file         "//descriptor)
+        call write_line(unit, "  CSF header       "//header)
+    end subroutine report_csf_inputs
+
+    subroutine report_mixing_counts(electrons, csfs, orbitals, blocks, orbital_label)
+        integer, intent(in) :: electrons, csfs, orbitals, blocks
+        character(*), intent(in) :: orbital_label
+
+        write (output_unit, "(2x,a,t22,a,i0)") "electron_count", "= ", electrons, &
+            "total_csf_count", "= ", csfs, orbital_label, "= ", orbitals, "block_count", "= ", blocks
+    end subroutine report_mixing_counts
+
+    subroutine report_mixing_heading(stored)
+        logical, intent(in) :: stored
+
+        write (output_unit, "(a)") ""
+        if (stored) write (output_unit, "(a)") "Mixing file blocks"
+        write (output_unit, "(a12,2a12,2a7)") merge("stored_block", "       block", stored), &
+            "block_csf", "block_ASF", "2J+1", "parity"
+    end subroutine report_mixing_heading
+
+    subroutine report_mixing_block(block, csfs, levels, degeneracy, parity)
+        integer, intent(in) :: block, csfs, levels, degeneracy, parity
+
+        write (output_unit, "(3i12,2i7)") block, csfs, levels, degeneracy, parity
+    end subroutine report_mixing_block
+
+    ! Keep each per-rank value identifiable if output from multiple ranks interleaves.
+    subroutine report_pair_counts(source, block, rank, reused, other_label, other_count)
+        character(*), intent(in) :: source, other_label
+        integer, intent(in) :: block, rank
+        integer(int64), intent(in) :: reused, other_count
+
+        write (output_unit, "(a,i0,a,i0,2x,a19,1x,a,i0)") source//" block ", block, " rank ", rank, &
+            "reused_pairs", "= ", reused, source//" block ", block, " rank ", rank, other_label, "= ", other_count
+    end subroutine report_pair_counts
+
+    subroutine report_sorted_coefficients(block, one_electron, two_electron)
+        integer, intent(in) :: block
+        integer(int64), intent(in) :: one_electron, two_electron
+
+        write (output_unit, "(/,a,i0,a)") "Angular coefficients block ", block, " sorted"
+        write (output_unit, "(a,i0)") "one-electron coefficients = ", one_electron, &
+            "two-electron coefficients = ", two_electron
+        flush (output_unit)
+    end subroutine report_sorted_coefficients
+end module terminal_output

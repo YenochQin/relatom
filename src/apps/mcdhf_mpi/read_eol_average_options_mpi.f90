@@ -110,8 +110,7 @@ contains
         fixed_orbital_count = orbital_count - selected_subshell_count
         if (fixed_orbital_count == orbital_count) then
             if(mpi_rank == 0)                                                 &
-                write (output_unit,*)"All subshell radial wavefunctions are fixed;",&
-                " performing CI calculations with RCI."
+                write (output_unit,*)"All radial wavefunctions are fixed. Performing CI calculations with RCI."
         end if
 
         ! Determine orbital updating order

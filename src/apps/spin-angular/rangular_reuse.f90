@@ -319,8 +319,9 @@ contains
         ! Local declarations
         integer(int64) :: used_bytes
         used_bytes = fixed_bytes + entry_bytes*entry_count + 8_int64*stored_key_word_count + 28_int64*stored_term_count
-        write (output_unit, "(A,I0,A,I0,A,I0,A,I0)")  "Angular reuse block ",symmetry_block_index,": hits=",cache_hit_count, &
-            ", pairs=",pair_count,", cache reserved bytes=",reserved_bytes
+        write (output_unit, "(a,i0)") "Angular reuse block ", symmetry_block_index
+        write (output_unit, "(a,t22,a,i0)") "hits", "= ", cache_hit_count, "pairs", "= ", pair_count, &
+            "cache reserved bytes", "= ", reserved_bytes
         if (report_open) then
             write(report_unit,'(I0,10(",",I0))') symmetry_block_index,pair_count,cache_hit_count,cache_miss_count, &
                 & cache_bypass_count,uncached_miss_count, &

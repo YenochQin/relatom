@@ -39,7 +39,12 @@ contains
         ! Use |kappa| for the finite-nucleus origin exponent and sqrt(kappa**2 - (Z/c)**2) for a point nucleus.
         squared_nuclear_coupling = nuclear_charge/speed_of_light_au
         squared_nuclear_coupling = squared_nuclear_coupling*squared_nuclear_coupling
+        if (report_progress) write (output_unit, "(a,i0,/,a)") "final_orbital_count = ", final_orbital_count, &
+            "  kappa     n  Symmetry"
         do orbital_index = 1, final_orbital_count
+            if (report_progress) write (output_unit, "(i7,1x,i5,2x,a)") &
+                final_orbital_kappa(orbital_index), final_orbital_principal_n(orbital_index), &
+                final_orbital_symmetry_labels(orbital_index)
             final_orbital_energy_parameters(orbital_index) = -1.0_real64
             absolute_kappa = abs(final_orbital_kappa(orbital_index))
             if (nuclear_model_parameter_count > 0) then

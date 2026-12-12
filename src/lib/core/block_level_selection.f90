@@ -5,8 +5,25 @@ module block_level_selection
 
     ! Module interface
     private
-    public :: read_block_level_selection
+    public :: read_block_level_selection, report_symmetry_blocks
 contains
+    subroutine report_symmetry_blocks(block_labels)
+        use, intrinsic :: iso_fortran_env, only: output_unit
+        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
+        character(8), intent(in) :: block_labels(*)
+        integer :: block
+
+        if (symmetry_block_count == 1) then
+            write (output_unit, "(a,/)") "There is 1 symmetry block."
+        else
+            write (output_unit, "(a,i0,a,/)") "There are ", symmetry_block_count, " symmetry blocks."
+        end if
+        write (output_unit, "(a)") "Columns: block index,   J/parity,    CSF count."
+        do block = 1, symmetry_block_count
+            write (output_unit, "(i17,a12,i16)") block, trim(adjustl(block_labels(block))), csf_counts_by_block(block)
+        end do
+    end subroutine report_symmetry_blocks
+
     subroutine read_block_level_selection(block_labels, abort_handler)
         ! Module dependencies
         use calculation_file_units, only: calculation_log_unit, ensure_calculation_log
@@ -28,15 +45,9 @@ contains
         optional :: abort_handler
 
         ! Local declarations
-        integer :: display_block_index, block_index, block_csf_count, previous_selection_count, input_status, parse_status
+        integer :: block_index, block_csf_count, previous_selection_count, input_status, parse_status
         character(len=256) :: selection_input
         character(len=128) :: selection_error
-
-        write (output_unit, *) "There are ", symmetry_block_count, " symmetry blocks. Columns: ", &
-            "block index, angular momentum J/parity, configuration state function count."
-        write (output_unit, "( 4(I3, 1X, A, I8, 5X) )") (display_block_index,trim(block_labels(display_block_index)), &
-            & csf_counts_by_block(display_block_index),display_block_index=1&
-            ,symmetry_block_count)
 
         eigenvector_counts_by_block = 0
         highest_selected_level_by_block = 0
@@ -48,8 +59,8 @@ contains
         selected_level_count = 0
         do block_index = 1, symmetry_block_count
             block_csf_count = csf_counts_by_block(block_index)
-            write (output_unit, *) "Block ", block_index, "  block_csf_count = ", block_csf_count, "  J/parity = ", &
-                trim(block_labels(block_index))
+            write (output_unit, "(a,i0,a,i0,2a)") "Block ", block_index, "  block_csf_count = ", block_csf_count, "  J/parity = ", &
+                trim(adjustl(block_labels(block_index)))
 
             previous_selection_count = selected_level_count
             parse_status = no_levels_selected

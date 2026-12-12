@@ -67,6 +67,7 @@ add_library(core STATIC
     sparse_symmetric_matvec.f90
     radial_origin_solution.f90
     program_banners.f90
+    terminal_output.f90
     run_timer.f90
     csf_progress.f90
 )

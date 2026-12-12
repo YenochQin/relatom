@@ -57,13 +57,39 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         output = result.stdout + result.stderr
         if failure:
             assert result.returncode != 0 and failure in result.stderr, output
-            assert "Execution complete." not in output, output
+            assert "Calculation Completed :" not in output, output
         else:
-            assert result.returncode == 0 and "Execution complete." in result.stdout, output
+            assert result.returncode == 0 and "Wall time:" in result.stdout, output
+            assert "Execution complete." not in output, output
             assert result.stdout.count("Calculation Completed :") == 1, output
+            if program.startswith(("ci-solver", "mcdhf")):
+                assert result.stdout.count("Columns: block index,   J/parity,    CSF count.") == 1, output
+            if program.startswith("ci-solver"):
+                report = result.stdout.split("[Output]")[1].split("Calculation Completed :")[0].replace("\n", "")
+                assert ".cimix" in report and ".cisum" in report, output
+                assert "MIXing coefficients File generated" not in output and "Finish time, Statistics" not in output
+            if program.startswith("mcdhf"):
+                counts = [line for line in result.stdout.splitlines() if line.startswith(
+                    ("Configuration state functions (csf_count)", "Symmetry blocks (symmetry_block_count)")
+                )]
+                assert len(counts) == 2 and counts[0].index("=") == counts[1].index("="), output
+            if program.startswith("spin-angular"):
+                assert "Block = 1 , csf_count = " in result.stdout, output
+                assert "\nAnalysing sparse matrix array definition file\n------ complete ------\n" in output, output
+                assert "\nAngular coefficients block 1 sorted\none-electron coefficients = " in output, output
+                assert "\ntwo-electron coefficients = " in output, output
+        assert all(len(line) <= 80 for line in result.stdout.splitlines()), output
+        if mpi:
+            assert result.stdout.index("Work Dir (Parallel I/O):") < result.stdout.index("=" * 80), output
         assert result.stdout.splitlines().count("Input files") == 1, output
-        assert result.stdout.count("Start Calculation :") == 1, output
-        assert result.stdout.index("\nInput files\n") < result.stdout.index("Start Calculation :"), output
+        assert result.stdout.count("Start Calculation:") == 1, output
+        assert result.stdout.index("Start Calculation:") < result.stdout.index("\nInput files\n"), output
+        assert result.stdout.splitlines().count("=" * 80) == 1, output
+        assert result.stdout.index("=" * 80) < result.stdout.index("Name of state:"), output
+        assert "  CSF header       " in result.stdout, output
+        if program != "wfn-estimator":
+            assert "  CSF file         <state>_desc.parquet" in result.stdout, output
+            assert "  CSF header       <state>_header.toml" in result.stdout, output
         assert result.stdout.count("Name of state:") == 1 and "Name of state:" not in result.stderr, output
 
     suffix = "_mpi" if launcher else ""
@@ -299,11 +325,12 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                     assert chunk, prompt.decode()
                     prompt += chunk
             assert prompt.count(b"Enter the atomic state function indices") == 1, prompt.decode()
-            assert b"symmetry blocks. Columns:" in prompt and b"J/parity" in prompt, prompt.decode()
+            assert prompt.count(b"Columns: block index,   J/parity,    CSF count.") == 1, prompt.decode()
+            assert b"There are 2 symmetry blocks." in prompt, prompt.decode()
             remaining_stdout, stderr = process.communicate(b"\n", timeout=30)
             assert process.returncode != 0 and missing_root.encode() in stderr, (prompt + remaining_stdout, stderr)
             assert b"Enter the atomic state function indices" not in stderr
-            assert b"Execution complete." not in prompt + remaining_stdout
+            assert b"Calculation Completed :" not in prompt + remaining_stdout
         finally:
             if process.poll() is None:
                 process.kill()

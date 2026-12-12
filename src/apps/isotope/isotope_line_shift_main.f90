@@ -1,5 +1,6 @@
 ! Combine two ISOTOPE state reports and nuclear data into a line isotope shift.
 program isotope_line_shift_main
+    use terminal_output, only: write_line, startup_rule
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
     use calculation_state_files, only: state_name_length, state_pair_output_path, read_state_pair, &
@@ -68,7 +69,7 @@ program isotope_line_shift_main
 
     logical :: first_lsj_exists,second_lsj_exists
 
-    call begin_run_timer (start_clock_count, "isotope-line-shift", startup=isotope_line_shift_startup)
+    call begin_run_timer (start_clock_count, "isotope-line-shift", startup=isotope_line_shift_startup, defer_rule=.true.)
     mass_heading_ghz = '(1X,"Upper level",5X,"Lower level",5X,"Energy (cm-1)",3X,"NMS-S (GHz u)" &
         &,6X,"NMS (GHz u)",6X,"SMS (GHz u)",8X,"MS (GHz u)")'
     mass_lsj_heading_ghz = '(1X,a,5X,a,5X,"Energy (cm-1)",3X,"NMS-S (GHz u)" &
@@ -131,10 +132,7 @@ program isotope_line_shift_main
     shift_row_format = "(i4,a13,i3,a12,f12.2,3es18.7e3)"
     shift_lsj_row_format = "(a,a10,a,a10,f12.2,3es18.7e3)"
 
-    write(output_unit,*) "Computes line frequency isotope shift parameters and/or energies using"
-    write(output_unit,*) "output files from isotope"
-    write(output_unit,*)
-    write(output_unit,*) "Output file: <state1>.<state2>.(ci)fi"
+    write (output_unit, "(a)") "Output file: <upper>.<lower>.fi or <upper>.<lower>.cifi", startup_rule
 
     ! Read the requested units and options.
     write(output_unit,*)
@@ -256,7 +254,8 @@ program isotope_line_shift_main
     first_isotope_report_path = isotope_shift_report_path(first_state_name, ci_source_choice == "y")
     second_isotope_report_path = isotope_shift_report_path(second_state_name, ci_source_choice == "y")
     call write_run_stage("Input")
-    write (output_unit, "(2x,a)") "Lower report      "//first_isotope_report_path, "Upper report      "//second_isotope_report_path
+    call write_line(output_unit, "  Upper report      "//first_isotope_report_path)
+    call write_line(output_unit, "  Lower report      "//second_isotope_report_path)
     if(ci_source_choice=="y") then
         line_shift_report_path = state_pair_output_path(first_state_name, second_state_name, ".cifi")
     else
@@ -936,12 +935,9 @@ program isotope_line_shift_main
     end if
     write(isotope_shift_output_unit,*)
     close(isotope_shift_output_unit)
-    write(output_unit,*)
-    write(output_unit,*) "program isotope-line-shift finished ..."
-    write(output_unit,*)
-    write(output_unit,*) "Isotope shift parameters/energies written to file ", line_shift_report_path
     call write_run_stage("Output")
-    call finish_run_timer (start_clock_count, "isotope-line-shift")
+    call write_line(output_unit, "  Line shifts       "//line_shift_report_path)
+    call finish_run_timer (start_clock_count)
 contains
 
     pure function linearity_discrepancy(leading_factor,higher_order_factor,reference_leading_factor, &

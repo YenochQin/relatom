@@ -1,5 +1,6 @@
 ! Transform jj-coupled CSF expansions into LSJ expansions and write spectroscopic labels.
 module jj2lsj_conversion
+    use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64
@@ -8,7 +9,7 @@ module jj2lsj_conversion
     implicit none (type, external)
 
     ! Module interface
-    private :: real64
+    private :: real64, write_line
     ! R o u t i n e s
     public  :: transform_asf_to_ls
     ! Expands an atomic state function, which is represented
@@ -1510,14 +1511,14 @@ contains
                     preceding_level_counts(block_index+1) = transition_level_counts_by_block(block_index) + &
                         preceding_level_counts(block_index)
                 end do
-                write (output_unit,*) "Maximum number of ASFs is:",active_level_count
+                write (output_unit, "(a,i0)") "Maximum number of ASFs: ", active_level_count
                 write (output_unit,*) "Enter the level numbers of the ASF which are to be transformed,"
                 do
                     write (output_unit,*) "Enter the block number"
                     call flush_answer_prompt()
                     read (*, "(I2)") requested_block
                     write (output_unit, "(a)") ""
-                    write (output_unit,*) "The block number is:",requested_block
+                    write (output_unit, "(a,i0)") "Block = ", requested_block
                     write (output_unit,*) " e.g. 1 3 4  7 - 20  48  69 - 85 :"
                     call flush_answer_prompt()
                     read (*, "(a)") selection_record
@@ -1580,14 +1581,14 @@ contains
             read *, reporting_weight_threshold
             write (output_unit, "(a)") ""
             if( max_omitted_percent > zero) then
-                write (output_unit,"(A)") "Do you need the output file "//csf_list_path//"?  (y/n)"
+                call write_line(output_unit, "Do you need the output file "//csf_list_path//"?  (y/n)")
                 reply_yes = read_yes_no ()
                 if (reply_yes) then
                     write_csf_list = 1
                 else
                     write_csf_list = 0
                 end if
-                write (output_unit,"(A)") "Do you need the output file "//expansion_path//"?  (y/n)"
+                call write_line(output_unit, "Do you need the output file "//expansion_path//"?  (y/n)")
                 reply_yes = read_yes_no ()
                 if (reply_yes) then
                     write_ls_expansion = 1
@@ -1637,9 +1638,12 @@ contains
             write (output_unit,"(A)") " Seniority notation is used for d shell identification"
         else
             write (output_unit,"(A)") " Nielson-Koster indexes are used for d shell identification in"
-            write (output_unit,"(A)") "   "//label_path
-            if (write_unique_labels == 1) write (output_unit,"(A)") "   "//unique_label_path, "   "//unique_summary_path
-            if (write_ls_expansion == 1) write (output_unit,"(A)") "   "//expansion_path
+            call write_line(output_unit, "   "//label_path)
+            if (write_unique_labels == 1) then
+                call write_line(output_unit, "   "//unique_label_path)
+                call write_line(output_unit, "   "//unique_summary_path)
+            end if
+            if (write_ls_expansion == 1) call write_line(output_unit, "   "//expansion_path)
             write (output_unit,"(A)") " Seniority notation is used in other files"
         end if
         ! 2024 end
@@ -1962,14 +1966,11 @@ contains
                 call profile_emit("jj_rank",phase_start,symmetry_block_index,level_index)
                 if(selection_index == 1) then
                     write (output_unit, *)  " "
-                    write(output_unit,"(A,A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .",&
-                        "  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  ."
-                    write(output_unit, "(A,2X,I4,16X,A,I3)")                            &
-                        " Under investigation is the block:",symmetry_block_index,             &
-                        " The number of eigenvectors:", level_counts_by_block(symmetry_block_index)
-                    write(output_unit,"(A,I10,10X,A,I10)")                              &
-                        " The number of CSF (in jj-coupling):",transition_csf_counts_by_block(symmetry_block_index), &
-                        " The number of CSF (in LS-coupling):",asf_set_ls%csf_set_ls%ls_csf_count
+                    write (output_unit, "(a)") repeat(" . ", 26)
+                    write (output_unit, "(a,i0)") " Block                       = ", symmetry_block_index, &
+                        " Eigenvectors                = ", level_counts_by_block(symmetry_block_index), &
+                        " CSFs (jj-coupling)          = ", transition_csf_counts_by_block(symmetry_block_index), &
+                        " CSFs (LS-coupling)          = ", asf_set_ls%csf_set_ls%ls_csf_count
                 else
                     write (output_unit, *)  " "
                     write(output_unit,"(A)") " .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  ."
@@ -2013,7 +2014,8 @@ contains
                 write (output_unit, *)  " Level  J Parity      CSF contributions"
                 write (output_unit, *)  " "
                 if (level_index > 1   .and.   dabs(jj_weight_sum) > 1.0001_real64) then
-                    write (output_unit,"(A,I0,A,G0)") "  level_index = ",level_index,", jj_weight_sum = ",jj_weight_sum
+                    write (output_unit, "(a,t18,a,i0,/,a,t18,a,g0)") "  level_index", "= ", level_index, &
+                        "  jj_weight_sum", "= ", jj_weight_sum
                     stop "run_ls_coupling_conversion(): program stop A."
                 end if
                 displayed_jj_count = 5
@@ -2033,7 +2035,7 @@ contains
                 asf_set_ls%asf(level_index)%two_j = csf_total_j_code(ranked_csf_indices(1)+first_csf_index-1) - 1
                 call format_half_integer(asf_set_ls%asf(level_index)%two_j,j_text,j_text_length)
                 write (output_unit, &
-                    '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))')  &
+                    '(1x,i4,1x,2a4,2x,100(2(3x,f8.5," of ",i0),:,/,16x))')  &
                     active_level_indices(level_index),j_text(1:j_text_length),               &
                     asf_set_ls%asf(level_index)%parity,(ranked_component_values(component_rank), &
                         ranked_csf_indices(component_rank),component_rank=1,displayed_jj_count)
@@ -2098,7 +2100,7 @@ contains
                 phase_start=profile_time()
                 call format_half_integer(asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%two_j,j_text,j_text_length)
                 write (output_unit, &
-                    '(1x,i4,1x,2a4,2x,100(3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7,3x,f8.5," of",i7/16x))')  &
+                    '(1x,i4,1x,2a4,2x,100(2(3x,f8.5," of ",i0),:,/,16x))')  &
                     asf_set_ls%asf(level_index)%level_number,j_text(1:j_text_length), &
                     asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%parity,                   &
                     (ranked_ls_weights(component_rank),ranked_csf_indices(component_rank),component_rank=1,5)
@@ -2345,13 +2347,15 @@ contains
                 orbital_labels(occupied_orbital_index)(4:4) = "-"
             end if
         end do
-        write(output_unit,'(4x,i9,")",100(a4,"(",i2,")",2x))') csf_number_local,(orbital_labels(occupied_orbital_index), &
+        write(output_unit,'(4x,i9,")",6(a4,"(",i2,")",2x),:,/,(14x,6(a4,"(",i2,")",2x)))') &
+                csf_number_local,(orbital_labels(occupied_orbital_index), &
             csf_occupation(occupied_orbital_indices(occupied_orbital_index),csf_index),occupied_orbital_index=1, &
                 occupied_orbital_count)
-        write(output_unit,'(18x,a4,100(6x,a4))')(shell_j_labels(occupied_orbital_index), &
+        write(output_unit,'(12x,6(6x,a4),:,/,(12x,6(6x,a4)))')(shell_j_labels(occupied_orbital_index), &
             occupied_orbital_index=1,occupied_orbital_count)
         call format_half_integer(csf_total_j_code(csf_index)-1,formatted_j,text_length)
-        write(output_unit,'(31x,a4,100(6x,a5))')(intermediate_j_labels(occupied_orbital_index),occupied_orbital_index=2, &
+        write(output_unit,'(31x,a4,4(6x,a5),:,/,(24x,5(6x,a5)))') &
+                (intermediate_j_labels(occupied_orbital_index),occupied_orbital_index=2, &
             occupied_orbital_count-1),formatted_j(1:text_length)
         deallocate(occupied_orbital_indices)
         deallocate(shell_j_labels)
@@ -2402,11 +2406,13 @@ contains
             nl_labels(occupied_shell_index)(3:3) = orbital_letters(csf_set_ls%shell(occupied_shell_indices(occupied_shell_index))%l)
         end do
         if (destination_unit == output_unit) then
-            write(destination_unit,'(i10,")",4x,100(a3,"(",i2,")",2x))')csf_index,(nl_labels(occupied_shell_index), &
+            write(destination_unit,'(i10,")",4x,7(a3,"(",i2,")",2x),:,/,(15x,7(a3,"(",i2,")",2x)))') &
+                csf_index,(nl_labels(occupied_shell_index), &
                 csf_set_ls%csf(csf_index)%occupation(occupied_shell_indices(occupied_shell_index)),occupied_shell_index=1, &
                     occupied_shell_count)
             call format_half_integer(csf_set_ls%csf(csf_index)%two_j,formatted_j,text_length)
-            write(destination_unit,'(19x,a4,100(5x,a4))')(shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
+            write(destination_unit,'(14x,7(5x,a4),:,/,(14x,7(5x,a4)))') &
+                (shell_term_labels(occupied_shell_index),occupied_shell_index=1, &
                 occupied_shell_count),(intermediate_term_labels(occupied_shell_index),occupied_shell_index=2,occupied_shell_count),&
                 formatted_j(1:text_length)
         else

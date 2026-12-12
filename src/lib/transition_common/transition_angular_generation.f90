@@ -201,13 +201,9 @@ contains
             if (present(reduce_counts)) call reduce_counts(sort_counts)
             if (process_rank > 0) return
             if (sort_counts(2) == 0) return
-            if (process_rank == 0) then
-                if (.not. present(reduce_counts)) return
-                write (output_unit, "(2a,i0,a,i0,a,i0)") trim(phase), " sorted: coefficients=", sort_counts(1), &
-                    ", ranks rebuilt=", sort_counts(2), "/", process_count
-            else
-                write (output_unit, "(2a,i0)") trim(phase), " sorted: coefficients=", sort_counts(1)
-            end if
+            if (process_rank == 0 .and. .not. present(reduce_counts)) return
+            write (output_unit, "(2a,/,a,i0)") trim(phase), " sorted", "coefficients  = ", sort_counts(1)
+            if (process_rank == 0) write (output_unit, "(a,i0,a,i0)") "ranks rebuilt = ", sort_counts(2), "/", process_count
             flush (output_unit)
         end subroutine report_sorted_coefficients
     end subroutine prepare_angular_coefficients

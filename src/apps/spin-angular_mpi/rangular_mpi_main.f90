@@ -1,6 +1,7 @@
 ! Generate indexed rank-local angular-coefficient shards for MPI MCDHF.
 program rangular_mpi_main
     ! Module dependencies
+    use terminal_output, only: report_csf_inputs
     use, intrinsic :: iso_fortran_env, only: output_unit
     use csf_descriptor_reader, only: descriptor_header_path
     use run_timer, only: write_run_stage
@@ -68,19 +69,18 @@ program rangular_mpi_main
         & start_clock_count, &
         startup_directory, permanent_directory, scratch_directory, "RANGULAR_MPI", banner=spin_angular_banner, &
             startup=spin_angular_startup, &
-        input_files=angular_startup_files(input_options%input_filename, &
-            descriptor_header_path(input_options%input_filename, input_options%header_filename), input_options%lbl_directory))
+        input_files=angular_startup_files(input_options%lbl_directory))
     if (len(input_options%lbl_directory) > 0) then
         if (input_options%lbl_directory(1:1) /= "/") &
             input_options%lbl_directory = trim(startup_directory)//"/"//input_options%lbl_directory
     end if
     call read_mpi_state_name(state_name)
-    call read_mpi_state_settings("Use zero-first partition from descriptor header? (y/n)", use_zero_first_partition)
+    call read_mpi_state_settings("Use zero-first partition from CSF header? (y/n)", use_zero_first_partition)
     calculation_files = files_for_state(state_name)
     if (mpi_rank == 0) call write_run_stage("Input")
     if (input_options%input_filename == "") input_options%input_filename = calculation_files%descriptors
-    if (mpi_rank == 0) write (output_unit, "(2x,a)") "Basis descriptor  "//input_options%input_filename, &
-        "Basis header      "//descriptor_header_path(input_options%input_filename, input_options%header_filename)
+    if (mpi_rank == 0) call report_csf_inputs(output_unit, input_options%input_filename, &
+        descriptor_header_path(input_options%input_filename, input_options%header_filename))
     if (mpi_rank == 0) then
         open(newunit=angular_log_unit,file=trim(startup_directory)//"/"//calculation_files%angular_log,status="UNKNOWN")
         write(angular_log_unit,"(A)") trim(state_name)
@@ -117,8 +117,7 @@ program rangular_mpi_main
     do symmetry_block_index = 1, symmetry_block_count
         csf_count = csf_counts_by_block(symmetry_block_index)
         if (mpi_rank == 0) then
-            write (output_unit, *)
-            write (output_unit, *) "Block ", symmetry_block_index, ", csf_count = ", csf_count
+            write (output_unit, "(/,a,i0,a,i0,/)") "Block = ", symmetry_block_index, " , csf_count = ", csf_count
         end if
         stage_start_count = stage_clock()
         call allocate_shared_csf(csf_count)
@@ -144,6 +143,6 @@ program rangular_mpi_main
     if (debug_output_enabled .and. angular_debug_unit /= -1) close(angular_debug_unit)
     call record_stage("program_before_finalize_including_interaction_input",0,program_start_count)
     call close_stage_profile()
-    call finish_mpi_application (mpi_rank, start_clock_count, "RANGULAR_MPI")
+    call finish_mpi_application (mpi_rank, start_clock_count)
     stop
 end program rangular_mpi_main

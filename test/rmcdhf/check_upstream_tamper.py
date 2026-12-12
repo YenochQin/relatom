@@ -34,6 +34,7 @@ from check_upstream import (
     SCIENTIFIC_OUTPUT_SNAPSHOT,
     MPI_RANK_SCRATCH_SNAPSHOT,
     STANDARD_OUTPUT_ROUTING_SNAPSHOT,
+    STDOUT_ADJUSTMENTS_SNAPSHOT,
     MCP_COLUMN_BOUNDS_SNAPSHOT,
     MPI_MCP_IO_SNAPSHOT,
     MPI_MODULE_TARGET_SNAPSHOT,
@@ -84,6 +85,8 @@ def main() -> None:
         paths += [current_source_path(root, name) for name in mcp_snapshot["added"]]
         phase = json.loads((root / CI_ROOT_PHASE_SNAPSHOT).read_text())
         paths += [current_source_path(root, name) for name in phase["added"]]
+        adjustments = json.loads((root / STDOUT_ADJUSTMENTS_SNAPSHOT).read_text())
+        paths += [current_source_path(root, name) for name in adjustments["added"]]
         paths += list((root / "docs/reference").glob("rmcdhf_*.json"))
         for source in paths:
             target = work / source.relative_to(root)
@@ -129,6 +132,7 @@ def main() -> None:
                          MPI_MODULE_TARGET_SNAPSHOT, UNUSED_PROCEDURES_SNAPSHOT, NATIVE_ARRAY_STORAGE_SNAPSHOT,
                          RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT, SCIENTIFIC_OUTPUT_SNAPSHOT,
                          MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
+                         STDOUT_ADJUSTMENTS_SNAPSHOT, "src/lib/mcdhf_common/scf_iteration_output.f90",
                          COMMON_VARIABLE_NAMES_SNAPSHOT,
                          DIAGNOSTIC_LABELS_SNAPSHOT,
                          V3_J_LABELS_SNAPSHOT,
@@ -191,7 +195,8 @@ def main() -> None:
                             APP_LOCAL_NAMES_SNAPSHOT, SHARED_COMMENT_CLEANUP_SNAPSHOT, SHARED_VARIABLE_IMPORTS_SNAPSHOT,
                             MPI_MODULE_TARGET_SNAPSHOT, COMMON_VARIABLE_NAMES_SNAPSHOT, UNUSED_PROCEDURES_SNAPSHOT,
                             NATIVE_ARRAY_STORAGE_SNAPSHOT, RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT,
-                            SCIENTIFIC_OUTPUT_SNAPSHOT, MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT):
+                            SCIENTIFIC_OUTPUT_SNAPSHOT, MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
+                            STDOUT_ADJUSTMENTS_SNAPSHOT):
                 snapshot = json.loads(original)
                 name = next(iter(read_snapshot(target)["files"]))
                 snapshot["files"][name]["after_suite_sha256"] = "0" * 64

@@ -30,6 +30,13 @@ def solver_output(work: Path) -> str:
     return (work / "scf.stdout").read_text()
 
 
+def solver_finished(output: str) -> bool:
+    return "RMCDHF_MPI: Execution complete." in output or bool(re.search(
+        r"^Calculation Completed : \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}\n"
+        r"Wall time: (?:\d+ seconds|unavailable)$", output, re.M
+    ))
+
+
 def reached_iteration_limit(output: str) -> bool:
     return ("Self-consistent field did not converge within maximum_scf_iterations" in output
             or "Maximum iterations in SCF Exceeded" in output)
@@ -37,7 +44,7 @@ def reached_iteration_limit(output: str) -> bool:
 
 def converged_iterations(work: Path) -> int:
     output = solver_output(work)
-    if "RMCDHF_MPI: Execution complete." not in output or reached_iteration_limit(output):
+    if not solver_finished(output) or reached_iteration_limit(output):
         raise ValueError(f"{work}: solver did not finish at its SCF convergence criterion")
     numbers = list(map(int, re.findall(r"^\s*Iteration number\s+(\d+)\s*$", output, re.M)))
     if not numbers or numbers != list(range(1, len(numbers) + 1)):
@@ -47,7 +54,7 @@ def converged_iterations(work: Path) -> int:
 
 def logged_science(work: Path, iterations: int, pairs: int, roots: int) -> dict:
     output = solver_output(work)
-    if "RMCDHF_MPI: Execution complete." not in output:
+    if not solver_finished(output):
         raise ValueError(f"{work}: solver completion missing")
     sections = re.split(r"^\s*Iteration number\s+(\d+)\s*$", output, flags=re.M)
     if list(map(int, sections[1::2])) != list(range(1, iterations + 1)):

@@ -43,7 +43,7 @@ program nucleus_main
     close (namelist_unit, iostat=namelist_io_status, iomsg=namelist_io_message)
     if (namelist_io_status /= 0) error stop "Closing "//nucleus_data_filename//": "//trim(namelist_io_message)
     write (output_unit, "(/,a,/,2x,a)") "[Output]", "Wrote "//nucleus_data_filename//"."
-    call finish_run_timer (start_clock_count, "nucleus")
+    call finish_run_timer (start_clock_count)
 
 contains
 

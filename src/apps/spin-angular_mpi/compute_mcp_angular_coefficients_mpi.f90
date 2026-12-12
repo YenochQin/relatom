@@ -11,6 +11,7 @@ contains
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
     subroutine compute_spin_angular_coefficients_mpi (symmetry_block_index, is_restart, indexed_output, lbl_prefix)
         ! Module dependencies
+        use terminal_output, only: report_sorted_coefficients
         use mpi_indexed_mcp, only: indexed_mcp
         use mpi_io_errors, only: fail_input_io_mpi
         use mpi_run_logging, only: csf_progress_reporter
@@ -18,7 +19,7 @@ contains
         use mcp_generation_options, only: mcp_temporary_units, angular_coefficient_cutoff
         use calculation_file_units, only: summary_output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64, error_unit
+        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
         use rangular_profile, only: stage_clock, record_stage
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
         use mpi_state,           only:  mpi_rank, mpi_process_count
@@ -263,10 +264,7 @@ contains
         if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, indexed_output%unit, &
             "spin-angular sort summary reduction")
         if (mpi_rank == 0) then
-            write (output_unit, "(a,i0,a,i0,a,i0)") "Angular coefficients block ", symmetry_block_index, &
-                " sorted one-electron coefficients = ", block_sorted_counts(1), &
-                ", two-electron coefficients = ", block_sorted_counts(2)
-            flush (output_unit)
+            call report_sorted_coefficients(symmetry_block_index, block_sorted_counts(1), block_sorted_counts(2))
         end if
         if (associated(two_electron_counts_by_rank)) then
             deallocate(two_electron_counts_by_rank)

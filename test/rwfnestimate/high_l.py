@@ -103,7 +103,7 @@ def main() -> None:
     shutil.copyfile(Path(__file__).parent / "fixtures" / f"{args.element}.nucleus.nml",
                     directory / "nucleus.nml")
     log = run(bindir / "wfn-estimator", directory, "case\ny\n2\n*\n")
-    assert "wfn-estimator: Execution complete." in log
+    assert "Calculation Completed :" in log
     for error in (
         "Unable to compute",
         "calculate_radial_dirac_coefficients: Join",
