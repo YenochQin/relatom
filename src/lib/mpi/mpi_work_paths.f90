@@ -69,7 +69,7 @@ contains
                         write (error_unit, *)  " error061 cannot read USER for the MPI work directory, rank = ", mpi_rank
                         write (error_unit, *)  " error061 MPI work directory setup failed, calling MPI_ABORT"
                         flush (error_unit)
-                        call mpi_abort(mpi_comm_world, mpi_error_code, mpi_return_code)
+                        call mpi_abort(mpi_comm_world, 1, mpi_return_code)
                     end if
 
                     scratch_environment_path = "/scratch/"//user_name
@@ -78,7 +78,7 @@ contains
                     write (error_unit, *)  " error062 MPI_TMP path is too long, rank = ", mpi_rank
                     write (error_unit, *)  " error062 MPI work directory setup failed, calling MPI_ABORT"
                     flush (error_unit)
-                    call mpi_abort(mpi_comm_world, mpi_error_code, mpi_return_code)
+                    call mpi_abort(mpi_comm_world, 1, mpi_return_code)
                 end if
 
                 rank_scratch_root = scratch_environment_path

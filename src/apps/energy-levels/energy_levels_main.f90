@@ -35,9 +35,17 @@ program energy_levels_main
     character(len=:), allocatable :: mixing_path_input, mixing_paths(:), output_path, input_files(:)
     character(len=512) :: output_message
     integer :: file_index, file_count, input_read_status, merged_level_count, table_unit, output_status
-    logical :: include_configuration_column
+    logical :: include_configuration_column, output_exists
 
     call read_command_line(mixing_paths, file_count, output_path)
+    ! Keep an existing destination connected without truncating it. Check each resolved
+    ! input against that unit, and never reopen the path after interactive input.
+    table_unit = output_unit
+    if (allocated(output_path)) then
+        inquire (file=output_path, exist=output_exists, iostat=output_status, iomsg=output_message)
+        if (output_status /= 0) call fail(output_path, trim(output_message))
+        if (output_exists) call open_table('old')
+    end if
     if (file_count == 0) then
         call write_run_startup (output_unit, "energy-levels", startup=energy_levels_startup)
     else
@@ -73,12 +81,8 @@ program energy_levels_main
         end do
     end select
     if (merged_level_count == 0) call fail('input', 'no energy levels found')
-    table_unit = output_unit
-    if (allocated(output_path)) then
-        open (newunit=table_unit, file=output_path, status='replace', action='write', &
-            iostat=output_status, iomsg=output_message)
-        if (output_status /= 0) call fail(output_path, trim(output_message))
-    end if
+    ! A file or link created while reading must not be replaced.
+    if (allocated(output_path) .and. table_unit == output_unit) call open_table('new')
     call print_levels(table_unit, merged_levels(:merged_level_count), include_configuration_column)
     if (allocated(output_path)) then
         close (table_unit, iostat=output_status, iomsg=output_message)
@@ -89,6 +93,25 @@ program energy_levels_main
     call write_timestamp (output_unit, 'Date and Time:')
 
 contains
+
+    subroutine open_table(file_status)
+        character(*), intent(in) :: file_status
+
+        open (newunit=table_unit, file=output_path, status=file_status, action='write', position='rewind', &
+            iostat=output_status, iomsg=output_message)
+        if (output_status /= 0) call fail(output_path, trim(output_message))
+    end subroutine open_table
+
+    subroutine check_input_path(path)
+        character(*), intent(in) :: path
+        integer :: connected_unit, status
+
+        if (table_unit == output_unit) return
+        ! INQUIRE identifies the connected file even through symbolic and hard links.
+        inquire (file=path, number=connected_unit, iostat=status)
+        if (status /= 0) call fail(path, 'cannot check input file identity')
+        if (connected_unit == table_unit) call fail(output_path, 'output would overwrite input file: '//path)
+    end subroutine check_input_path
 
     subroutine read_command_line(paths, path_count, export_path)
         character(len=:), allocatable, intent(out) :: paths(:), export_path
@@ -140,11 +163,11 @@ contains
         integer :: allocation_status, file_level_count, symmetry_block_count
         integer :: symmetry_block_index, block_csf_count, block_level_count, two_j_plus_one, parity_code, first_block_level_index, &
             & last_block_level_index, expected_last_file_level_index, suffix_start
-        real(real64) :: hamiltonian_energy_shift
         type(mixing_file) :: input_file
         integer :: block_read_status
 
         suffix_start = index(mixing_file_path, '.', back=.true.)
+        call check_input_path(mixing_file_path)
         call open_mixing_input(input_file, mixing_file_path)
         write (output_unit, '(a)') '  Mixing file       '//mixing_file_path
         file_level_count = input_file%level_count
@@ -179,14 +202,17 @@ contains
             first_block_level_index = last_block_level_index + 1
             last_block_level_index = last_block_level_index + block_level_count
             file_symmetry_blocks(symmetry_block_index) = symmetry_block(first_block_level_index, block_level_count)
-            call read_mixing_levels(input_file, level_table(first_block_level_index:last_block_level_index)% &
-                root_position_in_symmetry_block, &
-                hamiltonian_energy_shift, level_table(first_block_level_index:last_block_level_index)%energy_hartree)
-            if (any(level_table(first_block_level_index:last_block_level_index)%root_position_in_symmetry_block < 1)) call fail &
-                (mixing_file_path, 'invalid root position')
-            ! Restore each block's energy origin before comparing levels across files.
-            level_table(first_block_level_index:last_block_level_index)%energy_hartree = level_table(first_block_level_index: &
-                last_block_level_index)%energy_hartree + hamiltonian_energy_shift
+            block
+                ! Read contiguous arrays before copying into the strided components of the level table.
+                integer :: block_roots(block_level_count)
+                real(real64) :: block_energies(block_level_count), hamiltonian_energy_shift
+
+                call read_mixing_levels(input_file, block_roots, hamiltonian_energy_shift, block_energies)
+                if (any(block_roots < 1)) call fail(mixing_file_path, 'invalid root position')
+                level_table(first_block_level_index:last_block_level_index)%root_position_in_symmetry_block = block_roots
+                level_table(first_block_level_index:last_block_level_index)%energy_hartree = &
+                    block_energies + hamiltonian_energy_shift
+            end block
             level_table(first_block_level_index:last_block_level_index)%total_j_text = block_total_j_text
             level_table(first_block_level_index:last_block_level_index)%parity_symbol = block_parity_symbol
         end do
@@ -234,6 +260,7 @@ contains
         inquire (file=label_file_path, exist=label_file_exists, iostat=label_io_status)
         if (label_io_status /= 0) call fail(label_file_path, 'cannot check for LSJ labels')
         if (.not. label_file_exists) return
+        call check_input_path(label_file_path)
         open (newunit=label_input_unit, file=label_file_path, form='formatted', status='old', action='read', iostat=label_io_status)
         if (label_io_status /= 0) call fail(label_file_path, 'cannot open LSJ labels')
         write (output_unit, '(a)') '  Level labels      '//label_file_path

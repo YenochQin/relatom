@@ -119,6 +119,46 @@ def check_multiple_files(binary: Path, work: Path) -> None:
     ]
 
 
+def check_output_conflicts(binary: Path, work: Path) -> None:
+    state = work / "protected"
+    scf = state.with_suffix(".mix")
+    ci = work / "other state.cimix"
+    write_stream(scf, 1, 4, [block(1, 1, [1], -2.0, [0.0])])
+    write_stream(ci, 1, 4, [block(1, 1, [1], -1.0, [0.0])])
+    scf_labels = scf.with_suffix(".mcdhf.lsj.labels")
+    ci_labels = ci.with_suffix(".ci.lsj.labels")
+    header = " Pos   J   Parity      Energy Total      Comp. of ASF\n"
+    scf_labels.write_text(header + label(1, "0", "+", -2.0, "scf"))
+    ci_labels.write_text(header + label(1, "0", "+", -1.0, "ci"))
+    originals = {path: path.read_bytes() for path in (scf, ci, scf_labels, ci_labels)}
+    linked_mix = work / "linked.level"
+    linked_mix.symlink_to(scf.name)
+    linked_labels = work / "linked.cilevel"
+    linked_labels.hardlink_to(ci_labels)
+
+    for inputs, target, stdin in (
+        ([scf], scf, ""),
+        ([state], linked_mix, ""),
+        ([scf, ci], ci, ""),
+        ([scf, ci], linked_labels, ""),
+        ([], scf_labels, f"{state}\n\n"),
+        ([], ci, f"{scf}\n{ci}\n\n"),
+    ):
+        result = run(binary, "--output", target, *inputs, stdin=stdin)
+        assert result.returncode != 0 and "output would overwrite input" in result.stderr, result
+        assert str(target) in result.stderr and "Wrote energy levels" not in result.stdout, result
+        assert all(path.read_bytes() == expected for path, expected in originals.items())
+    assert linked_mix.is_symlink() and linked_mix.samefile(scf)
+    assert linked_labels.samefile(ci_labels)
+
+    # Workflows may pre-create a temporary table or replace an earlier export.
+    export = work / "previous.cilevel"
+    export.write_text("old table\n" * 200)
+    result = run(binary, ci, "--output", export)
+    assert result.returncode == 0 and not result.stderr, result
+    assert export.read_text() == table(run(binary, ci).stdout)
+
+
 def check_invalid_files(binary: Path, data: Path, work: Path) -> None:
     bad = work / "invalid.cimix"
     write_stream(bad, 1, 4, [block(1, 1, [1], -1.0, [0.0])])
@@ -228,6 +268,7 @@ def main() -> None:
         work = Path(directory)
         check_real_fixture(binary, data, work)
         check_multiple_files(binary, work)
+        check_output_conflicts(binary, work)
         check_degenerate_symmetries(binary, work)
         check_invalid_files(binary, data, work)
         check_state_selection(binary, work)

@@ -60,3 +60,30 @@
 管道交互在回答前收到完整的对称块表和第二块提示，无效回答从标准错误报告并非零退出。
 Ni I 的 9 个能级及 CI 夹具分别通过 `.level` 和 `.cilevel` 导出，和原表逐字节一致，
 并由实际 CSV 转换器读取。CI 夹具也通过 ML 的 `Pos` 与混合矩阵行对齐检查。
+
+## MPI 多进程复验（2026-12-12，待完成）
+
+本次复验基于 `cf96d73d` 及工作区的 [MPI 工作目录修复](../../src/lib/mpi/mpi_work_paths.f90)。
+上文的双进程结果早于这次修复。无 `disks` 文件时，若 `MPI_TMP` 和 `USER` 均未设置（`error061`）
+或 `MPI_TMP` 超过 128 个字符（`error062`），程序现在会刷新标准错误并以错误码 1 调用 `MPI_ABORT`。
+直接以单进程启动 `spin-angular_mpi`、`mcdhf_mpi` 和 `ci-solver_mpi`，两种情况均在 `stderr`
+收到相应诊断，退出码均为 1。
+
+本地 macOS 环境中，Open MPI 启动器在运行 RelAtom 前报告
+`bind() failed for port 0: Operation not permitted (1)`。单独运行 `mpiexec -n 2 /usr/bin/true`
+也以 213 退出。启动器的非零退出码不能用来确认多进程异常处理生效。
+
+在允许 MPI 本地通信、至少有 4 个可用进程槽位的 Linux 计算节点上，用包含上述修复、启用串行应用和 MPI
+的测试构建复验。从 RelAtom 仓库根目录执行，按实际构建位置调整 `build_dir`。
+
+```fish
+set build_dir ../temp/tests/suite-gf16
+env TMPDIR="$PWD/../temp/tests" ctest --test-dir "$build_dir" --output-on-failure --no-tests=error \
+    -R '^(f2018_cpath_io_mpi|state_workflow_mpi)$'
+```
+
+确认以下两项均被执行并通过，再补记源码版本、MPI 版本和结果。
+
+- [f2018_cpath_io_mpi](../../test/f2018/check_cpath_io.py) 核对双进程异常退出时的诊断只写入 `stderr`，
+  作业非零退出且不打印正常结束信息。正常路径核对双进程共享目录和四进程分目录的摘要及计时只输出一次。
+- [state_workflow_mpi](../../test/test_state_workflow.py) 核对双进程状态工作流能正常完成，ASF 选择与结果检查通过。

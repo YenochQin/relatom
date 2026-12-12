@@ -42,6 +42,19 @@ def run(work: Path, roots: list[Path], *, use_disks: bool) -> list[str]:
     return lines
 
 
+def check_setup_failures(work: Path, launcher: list[str], binary: Path) -> None:
+    # Set the environment on the ranks so the launcher cannot restore USER.
+    for options, diagnostic in (
+        (["-u", "MPI_TMP", "-u", "USER"], "error061 cannot read USER"),
+        (["MPI_TMP=" + "x" * 129], "error062 MPI_TMP path is too long"),
+    ):
+        result = subprocess.run([*launcher, "env", *options, binary], cwd=work,
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert diagnostic in result.stderr and diagnostic not in result.stdout, result
+        assert "Calculation Completed :" not in result.stdout, result.stdout
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="cpath-io-") as temporary:
         work = Path(temporary).resolve()
@@ -49,6 +62,7 @@ def main() -> None:
         root_a.mkdir()
         root_b.mkdir()
 
+        check_setup_failures(work, [sys.argv[1], "-n", "2"], Path(sys.argv[2]).resolve())
         lines = run(work, [root_a] * 2, use_disks=False)
         assert lines.count(f"Work Dir (Parallel I/O): {root_a}") == 1, lines
 
