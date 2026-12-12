@@ -3,6 +3,7 @@ LIBRARIES="rangular_support spin_angular breit_angular_support mpi_module core g
 LAPACK=true
 ISMPI=true
 FILES="
+native_lbl_reuse.f90
 rangular_mpi_input.f90
 read_calculation_options.f90
 write_mcp_sparsity_summary_mpi.f90

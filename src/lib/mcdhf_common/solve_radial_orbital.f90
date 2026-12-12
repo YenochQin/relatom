@@ -10,7 +10,7 @@ contains
     ! Follow step 2 of C. Froese Fischer, Comput. Phys. Rep. 3 (1986), Algorithms 5.2 and 5.3.
     ! Match inward and outward spinors at matching_grid_index. Methods 1 and 2 also iterate the trial energy.
     subroutine solve_radial_orbital(orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
-        & radial_node_count)
+        & radial_node_count, report_energy_reset)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
@@ -68,6 +68,7 @@ contains
         integer, intent(out) :: matching_grid_index
         integer, intent(out) :: radial_node_count
         logical, intent(out) :: solve_failed
+        logical, intent(in) :: report_energy_reset
 
         ! Local declarations
         integer :: solve_iteration, orbital_relativistic_kappa, maximum_solve_iterations, radial_equation_type, &
@@ -104,10 +105,11 @@ contains
             if (orbital_energy_parameters(orbital_index) > 0.0_real64) then
                 lower_trial_energy_bound = orbital_energy_parameters(orbital_index)
             else
-                write (error_unit, &
-                    '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; reset to lower_trial_energy_bound")') &
-                    orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), orbital_energy_parameters( &
-                    & orbital_index)
+                if (report_energy_reset) then
+                    write (error_unit, '("orbital_energy_parameters(",i0,a,")=",es12.4e3,"; reset to lower_trial_energy_bound")') &
+                        orbital_principal_n(orbital_index), trim(orbital_symmetry_labels(orbital_index)), &
+                        orbital_energy_parameters(orbital_index)
+                end if
                 orbital_energy_parameters(orbital_index) = lower_trial_energy_bound
                 if (abs(initial_lower_trial_energy_bound - elast)<=1.0e-6_real64 .and. &
                     radial_solution_methods(orbital_index)<=2) then
@@ -116,6 +118,8 @@ contains
                         & orbital_energy_parameters(orbital_index), trial_large_origin_parameter, &
                         & trial_large_component, trial_small_component, &
                         & trial_orbital_last_grid_index)
+                    ! The analytic fallback has no inward/outward matching point.
+                    matching_grid_index = 0
                     write (output_unit, '(" Returned hydrogenic function for ",1i2,1a2," with"," effective charge ",f7.3)') &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), asymptotic_nuclear_charge
                     return

@@ -1,5 +1,6 @@
 ! Distribute Hamiltonian assembly and solve the requested symmetry blocks.
 module solve_hamiltonian_blocks_mpi_interface
+    use scf_iteration_output, only: write_average_energy
     implicit none (type, external)
 
     ! Module interface
@@ -129,7 +130,7 @@ contains
 
             !  Print Hamiltonian matrix and average energy
 
-            if (mpi_rank == 0) write (output_unit, '(" Average energy = ",es18.10e3," Hartrees")') hamiltonian_energy_shift
+            if (mpi_rank == 0) call write_average_energy(hamiltonian_energy_shift)
 
             ! Subtract the average energy from the diagonal elements
             ! to reduce the condition number of the matrix

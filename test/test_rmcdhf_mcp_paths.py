@@ -177,6 +177,25 @@ def execute(
     return output
 
 
+def check_energy_resets(inputs: Path, command: list[str]) -> None:
+    # The mismatched Z=28 seed and Z=6 potential cause one reset per 1s update.
+    # MPI defaults include extra orbital updates within each iteration.
+    work = shutil.copytree(inputs, inputs.parent / "reset")
+    nucleus = work / "nucleus.nml"
+    nucleus.write_text(re.sub(r"nuclear_charge\s*=\s*\S+", "nuclear_charge = 6.0", nucleus.read_text()))
+    result = subprocess.run(
+        command, cwd=work, input=ANSWERS, text=True, capture_output=True, timeout=30,
+        env=os.environ | {"MPI_TMP": str(work), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
+    )
+    message = "reset to lower_trial_energy_bound"
+    assert result.returncode == 0 and message not in result.stdout, result.stdout + result.stderr
+    resets = [line for line in result.stderr.splitlines() if message in line]
+    assert all("orbital_energy_parameters(1s)" in line for line in resets), result.stderr
+    rows = [line.split() for line in result.stdout.splitlines() if line.startswith("1s ") and len(line) == 80]
+    assert len(resets) == len(rows) >= 2 and len(set(resets)) >= 2, (rows, result.stderr)
+    assert int(rows[0][-2]) > 0 and rows[1][-2] == "0", result.stdout
+
+
 def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
     def read_potentials(work: Path, rank: str) -> list[list[bytes]]:
         lines = (work / rank / "case.spin-angular.bits").read_bytes().splitlines()
@@ -229,6 +248,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
         raw[rank] = indexed_blocks(shard)
 
     solver = str(binaries / "mcdhf_mpi")
+    check_energy_resets(indexed, [*launcher, solver])
     stages = set()
     total_reads = 0
     retained_bits = {}
@@ -397,7 +417,9 @@ def run_format_probe(root: Path, probe: Path, mpiexec: str) -> None:
         assert output.returncode == 0, output.stdout + output.stderr
         return output.stdout
 
-    assert re.search(r"3000000000\s*/\s*5000050000", run("sparsity-count"))
+    report = run("sparsity-count")
+    assert report.count("-" * 30 + " Block 12 completed " + "-" * 30 + "\n\n") == 1, report
+    assert re.search(r"3000000000\s*/\s*5000050000", report)
     run("roundtrip")
     path = root / "probe-0.spin-angular-index"
     data = path.read_bytes()

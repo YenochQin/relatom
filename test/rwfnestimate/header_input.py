@@ -125,6 +125,28 @@ class HeaderInput(unittest.TestCase):
         )
         self.assert_success(result)
 
+    def test_final_source_legend_follows_revisions(self) -> None:
+        seed, folder = self.run_case(toml=self.header)
+        self.assert_success(seed)
+        source = folder / "seed.wfn"
+        (folder / "case.initial.wfn").rename(source)
+        for revise in (False, True):
+            with self.subTest(revise=revise):
+                answers = f"n\ny\n\nn\nn\nn\nn\nn\nn\n\nn\n1\n../{folder.name}/{source.name}\n*\n"
+                answers += "y\n*\n2\n*\nn\n" if revise else "n\n"
+                result, directory = self.run_case(toml=self.header, stdin=answers)
+                self.assert_success(result)
+                output = result.stdout.split("[Output]\n")[1]
+                summary = (directory / "case.wfn-estimator.summary").read_text()
+                if revise:
+                    self.assertNotIn("source_wfn", output + summary)
+                    self.assertIn("Thomas-Fermi", output)
+                else:
+                    legend = f"source_wfn = {source.name}\n"
+                    self.assertTrue(output.startswith(legend + "Initial orbitals after orthogonalization\n"))
+                    self.assertIn(legend, summary)
+                    self.assertIn(" source_wfn\n", output)
+
     def test_nondefault_reports_use_estimator_name(self) -> None:
         result, directory = self.run_case(
             toml=self.header, stdin="n\ny\n\nn\nn\nn\nn\nn\nn\n\nn\n3\n*\nn\n",
@@ -138,8 +160,7 @@ class HeaderInput(unittest.TestCase):
         self.assertTrue((directory / "case.wfn-estimator.dbg").is_file())
         self.assertIn("Orbital estimates before orthogonalization", result.stdout)
         final_report = report.split("Initial orbitals after orthogonalization", 1)[1]
-        self.assertIn("Subshell     Binding", final_report)
-        self.assertIn("energy    parameter   exponent (Bohr radii)", final_report)
+        self.assertIn("Orb.  Binding_(Eh)  Origin_par. Origin_exp.     <r>_(a0)  Last Source\n", final_report)
         self.assertIn("Screened hydrogenic (Z_eff = ", final_report)
         self.assertIn("Wrote initial wavefunction: case.initial.wfn", final_report)
         self.assertIn(final_report, result.stdout)

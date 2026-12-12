@@ -12,6 +12,7 @@
     "src/apps/rdensity/read_radial_density_input.f90": "src/apps/radial-density/read_radial_density_input.f90"
   },
   "newly_indexed_source_files": [
+    "src/apps/spin-angular_mpi/native_lbl_reuse.f90",
     "src/lib/ci-solver_common/radial_integral_cache.f90",
     "src/lib/core/csf_progress.f90",
     "src/lib/core/terminal_output.f90",
@@ -593,10 +594,10 @@
       "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       },
-      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@102": {
+      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@103": {
         "mcp_column_ends": "Cumulative end offsets delimiting MCP columns of the selected block."
       },
-      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@221": {
+      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@222": {
         "block_mixing_vectors": "CI mixing coefficients for the selected symmetry block.",
         "selected_root_indices": "1-based eigenvector roots requested in this block."
       }
@@ -671,7 +672,7 @@
       "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       },
-      "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi::block@201": {
+      "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi::block@202": {
         "block_mixing_vectors": "CI mixing coefficients for the selected symmetry block.",
         "selected_root_indices": "1-based eigenvector roots requested in this block."
       }
@@ -788,7 +789,9 @@
         "local_sorted_counts": "Local record counts [one-electron T, two-electron V] for this symmetry block.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval.",
         "reduction_status": "MPI return code from the collective reduction, MPI_SUCCESS on success.",
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "retained_columns": "Columns owned by this rank in the retained prefix.",
+        "reuse": "Previous layer shard and the mappings for its retained coefficients."
       }
     },
     "src/apps/spin-angular_mpi/configure_debug_output.f90": {
@@ -804,12 +807,25 @@
     },
     "src/apps/spin-angular_mpi/sort_mcp_coefficients.f90": {
       "sort_mcp_coefficients_interface::sort_mcp_coefficients": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "cursor": "Current directory position among retained integral groups.",
+        "reuse": "Previous layer shard and the mappings for its retained coefficients."
+      },
+      "sort_mcp_coefficients_interface::sort_mcp_coefficients::write_group": {
+        "label": "Packed orbital label for this integral group."
+      },
+      "sort_mcp_coefficients_interface::sort_mcp_coefficients::write_group::associate@243": {
+        "columns": "CSF column indices for new contributions to this integral.",
+        "positions": "Sparse matrix positions for the new contributions.",
+        "values": "New angular coefficients for the integral being written."
       }
     },
     "src/apps/spin-angular_mpi/write_mcp_sparsity.f90": {
       "write_mcp_sparsity_interface::write_mcp_sparsity": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "prefix_size": "Number of leading CSFs in the source block.",
+        "retained_rows": "Number of saved sparse entries on this rank.",
+        "reuse": "Previous layer shard and the mappings for its retained coefficients."
       }
     },
     "src/apps/transition_mpi/load_final_transition_basis.f90": {
@@ -902,13 +918,9 @@
         "integer_exponents": "True when all unrounded origin exponents are integral.",
         "normal_width": "Default widths of the four real columns and the grid index.",
         "row": "Formatted record for a row of the output table.",
-        "widths": "Column widths after accounting for scientific notation and grid indices."
-      },
-      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@35": {
-        "values": "Formatted fields for one orbital."
-      },
-      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@59": {
-        "source": "Initial orbital source or the basename of its saved wavefunction."
+        "widths": "Column widths after accounting for scientific notation and grid indices.",
+        "final_report": "Emit the final file legend and orthogonalized orbital title.",
+        "sources": "Display labels for the current orbital table."
       },
       "write_initial_wavefunction_summary_interface::append_cells": {
         "column": "One-based numeric column in the current orbital report.",
@@ -921,6 +933,24 @@
         "text": "Formatted text for display.",
         "value": "Unrounded orbital property.",
         "width": "Available field width in display columns."
+      },
+      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@69": {
+        "source": "Displayed source label or estimate description of this orbital."
+      },
+      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@48": {
+        "values": "Formatted fields for one orbital."
+      },
+      "write_initial_wavefunction_summary_interface::report_source_files": {
+        "descriptions": "Unmodified input paths and generated orbital descriptions.",
+        "file_count": "Number of distinct wavefunction inputs still in use.",
+        "file_index": "One-based position of a source in the file legend.",
+        "file_indices": "Index of the first orbital imported from each distinct input.",
+        "first": "First character of the displayed filename or path.",
+        "from_file": "Marks orbital descriptions that contain a file path.",
+        "label": "Short source name used in the orbital table.",
+        "orbital": "Index of an orbital initialized from a file.",
+        "report_unit": "Destination of the wavefunction source legend.",
+        "sources": "Display labels for the current orbital table."
       }
     },
     "src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90": {
@@ -1334,6 +1364,15 @@
         "path": "Header path returned from an explicit override or inferred from the descriptor filename.",
         "path_length": "Number of characters in the path or last character in its stem.",
         "stem_end": "Number of characters in the path or last character in its stem."
+      },
+      "csf_descriptor_reader::verify_lbl_reuse": {
+        "blocks": "Source block for each target symmetry, or zero for a new symmetry.",
+        "message": "Diagnostic returned by the Rust descriptor reader.",
+        "orbitals": "Target index for each source orbital.",
+        "sizes": "CSF counts by source symmetry block.",
+        "source_id": "Basis identifier recorded in the previous layer.",
+        "status": "Return status of the current operation.",
+        "target": "Descriptor reader for the target basis."
       }
     },
     "src/lib/core/csf_full_basis_reader.f90": {
@@ -1771,6 +1810,20 @@
         "scratch_root": "Configured scratch directory containing the spin-angular shard layouts.",
         "startup_directory": "Launch directory used to resolve a relative scratch root.",
         "status": "MPI return code from the layout presence reduction."
+      },
+      "mpi_indexed_mcp::write_indexed_group": {
+        "new_count": "Number of newly computed contributions in the group.",
+        "retained": "Directory entry for the group from the previous layer.",
+        "source": "Indexed shard containing the retained contributions."
+      },
+      "mpi_indexed_mcp::copy_group_payload": {
+        "buffer": "Fixed-size byte buffer for copying a retained group.",
+        "group": "Source directory entry describing the payload to copy.",
+        "length": "Number of bytes in this transfer.",
+        "offset": "Byte offset within the retained payload.",
+        "source": "Indexed shard containing the retained contributions.",
+        "status": "Return status of the current operation.",
+        "target": "Destination shard for the copied group."
       }
     },
     "src/lib/mpi/mpi_initial_eigenvectors.f90": {
@@ -1968,6 +2021,13 @@
         "rank": "Zero-based MPI rank reporting this block.",
         "reused": "Number of pairs replayed from the source calculation.",
         "source": "Program responsible for the reported pair counts (LBL or RCI)."
+      },
+      "terminal_output::report_block_sparsity": {
+        "block": "One-based symmetry block being reported.",
+        "csf_count": "Number of CSFs in the current symmetry block.",
+        "nonzero_count": "Number of nonzero Hamiltonian entries across all ranks.",
+        "padding": "Number of hyphens available around the block completion title.",
+        "title": "Completion text including the symmetry block number."
       }
     },
     "src/lib/mcdhf_common/scf_iteration_output.f90": {
@@ -1977,6 +2037,12 @@
         "matching_grid": "Grid index at which the radial integrations are matched.",
         "norm_error": "Orbital norm minus one before normalization.",
         "orbital": "Index of the updated orbital."
+      },
+      "scf_iteration_output::write_iteration_heading": {
+        "iteration": "One-based SCF iteration number."
+      },
+      "scf_iteration_output::write_average_energy": {
+        "energy": "Average Hamiltonian energy in hartrees for the current block."
       }
     },
     "src/lib/mpi/mpi_run_logging.f90": {
@@ -1999,6 +2065,116 @@
         "label_length": "Display length of the next complete subshell label.",
         "orbital_label": "Principal number and symmetry label for the current orbital.",
         "selected": "Optional mask of subshell labels to list for the current SCF method or radial inversion setting."
+      }
+    },
+    "src/apps/spin-angular/write_mcp_sparsity_summary.f90": {
+      "write_mcp_sparsity_summary_interface::write_mcp_sparsity_summary": {
+        "block": "One-based symmetry block being reported."
+      }
+    },
+    "src/apps/spin-angular_mpi/native_lbl_reuse.f90": {
+      "native_lbl_reuse::reuse_source": {
+        "block": "Current source block, or zero if there is no matching prefix.",
+        "blocks": "Source block for each target symmetry, or zero for a new symmetry.",
+        "orbitals": "Target index for each source orbital.",
+        "shard": "Indexed angular coefficient file for this rank in the preceding layer."
+      },
+      "native_lbl_reuse::group_cursor": {
+        "available": "Remaining contributions in the source channel.",
+        "buffered": "Number of group entries loaded in this directory batch.",
+        "directory_index": "First directory entry of the next batch.",
+        "entries": "Batch of retained integral group descriptors.",
+        "label": "Remapped integral label of the current group, or zero at end of channel.",
+        "position": "Expected byte position of the next retained payload.",
+        "previous_label": "Last validated packed source label.",
+        "remaining": "Number of source groups left in the channel.",
+        "slot": "Index of the current group in the buffered batch."
+      },
+      "native_lbl_reuse::read_reuse_choice": {
+        "answer": "Rank-zero response to the layer reuse prompt.",
+        "mode": "Integer reuse choice broadcast to all processes.",
+        "reuse": "Whether to consume the preceding layer.",
+        "save_source": "Whether to write a receipt for future layer reuse.",
+        "status": "Return status of the current operation."
+      },
+      "native_lbl_reuse::verify_receipt": {
+        "actual": "SHA-256 computed from the source shard.",
+        "basis": "Basis identifier recorded in the receipt.",
+        "completion": "Completion marker in the source receipt.",
+        "cutoff": "Recorded angular coefficient cutoff.",
+        "digest": "Expected SHA-256 of the saved shard.",
+        "magic": "Source receipt format identifier.",
+        "radix": "Orbital index radix used for the saved integral labels.",
+        "shard": "Indexed angular coefficient file for this rank in the preceding layer.",
+        "status": "Return status of the current operation.",
+        "unit": "Fortran unit for the source receipt."
+      },
+      "native_lbl_reuse::open_reuse_source": {
+        "block": "Target symmetry being checked against its parent.",
+        "block_labels": "Symmetry labels of the target blocks.",
+        "core_count": "Number of target core subshells.",
+        "descriptors": "Target descriptor reader used to validate the parent layer.",
+        "parent": "Source block that maps to the current target block.",
+        "prefix": "Rank-specific prefix for reading saved angular data.",
+        "reuse": "Previous layer shard and the mappings for its retained coefficients.",
+        "status": "Return status of the current operation."
+      },
+      "native_lbl_reuse::open_reuse_source::associate@96": {
+        "old": "Previous layer shard used by the current rank."
+      },
+      "native_lbl_reuse::next_group": {
+        "block": "Source symmetry containing the retained groups.",
+        "channel": "Integral channel within the source block.",
+        "cursor": "Current directory position among retained integral groups.",
+        "digit": "Position in the packed orbital label.",
+        "factor": "Radix power for the current label digit.",
+        "first": "Initialize the cursor for a new integral channel.",
+        "index": "Source orbital number extracted from the packed label.",
+        "label": "Remaining packed source label during orbital remapping.",
+        "mapped": "Integral label encoded with target orbital indices.",
+        "reuse": "Previous layer shard and the mappings for its retained coefficients."
+      },
+      "native_lbl_reuse::next_group::associate@136": {
+        "old": "Previous layer shard used by the current rank."
+      },
+      "native_lbl_reuse::next_group::associate@136::associate@157": {
+        "entry": "Current retained group descriptor."
+      }
+    },
+    "src/apps/spin-angular_mpi/rangular_mpi_main.f90": {
+      "rangular_mpi_main": {
+        "reuse": "Previous layer shard and the mappings for its retained coefficients.",
+        "reuse_previous_layer": "Whether to load coefficients from the preceding layer."
+      }
+    },
+    "src/apps/spin-angular_mpi/write_mcp_sparsity_summary_mpi.f90": {
+      "write_mcp_sparsity_summary_mpi_interface::write_mcp_sparsity_summary_mpi": {
+        "block": "One-based symmetry block being reported."
+      }
+    },
+    "src/lib/core/csf_descriptor_c_bindings.f90": {
+      "csf_descriptor_c_bindings::interface@18::rust_lbl_reuse": {
+        "block_count": "Number of target symmetry blocks.",
+        "blocks": "Source block for each target symmetry, or zero for a new symmetry.",
+        "capacity": "Length of the diagnostic buffer in bytes.",
+        "handle": "Opaque handle to the target descriptor reader.",
+        "message": "Diagnostic returned by the Rust descriptor reader.",
+        "orbital_count": "Number of source orbitals to map.",
+        "orbitals": "Target index for each source orbital.",
+        "sizes": "CSF counts by source symmetry block.",
+        "source_count": "Number of source symmetry blocks.",
+        "source_id": "Basis identifier recorded in the previous layer.",
+        "status": "Return status of the current operation."
+      }
+    },
+    "src/lib/grasp_shared/initial_orbital_source.f90": {
+      "initial_orbital_source": {
+        "orbital_from_file": "Whether each active orbital was read from a saved wavefunction."
+      }
+    },
+    "src/lib/mcdhf_common/solve_radial_orbital.f90": {
+      "solve_radial_orbital_interface::solve_radial_orbital": {
+        "report_energy_reset": "Allow this caller to print a trial energy reset diagnostic."
       }
     }
   },

@@ -20,7 +20,7 @@ contains
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_principal_n, orbital_kappa, orbital_symmetry_labels
         use radial_grid_state, only: radial_grid, radial_point_count
         use radial_wavefunctions, only: current_radial_orbitals
-        use initial_orbital_source, only: orbital_source_description
+        use initial_orbital_source, only: orbital_source_description, orbital_from_file
         use radial_orbital_interpolation, only: interpolate_radial_orbital
         implicit none (type, external)
         integer :: storage_status
@@ -106,8 +106,8 @@ contains
                     write(error_unit,'(a)') "estimate_from_saved_orbitals: saved_radial_grid is not allocated"
                 end if
                 orbital_initialized(orbital_index) = .true.
-                orbital_source_description(orbital_index) = &
-                    saved_wavefunction_path(index(saved_wavefunction_path, '/', back=.true.)+1:)
+                orbital_from_file(orbital_index) = .true.
+                orbital_source_description(orbital_index) = saved_wavefunction_path
                 exit
             end do
         end do

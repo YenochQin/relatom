@@ -81,7 +81,7 @@ contains
             ! Solve the Dirac equation
             orbital_sign_reversal_count = 0
             call solve_radial_orbital (orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
-                & radial_node_count)
+                & radial_node_count, report_energy_reset=mpi_rank == 0)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
                 if (mpi_rank == 0) write (error_unit, '(/," Failure; equation for orbital ",1i2,1a2,&

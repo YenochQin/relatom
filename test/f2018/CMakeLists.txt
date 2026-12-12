@@ -243,6 +243,7 @@ if(TARGET mpi_module AND Python3_Interpreter_FOUND)
     set_tests_properties(f2018_worker_output PROPERTIES TIMEOUT 90 PROCESSORS 2)
     set(angular_app "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi")
     add_executable(test.f2018_sparse_empty_rank sparse_empty_rank.f90
+        "${angular_app}/native_lbl_reuse.f90"
         "${angular_app}/write_mcp_sparsity.f90" "${angular_app}/write_mcp_sparsity_summary_mpi.f90")
     set_property(TARGET test.f2018_sparse_empty_rank PROPERTY Fortran_MODULE_DIRECTORY
         "${Fortran_MODULE_DIRECTORY_root}/test.f2018_sparse_empty_rank")

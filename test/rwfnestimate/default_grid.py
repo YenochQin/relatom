@@ -65,15 +65,12 @@ def read_orbital_table(log: str) -> dict[str, list[str]]:
     lines = log.splitlines()
     table_start = lines.index("Initial orbitals after orthogonalization") + 1
     header = lines[table_start]
-    second = lines[table_start + 1]
-    assert header.split() == ["Subshell", "Binding", "Origin", "Origin", "Mean", "radius", "grid", "Initial", "source"]
-    assert second.split() == ["energy", "parameter", "exponent", "(Bohr", "radii)"]
-    numeric_edges = [second.index(label) + len(label) for label in ("energy", "parameter", "exponent", "(Bohr radii)")]
-    numeric_edges.append(header.index("grid") + 4)
-    source_start = header.index("Initial source")
+    assert header.split() == ["Orb.", "Binding_(Eh)", "Origin_par.", "Origin_exp.", "<r>_(a0)", "Last", "Source"]
+    numeric_edges = [header.index(label) + len(label) for label in header.split()[1:-1]]
+    source_start = header.index("Source")
     assert max(map(len, lines)) <= 80, log
     rows = {}
-    current = table_start + 2
+    current = table_start + 1
     while lines[current].strip():
         line = lines[current]
         current += 1
@@ -107,7 +104,8 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
         reference = verify_orbitals(generated / "case.initial.wfn", rnt, step, grid_points)
         rows = read_orbital_table(log)
         assert "radial_point_count" not in log
-        assert "Nuclear charge = 28.000000 " + ("Point" if point_nucleus else "Fermi") in log
+        assert "Nuclear charge".ljust(33) + "=  28.000000 " + ("Point" if point_nucleus else "Fermi") in log
+        assert "source_wfn" not in log
         for field in ("Half-density radius", "Diffuseness"):
             assert (field in log) == (not point_nucleus)
         for subshell, kappa in (("1s", -1), ("2s", -1), ("2p-", 1), ("2p", -2)):
@@ -142,7 +140,9 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
         ]
         write_radial_stream(imported / "saved seed.wfn", grid, seed)
         log = run(binary, imported, "case\ny\n1\n./saved seed.wfn\n*\n")
-        assert all(row[5] == "saved seed.wfn" for row in read_orbital_table(log).values())
+        assert "[Output]\nsource_wfn = saved seed.wfn\nInitial orbitals" in log
+        assert log.split("[Output]")[1].count("saved seed.wfn") == 1
+        assert all(row[5] == "source_wfn" for row in read_orbital_table(log).values())
         restored = verify_orbitals(imported / "case.initial.wfn", rnt, step, grid_points)
         for key, old in reference.items():
             new = restored[key]
@@ -201,7 +201,8 @@ def check_coarse_input(binary: Path, root: Path) -> None:
     write_radial_stream(root / "seed.wfn", [0.0, 0.05], [(1, -1, 1.0, 20.0, [0.0, 1.0], [0.0, 0.01])])
     log = run(binary, root, "case\ny\n1\nseed.wfn\n*\n3\n*\n")
     rows = read_orbital_table(log)
-    assert rows["1s"][5] == "seed.wfn"
+    assert "[Output]\nsource_wfn = seed.wfn\nInitial orbitals" in log
+    assert rows["1s"][5] == "source_wfn"
     assert all(rows[subshell][5].startswith("Screened hydrogenic (Z_eff = ") for subshell in ("2s", "2p-", "2p"))
     imported = read_radial_stream(root / "case.initial.wfn")[(1, -1)]
     assert imported.energy == 1.0 and len(imported.p) > 2
@@ -215,6 +216,14 @@ def exercise(binary: Path, root: Path) -> None:
         check_default_grid(binary, directory, point_nucleus)
         print(f"{name}: verified Thomas–Fermi and hydrogenic orbitals and saved-orbital import")
     check_coarse_input(binary, root / "coarse")
+    mixed = root / "mixed"
+    write_inputs(mixed, point_nucleus=False)
+    for name in ("first", "second"):
+        (mixed / name).mkdir()
+        (mixed / name / "seed.wfn").write_bytes((root / "finite/tf/case.initial.wfn").read_bytes())
+    log = run(binary, mixed, "case\ny\n1\nfirst/seed.wfn\n1s\n1\nsecond/seed.wfn\n*\n")
+    assert "[Output]\nsource_wfn_1 = first/seed.wfn\nsource_wfn_2 = second/seed.wfn\n" in log
+    assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
     check_bad_inputs(binary, root / "finite")
     print("Rejected malformed saved-orbital streams before publishing initial orbitals")
 

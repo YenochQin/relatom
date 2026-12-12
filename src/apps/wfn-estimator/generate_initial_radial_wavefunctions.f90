@@ -21,7 +21,7 @@ contains
         use orbital_csf_basis, only: max_orbitals, orbital_count, orbital_kappa, orbital_origin_exponents, &
             orbital_principal_n, orbital_symmetry_labels
         use radial_wavefunctions, only: allocate_radial_orbital_set, current_radial_orbitals
-        use initial_orbital_source, only: orbital_source_description
+        use initial_orbital_source, only: orbital_source_description, orbital_from_file
         use yes_no_input, only: read_yes_no
 
         ! Procedure interfaces
@@ -62,6 +62,7 @@ contains
 
         do orbital_index = 1, orbital_count
             orbital_initialized(orbital_index) = .false.
+            orbital_from_file(orbital_index) = .false.
             orbital_source_description(orbital_index) = " "
 
             absolute_kappa = abs(orbital_kappa(orbital_index))
@@ -147,7 +148,7 @@ contains
                 revise_estimates = .false.
             else
                 write (output_unit, "(/,A)") "Orbital estimates before orthogonalization"
-                call write_initial_wavefunction_summary(output_unit)
+                call write_initial_wavefunction_summary(output_unit, final_report=.false.)
                 revise_estimates = read_yes_no("Revise any of these estimates? (y/n)")
             end if
 
@@ -164,6 +165,7 @@ contains
             do selected_subshell_index = 1, selected_subshell_count
                 orbital_index = selected_orbital_indices(selected_subshell_index)
                 orbital_initialized(orbital_index) = .false.
+                orbital_from_file(orbital_index) = .false.
                 orbital_source_description(orbital_index) = " "
             end do
             all_initialized = .false.

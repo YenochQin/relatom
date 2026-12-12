@@ -15,7 +15,12 @@ def main(probe: Path) -> None:
         " ".join(labels[:16]), " ".join(labels[16:]),
         " ".join(labels[:3] + labels[4:17]), labels[17],
     ], output
-    assert len(lines) == 8 and lines[4].index("=") == lines[5].index("="), output
+    assert lines[4].index("=") == lines[5].index("="), output
+    assert lines[8:] == [
+        "Average energy                 = -5.5884955564E+003 Hartrees",
+        "Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last",
+        "10p-  -3.4242014E-001     3  -4.699E-002  1.52E-002 -5.15E-002 0.125   364   434",
+    ], output
     assert pair_counts(output, "LBL") == [(2**63 - 1, 0)]
     assert pair_counts(output, "RCI") == [(0, 2**63 - 1)]
     mixed = "\n".join([lines[6], lines[6].replace("rank 1", "rank 0"),

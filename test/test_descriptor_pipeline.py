@@ -47,7 +47,10 @@ def execute(
     ), result.stdout + result.stderr
     if native:
         assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
-        assert result.stdout.splitlines().count("=" * 80) == 1, result.stdout
+        lines = result.stdout.splitlines()
+        iterations = [i for i, line in enumerate(lines) if line.strip().startswith("Iteration number ")]
+        assert lines.count("=" * 80) == 1 + len(iterations), result.stdout
+        assert all(lines[i-1] == "=" * 80 for i in iterations), result.stdout
         if binary.name.startswith(("biorthtransform", "transition")):
             startup, actual = result.stdout.split("[Input]")
             actual = actual.replace("\n", "")

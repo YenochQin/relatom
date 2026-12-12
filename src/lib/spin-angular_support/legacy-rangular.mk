@@ -3,7 +3,8 @@ include ../../lib/legacy-application.mk
 ifeq ($(APP_NAME),spin-angular_mpi)
 configure_debug_output_mpi.o: configure_debug_output.o
 open_mcp_outputs_mpi.o: connect_mcp_files.o read_calculation_options.o
-write_mcp_sparsity.o: write_mcp_sparsity_summary_mpi.o
+write_mcp_sparsity.o: write_mcp_sparsity_summary_mpi.o native_lbl_reuse.o
+sort_mcp_coefficients.o: native_lbl_reuse.o
 compute_mcp_angular_coefficients_mpi.o: sort_mcp_coefficients.o write_mcp_sparsity.o write_mcp_sparsity_summary_mpi.o
 else
 rangular_input.o: rangular_reuse.o

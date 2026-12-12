@@ -3,9 +3,61 @@
 2026-12-11，已登记。登记时 RelAtom 的已提交版本为 `c035186`。
 
 2026-12-12 分四批实施，改动前基准为 [Plan 0014 · RelAtom 标准输出与诊断流](plan-0014-standard-output-routing.md)
-的 `cf96d73d`。实施版本 `681cb0a` 已通过串行、OpenMP 和多进程 MPI 验收，当日结项。
+的 `cf96d73d`。实施版本 `681cb0a` 已通过串行、OpenMP 和多进程 MPI 验收，首轮工作当日结项。
 
-## 分批实施记录
+## 追加要求
+
+2026-12-12 重新开启计划。以下调整已在 RelAtom `4d2bfad` 基础上实施，按程序分别验证。
+
+`wfn-estimator` 和 MCDHF 的轨道表统一用 `_` 连接同一列的表头文字和单位，列与列之间用空格分隔。
+
+### `wfn-estimator` 输入摘要与轨道来源
+
+1. `Nuclear charge` 的等号与下方核参数和网格参数统一放在第 34 列，适用于 Fermi 核和点核。
+
+   ```text
+   Nuclear charge                   =  48.000000 Fermi
+   Speed of light (atomic units)    =  137.0359991390
+   ```
+
+2. 复用一个波函数文件时，在 `[Output]` 下一行用 `source_wfn` 标明实际输入文件名。
+   正交化后轨道表的 `Source` 列对来自该文件的轨道统一写 `source_wfn`，其他来源保留原标签。
+   若最终轨道来自多个文件，按表中首次出现的顺序编号为 `source_wfn_1`、`source_wfn_2` 等，
+   声明中保留输入路径以区分同名文件。交互修订后不再使用的文件不列入最终摘要。
+3. 轨道表改用单行短表头，与 MCDHF 统一使用 `Orb.`、`Origin_par.` 和 `Last`。保留七列、单位和显示精度。
+
+### `spin-angular` 与 `spin-angular_mpi` 对称块输出
+
+1. 每个新块的 `Block = n , csf_count = ...` 标题前留一行空行。串行和 MPI 主循环已有前置换行，避免重复添加。
+2. 在稀疏矩阵分析提示和密度标签之间，将 `------ complete ------` 替换为恰好 80 列的分隔线。
+   用当前对称块编号替换 `Block n completed` 中的 `n`。文字两侧各留一个空格，其余位置用 `-` 填满。
+   按块号位数动态居中，左右无法等分时右侧多一个 `-`。MPI 版仅由 rank 0 输出。
+3. 在 `Block n completed` 分隔线下方留一行空行，再开始输出该块的密度统计。
+
+### `mcdhf` 与 `mcdhf_mpi` 的 SCF 输出
+
+将 `Average energy` 的等号与 Davidson 统计对齐。每轮迭代标题上方打印 80 个 `=`，
+去掉标题下方的短横线。轨道更新表改为每条记录一行，保留九列及原有精度。
+MPI 版由 rank 0 报告试探能量下限重置。具体样例和验收要求见[每轮 SCF 输出](#每轮-scf-输出)。
+
+### 追加要求验证记录
+
+使用 GNU Fortran 16.2.1、Open MPI 5.0.11 和 `rcsfs` 4.3.4 验证。分批运行并复测后，154 项注册测试均有通过记录。
+同步补齐了 MPI 稀疏矩阵空 rank 测试和旧版 Make 构建对 `native_lbl_reuse` 的依赖，更新了编译作用域清单和 MCDHF 源码快照。
+
+- [初始轨道回归](../../test/rwfnestimate/default_grid.py)核对点核和有限核、全部或部分复用、无文件复用及两个同名输入文件。
+  [交互回归](../../test/rwfnestimate/header_input.py)核对修订前后的来源、终端与摘要。对照样例的 `.initial.wfn` 逐字节一致。
+- [状态工作流](../../test/test_state_workflow.py)检查连续对称块和每轮 SCF 的行距与分隔线。
+  [MPI 回归](../../test/test_rmcdhf_mcp_paths.py)还以第 12 块检查居中规则和 64 位稀疏计数。
+- [轨道表边界回归](../../test/terminal_output_probe.f90)使用 `10p-`、负能量、负原点参数和负范数差检查 80 列布局。
+  类氢回退路径不做径向匹配，原先的匹配点索引未赋值。现在该路径在 `Match` 列显示 `0`。
+- 为触发下限重置，回归将 Z = 28 的初始轨道用于 Z = 6 的测试输入，限制为两轮 SCF。
+  双进程运行中共有 10 次独立重置，原先两个 rank 共报告 20 条，调整后 rank 0 报告 10 条，重置前能量序列相同。
+  串行默认额外更新次数不同，本例共报告两次。普通输入和重置输入分别与各自版本修改前的结果对照，
+  `.mix`、`.wfn` 均逐字节一致。两轮测试仅检验输出和文件兼容性，不评价收敛或物理精度。
+  类氢回退等多 rank 输出的后续排查见 [Plan 0014](plan-0014-standard-output-routing.md#mpi-多进程终端输出排查)。
+
+## 首轮分批实施记录
 
 | 批次 | 已实施内容 | 验收依据 |
 | --- | --- | --- |
@@ -107,20 +159,38 @@
    密度数值，以及排序后的单电子和双电子计数分别独占一行。
 
    ```text
+   [Spin-angular coefficients]
+
    Block = 1 , csf_count = 3838
 
    Angular coefficients block 1: CSF 1/3838 (rank 0)
    Angular coefficients block 1: CSF 100/3838 (rank 0)
 
    Analysing sparse matrix array definition file
-   ------ complete ------
+   ------------------------------ Block 1 completed -------------------------------
+
    density of non-zero elements of H(DC):
    841341 / 7367041
 
    Angular coefficients block 1 sorted
    one-electron coefficients = 6775
    two-electron coefficients = 2385790
+
+   Block = 2 , csf_count = 17183
+
+   Angular coefficients block 2: CSF 1/17183 (rank 0)
+   Angular coefficients block 2: CSF 100/17183 (rank 0)
+
+   Analysing sparse matrix array definition file
+   ------------------------------ Block 2 completed -------------------------------
+
+   density of non-zero elements of H(DC):
+   6325238 / 147636336
    ```
+
+   更新[状态工作流回归](../../test/test_state_workflow.py)中对旧完成行的断言。串行和 MPI 均检查新块标题前、
+   完成分隔线与密度标签之间各有一行空行。每块只打印一次分隔线，块号与标题一致。
+   用一位和多位块号核对居中位置及 80 列总长。
 
 7. 移除 MPI 版末尾的 `RANGULAR_MPI: Execution complete.`。
 
@@ -143,39 +213,47 @@
 
    Electrons: 32 | Orbitals: 19 | Closed-core subshells: 4
 
-   Nuclear charge = 32.000000 Fermi
+   Nuclear charge                   =  32.000000 Fermi
    Half-density radius (Bohr radii) =  8.686938333022E-005
    Diffuseness (Bohr radii)         =  9.890591370096E-006
    Speed of light (atomic units)    =  137.0359991390
-   Radial             grid          =  590 points
+   Radial grid                      =  590 points
    Outer radius (Bohr radii)        =  3.853474677154E+005
    radial_grid_scale                =  6.250000000000E-008 Bohr radii
    transformed_grid_step            =  5.000000000000E-002 (dimensionless)
    asymptotic_grid_step             =  0.000000000000E+000 Bohr radii
    ```
 
-4. `Initial orbitals after orthogonalization` 保留七列，列名依次为 `Subshell`、`Binding energy`、
-   `Origin parameter`、`Origin exponent`、`Mean radius (Bohr radii)`、`grid` 和 `Initial source`。
-   将表头拆成两行以满足 80 列行宽。结合列宽对齐数字，`grid` 继续显示最后一个网格点的整数索引。
+4. `Initial orbitals after orthogonalization` 使用单行表头，下一行直接显示第一条轨道记录。
+   轨道标签和来源左对齐，数值及对应表头右对齐，列间留一个空格。
 
    ```text
-   Subshell      Binding       Origin     Origin  Mean radius grid Initial source
-                  energy    parameter   exponent (Bohr radii)
-   1s         314.123456     2.901234          1     0.042348  184 ge_o_cv_as0.wfn
-   2p-         27.123456     3.612345          1     0.206129  274 Thomas-Fermi
+   [Output]
+   source_wfn = ge_o_cv_as0.wfn
+   Initial orbitals after orthogonalization
+   Orb.  Binding_(Eh)  Origin_par. Origin_exp.     <r>_(a0)  Last Source
+   1s      314.123456     2.901234           1     0.042348   184 source_wfn
+   2p-      27.123456     3.612345           1     0.206129   274 Thomas-Fermi
    ```
 
-   表中数值仅用于说明排版。结合能仍以 hartree 为单位。结合能、原点参数和平均半径通常显示小数点后六位。
+   前六列的常规宽度依次为 `5, 12, 12, 11, 12, 5`，`Source` 使用剩余空间。
+   `Binding_(Eh)` 为结合能，单位为 hartree。`Origin_par.` 和 `Origin_exp.` 分别为原点参数和原点指数。
+   `<r>_(a0)` 为平均半径，单位为玻尔半径。`Last` 为最后一个网格点的整数索引。
+
+   表中数值仅用于说明排版。结合能、原点参数和平均半径通常显示小数点后六位。
    固定小数格式会把非零值显示为零或超出列宽时，使用保留六位尾数小数的科学计数法。
-   `Origin exponent` 整列均为整数时用整数格式。存在非整数值时保留小数，通常显示六位。
+   `Origin_exp.` 整列均为整数时用整数格式。存在非整数值时保留小数，通常显示六位。
    有限核的指数为 $|\kappa|$，点核的指数为 $\sqrt{\kappa^2-(Z/c)^2}$。
    格式选择依据原始指数值，避免把接近整数的点核指数当作整数。
 
-   `Initial source` 对复用轨道只显示 `.wfn` 文件名，例如 `ge_o_cv_as0.wfn`。
+   `source_wfn` 只列出实际复用的输入文件名，未复用文件时省略此行。
+   末尾的 `Wrote initial wavefunction` 仍显示新生成的 `.initial.wfn` 文件名。
    `Thomas-Fermi potential` 简写为 `Thomas-Fermi`，其他来源文字沿用现有写法，超宽时在续行显示完整内容。
 
-   验收时分别核对有限核、点核和复用 `.wfn` 的输出，并检查
-   [现有输出测试](../../test/rwfnestimate/header_input.py)对摘要与终端中共享文本的断言。
+   在[默认网格回归](../../test/rwfnestimate/default_grid.py)中核对两种核模型的等号列号，
+   覆盖全部复用、部分复用和未复用三种情况，检查文件名只在 `[Output]` 的来源声明中出现一次。
+   将轨道表解析器的首条数据位置改为表头下一行，按单行表头核对五个数值列的右边界和 `Source` 起始列。
+   同步更新[摘要与终端输出测试](../../test/rwfnestimate/header_input.py)中的双行表头断言。
 
 ## `mcdhf` 与 `mcdhf_mpi`
 
@@ -218,16 +296,63 @@
    将一次总表统一放在第 2 项的位置，取消 `mcdhf` 与 `mcdhf_mpi` 在 ASF 输入前的旧总表。
    保留逐块输入提示、提示刷新、应答顺序和校验，并兼顾同一共享过程的 `ci-solver` 调用方。
 
-4. 压缩每轮 SCF 的轨道更新表，去掉过宽的空格填充，按 80 列安排表头和数据。
-   将 `matching_grid_index`、`last_grid_index` 的列名改为 `matching_grid`、`last_grid`，仍显示整数网格索引。
-   保留其余数值的显示精度，必要时拆分表头或续行。
-
-   日常 SCF 表省略 `Sign reversals` 和 `Radial nodes`。前者统计径向求解和阻尼更新时对整条轨道的变号，
-   用于追踪相位选择。后者是试探轨道大分量的节点数，径向方法 1 和 2 用它与预期节点数的差更新试探能量。
-   保留求解中的相位处理和节点计数，以及径向调试和求解失败时的实际节点数与预期节点数输出。
-   更新[串行 MCP 交接回归](../../test/test_serial_mcp_identity.py)中对旧表头的断言。
+4. 串行与 MPI 版共用下方的[每轮 SCF 输出](#每轮-scf-输出)布局。
 
 5. 移除 MPI 版末尾的 `RMCDHF_MPI: Execution complete.`，保留结束时间、耗时和 MPI 正常收尾。
+
+### 每轮 SCF 输出
+
+**平均能量与 Davidson 统计**。沿用 Davidson 计数的第 32 列放置等号。保持原有能量精度、单位和求解器信息的输出条件。
+
+```text
+Average energy                 = -5.5884955564E+003 Hartrees
+Davidson eigensolver
+iteration_limit                = 400
+requested_davidson_root_count  = 2
+iteration_count                = 24
+matrix_vector_product_count    = 26
+```
+
+**迭代标题**。每轮开始先打印一整行 80 个 `=`，下一行保留迭代编号。删除编号下方的短横线。
+
+```text
+================================================================================
+ Iteration number   4
+```
+
+**轨道更新表**。在[共享 SCF 输出过程](../../src/lib/mcdhf_common/scf_iteration_output.f90)中使用单行表头。
+每次轨道更新只占一行。轨道标签左对齐，数值右对齐。`Meth` 列左右各留两个空格，其余列间各留一个空格。
+
+```text
+Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last
+4f     3.4264216E-001     3   1.919E+001  1.82E-002  9.57E-001 0.000   364   434
+4f-    3.4242014E-001     3   4.699E-002  1.52E-002  9.42E-001 0.000   364   434
+5p     1.0415367E+000     3   2.654E+002  2.28E-002 -5.15E-002 0.000   355   425
+5p-    1.0946468E+000     3   6.242E-001  1.69E-002 -4.98E-002 0.000   354   424
+6p     4.9071378E-001     3   1.777E+002  1.97E-002  4.67E-002 0.000   360   427
+6p-    4.8358348E-001     3   4.451E-001  1.37E-002  3.44E-002 0.000   360   427
+```
+
+九列宽度依次为 `5, 15, 4, 11, 10, 10, 5, 5, 5`，加上十个列间空格共 80 列。
+`Orb.` 为亚壳层标签，能量单位为 hartree。`Meth` 为径向求解方法编号。
+`Origin_par.` 为原点参数，`SC_error` 为轨道自洽误差，
+`Damp` 为阻尼因子。`Match` 和 `Last` 分别为匹配点和最后一个网格点的整数索引。直接返回类氢轨道时 `Match` 为 `0`。
+能量、原点参数、自洽误差、`Norm_-_1` 依次保留 7、3、2、2 位尾数小数和三位指数，阻尼保留三位小数。
+
+日常 SCF 表省略 `Sign reversals` 和 `Radial nodes`。前者统计径向求解和阻尼更新时对整条轨道的变号，
+用于追踪相位选择。后者是试探轨道大分量的节点数，径向方法 1 和 2 用它与预期节点数的差更新试探能量。
+保留求解中的相位处理和节点计数，以及径向调试和求解失败时的实际节点数与预期节点数输出。
+
+**试探能量下限重置**。在 `4d2bfad` 中，各 rank 均从 [`improve_orbital_mpi`](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)
+调用 [`solve_radial_orbital`](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。后者在重置分支直接向
+`error_unit` 写入 `reset to lower_trial_energy_bound`，多个 rank 同时触发时会重复报告。
+仅限制这条诊断的写出。串行照常报告，MPI 由 rank 0 保留轨道标签、重置前能量和原因。
+所有 rank 照常重置能量并继续求解。后续迭代、额外轨道更新或重试再次触发时，分别报告。
+
+**验收**。更新[串行 MCP 交接回归](../../test/test_serial_mcp_identity.py)中的双行表头和数据断言。
+在[状态工作流](../../test/test_state_workflow.py)中分别核对启动区和每轮迭代的分隔线，取消对 MCDHF 全程仅有一条的假设。
+核对串行和 MPI 的等号位置、九列精度、负值和带 `-` 的轨道标签，确保没有溢出星号或续行。
+以多进程触发同一次下限重置，检查标准错误流只有 rank 0 的一条记录，并核对后续独立重置仍有记录。
 
 ## `jj2lsj_omp`
 

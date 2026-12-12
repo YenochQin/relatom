@@ -81,12 +81,11 @@ program wfn_estimator_main
     call orthogonalize_radial_orbitals
     ! The final table uses orthogonalized orbitals. The binary writer then releases the radial arrays.
     call write_run_stage("Output")
-    write (output_unit, "(a)") "Initial orbitals after orthogonalization"
-    call write_initial_wavefunction_summary(output_unit)
+    call write_initial_wavefunction_summary(output_unit, final_report=.true.)
     flush(output_unit)
     if (nondefault_options_flag /= 0) then
-        write (summary_output_unit, "(/,A)") "Initial orbitals after orthogonalization"
-        call write_initial_wavefunction_summary(summary_output_unit)
+        write (summary_output_unit, "(a)") ""
+        call write_initial_wavefunction_summary(summary_output_unit, final_report=.true.)
     end if
     call write_initial_radial_wavefunctions(calculation_files%initial_orbitals)
     write (output_unit, *)

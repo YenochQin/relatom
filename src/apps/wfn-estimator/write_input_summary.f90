@@ -24,7 +24,7 @@ contains
         call write_line(report_unit, "CSF header: "//header_path)
         write (report_unit, "(/,a,i0,a,i0,a,i0,/)") "Electrons: ", electron_count, &
             " | Orbitals: ", orbital_count, " | Closed-core subshells: ", core_subshell_count
-        write (report_unit, "(a,f0.6,1x,a)") "Nuclear charge = ", nuclear_charge, &
+        write (report_unit, "(a,t34,a,f0.6,1x,a)") "Nuclear charge", "=  ", nuclear_charge, &
             merge("Fermi", "Point", nuclear_model_parameter_count == 2)
         if (nuclear_model_parameter_count == 2) then
             write (report_unit, "(a,t34,a,es20.12e3)") "Half-density radius (Bohr radii)", "= ", nuclear_model_parameters(1), &

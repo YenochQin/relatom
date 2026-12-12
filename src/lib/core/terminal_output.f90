@@ -6,6 +6,7 @@ module terminal_output
     integer, parameter, public :: terminal_columns = 80
     character(*), parameter, public :: startup_rule = repeat("=", terminal_columns)
     public :: write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
+    public :: report_block_sparsity
     public :: report_mixing_counts, report_mixing_block, report_mixing_heading
 contains
     ! Prefer complete path components or words. Never drop bytes from long filenames.
@@ -89,6 +90,19 @@ contains
         write (output_unit, "(a,i0,a,i0,2x,a19,1x,a,i0)") source//" block ", block, " rank ", rank, &
             "reused_pairs", "= ", reused, source//" block ", block, " rank ", rank, other_label, "= ", other_count
     end subroutine report_pair_counts
+
+    subroutine report_block_sparsity(block, nonzero_count, csf_count)
+        integer, intent(in) :: block, csf_count
+        integer(int64), intent(in) :: nonzero_count
+        integer :: padding
+        character(terminal_columns) :: title
+
+        write (title, "(a,i0,a)") "Block ", block, " completed"
+        padding = terminal_columns - len_trim(title) - 2
+        write (output_unit, "(a,1x,a,1x,a,/)") repeat("-", padding/2), trim(title), repeat("-", padding-padding/2)
+        write (output_unit, "(a)") "density of non-zero elements of H(DC):"
+        write (output_unit, "(i0,a,i0)") nonzero_count, " / ", int(csf_count,int64)*(csf_count+1_int64)/2
+    end subroutine report_block_sparsity
 
     subroutine report_sorted_coefficients(block, one_electron, two_electron)
         integer, intent(in) :: block

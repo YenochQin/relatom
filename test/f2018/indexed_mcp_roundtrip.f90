@@ -80,7 +80,7 @@ program indexed_mcp_roundtrip
         end if
         call close_indexed_mcp(file)
     case ("sparsity-count")
-        call write_mcp_sparsity_summary_mpi(.false.,1500000000,100000)
+        call write_mcp_sparsity_summary_mpi(.false.,1500000000,100000,12)
     case default
         error stop "unknown round-trip scenario"
     end select

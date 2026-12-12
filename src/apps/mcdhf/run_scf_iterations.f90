@@ -1,6 +1,6 @@
 ! Iterate the Hamiltonian solve and radial orbital updates until the SCF stopping criteria are met.
 module run_scf_iterations_interface
-    use scf_iteration_output, only: write_orbital_heading
+    use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -141,7 +141,7 @@ contains
         previous_weighted_average_energy = 0.0
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
-            if (mpi_rank == 0) write (output_unit, '(/," Iteration number ",1i3,/," --------------------")') scf_iteration
+            if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
             ! Update the Lagrange multipliers using the current orbital occupations.
 

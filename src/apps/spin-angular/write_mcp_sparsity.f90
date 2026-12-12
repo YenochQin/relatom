@@ -87,7 +87,7 @@ contains
         else
             write(error_unit,'(a)') "write_mcp_sparsity: row_indices is not allocated"
         end if
-        call write_sparsity_summary (print_details, nonzero_element_count, csf_count)
+        call write_sparsity_summary(print_details, nonzero_element_count, csf_count, symmetry_block_index)
         return
     end subroutine write_mcp_sparsity
 end module write_mcp_sparsity_interface

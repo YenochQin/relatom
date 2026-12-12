@@ -1,6 +1,6 @@
 ! Coordinate the distributed Hamiltonian solve and successive orbital updates.
 module run_scf_iterations_mpi_interface
-    use scf_iteration_output, only: write_orbital_heading
+    use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -169,7 +169,7 @@ contains
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
             iteration_started = mcp_now()
-            if (mpi_rank == 0) write (output_unit, '(/," Iteration number ",1i3,/," --------------------")') scf_iteration
+            if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
             ! Update the Lagrange multipliers using the current orbital occupations.
 

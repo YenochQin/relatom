@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import selectors
 import struct
 import subprocess
@@ -74,8 +75,18 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 )]
                 assert len(counts) == 2 and counts[0].index("=") == counts[1].index("="), output
             if program.startswith("spin-angular"):
-                assert "Block = 1 , csf_count = " in result.stdout, output
-                assert "\nAnalysing sparse matrix array definition file\n------ complete ------\n" in output, output
+                lines = result.stdout.splitlines()
+                blocks = [i for i, line in enumerate(lines) if line.startswith("Block = ")]
+                assert blocks and result.stdout.count(" completed ") == len(blocks), output
+                for number, start in enumerate(blocks, 1):
+                    assert lines[start-2] and not lines[start-1], output
+                    assert lines[start].startswith(f"Block = {number} , csf_count = "), output
+                    analysis = lines.index("Analysing sparse matrix array definition file", start)
+                    title = f" Block {number} completed "
+                    left = (80 - len(title)) // 2
+                    assert lines[analysis + 1] == ("-" * left + title).ljust(80, "-"), output
+                    assert lines[analysis + 2:analysis + 4] == ["", "density of non-zero elements of H(DC):"], output
+                    assert re.fullmatch(r"\d+ / \d+", lines[analysis + 4]), output
                 assert "\nAngular coefficients block 1 sorted\none-electron coefficients = " in output, output
                 assert "\ntwo-electron coefficients = " in output, output
         assert all(len(line) <= 80 for line in result.stdout.splitlines()), output
@@ -84,7 +95,17 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         assert result.stdout.splitlines().count("Input files") == 1, output
         assert result.stdout.count("Start Calculation:") == 1, output
         assert result.stdout.index("Start Calculation:") < result.stdout.index("\nInput files\n"), output
-        assert result.stdout.splitlines().count("=" * 80) == 1, output
+        lines = result.stdout.splitlines()
+        iterations = [i for i, line in enumerate(lines) if line.strip().startswith("Iteration number ")]
+        if program.startswith("mcdhf") and not failure:
+            assert iterations, output
+            for i in iterations:
+                assert lines[i-1] == "=" * 80 and lines[i+1].strip() != "-" * 20, output
+            heading = "Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last"
+            assert lines.count(heading) == len(iterations), output
+            energies = [line for line in lines if line.startswith("Average energy")]
+            assert energies and all(line.index("=") == 31 for line in energies), output
+        assert lines.count("=" * 80) == 1 + len(iterations), output
         assert result.stdout.index("=" * 80) < result.stdout.index("Name of state:"), output
         assert "  CSF header       " in result.stdout, output
         if program != "wfn-estimator":
