@@ -214,24 +214,33 @@ contains
         file%first_groups(channel,file%block) = file%group_count + 1
     end subroutine start_indexed_channel
 
-    subroutine write_indexed_group(file, label, columns, positions, coefficients)
+    subroutine write_indexed_group(file, label, columns, positions, coefficients, source, retained)
         type(indexed_mcp), intent(inout) :: file
         integer, intent(in) :: label, columns(:), positions(:)
         real(real64), intent(in) :: coefficients(:)
+        type(indexed_mcp), optional, intent(in) :: source
+        type(mcp_group), optional, intent(in) :: retained
         integer :: write_status, channel_index, block_index, contribution_index
+        integer(int64) :: new_count
         integer(int64) :: contribution_count, payload_byte_count, first_segment_entry, last_segment_entry
         call verify(file%block > 0 .and. file%channel > 0, file, "group written before channel")
-        contribution_count = size(coefficients,kind=int64)
+        new_count = size(coefficients,kind=int64)
+        contribution_count = new_count
+        if (present(retained)) then
+            call verify(present(source),file,"missing source for retained group")
+            contribution_count = contribution_count + retained%count
+        end if
         call verify(contribution_count > 0 .and. contribution_count < huge(0) .and. &
-            size(columns,kind=int64) == contribution_count .and. &
-            size(positions,kind=int64) == contribution_count, file, "invalid group size for in-memory sorter")
+            size(columns,kind=int64) == new_count .and. &
+            size(positions,kind=int64) == new_count, file, "invalid group size for in-memory sorter")
         payload_byte_count = contribution_bytes*contribution_count
         call verify(payload_byte_count <= huge(payload_byte_count)-file%next_position, file, "contribution byte offset overflow")
         ! Stage the directory entry separately. The payload stores CSF columns, local sparse positions and coefficients.
         write(file%scratch, iostat=write_status) file%next_position, payload_byte_count, int(label,int64), contribution_count
         call verify(write_status == 0, file, "write group directory", write_status)
-        do first_segment_entry = 1, contribution_count, mcp_segment_size
-            last_segment_entry = min(contribution_count,first_segment_entry+mcp_segment_size-1)
+        if (present(retained)) call copy_group_payload(source, retained, file)
+        do first_segment_entry = 1, new_count, mcp_segment_size
+            last_segment_entry = min(new_count,first_segment_entry+mcp_segment_size-1)
             write(file%unit, pos=file%next_position, iostat=write_status) (columns(contribution_index), &
                 positions(contribution_index),coefficients(contribution_index),contribution_index=int(first_segment_entry), &
                 int(last_segment_entry))
@@ -244,6 +253,24 @@ contains
         file%group_counts(channel_index,block_index) = file%group_counts(channel_index,block_index) + 1
         file%channel_counts(channel_index,block_index) = file%channel_counts(channel_index,block_index) + contribution_count
     end subroutine write_indexed_group
+
+    ! Identical rank layout and prefix order preserve every old column and sparse position.
+    subroutine copy_group_payload(source, group, target)
+        type(indexed_mcp), intent(in) :: source
+        type(mcp_group), intent(in) :: group
+        type(indexed_mcp), intent(inout) :: target
+        integer(int64) :: offset, length
+        integer :: status
+        character(65536) :: buffer
+        do offset = 0, group%bytes-1, len(buffer)
+            length = min(group%bytes-offset, len(buffer,kind=int64))
+            read(source%unit,pos=group%position+offset,iostat=status) buffer(:length)
+            call verify(status == 0,source,"read retained contributions",status)
+            write(target%unit,pos=target%next_position,iostat=status) buffer(:length)
+            call verify(status == 0,target,"write retained contributions",status)
+            target%next_position = target%next_position + length
+        end do
+    end subroutine
 
     ! Append the directory and rewrite the header, then synchronize before writing completion footers.
     ! After every staged file closes, publish each shard by renaming it and synchronize again.

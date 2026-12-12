@@ -6,6 +6,7 @@ APP_FFLAGS = $(FC_MPIFLAGS)
 APP_LDFLAGS = $(FC_MPILD)
 
 OBJS = \
+	native_lbl_reuse.o \
 	rangular_mpi_input.o \
 	read_calculation_options.o \
 	write_mcp_sparsity_summary_mpi.o \

@@ -48,6 +48,9 @@ pub struct DescriptorReader {
     row_group_offsets: Vec<u64>,
     block_starts: Vec<u64>,
     basis_id: [u8; 64],
+    pub(crate) header_sha256: String,
+    pub(crate) header_directory: std::path::PathBuf,
+    pub(crate) lbl: Option<toml::Value>,
     block_lengths: Vec<u64>,
     zero_order_counts: Option<Vec<i64>>,
     layout: DescriptorLayout,
@@ -63,7 +66,7 @@ pub struct DescriptorReader {
     block_rows: u64,
 }
 
-fn parse_orbital_label(label: &str) -> Result<Orbital> {
+pub(crate) fn parse_orbital_label(label: &str) -> Result<Orbital> {
     ensure!(label.is_ascii(), "non-ASCII orbital label");
     let suffix_start = label
         .bytes()
@@ -377,6 +380,12 @@ impl DescriptorReader {
             batch_size,
             row_group_offsets,
             block_starts,
+            header_directory: header
+                .parent()
+                .context("missing header directory")?
+                .to_owned(),
+            lbl: document.get("lbl").cloned(),
+            header_sha256: format!("{:x}", Sha256::digest(&bytes)),
             basis_id: expected
                 .as_bytes()
                 .try_into()

@@ -221,7 +221,7 @@ def matrix_mapping(
     require(
         match["format"] == "rcsfs.basis-match.v1"
         and match["index_base"] == 0
-        and match["method"] in ("exact", "full_pool"),
+        and match["method"] in ("exact", "full_pool", "lbl_prefix"),
         "expected a verified row-level CSF match",
     )
     require(
@@ -239,9 +239,18 @@ def matrix_mapping(
         if rows["kind"] == "recompute":
             print(f"Recomputing block {new}: {rows['reason']}")
             continue
-        require(rows["kind"] == "rows", "expected exact or pool row identities")
         old_size = 0 if old is None else source.blocks[old]["length"]
         new_size = 0 if new is None else target.blocks[new]["length"]
+        if match["method"] == "lbl_prefix":
+            require(
+                rows["kind"] == "prefix" and rows["common_prefix_rows"] == old_size <= new_size,
+                "invalid LBL prefix for fixed-orbital reuse",
+            )
+            if old is not None and new is not None:
+                maps[old] = (new, np.arange(old_size + 1, dtype=np.int32))
+                common[new][:old_size] = 1
+            continue
+        require(rows["kind"] == "rows", "expected exact or pool row identities")
         pairs = checked_common_rows(rows, old_size, new_size)
         if old is None or new is None:
             continue

@@ -17,6 +17,11 @@ extern "C" {
 /* ABI revision and accepted on-disk format version, respectively. Both return 3. */
 int32_t rcsfs_descriptor_abi_version(void);
 int32_t rcsfs_descriptor_format_version(void);
+/* Verify adjacent LBL layers. The input ID is 64 bytes. Select a block before
+ * further reads. Both output maps use 1-based indices, with zero for new blocks. */
+int32_t rcsfs_descriptor_lbl_reuse(void *handle, const char *source_id,
+    const int64_t *source_sizes, size_t source_block_count, int32_t *blocks, size_t block_count,
+    int32_t *orbitals, size_t orbital_count, char *error_buffer, size_t error_buffer_capacity);
 /* Read orbital metadata from TOML alone. orbital_pairs has two int32_t entries
  * (n, kappa) per orbital in core-then-peel order. orbital_capacity counts pairs.
  * radial_header_info has three int32_t entries: orbitals, core orbitals, electrons. */

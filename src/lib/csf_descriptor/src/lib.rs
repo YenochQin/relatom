@@ -4,5 +4,7 @@ pub mod descriptor_ffi;
 pub mod descriptor_reader;
 #[path = "descriptor_transport.rs"]
 pub mod descriptor_schema;
+#[cfg(feature = "descriptor-ffi")]
+mod lbl_header;
 #[cfg(all(unix, feature = "state-file-ffi"))]
 mod state_file_ffi;

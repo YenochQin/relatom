@@ -1,4 +1,5 @@
 add_executable(spin-angular_mpi
+    native_lbl_reuse.f90
     rangular_mpi_input.f90
     read_calculation_options.f90
     write_mcp_sparsity_summary_mpi.f90

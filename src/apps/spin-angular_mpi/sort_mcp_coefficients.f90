@@ -10,8 +10,9 @@ contains
     ! Store each equal-label group in the indexed shard.
     subroutine sort_mcp_coefficients(mcp_channel_index, coefficient_count, distinct_integral_count, print_details, &
         & symmetry_block_index, &
-        indexed_output)
+        indexed_output, reuse)
         ! Module dependencies
+        use native_lbl_reuse, only: reuse_source, group_cursor, next_group
         use mpi_indexed_mcp, only: indexed_mcp, start_indexed_channel, write_indexed_group
         use mcp_generation_options, only: mcp_temporary_units
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
@@ -31,6 +32,8 @@ contains
         integer, intent(in)   :: symmetry_block_index
         logical, intent(in)   :: print_details
         type(indexed_mcp), intent(inout) :: indexed_output
+        type(reuse_source), intent(in) :: reuse
+        type(group_cursor) :: cursor
 
         ! Local constants
 
@@ -127,6 +130,7 @@ contains
         end if
         ! A change of label ends the current group in the shard's channel directory.
         first_group_index = 1
+        call next_group(cursor,reuse,mcp_channel_index-30,.true.)
         distinct_integral_count = 0
         do coefficient_index = 2, coefficient_count
             if (packed_orbital_labels(coefficient_index) == packed_orbital_labels(first_group_index)) cycle
@@ -134,6 +138,9 @@ contains
             first_group_index = coefficient_index
         end do
         if (coefficient_count > 0) call write_group(first_group_index,coefficient_count)
+        do while (cursor%label > 0)
+            call write_retained_group()
+        end do
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,"From sort_mcp_coefficients:")')
@@ -219,12 +226,31 @@ contains
 
     contains
 
+        subroutine write_retained_group()
+            call write_indexed_group(indexed_output,cursor%label,[integer ::],[integer ::],[real(real64) ::], &
+                reuse%shard,cursor%entries(cursor%slot))
+            distinct_integral_count = distinct_integral_count + 1
+            call next_group(cursor,reuse,mcp_channel_index-30,.false.)
+        end subroutine
+
         subroutine write_group(first_coefficient_index, last_coefficient_index)
             integer, intent(in) :: first_coefficient_index, last_coefficient_index
-            call write_indexed_group(indexed_output,packed_orbital_labels(first_coefficient_index), &
-                & csf_column_indices(first_coefficient_index:last_coefficient_index), &
-                matrix_element_positions(first_coefficient_index:last_coefficient_index), &
-                    & angular_coefficients(first_coefficient_index:last_coefficient_index))
+            integer :: label
+            label = packed_orbital_labels(first_coefficient_index)
+            do while (cursor%label > 0 .and. cursor%label < label)
+                call write_retained_group()
+            end do
+            associate(columns => csf_column_indices(first_coefficient_index:last_coefficient_index), &
+                    positions => matrix_element_positions(first_coefficient_index:last_coefficient_index), &
+                    values => angular_coefficients(first_coefficient_index:last_coefficient_index))
+                if (cursor%label == label) then
+                    call write_indexed_group(indexed_output,label,columns,positions,values,reuse%shard, &
+                        cursor%entries(cursor%slot))
+                    call next_group(cursor,reuse,mcp_channel_index-30,.false.)
+                else
+                    call write_indexed_group(indexed_output,label,columns,positions,values)
+                end if
+            end associate
             distinct_integral_count = distinct_integral_count + 1
         end subroutine write_group
     end subroutine sort_mcp_coefficients

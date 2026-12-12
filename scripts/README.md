@@ -24,9 +24,11 @@
 
 ## 跨基组 LBL 角系数复用
 
+同一次 `csfs-split` 拆出的相邻层、全相互作用且 MPI 进程布局相同时，可在 [spin-angular_mpi 交互输入](../src/apps/spin-angular_mpi/README.md#全相互作用-lbl-复用) 中依次选择 `s`、`y` 直接复用分片，无需运行本节的准备脚本。以下流程继续支持串行、进程数变化和没有拆分清单的精确匹配。
+
 源层和目标层各使用独立的工作目录。源作业在全相互作用计算时加 `--save-lbl-source`，结束时写出 `spin-angular.lbl-source`（串行）或每个 `RRR/mpi_RRR.spin-angular-index.lbl-source`（MPI）。这些文件把实际通道或分片与基组、计算约定和 SHA-256 绑定。旧作业缺少该记录时，需要用源层描述符重新生成一次才能作为来源。复用生成的目标也可同时加此选项，供下一层使用。
 
-下例从含 `AS1/`、`AS2/` 及相邻层清单的计算目录运行。两层描述符均以 `atom` 命名，`suite` 指向 RelAtom 源码目录。`PATH` 中需要有 `spin-angular` 和 RelAtom CSF 4.3 或兼容版本提供的 `rcsfs`。准备步骤使用含 NumPy 的 Python 3.11 或以上版本。
+下例从含 `AS1/`、`AS2/` 的计算目录运行。两层描述符均以 `atom` 命名，`suite` 指向 RelAtom 源码目录。`PATH` 中需要有 `spin-angular` 和 RelAtom CSF 4.3 或兼容版本提供的 `rcsfs`。准备步骤使用含 NumPy 的 Python 3.11 或以上版本。
 
 ```fish
 pushd AS1
@@ -36,7 +38,7 @@ popd
 python "$suite/scripts/prepare_lbl_angular.py" \
     --source AS1/atom_desc.parquet --source-header AS1/atom_header.toml \
     --target AS2/atom_desc.parquet --target-header AS2/atom_header.toml \
-    --manifest layers.lbl-prefix.json --source-output AS1 --output AS1-to-AS2
+    --source-output AS1 --output AS1-to-AS2
 
 pushd AS2
 printf 'atom\ny\n' | spin-angular --lbl-reuse ../AS1-to-AS2
@@ -45,7 +47,7 @@ popd
 
 MPI 源的 `--source-output` 指向包含各 rank 编号子目录的临时根目录。若 `disks` 将 ranks 分配在不同根目录，先按 `RRR/mpi_RRR.spin-angular-index` 收齐各分片及同目录的 `.lbl-source` 完成记录。已有的整套平铺数据也可读取。目标 `spin-angular_mpi` 接受相同的 `--lbl-reuse`，所有 rank 须能读取该目录；相对路径按作业启动目录解析。MPI 的交互问题是是否采用 zero-first 分区，全相互作用回答 `n`。目标按自己的 rank 数分配列。LBL 和 RCI 复用相同的 MPI 校验方式。rank 0 顺序读取整块，核对已发布的 SHA-256，同时为每个 rank 生成其负责行或列的摘要。其余 rank 只读取块头、行列目录及自己的载荷进行校验，空分片只需校验元数据。
 
-[准备程序](prepare_lbl_angular.py) 调用 `rcsfs match-csfs` 读取并验证两组实际描述符和 header。省略 `--manifest` 时按精确行匹配提取同序前缀；重复对称块可传入 `--block 旧块=新块`（从 0 开始）。程序校验源文件后用临时 SQLite 文件将积分组转为稀疏列，写出各块校验和和 `provenance.json`，全部成功后才发布新的输出目录。各块使用准备主机的字节序。保持已发布目录只读，保留源层普通角系数文件和完成记录以便追溯。
+[准备程序](prepare_lbl_angular.py) 调用 `rcsfs match-csfs` 读取并验证两组实际描述符和 header。自 RelAtom CSF 4.3.4 起，程序自动读取相邻层 header 内的 `[lbl]`。独立基组按精确行匹配提取同序前缀。重复对称块可传入 `--block 旧块=新块`（从 0 开始）。程序校验源文件后用临时 SQLite 文件将积分组转为稀疏列，写出各块校验和和 `provenance.json`，全部成功后才发布新的输出目录。各块使用准备主机的字节序。保持已发布目录只读，保留源层普通角系数文件和完成记录以便追溯。
 
 目标程序核对块文件 SHA-256、目标基组、块号、行数、通道上限、标签基数和阈值。块文件缺失或不兼容时，该块回到原生成内核；合法前缀之后的列也由原内核生成。每个 rank 按块分两行打印 `reused_pairs` 和 `regular_pair_visits`，后者是进入原成对循环的次数。两行都标有块号和 rank，解析时按这两个字段配对。源制品或分片不完整时，准备程序返回非零并报告原因；目标可直接运行全算。[计划与数值对照](../docs/archive/plan-0008-cross-basis-csf-pair-reuse.md)
 
@@ -74,7 +76,7 @@ printf '%s\n' y case n n n n n n 1 | ci-solver --reuse-matrix ../rci-common
 popd
 ```
 
-- **匹配与准备。** `--pool` 路径调用 Tools 的 `match_sampled_rounds` 校验两个 NPY、伴随 JSON 和实际描述符行。独立生成的基组可省略三个全池参数，程序调用 `rcsfs match-csfs` 做精确匹配；重复对称块可用 `--block 旧块=新块` 显式对应。两轮须有相同的有序 core、peel 轨道表。准备程序逐行校验源矩阵，按目标块和下三角坐标重排稀疏项，只保存两端都留用的元素。完整数据和 `provenance.json` 一起发布到新目录。[准备程序](prepare_rci_matrix.py)
+- **匹配与准备。** `--pool` 路径调用 Tools 的 `match_sampled_rounds` 校验两个 NPY、伴随 JSON 和实际描述符行。独立生成的基组可省略三个全池参数，程序调用 `rcsfs match-csfs` 做精确匹配。若两侧为带 `[lbl]` 的相邻拆分层，程序直接使用已验证的前缀映射。重复对称块可用 `--block 旧块=新块` 显式对应。两轮须有相同的有序 core、peel 轨道表。准备程序逐行校验源矩阵，按目标块和下三角坐标重排稀疏项，只保存两端都留用的元素。完整数据和 `provenance.json` 一起发布到新目录。[准备程序](prepare_rci_matrix.py)
 - **计算与续算。** 目标作业使用自己的实际输入。准备程序根据源头记录构造预期目标头，仅替换基组身份、块数及全相互作用的逐块行数。目标比较自己刚写出的头摘要，核对核势、光速、网格、有效径向轨道 P/Q 等记录，并核对数值阈值。每个 rank 按块分两行打印 `reused_pairs` 和 `computed_pairs`。解析时按块号和 rank 配对。普通 RCI 装配写出目标稀疏行、重新累计能量位移并求解所选根。随后可从目标的标准重启文件续算；目标冷启动同时加 `--save-matrix-source` 可供下一轮使用。
 - **MPI 与回退。** MPI 源向 `--source-restart` 传入所有 rank 的文件，例如 `previous/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 RelAtom 的小端 GNU 顺序无格式重启文件（4 字节记录标记和整数、binary64 数值）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
 

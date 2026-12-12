@@ -12,8 +12,22 @@ module csf_descriptor_c_bindings
     public :: rust_descriptor_read_radial_header, rust_descriptor_basis_id
     public :: rust_descriptor_select_block, rust_descriptor_check_spin_angular
 
+    public :: rust_lbl_reuse
+
     ! Procedure interfaces
     interface
+        function rust_lbl_reuse(handle, source_id, sizes, source_count, blocks, block_count, orbitals, &
+                orbital_count, message, capacity) bind(C, name="rcsfs_descriptor_lbl_reuse") result(status)
+            import c_ptr, c_char, c_int32_t, c_int64_t, c_size_t
+            implicit none (type, external)
+            type(c_ptr), value :: handle
+            character(kind=c_char), intent(in) :: source_id(*)
+            integer(c_int64_t), intent(in) :: sizes(*)
+            integer(c_size_t), value :: source_count, block_count, orbital_count, capacity
+            integer(c_int32_t), intent(out) :: blocks(*), orbitals(*)
+            character(kind=c_char), intent(out) :: message(*)
+            integer(c_int32_t) :: status
+        end function
         subroutine rust_descriptor_basis_id(handle, digest) bind(C, name="rcsfs_descriptor_basis_id")
             import c_ptr, c_char
             implicit none (type, external)

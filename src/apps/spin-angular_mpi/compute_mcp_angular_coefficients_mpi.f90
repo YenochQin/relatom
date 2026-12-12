@@ -9,8 +9,9 @@ contains
 
     ! For each retained CSF pair, generate scalar T(ab) and Coulomb V^k(abcd) contributions.
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
-    subroutine compute_spin_angular_coefficients_mpi (symmetry_block_index, is_restart, indexed_output, lbl_prefix)
+    subroutine compute_spin_angular_coefficients_mpi (symmetry_block_index, reuse, indexed_output, lbl_prefix)
         ! Module dependencies
+        use native_lbl_reuse, only: reuse_source
         use terminal_output, only: report_sorted_coefficients
         use mpi_indexed_mcp, only: indexed_mcp
         use mpi_io_errors, only: fail_input_io_mpi
@@ -52,7 +53,7 @@ contains
         type(lbl_prefix_block), intent(inout) :: lbl_prefix
         integer  :: symmetry_block_index
 
-        logical , intent(in) :: is_restart
+        type(reuse_source), intent(in) :: reuse
         type(indexed_mcp), intent(inout) :: indexed_output
 
         type(prefix_record), allocatable :: retained_column_records(:)
@@ -72,7 +73,7 @@ contains
         real(real64) :: one_electron_shell_coefficients(max_orbitals)
         real(real64) :: two_electron_angular_coefficient
         logical :: is_direct_monopole_integral, increment_matrix_position
-        integer(int64) :: stage_start_count, packed_orbital_label_wide
+        integer(int64) :: stage_start_count, packed_orbital_label_wide, retained_columns
         integer(int64) :: local_sorted_counts(2), block_sorted_counts(2)
         integer :: reduction_status
         type(csf_progress_reporter) :: progress
@@ -80,17 +81,19 @@ contains
         stage_start_count = stage_clock()
         allocate(two_electron_counts_by_rank(0:max_coulomb_multipole_rank), stat=storage_status)
         if (storage_status /= 0) error stop "compute_spin_angular_coefficients_mpi: cannot allocate two_electron_counts_by_rank"
-        ! The application entry point starts a fresh generation for each block.
-        if (is_restart) then
-            write (error_unit, *)  "Not ready for RESTART"
-            stop
-        else
-            first_bra_csf_column_index = 1 + mpi_rank
-            matrix_element_position = 0
-            one_electron_coefficient_count = 0
-            do multipole_rank = 0, max_coulomb_multipole_rank
-                two_electron_counts_by_rank(multipole_rank) = 0
-            end do
+        if (csf_count >= huge(0)-mpi_process_count) &
+            call fail_input_io_mpi(0,mcp_temporary_units(30),"spin-angular CSF column loop exceeds integer range")
+        first_bra_csf_column_index = 1 + mpi_rank
+        matrix_element_position = 0
+        one_electron_coefficient_count = 0
+        two_electron_counts_by_rank = 0
+        if (reuse%block > 0) then
+            matrix_element_position = int(reuse%shard%row_counts(reuse%block))
+            ! The prefix's local sparse positions remain valid at the start of the new block.
+            retained_columns = reuse%shard%column_counts(reuse%block)
+            lbl_prefix%reused_pairs = retained_columns*(mpi_rank+1) + &
+                retained_columns*(retained_columns-1)/2*mpi_process_count
+            first_bra_csf_column_index = first_bra_csf_column_index + int(retained_columns*mpi_process_count)
         end if
         call manage_angular_coefficient_buffer (1)
         if (angular_debug_flags(2) .or. angular_debug_flags(3)) then
@@ -99,8 +102,6 @@ contains
         end if
         call record_stage("coefficient_buffer_allocation",symmetry_block_index,stage_start_count)
         stage_start_count = stage_clock()
-        if (csf_count >= huge(0)-mpi_process_count) &
-            call fail_input_io_mpi(0,mcp_temporary_units(30),"spin-angular CSF column loop exceeds integer range")
         ! This rank owns columns mpi_rank+1, mpi_rank+1+mpi_process_count, and so on.
         do bra_csf_column_index = first_bra_csf_column_index, csf_count, mpi_process_count
             if (mpi_rank == 0) call progress%report("Angular coefficients", symmetry_block_index, &
@@ -225,7 +226,7 @@ contains
         rewind (mcp_temporary_units(30))
         call write_mcp_sparsity (write_mcp_sparsity_summary_mpi, matrix_element_position, angular_debug_flags(4), &
             & symmetry_block_index, mpi_rank, &
-            & mpi_process_count, indexed_output)
+            & mpi_process_count, indexed_output, reuse)
         close (mcp_temporary_units(30), status = "DELETE")
         call record_stage("sparse_structure_and_output",symmetry_block_index,stage_start_count, &
             & int(matrix_element_position,int64),storage="disk")
@@ -234,7 +235,7 @@ contains
         rewind (mcp_temporary_units(31))
         call sort_mcp_coefficients (31, (one_electron_coefficient_count), distinct_radial_integral_count, angular_debug_flags(2), &
             & symmetry_block_index, &
-            indexed_output)
+            indexed_output, reuse)
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             write (summary_output_unit,*) distinct_radial_integral_count, " I(ab) integrals;"
         end if
@@ -247,7 +248,7 @@ contains
             rewind (mcp_temporary_units(multipole_rank+32))
             call sort_mcp_coefficients (multipole_rank+32, (two_electron_counts_by_rank(multipole_rank)), &
                 & distinct_radial_integral_count, angular_debug_flags(3), symmetry_block_index, &
-                indexed_output)
+                indexed_output, reuse)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
                 write (summary_output_unit,*) "multipole_rank = ", multipole_rank, &
                     ", distinct Slater integrals = ", distinct_radial_integral_count

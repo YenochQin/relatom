@@ -16,8 +16,8 @@ from pathlib import Path
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from spin_angular_compare import Dataset, compare
 from reuse_output import pair_counts
+from spin_angular_compare import Dataset, compare
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 from test_rmcdhf_mcp_paths import (
     ANSWERS,
@@ -63,8 +63,6 @@ def prepare_command(rcsfs: str, root: Path, source: Path, output: Path) -> list[
         str(root / "lblnew_desc.parquet"),
         "--target-header",
         str(root / "lblnew_header.toml"),
-        "--manifest",
-        str(root / "lblnew_desc.lbl-prefix.json"),
         "--source-output",
         str(source),
         "--output",
@@ -93,6 +91,42 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     def counts(log: str, reused: int, regular: int) -> None:
         rows = pair_counts(log, "LBL")
         assert rows and [sum(map(int, column)) for column in zip(*rows)] == [reused, regular], log
+
+    def native(work: Path, layers: Path, ranks: int, *, check_failures: bool = False) -> str:
+        work.mkdir()
+        angular_mpi = command("spin-angular", ranks)
+        for stem in ("old", "new"):
+            for suffix in ("_desc.parquet", "_header.toml"):
+                shutil.copyfile(layers / ("lbl" + stem + suffix), work / (stem + suffix))
+        # The workflow preserves raw pairs alongside its renamed calculation inputs.
+        for suffix in ("_desc.parquet", "_header.toml"):
+            shutil.copyfile(layers / ("lblold" + suffix), work / ("lblold" + suffix))
+        assert not list(layers.glob("*.lbl-prefix.json"))
+        execute(angular_mpi, work, "old\nn\ns\n", name="save")
+        answers = "new\nn\ny\n"
+        if check_failures:
+            shards = Dataset(work).paths
+            original = {p: p.read_bytes() for p in shards}
+            header_path = work / "new_header.toml"
+            saved_header = header_path.read_bytes()
+            assert b"[lbl.parent]" in saved_header
+            header_path.write_bytes(saved_header.replace(b"layer = 2", b"layer = 3"))
+            execute(angular_mpi, work, answers, name="invalid", failure="source_header_sha256")
+            header_path.write_bytes(saved_header)
+            execute(angular_mpi, work, "old\nn\ny\n", name="nonadjacent", failure="no LBL parent")
+            execute(command("spin-angular", 1), work, answers, name="layout", failure="incompatible rank layout")
+            receipt = Path(str(shards[0]) + ".lbl-source")
+            saved = receipt.read_bytes()
+            receipt.write_bytes(saved.replace(hashlib.sha256(original[shards[0]]).hexdigest().encode(), b"0" * 64))
+            execute(angular_mpi, work, answers, name="checksum", failure="LBL shard checksum")
+            receipt.write_bytes(saved)
+            assert all(p.read_bytes() == payload for p, payload in original.items())
+            assert not list(work.glob("*/*.part-*"))
+        log = execute(angular_mpi, work, answers, name="reuse")
+        assert "Reuse spin-angular coefficients from the previous layer?" in log
+        for shard in Dataset(work).paths:
+            assert hashlib.sha256(shard.read_bytes()).hexdigest() in Path(str(shard) + ".lbl-source").read_text()
+        return log
 
     # Added 3d shells precede old p shells, shifting their packed indices and adding k=4,5.
     blocks = basic_blocks()
@@ -127,6 +161,11 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         )
 
         if source_ranks:
+            native_output = root / "native"
+            counts(native(native_output, root, source_ranks, check_failures=True), reused, total - reused)
+            report = compare(reference, Dataset(native_output), atol=0, rtol=0, keyorb=215)
+            assert report["status"] == "equal", report
+            print(f"Native LBL: {reused}/{total} pairs reused, identical signed contributions")
             # Archived flat shards and their receipts remain valid input for LBL preparation.
             flat = root / "flat-source"
             flat.mkdir()
@@ -151,11 +190,10 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         counts(angular(stale, target_ranks, old, "--lbl-reuse", str(package)), 0, reused)
         assert compare(old_set, Dataset(stale))["status"] == "equal"
         if not source_ranks:
-            # Exact matching of the split target proves the same prefix without its manifest.
+            # Explicit block mapping forces exact matching of the same prefix.
             exact_package = root / "exact-prefix"
             cmd = prepare_command(rcsfs, root, source, exact_package)
-            manifest_arg = cmd.index("--manifest")
-            del cmd[manifest_arg : manifest_arg + 2]
+            cmd.extend(["--block", "0=0"])
             subprocess.run(cmd, check=True)
             for block in package.glob("block-*.bin"):
                 assert block.read_bytes() == (exact_package / block.name).read_bytes()
@@ -250,6 +288,26 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         assert result.returncode != 0 and not bad.exists()
         assert ("missing" if source_ranks else "checksum mismatch") in result.stderr, result.stderr
 
+    # A merged shard and its new receipt must themselves be usable on the next layer.
+    chain = root / "chain"
+    chain.mkdir()
+    subprocess.run(
+        [rcsfs, "csfs-split", descriptor, "--header", header, "--prefix", "as",
+         "--space", "1=2s,2p", "--space", "2=3s,2p", "--space", "3=3s,3p,3d"],
+        cwd=chain, check=True,
+    )
+    program = command("spin-angular", 2)
+    execute(program, chain, "as1\nn\ns\n", name="as1")
+    for layer in (2, 3):
+        previous = sum(n * (n + 1) // 2 for n in Dataset(chain).ncfs)
+        log = execute(program, chain, f"as{layer}\nn\ny\n", name=f"as{layer}")
+        current = Dataset(chain)
+        counts(log, previous, sum(n * (n + 1) // 2 for n in current.ncfs) - previous)
+        control = root / f"control-{layer}"
+        angular(control, 2, chain / f"as{layer}_desc.parquet")
+        assert compare(Dataset(control), current, atol=0, rtol=0, keyorb=215)["status"] == "equal"
+        print(f"Native AS{layer}: {previous} pairs reused, identical to full MPI")
+
     # Same target order, initial orbitals and two SCF iterations on each side.
     scf = root / "scf"
     scf.mkdir()
@@ -262,10 +320,11 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     subprocess.run(prepare_command(rcsfs, scf, source, package), check=True)
     for ranks in (0, 2):
         outputs = []
-        for mode in ("full", "reuse"):
+        for mode in (("full", "reuse", "native") if ranks else ("full", "reuse")):
             work = scf / f"{mode}-{ranks}"
             options = [] if mode == "full" else ["--lbl-reuse", str(package)]
-            log = angular(work, ranks, scf / "lblnew_desc.parquet", *options)
+            log = (native(work, scf, ranks) if mode == "native"
+                   else angular(work, ranks, scf / "lblnew_desc.parquet", *options))
             if options:
                 counts(log, 4, 7)
             for suffix in ("_desc.parquet", "_header.toml"):
@@ -277,7 +336,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
             outputs.append(
                 [(work / ("case" + suffix)).read_bytes() for suffix in (".initial.wfn", ".mix", ".wfn")]
             )
-        assert outputs[0] == outputs[1], f"changed fixed-iteration result for {ranks=}"
+        assert all(output == outputs[0] for output in outputs), f"changed fixed-iteration result for {ranks=}"
         print(f"SCF {ranks=}: energies, mixing vectors and radial streams bit-identical after two iterations")
 
 

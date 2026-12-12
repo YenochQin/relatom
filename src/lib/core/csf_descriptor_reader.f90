@@ -15,7 +15,7 @@ module csf_descriptor_reader
     public :: descriptor_source, open_descriptor_source, close_descriptor_source
     public :: read_descriptor_block, install_descriptor_header, descriptor_block_label
     public :: read_descriptor_zero_order_counts
-    public :: descriptor_header_path
+    public :: descriptor_header_path, verify_lbl_reuse
 
     ! Derived types
     ! Owns an indexed Rust descriptor reader. Close the source explicitly and avoid copying a live handle.
@@ -36,6 +36,18 @@ module csf_descriptor_reader
     end type descriptor_source
 
 contains
+
+    subroutine verify_lbl_reuse(target, source_id, sizes, blocks, orbitals, status)
+        type(descriptor_source), intent(inout) :: target
+        character(64), intent(in) :: source_id
+        integer(int64), intent(in) :: sizes(:)
+        integer, intent(out) :: blocks(:), orbitals(:), status
+        character(kind=c_char,len=1024) :: message
+        status = rust_lbl_reuse(target%handle, source_id, sizes, &
+            size(sizes,kind=c_size_t), blocks, size(blocks,kind=c_size_t), orbitals, size(orbitals,kind=c_size_t), &
+            message, len(message,kind=c_size_t))
+        if (status /= 0) write(error_unit,"(2a)") "LBL reuse: ", message(:max(0,index(message,c_null_char)-1))
+    end subroutine
 
     ! Return a failure status when requested. Otherwise report the error and stop.
     logical function require_descriptor(condition, message, status) result(ok)

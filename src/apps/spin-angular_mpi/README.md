@@ -13,6 +13,36 @@
 
 [格式、预算与诊断选项](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
+## 全相互作用 LBL 复用
+
+使用 RelAtom CSF 4.3.4 起同一次 `rcsfs csfs-split` 输出的相邻层。每层 header 内含 `[lbl]`。请在当前 header 所在目录保留上一层的原名 Parquet 和 TOML。相邻层使用同一组 MPI 临时目录及相同进程数。普通交互先输入状态名，再对 zero-first 问题回答 `n`。第三个问题是 `Reuse spin-angular coefficients from the previous layer?`。
+
+| 输入 | 操作 |
+| --- | --- |
+| `n`、空行或旧版两行输入结束 | 全算 |
+| `s` | 全算并保存各分片的 `.lbl-source` 校验记录，作为下一层的来源 |
+| `y` | 从当前 header 读取上一层的文件名和摘要，复用旧分片并保存本层的校验记录 |
+
+例如，在同一工作目录依次使用以下两组标准输入。示例假设两个状态名为 `as1`、`as2`。
+
+```text
+as1
+n
+s
+```
+
+用相同进程数完成 AS1 的 `mcdhf_mpi` 后，保留临时目录。再运行 `spin-angular_mpi` 并输入
+
+```text
+as2
+n
+y
+```
+
+AS3 同样选 `y`。旧版拆分结果需要从原始基组重新拆分，手工追加 `[lbl]` 会破坏 V3 摘要。当前层会替换上一层的分片，须先完成上一层的求解。分片缺失、进程布局不符、摘要错误或输入不符合 header 中的相邻层关系时，程序停止。需要从当前层重新开始时选择 `s`。此功能不能从中断的半个分片继续写入。零阶优先分区跳过复用问题。旧的 [Python 预处理方式](../../../scripts/README.md#跨基组-lbl-角系数复用) 仍可用于跨进程数复用，指定旧选项时不额外提问。
+
+[本地校验与合并](native_lbl_reuse.f90) 使用 [描述符读取库](../../lib/csf_descriptor/src/lbl_header.rs) 在各层共同的轨道表中核对实际 CSF 前缀。每个 rank 保留前缀的列界和稀疏位置，只生成、排序新增列的贡献。按目标轨道编号重编码旧标签后，按序合并积分组，同一标签的贡献全部保留。新对称块走全算。日志中各块、各 rank 的 `reused_pairs` 和 `regular_pair_visits` 分别统计跳过和常规访问的候选对。排序统计仅包括新增贡献。旧分片仍需校验和复制，候选对比例不等于耗时降低比例。
+
 ## 计算流程
 
 1. rank 0 打开原生描述符并验证头文件，向所有 rank 广播块信息。选择零阶优先分区时使用头文件的每块零阶 CSF 数作截止，再逐块广播占据和耦合。[MPI 输入](../spin-angular_mpi/rangular_mpi_input.f90) · [分区与通道设置](../spin-angular_mpi/open_mcp_outputs_mpi.f90)

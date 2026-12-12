@@ -289,7 +289,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "source-header", "target", "target-header", "source-output", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--manifest", type=Path, help="adjacent csfs-split layers; omit for exact row matching")
+    parser.add_argument("--manifest", type=Path, help="legacy manifest only; current csfs-split headers are matched automatically")
     parser.add_argument("--block", action="append", default=[], help="exact matching: zero-based SOURCE=TARGET")
     parser.add_argument("--rcsfs", default="rcsfs")
     args = parser.parse_args()

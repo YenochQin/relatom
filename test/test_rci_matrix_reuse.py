@@ -224,6 +224,18 @@ def run(root: Path, args: argparse.Namespace) -> None:
         assert observed and tuple(sum(map(int, col)) for col in zip(*observed)) == expected, (expected, log)
 
     report = {}
+    # Equal successive limits give distinct bound headers but the same ordered orbitals.
+    subprocess.run(
+        [rcsfs, "csfs-split", old, "--header", old.with_name("csfs_header.toml"),
+         "--prefix", "as", "--space", "1=5s,3p", "--space", "2=5s,3p"],
+        cwd=root, check=True,
+    )
+    first, second = root / "as1_desc.parquet", root / "as2_desc.parquet"
+    saved, _ = solve("lbl-source", first, 0, ["--save-matrix-source"])
+    retained = prep("lbl-package", saved, first, second)
+    restored, log = solve("lbl-target", second, 0, ["--reuse-matrix", str(retained)])
+    counts(log, (20, 0))
+    report["lbl"] = compare_runs(saved, restored)
     cold, _ = solve("full", new, 0, [])
     # Only j=1/2 orbitals: first-group Breit integrals can still request k=2.
     padded = write_fixture(
@@ -271,7 +283,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             verified = subprocess.run(
                 [sys.executable, str(SUITE / "scripts/prepare_rci_matrix.py"), "verify-source",
                  "--source", str(old), "--mixing", str(mixed / "case.cimix"), "--source-restart",
-                 *map(str, sorted(mixed.rglob("*.restart")))], text=True, capture_output=True,
+                 *map(str, sorted(mixed.rglob("*.restart")))], text=True, capture_output=True, check=False,
             )
             assert verified.returncode and "shards belong to different runs" in verified.stderr, verified.stderr
             for f in (mixed / "001").glob("*.restart"):
@@ -439,7 +451,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
                     verify = [sys.executable, str(SUITE / "scripts/prepare_rci_matrix.py"), "verify-source",
                               "--source", str(following), "--source-restart", str(target / "case.rci.restart"), "--mixing"]
                     subprocess.run([*verify, str(target / "case.cimix")], check=True)
-                    mixed = subprocess.run([*verify, str(full / "case.cimix")], text=True, capture_output=True)
+                    mixed = subprocess.run([*verify, str(full / "case.cimix")], text=True, capture_output=True, check=False)
                     assert mixed.returncode and "mixing checksum mismatch" in mixed.stderr, mixed.stderr
             altered = shutil.copytree(package, root / "altered-self-energy")
             blockfile = altered / "block-1.bin"

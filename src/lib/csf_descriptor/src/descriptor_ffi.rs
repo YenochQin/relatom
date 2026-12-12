@@ -49,6 +49,64 @@ unsafe fn invoke(error: *mut c_char, capacity: usize, action: impl FnOnce() -> R
     if message.is_empty() { 0 } else { 1 }
 }
 
+/// Verify native LBL reuse and return one-based source blocks and target orbitals.
+///
+/// # Safety
+/// Supply an exclusive handle, 64 source ID bytes, source_block_count
+/// i64 sizes and disjoint writable output slices of the specified lengths.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rcsfs_descriptor_lbl_reuse(
+    handle: *mut c_void,
+    source_id: *const c_char,
+    source_sizes: *const i64,
+    source_block_count: usize,
+    blocks: *mut i32,
+    block_count: usize,
+    orbitals: *mut i32,
+    orbital_count: usize,
+    error: *mut c_char,
+    capacity: usize,
+) -> i32 {
+    let action = || {
+        ensure!(
+            !handle.is_null()
+                && !source_id.is_null()
+                && !source_sizes.is_null()
+                && !blocks.is_null()
+                && !orbitals.is_null(),
+            "null LBL argument"
+        );
+        // SAFETY: the caller owns all buffers and the exclusive live handle.
+        let (state, id, sizes) = unsafe {
+            (
+                &mut *handle.cast::<Handle>(),
+                std::slice::from_raw_parts(source_id.cast::<u8>(), 64),
+                std::slice::from_raw_parts(source_sizes, source_block_count),
+            )
+        };
+        state.batch.clear();
+        state.offset = 0;
+        let (block_map, orbital_map) = crate::lbl_header::reuse_maps(
+            &mut state.reader,
+            std::str::from_utf8(id)?,
+            sizes,
+            orbital_count,
+        )?;
+        ensure!(
+            block_map.len() == block_count && orbital_map.len() == orbital_count,
+            "LBL map dimensions"
+        );
+        // SAFETY: both map lengths agree with the caller's buffer sizes.
+        unsafe {
+            ptr::copy_nonoverlapping(block_map.as_ptr(), blocks, block_count);
+            ptr::copy_nonoverlapping(orbital_map.as_ptr(), orbitals, orbital_count);
+        }
+        Ok(())
+    };
+    // SAFETY: the error buffer follows the common status-call contract.
+    unsafe { invoke(error, capacity, action) }
+}
+
 /// The C ABI revision implemented by the exported descriptor functions.
 #[unsafe(no_mangle)]
 pub extern "C" fn rcsfs_descriptor_abi_version() -> i32 {

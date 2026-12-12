@@ -8,9 +8,10 @@ contains
 
     ! Convert scratch triples (column, row, cumulative position) to column ends and row indices.
     subroutine write_mcp_sparsity(write_sparsity_summary,nonzero_element_count,print_details,symmetry_block_index,mpi_rank, &
-        & mpi_process_count,indexed_output)
+        & mpi_process_count,indexed_output,reuse)
         ! Module dependencies
-        use mpi_indexed_mcp, only: indexed_mcp, write_indexed_sparse
+        use native_lbl_reuse, only: reuse_source
+        use mpi_indexed_mcp, only: indexed_mcp, write_indexed_sparse, read_indexed_sparse
         use mcp_generation_options, only: mcp_temporary_units
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use orbital_csf_basis, only: csf_count
@@ -22,6 +23,8 @@ contains
 
         ! Arguments and local declarations
         type(indexed_mcp), intent(inout) :: indexed_output
+        type(reuse_source), intent(in) :: reuse
+        integer :: prefix_size, retained_rows
         procedure(write_mcp_sparsity_summary_mpi) :: write_sparsity_summary
         integer, intent(in) :: nonzero_element_count
         integer , intent(in) :: symmetry_block_index
@@ -50,7 +53,14 @@ contains
 
         previous_column_end = 0
         previous_column_index = 0
-        do sparse_entry_index = 1, nonzero_element_count
+        retained_rows = 0
+        if (reuse%block > 0) then
+            prefix_size = int(reuse%shard%block_sizes(reuse%block))
+            retained_rows = int(reuse%shard%row_counts(reuse%block))
+            call read_indexed_sparse(reuse%shard,reuse%block, &
+                column_end_positions(mpi_rank+1:prefix_size:mpi_process_count),row_indices(:retained_rows))
+        end if
+        do sparse_entry_index = retained_rows + 1, nonzero_element_count
             read (mcp_temporary_units(30)) column_index, row_indices(sparse_entry_index), cumulative_nonzero_count
             if (column_index /= previous_column_index) then
                 column_end_positions(previous_column_index) = previous_column_end
