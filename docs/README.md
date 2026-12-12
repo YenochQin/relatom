@@ -59,7 +59,6 @@
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 已实施。覆盖全部 Fortran 应用及共享库，包含串行、OpenMP 和 MPI。`energy-levels` 提供显式文件导出。MPI 工作目录异常退出修复待多进程复验。 |
-| [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 已分四批实施。统一 80 列标准输出、启动区、CSF 标签、表格与结束信息。串行、OpenMP 和单进程 MPI 已验证，MPI 多进程待复验。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
 
@@ -113,6 +112,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-12 结项。统一 80 列标准输出、启动区、CSF 标签、表格与结束信息。版本 `681cb0a` 的 154 项 CTest 全部通过，覆盖串行、OpenMP 和多进程 MPI。 |
 | [Plan 0013 · Fortran 接口、数组与共享状态迁移](archive/plan-0013-fortran-modernization-follow-up.md) | 2026-12-05 结项。接口声明、径向插值、Davidson 数组和轨道集迁移完成，四项评审修复均有回归。Check 和 Release 各通过 150/150 项。 |
 | [Plan 0012 · grasp_shared 角矩阵元旧字段核定](archive/plan-0012-grasp-shared-legacy-fields.md) | 2026-12-05 结项。模块已退役，下游使用范围、安装和调用方迁移均已核查。`inumb_int1` 和 `inumb_int2` 的历史语义待考。 |
 | [Plan 0011 · Suite 终端输出格式化](archive/plan-0011-terminal-output-formatting.md) | 2026-12-04 结项。覆盖 24 个应用的启动块、起止时间、问答留白和计算进度。独立提交版通过 10 项定向回归。 |
