@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -73,6 +74,16 @@ def execute(
                 assert "  CSF header       case_header.toml" in result.stdout, result.stdout
                 heading = "Mixing file blocks\nstored_block   block_csf   block_ASF   2J+1 parity\n"
                 assert result.stdout.count(heading) == 1, result.stdout
+                fields = ("electron_count", "total_csf_count", "orbital_count", "block_count")
+                counts = [line for line in lines if line.partition("=")[0].strip() in fields]
+                assert len(counts) == len(fields), result.stdout
+                for field, line in zip(fields, counts, strict=True):
+                    assert re.fullmatch(rf"  {field:<20}= \d+", line), line
+                header = heading.splitlines()[1]
+                first = lines.index(header) + 1
+                edges = [cell.end() for cell in re.finditer(r"\S+", header)]
+                for row in lines[first:first + int(counts[-1].split()[-1])]:
+                    assert [cell.end() for cell in re.finditer(r"-?\d+", row)] == edges, row
                 if binary.name.startswith("isotope"):
                     assert "[Output]\n  Isotope shifts    case.mcdhf.isotope-shift" in result.stdout, result.stdout
                     assert "Execution Begins" not in result.stdout and "Execution Finished" not in result.stdout

@@ -75,7 +75,7 @@ contains
             call next_mixing_block(mixing_input, stored_block_index, block_csf_count, block_level_count, &
                 & block_two_j_plus_one, block_parity_sign)
             call report_mixing_block(stored_block_index, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign)
+                block_two_j_plus_one, block_parity_sign, stored=.true.)
 
             if (block_level_count > 0) then
 

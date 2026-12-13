@@ -41,12 +41,12 @@ def run(work: Path, roots: list[Path], *, use_disks: bool, permanent: Path | Non
     lines = report.splitlines()
     assert lines.count(f"Start Dir: {work}") == 1, result.stdout
     assert lines.count(f"Serial I/O Dir (rank 0): {permanent}") == 1, result.stdout
-    node_headers = [line for line in lines if line.startswith("Participating nodes:")]
-    assert len(node_headers) == 1, result.stdout
-    node_header = re.fullmatch(r"Participating nodes: hosts=(\d+), MPI ranks=(\d+)", node_headers[0])
-    assert node_header and int(node_header[2]) == len(roots), result.stdout
+    assert lines.count("Participating nodes:") == 1, result.stdout
+    start = lines.index("Participating nodes:")
+    hosts = re.fullmatch(r"  hosts     = (\d+)", lines[start + 1])
+    assert hosts and lines[start + 2] == f"  MPI ranks = {len(roots)}", result.stdout
     host_counts = re.findall(r"^  .+: ranks=(\d+)$", result.stdout, re.MULTILINE)
-    assert len(host_counts) == int(node_header[1]) and sum(map(int, host_counts)) == len(roots), result.stdout
+    assert len(host_counts) == int(hosts[1]) and sum(map(int, host_counts)) == len(roots), result.stdout
 
     timestamp_pattern = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
     for label in ("Start Calculation:", "Calculation Completed :"):

@@ -60,7 +60,7 @@ class HeaderInput(unittest.TestCase):
     def assert_success(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Calculation Completed :", result.stdout)
-        self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80, result.stdout)
+        self.assertLessEqual(max(len(line.expandtabs()) for line in result.stdout.splitlines()), 80, result.stdout)
         self.assertNotIn("TOML header:", result.stdout)
 
     def assert_rejected(self, toml: str, message: str) -> None:
@@ -83,6 +83,25 @@ class HeaderInput(unittest.TestCase):
                 if mode == "tf":
                     self.assertRegex(new.stdout, r"(?m)^\d+\w-?\s+\S+\s+\d\.\d{6}E-\d{3}\s+")
                     validate(toml_dir / "case.initial.wfn", self.expected, 28)
+
+    def test_speed_of_light_field(self) -> None:
+        # Reuse a fixed orbital so even extreme formatting inputs need no new estimate.
+        header = encode_header([], ["1s"], 2)
+        baseline, seed = self.run_case(toml=header)
+        self.assert_success(baseline)
+        for answer, expected in (
+            ("n", "137.0359991390"),
+            ("y\ny\n100000\nn", "100000.0000000000"),
+            ("y\ny\n1e40\nn", "1.0000000000E+040"),
+        ):
+            with self.subTest(speed=expected):
+                result, directory = self.run_case(
+                    toml=header, stdin=f"n\nn\n\n{answer}\n1\n../{seed.name}/case.initial.wfn\n*\nn\n",
+                )
+                self.assert_success(result)
+                line = "Speed of light (atomic units)    =  " + expected
+                self.assertIn(line, result.stdout.splitlines())
+                self.assertIn(line, (directory / "case.wfn-estimator.summary").read_text().splitlines())
 
     def test_no_core_and_closed_core_only(self) -> None:
         cases = [([], self.core + self.peel, 28), (["1s"], [], 2)]
@@ -124,6 +143,18 @@ class HeaderInput(unittest.TestCase):
             descriptor=b"deliberately invalid Parquet",
         )
         self.assert_success(result)
+
+    def test_tab_in_saved_filename_wraps_before_orthogonalization(self) -> None:
+        header = encode_header([], ["1s"], 2)
+        baseline, seed = self.run_case(toml=header)
+        self.assert_success(baseline)
+        name = "abc\tlongname.wfn"
+        (seed / "case.initial.wfn").rename(seed / name)
+        result, _ = self.run_case(toml=header, stdin=f"n\nn\n\nn\n1\n../{seed.name}/{name}\n*\nn\n")
+        self.assert_success(result)
+        preview, final = result.stdout.split("[Output]\n")
+        self.assertIn(name, preview.splitlines())
+        self.assertTrue(final.startswith(f"source_wfn = {name}\n"))
 
     def test_final_source_legend_follows_revisions(self) -> None:
         seed, folder = self.run_case(toml=self.header)

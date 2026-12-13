@@ -77,7 +77,7 @@ contains
         do expected_block_index = 1, block_count
 
             call next_mixing_block(input_file, block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign)
-            call report_mixing_block(block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign)
+            call report_mixing_block(block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign, stored=.false.)
             if (expected_block_index /= block_index .or. &
                 block_csf_count /= cumulative_csf_counts(expected_block_index) - preceding_csf_count) then
                 error stop "JJ2LSJ mixing block does not match descriptor CSF partition"

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Plan 0016 on e4079665. Preserve complete MPI and debug paths and correct F2018 continuations in MCDHF output.",
-  "previous_manifest_sha256": "b97fd135f3495fbb32cc399549eebd180c6951af1c74883a8f306cdd4cb66fd9",
+  "previous_manifest_sha256": "df8f49f63b20a0537a67ffda378c67f4d97da8e3c48cdc57762dadb5773a8f68",
   "files": {
     "src/appl/rmcdhf/getscd.f90": {
       "before_suite_sha256": "92b29d6407c52807280aad5df2ebf1a42af6bb094bdb58192bdad5832e4fa3d9",

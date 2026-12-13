@@ -76,7 +76,7 @@ contains
             call next_mixing_block(input_file, file_block_number, block_csf_count, block_level_count, block_two_j_plus_one, &
                 block_parity_sign)
             call report_mixing_block(file_block_number, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign)
+                block_two_j_plus_one, block_parity_sign, stored=.true.)
 
             if (block_level_count > 0) then
 

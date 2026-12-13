@@ -78,7 +78,7 @@ contains
             call next_mixing_block(mixing_input, stored_block_index, block_csf_count, block_level_count, &
                 block_two_j_plus_one, block_parity_sign)
             call report_mixing_block(stored_block_index, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign)
+                block_two_j_plus_one, block_parity_sign, stored=.true.)
             if (block_index /= stored_block_index .or. block_csf_count /= cumulative_csf_counts(block_index)-preceding_csf_count) &
                 call fail_input_io(0, mixing_input%unit, "Mixing block does not match the CSF partition")
             if (block_two_j_plus_one /= csf_total_j_code(preceding_csf_count+1) .or. &

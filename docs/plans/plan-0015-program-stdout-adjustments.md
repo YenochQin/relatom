@@ -5,6 +5,46 @@
 2026-12-12 分四批实施，改动前基准为 [Plan 0014 · RelAtom 标准输出与诊断流](plan-0014-standard-output-routing.md)
 的 `cf96d73d`。实施版本 `681cb0a` 已通过串行、OpenMP 和多进程 MPI 验收，首轮工作当日结项。
 
+## 2026-12-13 格式复查
+
+以 `f96151a` 为基准复查首轮和追加要求。本轮仅调整排版，保留各程序原有的输出进程、消息次数和文件格式。
+
+- [混合文件摘要](../../src/lib/core/terminal_output.f90)按下方样例把四项计数的等号放在第 23 列。
+  `jj2lsj_omp` 的 `block` 列宽 11，`gj`、`hyperfine`、`isotope`、`radial-density` 及 MPI 版的
+  `stored_block` 列宽 12。两种表格分别按表头右边界对齐。
+- [OpenMP 批次信息](../../src/apps/jj2lsj/jj2lsj_conversion.f90)和 [MPI 启动信息](../../src/lib/mpi/mpi_run_logging.f90)
+  改成每项计数一行。仍按主机列出进程数，工作目录和分隔线的位置不变。
+- [初始轨道输入摘要](../../src/apps/wfn-estimator/write_input_summary.f90)把光速数值放在第 37 列。
+  自定义值 `100000` 在旧的 `F16.10` 字段中溢出，现在显示为 `100000.0000000000`。
+  定点数超过剩余 44 列时改用科学计数法。[交互预览](../../src/apps/wfn-estimator/write_initial_wavefunction_summary.f90)
+  按制表符展开后的列数折行，保留完整来源文件名。
+- [SCF 标题](../../src/lib/mcdhf_common/scf_iteration_output.f90)保留一至三位迭代号的对齐方式。
+  从第 1000 轮开始按实际位数显示，避免出现 `Iteration number ***`。
+
+以下两组计数分别取自 OpenMP 转换和双进程 MPI 启动。
+
+```text
+ jj2lsj OpenMP:
+  max threads       = 2
+  LS rows per batch = 8
+
+Participating nodes:
+  hosts     = 1
+  MPI ranks = 2
+```
+
+用 GNU Fortran 16.2.1、Open MPI 5.0.11 和 rcsfs 4.3.4 单独构建本轮补丁。
+44 项定向 CTest 分批通过，包括 28 项串行与 OpenMP 测试和 16 项使用 MPI 启动器的测试。
+[目录回归](../../test/f2018/check_cpath_io.py)核对主机与进程总数及各主机明细，
+[转换回归](../../test/jj2lsj/check.py)核对混合表列边界和多线程批次信息。
+
+[状态工作流](../../test/test_state_workflow.py)的 27 对输出和[属性工作流](../../test/test_descriptor_pipeline.py)的
+9 对输出均与基准逐字节一致，覆盖轨道、混合系数、能级标签、计算摘要、属性和跃迁文件。
+[初始轨道交互回归](../../test/rwfnestimate/header_input.py)另行核对三种光速和带制表符的输入文件名，
+四对复用输出均与各自基准一致。制表符样例原先占 84 个显示列，现在最长 80 列。
+极端值 `1e40` 仅用复用轨道验收科学计数法。基准和修改版在该值下均无法用 Thomas–Fermi 估算 1s。
+[迭代号边界](../../test/terminal_output_probe.f90)直接调用输出过程检查 4、999、1000，不运行千轮 SCF。
+
 ## 追加要求
 
 2026-12-12 重新开启计划。以下调整已在 RelAtom `4d2bfad` 基础上实施，按程序分别验证。
@@ -278,8 +318,8 @@ MPI 版由 rank 0 报告试探能量下限重置。具体样例和验收要求�
    [Spin-angular coefficients]
    Angular data      /data/caltmp/mpi_tmp/000/mpi_000.spin-angular-index
    Configuration state functions (csf_count) = 57741
-   Symmetry blocks (symmetry_block_count) = 5
-    There are            5  symmetry blocks.
+   Symmetry blocks (symmetry_block_count)    = 5
+   There are 5 symmetry blocks.
 
    Columns: block index,   J/parity,    CSF count.
                    1          0-            3838

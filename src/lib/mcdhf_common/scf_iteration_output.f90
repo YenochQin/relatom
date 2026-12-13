@@ -10,7 +10,12 @@ contains
         use terminal_output, only: terminal_columns
         integer, intent(in) :: iteration
 
-        write (output_unit, "(/,a,/,a,i3)") repeat("=", terminal_columns), " Iteration number ", iteration
+        write (output_unit, "(/,a)") repeat("=", terminal_columns)
+        if (iteration < 1000) then
+            write (output_unit, "(a,i3)") " Iteration number ", iteration
+        else
+            write (output_unit, "(a,i0)") " Iteration number ", iteration
+        end if
     end subroutine write_iteration_heading
 
     subroutine write_average_energy(energy)

@@ -3,7 +3,7 @@
   "purpose": "Plan 0015 terminal layout for MCDHF, based on cf96d73d. Preserve orbital updates and solver diagnostics.",
   "previous_manifest_sha256": "1a553b94be496e2df9b27e6f658b74d6d57136c99f8303bae3c5794dcc5a38cc",
   "added": {
-    "src/lib/rmcdhf_common/scf_iteration_output.f90": "3c4e2d824139533d7fe99831217335c811bfc14906d8f0f87f12b12c83294f0b"
+    "src/lib/rmcdhf_common/scf_iteration_output.f90": "3e22fe2314f09912b5bd8037650f8bc5cfecc1332356a8893a8de70ac35c3c03"
   },
   "files": {
     "src/appl/rmcdhf/getoldwt.f90": {

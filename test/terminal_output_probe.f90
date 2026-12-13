@@ -3,7 +3,7 @@ program terminal_output_probe
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use terminal_output, only: report_pair_counts
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels, orbital_energy_parameters
-    use scf_iteration_output, only: write_orbital_heading, write_orbital_update, write_average_energy
+    use scf_iteration_output, only: write_orbital_heading, write_orbital_update, write_average_energy, write_iteration_heading
     use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
     use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
     use print_scf_results_interface, only: print_scf_results
@@ -34,4 +34,7 @@ program terminal_output_probe
     call write_average_energy(-5588.4955564_real64)
     call write_orbital_heading()
     call write_orbital_update(4, -0.0515_real64, 0.125_real64, 364)
+    call write_iteration_heading(4)
+    call write_iteration_heading(999)
+    call write_iteration_heading(1000)
 end program terminal_output_probe

@@ -101,6 +101,13 @@ def run(executable: Path, work: Path, mode: str, threads: int,
     output = result.stdout + result.stderr
     (work / "run.log").write_text(output)
     assert result.returncode == 0, (executable, work.name, mode, threads, result.returncode, output)
+    assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
+    if "jj2lsj OpenMP:" in result.stdout:
+        batches = re.findall(
+            rf"(?m)^ jj2lsj OpenMP:\n  max threads       = {threads}\n  LS rows per batch = ([1-9]\d*)$",
+            result.stdout,
+        )
+        assert len(batches) == result.stdout.count("jj2lsj OpenMP:"), result.stdout
     assert output.count("Name of state:") == 1, output
     assert "Calculation Completed :" in output or "Coefficient dump complete" in output, output
     assert "program stop" not in output.lower(), output
@@ -145,11 +152,12 @@ def main() -> None:
             assert re.search(r"(?m)^\s*(nelec|ncftot|nw|nblock)\s*=", output) is None, output
             counts = [line for line in output.splitlines() if line.strip().split(" ")[0] in
                       {"electron_count", "total_csf_count", "mix_orbital_count", "block_count"}]
-            assert len(counts) == 4 and {line.index("=") for line in counts} == {21}, counts
+            assert len(counts) == 4 and {line.index("=") for line in counts} == {22}, counts
             block_header = ["block", "block_csf", "block_ASF", "2J+1", "parity"]
             assert block_header in lines, output
             assert lines[lines.index(block_header) + 1] == ["1", "1", "1", "1", "1"], output
             heading = lines.index(block_header)
+            assert output.splitlines()[heading] == "      block   block_csf   block_ASF   2J+1 parity"
             assert [m.end() for m in re.finditer(r"\S+", output.splitlines()[heading])] == [
                 m.end() for m in re.finditer(r"\S+", output.splitlines()[heading + 1])
             ]

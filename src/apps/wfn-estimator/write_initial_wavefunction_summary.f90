@@ -68,7 +68,7 @@ contains
             call append_cells(row, widths, cells(:,orbital_index))
             associate (source => sources(orbital_index))
                 if (len_trim(row) + 1 + len_trim(source) <= terminal_columns) then
-                    write (report_unit, "(3a)") trim(row), " ", trim(source)
+                    call write_line(report_unit, trim(row)//" "//trim(source))
                 else
                     write (report_unit, "(a)") trim(row)
                     call write_line(report_unit, source)

@@ -37,7 +37,7 @@ contains
         group_count = count(group_sizes > 0)
 
         if (as_hosts) then
-            write (output_unit, "(2a,i0,a,i0)") label, " hosts=", group_count, ", MPI ranks=", process_count
+            write (output_unit, "(a,/,2(2x,a,t13,a,i0,:,/))") label, "hosts", "= ", group_count, "MPI ranks", "= ", process_count
         else if (group_count == 1) then
             call write_line(output_unit, label//" "//gathered_rank_values(1))
             return

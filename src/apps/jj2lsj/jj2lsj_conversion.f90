@@ -228,8 +228,8 @@ contains
         batch_level_indices = selected_global_levels(symmetry_block_index,1:selected_level_count)
         cumulative_weights = 0.0_real64
         weight_target_reached = .false.
-        write(output_unit,"(A,I0,A,I0)") " jj2lsj OpenMP: max threads=",max_threads, &
-            ", LS rows per batch=",ls_rows_per_batch
+        write (output_unit, "(a,/,2(2x,a,t21,a,i0,:,/))") " jj2lsj OpenMP:", &
+            "max threads", "= ", max_threads, "LS rows per batch", "= ", ls_rows_per_batch
 
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
             last_ls_row = min(first_ls_row+ls_rows_per_batch-1,asf_set_ls%csf_set_ls%ls_csf_count)

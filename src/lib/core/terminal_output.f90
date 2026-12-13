@@ -62,7 +62,7 @@ contains
         integer, intent(in) :: electrons, csfs, orbitals, blocks
         character(*), intent(in) :: orbital_label
 
-        write (output_unit, "(2x,a,t22,a,i0)") "electron_count", "= ", electrons, &
+        write (output_unit, "(2x,a,t23,a,i0)") "electron_count", "= ", electrons, &
             "total_csf_count", "= ", csfs, orbital_label, "= ", orbitals, "block_count", "= ", blocks
     end subroutine report_mixing_counts
 
@@ -70,15 +70,23 @@ contains
         logical, intent(in) :: stored
 
         write (output_unit, "(a)") ""
-        if (stored) write (output_unit, "(a)") "Mixing file blocks"
-        write (output_unit, "(a12,2a12,2a7)") merge("stored_block", "       block", stored), &
-            "block_csf", "block_ASF", "2J+1", "parity"
+        if (stored) then
+            write (output_unit, "(a)") "Mixing file blocks"
+            write (output_unit, "(3a12,2a7)") "stored_block", "block_csf", "block_ASF", "2J+1", "parity"
+        else
+            write (output_unit, "(a11,2a12,2a7)") "block", "block_csf", "block_ASF", "2J+1", "parity"
+        end if
     end subroutine report_mixing_heading
 
-    subroutine report_mixing_block(block, csfs, levels, degeneracy, parity)
+    subroutine report_mixing_block(block, csfs, levels, degeneracy, parity, stored)
         integer, intent(in) :: block, csfs, levels, degeneracy, parity
+        logical, intent(in) :: stored
 
-        write (output_unit, "(3i12,2i7)") block, csfs, levels, degeneracy, parity
+        if (stored) then
+            write (output_unit, "(3i12,2i7)") block, csfs, levels, degeneracy, parity
+        else
+            write (output_unit, "(i11,2i12,2i7)") block, csfs, levels, degeneracy, parity
+        end if
     end subroutine report_mixing_block
 
     ! Keep each per-rank value identifiable if output from multiple ranks interleaves.
