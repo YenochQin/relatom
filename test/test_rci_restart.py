@@ -115,7 +115,10 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     run([str(estimator)], cold, "case\ny\n2\n*\n")
     shutil.copyfile(cold / "case.initial.wfn", cold / "case.wfn")
     command = [*launcher, str(rci)]
-    run(command, cold, "y\ncase\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1-2\n")
+    output = run(command, cold, "y\ncase\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1-2\n")
+    if launcher:
+        assert "rows read from restart file" not in output, output
+        assert "rows read from restart file" not in (cold / "case.cisum").read_text()
     files = sorted(path.relative_to(cold) for path in cold.rglob("case.rci*.restart"))
     expected = (
         [f"{rank:03d}/case.rci.rank{rank:03d}.restart" for rank in range(ranks)]
@@ -148,6 +151,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     output = run(command, warm, restart_answers)
     assert output.count("rows read from restart file") == ranks, output
     if launcher:
+        assert (warm / "case.cisum").read_text().count("rows read from restart file") == 1
         for rank in range(ranks):
             assigned = len(range(rank, 4, ranks))
             assert f"Rank {rank}: {assigned} (total {assigned}) rows read from restart file" in output, output

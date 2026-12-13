@@ -8,7 +8,7 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
-    subroutine solve_hamiltonian_blocks (unused_core_subshell_count, max_orbital_two_j)
+    subroutine solve_hamiltonian_blocks (unused_core_subshell_count, max_orbital_two_j, is_restart)
         ! Module dependencies
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
@@ -70,6 +70,7 @@ contains
         ! Arguments
         integer, intent(in) :: unused_core_subshell_count
         integer,  intent(in):: max_orbital_two_j
+        logical, intent(in) :: is_restart
 
         ! Local declarations
         integer :: storage_status
@@ -154,20 +155,13 @@ contains
                 end if
             end if
 
-            if (active_level_count <= 0) then
+            ! Write the complete restart block even when no eigenpairs were requested.
+            call assemble_ci_matrix (inverse_nuclear_mass, symmetry_block_index, mpi_rank, mpi_process_count, &
+                & is_restart, closed_shell_breit_shift, restart_header_status, csf_self_energies)
+            call assemble_ci_matrix_from_restart (restart_header_status, max_rank_stored_element_count, &
+                & closed_shell_breit_shift)
 
-                ! Write the complete restart block even when no eigenpairs were requested.
-                call assemble_ci_matrix (inverse_nuclear_mass, symmetry_block_index, mpi_rank, mpi_process_count, &
-                    & closed_shell_breit_shift, restart_header_status,&
-                    csf_self_energies)
-                call assemble_ci_matrix_from_restart (restart_header_status, max_rank_stored_element_count, &
-                    & closed_shell_breit_shift)
-            else
-                call assemble_ci_matrix (inverse_nuclear_mass, symmetry_block_index, mpi_rank, mpi_process_count, &
-                    & closed_shell_breit_shift, restart_header_status,   &
-                    csf_self_energies)
-                call assemble_ci_matrix_from_restart (restart_header_status, max_rank_stored_element_count, &
-                    & closed_shell_breit_shift)
+            if (active_level_count > 0) then
                 ! Manage the prerun mixing coefficients.
                 if (prerun_stage == 1) &
                     allocate(previous_csf_mixing_coefficients(int(csf_count,int64)*active_level_count))

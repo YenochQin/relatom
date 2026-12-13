@@ -8,7 +8,7 @@ module assemble_ci_matrix_interface
 contains
 
     subroutine assemble_ci_matrix(inverse_nuclear_mass, symmetry_block_index, mpi_rank, mpi_process_count, &
-        & closed_shell_breit_shift, restart_header_status, csf_self_energies)
+        & is_restart, closed_shell_breit_shift, restart_header_status, csf_self_energies)
         ! Module dependencies
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
@@ -37,6 +37,7 @@ contains
         integer, intent(in) :: symmetry_block_index
         integer, intent(in) :: mpi_rank
         integer, intent(in) :: mpi_process_count
+        logical, intent(in) :: is_restart
         integer, intent(out) :: restart_header_status
         real(real64)  :: inverse_nuclear_mass
         real(real64), intent(out) :: closed_shell_breit_shift
@@ -65,12 +66,12 @@ contains
         local_row_count = (csf_count - mpi_rank - 1 + mpi_process_count)/mpi_process_count
         if (csf_count < mpi_process_count) local_row_count = csf_count/(mpi_rank + 1)
 
-        ! Report how many assigned rows were recovered.
-
-        write (output_unit, "(a,i0,a,i0,a,i0,a)") "Rank ", mpi_rank, ": ", restart_rows_read, &
-            " (total ", local_row_count, ") rows read from restart file"
-        if (mpi_rank == 0) write (summary_output_unit, *) restart_rows_read, " (total ", local_row_count, &
-            ") rows read from restart file"
+        if (is_restart) then
+            write (output_unit, "(a,i0,a,i0,a,i0,a)") "Rank ", mpi_rank, ": ", restart_rows_read, &
+                " (total ", local_row_count, ") rows read from restart file"
+            if (mpi_rank == 0) write (summary_output_unit, *) restart_rows_read, " (total ", local_row_count, &
+                ") rows read from restart file"
+        end if
 
         ! Position the restart file at the first unwritten record.
 

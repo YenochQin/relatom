@@ -155,7 +155,7 @@ program rci_mpi_main
         ! Proceed with the CI calculation
         if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j)
+        call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j, is_restart)
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)
 
