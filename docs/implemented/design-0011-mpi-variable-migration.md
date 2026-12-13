@@ -33,7 +33,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 
 ### `cpath`
 
-[Plan 0016](../plans/plan-0016-path-length-capacity.md) 在 `e4079665` 基础上统一目录容量。
+[Plan 0016](../archive/plan-0016-path-length-capacity.md) 在 `e4079665` 基础上统一目录容量。
 `disks` 先读完整记录，按列表输入规则解码后检查长度。目录查询失败或配置超长时调用
 `abort_input_mpi`，避免其他 rank 阻塞在接收或汇集操作。日志按每个字段的声明长度汇集，
 仅在显示时换行。

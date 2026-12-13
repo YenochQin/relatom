@@ -59,9 +59,6 @@
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
-| [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 定长入口支持 1024 字节。[Linux 补验](plans/plan-0016-path-length-capacity.md#linux-补验)覆盖 MPI 启动及临时目录边界、超长文件读写、双后端中断重试与 GNU 16 告警复核。 |
-| [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 首轮与追加要求已完成，154 项注册测试分批通过。2026-12-13 [格式复查](plans/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)补齐混合表、并行计数、轨道预览和数值边界。 |
-| [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 分流、能级导出和 [MPI 输出调整](plans/plan-0014-standard-output-routing.md#mpi-输出调整与验收)已实施。常规提示按事件保留一次，续算和缓存保留各 rank 明细。串行、双进程、四进程共 18 份结果与各自基准逐字节一致。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
 
@@ -115,6 +112,9 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |
+| [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-13 结项。统一 80 列终端输出、输入摘要与表格。[格式复查](archive/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)通过 44 项定向回归，40 对结果文件逐字节一致。 |
+| [Plan 0014 · RelAtom 标准输出与诊断流](archive/plan-0014-standard-output-routing.md) | 2026-12-13 结项。完成输出分流、能级导出和 [MPI 输出调整](archive/plan-0014-standard-output-routing.md#mpi-输出调整与验收)。共享进度按事件报告，续算和缓存保留各 rank 明细。 |
 | [Plan 0013 · Fortran 接口、数组与共享状态迁移](archive/plan-0013-fortran-modernization-follow-up.md) | 2026-12-05 结项。接口声明、径向插值、Davidson 数组和轨道集迁移完成，四项评审修复均有回归。Check 和 Release 各通过 150/150 项。 |
 | [Plan 0012 · grasp_shared 角矩阵元旧字段核定](archive/plan-0012-grasp-shared-legacy-fields.md) | 2026-12-05 结项。模块已退役，下游使用范围、安装和调用方迁移均已核查。`inumb_int1` 和 `inumb_int2` 的历史语义待考。 |
 | [Plan 0011 · Suite 终端输出格式化](archive/plan-0011-terminal-output-formatting.md) | 2026-12-04 结项。覆盖 24 个应用的启动块、起止时间、问答留白和计算进度。独立提交版通过 10 项定向回归。 |

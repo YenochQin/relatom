@@ -186,7 +186,7 @@ The launcher adds only diagnostic-format flags, preserving numerical options.
 
 The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-warning-baseline.json)
 records the 16 Check and Audit configurations built with GNU Fortran 16.2.1
-on Linux x86_64 for [Plan 0016](../../docs/plans/plan-0016-path-length-capacity.md#linux-补验).
+on Linux x86_64 for [Plan 0016](../../docs/archive/plan-0016-path-length-capacity.md#linux-补验).
 The working tree based on `f96151a` covers 10,200 compilations and 715 files.
 The [per-file index](../../docs/reference/f2018/evidence-0019-gnu16-warning-baseline.md)
 includes zero-warning compilations. The four MPI Audit budgets retain the
