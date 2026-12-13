@@ -61,8 +61,10 @@ contains
     end subroutine reject_reserved_filename
 
     subroutine parse_mpi_angular_options(options)
+        use mpi_utilities, only: show_mpi_help_and_stop
+        use terminal_output, only: terminal_columns
+
         ! Arguments
-        use, intrinsic :: iso_fortran_env, only: output_unit
         type(mpi_angular_input_options), intent(out) :: options
 
         ! Local declarations
@@ -99,17 +101,14 @@ contains
                 call read_argument_text(argument_index+1,options%timings_filename)
                 timings_selected = .true.
             case ("--help")
-                write (output_unit, "(A)") &
+                call show_mpi_help_and_stop([character(terminal_columns) :: &
                     "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml]", &
-                    "    [--timings NEW_FILE.csv]"
-                write (output_unit, "(A)") &
+                    "    [--timings NEW_FILE.csv]", &
                     "--save-lbl-source seals completed outputs.", &
-                    "--lbl-reuse DIR reads prepared LBL prefix columns."
-                write (output_unit, "(A)")  "Enter a state to read NAME_desc.parquet in the MPI serial I/O directory."
-                write (output_unit, "(A)") &
-                    "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its work dir."
-                write (output_unit, "(A)")  "Timings: NEW_FILE.rank000.csv, etc. Relative paths use each rank directory."
-                stop
+                    "--lbl-reuse DIR reads prepared LBL prefix columns.", &
+                    "Enter a state to read NAME_desc.parquet in the MPI serial I/O directory.", &
+                    "Rank 0 reads CSFs. Each rank writes mpi_RRR.spin-angular-index in its work dir.", &
+                    "Timings: NEW_FILE.rank000.csv, etc. Relative paths use each rank directory."])
             case default
                 error stop "Unknown spin-angular_mpi option; use --help"
             end select

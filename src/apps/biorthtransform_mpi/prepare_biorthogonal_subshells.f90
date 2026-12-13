@@ -11,6 +11,7 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use mpi_io_errors, only: fail_input_io_mpi
+        use mpi_state, only: mpi_rank
         use grasp_parameters,   only: max_orbitals
         use biorthogonal_orbital_sets,         only: initial_orbital_count, initial_orbital_kappa, &
             initial_orbital_principal_n, final_orbital_count, final_orbital_kappa, final_orbital_principal_n
@@ -240,10 +241,12 @@ contains
             call fail_input_io_mpi(0, -1, "Orbital order is neither normal nor reversed")
         end if
 
-        if (initial_orbital_order_code == 0) then
-            write (output_unit, *) " Normal orbital ordering"
-        else
-            write (output_unit, *) " Reverse orbital ordering"
+        if (mpi_rank == 0) then
+            if (initial_orbital_order_code == 0) then
+                write (output_unit, *) " Normal orbital ordering"
+            else
+                write (output_unit, *) " Reverse orbital ordering"
+            end if
         end if
 
         return

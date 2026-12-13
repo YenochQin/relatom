@@ -277,6 +277,15 @@ def regression(root: Path, binary: Path, launcher: list[str]) -> None:
         fixture(work, case)
         execute(bio, work, "y\nn\nleft\nright\ny\n", launcher, native=True)
         if case == "strong":
+            stdout = (work / (bio.name + ".stdout")).read_text()
+            stderr = (work / (bio.name + ".stderr")).read_text()
+            for side in ("initial", "final"):
+                for action in ("Reading", "Finished reading"):
+                    message = f"{action} radial wavefunctions for the {side} state"
+                    assert stdout.count(message) == 1 and message not in stderr, (stdout, stderr)
+            # Two initial blocks and one final block, each read on every rank.
+            for message in ("Reading mixing coefficients", "Finished reading mixing coefficients."):
+                assert stdout.count(message) == 3 and message not in stderr, (stdout, stderr)
             directories = (work, work / "000", work / "001") if launcher else (work,)
             old_scratch = {directory / "fort.93" for directory in directories}
             for path in old_scratch:
@@ -367,6 +376,11 @@ def regression(root: Path, binary: Path, launcher: list[str]) -> None:
         stderr = (work / (binary.name + ".stderr")).read_text()
         expected, other = (stderr, stdout) if diagnostic else (stdout, stderr)
         assert expected.count(message) == count and message not in other, (stdout, stderr)
+        if launcher:
+            # Single-shard failures below target only the last rank.
+            for rank in range(ranks):
+                hits = int(rank == ranks - 1) if count == 1 else count // ranks
+                assert expected.count(f"Rank {rank}: {message}") == hits, expected
 
     repeat("Angular data read from file:", 2 * ranks)
     shard = caches[-1]

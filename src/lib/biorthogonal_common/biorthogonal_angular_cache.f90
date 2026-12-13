@@ -1,6 +1,6 @@
 ! Validate completed biorthogonal angular caches. MPI callers use a private file per rank.
 module biorthogonal_angular_cache
-    use terminal_output, only: write_line
+    use terminal_output, only: write_line, rank_prefix
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use biorthogonal_subshell_layout, only: kappa_by_group, kappa_group_count, max_biorthogonal_kappa_groups
     use biorthogonal_transition_selection, only: restrict_j_symmetries_flag, selected_initial_two_j_plus_one, &
@@ -70,11 +70,13 @@ contains
             end if
             if (available) then
                 rewind(unit)
-                call write_line(output_unit, "Angular data read from file: "//path)
+                call write_line(output_unit, rank_prefix(key%dimensions(4), key%dimensions(3))// &
+                    "Angular data read from file: "//path)
                 return
             end if
             close(unit)
-            write(error_unit,*) "Rebuilding incompatible or incomplete angular cache: ", path
+            write(error_unit,*) rank_prefix(key%dimensions(4), key%dimensions(3))// &
+                "Rebuilding incompatible or incomplete angular cache: ", path
         end if
         ! The caller writes the same angular records to a persistent or scratch file.
         if (save_cache) then

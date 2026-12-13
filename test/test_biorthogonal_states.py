@@ -209,6 +209,7 @@ def execute(
         | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
     )
     log = run.stdout + run.stderr
+    assert "Rebuilding incompatible" not in run.stdout and "Angular data read from file:" not in run.stderr, log
     (work / f"{tag}.log").write_text(log)
     (work / f"{tag}.exit").write_text(f"{run.returncode}\n")
     return run.returncode, log
@@ -247,11 +248,8 @@ def run_case(root: Path, label: str, binary: Path, launcher: list[str]) -> None:
             assert "Overlap matrix before orbital rotations" not in log, (work, log)
     else:
         assert code == 0 and "Calculation Completed :" in log, (work, log)
-        assert (
-            "Reverse orbital ordering"
-            if label == "reverse"
-            else "Normal orbital ordering"
-        ) in log
+        ordering = "Reverse" if label == "reverse" else "Normal"
+        assert log.count("orbital ordering") == 1 and f"{ordering} orbital ordering" in log, log
         assert log.count("initial_orbital_count = ") == log.count("final_orbital_count   = ") == 1, (work, log)
         metrics = check_result(work, orders)
         print(label, metrics, flush=True)
@@ -326,7 +324,11 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     pair = work / "biorth/left/right/mcdhf"
     expected = {p: p.read_bytes() for p in pair.glob("*.biorth.*")}
     ranks = 2 if launcher else 1
-    assert repeat("warm").count("Angular data read from file:") == 2 * ranks
+    warm = repeat("warm")
+    assert warm.count("Angular data read from file:") == 2 * ranks, warm
+    if launcher:
+        for rank in range(ranks):
+            assert warm.count(f"Rank {rank}: Angular data read from file:") == 2, warm
     donor = root / "donor"
     donor.mkdir()
     (donor / "nucleus.nml").write_text(ISOTOPE)
@@ -350,7 +352,8 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     assert repeat("wrong-header").count("Rebuilding incompatible") == 1
     if launcher:
         shutil.copyfile(caches[0], caches[1])
-        assert repeat("wrong-rank").count("Rebuilding incompatible") == 1
+        rebuilt = repeat("wrong-rank")
+        assert rebuilt.count("Rebuilding incompatible") == 1 and "Rank 1: Rebuilding incompatible" in rebuilt, rebuilt
         assert all(
             path.read_bytes() == data for path, data in expected.items()
         )

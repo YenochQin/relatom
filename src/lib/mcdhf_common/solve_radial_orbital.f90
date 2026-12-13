@@ -120,8 +120,10 @@ contains
                         & trial_orbital_last_grid_index)
                     ! The analytic fallback has no inward/outward matching point.
                     matching_grid_index = 0
-                    write (output_unit, '(" Returned hydrogenic function for ",1i2,1a2," with"," effective charge ",f7.3)') &
-                        orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), asymptotic_nuclear_charge
+                    if (report_energy_reset) then
+                        write (output_unit, '(" Returned hydrogenic function for ",i2,a2," with effective charge ",f7.3)') &
+                            orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), asymptotic_nuclear_charge
+                    end if
                     return
                 end if
             end if

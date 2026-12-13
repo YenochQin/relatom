@@ -6,7 +6,7 @@ module terminal_output
     integer, parameter, public :: terminal_columns = 80
     character(*), parameter, public :: startup_rule = repeat("=", terminal_columns)
     public :: write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
-    public :: report_block_sparsity
+    public :: report_block_sparsity, rank_prefix
     public :: report_mixing_counts, report_mixing_block, report_mixing_heading
 contains
     ! Prefer complete path components or words. Never drop bytes from long filenames.
@@ -121,4 +121,16 @@ contains
             "two-electron coefficients = ", two_electron
         flush (output_unit)
     end subroutine report_sorted_coefficients
+
+    ! Rank-local files can have identical names in distinct working directories.
+    pure function rank_prefix(rank, process_count) result(prefix)
+        integer, intent(in) :: rank, process_count
+        character(:), allocatable :: prefix
+        character(32) :: number
+
+        prefix = ""
+        if (process_count <= 1) return
+        write (number, "(i0)") rank
+        prefix = "Rank "//trim(number)//": "
+    end function rank_prefix
 end module terminal_output

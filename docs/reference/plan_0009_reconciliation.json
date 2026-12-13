@@ -291,8 +291,14 @@
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       }
     },
+    "src/apps/ci-solver/rci_main.f90": {
+      "rci_main": {
+        "help_requested": "Display matrix reuse options before starting the serial calculation."
+      }
+    },
     "src/apps/ci-solver_mpi/rci_mpi_main.f90": {
       "rci_mpi_main": {
+        "help_requested": "Display matrix reuse options on rank zero before work directory setup.",
         "terminal_abort": "Local name of the input-failure callback imported at the declaration."
       }
     },
@@ -960,12 +966,16 @@
     },
     "src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90": {
       "biorthogonal_final_wavefunction_input::read_final_radial_wavefunctions": {
+        "report_progress": "Optional caller choice for final-state read progress.",
+        "report_here": "Print final-state read progress on this process, enabled by default.",
         "abort_handler": "Optional input-error callback supplied by the serial or MPI caller.",
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       }
     },
     "src/lib/biorthogonal_common/biorthogonal_initial_wavefunction_input.f90": {
       "biorthogonal_initial_wavefunction_input::read_initial_radial_wavefunctions": {
+        "report_progress": "Optional caller choice for initial-state read progress.",
+        "report_here": "Print initial-state read progress on this process, enabled by default.",
         "abort_handler": "Optional input-error callback supplied by the serial or MPI caller.",
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       }
@@ -2009,6 +2019,12 @@
         "startup_rule": "Separator closing the application startup report.",
         "terminal_columns": "Maximum number of display columns in a terminal record."
       },
+      "terminal_output::rank_prefix": {
+        "rank": "Process owning the local record.",
+        "process_count": "Size of the process group sharing terminal output.",
+        "number": "Decimal rank before trimming.",
+        "prefix": "Rank label for multi-process reports, empty for one process."
+      },
       "terminal_output::write_line": {
         "boundary": "Last byte of the path component or word before the wrap.",
         "byte": "Byte value in the UTF-8 input string.",
@@ -2210,7 +2226,22 @@
     },
     "src/lib/mcdhf_common/solve_radial_orbital.f90": {
       "solve_radial_orbital_interface::solve_radial_orbital": {
-        "report_energy_reset": "Allow this caller to print a trial energy reset diagnostic."
+        "report_energy_reset": "Report the trial energy reset and any resulting return of a hydrogenic orbital."
+      }
+    },
+    "src/lib/mpi/mpi_utilities.f90": {
+      "mpi_utilities::show_mpi_help_and_stop": {
+        "lines": "Help text in terminal record order.",
+        "line_index": "Current help record on rank zero.",
+        "mpi_return_code": "Status of MPI finalization on the help path."
+      }
+    },
+    "src/lib/ci-solver_common/rci_matrix_reuse.f90": {
+      "rci_matrix_reuse": {
+        "matrix_reuse_help": "Command-line options shared by the serial and MPI CI solvers."
+      },
+      "rci_matrix_reuse::parse_matrix_reuse_options": {
+        "help_requested": "Return control to the caller for serial or MPI help output."
       }
     },
     "src/lib/core/posix_services.f90": {

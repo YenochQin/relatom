@@ -13,7 +13,8 @@ program rci_main
     use calculation_state_files, only: state_name_length, read_state_name, orbital_input_path, descriptor_input_path
     use yes_no_input, only: read_yes_no
 
-    use rci_matrix_reuse, only: parse_matrix_reuse_options, bind_matrix_run, seal_matrix_source, save_matrix_source
+    use rci_matrix_reuse, only: parse_matrix_reuse_options, matrix_reuse_help, bind_matrix_run, seal_matrix_source, &
+        save_matrix_source
     use calculation_state_files, only: rci_restart_path, ci_mixing_suffix, ci_solver_log_suffix
 
     ! Procedure interfaces
@@ -51,12 +52,16 @@ program rci_main
     integer(int64) :: start_clock_count
     integer :: mpi_rank, mpi_process_count, core_subshell_count, integral_count, max_orbital_two_j
     logical :: use_default_settings
-    logical :: is_restart
+    logical :: is_restart, help_requested
     character(state_name_length+1) :: state_name
     character(len(nucleus_data_filename)) :: nucleus_file_path
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
 
-    call parse_matrix_reuse_options()
+    call parse_matrix_reuse_options(help_requested)
+    if (help_requested) then
+        write (output_unit, "(a)") matrix_reuse_help
+        stop
+    end if
     call begin_run_timer (start_clock_count, "RCI", banner=ci_solver_banner, defer_rule=.true., &
         startup=ci_solver_startup)
     prerun_stage = 0

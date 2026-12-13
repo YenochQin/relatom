@@ -243,6 +243,33 @@ class MpiDescriptorTests(unittest.TestCase):
         self.assertIn("--csf-descriptors", result.stdout)
         self.assertIn("rank000.csv", result.stdout)
 
+    def test_help_before_work_directory_setup(self) -> None:
+        directory = self.root / "help"
+        directory.mkdir()
+        programs = [(ARGUMENTS.rangular, "--csf-descriptors", 7)]
+        if ARGUMENTS.rci:
+            programs.append((ARGUMENTS.rci, "--reuse-matrix", 1))
+        for binary, option, line_count in programs:
+            with self.subTest(binary=binary):
+                result = self.run_mpi(binary, directory, 2, ["--help"], "")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), line_count, result.stdout)
+                self.assertEqual(result.stdout.count(option), 1, result.stdout)
+                self.assertNotIn(option, result.stderr)
+                self.assertEqual(list(directory.iterdir()), [])
+
+    def test_worker_directory_failure(self) -> None:
+        directory = self.root / "worker-failure"
+        directory.mkdir()
+        # Only rank 1 finds a regular file instead of its scratch directory.
+        (directory / "001").write_text("occupied")
+        result = self.run_mpi(ARGUMENTS.rangular, directory, 2, [], "")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"error183 cannot enter MPI rank directory {directory}/001", result.stderr)
+        self.assertIn("error201 MPI work directory setup failed", result.stderr)
+        self.assertNotIn("error183", result.stdout)
+        self.assertNotIn("Calculation Completed :", result.stdout)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

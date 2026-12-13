@@ -1,6 +1,6 @@
 ! Cache one radiative multipole for an ordered pair of CSF bases.
 module transition_angular_cache
-    use terminal_output, only: write_line
+    use terminal_output, only: write_line, rank_prefix
     use calculation_state_files, only: state_pair_output_path
     use calculation_input_defaults, only: angular_output_dump_flag
     use orbital_csf_basis, only: orbital_count
@@ -67,11 +67,13 @@ contains
             end if
             if (available) then
                 rewind(unit)
-                call write_line(output_unit, "Angular data read from file: "//path)
+                call write_line(output_unit, rank_prefix(rank, ranks)// &
+                    "Angular data read from file: "//path)
                 return
             end if
             close(unit)
-            write(error_unit,*) "Rebuilding incompatible or incomplete transition cache: ", path
+            write(error_unit,*) rank_prefix(rank, ranks)// &
+                "Rebuilding incompatible or incomplete transition cache: ", path
         end if
         ! Scratch and persistent files use the same angular record layout.
         if (angular_output_dump_flag == 1) then

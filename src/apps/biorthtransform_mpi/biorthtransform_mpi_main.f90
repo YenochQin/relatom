@@ -173,8 +173,10 @@ program biorthtransform_mpi_main
     if (mpi_rank == 0) call begin_biorthogonal_output(state_pair, abort_input_mpi)
     call mpi_barrier(mpi_comm_world, mpi_error_code)
     ! Read the initial and final radial orbital sets.
-    call read_initial_radial_wavefunctions (state_path_prefixes(1), global_trace_level, abort_input_mpi)
-    call read_final_radial_wavefunctions (state_path_prefixes(2), global_trace_level, abort_input_mpi)
+    call read_initial_radial_wavefunctions (state_path_prefixes(1), global_trace_level, abort_input_mpi, &
+        report_progress=mpi_rank == 0)
+    call read_final_radial_wavefunctions (state_path_prefixes(2), global_trace_level, abort_input_mpi, &
+        report_progress=mpi_rank == 0)
     ! Calculate the radial overlap matrices
     if (mpi_rank == 0) then
         write (output_unit, *)

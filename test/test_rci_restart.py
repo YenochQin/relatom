@@ -147,6 +147,10 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     (warm / "case.cimix").unlink()
     output = run(command, warm, restart_answers)
     assert output.count("rows read from restart file") == ranks, output
+    if launcher:
+        for rank in range(ranks):
+            assigned = len(range(rank, 4, ranks))
+            assert f"Rank {rank}: {assigned} (total {assigned}) rows read from restart file" in output, output
     compare_roots(cold, warm)
     assert all((cold / file).read_bytes() == (warm / file).read_bytes() for file in files)
 
@@ -159,7 +163,10 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     orbital_count = RESTART_BASIS.unpack(rows[1])[2]
     matrix_header = 7 + 2 * orbital_count
     write_records(path, rows[:matrix_header])
-    run(command, partial, restart_answers)
+    output = run(command, partial, restart_answers)
+    if launcher:
+        assigned = len(range(ranks - 1, 4, ranks))
+        assert f"Rank {ranks - 1}: 0 (total {assigned}) rows read from restart file" in output, output
     compare_roots(cold, partial)
     checks = [check_eigenpairs(work, files) for work in (cold, warm, partial)]
     print(f"{rci.name}/{ranks}: both roots reproduced; max normalized residual "

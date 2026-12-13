@@ -194,6 +194,18 @@ def check_energy_resets(inputs: Path, command: list[str]) -> None:
     rows = [line.split() for line in result.stdout.splitlines() if line.startswith("1s ") and len(line) == 80]
     assert len(resets) == len(rows) >= 2 and len(set(resets)) >= 2, (rows, result.stderr)
     assert int(rows[0][-2]) > 0 and rows[1][-2] == "0", result.stdout
+    # Each analytic return belongs to the next orbital update, even for repeated 1s solves.
+    fallback = "Returned hydrogenic function"
+    assert fallback not in result.stderr, result.stderr
+    pending = 0
+    for line in result.stdout.splitlines():
+        if fallback in line:
+            assert re.search(r"for\s+1s\s+with effective charge", line), line
+            pending += 1
+        elif line.startswith("1s ") and len(line) == 80:
+            assert pending == int(line.split()[-2] == "0"), result.stdout
+            pending = 0
+    assert pending == 0, result.stdout
 
 
 def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:

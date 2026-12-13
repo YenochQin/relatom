@@ -7,6 +7,7 @@ module mpi_utilities
     private
     public :: initialize_mpi_runtime
     public :: start_mpi_application
+    public :: show_mpi_help_and_stop
     public :: initialize_mpi_runtime_with_status
     public :: finish_mpi_application
     public :: finalize_mpi_runtime
@@ -15,6 +16,28 @@ module mpi_utilities
     public :: reduce_mpi_real_max_to_root
     public :: allreduce_mpi_integer_sum
 contains
+
+    ! Command-line help needs a rank, but no timer, input files or work directories.
+    subroutine show_mpi_help_and_stop(lines)
+        use, intrinsic :: iso_fortran_env, only: output_unit
+        use mpi_f08, only: mpi_finalize, mpi_success
+        use mpi_state, only: mpi_rank, mpi_process_count, processor_name, processor_name_length
+        implicit none (type, external)
+
+        character(*), intent(in) :: lines(:)
+        integer :: line_index, mpi_return_code
+
+        call initialize_mpi_runtime(mpi_rank, mpi_process_count, processor_name, processor_name_length)
+        if (mpi_rank == 0) then
+            do line_index = 1, size(lines)
+                write (output_unit, "(a)") trim(lines(line_index))
+            end do
+            flush (output_unit)
+        end if
+        call mpi_finalize(mpi_return_code)
+        if (mpi_return_code /= mpi_success) error stop "MPI_Finalize failed"
+        stop
+    end subroutine show_mpi_help_and_stop
 
     ! Start MPI in the caller's directory. Rank zero reports inputs and outputs, and workers can silence stdout.
     subroutine start_mpi_application (rank, process_count, processor_name, processor_name_length, start_ticks, &

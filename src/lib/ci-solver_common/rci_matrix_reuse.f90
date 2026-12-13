@@ -15,6 +15,7 @@ module rci_matrix_reuse
     public :: parse_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
     public :: open_reuse_block, load_reuse_row, take_reused_element, finish_reuse_block, reuse_block
     public :: record_reuse_self_energy
+    character(*), parameter, public :: matrix_reuse_help = "Options: [--save-matrix-source] [--reuse-matrix DIR]"
     real(real64), parameter, public :: rci_element_cutoff = 1.0e-12_real64
 
     type :: matrix_entry
@@ -40,10 +41,11 @@ module rci_matrix_reuse
     real(real64), allocatable :: orbital_self_energy(:,:)
     logical, allocatable :: recorded(:), self_energy_ready(:)
 contains
-    subroutine parse_matrix_reuse_options()
-        use, intrinsic :: iso_fortran_env, only: output_unit
+    subroutine parse_matrix_reuse_options(help_requested)
+        logical, intent(out) :: help_requested
         character(:), allocatable :: argument
         integer :: index, length
+        help_requested = .false.
         directory = ""
         index = 1
         do while (index <= command_argument_count())
@@ -63,8 +65,8 @@ contains
                 allocate(character(length) :: directory)
                 call get_command_argument(index, directory)
             case ("--help")
-                write (output_unit, '(a)')  "Options: [--save-matrix-source] [--reuse-matrix DIR]"
-                stop
+                help_requested = .true.
+                return
             case default
                 error stop "Unknown RCI option; use --help"
             end select

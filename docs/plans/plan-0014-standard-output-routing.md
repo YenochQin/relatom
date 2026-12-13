@@ -1,6 +1,6 @@
 # Plan 0014 · RelAtom 标准输出与诊断流
 
-**2026-12-12 原分流任务已结项，追加 MPI 输出排查。** 2026-12-08 制订，计划源码基准为 RelAtom `ef4033f4`。2026-12-11 实施，改动前对照为 `c035186`。
+**2026-12-13 已实施 [MPI 输出调整](#mpi-输出调整与验收)。** 2026-12-08 制订，计划源码基准为 RelAtom `ef4033f4`。2026-12-11 实施，改动前对照为 `c035186`。
 输出分流与能级导出见 `cf96d73`，输入文件保护和 MPI 工作目录修复见 `bb33304`，结项复验版本为 `681cb0a`。
 
 首轮按消息用途选择输出流，保留各程序原有的输出 rank。追加任务见 [MPI 多进程终端输出排查](#mpi-多进程终端输出排查)。
@@ -104,7 +104,7 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 
 ## MPI 多进程终端输出排查
 
-2026-12-12，排查已完成，输出调整待实施。基准为 `4d2bfad` 加上 [Plan 0015](plan-0015-program-stdout-adjustments.md) 已实施的追加修改。
+以下为 2026-12-12 调整前的排查记录，基准为 `4d2bfad` 加上 [Plan 0015](plan-0015-program-stdout-adjustments.md) 已实施的追加修改。
 沿用首轮分流规则，分别核对标准输出和标准错误中每条消息应由哪些 rank 写出。
 排查覆盖当前构建的九个 MPI 入口、共享写出过程和相关回归。行号对应这次工作区快照。
 按同一程序、状态、对称块、轨道和求解尝试区分事件。同一轨道在一次 SCF 中可能更新多次。
@@ -165,7 +165,7 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 | MPI 初始化、工作目录和异常退出 | [工作目录](../../src/lib/mpi/mpi_work_paths.f90) 第 101、105、114–116 行、[MPI 运行时](../../src/lib/mpi/mpi_runtime.f90) 第 47、66 行、[输入失败](../../src/lib/grasp_shared/input_error_handling.f90) 第 57–68 行 | `error161`、`error183` 由失败进程报告，`error201` 先逐 rank 写状态再由 rank 0 汇总。保留 worker 独有的失败，不能跳过通信、屏障或终止流程。 |
 | 双正交和跃迁调试 | [轨道变换](../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90)、[CI 变换](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90)、[跃迁贡献](../../src/lib/transition_common/transition_csf_contraction.f90) 第 61–67、101–121 行 | 追踪级别或调试标志打开后可能打印矩阵和局部贡献，不能计作默认重复提示。跃迁常规进度已由 [report_here](../../src/lib/transition_common/transition_strengths.f90) 或[显式关闭读入提示](../../src/apps/transition_mpi/read_transition_options.f90)控制。 |
 
-### 后续验收
+### 追加验收要求
 
 1. 优先核对类氢回退和双正交常规提示。用串行、双进程和四进程的带 rank 标记日志分别统计标准输出和标准错误。
    对照相同输入和进程数的修改前后记录，逐次保留真实事件，不能按整段日志的相同文本去重。
@@ -173,3 +173,64 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
    对照波函数和混合文件。双正交用多块初末态核对读取次数。只限制打印，不限制所有 rank 必须执行的读入和计算。
 3. 另测两个程序的 `--help`、共享和独立临时目录、部分缓存失效、非零 rank 单独失败，以及
    [worker 输出重定向](../../test/f2018/check_worker_output.py)。本清单不枚举所有分配失败、编译器运行时或 MPI 启动器自身的报错。
+
+## MPI 输出调整与验收
+
+2026-12-13，以 `f96151a` 为修改前对照。对全体 rank 执行的同一次求解或读入，只限制常规消息的写出。
+单个 rank 的缓存、分片、复用计数和异常仍由该进程报告。未合并上文列出的条件性诊断和调试输出。
+
+- [径向求解](../../src/lib/mcdhf_common/solve_radial_orbital.f90)沿用调用方传入的 `report_energy_reset`。
+  每次能量重置仍在标准错误报告。如果这次重置直接返回类氢轨道，标准输出再报告一次回退。
+  所有进程仍求值、设置 `matching_grid_index = 0` 并返回。见 [MCDHF 源码快照](../reference/rmcdhf_mpi_output_snapshot.json)。
+- [双正交变换](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90)只由 rank 0 报告排序、初末态径向读入和逐块混合系数读入。
+  共享径向读入过程默认保留串行提示。`report_progress` 不影响错误处理。
+- [MPI 帮助入口](../../src/lib/mpi/mpi_utilities.f90)仅在选项解析器识别到 `--help` 时初始化 MPI、由 rank 0 打印并集体结束 MPI。
+  不启动计算计时，不读 `disks` 或计算输入，不创建工作目录。串行 CI 共用同一条帮助文本。
+- [CI 续算](../../src/apps/ci-solver_mpi/assemble_ci_matrix.f90)为每个进程的恢复行数和分配行数添加 rank，汇总文件格式保持不变。
+  [双正交](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90)与[跃迁](../../src/lib/transition_common/transition_angular_cache.f90)在多进程时为缓存命中和失效添加 rank。命中走标准输出，重建告警走标准错误。
+
+### 同输入、同进程数对照
+
+Linux，GNU Fortran 16.2.1，Open MPI 5.0.11，rcsfs 4.3.4。启用串行程序、OpenMP 和 MPI，
+分别捕获两条流，MPI 使用 `mpiexec --output tag` 标记来源。下表为每次运行的消息条数，箭头左侧为修改前，右侧为修改后。
+
+| 事件 | 串行 | 双进程 | 四进程 |
+| --- | ---: | ---: | ---: |
+| 1s 重置诊断 | 2 → 2 | 10 → 10 | 10 → 10 |
+| 类氢回退提示 | 1 → 1 | 10 → 5 | 20 → 5 |
+| 双正交排序 | 1 → 1 | 2 → 1 | 4 → 1 |
+| 初末态径向读入开始、结束各计 | 2 → 2 | 4 → 2 | 8 → 2 |
+| 混合系数读入开始、结束各计 | 3 → 3 | 6 → 3 | 12 → 3 |
+
+[两轮 SCF 重置夹具](../../test/test_rmcdhf_mcp_paths.py)用 Z=28 的起始轨道和 Z=6 的核势，
+每次类氢回退都对应下一条 1s 更新的 `Match = 0`。[双正交夹具](../../test/test_radiative_transitions.py)使用初态两块和末态一块。
+表中修改后的 MPI 消息都来自 rank 0。每组 MCDHF 的 `.wfn`、`.mix` 和双正交初末态的四份对应文件均与各自基准逐字节一致，
+共 18 份。该对照只验证输出调整对这些夹具的影响，不用于判断 SCF 收敛或物理精度。
+
+### 分片与异常路径
+
+- 双进程和四进程的 `spin-angular_mpi --help` 和 `ci-solver_mpi --help` 均只输出一套帮助，分别为七行和一行。
+  四进程取消 `MPI_TMP` 和 `USER` 后仍正常退出，文本与原 rank 0 一致。
+- 四进程分别使用独立目录，初末态各两块，每次变换保留四对混合系数提示。再次运行命中八份缓存。
+  截断 rank 3 的初态缓存后保留七次命中，仅 rank 3 报告一次重建，四份变换结果逐字节不变。
+- 仅 rank 1 的临时根目录被普通文件占用时，标准错误收到该进程的 `error161` 和 rank 0 的 `error201` 汇总。
+  作业非零退出，无正常完成消息。编译器在双正交夹具结束时发出的浮点下溢及非正规数提示在对照版本中也存在。
+
+### 定向复跑
+
+34 项定向 CTest 分批通过。集中运行通过 33 项，串行和 MPI 角系数源文件的行号变动使
+[`plan_0009_compiled_scopes`](../../test/f2018/plan_0009_inventory.py) 的索引过期，更新后该项单独复跑通过。
+复验包含 [CI 完整与部分续算](../../test/test_rci_restart.py)、[双正交缓存](../../test/test_biorthogonal_states.py)、
+[帮助及 rank 1 子目录错误](../../test/rangular/test_mpi_descriptors.py)、共享与独立临时目录和 worker 重定向。
+目录测试并发运行时曾达到 60 秒时限，改用本机共享内存通信后单独和集中运行均在原时限内通过。
+
+从 RelAtom 根目录执行。以下命令选取其中 14 项核心用例，需要启用串行和 MPI 目标并配置 `RCSFS_TEST_CLI`。
+本机 Open MPI 5 使用共享内存通信，跨节点运行时需按实际环境选择通信后端。
+
+```fish
+set build_dir ../temp/tests/suite-gf16
+set cases 'serial_mcp_identity|mcdhf_mcp_paths|spin-angular_mpi_descriptors|ci-solver_restart_.*'
+set cases "$cases|biorthogonal_states_.*|radiative_transitions_.*|f2018_cpath_io_mpi|f2018_worker_output"
+env TMPDIR="$PWD/../temp/tests" OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,sm \
+    ctest --test-dir "$build_dir" --output-on-failure --no-tests=error -R "^($cases)\$"
+```

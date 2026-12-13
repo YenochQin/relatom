@@ -22,7 +22,8 @@ program rci_mpi_main
     use mpi_io_errors, only: abort_input_mpi
     use breit_radial_integral_coefficients, only: set_breit_abort_handler
 
-    use rci_matrix_reuse, only: parse_matrix_reuse_options, bind_matrix_run, seal_matrix_source, save_matrix_source
+    use rci_matrix_reuse, only: parse_matrix_reuse_options, matrix_reuse_help, bind_matrix_run, seal_matrix_source, &
+        save_matrix_source
     use calculation_state_files, only: rci_restart_path, ci_mixing_suffix, ci_solver_log_suffix
     use rci_matrix_reuse, only: resolve_matrix_reuse_directory
     use mpi_state, only: mpi_integer8
@@ -52,7 +53,7 @@ program rci_mpi_main
 
     ! Module dependencies
     use program_banners, only: ci_solver_banner, ci_solver_mpi_startup
-    use mpi_utilities, only: initialize_mpi_runtime_with_status
+    use mpi_utilities, only: initialize_mpi_runtime_with_status, show_mpi_help_and_stop
     use mpi_utilities, only: finish_mpi_application
     implicit none (type, external)
     integer, parameter :: maximum_input_symmetry_blocks = 50
@@ -62,14 +63,16 @@ program rci_mpi_main
     integer(int64) :: start_clock_count
     integer :: core_subshell_count, max_orbital_two_j
     logical :: use_default_settings
-    logical :: is_restart
+    logical :: is_restart, help_requested
     character(state_name_length+1) :: state_name
     character(max_path_length) :: startup_directory, scratch_directory, permanent_directory
     character(:), allocatable :: state_path_prefix, nucleus_file_path, radial_file_path, descriptor_file_path
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
-    ! Initialize MPI and set up the I/O and scratch directories.
 
-    call parse_matrix_reuse_options()
+    call parse_matrix_reuse_options(help_requested)
+    if (help_requested) call show_mpi_help_and_stop([matrix_reuse_help])
+
+    ! Initialize MPI and set up the I/O and scratch directories.
     call initialize_mpi_runtime_with_status (mpi_rank, mpi_process_count, processor_name, processor_name_length, &
         & start_clock_count,       &
         startup_directory, permanent_directory, scratch_directory, "RCI_MPI", banner=ci_solver_banner, &

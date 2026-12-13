@@ -64,6 +64,7 @@ SCIENTIFIC_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_scientific_output_snaps
 MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapshot.json")
 STANDARD_OUTPUT_ROUTING_SNAPSHOT = Path("docs/reference/rmcdhf_standard_output_routing_snapshot.json")
 PATH_LENGTH_SNAPSHOT = Path("docs/reference/rmcdhf_path_length_snapshot.json")
+MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
 STDOUT_ADJUSTMENTS_SNAPSHOT = Path("docs/reference/rmcdhf_program_stdout_adjustments_snapshot.json")
 
 
@@ -882,6 +883,16 @@ def main(root: Path) -> None:
         assert name in expected and name.endswith(".f90"), name
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= path_length["files"]
+
+    mpi_output = read_snapshot(root / MPI_OUTPUT_SNAPSHOT)
+    assert mpi_output["schema_version"] == 1
+    assert mpi_output["previous_manifest_sha256"] == hashlib.sha256(
+        (root / PATH_LENGTH_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert set(mpi_output["files"]) == {f"src/appl/{solver}/solve.f90" for solver in ACTIVE_SOLVERS}
+    for name, record in mpi_output["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= mpi_output["files"]
 
     actual = {
         path

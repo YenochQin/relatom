@@ -7,7 +7,7 @@ module biorthogonal_initial_wavefunction_input
 contains
 
     ! Match initial-state RAD--WFN records by (n, kappa), then interpolate into kappa-group order.
-    subroutine read_initial_radial_wavefunctions(state_name, global_trace_level, abort_handler)
+    subroutine read_initial_radial_wavefunctions(state_name, global_trace_level, abort_handler, report_progress)
         ! Module dependencies
         use input_error_handling, only: abort_input
         use radial_wavefunction_format, only: wavefunction_layout, read_wavefunction_header, read_orbital_metadata, &
@@ -31,6 +31,8 @@ contains
         use interpolate_initial_orbital_interface, only: interpolate_initial_orbital
         implicit none (type, external)
         procedure(abort_input), optional :: abort_handler
+        logical, optional, intent(in) :: report_progress
+        logical :: report_here
         integer :: storage_status
 
         ! Arguments and local declarations
@@ -52,7 +54,9 @@ contains
         trace_level = max0(local_trace_level,global_trace_level)
         trace_level = 0
 
-        write (output_unit, *) "Reading radial wavefunctions for the initial state"
+        report_here = .true.
+        if (present(report_progress)) report_here = report_progress
+        if (report_here) write (output_unit, *) "Reading radial wavefunctions for the initial state"
         call open_wavefunction_input(wavefunction_input_unit, orbital_input_path(state_name), io_status)
         if (io_status /= 0) error stop "Cannot open radial wavefunction"
         ! Keep the CSF basis labels while filling the orbitals in group order.
@@ -149,7 +153,7 @@ contains
             deallocate(initial_radial_orbitals)
             error stop "read_initial_radial_wavefunctions: missing required initial-state orbitals"
         end if
-        write (output_unit, *) "Finished reading radial wavefunctions for the initial state."
+        if (report_here) write (output_unit, *) "Finished reading radial wavefunctions for the initial state."
         if (trace_level >= 100) then
             write (output_unit, *) "Sorted orbitals should follow the ordering in prepare_biorthogonal_subshells"
             do orbital_index = 1, initial_orbital_count

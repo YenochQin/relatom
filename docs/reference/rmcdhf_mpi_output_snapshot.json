@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "purpose": "Plan 0014 on f96151a. Report the hydrogenic return on the rank reporting the energy reset. All ranks still evaluate the orbital and set Match to zero.",
+  "previous_manifest_sha256": "356a11ba174d53890589b4a84024a44e7c995a5c8bdd0ec2c92ab6b2a328f176",
+  "files": {
+    "src/appl/rmcdhf/solve.f90": {
+      "before_suite_sha256": "de809342f92f48b9d6e511217c6fa9e35d5c50b0a31535d048c27001c1b8f115",
+      "after_suite_sha256": "752d43da38ff6005dbf98a5fadb29079e502389561287ee0bee14735a7eb2446"
+    },
+    "src/appl/rmcdhf_mpi/solve.f90": {
+      "before_suite_sha256": "de809342f92f48b9d6e511217c6fa9e35d5c50b0a31535d048c27001c1b8f115",
+      "after_suite_sha256": "752d43da38ff6005dbf98a5fadb29079e502389561287ee0bee14735a7eb2446"
+    }
+  }
+}
