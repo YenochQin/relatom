@@ -103,6 +103,7 @@ def check_lengths(work: Path) -> None:
         else:
             lines = run(work, [root] * 2, use_disks=False)
             assert f"Work Dir (Parallel I/O): {root}" in lines, lines
+            print(f"MPI_TMP {size} bytes: ranks 000 and 001 entered their directories and restored startup")
         if size >= 1023:
             run(work, [work / "short"] * 2, use_disks=True, permanent=nested(work, size))
 
@@ -114,6 +115,31 @@ def check_lengths(work: Path) -> None:
         assert f"  {root} (ranks {rank})" in lines, lines
 
 
+def check_startup_capacity(work: Path) -> None:
+    # Keep MPI_TMP short so only the getcwd result reaches the fixed input limit.
+    for size in (1024, 1025):
+        launch = nested(work, size)
+        try:
+            launch.mkdir(parents=True)
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            print(f"Filesystem rejected startup directory for {size} bytes")
+            continue
+        scratch = work / f"scratch-{size}"
+        if size == 1024:
+            run(launch, [scratch] * 2, use_disks=False)
+            print("Startup directory 1024 bytes: both ranks restored startup")
+        else:
+            result = subprocess.run(
+                [sys.argv[1], "-n", "2", Path(sys.argv[2]).resolve()], cwd=launch,
+                env=os.environ | {"MPI_TMP": str(scratch)}, capture_output=True, text=True, timeout=15,
+            )
+            assert result.returncode != 0 and not scratch.exists(), result
+            assert "Current working directory path is too long: 1025 bytes, capacity 1024" in result.stderr, result
+            print("Startup directory 1025 bytes: rejected before scratch creation")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="cpath-io-") as temporary:
         work = Path(temporary).resolve()
@@ -123,6 +149,7 @@ def main() -> None:
 
         check_setup_failures(work, [sys.argv[1], "-n", "2"], Path(sys.argv[2]).resolve())
         check_lengths(work)
+        check_startup_capacity(work)
         lines = run(work, [root_a] * 2, use_disks=False)
         assert lines.count(f"Work Dir (Parallel I/O): {root_a}") == 1, lines
 

@@ -1,6 +1,6 @@
 # GNU Fortran 16 逐文件警告基线
 
-编译器：16.2.0；配置数：16。
+编译器：16.2.1；配置数：16。
 
 机器可读清单见 [gfortran16-warning-baseline.json](gfortran16-warning-baseline.json)。
 该表由 `test/f2018/warning_inventory.py report` 生成，包含无警告源文件。
@@ -27,7 +27,7 @@
 | [src/apps/biorthtransform/read_state_mixing_coefficients.f90](../../../src/apps/biorthtransform/read_state_mixing_coefficients.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/biorthtransform/select_biorthogonal_symmetries.f90](../../../src/apps/biorthtransform/select_biorthogonal_symmetries.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/biorthtransform/transform_ci_coefficients.f90](../../../src/apps/biorthtransform/transform_ci_coefficients.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
-| [src/apps/biorthtransform/transform_orbital_sets.f90](../../../src/apps/biorthtransform/transform_orbital_sets.f90) | 6 | 4 | 0 | 2 | 6 | 6 |
+| [src/apps/biorthtransform/transform_orbital_sets.f90](../../../src/apps/biorthtransform/transform_orbital_sets.f90) | 8 | 6 | 0 | 2 | 6 | 8 |
 | [src/apps/biorthtransform/write_biorthogonal_mcp.f90](../../../src/apps/biorthtransform/write_biorthogonal_mcp.f90) | 3 | 0 | 0 | 3 | 3 | 3 |
 | [src/apps/biorthtransform_mpi/apply_occupation_factor.f90](../../../src/apps/biorthtransform_mpi/apply_occupation_factor.f90) | 2 | 1 | 0 | 1 | 2 | 2 |
 | [src/apps/biorthtransform_mpi/apply_subshell_transfer.f90](../../../src/apps/biorthtransform_mpi/apply_subshell_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -41,7 +41,7 @@
 | [src/apps/biorthtransform_mpi/read_state_mixing_coefficients.f90](../../../src/apps/biorthtransform_mpi/read_state_mixing_coefficients.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/biorthtransform_mpi/select_biorthogonal_symmetries.f90](../../../src/apps/biorthtransform_mpi/select_biorthogonal_symmetries.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/biorthtransform_mpi/transform_ci_coefficients.f90](../../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
-| [src/apps/biorthtransform_mpi/transform_orbital_sets.f90](../../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90) | 6 | 4 | 0 | 2 | 6 | 6 |
+| [src/apps/biorthtransform_mpi/transform_orbital_sets.f90](../../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90) | 8 | 6 | 0 | 2 | 6 | 8 |
 | [src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90](../../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90) | 4 | 0 | 0 | 4 | 4 | 4 |
 | [src/apps/ci-solver/assemble_ci_matrix.f90](../../../src/apps/ci-solver/assemble_ci_matrix.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/ci-solver/assemble_ci_matrix_from_restart.f90](../../../src/apps/ci-solver/assemble_ci_matrix_from_restart.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -154,7 +154,7 @@
 | [src/apps/mcdhf/configure_debug_output.f90](../../../src/apps/mcdhf/configure_debug_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf/connect_mcp_files.f90](../../../src/apps/mcdhf/connect_mcp_files.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf/diagonalize_hamiltonian_block.f90](../../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90) | 3 | 0 | 0 | 3 | 3 | 3 |
-| [src/apps/mcdhf/improve_orbital.f90](../../../src/apps/mcdhf/improve_orbital.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/apps/mcdhf/improve_orbital.f90](../../../src/apps/mcdhf/improve_orbital.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
 | [src/apps/mcdhf/load_csf_basis_data.f90](../../../src/apps/mcdhf/load_csf_basis_data.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf/open_mixing_output.f90](../../../src/apps/mcdhf/open_mixing_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf/read_eol_average_options.f90](../../../src/apps/mcdhf/read_eol_average_options.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -176,7 +176,7 @@
 | [src/apps/mcdhf_mpi/configure_debug_output_mpi.f90](../../../src/apps/mcdhf_mpi/configure_debug_output_mpi.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf_mpi/connect_mcp_files.f90](../../../src/apps/mcdhf_mpi/connect_mcp_files.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90](../../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) | 3 | 0 | 0 | 3 | 3 | 3 |
-| [src/apps/mcdhf_mpi/improve_orbital_mpi.f90](../../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
+| [src/apps/mcdhf_mpi/improve_orbital_mpi.f90](../../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90) | 2 | 0 | 0 | 2 | 2 | 2 |
 | [src/apps/mcdhf_mpi/load_csf_basis_data_mpi.f90](../../../src/apps/mcdhf_mpi/load_csf_basis_data_mpi.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/mcdhf_mpi/mcp_density_contractions.f90](../../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) | 2 | 2 | 0 | 0 | 0 | 2 |
 | [src/apps/mcdhf_mpi/open_mixing_output.f90](../../../src/apps/mcdhf_mpi/open_mixing_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -215,6 +215,7 @@
 | [src/apps/spin-angular_mpi/configure_debug_output.f90](../../../src/apps/spin-angular_mpi/configure_debug_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/spin-angular_mpi/configure_debug_output_mpi.f90](../../../src/apps/spin-angular_mpi/configure_debug_output_mpi.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/spin-angular_mpi/connect_mcp_files.f90](../../../src/apps/spin-angular_mpi/connect_mcp_files.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/apps/spin-angular_mpi/native_lbl_reuse.f90](../../../src/apps/spin-angular_mpi/native_lbl_reuse.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90](../../../src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
 | [src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90](../../../src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/apps/spin-angular_mpi/rangular_mpi_input.f90](../../../src/apps/spin-angular_mpi/rangular_mpi_input.f90) | 1 | 0 | 0 | 1 | 1 | 1 |
@@ -407,6 +408,7 @@
 | [src/lib/core/state_file_services.f90](../../../src/lib/core/state_file_services.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/core/subshell_label_selection.f90](../../../src/lib/core/subshell_label_selection.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/core/subshell_occupation_class.f90](../../../src/lib/core/subshell_occupation_class.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/core/terminal_output.f90](../../../src/lib/core/terminal_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/core/two_electron_csf_filter.f90](../../../src/lib/core/two_electron_csf_filter.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/core/vinti_radial_integral.f90](../../../src/lib/core/vinti_radial_integral.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/core/weighted_radial_overlap.f90](../../../src/lib/core/weighted_radial_overlap.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -515,6 +517,7 @@
 | [src/lib/mcdhf_common/print_scf_results.f90](../../../src/lib/mcdhf_common/print_scf_results.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/mcdhf_common/rmcdhf_input_summary.f90](../../../src/lib/mcdhf_common/rmcdhf_input_summary.f90) | 3 | 0 | 0 | 3 | 3 | 3 |
 | [src/lib/mcdhf_common/rmcdhf_summary_file.f90](../../../src/lib/mcdhf_common/rmcdhf_summary_file.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/mcdhf_common/scf_iteration_output.f90](../../../src/lib/mcdhf_common/scf_iteration_output.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/mcdhf_common/solve_radial_eigenvalue.f90](../../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/mcdhf_common/solve_radial_orbital.f90](../../../src/lib/mcdhf_common/solve_radial_orbital.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/mcdhf_common/update_trial_orbital_energy.f90](../../../src/lib/mcdhf_common/update_trial_orbital_energy.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -723,4 +726,5 @@
 | [test/ris4/cache_io.F90](../../../test/ris4/cache_io.F90) | 2 | 0 | 0 | 2 | 2 | 2 |
 | [test/shared_grid_capacity.f90](../../../test/shared_grid_capacity.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [test/single_subshell_tensor.f90](../../../test/single_subshell_tensor.f90) | 3 | 3 | 0 | 0 | 3 | 3 |
+| [test/terminal_output_probe.f90](../../../test/terminal_output_probe.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [test/transition_rate_cutoff.f90](../../../test/transition_rate_cutoff.f90) | 0 | 0 | 0 | 0 | 0 | 0 |

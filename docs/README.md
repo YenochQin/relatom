@@ -59,7 +59,7 @@
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
-| [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 已实施。定长入口支持 1024 字节，154 项注册测试分批通过。[待跟进](plans/plan-0016-path-length-capacity.md#待跟进)包括 Linux 超长路径读写、GNU 16 告警基线及中断重试的后端差异。 |
+| [Plan 0016 · RelAtom 路径容量与长路径支持](plans/plan-0016-path-length-capacity.md) | 定长入口支持 1024 字节。[Linux 补验](plans/plan-0016-path-length-capacity.md#linux-补验)覆盖 MPI 启动及临时目录边界、超长文件读写、双后端中断重试与 GNU 16 告警复核。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](plans/plan-0015-program-stdout-adjustments.md) | 首轮与追加要求已完成，154 项注册测试分批通过。2026-12-13 [格式复查](plans/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)补齐混合表、并行计数、轨道预览和数值边界。 |
 | [Plan 0014 · RelAtom 标准输出与诊断流](plans/plan-0014-standard-output-routing.md) | 分流、能级导出和 [MPI 输出调整](plans/plan-0014-standard-output-routing.md#mpi-输出调整与验收)已实施。常规提示按事件保留一次，续算和缓存保留各 rank 明细。串行、双进程、四进程共 18 份结果与各自基准逐字节一致。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
@@ -107,7 +107,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0013 工作树在 macOS arm64、GNU Fortran 16.2.0 上重新采集 16 个 Check/Audit 配置，涵盖 712 个源文件，并保留旧 Linux 预算中一条源文件未变的 MPI Audit 诊断。 |
+| [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0016 在 Linux x86_64、GNU Fortran 16.2.1 上复核 16 个 Check/Audit 配置，涵盖 715 个源文件，保留同一源文件和目标的一条历史 MPI Audit 诊断。 |
 | [evidence-0018-gnu15-warning-baseline.md](reference/f2018/evidence-0018-gnu15-warning-baseline.md) | GNU Fortran 15.3.0 的历史告警记录，包含当时 24 个配置的编译覆盖与诊断。 |
 | [design-0032-lande-g-theory.md](reference/design-0032-lande-g-theory.md) | 理论参考；概念、ASF 与 LS 近似的参考草稿，不能划为功能实施计划。算符规范与系数尚未完整独立核对。 |
 

@@ -231,13 +231,18 @@ def exercise(
     run(middle, "middle", "interrupted", package=first_package, limit=limit)
 
     def partial_files() -> list[str]:
-        matches = [
-            str(p.relative_to(middle)) for p in middle.rglob(partial_pattern) if p.stat().st_size == limit
-        ]
-        assert matches, f"expected a partial numeric output at {limit} bytes in {middle}"
+        sizes = {str(p.relative_to(middle)): p.stat().st_size for p in middle.rglob(partial_pattern)}
+        matches = [name for name, size in sizes.items() if size == limit]
+        assert matches, f"expected a partial numeric output at {limit} bytes in {middle}, found {sizes}"
         return matches
 
     partial = partial_files()
+    # The retry overwrites in-place outputs. Preserve the first interruption outside
+    # the input tree so --work retains the actual files as well as their names.
+    for name in partial:
+        saved = root / "interrupted" / name
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(middle / name, saved)
     if angular and ranks:
         for name in partial:
             path = Path(name)

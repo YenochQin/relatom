@@ -1,6 +1,6 @@
 # Plan 0016 · RelAtom 路径容量与长路径支持
 
-2026-12-12 登记，2026-12-13 已在 RelAtom `e4079665` 基础上实施，包含
+2026-12-12 登记，2026-12-13 在 RelAtom `e4079665` 基础上实施（`1b7dc99`），包含
 [Plan 0015](plan-0015-program-stdout-adjustments.md) 的追加修改。范围覆盖 RelAtom 全部应用和共享库。
 [实施与验收记录](#实施与验收记录)列出适用范围和平台限制。
 
@@ -108,7 +108,7 @@ MPI 启动时取得完整工作目录，先检查长度再复制。配置记录�
 [编译作用域清单](../reference/plan_0009_compiled_scopes.tsv)。为通过 F2018 编译，
 另将串行和 MPI 的两处超长提示语句分行，并补齐共享径向求解器格式字符串的续行符。
 
-### 本机验证范围
+### macOS 首轮验证
 
 2026-12-13，macOS arm64，GNU Fortran 16.2.0，`f2018-check` 开启串行、OpenMP、MPI 和运行时检查。
 测试夹具使用工作区 `relatom-csf` 的 `d5e373f` 构建的 `rcsfs` 4.3.4。
@@ -127,18 +127,72 @@ MPI 启动时取得完整工作目录，先检查长度再复制。配置记录�
   但未纳入旧预算。本次没有修改这四个文件或重录告警基线。
 - 本次验证限于路径处理和文件兼容性，未评估物理精度或收敛性。
 
-### 待跟进
+### Linux 补验
 
-1. **在支持更长路径的 Linux 文件系统上补验实际读写。** 复跑
-   [MPI 目录测试](../../test/f2018/check_cpath_io.py)和[能级文件测试](../../test/energy-levels/regression.py)。
-   两项测试遇到 `ENAMETOOLONG` 会打印 `Filesystem rejected` 并跳过相应操作，CTest 仍可显示通过。
-   补验时检查详细日志，确认 1023、1024 字节临时根下各 rank 实际进入编号目录并恢复启动目录，
-   同时确认超过 1024 字节的混合文件、配套标签和导出文件都完成读写，结果与短路径一致。
-2. **单独复核 GNU 16 告警基线。** `check-s1-m1-c0-o1-a0` 在比对源文件集合时停止，
-   尚未比较各条告警的次数。按 [F2018 验收说明](../../test/f2018/README.md)生成完整诊断矩阵的候选基线，
-   核对上述四个文件及各目标的告警差异，审查后再更新基线并重跑严格验收。
-3. **复现中断重试的后端差异。** 固定编译产物、`rcsfs` 4.3.4、MPI 配置和并行度，
-   分别用 `OPENBLASOPENMP` 和 `NETLIB` 单独运行
-   [中断重试测试](../../test/test_cross_basis_retry.py)，用各自独立的 `--work` 目录保留日志和中断文件。
-   先检查串行 LBL 写入是否产生 802 字节的残留文件，再核对重试和下一层复用结果。
-   本次全量运行和单项复测的环境不同，尚不能确定失败原因。
+2026-12-13，Linux x86_64，GNU Fortran 16.2.1，Open MPI 5.0.11，`rcsfs` 4.3.4。
+先固定 `f96151a` 核对路径和中断行为，再纳入同期的 Plan 0015、0014 输出调整
+（`b8101ad`、`527e4bb`）和下述角系数修复。最终核对了工作区与验收副本的 715 个编译源文件哈希。
+
+#### 长路径读写
+
+[MPI 目录测试](../../test/f2018/check_cpath_io.py)逐项输出成功记录。双进程在 127、128、129、
+255、256、257、1023、1024 字节的相对临时根下分别进入 `000` 和 `001`，再恢复启动目录。
+另固定短临时根，将启动目录拉长到 1024 字节时两进程都能返回，1025 字节时报出实际长度和容量，
+没有创建临时根。四进程独立根、共享根和 worker 超限检查均通过。
+
+[能级文件测试](../../test/energy-levels/regression.py)记录了混合文件、配套标签和导出文件的实际路径长度。
+固定版本的一次运行分别为 1192、1205 和 1196 字节。命令行与交互读入均得到短路径对照的 9 行带标签能级，
+导出文件逐字节一致。两项详细日志中均无 `Filesystem rejected`。在路径上限较短的系统上仍需检查这条提示。
+
+#### 中断与重试
+
+[中断重试测试](../../test/test_cross_basis_retry.py)在覆盖残留文件前将首轮中断输出复制到
+`--work` 下各用例的 `interrupted/`，与重试输入隔离。固定同一组二进制、单线程 BLAS/OpenMP、
+本机 TCP 回环和双进程 MPI，分别使用 OpenBLAS 0.3.34（OpenMP）与 Netlib BLAS/LAPACK 3.12.1。
+通过独立的动态库搜索目录切换后端，核对可执行文件哈希和实际加载的库。
+
+两组串行 LBL 均留下 802 字节的 `spin-angular.34`，内容相同。MPI LBL、串行 CI 和 MPI CI
+分别留下 676、121404 和 121260 字节的中断文件。两个后端各自的重试与下一层复用均通过，
+LBL 系数最大绝对差为零，CI 矩阵和能量与各自独立计算一致。Linux 未复现 macOS 的缺失文件，
+仍无法据此判定原失败与 FlexiBLAS 或某个后端有关。
+
+#### 全量回归发现的角系数读取问题
+
+四进程 `descriptor_input_mcdhf_mpi` 在筛选单电子贡献时触发浮点异常。
+[标量系数过程](../../src/lib/spin_angular/one_electron_scalar_coefficients.f90)拒绝一对 CSF 时，
+可能只定义第一个轨道索引并令其为零。Fortran 的 `.and.` 允许求值其余条件。
+[串行](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)和
+[MPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)
+现在先单独检查该索引，再读取另一索引和系数。双电子分支、阈值和 MCP 格式不变。
+仅对两个调用方分别加 `-finit-real=snan` 并链接原 Check 构建的其他对象，
+[描述符夹具](../../test/test_rmcdhf_descriptors.py)在修复前串行和 MPI 都复现异常，
+修复后串行及 1、2、4 进程全部通过。常规构建未加该选项。
+
+#### GNU 16 告警基线
+
+按 [F2018 验收说明](../../test/f2018/README.md)先采集 `f96151a` 的完整候选基线，再重新编译工作树中
+受影响的目标，逐配置比较文件、目标、位置、选项、消息和次数。更新后的
+[告警预算](../reference/f2018/gfortran16-warning-baseline.json)及[逐文件索引](../reference/f2018/evidence-0019-gnu16-warning-baseline.md)
+覆盖 8 组 Check、8 组 Audit，共 715 个源文件、10,200 次编译。16 组预算复核均通过。
+
+- 新纳入的 `terminal_output.f90`、`scf_iteration_output.f90`、`terminal_output_probe.f90`
+  各编译 16 次。`native_lbl_reuse.f90` 在 8 组 MPI 配置中分别编入 `spin-angular_mpi` 和
+  `test.f2018_sparse_empty_rank`。这 64 次编译均无告警。
+- 相对旧预算，520 项次仅位置变化。新增的 32 项次来自 6 条诊断。
+  串行及 MPI 的 `improve_orbital` 在 `681cb0a` 将轨道行输出移到 `write_orbital_update` 后，
+  仍导入未使用的 `current_radial_orbitals`，共 16 项次。
+  [串行](../../src/apps/biorthtransform/transform_orbital_sets.f90)及
+  [MPI](../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90)的 Audit 编译对
+  `initial_rotation_offset`、`final_rotation_offset` 发出可能未初始化的告警，共 16 项次。
+  两处循环都从第 1 组开始，首轮将两个偏移量设为 1，后续才累加前一组的轨道数平方。
+  本次未发现先读后写的路径，保留这些诊断供后续审查。
+- 本次没有观察到 `test.f2018_ci_mcdhf_mpi` 的 `column_ends` 诊断。该文件的哈希及目标均未变，
+  四组 MPI Audit 各保留原有的一次预算。16 组实测合计 6,200 项次，含 2,224 项次
+  `correctness-review`。通过预算检查不代表这些告警已消除。
+
+#### 严格验收范围
+
+`check-s1-m1-c0-o1-a0` 使用 [check.py](../../test/f2018/check.py) 和更新后的预算完成严格验收。
+154 项注册测试全部通过，失败、跳过和未执行均为 0，包含 7 项 Make 构建、串行和双进程状态文件对照、
+深目录 `mcdhf_mcp_paths` 及中断重试。其余 15 组诊断配置完成构建与告警比对，
+未在每组重复运行 CTest。本次未执行 8 组 Release，也未评估物理精度或收敛性。

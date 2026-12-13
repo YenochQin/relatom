@@ -144,14 +144,15 @@ contains
                     ! Compute T coefficients
                     call calculate_one_electron_scalar_coefficients(bra_csf_column_index,ket_csf_row_index,orbital_a,orbital_b, &
                         & one_electron_shell_coefficients)
-                    if (orbital_a /= 0 .and. orbital_a /= orbital_b .and.       &
-                        abs (one_electron_shell_coefficients(1)) > angular_coefficient_cutoff) then
-                        call increment_count(matrix_element_position,30)
-                        increment_matrix_position = .false.
-                        packed_orbital_label = min (orbital_a,orbital_b) * orbital_index_radix + max &
-                            & (orbital_a, &
-                            & orbital_b)
-                        call store_contribution(31, packed_orbital_label, one_electron_shell_coefficients(1))
+                    ! A rejected pair defines only orbital_a. Do not inspect the other outputs.
+                    if (orbital_a /= 0) then
+                        if (orbital_a /= orbital_b .and. &
+                            abs(one_electron_shell_coefficients(1)) > angular_coefficient_cutoff) then
+                            call increment_count(matrix_element_position,30)
+                            increment_matrix_position = .false.
+                            packed_orbital_label = min(orbital_a,orbital_b) * orbital_index_radix + max(orbital_a,orbital_b)
+                            call store_contribution(31, packed_orbital_label, one_electron_shell_coefficients(1))
+                        end if
                     end if
                 end if
                 ! The Coulomb kernel groups the orbital indices into density pairs (a,c) and (b,d).

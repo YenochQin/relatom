@@ -100,8 +100,9 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
         try:
             deep.mkdir(parents=True)
             source = deep / "test.mix"
+            companion = source.with_suffix(".mcdhf.lsj.labels")
             shutil.copyfile(mixing, source)
-            shutil.copyfile(labels, source.with_suffix(".mcdhf.lsj.labels"))
+            shutil.copyfile(labels, companion)
         except OSError as exc:
             if exc.errno != errno.ENAMETOOLONG:
                 raise
@@ -112,6 +113,8 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
         target = deep / "result.level"
         assert run(binary, source, "--output", target).returncode == 0
         assert target.read_bytes() == exported.read_bytes()
+        print(f"Verified mixing, labels and export paths (bytes): {len(bytes(source))}, "
+              f"{len(bytes(companion))}, {len(bytes(target))}")
     unlabelled = work / "unlabelled.mix"
     shutil.copyfile(mixing, unlabelled)
     shutil.copyfile(data / "test.lsj.lbl", unlabelled.with_suffix(".lsj.lbl"))

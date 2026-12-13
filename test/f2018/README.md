@@ -185,15 +185,14 @@ capture on an older build, use a fresh directory or rebuild with `--clean-first`
 The launcher adds only diagnostic-format flags, preserving numerical options.
 
 The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-warning-baseline.json)
-records all 16 Check and Audit feature combinations from the Plan 0013 working tree
-based on Suite `5bb4b6a5`, compiled with GNU Fortran 16.2.0 on macOS arm64.
+records the 16 Check and Audit configurations built with GNU Fortran 16.2.1
+on Linux x86_64 for [Plan 0016](../../docs/plans/plan-0016-path-length-capacity.md#linux-补验).
+The working tree based on `f96151a` covers 10,200 compilations and 715 files.
 The [per-file index](../../docs/reference/f2018/evidence-0019-gnu16-warning-baseline.md)
-includes zero-warning compilations. The [previous Linux verification](../../docs/reviews/evidence-0038-candidate-matrix.md#2224205d-严格告警预算定向复验)
-covers Suite `2224205d` with GNU Fortran 16.2.1. The four MPI Audit configurations
-retain its one `column_ends` diagnostic in `test.f2018_ci_mcdhf_mpi` for the same
-source hash and target. With the serial CI matrix summary regression, the matrix covers 10,136
-compilations and 711 files. The warning budgets for the affected sources were
-verified across all 16 configurations with GNU Fortran 16.2.0 on macOS arm64.
+includes zero-warning compilations. The four MPI Audit budgets retain the
+`column_ends` diagnostic previously observed in `test.f2018_ci_mcdhf_mpi`
+on the [same source and target](../../docs/reviews/evidence-0038-candidate-matrix.md#2224205d-严格告警预算定向复验).
+The current Linux builds did not emit it.
 
 Diagnostic identity includes target, source, position, warning option and message;
 counts are separate for each configuration. A new diagnostic cannot be offset by
