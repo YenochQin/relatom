@@ -66,8 +66,13 @@ contains
         integer :: descriptor_status
         call allocate_shared_csf(csf_counts_by_block(block_index))
         descriptor_status=0
-        if (mpi_rank == 0) call read_csf_block(block_index, shared_csf_occupations, shared_csf_subshell_codes, &
-            shared_csf_angular_codes, descriptor_status)
+        if (mpi_rank == 0) then
+            ! Pass the writable targets, keeping the module pointer associations protected.
+            associate(occupations => shared_csf_occupations, subshell_codes => shared_csf_subshell_codes, &
+                angular_codes => shared_csf_angular_codes)
+                call read_csf_block(block_index, occupations, subshell_codes, angular_codes, descriptor_status)
+            end associate
+        end if
         call require_collective_success(descriptor_status)
         call publish_shared_csf()
     end subroutine load_csf_block_mpi

@@ -104,14 +104,25 @@ contains
     end subroutine open_table
 
     subroutine check_input_path(path)
+        use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
         character(*), intent(in) :: path
         integer :: connected_unit, status
 
+        interface
+            integer(c_int) function same_file(input, output) bind(C, name="energy_levels_same_file")
+                import :: c_int, c_char
+                implicit none (type, external)
+                character(kind=c_char), intent(in) :: input(*), output(*)
+            end function same_file
+        end interface
+
         if (table_unit == output_unit) return
-        ! INQUIRE identifies the connected file even through symbolic and hard links.
+        ! Check the connected unit and aliases that the runtime may not recognize.
         inquire (file=path, number=connected_unit, iostat=status)
         if (status /= 0) call fail(path, 'cannot check input file identity')
-        if (connected_unit == table_unit) call fail(output_path, 'output would overwrite input file: '//path)
+        status = same_file(path//c_null_char, output_path//c_null_char)
+        if (status < 0) call fail(path, 'cannot check input file identity')
+        if (connected_unit == table_unit .or. status == 1) call fail(output_path, 'output would overwrite input file: '//path)
     end subroutine check_input_path
 
     subroutine read_command_line(paths, path_count, export_path)
@@ -140,7 +151,7 @@ contains
                 expecting_output_path = .true.
             else if (command_argument_count() == 1 .and. (argument == '--help' .or. argument == '-h')) then
                 write (output_unit, '(A)') usage
-                stop
+                stop, quiet=.true.
             else
                 path_count = path_count + 1
                 paths(path_count) = argument

@@ -14,6 +14,36 @@ block(PROPAGATE BLAS_LIBRARIES BLAS_LINKER_FLAGS LAPACK_LIBRARIES LAPACK_LINKER_
     find_package(LAPACK REQUIRED)
 endblock()
 
+# Vendor environment scripts can make these directories implicit to the
+# linker. Record them explicitly so the probes and programs also run outside
+# the shell in which CMake first identified the compiler.
+if(BLA_VENDOR MATCHES "^(Intel|AOCL)" OR CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
+    set(runtime_dirs)
+    if(CMAKE_Fortran_COMPILER_ID MATCHES "^(IntelLLVM|LLVMFlang)$")
+        list(APPEND runtime_dirs "${compiler_root}/lib")
+    endif()
+    foreach(library IN LISTS LAPACK_LIBRARIES BLAS_LIBRARIES)
+        if(IS_ABSOLUTE "${library}" AND NOT library MATCHES "\\.a$")
+            get_filename_component(directory "${library}" DIRECTORY)
+            list(APPEND runtime_dirs "${directory}")
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES runtime_dirs)
+    list(APPEND CMAKE_BUILD_RPATH ${runtime_dirs})
+    list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_BUILD_RPATH)
+    if(NOT CMAKE_INSTALL_RPATH)
+        set(CMAKE_INSTALL_RPATH "${runtime_dirs}")
+    endif()
+endif()
+if(BLA_VENDOR MATCHES "^AOCL")
+    # libFLAME also depends on AOCL-Utils. ELF RUNPATH covers direct dependencies only.
+    find_library(aocl_utils aoclutils HINTS ${runtime_dirs} NO_DEFAULT_PATH NO_CACHE)
+    if(aocl_utils)
+        target_link_libraries(LAPACK::LAPACK INTERFACE "${aocl_utils}")
+        list(APPEND LAPACK_LIBRARIES "${aocl_utils}")
+    endif()
+endif()
+
 if(CMAKE_CROSSCOMPILING AND NOT CMAKE_CROSSCOMPILING_EMULATOR)
     message(FATAL_ERROR "The Suite LP64 BLAS/LAPACK ABI check must execute target code. "
         "Set CMAKE_CROSSCOMPILING_EMULATOR for a cross build.")
@@ -58,3 +88,6 @@ endfunction()
 grasp_verify_lp64(BLAS BLAS::BLAS)
 # FindLAPACK's target already carries BLAS. Use the same ordering as grasp_shared.
 grasp_verify_lp64(LAPACK LAPACK::LAPACK)
+set(selected_libraries "${LAPACK_LIBRARIES}")
+list(REMOVE_DUPLICATES selected_libraries)
+set(GRASP_LAPACK_LIBRARIES "${selected_libraries}" CACHE INTERNAL "Selected LP64 LAPACK and BLAS libraries")

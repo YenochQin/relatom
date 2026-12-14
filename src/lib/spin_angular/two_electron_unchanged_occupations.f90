@@ -1,5 +1,7 @@
 ! Evaluate Coulomb or Breit terms with unchanged subshell occupations.
 module two_electron_unchanged_occupations
+    ! Module dependencies
+    use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
 
     ! Module interface
@@ -24,7 +26,6 @@ contains
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
         use breit_radial_rank_ranges, only: breit_rank_bounds
         use mcp_coefficient_output, only: buffer_mcp_coefficient
-        use coulomb_angular_factor, only: coulomb_angular_factor_value
         use jj_ww_scalar_matrix_element, only: evaluate_jj_scalar_ww
         use wigner_6j, only: wigner_6j_value
         use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients

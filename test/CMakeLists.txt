@@ -2,8 +2,10 @@ add_subdirectory(descriptor_oracle)
 # Test executables stay in build/test; application paths use target expressions.
 unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
 
-# Let's catch implicit uses of routines in the test prorams and libraries
-set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -Werror=implicit-interface -Werror=implicit-procedure")
+# Catch implicit interfaces in the GNU diagnostic and release tests.
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -Werror=implicit-interface -Werror=implicit-procedure")
+endif()
 
 # Check lib92 routines -- this currently acts as a simple integration test,
 # making sure that everything actually got compiled properly. The test checks
@@ -59,6 +61,8 @@ else()
     find_package(Python3 COMPONENTS Interpreter)
 endif()
 if(Python3_Interpreter_FOUND)
+    add_test(NAME configure_toolchains COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_configure_toolchains.py")
     add_executable(test.terminal_output terminal_output_probe.f90)
     target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core grasp_shared)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"
@@ -155,8 +159,13 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME mcp_compare
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_mcp_compare.py")
-    set_tests_properties(mcp_compare PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
-        ENVIRONMENT "FC=${CMAKE_Fortran_COMPILER}")
+    set_tests_properties(mcp_compare PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        set_tests_properties(mcp_compare PROPERTIES ENVIRONMENT "FC=${CMAKE_Fortran_COMPILER}")
+    else()
+        # Only gfortran provides the chained subrecord fixture flag.
+        set_tests_properties(mcp_compare PROPERTIES ENVIRONMENT "FC=gfortran")
+    endif()
     add_test(NAME mcdhf_mpi_sampler
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_sample_rmcdhf_mpi.py")
@@ -324,13 +333,15 @@ endforeach()
 add_executable(test.descriptor_lifecycle descriptor_lifecycle.f90)
 target_link_libraries_Fortran(test.descriptor_lifecycle PRIVATE core grasp_shared)
 
-# Also check the production merge source under the F2018 line limit in Release builds.
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
-add_test(NAME descriptor_merge_f2018 COMMAND "${CMAKE_Fortran_COMPILER}"
-    -std=f2018 -ffree-line-length-132 -Werror=line-truncation -fsyntax-only
-    -I$<TARGET_PROPERTY:grasp_shared,Fortran_MODULE_DIRECTORY>
-    "${PROJECT_SOURCE_DIR}/src/lib/core/csf_basis_merging.f90")
-set_tests_properties(descriptor_merge_f2018 PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+    # Also check the production merge source under the F2018 line limit in Release builds.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
+    add_test(NAME descriptor_merge_f2018 COMMAND "${CMAKE_Fortran_COMPILER}"
+        -std=f2018 -ffree-line-length-132 -Werror=line-truncation -fsyntax-only
+        -I$<TARGET_PROPERTY:grasp_shared,Fortran_MODULE_DIRECTORY>
+        "${PROJECT_SOURCE_DIR}/src/lib/core/csf_basis_merging.f90")
+    set_tests_properties(descriptor_merge_f2018 PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
+endif()
 
 if(Python3_Interpreter_FOUND)
     if(TARGET gj AND TARGET ci-solver)

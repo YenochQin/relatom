@@ -72,7 +72,7 @@ add_library(core STATIC
     csf_progress.f90
 )
 # Keep the complete UTF-8 artwork rows together, including rows over 132 bytes.
-set_source_files_properties(program_banners.f90 PROPERTIES COMPILE_OPTIONS "-ffree-line-length-none")
+set_source_files_properties(program_banners.f90 PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-ffree-line-length-none>")
 setup_fortran_modules(core)
 target_link_libraries(core PUBLIC csf_descriptor)
 target_link_libraries_Fortran(core PRIVATE grasp_shared)

@@ -1,5 +1,7 @@
 ! Parse individual level indices and inclusive ranges into the shared selection list.
 module level_selection_parser
+    ! Module dependencies
+    use integer_format, only: format_integer
     implicit none (type, external)
 
     ! Module interface
@@ -14,7 +16,6 @@ contains
         use atomic_calculation_state, only: resize_requested_levels, &
             requested_level_indices
         use, intrinsic :: iso_fortran_env, only: error_unit
-        use integer_format, only: format_integer
         implicit none (type, external)
 
         ! Arguments

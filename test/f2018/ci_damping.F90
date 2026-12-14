@@ -65,15 +65,15 @@ program ci_damping
     case default
         error stop "unknown CI fixture mode"
     end select
-    symmetry_block_count=1; csf_count=2; total_csf_count=2; orbital_count=1; selected_level_count=2; &
-        highest_requested_level_index=2; &
-        mixing_coefficient_storage_size=8; max_mcp_file_multipole_rank=1
+    symmetry_block_count=1; csf_count=2; total_csf_count=2; orbital_count=1; selected_level_count=2
+    highest_requested_level_index=2
+    mixing_coefficient_storage_size=8; max_mcp_file_multipole_rank=1
     general_debug_flags=.false.; packed_block_symmetries=1
     allocate(csf_counts_by_block(1), eigenvector_counts_by_block(1), highest_selected_level_by_block(1), &
         csf_offsets_by_block(1), eigenvalue_offsets_by_block(1), mixing_offsets_by_block(1), mean_energy_by_block(1))
     allocate(requested_level_indices(2), mixing_damping_factors(2), csf_mixing_coefficients(8), shifted_eigenvalues(2))
-    csf_counts_by_block=2; eigenvector_counts_by_block=2; highest_selected_level_by_block=2; csf_offsets_by_block=0; &
-        eigenvalue_offsets_by_block=0; mixing_offsets_by_block=2
+    csf_counts_by_block=2; eigenvector_counts_by_block=2; highest_selected_level_by_block=2; csf_offsets_by_block=0
+    eigenvalue_offsets_by_block=0; mixing_offsets_by_block=2
     requested_level_indices=[1,2]; mixing_damping_factors=[0.0_real64,0.5_real64]; csf_mixing_coefficients=99.0_real64
     if (fixture_mode == "crossing") mixing_damping_factors(2) = 1.0_real64
     if (fixture_mode == "damping") mixing_damping_factors(1) = 2.0_real64**54

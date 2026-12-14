@@ -44,7 +44,7 @@ contains
 
         logical, optional, intent(in) :: timed, defer_rule
 
-        write (unit, *)
+        write (unit, "(a)") ""
         if (present(banner)) then
             call write_program_banner (unit, banner)
         else
@@ -101,7 +101,7 @@ contains
         call system_clock (finish_clock_count, ticks_per_second, clock_limit)
         timing_output_unit = output_unit
         if (present(log_unit)) timing_output_unit = log_unit
-        write (timing_output_unit, *)
+        write (timing_output_unit, "(a)") ""
         call write_timestamp (timing_output_unit, "Calculation Completed :")
         if (ticks_per_second > 0 .and. start_clock_count >= 0 .and. finish_clock_count >= 0) then
             if (finish_clock_count >= start_clock_count) then

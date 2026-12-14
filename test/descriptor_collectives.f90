@@ -32,7 +32,10 @@ program descriptor_collectives
    quantum(:,3,:)=1_int8
 
    call allocate_shared_csf(3)
-   if (rank == 0) call fill_shared_arrays(shared_csf_occupations, shared_csf_subshell_codes, shared_csf_angular_codes)
+   associate(shared_occupations => shared_csf_occupations, subshell_codes => shared_csf_subshell_codes, &
+             angular_codes => shared_csf_angular_codes)
+      if (rank == 0) call fill_shared_arrays(shared_occupations, subshell_codes, angular_codes)
+   end associate
    call publish_shared_csf()
    if (any(shared_csf_occupations /= occupations)) error stop "shared occupations"
    if (any(shared_csf_subshell_codes /= quantum)) error stop "shared quantum codes"
@@ -55,7 +58,9 @@ program descriptor_collectives
 
    call allocate_shared_csf(2, occupation_only=.true.)
    if (associated(shared_csf_subshell_codes) .or. associated(shared_csf_angular_codes)) error stop "occupation-only allocation"
-   if (rank == 0) call fill_shared_arrays(shared_csf_occupations)
+   associate(shared_occupations => shared_csf_occupations)
+      if (rank == 0) call fill_shared_arrays(shared_occupations)
+   end associate
    call publish_shared_csf()
    if (any(shared_csf_occupations /= occupations(:,2:3))) error stop "reopened shared occupations"
    call release_shared_csf()

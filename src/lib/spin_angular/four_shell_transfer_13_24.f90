@@ -1,5 +1,7 @@
 ! Evaluate the four-subshell two-electron transfer with pairs (1,3) and (2,4).
 module four_shell_transfer_13_24
+    ! Module dependencies
+    use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
 
     ! Module interface
@@ -26,7 +28,6 @@ contains
         use subshell_product_a_a_a_a, only: evaluate_subshell_product_a_a_a_a
         use shared_tensor_rank_range, only: shared_tensor_rank_bounds
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
-        use coulomb_angular_factor, only: coulomb_angular_factor_value
         use wigner_6j, only: wigner_6j_value
         use mcp_coefficient_output, only: buffer_mcp_coefficient
         use angular_momentum_triangle, only: satisfies_angular_triangle

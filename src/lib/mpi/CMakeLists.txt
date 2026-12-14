@@ -33,6 +33,7 @@ if(GRASP_OPENMPI_OSC_SM)
     include(CheckSourceCompiles)
     block()
         set(CMAKE_REQUIRED_LIBRARIES MPI::MPI_Fortran)
+        set(CMAKE_REQUIRED_QUIET TRUE)
         check_source_compiles(Fortran [=[
 program check_openmpi
     use mpi_f08, only: ompi_major_version
@@ -40,10 +41,18 @@ program check_openmpi
     print *, ompi_major_version
 end program check_openmpi
 ]=] GRASP_MPI_IS_OPENMPI)
-        if(NOT GRASP_MPI_IS_OPENMPI)
+        if(GRASP_OPENMPI_OSC_SM STREQUAL "AUTO")
+            if(GRASP_MPI_IS_OPENMPI)
+                set(GRASP_OPENMPI_OSC_SM ON CACHE BOOL "Use the Open MPI osc/sm component" FORCE)
+            else()
+                set(GRASP_OPENMPI_OSC_SM OFF CACHE BOOL "Use the Open MPI osc/sm component" FORCE)
+            endif()
+        elseif(NOT GRASP_MPI_IS_OPENMPI)
             message(FATAL_ERROR "GRASP_OPENMPI_OSC_SM requires Open MPI's mpi_f08 module.")
         endif()
     endblock()
+endif()
+if(GRASP_OPENMPI_OSC_SM)
     set_property(SOURCE mpi_runtime.f90 APPEND PROPERTY COMPILE_DEFINITIONS GRASP_OPENMPI_OSC_SM)
 endif()
 

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export GRASP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-build_directory="build"
+build_directory=""
 # The default command configures every retained ordinary application, including
 # wfn-estimator. Explicit options below may select a smaller or extended scope.
 cmake_args=(-DGRASP_BUILD_SERIAL_APPS=ON -DGRASP_ENABLE_MPI=ON
             -DGRASP_JJ2LSJ_OPENMP=ON)
-mpi_enabled=ON
+toolchain=auto
+requested_compiler=""
+profile=f2018-release
+build_type=Release
 
 # Quote command arguments for the fish commands displayed to the user.
 fish_quote() {
@@ -25,6 +28,11 @@ show_next_steps() {
     local build_scope="CUSTOM: compile only the selected program groups listed below"
     local compile_description="Compile the selected program groups"
     local wfn_estimator_status="not selected"
+    local mpi_wrapper=disabled mpi_launcher=disabled
+    if [[ $(cache_value GRASP_ENABLE_MPI) == ON ]]; then
+        mpi_wrapper=$(cache_value MPI_Fortran_COMPILER)
+        mpi_launcher=$(cache_value MPIEXEC_EXECUTABLE)
+    fi
     build_arg=$(fish_quote "$build_abspath")
     install_prefix=$(cache_value CMAKE_INSTALL_PREFIX)
     if grep -Fxq wfn-estimator "$build_abspath/f2018-targets.txt"; then
@@ -43,6 +51,10 @@ Build configuration
   Build directory: $build_abspath
   Profile:         $(cache_value GRASP_FORTRAN_PROFILE) ($(cache_value CMAKE_BUILD_TYPE))
   Fortran:         $(cache_value CMAKE_Fortran_COMPILER)
+  BLAS/LAPACK:     $(cache_value BLA_VENDOR) (LP64)
+  Linked libraries: $(cache_value GRASP_LAPACK_LIBRARIES)
+  MPI wrapper:     $mpi_wrapper
+  MPI launcher:    $mpi_launcher
   Build scope:     $build_scope
   wfn-estimator:    $wfn_estimator_status
   Serial applications:            $(cache_value GRASP_BUILD_SERIAL_APPS)
@@ -58,19 +70,34 @@ Output locations
   Optional install:    $install_prefix
 
 Next commands (fish; usable from any working directory)
+EOF
+    local mpi_library
+    mpi_library=$(cache_value MPI_mpi_LIBRARY)
+    if [[ "$mpi_launcher" == /* && "$mpi_library" == /* && "$mpi_launcher" != /usr/bin/* ]]; then
+        cat <<EOF
+
+Use the selected MPI before other MPI installations in this shell.
+   set -gx PATH $(fish_quote "$(dirname "$mpi_launcher")") \$PATH
+   set -gx LD_LIBRARY_PATH $(fish_quote "$(dirname "$mpi_library")") \$LD_LIBRARY_PATH
+EOF
+    fi
+    cat <<EOF
 
 $compile_description.
    cmake --build $build_arg --parallel 4
 EOF
     if [[ -f "$GRASP/test/f2018/check.py" ]] && grep -q . "$build_abspath/f2018-tests.txt"; then
-        python_executable=$(cache_value Python3_EXECUTABLE)
-        if [[ -z "$python_executable" ]]; then
-            python_executable=$(cache_value _Python3_EXECUTABLE)
-        fi
         cat <<EOF
 
 Run all registered tests.
    ctest --test-dir $build_arg --output-on-failure
+EOF
+        if [[ $(cache_value GRASP_COMPILER_ID) == GNU ]]; then
+            python_executable=$(cache_value Python3_EXECUTABLE)
+            if [[ -z "$python_executable" ]]; then
+                python_executable=$(cache_value _Python3_EXECUTABLE)
+            fi
+            cat <<EOF
 
    The GNU Fortran 16 acceptance runner also checks compiler flags and targets.
    Use the f2018-check or f2018-audit profile for strict acceptance.
@@ -78,6 +105,7 @@ Run all registered tests.
    Result:   $build_abspath/audit/acceptance/summary.json
    Test log: $build_abspath/audit/acceptance/ctest.log
 EOF
+        fi
     fi
     cat <<EOF
 
@@ -105,6 +133,7 @@ Configure the supported serial, MPI and jj2lsj OpenMP programs.
 This includes wfn-estimator. Compilation is the next step shown after configuration.
 
 Usage: ./configure.sh [options] [-DNAME=VALUE ...]
+  --toolchain NAME  auto (default), oneapi (ifx + MKL), aocc (aof + AOCL), gnu
   --no-serial       Explicitly omit ordinary serial applications, including wfn-estimator
   --no-mpi          Disable MPI programs (enabled by default)
   --no-openmp       Disable jj2lsj OpenMP support
@@ -115,6 +144,14 @@ Usage: ./configure.sh [options] [-DNAME=VALUE ...]
   --pic             Enable position-independent code
   -h, --help        Show this help
 
+Auto selects oneapi on Intel CPUs and aocc on AMD CPUs for new release builds.
+Missing or incompatible vendor tools fall back to gfortran and LP64 BLAS/LAPACK.
+Explicit compilers and toolchains never fall back. Use a fresh build directory.
+  ./configure.sh --toolchain oneapi --build-dir build-ifx
+  ./configure.sh --toolchain aocc --build-dir build-aof
+Set MKLROOT or AOCL_ROOT for a custom installation. -DBLA_VENDOR overrides the library choice.
+Debug and audit profiles use GNU Fortran.
+
 Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
   set -gx FC (command -v gfortran)
   set -gx OMPI_FC \$FC
@@ -124,7 +161,7 @@ Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
 
 Use gfortran-16 if the server installs a versioned command.
 
-GNU Fortran >= 15, Rust >= 1.99.0, Cargo, CMake >= 3.31 and BLAS/LAPACK are required.
+Use ifx, aof or GNU Fortran >= 15 with Rust >= 1.99.0, Cargo, CMake >= 3.31 and BLAS/LAPACK.
 The bundled CSF reader builds into lib/libcsf_descriptor.a with the other libraries.
 Cargo uses a C compiler to build the reader's Zstd dependency.
 Cargo uses --locked and downloads missing dependencies by default.
@@ -135,7 +172,7 @@ the full source tree and BUILD_TESTING=ON. Development tests require Python.
 For descriptor fixture tests, put a V3-capable rcsfs on PATH or set -DRCSFS_TEST_CLI=PATH.
 MPI programs also require a compatible MPI Fortran environment.
 Load the compiler/MPI environment before configuring.
-MPI builds with this script default to Open MPI's osc/sm component.
+Only Open MPI builds default to the osc/sm component. For ifx, prefer Intel MPI's mpiifx.
 Pass -DGRASP_OPENMPI_OSC_SM=OFF to use MPI's component selection defaults.
 Use --debug with --profile f2018-check. Release/audit use Release builds.
 The completion message reports the selected options and exact next commands.
@@ -147,32 +184,77 @@ EOF
 while (($#)); do
     case "$1" in
         -h|--help) show_help; exit 0 ;;
-        --debug) build_directory="build-debug"; cmake_args+=(-DCMAKE_BUILD_TYPE=Debug); shift ;;
+        --debug) cmake_args+=(-DCMAKE_BUILD_TYPE=Debug); shift ;;
         --pic) cmake_args+=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON); shift ;;
-        --no-mpi) mpi_enabled=OFF; cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
+        --no-mpi) cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
         --no-serial) cmake_args+=(-DGRASP_BUILD_SERIAL_APPS=OFF); shift ;;
         --no-openmp) cmake_args+=(-DGRASP_JJ2LSJ_OPENMP=OFF); shift ;;
-        --profile|--prefix|--build-dir)
+        --profile|--prefix|--build-dir|--toolchain)
             if (($# < 2)) || [[ -z "$2" ]]; then echo "Missing value for $1; see ./configure.sh --help" >&2; exit 2; fi
             case "$1" in
                 --profile) cmake_args+=("-DGRASP_FORTRAN_PROFILE=$2");;
                 --prefix) cmake_args+=("-DCMAKE_INSTALL_PREFIX=$2");;
                 --build-dir) build_directory="$2";;
+                --toolchain) toolchain="$2";;
             esac
             shift 2 ;;
-        -DGRASP_ENABLE_MPI=*|-DGRASP_ENABLE_MPI:*=*)
-            mpi_enabled=${1#*=}
-            cmake_args+=("$1")
-            shift ;;
+        -DCMAKE_Fortran_COMPILER=*|-DCMAKE_Fortran_COMPILER:*=*)
+            requested_compiler=${1#*=}; shift ;;
         -D*) cmake_args+=("$1"); shift ;;
         *) echo "Unknown option: $1; see ./configure.sh --help" >&2; exit 2 ;;
     esac
 done
-# Put the default first so an explicit OSC choice can override it.
-cmake_args=("-DGRASP_OPENMPI_OSC_SM=$mpi_enabled" "${cmake_args[@]}")
-if [[ -n ${FC:-} ]]; then
-    cmake_args+=("-DCMAKE_Fortran_COMPILER=$FC")
-    export OMPI_FC="${OMPI_FC:-$FC}"
+
+# Prefer the active environment. The usual Linux installations can also be
+# used without evaluating shell startup files or launching an interactive fish.
+find_compiler() {
+    local candidate
+    case "$1" in
+        gnu) command -v gfortran-16 || command -v gfortran; return ;;
+        oneapi)
+            command -v ifx && return
+            set -- "${CMPLR_ROOT:-}/bin/ifx" "${ONEAPI_ROOT:-/opt/intel/oneapi}/compiler/latest/bin/ifx" \
+                "$HOME/intel/oneapi/compiler/latest/bin/ifx" ;;
+        aocc)
+            command -v aof && return
+            set -- "${AOCC_ROOT:-}/bin/aof" "$HOME"/.local/opt/aocc-*/aocc-compiler-*/bin/aof \
+                /opt/AMD/aocc-compiler-*/bin/aof /opt/aocc-compiler-*/bin/aof ;;
+    esac
+    for candidate in "$@"; do
+        if [[ -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return
+        fi
+    done
+    return 1
+}
+
+case "$toolchain" in
+    auto|gnu|oneapi|aocc) ;;
+    *) echo "Unknown toolchain: $toolchain; choose auto, oneapi, aocc or gnu." >&2; exit 2 ;;
+esac
+for argument in "${cmake_args[@]}"; do
+    case "$argument" in
+        -DGRASP_FORTRAN_PROFILE=*|-DGRASP_FORTRAN_PROFILE:*=*) profile=${argument#*=} ;;
+        -DCMAKE_BUILD_TYPE=*|-DCMAKE_BUILD_TYPE:*=*) build_type=${argument#*=} ;;
+    esac
+done
+if [[ "$toolchain" != auto ]]; then
+    if [[ -n "$requested_compiler" ]]; then
+        echo "Choose either --toolchain or -DCMAKE_Fortran_COMPILER." >&2
+        exit 2
+    fi
+    requested_compiler=$(find_compiler "$toolchain") || {
+        echo "No compiler found for $toolchain. Load its environment first." >&2
+        exit 1
+    }
+else
+    requested_compiler=${requested_compiler:-${FC:-}}
+fi
+cmake_args=("-DGRASP_OPENMPI_OSC_SM:STRING=AUTO" "${cmake_args[@]}")
+if [[ -z "$build_directory" ]]; then
+    build_directory=build
+    if [[ "$build_type" == Debug ]]; then build_directory=build-debug; fi
 fi
 if [[ "$build_directory" = /* ]]; then
     build_abspath="$build_directory"
@@ -188,13 +270,6 @@ if [[ -e "$build_abspath" ]]; then
     fi
     # Changing compilers in an existing cache can mix incompatible objects and
     # modules. CMake retains the cached compiler when no override is supplied.
-    requested_compiler=""
-    for argument in "${cmake_args[@]}"; do
-        case "$argument" in
-            -DCMAKE_Fortran_COMPILER=*|-DCMAKE_Fortran_COMPILER:*=*)
-                requested_compiler=${argument#*=} ;;
-        esac
-    done
     if [[ -n "$requested_compiler" ]]; then
         resolved_compiler=$(command -v "$requested_compiler" || true)
         if [[ -z "$resolved_compiler" ]] ||
@@ -204,9 +279,63 @@ if [[ -e "$build_abspath" ]]; then
             exit 1
         fi
     fi
+    requested_compiler=$(cache_value CMAKE_Fortran_COMPILER)
+    if [[ -z "$requested_compiler" ]]; then
+        echo "ERROR: Incomplete compiler cache. Choose a new directory with --build-dir PATH." >&2
+        exit 1
+    fi
     echo "Updating the existing build configuration: $build_abspath"
 fi
-cmake -S "$GRASP" -B "$build_abspath" "${cmake_args[@]}"
+
+configure_compiler() {
+    local compiler
+    compiler=$(command -v "$1") || { echo "Fortran compiler not found: $1" >&2; return 1; }
+    shift
+    FC="$compiler" OMPI_FC="${OMPI_FC:-$compiler}" cmake "$@" -S "$GRASP" -B "$build_abspath" \
+        "${cmake_args[@]}" "-DCMAKE_Fortran_COMPILER:FILEPATH=$compiler"
+}
+
+configure_auto() {
+    # Only a new, automatically selected release build can retry with GNU.
+    local cpu vendor="" compiler log
+    local -a retry=()
+    if [[ "$profile" == f2018-release && "$build_type" == Release && -r /proc/cpuinfo ]]; then
+        cpu=$(awk '/^vendor_id[[:space:]]*:/ {print $3; exit}' /proc/cpuinfo)
+        case "$cpu" in
+            GenuineIntel) vendor=oneapi ;;
+            AuthenticAMD) vendor=aocc ;;
+        esac
+        echo "Detected CPU vendor: ${cpu:-unknown}"
+    fi
+    if [[ -n "$vendor" ]] && compiler=$(find_compiler "$vendor"); then
+        echo "Checking $vendor toolchain: $compiler"
+        mkdir -p "$(dirname "$build_abspath")"
+        mkdir "$build_abspath"
+        log="$build_abspath/configure-$vendor.log"
+        if configure_compiler "$compiler" > "$log" 2>&1; then
+            cat "$log"
+            return
+        fi
+        if [[ -f "$build_abspath/CMakeCache.txt" && -n $(cache_value GRASP_COMPILER_ID) ]]; then
+            cat "$log" >&2
+            return 1
+        fi
+        echo "Cannot configure $vendor. Falling back to GNU Fortran. See $log" >&2
+        awk '/^CMake Error/ {show=1; next} show && !NF {exit} show {print}' "$log" >&2
+        # Discard only the failed probe's cache in this newly created directory.
+        retry=(--fresh)
+    elif [[ -n "$vendor" ]]; then
+        echo "No $vendor compiler found. Falling back to GNU Fortran."
+    fi
+    compiler=$(find_compiler gnu) || { echo "GNU Fortran >= 15 was not found." >&2; return 1; }
+    configure_compiler "$compiler" "${retry[@]}"
+}
+
+if [[ -n "$requested_compiler" ]]; then
+    configure_compiler "$requested_compiler"
+else
+    configure_auto
+fi
 build_abspath=$(cd "$build_abspath" && pwd)
 echo "Configuration complete. Continue with the build and validation commands below."
 show_next_steps

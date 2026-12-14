@@ -7,11 +7,11 @@
 
 | 依赖 | 要求 |
 | --- | --- |
-| GNU Fortran | 15 或更新版本。服务器构建用 16，严格验收使用 16.2 系列告警基线。 |
+| Fortran | Intel oneAPI `ifx`、AMD AOCC `aof` 或 GNU Fortran 15 及以上版本。服务器与严格验收用 GNU 16。 |
 | CMake | 3.31 或更新版本。 |
 | BLAS/LAPACK | LP64 接口，Fortran 整数为 32 位。 |
-| Rust、Cargo 和 C 编译器 | Rust/Cargo 最低 1.99.0。Cargo 构建仓库自带的 CSF reader，Zstd 依赖使用 C 编译器。 |
-| Fortran MPI | 构建 MPI 程序时需要兼容的 MPI 库及 `mpi_f08`。Open MPI 的 `mpifort` 应使用所选 GNU Fortran。 |
+| Rust、Cargo 和 C 编译器 | Rust/Cargo 最低 1.99.0。Cargo 构建仓库自带的 CSF reader。Zstd 和 `energy-levels` 的 POSIX 文件检查使用 C 编译器。 |
+| Fortran MPI | 构建 MPI 程序需要匹配所选编译器的 `mpi_f08`、MPI 库和启动器。 |
 
 Cargo 按锁文件解析依赖，默认允许下载缺失的包。先准备好本地缓存后，可在配置时加入
 `-DGRASP_CSF_READER_OFFLINE=ON`。`rcsfs` 用于生成 V3 描述符或测试夹具，
@@ -19,7 +19,52 @@ Cargo 按锁文件解析依赖，默认允许下载缺失的包。先准备好�
 
 ## 配置、编译与设置路径
 
-加载目标主机的编译器、Open MPI 和 BLAS/LAPACK 环境。若编译器命令是 `gfortran-16`，
+### 自动选择
+
+在新目录配置 Release 时，`configure.sh` 按 Linux 主机的 CPU 厂商选择工具链。
+先加载目标环境，自动选择时请保持 `FC` 未设置。配置摘要列出编译器、数学库、MPI 包装器和启动器。
+
+| CPU | 优先组合 | MPI |
+| --- | --- | --- |
+| Intel | `ifx` + MKL 顺序版 LP64 | 优先 `mpiifx` 和同目录的 Intel MPI 启动器 |
+| AMD | `aof` + AOCL 的 BLIS、libFLAME LP64 | 使用为 `aof` 编译的 MPI |
+| 其他或无法识别 | `gfortran` + CMake 找到的 LP64 BLAS/LAPACK | 使用匹配的系统或环境 MPI |
+
+```fish
+set build_dir ../temp/tests/relatom-auto
+./configure.sh --build-dir "$build_dir" -DBUILD_TESTING=OFF
+and cmake --build "$build_dir" --parallel 4
+and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
+```
+
+厂商编译器、数学库、LP64 接口、所需的 MPI 或 OpenMP 检查失败时，自动配置回退到 GNU，
+保留所请求的程序范围。首次尝试的日志保存在构建目录的 `configure-oneapi.log` 或
+`configure-aocc.log`。编译阶段的错误和已有构建目录均不会触发自动切换。
+
+### 指定编译器和数学库
+
+可用 `--toolchain oneapi`、`--toolchain aocc` 或 `--toolchain gnu` 跨 CPU 指定组合。
+自定义安装时，先让 `ifx` 或 `aof` 出现在 `PATH`，并设置 `MKLROOT` 或 `AOCL_ROOT`。
+AOCL 默认使用 ST，加载 MT 目录时选择 `AOCL_mt`。其他数学库可传入
+`-DBLA_VENDOR=OpenBLAS` 等 [CMake 库名](https://cmake.org/cmake/help/v3.31/module/FindBLAS.html)。
+
+```fish
+./configure.sh --toolchain oneapi --build-dir ../temp/tests/relatom-ifx
+./configure.sh --toolchain aocc --no-mpi --build-dir ../temp/tests/relatom-aof-serial
+```
+
+若系统 Open MPI 由 gfortran 编译，仅设置 `OMPI_FC=aof` 无法转换已有的 `mpi_f08.mod`。
+将匹配的 MPI 加入环境，或用 `-DMPI_HOME="$mpi_prefix"` 指定其安装前缀。
+若环境中有多套 MPI，按配置摘要中的 fish 命令将所选 MPI 的 `bin` 和库目录分别放在
+`PATH` 与 `LD_LIBRARY_PATH` 首位，避免启动时载入系统的另一套同名库。
+没有兼容 MPI 时可用 `--no-mpi` 构建串行和 OpenMP 程序。
+
+`--toolchain` 和 `-DCMAKE_Fortran_COMPILER` 二选一，均优先于 `FC`。
+显式指定编译器后，依赖不兼容会使配置失败。切换工具链、数学库或 MPI 实现时请使用新目录。
+
+### GNU 16 服务器
+
+加载 GNU、Open MPI 和 BLAS/LAPACK 环境。若编译器命令是 `gfortran-16`，
 将下例第一行的 `gfortran` 替换为 `gfortran-16`。核对两条版本命令均报告 GNU Fortran 16。
 
 ```fish
@@ -47,10 +92,10 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 `-DBUILD_TESTING=OFF` 只构建生产程序。按 README 稀疏检出时，配置会自动关闭开发测试。
 
 直接调用 CMake 时，传入 `-DCMAKE_Fortran_COMPILER="$FC"`，并用
-`-DGRASP_BUILD_SERIAL_APPS=ON` 启用普通串行应用。`configure.sh` 的 MPI 构建
-默认选择 Open MPI 的 `osc/sm` 组件，运行时显式设置的 `OMPI_MCA_osc` 优先。
-若需沿用 MPI 自身的组件选择或使用其他 MPI 实现，配置时传入
-`-DGRASP_OPENMPI_OSC_SM=OFF`。
+`-DGRASP_BUILD_SERIAL_APPS=ON` 启用普通串行应用。CMake 根据编译器选择数学库，
+CPU 自动选择和 GNU 回退由 `configure.sh` 实现。脚本仅在检测到 Open MPI 时默认启用
+`osc/sm`，运行时显式设置的 `OMPI_MCA_osc` 优先。配置时传入
+`-DGRASP_OPENMPI_OSC_SM=OFF` 可沿用 Open MPI 自身的组件选择。
 [旧程序名与现行可执行文件名对照](../docs/implemented/design-0005-program-naming.md)
 
 ## 可选安装
@@ -71,6 +116,8 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/install/bin")
 `-DRCSFS_TEST_CLI=/path/to/rcsfs`。工作区内可用 `-DPython3_EXECUTABLE`
 指定 `relatom-workflows/.venv/bin/python` 的绝对路径。
 
-`f2018-check` 和 `f2018-audit` 要求启用开发测试，见 [Fortran 2018 测试说明](../test/f2018/README.md)。
+`ifx` 和 `aof` 支持 `f2018-release` 及通用开发测试。使用 GNU 特有编译选项的独立探针仅在 GNU 下注册。
+`--debug`、`f2018-check` 和 `f2018-audit` 使用 GNU Fortran 并要求启用开发测试。
+严格验收使用 GNU 16.2 系列告警基线，见 [Fortran 2018 测试说明](../test/f2018/README.md)。
 完整源码树也提供[网格补丁工具说明](../scripts/README.md)
 和[共同参数说明](../docs/implemented/design-0003-shared-grid-parameters.md)。

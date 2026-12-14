@@ -363,10 +363,10 @@
         "table_unit": "Destination unit of the formatted energy table.",
         "row": "Formatted record for a row of the output table."
       },
-      "energy_levels_main::read_labels::associate@292": {
+      "energy_levels_main::read_labels::associate@303": {
         "matched_level": "Alias of the merged level matched to a label record."
       },
-      "energy_levels_main::print_levels::associate@370": {
+      "energy_levels_main::print_levels::associate@381": {
         "current_level": "Alias of the level at the current position of the sorted output table."
       },
       "energy_levels_main::open_table": {
@@ -375,9 +375,14 @@
       "energy_levels_main::check_input_path": {
         "connected_unit": "Unit connected to the resolved input path, if any.",
         "path": "File or directory path included in the report or checked for input aliasing.",
-        "status": "I/O status from the path inquiry."
+        "status": "Status of the unit inquiry and file identity comparison."
       },
-      "energy_levels_main::read_mixing_file::block@206": {
+      "energy_levels_main::check_input_path::interface@111::same_file": {
+        "same_file": "One for matching device and inode, zero for different files, negative on error.",
+        "input": "NUL-terminated path to the input data or labels.",
+        "output": "NUL-terminated path to the destination table."
+      },
+      "energy_levels_main::read_mixing_file::block@217": {
         "block_energies": "Energies read for one symmetry block.",
         "block_roots": "One-based positions of the roots in this symmetry block.",
         "hamiltonian_energy_shift": "Energy origin for the block in hartree."
@@ -832,6 +837,13 @@
         "open_message": "Fortran IOMSG describing a failed file open.",
         "record_message": "Diagnostic for a failed record transfer or positioning operation.",
         "record_status": "Status of the current record transfer or positioning operation."
+      }
+    },
+    "src/apps/spin-angular_mpi/rangular_mpi_input.f90": {
+      "rangular_mpi_input::load_mpi_angular_block::associate@192": {
+        "occupations": "Writable view of shared CSF occupations.",
+        "subshell_codes": "Writable view of shared subshell quantum numbers.",
+        "angular_codes": "Writable view of shared cumulative angular couplings."
       }
     },
     "src/apps/spin-angular_mpi/sort_mcp_coefficients.f90": {
@@ -1907,6 +1919,18 @@
     "src/lib/mcdhf_common/solve_radial_eigenvalue.f90": {
       "solve_radial_eigenvalue_interface::solve_radial_eigenvalue": {
         "orbitals": "Radial orbital set used by the procedure. P and Q have grid point as first index and orbital as second."
+      }
+    },
+    "src/lib/mpi/mpi_csf_block_input.f90": {
+      "mpi_csf_block_input::load_csf_block_mpi::associate@71": {
+        "occupations": "Writable view of shared CSF occupations.",
+        "subshell_codes": "Writable view of shared subshell quantum numbers.",
+        "angular_codes": "Writable view of shared cumulative angular couplings."
+      }
+    },
+    "src/lib/mpi/mpi_rmcdhf_csf_input.f90": {
+      "mpi_rmcdhf_csf_input::load_rmcdhf_descriptors_mpi::associate@36": {
+        "occupations": "Writable view of shared CSF occupations for the MCDHF input reader."
       }
     },
     "src/lib/mpi/mpi_indexed_mcp.f90": {

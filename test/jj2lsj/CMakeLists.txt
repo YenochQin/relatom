@@ -18,7 +18,7 @@ add_test(NAME jj2lsj_pointer_defaults COMMAND test.jj2lsj_pointer_defaults)
 add_test(NAME jj2lsj_nonfinite_ranking COMMAND test.jj2lsj_ranking nonfinite)
 set_tests_properties(jj2lsj_nonfinite_ranking PROPERTIES WILL_FAIL TRUE)
 
-if(Python3_Interpreter_FOUND)
+if(Python3_Interpreter_FOUND AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     add_test(NAME jj2lsj_unique_io_build COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_unique_io.py --compile
         ${CMAKE_Fortran_COMPILER} ${CMAKE_CURRENT_BINARY_DIR}/unique-io)

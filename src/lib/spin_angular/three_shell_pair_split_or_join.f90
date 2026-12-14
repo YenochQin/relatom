@@ -1,5 +1,7 @@
 ! Evaluate pair transfer between one subshell and two distinct subshells.
 module three_shell_pair_split_or_join
+    ! Module dependencies
+    use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
 
     ! Module interface
@@ -27,7 +29,6 @@ contains
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
         use shared_tensor_rank_range, only: shared_tensor_rank_bounds
         use angular_momentum_triangle, only: satisfies_angular_triangle
-        use coulomb_angular_factor, only: coulomb_angular_factor_value
         use subshell_product_a_a_w, only: evaluate_subshell_product_a_a_w
         use wigner_6j, only: wigner_6j_value
         use mcp_coefficient_output, only: buffer_mcp_coefficient

@@ -188,8 +188,13 @@ contains
         ! Local declarations
         integer :: input_status
         input_status = 0
-        if (mpi_rank == 0) call read_descriptor_block(options%descriptors,symmetry_block_index, &
-            shared_csf_occupations,shared_csf_subshell_codes,shared_csf_angular_codes,input_status)
+        if (mpi_rank == 0) then
+            associate(occupations => shared_csf_occupations, subshell_codes => shared_csf_subshell_codes, &
+                angular_codes => shared_csf_angular_codes)
+                call read_descriptor_block(options%descriptors,symmetry_block_index, &
+                    occupations,subshell_codes,angular_codes,input_status)
+            end associate
+        end if
         call require_collective_success(input_status)
         call publish_shared_csf()
     end subroutine load_mpi_angular_block

@@ -1,5 +1,7 @@
 ! Solve the current radial equation and return the updated orbital to the SCF iteration.
 module solve_radial_orbital_interface
+    ! Module dependencies
+    use radial_node_count, only: count_radial_nodes
     implicit none (type, external)
 
     ! Module interface
@@ -54,9 +56,6 @@ contains
         ! Procedure interfaces
         use build_variation_source_term_interface, only: build_variation_source_term
         use print_radial_wavefunction_interface, only: print_radial_wavefunction
-
-        ! Module dependencies
-        use radial_node_count, only: count_radial_nodes
 
         ! Procedure interfaces
         use update_trial_orbital_energy_interface, only: update_trial_orbital_energy

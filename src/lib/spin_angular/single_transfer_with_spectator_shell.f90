@@ -1,5 +1,7 @@
 ! Evaluate single-electron transfer with a pair tensor on an unchanged subshell.
 module single_transfer_with_spectator_shell
+    ! Module dependencies
+    use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
 
     ! Module interface
@@ -29,7 +31,6 @@ contains
         use subshell_permutation_sign, only: subshell_permutation_phase
         use breit_radial_rank_ranges, only: breit_rank_bounds
         use subshell_product_a_a_w, only: evaluate_subshell_product_a_a_w
-        use coulomb_angular_factor, only: coulomb_angular_factor_value
         use mcp_coefficient_output, only: buffer_mcp_coefficient
         use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient

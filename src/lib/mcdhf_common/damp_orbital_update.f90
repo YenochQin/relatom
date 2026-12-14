@@ -1,5 +1,7 @@
 ! Mix the previous and updated radial components according to the orbital damping factor.
 module damp_orbital_update_interface
+    ! Module dependencies
+    use radial_node_count, only: count_radial_nodes
     implicit none (type, external)
 
     ! Module interface
@@ -19,7 +21,6 @@ contains
         use orbital_inversion_flags, only: suppress_radial_inversion
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use weighted_radial_overlap, only: integrate_weighted_radial_overlap
-        use radial_node_count, only: count_radial_nodes
         implicit none (type, external)
 
         ! Arguments

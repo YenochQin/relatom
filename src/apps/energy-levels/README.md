@@ -20,4 +20,5 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
+| [`file_identity.c`](file_identity.c) | 比较输入和已有输出文件的设备号与 inode，防止通过硬链接或符号链接覆盖混合文件和标签。 |
 | [`energy_levels_main.f90`](energy_levels_main.f90) | 读取一个或多个 `CSF--MIX` 文件，恢复各块的能量偏移，关联可用的 LSJ 标签，再稳定归并能级并写出能量表。 |

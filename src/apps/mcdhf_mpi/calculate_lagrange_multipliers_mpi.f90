@@ -1,5 +1,7 @@
 ! Compute orbital orthogonality multipliers from MPI-distributed contributions.
 module calculate_lagrange_multipliers_mpi_interface
+    ! Module dependencies
+    use one_electron_radial_integral, only: integrate_one_electron_radial
     implicit none (type, external)
 
     ! Module interface
@@ -38,7 +40,6 @@ contains
 
         ! Module dependencies
         use radial_quadrature, only: integrate_radial_grid
-        use one_electron_radial_integral, only: integrate_one_electron_radial
         implicit none (type, external)
 
         ! Arguments

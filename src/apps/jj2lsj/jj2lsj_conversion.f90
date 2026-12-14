@@ -443,8 +443,9 @@ contains
                     -((upper_partner_orbital_two_j+1)/2-upper_j_partner_two_quasispin),4) /= 0) particle_hole_phase = &
                         - particle_hole_phase
             else
-                effective_occupation = subshell_occupation;   lower_effective_occupation = lower_j_partner_occupation; &
-                    upper_effective_occupation = subshell_occupation - lower_j_partner_occupation
+                effective_occupation = subshell_occupation
+                lower_effective_occupation = lower_j_partner_occupation
+                upper_effective_occupation = subshell_occupation - lower_j_partner_occupation
             end if
             if (effective_occupation == 1  .or.  effective_occupation == 0)  then
                 if (effective_occupation == 0 .and. lower_effective_occupation == 0 .and. upper_effective_occupation == 0) then

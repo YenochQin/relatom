@@ -1,5 +1,21 @@
+! A module callback avoids an executable-stack trampoline for the test matrix.
+module davidson_test_matrix
+    use, intrinsic :: iso_fortran_env, only: real64
+    implicit none (type, external)
+    integer, parameter :: nd = 6
+    real(real64) :: big(nd,nd)
+contains
+    subroutine multiply(size_n, count, b, c)
+        integer, intent(in) :: size_n, count
+        real(real64), intent(in) :: b(size_n,count)
+        real(real64), intent(inout) :: c(size_n,count)
+        c = matmul(big,b)
+    end subroutine multiply
+end module davidson_test_matrix
+
 ! Production initial estimates, sparse multiplication and Davidson solver callback contract.
 program davidson_contracts
+    use davidson_test_matrix, only: nd, big, multiply
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use sparse_eigensolver_initial_basis, only: estimate_sparse_initial_basis
@@ -10,10 +26,10 @@ program davidson_contracts
     use davidson_residual_expansion, only: expand_davidson_residuals
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
     implicit none (type, external)
-    integer, parameter :: n=3, nd=6, lim=6, lwork=2*nd*lim+2*lim*lim+11*lim+1, liwork=6*lim+1
+    integer, parameter :: n=3, lim=6, lwork=2*nd*lim+2*lim*lim+11*lim+1, liwork=6*lim+1
     integer :: niv, ilow, ihigh, mblock, maxiter, loops, nmv, ierr, i, pass
     integer :: jcol(0:3), rows(3), selected(lim), iwork(liwork)
-    real(real64) :: values(3), basis(8), work(lwork), diag(nd), h(n,n), big(nd,nd)
+    real(real64) :: values(3), basis(8), work(lwork), diag(nd), h(n,n)
     real(real64) :: result(n,2), vectors(n,2), crite, critc, critr
     logical :: hiend
     character(16) :: scenario
@@ -240,10 +256,4 @@ contains
         if (abs(abs(basis(5))-1.0_real64) > 1e-12_real64) error stop "INIEST second vector"
         if (any(abs(basis([2,3,4,6])) > 1e-12_real64)) error stop "INIEST zero components"
     end subroutine check_estimates
-    subroutine multiply(size_n, count, b, c)
-        integer, intent(in) :: size_n, count
-        real(real64), intent(in) :: b(size_n,count)
-        real(real64), intent(inout) :: c(size_n,count)
-        c = matmul(big,b)
-    end subroutine multiply
 end program davidson_contracts

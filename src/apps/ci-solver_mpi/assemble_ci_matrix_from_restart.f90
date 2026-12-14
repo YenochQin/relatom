@@ -26,7 +26,7 @@ contains
         ! Arguments
         integer, intent(in)        :: restart_header_status
         integer(int64), intent(out) :: max_rank_stored_element_count
-        real(real64), intent(in)   :: closed_shell_breit_shift
+        real(real64), intent(inout) :: closed_shell_breit_shift
 
         ! Local declarations
         integer :: total_breit_integral_counts(6)

@@ -1,5 +1,18 @@
+module sparse_rank_callback
+    use orbital_csf_basis, only: csf_count
+    implicit none (type, external)
+    integer :: local_size
+contains
+    subroutine check_callback(lprint,nnonz,n,block)
+        logical, intent(in) :: lprint
+        integer, intent(in) :: nnonz,n,block
+        if (lprint .or. nnonz /= local_size .or. n /= csf_count .or. block /= 1) error stop "Sparse callback"
+    end subroutine check_callback
+end module sparse_rank_callback
+
 ! Exercise the production sparse writer on an occupied and an empty MPI rank.
 program sparse_empty_rank
+    use sparse_rank_callback, only: local_size, check_callback
     use iso_fortran_env, only: int64
     use orbital_csf_basis, only: csf_count
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_comm_world, mpi_init, mpi_comm_rank, mpi_comm_size, mpi_finalize
@@ -11,7 +24,7 @@ program sparse_empty_rank
     implicit none (type, external)
     type(indexed_mcp) :: shard
     type(reuse_source) :: reuse
-    integer :: status, local_size
+    integer :: status
     integer, allocatable :: ends(:), rows(:)
     character(16) :: prefix
     logical :: printing
@@ -42,10 +55,4 @@ program sparse_empty_rank
     close(shard%unit,status="delete")
     call mpi_finalize(status)
     print *, "PASS indexed sparse occupied and empty ranks"
-contains
-    subroutine check_callback(lprint,nnonz,n,block)
-        logical, intent(in) :: lprint
-        integer, intent(in) :: nnonz,n,block
-        if (lprint .or. nnonz /= local_size .or. n /= csf_count .or. block /= 1) error stop "Sparse callback"
-    end subroutine check_callback
 end program sparse_empty_rank

@@ -83,15 +83,11 @@ endif()
 get_target_property(grasp_openmp jj2lsj_conversion JJ2LSJ_OPENMP)
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/f2018-features.json" CONTENT
     "{\"profile\":\"${GRASP_FORTRAN_PROFILE}\",\"serial\":$<BOOL:${GRASP_BUILD_SERIAL_APPS}>,\"mpi\":$<TARGET_EXISTS:mpi_module>,\"csfg\":0,\"openmp\":$<BOOL:${grasp_openmp}>}\n")
-if(GRASP_STRICT_ACCEPTANCE)
-    if(GRASP_ENABLE_MPI AND (NOT MPIEXEC_EXECUTABLE OR NOT MPIEXEC_NUMPROC_FLAG))
-        message(FATAL_ERROR "Strict MPI validation requires an MPI launcher and rank flag")
-    endif()
-    if(GRASP_JJ2LSJ_OPENMP AND NOT grasp_openmp)
-        message(FATAL_ERROR "Strict OpenMP validation cannot substitute a serial backend")
-    endif()
+if(GRASP_STRICT_ACCEPTANCE AND GRASP_JJ2LSJ_OPENMP AND NOT grasp_openmp)
+    message(FATAL_ERROR "Strict OpenMP validation cannot substitute a serial backend")
 endif()
-if(BUILD_TESTING)
+# The strict roster includes standalone gfortran diagnostic probes.
+if(BUILD_TESTING AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     string(JOIN "," feature_argument ${features})
     execute_process(COMMAND "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/test/f2018/check.py" --check-config

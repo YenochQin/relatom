@@ -1,5 +1,7 @@
 ! Resolve a comma- or space-separated list of subshell labels and wildcards against the orbital basis.
 module subshell_label_selection
+    ! Module dependencies
+    use integer_format, only: format_integer
     use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
@@ -41,7 +43,6 @@ contains
         use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels
         use, intrinsic :: iso_fortran_env, only: error_unit
         use decimal_digit_check, only: is_decimal_digit
-        use integer_format, only: format_integer
         implicit none (type, external)
 
         ! Arguments

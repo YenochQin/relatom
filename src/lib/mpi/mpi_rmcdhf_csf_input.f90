@@ -32,8 +32,12 @@ contains
         character(len=8) :: root_block_labels(max_symmetry_blocks)
         call allocate_shared_csf(csf_count, occupation_only=.true.)
         descriptor_status = 0
-        if (mpi_rank == 0) call load_rmcdhf_descriptors(descriptor_path,core_subshell_count,block_labels,descriptor_status, &
-            expected_basis_id, shared_csf_occupations)
+        if (mpi_rank == 0) then
+            associate(occupations => shared_csf_occupations)
+                call load_rmcdhf_descriptors(descriptor_path,core_subshell_count,block_labels,descriptor_status, &
+                    expected_basis_id, occupations)
+            end associate
+        end if
         call require_collective_success(descriptor_status)
         if (mpi_rank == 0) then
             root_basis_dimensions = [csf_count,orbital_count,electron_count,symmetry_block_count,core_subshell_count]

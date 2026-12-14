@@ -1,8 +1,4 @@
 # Ordinary CSF jj -> LS conversion, independent of jj2lsj_csfg.
-option(GRASP_JJ2LSJ_OPENMP "Enable OpenMP LS-row conversion in jj2lsj_omp" ON)
-if(GRASP_JJ2LSJ_OPENMP)
-    find_package(OpenMP COMPONENTS Fortran)
-endif()
 
 # Persistent controller state is explicit; OpenMP supplies reentrant locals to
 # the concurrent build. Do not restore global implicit SAVE compatibility flags.
@@ -33,12 +29,10 @@ target_include_directories(jj2lsj_conversion PRIVATE
     "${Fortran_MODULE_DIRECTORY_root}/jj2lsj_conversion")
 target_link_libraries_Fortran(jj2lsj_conversion PUBLIC core spin_angular grasp_shared)
 target_sources(jj2lsj_conversion INTERFACE $<TARGET_OBJECTS:jj2lsj_thread_kernels>)
-if(GRASP_JJ2LSJ_OPENMP AND OpenMP_Fortran_FOUND)
+if(GRASP_JJ2LSJ_OPENMP)
     set_property(TARGET jj2lsj_conversion PROPERTY JJ2LSJ_OPENMP TRUE)
     target_link_libraries(jj2lsj_conversion PUBLIC OpenMP::OpenMP_Fortran)
     target_link_libraries(jj2lsj_thread_kernels PRIVATE OpenMP::OpenMP_Fortran)
-elseif(GRASP_JJ2LSJ_OPENMP)
-    message(WARNING "OpenMP Fortran unavailable: jj2lsj_omp uses its serial backend")
 endif()
 
 add_executable(jj2lsj_omp jj2lsj_main.f90)

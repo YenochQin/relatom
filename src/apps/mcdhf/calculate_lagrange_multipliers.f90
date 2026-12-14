@@ -1,5 +1,7 @@
 ! Compute the multipliers for the orbital orthogonality constraints.
 module calculate_lagrange_multipliers_interface
+    ! Module dependencies
+    use one_electron_radial_integral, only: integrate_one_electron_radial
     implicit none (type, external)
 
     ! Module interface
@@ -35,7 +37,6 @@ contains
 
         ! Module dependencies
         use radial_quadrature, only: integrate_radial_grid
-        use one_electron_radial_integral, only: integrate_one_electron_radial
         implicit none (type, external)
 
         ! Arguments

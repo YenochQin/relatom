@@ -1,3 +1,10 @@
+# Diagnostic switches below and the standalone compiler probes use gfortran.
+function(gnu_test_compile_options target)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(${target} ${ARGN})
+    endif()
+endfunction()
+
 add_executable(test.f2018_scf_state_lifecycle scf_state_lifecycle.f90)
 target_link_libraries_Fortran(test.f2018_scf_state_lifecycle PRIVATE core grasp_shared)
 add_test(NAME f2018_scf_state_lifecycle COMMAND test.f2018_scf_state_lifecycle)
@@ -121,30 +128,36 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME f2018_radial_orbital_interpolation COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_radial_orbital_interpolation.py $<TARGET_FILE:test.radial_orbital_interpolation>)
     set_tests_properties(f2018_radial_orbital_interpolation PROPERTIES TIMEOUT 30)
-    add_test(NAME f2018_blas_lapack_config
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_blas_lapack_config.py
-        "${CMAKE_COMMAND}" "${CMAKE_Fortran_COMPILER}" "${CMAKE_AR}")
-    set_tests_properties(f2018_blas_lapack_config PROPERTIES TIMEOUT 120)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        add_test(NAME f2018_blas_lapack_config
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_blas_lapack_config.py
+            "${CMAKE_COMMAND}" "${CMAKE_Fortran_COMPILER}" "${CMAKE_AR}")
+        set_tests_properties(f2018_blas_lapack_config PROPERTIES TIMEOUT 120)
+    endif()
     add_test(NAME f2018_library_source_style COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_fortran_source_style.py lib)
     add_test(NAME f2018_application_source_style COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_fortran_source_style.py apps)
     add_test(NAME f2018_source_style_interface_scope COMMAND ${Python3_EXECUTABLE} -B
         ${CMAKE_CURRENT_SOURCE_DIR}/test_fortran_source_style.py)
-    add_test(NAME f2018_required_file_errors COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/check_required_file_errors.py ${CMAKE_Fortran_COMPILER})
-    add_test(NAME f2018_numeric_literals COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/check_numeric_literals.py ${CMAKE_Fortran_COMPILER})
-    add_test(NAME f2018_bndinv_interfaces COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/check_bndinv_interface.py ${CMAKE_Fortran_COMPILER})
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        add_test(NAME f2018_required_file_errors COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_required_file_errors.py ${CMAKE_Fortran_COMPILER})
+        add_test(NAME f2018_numeric_literals COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_numeric_literals.py ${CMAKE_Fortran_COMPILER})
+        add_test(NAME f2018_bndinv_interfaces COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_bndinv_interface.py ${CMAKE_Fortran_COMPILER})
+    endif()
     add_test(NAME f2018_mcdhf_provenance COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/test/rmcdhf/check_upstream.py ${PROJECT_SOURCE_DIR})
     add_test(NAME f2018_numeric_provenance COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/test/rmcdhf/check_upstream_tamper.py)
-    add_test(NAME f2018_qed_boundary COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/check_qed_boundary.py ${CMAKE_Fortran_COMPILER}
-        "${Fortran_MODULE_DIRECTORY_root}/grasp_shared" $<TARGET_FILE:grasp_shared>)
-    set_tests_properties(f2018_numeric_literals f2018_qed_boundary PROPERTIES TIMEOUT 60)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        add_test(NAME f2018_qed_boundary COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_qed_boundary.py ${CMAKE_Fortran_COMPILER}
+            "${Fortran_MODULE_DIRECTORY_root}/grasp_shared" $<TARGET_FILE:grasp_shared>)
+        set_tests_properties(f2018_numeric_literals f2018_qed_boundary PROPERTIES TIMEOUT 60)
+    endif()
 endif()
 add_executable(test.f2018_array_memory array_memory.f90)
 target_link_libraries_Fortran(test.f2018_array_memory PRIVATE grasp_shared)
@@ -156,7 +169,7 @@ if(Python3_Interpreter_FOUND)
     add_executable(test.f2018_mixing_output mixing_output_contracts.F90)
     target_link_libraries_Fortran(test.f2018_mixing_output PRIVATE core grasp_shared)
     # Keep the test runner's ignored SIGXFSZ disposition so an exhausted file limit becomes an I/O status.
-    target_compile_options(test.f2018_mixing_output PRIVATE -fno-backtrace)
+    gnu_test_compile_options(test.f2018_mixing_output PRIVATE -fno-backtrace)
     add_test(NAME f2018_mixing_output COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_mixing_output.py $<TARGET_FILE:test.f2018_mixing_output>)
     if(TARGET mpi_module)
@@ -181,7 +194,7 @@ if(Python3_Interpreter_FOUND)
     add_executable(test.f2018_interp interp_contracts.f90
         "${PROJECT_SOURCE_DIR}/src/lib/core/aitken_interpolation.f90")
     target_link_libraries_Fortran(test.f2018_interp PRIVATE grasp_shared)
-    target_compile_options(test.f2018_interp PRIVATE -finit-integer=999999 -fcheck=all)
+    gnu_test_compile_options(test.f2018_interp PRIVATE -finit-integer=999999 -fcheck=all)
     add_test(NAME f2018_interp_contracts COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_interp.py $<TARGET_FILE:test.f2018_interp>)
     set_tests_properties(f2018_interp_contracts PROPERTIES TIMEOUT 60)
@@ -206,7 +219,7 @@ foreach(variant mcdhf mcdhf_mpi)
     add_executable(${target} ci_damping.F90 ci_damping_doubles.F90 "${app}/${matrix}.f90")
     set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
     target_link_libraries_Fortran(${target} PRIVATE rmcdhf_common core grasp_shared)
-    target_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
+    gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
     if(variant STREQUAL "mcdhf_mpi")
         target_compile_definitions(${target} PRIVATE CI_INDEXED)
         target_sources(${target} PRIVATE "${app}/rmcdhf_mcp_io.f90" "${app}/mcp_density_contractions.f90")
@@ -243,10 +256,12 @@ foreach(variant mcdhf mcdhf_mpi)
 endforeach()
 
 if(TARGET mpi_module AND Python3_Interpreter_FOUND)
-    add_test(NAME f2018_worker_output COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/check_worker_output.py ${CMAKE_Fortran_COMPILER}
-        ${MPI_Fortran_COMPILER} ${MPIEXEC_EXECUTABLE})
-    set_tests_properties(f2018_worker_output PROPERTIES TIMEOUT 90 PROCESSORS 2)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        add_test(NAME f2018_worker_output COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_worker_output.py ${CMAKE_Fortran_COMPILER}
+            ${MPI_Fortran_COMPILER} ${MPIEXEC_EXECUTABLE})
+        set_tests_properties(f2018_worker_output PROPERTIES TIMEOUT 90 PROCESSORS 2)
+    endif()
     set(angular_app "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi")
     add_executable(test.f2018_sparse_empty_rank sparse_empty_rank.f90
         "${angular_app}/native_lbl_reuse.f90"
@@ -256,7 +271,7 @@ if(TARGET mpi_module AND Python3_Interpreter_FOUND)
     target_link_libraries_Fortran(test.f2018_sparse_empty_rank PRIVATE rangular_support core grasp_shared mpi_module)
     # Poison uninitialized local integers only in this diagnostic fixture.
     # A zero default would hide SETSDA's former empty-rank IC access.
-    target_compile_options(test.f2018_sparse_empty_rank PRIVATE -finit-integer=-999999 -fcheck=all)
+    gnu_test_compile_options(test.f2018_sparse_empty_rank PRIVATE -finit-integer=-999999 -fcheck=all)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sparse-empty-rank")
     add_test(NAME f2018_sparse_empty_rank COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
         ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_sparse_empty_rank> ${MPIEXEC_POSTFLAGS})
@@ -282,14 +297,16 @@ if(TARGET mpi_module AND Python3_Interpreter_FOUND)
             $<TARGET_FILE:test.f2018_mpi_contracts> ${MPIEXEC_POSTFLAGS} overflow)
         set_tests_properties(f2018_mpi_count_overflow_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks})
     endforeach()
-    set(interface_includes)
-    foreach(directory IN LISTS MPI_Fortran_INCLUDE_PATH)
-        list(APPEND interface_includes "-I${directory}")
-    endforeach()
-    add_test(NAME f2018_interface_rejections
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_interface_rejections.py
-        ${CMAKE_Fortran_COMPILER} "${Fortran_MODULE_DIRECTORY_root}/grasp_shared"
-        "${Fortran_MODULE_DIRECTORY_root}/mpi_module" ${interface_includes})
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        set(interface_includes)
+        foreach(directory IN LISTS MPI_Fortran_INCLUDE_PATH)
+            list(APPEND interface_includes "-I${directory}")
+        endforeach()
+        add_test(NAME f2018_interface_rejections
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_interface_rejections.py
+            ${CMAKE_Fortran_COMPILER} "${Fortran_MODULE_DIRECTORY_root}/grasp_shared"
+            "${Fortran_MODULE_DIRECTORY_root}/mpi_module" ${interface_includes})
+    endif()
     add_executable(test.f2018_system_paths system_paths.f90)
     target_link_libraries_Fortran(test.f2018_system_paths PRIVATE mpi_module core grasp_shared)
     add_test(NAME f2018_system_paths
@@ -300,10 +317,12 @@ endif()
 # Input failure tests call the production routines with valid, empty and
 # truncated records; a single damaged MPI rank must abort without a barrier.
 if(Python3_Interpreter_FOUND)
-    add_test(NAME f2018_input_precision
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_input_precision.py
-        ${CMAKE_Fortran_COMPILER} "${Fortran_MODULE_DIRECTORY_root}/grasp_shared")
-    set_tests_properties(f2018_input_precision PROPERTIES TIMEOUT 60)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        add_test(NAME f2018_input_precision
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_input_precision.py
+            ${CMAKE_Fortran_COMPILER} "${Fortran_MODULE_DIRECTORY_root}/grasp_shared")
+        set_tests_properties(f2018_input_precision PROPERTIES TIMEOUT 60)
+    endif()
     if(TARGET mcdhf)
         set(app "${PROJECT_SOURCE_DIR}/src/apps/mcdhf")
         set(target test.mcp_io_mcdhf)
@@ -312,7 +331,7 @@ if(Python3_Interpreter_FOUND)
             "${app}/assemble_orbital_potential_coefficients.f90")
         set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
         target_link_libraries_Fortran(${target} PRIVATE grasp_shared core)
-        target_compile_options(${target} PRIVATE -fcheck=all -fbacktrace -finit-integer=0)
+        gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace -finit-integer=0)
         add_test(NAME f2018_mcp_io_mcdhf
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_mcp_io.py $<TARGET_FILE:${target}>)
         set_tests_properties(f2018_mcp_io_mcdhf PROPERTIES TIMEOUT 240)
@@ -328,7 +347,7 @@ if(Python3_Interpreter_FOUND)
             "${PROJECT_SOURCE_DIR}/test/descriptor_oracle/${variant}/lodcslBio_I.f90")
         setup_fortran_modules(${target})
         target_link_libraries_Fortran(${target} PRIVATE csf_text_oracle grasp_shared core)
-        target_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
+        gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
         set(mpi_arguments)
         if(variant MATCHES "_mpi$")
             target_compile_definitions(${target} PRIVATE MCP_MPI)
@@ -345,7 +364,7 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     if(TARGET mpi_module)
         add_executable(test.cpath_io cpath_io.f90)
-        target_link_libraries_Fortran(test.cpath_io PRIVATE mpi_module grasp_shared)
+        target_link_libraries_Fortran(test.cpath_io PRIVATE mpi_module core grasp_shared)
         add_test(NAME f2018_cpath_io_mpi
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_cpath_io.py
             "${MPIEXEC_EXECUTABLE}" $<TARGET_FILE:test.cpath_io>)
