@@ -18,6 +18,8 @@ def main() -> None:
     command = [str(args.executable.resolve())]
     if args.mpiexec:
         command = [args.mpiexec, "-n", str(args.ranks), *command]
+    # The fixture corrupts only the last rank's input.
+    corrupt_rank = args.ranks - 1 if args.mpiexec else 0
     cases = ("valid", "empty", "missing", "global-header", "block-sizes", "block-labels",
              "channel-header", "basis", "flags", "magic", "rank", "legacy", "short-digest",
              "invalid-digest", "sparse-block-id", "block-id", "label", "payload", "sentinel",
@@ -38,6 +40,7 @@ def main() -> None:
                 sparse_cases = {"missing", "global-header", "short-global-header", "block-sizes",
                                 "block-labels", "sparse-block-id"}
                 suffix = 30 if case in sparse_cases else 31
+                expected_file = folder / f"mcp-rank-{corrupt_rank}.{suffix}"
                 assert any(
                     f"Input I/O failure: spin-angular {routine} " in output
                     for routine in ("input", "orbital potential")
@@ -45,10 +48,12 @@ def main() -> None:
                 unit = re.search(r"unit=(-?\d+);", output)
                 assert unit and int(unit[1]) < 0, (case, output)
                 if case == "missing":
-                    assert re.search(r"spin-angular input open mcp-rank-\d+\.30", output), (case, output)
+                    assert f"spin-angular input open {expected_file.name}" in output, (case, output)
                 else:
                     assert int(unit[1]) < -1, (case, output)
-                    assert re.search(rf"Input file: mcp-rank-\d+\.{suffix}\b", output), (case, output)
+                    # INQUIRE(NAME=) can return a relative name or an absolute path.
+                    reported = re.search(r"^Input file: (.+)$", output, re.MULTILINE)
+                    assert reported and (folder / reported[1]).resolve() == expected_file.resolve(), (case, output)
                 assert "Corrupt MCP was accepted" not in output, (case, output)
                 if "short" in case:
                     status = re.search(r"iostat=(-?\d+)", output)
