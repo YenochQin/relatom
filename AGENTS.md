@@ -1,122 +1,100 @@
-# Repository Guidelines
+# RelAtom Fortran
 
-## Shell commands
+In the RelAtom workspace, also follow the [parent instructions](../AGENTS.md) for
+environment setup, build locations, calculation authorization and two-layer Git operations.
+Use fish for all user-facing commands and label shell blocks `fish`.
 
-All shell commands shown to the user, including replies, documentation, and copyable examples, must use fish shell syntax. Label shell code blocks as `fish`; do not output Bash commands or Bash-specific syntax. Use fish-compatible variable assignments, environment variables, control flow, and virtual-environment activation.
+## Scope and ownership
 
-## Project Structure & Module Organization
-Core source lives under `src/`. Application programs are in `src/apps/<program>/`, and shared libraries are in `src/lib/<library>/`. Build outputs are installed to `bin/` and `lib/`. Development notes and numerical reports live under `docs/`, and sample validation data lives under `data/`.
-
-Use [docs/README.md](docs/README.md) as the documentation status index. Current
-implementation guides belong in `docs/implemented/`, pending experiments in
-`docs/plans/`, completed reviews in `docs/reviews/`, theory drafts in
-`docs/reference/`, and superseded plans or historical reports in `docs/archive/`.
-State the source revision and distinguish implemented code from completed
-physical validation.
-
-### Documentation filenames
-
-Name Markdown documents under `docs/` with a type, a stable four-digit number,
-and a lowercase hyphenated ASCII topic slug. Keep `docs/README.md` as the index.
-
-| Type | Filename | Example |
-| --- | --- | --- |
-| Plan | `plan-{id}-{slug}.md` | `plan-0007-user-login.md` |
-| Process record | `{YYYY-MM-DD}-{type}-{ref}-{slug}.md` | `2026-02-11-plan-0007-weekly.md` |
-| Evidence | `evidence-{id}-{slug}.md` | `evidence-0007-session-store-benchmark.md` |
-| Design | `design-{id}-{slug}.md` | `design-0007-token-refresh.md` |
-| Decision | `adr-{seq}-{slug}.md` | `adr-0003-postgresql-as-primary-store.md` |
-
-Allocate the next zero-padded number within each type across all directories,
-including archives. Keep the type and number when editing, moving, completing,
-or archiving a document, and reserve retired numbers. Use a date prefix only
-for process records. In their filenames, use the record date and the referenced
-document's type and number. Keep each filename unique. On rename, update the
-index, links and command examples. Keep URLs pinned to historical Git revisions
-pointing to the files at those revisions.
+Applications live in `src/apps/`, shared libraries in `src/lib/`, sample inputs
+and reference outputs in `data/`, and development tests in `test/`.
 
 ### Shared libraries and retained programs
 
-RelAtom maintains and tests `mcdhf` and `mcdhf_mpi`.
-Use these programs for builds, grid patching and acceptance tests.
-See [retirement scope](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)
-for the retired `rmcdhf_orbopt*`, strict and diagnostic programs.
-Retained programs share
-`grasp_shared`, `libcore`, `libdavidson_eigensolver`, and `src/lib/mpi` with the property programs; do not
-introduce a second copy of these libraries. Preserve suite MPI helpers.
-For shared module names and external migration, see [shared library naming](docs/implemented/design-0006-shared-library-naming.md).
-In `src/lib/grasp_shared/`, use one lowercase module per matching `.f90` filename.
-Keep `grasp_parameters` as the public capacity re-export interface.
-Define shared capacities only in `cal_constants.f90` and re-export their
-descriptive names unchanged through `grasp_parameters`. Preserve upstream defaults
-of 215 for `orbital_index_radix`, 590 for `max_radial_points`, and 127 for
-`max_orbitals`. Derive `radial_workspace_capacity` by adding 10 and derive the two
-reduced orbital capacities by subtracting 1 or 2. The grid patcher edits the central
-module for capacity changes. Applications continue to `USE grasp_parameters`.
-Each grid entry point registered in the patcher keeps its upstream point/finite-nucleus
-settings and ACCY initialization order, including `radial-density`. Finite nuclei default to
-`radial_point_count=max_radial_points=590`.
-Upstream RMCDHF computes ACCY before interactive grid input; explicitly supply
-ACCY when changing H in restart inputs. Grid experiments belong in separate copies.
+Use `mcdhf` and `mcdhf_mpi` for MCDHF builds, grid patching and acceptance.
+Keep [retired variants](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)
+out of production targets. Reuse the `grasp_shared`, `core`, `davidson_eigensolver`
+and `mpi_module` targets across applications. Preserve suite MPI helpers.
 
-## Build, Test, and Development Commands
+For grid or capacity changes follow [shared parameters](docs/implemented/design-0003-shared-grid-parameters.md)
+and [patcher instructions](scripts/README.md). Define capacities only in
+`cal_constants.f90` and re-export them unchanged via `grasp_parameters`.
+Preserve defaults of 215 for `orbital_index_radix`, 590 for `max_radial_points`
+and 127 for `max_orbitals`. Derive workspace capacity by adding 10 and reduced
+orbital capacities by subtracting 1 or 2.
 
-Use **GNU Fortran 16** for server builds and F2018 acceptance. Load the matching
-compiler, MPI, and BLAS/LAPACK environment before configuring. Use `gfortran-16`
-in place of `gfortran` on hosts with a versioned command. Verify that the compiler
-and Open MPI's `mpifort` report major version 16. For direct CMake configuration,
-pass `-DCMAKE_Fortran_COMPILER=$FC`. Choose a fresh directory when switching compilers.
+Preserve each entry point's point/finite-nucleus settings and ACCY initialization
+order, including `radial-density`. Finite nuclei default to 590 radial points.
+RMCDHF sets ACCY before interactive grid input. Supply ACCY explicitly when
+changing H in restart inputs. Use separate source copies per parameter set,
+preserve omitted settings, keep local configuration ignored and rebuild after patching.
 
-Use an out-of-source build under the workspace's `temp/tests/`:
+## Environment and checks
+
+For server builds and F2018 acceptance use GNU Fortran 16 with matching MPI and
+BLAS/LAPACK. Check [build prerequisites](configure.sh) for Rust, Cargo and CMake.
+Use `gfortran-16` where versioned. Confirm both version checks report major 16.
 
 ```fish
 set -gx FC (command -v gfortran)
-set -gx OMPI_FC $FC
+set -gx OMPI_FC "$FC"
 $FC -dumpfullversion
 mpifort -dumpfullversion
-set build_dir ../temp/tests/suite-gf16
-./configure.sh --build-dir "$build_dir"
-cmake --build "$build_dir" --parallel 4
 ```
 
-Use `./configure.sh --debug --build-dir ../temp/tests/suite-gf16-debug` for a
-debug build. The [strict F2018 acceptance runner](test/f2018/README.md) uses the
-GNU Fortran 16.2 warning budget for both 16.2.0 and the server's 16.2.1.
-
-Enable `-DGRASP_BUILD_SERIAL_APPS=ON` to build the original serial RMCDHF programs
-alongside serial and MPI property programs. In this workspace, run Python
-scripts/tests with `../relatom-workflows/.venv/bin/python`; do not create another
-environment or run `uv sync`/`uv run` here.
-
-For grid or capacity changes, use [common parameters](docs/implemented/design-0003-shared-grid-parameters.md)
-for the current contract and [scripts/README.md](scripts/README.md) for patch-tool
-configuration, preview/apply, and restore commands. The patcher locates `src/`
-alongside its own `scripts/` directory. Preserve omitted
-settings and keep local config ignored. Use separate source copies per parameter
-set; compilation is a separate step from applying the patch.
-
-## Coding Style & Naming Conventions
-Under `src/lib/` and `src/apps/`, indent Fortran by four spaces per level. Use comments to group module dependencies, explicit interfaces, arguments, and important declarations. Use structured control flow with unlabeled statements and unnamed constructs.
-
-Use lowercase snake_case for application source files and Fortran symbols. Keep application procedure definitions in modules so a single set of dummy declarations supplies the explicit interface. Use the implementation filename for migrated modules that retain their established `*_interface` module name. Serial and MPI alternatives can share a module name when each executable selects one implementation. Ordinary program directories and targets use lowercase functional names like `spin-angular`, `rhfs`, and `gj`; use the build profile to identify the Fortran standard. For renamed paths and executable names, see [program naming](docs/implemented/design-0005-program-naming.md).
-
-## Testing Guidelines
-CI uses the CMake workflow. Run tests covering the affected programs, using a
-CTest name filter when appropriate. For descriptor fixtures, configure with a
-V3-capable `rcsfs` on `PATH` or set `-DRCSFS_TEST_CLI=/path/to/rcsfs`.
+From this submodule use a fresh out-of-source directory when changing source
+trees or compilers. In copied sources use absolute workspace paths. For V3
+descriptor fixtures put a compatible `rcsfs` on `PATH` or set `-DRCSFS_TEST_CLI`
+to its absolute path during configuration.
 
 ```fish
-ctest --test-dir ../temp/tests/suite-gf16 --output-on-failure
+set build_dir "$PWD/../temp/tests/relatom-gf16"
+./configure.sh --build-dir "$build_dir"
+cmake --build "$build_dir" --parallel 4
+ctest --test-dir "$build_dir" --output-on-failure
 ```
 
-Broaden validation for shared parameters, libraries, numerical routines, or build
-changes. Follow the common-parameter guide when changing array capacities or grid
-defaults; a passing build does not establish physical convergence. For documentation
-changes, check the relevant references and examples. Keep functional tests close to
-the affected program or under `tests/`, and document required inputs.
+- Use `--debug` with a separate build directory. The wrapper enables serial
+  applications and MPI by default. For direct CMake builds pass
+  `-DCMAKE_Fortran_COMPILER="$FC"` and enable `-DGRASP_BUILD_SERIAL_APPS=ON`
+  for serial targets. Keep machine settings local in CMake cache variables,
+  compiler environment variables or `CMakeLists.user`.
+- For [strict F2018 acceptance](test/f2018/README.md) use the GNU 16.2 warning
+  budget, including 16.2.0 and 16.2.1. Run workspace Python helpers with
+  `../relatom-workflows/.venv/bin/python`. Do not create a venv or run
+  `uv sync` or `uv run` here.
+- Filter CTest for affected programs. Broaden coverage for shared parameters,
+  libraries, numerical routines and builds. Keep tests near the program or in
+  `test/` and document inputs. Separate build success, numerical agreement,
+  physical convergence and accuracy in reports.
 
-## Commit & Pull Request Guidelines
-Recent history favors short, imperative commit subjects, optionally with an issue reference, for example `Update README.md` or `Bug fix in librang (#112)`. Keep commits scoped to one change. Pull requests should explain the scientific or numerical impact, list the build/test commands you ran, link related issues, and include sample output or input-file changes when behavior or results change.
+## Coding Style & Naming Conventions
 
-## Configuration Tips
-Use CMake cache variables, compiler environment variables, or `CMakeLists.user` for local build customization. Keep machine-local settings and generated build directories out of commits.
+Use four-space indentation, lowercase snake_case for Fortran files and symbols,
+and structured control flow with unlabeled statements and unnamed constructs.
+Group dependencies, interfaces, arguments and key declarations with comments.
+Put procedures in modules for a single explicit interface. In `grasp_shared`
+use one lowercase module per matching `.f90` file. For migrated `*_interface`
+modules keep the implementation filename. Serial and MPI alternatives may share
+a module name when each target selects one implementation.
+
+Use functional names such as `spin-angular`, `hyperfine` and `gj`. Identify the
+Fortran standard by build profile. For migrations check [program names](docs/implemented/design-0005-program-naming.md)
+and [library names](docs/implemented/design-0006-shared-library-naming.md).
+
+## Documentation and review
+
+Use the [documentation index](docs/README.md). File current guides in
+`implemented/`, pending work in `plans/`, reviews in `reviews/`, theory in
+`reference/` and historical material in `archive/`. Record the source revision
+and distinguish implementation from physical validation.
+
+Use `type-NNNN-slug.md` with lowercase hyphenated ASCII slugs and types `plan`, `evidence`,
+`design` or `adr`. Allocate the next four-digit ID per type across all directories,
+including archives. Preserve IDs on moves and never reuse retired IDs. Only
+process records use `YYYY-MM-DD-type-NNNN-slug.md`, referencing the original ID.
+Keep filenames unique. Update the index, links and examples on rename, preserving
+revision-pinned URLs. Check affected references and examples.
+
+Use short imperative commit subjects. PRs should explain scientific or numerical
+impact, tests run, related issues and relevant sample input or output changes.
