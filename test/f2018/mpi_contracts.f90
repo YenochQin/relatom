@@ -72,5 +72,46 @@ program mpi_contracts
     local = real(mpi_rank+1,real64)
     call MPI_Allreduce(local,total,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,mpi_error_code)
     if (total /= real(mpi_process_count*(mpi_process_count+1)/2,real64)) call MPI_Abort(MPI_COMM_WORLD,8,mpi_error_code)
+    call check_reductions(0)
+    ! Ge AS5 Slater table length. Each scratch copy would exceed an 8 MiB stack.
+    call check_reductions(1093303)
     call MPI_Finalize(mpi_error_code)
+contains
+    subroutine check_reductions(element_count)
+        use mpi_utilities, only: allreduce_mpi_real_sum, allreduce_mpi_integer_sum, &
+            reduce_mpi_real_sum_to_root, reduce_mpi_real_max_to_root
+        integer, intent(in) :: element_count
+        integer, allocatable :: indices(:)
+        real(real64), allocatable :: integrals(:)
+        integer :: rank_sum
+        real(real64) :: contribution, expected
+
+        rank_sum = mpi_process_count * (mpi_process_count + 1) / 2
+        allocate(integrals(element_count))
+        contribution = -0.25_real64 * (mpi_rank + 1)
+        integrals = contribution
+        call allreduce_mpi_real_sum(integrals, size(integrals))
+        if (.not. all(abs(integrals + 0.25_real64 * rank_sum) <= 0.0_real64)) &
+            call mpi_abort(mpi_comm_world, 12, mpi_error_code)
+
+        ! Only the root receives the result. Every worker keeps its own input.
+        integrals = contribution
+        call reduce_mpi_real_sum_to_root(integrals, size(integrals))
+        expected = merge(-0.25_real64 * rank_sum, contribution, mpi_rank == 0)
+        if (.not. all(abs(integrals - expected) <= 0.0_real64)) call mpi_abort(mpi_comm_world, 13, mpi_error_code)
+
+        integrals = contribution
+        integrals(2::2) = -contribution
+        call reduce_mpi_real_max_to_root(integrals, size(integrals))
+        expected = merge(0.25_real64 * mpi_process_count, -contribution, mpi_rank == 0)
+        if (.not. all(abs(integrals(2::2) - expected) <= 0.0_real64)) call mpi_abort(mpi_comm_world, 14, mpi_error_code)
+        if (.not. all(abs(integrals(1::2) - contribution) <= 0.0_real64)) call mpi_abort(mpi_comm_world, 15, mpi_error_code)
+        deallocate(integrals)
+
+        ! Use twice as many 32-bit indices to exercise the same byte count.
+        allocate(indices(2 * element_count))
+        indices = mpi_rank + 1
+        call allreduce_mpi_integer_sum(indices, size(indices))
+        if (any(indices /= rank_sum)) call mpi_abort(mpi_comm_world, 16, mpi_error_code)
+    end subroutine check_reductions
 end program mpi_contracts

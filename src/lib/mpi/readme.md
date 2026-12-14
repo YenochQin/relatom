@@ -85,6 +85,12 @@ $$
 
 `allreduce_mpi_integer_sum` 将同样的逐元素求和用于整数。`reduce_mpi_real_sum_to_root` 和 `reduce_mpi_real_max_to_root` 用 `MPI_Reduce` 在 rank 0 接收逐元素求和或 $\max_p x^{(p)}_i$。[非对角元累加实现](../core/sparse_dot_and_scatter.f90)
 
+[四个归约过程](mpi_utilities.f90)直接用调用方的数组接收结果，避免在每个进程的栈上再创建等长数组。
+`MPI_Allreduce` 在所有 rank 使用 `MPI_IN_PLACE`。`MPI_Reduce` 仅在 rank 0 使用
+`MPI_IN_PLACE`，其他 rank 保留本地输入，并传入 MPI 会忽略的单元素接收缓冲区。
+例如 1,093,303 个双精度 Slater 积分的临时副本需要 8,746,424 字节，已超过 8 MiB。
+[MPI 接口测试](../../../test/f2018/mpi_contracts.f90)覆盖该长度、零长度及各 rank 的结果。
+
 ## Davidson 初始本征向量
 
 `estimate_mpi_initial_eigenvectors` 取 $H$ 的左上主子矩阵 $A=H_{1:n,1:n}$，其中 $n=\min(N,n_{\mathrm{limit}})$。各 rank 将所负责列的元素写入长度为 $n(n+1)/2$ 的打包数组。上三角列内第 $i$ 行的一基索引为

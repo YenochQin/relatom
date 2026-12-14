@@ -52,6 +52,16 @@ integer caller, and ILP64 in either library position. The project runs the
 same probes against the libraries selected for each actual build.
 The MPI contracts use `mpi_f08` datatypes and statuses, with point-to-point
 messages and a variable-count gather containing zero-length contributions.
+They also exercise all four in-place reduction helpers with zero elements,
+1,093,303 double precision values (the Ge AS5 Slater table length), and
+2,186,606 integers. The root-only checks verify that workers retain their inputs.
+To reproduce the former ifx stack failure on Linux, run the tests under an
+8 MiB stack limit in a configured build with MPI enabled.
+
+```fish
+prlimit --stack=8388608 -- ctest --test-dir "$build_dir" --output-on-failure -R '^f2018_mpi_contracts_[124]$'
+```
+
 `f2018_mpi_count_overflow_2/4` require a diagnostic and nonzero exit when only
 rank 1 exceeds the default MPI count range. The indexed MCP sparse writer
 regressions cover occupied and empty ranks at 2 and 4 processes.

@@ -2356,6 +2356,13 @@
       }
     },
     "src/lib/mpi/mpi_utilities.f90": {
+      "mpi_utilities::reduce_mpi_real_to_root": {
+        "values": "Local input on each rank and in-place result on rank zero.",
+        "value_count": "Number of real elements to reduce.",
+        "operation": "MPI sum or maximum selected by the public wrapper.",
+        "mpi_return_code": "Return code from MPI_Reduce.",
+        "unused_receive_buffer": "One-element placeholder ignored by MPI_Reduce on non-root ranks."
+      },
       "mpi_utilities::show_mpi_help_and_stop": {
         "lines": "Help text in terminal record order.",
         "line_index": "Current help record on rank zero.",

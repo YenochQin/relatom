@@ -367,7 +367,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `x` | `values` | 局部实数输入，返回时各 rank 都得到逐元素求和结果。 |
 | `n` | `value_count` | 待归约的元素数。 |
 | `ierr` | `mpi_return_code` | MPI_Allreduce 返回码。 |
-| `y` | `summed_values` | 接收全局实数求和结果的缓冲。 |
+| `y` | 已移除 | 所有 rank 在 `values` 中原地接收实数求和结果。 |
 
 ### `gdrsummpi_root`
 
@@ -376,7 +376,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `x` | `values` | 局部实数输入，rank 0 原位接收逐元素求和结果。 |
 | `n` | `value_count` | 待归约的元素数。 |
 | `ierr` | `mpi_return_code` | MPI_Reduce 返回码。 |
-| `y` | `summed_values` | rank 0 接收实数求和结果的缓冲。 |
+| `y` | 已移除 | rank 0 在 `values` 中原地接收实数求和结果。 |
 
 ### `gdmaxmpi_root`
 
@@ -385,7 +385,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `x` | `values` | 局部实数输入，rank 0 原位接收逐元素最大值。 |
 | `n` | `value_count` | 待归约的元素数。 |
 | `ierr` | `mpi_return_code` | MPI_Reduce 返回码。 |
-| `y` | `maximum_values` | rank 0 接收实数最大值的缓冲。 |
+| `y` | 已移除 | rank 0 在 `values` 中原地接收实数最大值。 |
 
 ### `gisummpi`
 
@@ -395,7 +395,7 @@ Fortran 标识符不区分大小写，表中采用小写。现行文件与模块
 | `n` | `value_count` | 待归约的元素数。 |
 | `ierr` | `mpi_return_code` | MPI_Allreduce 返回码。 |
 | `i` | — | 仅声明，无引用。 |
-| `iy` | `summed_values` | 接收全局整数求和结果的缓冲。 |
+| `iy` | 已移除 | 所有 rank 在 `values` 中原地接收整数求和结果。 |
 
 ## [mpi_rmcdhf_csf_input.f90](../../src/lib/mpi/mpi_rmcdhf_csf_input.f90)
 

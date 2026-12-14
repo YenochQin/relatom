@@ -155,112 +155,84 @@ contains
         return
     end subroutine finish_mpi_application
 
-    ! Sum real values element by element and return the result on every rank.
-    subroutine allreduce_mpi_real_sum (values, value_count)
-
-        ! Module dependencies
+    ! Use the caller's buffer on every rank. A Slater table can exceed the process stack.
+    subroutine allreduce_mpi_real_sum(values, value_count)
         use, intrinsic :: iso_fortran_env, only: real64
-        use mpi_f08, only: mpi_allreduce, mpi_comm_world, mpi_double_precision, mpi_sum
-        use blas_lapack_interfaces, only: dcopy
+        use mpi_f08, only: mpi_allreduce, mpi_comm_world, mpi_double_precision, mpi_in_place, mpi_sum
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in)                         :: value_count
-        real(real64), intent(inout) ::   values(1:value_count)
+        integer, intent(in) :: value_count
+        real(real64), intent(inout) :: values(value_count)
 
         ! Local declarations
-        integer                                     :: mpi_return_code
-        real(real64)                :: summed_values(1:value_count)
+        integer :: mpi_return_code
 
-        summed_values = 0.0_real64
-        call mpi_allreduce (values, summed_values, value_count, mpi_double_precision, &
-            mpi_sum, mpi_comm_world, mpi_return_code)
-        call dcopy (value_count, summed_values, 1, values, 1)
-
-        return
+        call mpi_allreduce(mpi_in_place, values, value_count, mpi_double_precision, mpi_sum, mpi_comm_world, mpi_return_code)
     end subroutine allreduce_mpi_real_sum
 
-    ! Sum real values element by element and replace the values on rank zero.
-    subroutine reduce_mpi_real_sum_to_root (values, value_count)
-
-        ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
-        use mpi_state, only: mpi_rank
-        use mpi_f08, only: mpi_comm_world, mpi_double_precision, mpi_reduce, mpi_sum
-        use blas_lapack_interfaces, only: dcopy
+    ! Sum integer values element by element and return the result on every rank.
+    subroutine allreduce_mpi_integer_sum(values, value_count)
+        use mpi_f08, only: mpi_allreduce, mpi_comm_world, mpi_in_place, mpi_integer, mpi_sum
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in)                          :: value_count
-        real(real64), intent(inout) :: values(1:value_count)
+        integer, intent(in) :: value_count
+        integer, intent(inout) :: values(value_count)
 
         ! Local declarations
-        integer                                      :: mpi_return_code
-        real(real64)                 :: summed_values(1:value_count)
+        integer :: mpi_return_code
 
-        if (mpi_rank == 0) then
-            summed_values = 0.0_real64
-            call mpi_reduce (values, summed_values, value_count, mpi_double_precision, mpi_sum, 0, &
-                mpi_comm_world, mpi_return_code)
-            call dcopy (value_count, summed_values, 1, values, 1)
-        else
-            call mpi_reduce (values, summed_values, value_count, mpi_double_precision, mpi_sum, 0, &
-                mpi_comm_world, mpi_return_code)
-        end if
+        call mpi_allreduce(mpi_in_place, values, value_count, mpi_integer, mpi_sum, mpi_comm_world, mpi_return_code)
+    end subroutine allreduce_mpi_integer_sum
 
-        return
+    subroutine reduce_mpi_real_sum_to_root(values, value_count)
+        use, intrinsic :: iso_fortran_env, only: real64
+        use mpi_f08, only: mpi_sum
+        implicit none (type, external)
+
+        ! Arguments
+        integer, intent(in) :: value_count
+        real(real64), intent(inout) :: values(value_count)
+
+        call reduce_mpi_real_to_root(values, value_count, mpi_sum)
     end subroutine reduce_mpi_real_sum_to_root
 
-    ! Reduce real values by element-wise maximum and replace the values on rank zero.
-    subroutine reduce_mpi_real_max_to_root (values, value_count)
-
-        ! Module dependencies
+    subroutine reduce_mpi_real_max_to_root(values, value_count)
         use, intrinsic :: iso_fortran_env, only: real64
-        use mpi_state, only: mpi_rank
-        use mpi_f08, only: mpi_comm_world, mpi_double_precision, mpi_max, mpi_reduce
-        use blas_lapack_interfaces, only: dcopy
+        use mpi_f08, only: mpi_max
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in)                          :: value_count
-        real(real64), intent(inout) :: values(1:value_count)
+        integer, intent(in) :: value_count
+        real(real64), intent(inout) :: values(value_count)
 
-        ! Local declarations
-        integer                                      :: mpi_return_code
-        real(real64)                 :: maximum_values(1:value_count)
-
-        if (mpi_rank == 0) then
-            call mpi_reduce (values, maximum_values, value_count, mpi_double_precision, mpi_max, 0, &
-                mpi_comm_world, mpi_return_code)
-            call dcopy (value_count, maximum_values, 1, values, 1)
-        else
-            call mpi_reduce (values, maximum_values, value_count, mpi_double_precision, mpi_max, 0, &
-                mpi_comm_world, mpi_return_code)
-        end if
-
-        return
+        call reduce_mpi_real_to_root(values, value_count, mpi_max)
     end subroutine reduce_mpi_real_max_to_root
 
-    ! Sum integer values element by element and return the result on every rank.
-    subroutine allreduce_mpi_integer_sum (values, value_count)
-        ! Module dependencies
-        use mpi_f08, only: mpi_allreduce, mpi_comm_world, mpi_integer, mpi_sum
+    ! Only rank zero may use MPI_IN_PLACE for MPI_Reduce.
+    subroutine reduce_mpi_real_to_root(values, value_count, operation)
+        use, intrinsic :: iso_fortran_env, only: real64
+        use mpi_state, only: mpi_rank
+        use mpi_f08, only: mpi_comm_world, mpi_double_precision, mpi_in_place, mpi_op, mpi_reduce
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in)                         :: value_count
-        integer, intent(inout) ::  values(1:value_count)
+        integer, intent(in) :: value_count
+        real(real64), intent(inout) :: values(value_count)
+        type(mpi_op), intent(in) :: operation
 
         ! Local declarations
-        integer                                     :: mpi_return_code
-        integer                ::  summed_values(1:value_count)
+        integer :: mpi_return_code
+        real(real64) :: unused_receive_buffer(1)
 
-        summed_values = 0
-
-        call mpi_allreduce (values, summed_values, value_count, mpi_integer, mpi_sum, &
-            mpi_comm_world, mpi_return_code)
-        values = summed_values
-
-        return
-    end subroutine allreduce_mpi_integer_sum
+        if (mpi_rank == 0) then
+            call mpi_reduce(mpi_in_place, values, value_count, mpi_double_precision, operation, 0, &
+                mpi_comm_world, mpi_return_code)
+        else
+            ! MPI ignores the receive buffer on workers and preserves their inputs.
+            call mpi_reduce(values, unused_receive_buffer, value_count, mpi_double_precision, operation, 0, &
+                mpi_comm_world, mpi_return_code)
+        end if
+    end subroutine reduce_mpi_real_to_root
 end module mpi_utilities
