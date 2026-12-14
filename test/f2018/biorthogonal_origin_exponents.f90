@@ -21,7 +21,7 @@ program check_biorthogonal_origin_exponents
         initial_radial_orbitals, final_radial_orbitals
     use transition_final_wavefunction_input, only: read_transition_final_orbitals => read_final_radial_wavefunctions
     use transition_initial_wavefunction_input, only: read_transition_initial_orbitals => read_initial_radial_wavefunctions
-    use write_transformed_radial_wavefunctions_interface, only: write_transformed_radial_wavefunctions
+    use transformed_wavefunction_output, only: write_transformed_radial_wavefunctions
     implicit none (type, external)
 
     integer, parameter :: orbital_count = 2, source_points = 24

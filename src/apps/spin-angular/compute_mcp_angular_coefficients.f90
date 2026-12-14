@@ -1,5 +1,5 @@
 ! Generate and sort the angular contributions to one spin-angular symmetry block.
-module compute_mcp_angular_coefficients_interface
+module mcp_angular_coefficients
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
@@ -410,4 +410,4 @@ contains
             end if
         end subroutine
     end subroutine compute_spin_angular_coefficients
-end module compute_mcp_angular_coefficients_interface
+end module mcp_angular_coefficients

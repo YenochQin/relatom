@@ -1,5 +1,5 @@
 ! Evaluate the Klarsfeld–Maquet hydrogenic self-energy factor.
-module klarsfeld_maquet_self_energy_factor_interface
+module klarsfeld_maquet_self_energy
     implicit none (type, external)
 
     ! Module interface
@@ -87,4 +87,4 @@ contains
         return
         return
     end subroutine klarsfeld_maquet_self_energy_factor
-end module klarsfeld_maquet_self_energy_factor_interface
+end module klarsfeld_maquet_self_energy

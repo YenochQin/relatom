@@ -1,6 +1,6 @@
 add_library(breit_angular_support STATIC
     # Keep the collector in a separate archive member so RCI can supply its own definition.
-    breit_radial_integral_coefficients.f90
+    breit_radial_weights.f90
     breit_angular_coefficient_buffer.f90
     collect_breit_angular_coefficient.f90
 )

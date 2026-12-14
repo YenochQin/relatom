@@ -50,7 +50,7 @@ program rangular_mpi_main
     ! Procedure interfaces
     use configure_debug_output_mpi_interface, only: configure_debug_output_mpi
     use open_mcp_outputs_mpi_interface, only: open_mcp_outputs_mpi
-    use compute_mcp_angular_coefficients_mpi_interface, only: compute_spin_angular_coefficients_mpi
+    use mcp_angular_coefficients_mpi, only: compute_spin_angular_coefficients_mpi
     implicit none (type, external)
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count, symmetry_block_index

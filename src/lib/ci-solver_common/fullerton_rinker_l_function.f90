@@ -1,5 +1,5 @@
 ! Evaluate the Fullerton–Rinker L functions for the vacuum-polarization potential.
-module fullerton_rinker_l_function_interface
+module fullerton_rinker_l
     implicit none (type, external)
 
     ! Module interface
@@ -78,4 +78,4 @@ contains
         stop
         return
     end function fullerton_rinker_l_function
-end module fullerton_rinker_l_function_interface
+end module fullerton_rinker_l

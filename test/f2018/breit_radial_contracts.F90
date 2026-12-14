@@ -1,11 +1,11 @@
 program breit_radial_contracts
     use, intrinsic :: iso_fortran_env, only: real64
-    use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+    use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
 #ifndef CHECK_MPI
     use log_factorial_table, only: initialize_log_factorial_table
 #endif
 #ifdef CHECK_MPI
-    use breit_radial_integral_coefficients, only: set_breit_abort_handler
+    use breit_radial_weights, only: set_breit_abort_handler
     use mpi_io_errors, only: abort_input_mpi
     use mpi_state, only: mpi_init, mpi_comm_rank, mpi_comm_world, mpi_barrier, mpi_finalize
 #endif

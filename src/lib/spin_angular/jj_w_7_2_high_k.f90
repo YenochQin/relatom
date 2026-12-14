@@ -1,5 +1,5 @@
 ! Look up higher-rank j = 7/2 pair-tensor elements and apply the term-order phase.
-module jj_reduced_w_j_seven_halves_higher_ranks
+module jj_w_7_2_high_k
     implicit none (type, external)
 
     ! Module interface
@@ -233,4 +233,4 @@ contains
         if(mod(twice_phase_exponent,4) /= 0)reduced_w_element=-reduced_w_element
         return
     end subroutine evaluate_reduced_w_j_seven_halves_high_rank
-end module jj_reduced_w_j_seven_halves_higher_ranks
+end module jj_w_7_2_high_k

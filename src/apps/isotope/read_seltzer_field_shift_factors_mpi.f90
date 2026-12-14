@@ -1,4 +1,4 @@
-module read_seltzer_field_shift_factors_mpi_interface
+module seltzer_factor_input_mpi
     implicit none (type, external)
 
     ! Module interface
@@ -148,4 +148,4 @@ contains
 
         return
     end subroutine read_seltzer_field_shift_factors_mpi
-end module read_seltzer_field_shift_factors_mpi_interface
+end module seltzer_factor_input_mpi

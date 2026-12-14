@@ -1,5 +1,5 @@
 ! Report the current radial estimates and the method used to initialize each orbital.
-module write_initial_wavefunction_summary_interface
+module initial_wavefunction_summary
     use, intrinsic :: iso_fortran_env, only: real64
     implicit none (type, external)
 
@@ -133,4 +133,4 @@ contains
             write (text, "(es0.6e3)") value
         end if
     end function orbital_number
-end module write_initial_wavefunction_summary_interface
+end module initial_wavefunction_summary

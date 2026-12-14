@@ -1,5 +1,5 @@
 ! Weights for the radial terms in a two-electron Breit angular kernel.
-module breit_radial_integral_coefficients
+module breit_radial_weights
     use, intrinsic :: iso_fortran_env, only: error_unit
     use input_error_handling, only: abort_input
     implicit none (type, external)
@@ -73,13 +73,13 @@ contains
         end if
         select case (radial_integral_case)
         case default
-            call stop_invalid_orbital_combination
+            call fail_breit_case
         ! General pairing. Equal weights occupy slots 1:4 when nu = K.
         case (1)
             if (radial_integral_order - tensor_rank >= 0) then
                 if (radial_integral_order - tensor_rank <= 0) then
                     radial_integral_coefficients(1) = -(kappa_a + kappa_c)*(kappa_d + kappa_b)
-                    if (tensor_rank == 0) call stop_invalid_orbital_combination("Invalid tensor_rank = 0")
+                    if (tensor_rank == 0) call fail_breit_case("Invalid tensor_rank = 0")
                     tensor_rank_product = tensor_rank*(tensor_rank + 1)
                     reduced_angular_product = reduced_angular_element(kappa_a,tensor_rank, &
                         & kappa_c)*reduced_angular_element(kappa_b,tensor_rank,kappa_d)
@@ -157,7 +157,7 @@ contains
         ! One coincident radial pair. The caller supplies nu = K and only odd K can contribute.
         case (2)
             if (orbital_a/=orbital_c .or. orbital_b==orbital_d) then
-                if (orbital_a==orbital_c .or. orbital_b/=orbital_d) call stop_invalid_orbital_combination
+                if (orbital_a==orbital_c .or. orbital_b/=orbital_d) call fail_breit_case
                 ! Move the coincident pair into the first position for the single weight.
                 orbital_swap = orbital_b
                 orbital_b = orbital_a
@@ -180,7 +180,7 @@ contains
             return
         ! Two coincident direct pairs. One magnetic F weight is possible at odd K.
         case (3)
-            if (orbital_a/=orbital_c .or. orbital_b/=orbital_d) call stop_invalid_orbital_combination
+            if (orbital_a/=orbital_c .or. orbital_b/=orbital_d) call fail_breit_case
             if (mod(tensor_rank,2) /= 1) return
             tensor_rank_product = tensor_rank*(tensor_rank + 1)
             reduced_angular_product = reduced_angular_element(kappa_a,tensor_rank,kappa_a)*reduced_angular_element(kappa_b, &
@@ -189,7 +189,7 @@ contains
             return
         ! Two coincident pairs in the exchange case. Slots 1:3 are magnetic G weights.
         case (4)
-            if (orbital_a/=orbital_d .or. orbital_b/=orbital_c) call stop_invalid_orbital_combination
+            if (orbital_a/=orbital_d .or. orbital_b/=orbital_c) call fail_breit_case
             if (radial_integral_order - tensor_rank >= 0) then
                 if (radial_integral_order - tensor_rank <= 0) then
                     radial_integral_coefficients(1) = real(kappa_a + kappa_b, kind=real64)*reduced_angular_element(kappa_a, &
@@ -255,7 +255,7 @@ contains
     contains
 
         ! Report the original arguments before calling the optional abort hook.
-        subroutine stop_invalid_orbital_combination(reason)
+        subroutine fail_breit_case(reason)
             character(*), optional, intent(in) :: reason
 
             if (present(reason)) then
@@ -269,7 +269,7 @@ contains
             flush(error_unit)
             if (associated(breit_abort_handler)) call breit_abort_handler()
             error stop 1
-        end subroutine stop_invalid_orbital_combination
+        end subroutine fail_breit_case
     end subroutine calculate_breit_radial_integral_coefficients
 
-end module breit_radial_integral_coefficients
+end module breit_radial_weights

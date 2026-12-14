@@ -35,7 +35,7 @@ contains
         use estimate_from_saved_orbitals_interface, only: estimate_from_saved_orbitals
         use estimate_thomas_fermi_orbitals_interface, only: estimate_thomas_fermi_orbitals
         use estimate_hydrogenic_orbitals_interface, only: estimate_hydrogenic_orbitals
-        use write_initial_wavefunction_summary_interface, only: write_initial_wavefunction_summary
+        use initial_wavefunction_summary, only: write_initial_wavefunction_summary
         implicit none (type, external)
 
         ! Arguments

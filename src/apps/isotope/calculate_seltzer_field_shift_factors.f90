@@ -1,5 +1,5 @@
 ! Evaluate the electronic factors in the Seltzer expansion of the field shift.
-module calculate_seltzer_field_shift_factors_interface
+module seltzer_field_shift
     implicit none (type, external)
 
     ! Module interface
@@ -222,4 +222,4 @@ contains
         call manage_angular_coefficient_buffer (3)
         return
     end subroutine calculate_seltzer_field_shift_factors
-end module calculate_seltzer_field_shift_factors_interface
+end module seltzer_field_shift

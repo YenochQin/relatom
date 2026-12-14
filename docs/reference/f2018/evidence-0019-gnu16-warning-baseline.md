@@ -277,7 +277,7 @@
 | [src/lib/biorthogonal_common/write_matrix.f90](../../../src/lib/biorthogonal_common/write_matrix.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90](../../../src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/breit_angular_support/breit_angular_coefficient_buffer.f90](../../../src/lib/breit_angular_support/breit_angular_coefficient_buffer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [src/lib/breit_angular_support/breit_radial_integral_coefficients.f90](../../../src/lib/breit_angular_support/breit_radial_integral_coefficients.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/breit_angular_support/breit_radial_weights.f90](../../../src/lib/breit_angular_support/breit_radial_weights.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/breit_angular_support/collect_breit_angular_coefficient.f90](../../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/ci-solver_common/accumulate_closed_shell_breit.f90](../../../src/lib/ci-solver_common/accumulate_closed_shell_breit.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/ci-solver_common/breit_bessel_cache_keys.f90](../../../src/lib/ci-solver_common/breit_bessel_cache_keys.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -558,6 +558,7 @@
 | [src/lib/spin_angular/coulomb_angular_factor.f90](../../../src/lib/spin_angular/coulomb_angular_factor.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/final_shell_recoupling.f90](../../../src/lib/spin_angular/final_shell_recoupling.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/first_active_shell_recoupling.f90](../../../src/lib/spin_angular/first_active_shell_recoupling.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/spin_angular/fixed_occupations.f90](../../../src/lib/spin_angular/fixed_occupations.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/four_shell_transfer_12_34.f90](../../../src/lib/spin_angular/four_shell_transfer_12_34.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/four_shell_transfer_13_24.f90](../../../src/lib/spin_angular/four_shell_transfer_13_24.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/four_shell_transfer_14_23.f90](../../../src/lib/spin_angular/four_shell_transfer_14_23.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -576,11 +577,11 @@
 | [src/lib/spin_angular/jj_reduced_w_j_five_halves.f90](../../../src/lib/spin_angular/jj_reduced_w_j_five_halves.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_reduced_w_j_one_half.f90](../../../src/lib/spin_angular/jj_reduced_w_j_one_half.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_reduced_w_j_seven_halves.f90](../../../src/lib/spin_angular/jj_reduced_w_j_seven_halves.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [src/lib/spin_angular/jj_reduced_w_j_seven_halves_higher_ranks.f90](../../../src/lib/spin_angular/jj_reduced_w_j_seven_halves_higher_ranks.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_reduced_w_j_three_halves.f90](../../../src/lib/spin_angular/jj_reduced_w_j_three_halves.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_subshell_state_packing.f90](../../../src/lib/spin_angular/jj_subshell_state_packing.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_subshell_term_decoding.f90](../../../src/lib/spin_angular/jj_subshell_term_decoding.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_subshell_term_lookup.f90](../../../src/lib/spin_angular/jj_subshell_term_lookup.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/spin_angular/jj_w_7_2_high_k.f90](../../../src/lib/spin_angular/jj_w_7_2_high_k.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/jj_w_matrix_element.f90](../../../src/lib/spin_angular/jj_w_matrix_element.f90) | 3 | 3 | 0 | 0 | 3 | 3 |
 | [src/lib/spin_angular/jj_w_matrix_element_high_j.f90](../../../src/lib/spin_angular/jj_w_matrix_element_high_j.f90) | 2 | 2 | 0 | 0 | 2 | 2 |
 | [src/lib/spin_angular/jj_wa_matrix_element.f90](../../../src/lib/spin_angular/jj_wa_matrix_element.f90) | 3 | 3 | 0 | 0 | 3 | 3 |
@@ -609,10 +610,11 @@
 | [src/lib/spin_angular/racah_coefficients_scott_fischer.f90](../../../src/lib/spin_angular/racah_coefficients_scott_fischer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/scalar_interaction_recoupling_selection.f90](../../../src/lib/spin_angular/scalar_interaction_recoupling_selection.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/shared_tensor_rank_range.f90](../../../src/lib/spin_angular/shared_tensor_rank_range.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/spin_angular/single_transfer.f90](../../../src/lib/spin_angular/single_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/single_transfer_triple_on_first_shell.f90](../../../src/lib/spin_angular/single_transfer_triple_on_first_shell.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/single_transfer_triple_on_second_shell.f90](../../../src/lib/spin_angular/single_transfer_triple_on_second_shell.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [src/lib/spin_angular/single_transfer_with_spectator_shell.f90](../../../src/lib/spin_angular/single_transfer_with_spectator_shell.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/spectator_shell_chain_recoupling.f90](../../../src/lib/spin_angular/spectator_shell_chain_recoupling.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
+| [src/lib/spin_angular/spectator_transfer.f90](../../../src/lib/spin_angular/spectator_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/subshell_permutation_sign.f90](../../../src/lib/spin_angular/subshell_permutation_sign.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/subshell_product_a_a.f90](../../../src/lib/spin_angular/subshell_product_a_a.f90) | 2 | 2 | 0 | 0 | 2 | 2 |
 | [src/lib/spin_angular/subshell_product_a_a_a_a.f90](../../../src/lib/spin_angular/subshell_product_a_a_a_a.f90) | 4 | 4 | 0 | 0 | 4 | 4 |
@@ -627,9 +629,7 @@
 | [src/lib/spin_angular/two_electron_angular_coefficients.f90](../../../src/lib/spin_angular/two_electron_angular_coefficients.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/two_electron_four_shell_transfer.f90](../../../src/lib/spin_angular/two_electron_four_shell_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/two_electron_pair_transfer.f90](../../../src/lib/spin_angular/two_electron_pair_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [src/lib/spin_angular/two_electron_single_transfer.f90](../../../src/lib/spin_angular/two_electron_single_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/two_electron_three_shell_transfer.f90](../../../src/lib/spin_angular/two_electron_three_shell_transfer.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
-| [src/lib/spin_angular/two_electron_unchanged_occupations.f90](../../../src/lib/spin_angular/two_electron_unchanged_occupations.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/two_subshell_recoupling.f90](../../../src/lib/spin_angular/two_subshell_recoupling.f90) | 0 | 0 | 0 | 0 | 0 | 0 |
 | [src/lib/spin_angular/wigner_6j.f90](../../../src/lib/spin_angular/wigner_6j.f90) | 2 | 0 | 0 | 2 | 2 | 2 |
 | [src/lib/spin_angular/wigner_6j_triangle_selection.f90](../../../src/lib/spin_angular/wigner_6j_triangle_selection.f90) | 0 | 0 | 0 | 0 | 0 | 0 |

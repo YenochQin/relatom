@@ -23,7 +23,7 @@ contains
         use breit_radial_rank_ranges, only: breit_rank_bounds
         use subshell_product_w_w, only: evaluate_subshell_product_w_w
         use wigner_6j, only: wigner_6j_value
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         use jj_active_subshell_states, only: prepare_jj_active_subshell_states
         use mcp_coefficient_output, only: buffer_mcp_coefficient

@@ -19,7 +19,7 @@ contains
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a, radial_workspace_b
 
         ! Procedure interfaces
-        use fullerton_rinker_k_function_interface, only: fullerton_rinker_k_function
+        use fullerton_rinker_k, only: fullerton_rinker_k_function
 
         ! Module dependencies
         use radial_quadrature, only: integrate_radial_grid

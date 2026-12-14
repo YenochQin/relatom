@@ -1,6 +1,6 @@
 ! Contract MCP contributions with the current mixing coefficients to form orbital-equation
 ! coefficients.
-module assemble_orbital_potential_coefficients_interface
+module orbital_potential_coefficients
     implicit none (type, external)
 
     ! Module interface
@@ -713,4 +713,4 @@ contains
 
         return
     end subroutine assemble_orbital_potential_coefficients
-end module assemble_orbital_potential_coefficients_interface
+end module orbital_potential_coefficients

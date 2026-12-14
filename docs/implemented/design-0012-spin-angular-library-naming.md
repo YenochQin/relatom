@@ -62,7 +62,7 @@
 | `Rmew3jj.f90` | `rmew3jj_i` | [jj_reduced_w_j_three_halves.f90](../../src/lib/spin_angular/jj_reduced_w_j_three_halves.f90) | `jj_reduced_w_j_three_halves` | j = 3/2 的完全约化 W 表。 |
 | `Rmew5jj.f90` | `rmew5jj_i` | [jj_reduced_w_j_five_halves.f90](../../src/lib/spin_angular/jj_reduced_w_j_five_halves.f90) | `jj_reduced_w_j_five_halves` | j = 5/2 的完全约化 W 表。 |
 | `Rmew7jj.f90` | `rmew7jj_i` | [jj_reduced_w_j_seven_halves.f90](../../src/lib/spin_angular/jj_reduced_w_j_seven_halves.f90) | `jj_reduced_w_j_seven_halves` | j = 7/2 的完全约化 W 表入口及低秩条目。 |
-| `Rmew7bjj.f90` | `rmew7bjj_i` | [jj_reduced_w_j_seven_halves_higher_ranks.f90](../../src/lib/spin_angular/jj_reduced_w_j_seven_halves_higher_ranks.f90) | `jj_reduced_w_j_seven_halves_higher_ranks` | j = 7/2 的高秩完全约化 W 表。 |
+| `Rmew7bjj.f90` | `rmew7bjj_i` | [jj_w_7_2_high_k.f90](../../src/lib/spin_angular/jj_w_7_2_high_k.f90) | `jj_w_7_2_high_k` | j = 7/2 的高秩完全约化 W 表。 |
 | `suwjj.f90` | `suwjj_i` | jj_reduced_w_from_cfp.f90（已从应用库移除） | `jj_reduced_w_from_cfp` | 对中间项的两个完全约化 CFP 求和构造 W。 |
 | `a1jj.f90` | `a1jj_i` | [jj_a_matrix_element_few_electrons.f90](../../src/lib/spin_angular/jj_a_matrix_element_few_electrons.f90) | `jj_a_matrix_element_few_electrons` | 少电子高 j 路径中的单个 A 张量矩阵元。 |
 | `wj1.f90` | `wj1_i` | [jj_w_matrix_element.f90](../../src/lib/spin_angular/jj_w_matrix_element.f90) | `jj_w_matrix_element` | 带准自旋投影的 W 张量矩阵元。 |
@@ -99,12 +99,12 @@
 | `oneparticlejj1.f90` | `oneparticlejj1_i` | [one_electron_tensor_same_subshell.f90](../../src/lib/spin_angular/one_electron_tensor_same_subshell.f90) | `one_electron_tensor_same_subshell` | 一般单电子张量作用于同一子壳层。 |
 | `oneparticlejj2.f90` | `oneparticlejj2_i` | [one_electron_tensor_between_subshells.f90](../../src/lib/spin_angular/one_electron_tensor_between_subshells.f90) | `one_electron_tensor_between_subshells` | 一般单电子张量连接两个子壳层。 |
 | `rkco_gg.f90` | `rkco_gg_i` | [two_electron_angular_coefficients.f90](../../src/lib/spin_angular/two_electron_angular_coefficients.f90) | `two_electron_angular_coefficients` | 按两侧占据差分派 Coulomb 和 Breit 双电子项。 |
-| `el1.f90` | `el1_i` | [two_electron_unchanged_occupations.f90](../../src/lib/spin_angular/two_electron_unchanged_occupations.f90) | `two_electron_unchanged_occupations` | 两侧各子壳层占据数相同的双电子项。 |
+| `el1.f90` | `el1_i` | [fixed_occupations.f90](../../src/lib/spin_angular/fixed_occupations.f90) | `fixed_occupations` | 两侧各子壳层占据数相同的双电子项。 |
 | `el2.f90` | `el2_i` | [two_electron_pair_transfer.f90](../../src/lib/spin_angular/two_electron_pair_transfer.f90) | `two_electron_pair_transfer` | 两个电子成对转移于两个子壳层。 |
-| `el3.f90` | `el3_i` | [two_electron_single_transfer.f90](../../src/lib/spin_angular/two_electron_single_transfer.f90) | `two_electron_single_transfer` | 双电子算符中净占据变化等效于一个电子转移的分派入口。 |
+| `el3.f90` | `el3_i` | [single_transfer.f90](../../src/lib/spin_angular/single_transfer.f90) | `single_transfer` | 双电子算符中净占据变化等效于一个电子转移的分派入口。 |
 | `el31.f90` | `el31_i` | [single_transfer_triple_on_first_shell.f90](../../src/lib/spin_angular/single_transfer_triple_on_first_shell.f90) | `single_transfer_triple_on_first_shell` | 净转移一个电子，四个算符中三个作用于编号为 1 的子壳层。 |
 | `el32.f90` | `el32_i` | [single_transfer_triple_on_second_shell.f90](../../src/lib/spin_angular/single_transfer_triple_on_second_shell.f90) | `single_transfer_triple_on_second_shell` | 净转移一个电子，四个算符中三个作用于编号为 2 的子壳层。 |
-| `el33.f90` | `el33_i` | [single_transfer_with_spectator_shell.f90](../../src/lib/spin_angular/single_transfer_with_spectator_shell.f90) | `single_transfer_with_spectator_shell` | 净转移一个电子，第三个子壳层承载两个算符且占据数相同。 |
+| `el33.f90` | `el33_i` | [spectator_transfer.f90](../../src/lib/spin_angular/spectator_transfer.f90) | `spectator_transfer` | 净转移一个电子，第三个子壳层承载两个算符且占据数相同。 |
 | `el4.f90` | `el4_i` | [two_electron_three_shell_transfer.f90](../../src/lib/spin_angular/two_electron_three_shell_transfer.f90) | `two_electron_three_shell_transfer` | 两个电子在三个子壳层间转移的分派入口。 |
 | `el41.f90` | `el41_i` | [three_shell_pair_split_or_join.f90](../../src/lib/spin_angular/three_shell_pair_split_or_join.f90) | `three_shell_pair_split_or_join` | 两个电子从同一壳层分至两个壳层，或由两个壳层汇入同一壳层。 |
 | `el5.f90` | `el5_i` | [two_electron_four_shell_transfer.f90](../../src/lib/spin_angular/two_electron_four_shell_transfer.f90) | `two_electron_four_shell_transfer` | 四个子壳层各变化一个电子时的双电子分派入口。 |

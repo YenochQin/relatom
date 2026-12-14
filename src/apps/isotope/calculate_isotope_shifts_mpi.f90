@@ -58,12 +58,12 @@ contains
         ! Procedure interfaces
         use read_field_shift_factors_interface, only: read_field_shift_factors
         use read_seltzer_field_shift_factors_interface, only: read_seltzer_field_shift_factors
-        use calculate_seltzer_field_shift_factors_interface, only: calculate_seltzer_field_shift_factors
+        use seltzer_field_shift, only: calculate_seltzer_field_shift_factors
         use read_field_shift_factors_mpi_interface, only: read_field_shift_factors_mpi
-        use read_seltzer_field_shift_factors_mpi_interface, only: read_seltzer_field_shift_factors_mpi
+        use seltzer_factor_input_mpi, only: read_seltzer_field_shift_factors_mpi
         use calculate_field_shift_factors_interface, only: calculate_field_shift_factors
         use calculate_field_shift_factors_mpi_interface, only: calculate_field_shift_factors_mpi
-        use calculate_seltzer_field_shift_factors_mpi_interface, only: calculate_seltzer_field_shift_factors_mpi
+        use seltzer_field_shift_mpi, only: calculate_seltzer_field_shift_factors_mpi
         use read_specific_mass_shift_interface, only: read_specific_mass_shift
         use read_specific_mass_shift_mpi_interface, only: read_specific_mass_shift_mpi
         use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift

@@ -14,7 +14,7 @@ contains
 
         ! Procedure interfaces
         use mohr_self_energy_factor_interface, only: mohr_self_energy_factor
-        use klarsfeld_maquet_self_energy_factor_interface, only: klarsfeld_maquet_self_energy_factor
+        use klarsfeld_maquet_self_energy, only: klarsfeld_maquet_self_energy_factor
         implicit none (type, external)
 
         ! Arguments

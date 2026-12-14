@@ -28,7 +28,7 @@ contains
         use mcp_coefficient_output, only: buffer_mcp_coefficient
         use subshell_product_a_aw, only: evaluate_subshell_product_a_aw
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         implicit none (type, external)
 
         ! Arguments

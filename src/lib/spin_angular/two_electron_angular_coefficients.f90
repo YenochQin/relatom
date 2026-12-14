@@ -20,9 +20,9 @@ contains
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use two_electron_csf_filter, only: check_two_electron_csf_pair
         use csf_pair_quantum_numbers, only: prepare_csf_pair_quantum_numbers
-        use two_electron_unchanged_occupations, only: accumulate_two_electron_unchanged_occupations
+        use fixed_occupations, only: accumulate_two_electron_unchanged_occupations
         use two_electron_pair_transfer, only: accumulate_two_electron_pair_transfer
-        use two_electron_single_transfer, only: accumulate_two_electron_single_transfer
+        use single_transfer, only: accumulate_two_electron_single_transfer
         use two_electron_three_shell_transfer, only: accumulate_three_shell_transfers
         use two_electron_four_shell_transfer, only: accumulate_four_shell_transfers
         use closed_shell_mcp, only: calculate_closed_shell_mcp

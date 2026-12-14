@@ -8,7 +8,7 @@ program mcp_reader_io
     use scf_iteration_state, only: orbital_occupation_weights, direct_coefficient_capacity, exchange_coefficient_capacity, &
         y_potential_coefficient_capacity, direct_coefficient_count, direct_coefficients
     use connect_mcp_files_interface, only: connect_mcp_files
-    use assemble_orbital_potential_coefficients_interface, only: assemble_orbital_potential_coefficients
+    use orbital_potential_coefficients, only: assemble_orbital_potential_coefficients
 #ifdef MCP_MPI
     use mpi_state, only: mpi_barrier, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_finalize, mpi_init, &
         mpi_process_count, mpi_rank

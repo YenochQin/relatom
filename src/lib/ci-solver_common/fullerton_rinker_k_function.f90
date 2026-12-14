@@ -1,5 +1,5 @@
 ! Evaluate the Fullerton–Rinker K functions for the vacuum-polarization potential.
-module fullerton_rinker_k_function_interface
+module fullerton_rinker_k
     implicit none (type, external)
 
     ! Module interface
@@ -112,4 +112,4 @@ contains
         end if
         fullerton_rinker_k_function = polynomial_coefficients(1,1)
     end function fullerton_rinker_k_function
-end module fullerton_rinker_k_function_interface
+end module fullerton_rinker_k

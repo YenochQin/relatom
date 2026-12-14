@@ -22,7 +22,7 @@ program rci_mpi_main
     use mpi_io_errors, only: terminal_abort => abort_input_mpi
     use mpi_csf_block_input, only: open_csf_blocks_mpi
     use mpi_io_errors, only: abort_input_mpi
-    use breit_radial_integral_coefficients, only: set_breit_abort_handler
+    use breit_radial_weights, only: set_breit_abort_handler
 
     use rci_matrix_reuse, only: parse_matrix_reuse_options, matrix_reuse_help, bind_matrix_run, seal_matrix_source, &
         save_matrix_source

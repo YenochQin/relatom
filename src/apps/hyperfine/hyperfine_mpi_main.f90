@@ -36,7 +36,7 @@ program hyperfine_mpi_main
     use log_factorial_table, only: initialize_log_factorial_table
 
     ! Procedure interfaces
-    use calculate_hyperfine_matrix_elements_mpi_interface, only: calculate_hyperfine_matrix_elements_mpi
+    use hyperfine_matrix_mpi, only: calculate_hyperfine_matrix_elements_mpi
 
     ! Module dependencies
     use mpi_utilities, only: reduce_mpi_real_max_to_root

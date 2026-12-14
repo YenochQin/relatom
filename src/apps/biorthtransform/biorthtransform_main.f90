@@ -39,7 +39,7 @@ program biorthtransform_main
     use calculate_orbital_overlap_matrix_interface, only: calculate_orbital_overlap_matrix
     use calculate_subshell_overlap_interface, only: calculate_subshell_overlap
     use transform_orbital_sets_interface, only: transform_orbital_sets
-    use write_transformed_radial_wavefunctions_interface, only: write_transformed_radial_wavefunctions
+    use transformed_wavefunction_output, only: write_transformed_radial_wavefunctions
     use prepare_biorthogonal_mcp_interface, only: prepare_biorthogonal_mcp
 
     ! Module dependencies

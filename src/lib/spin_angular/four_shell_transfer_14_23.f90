@@ -31,7 +31,7 @@ contains
         use wigner_6j, only: wigner_6j_value
         use mcp_coefficient_output, only: buffer_mcp_coefficient
         use angular_momentum_triangle, only: satisfies_angular_triangle
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         implicit none (type, external)
 

@@ -1,5 +1,5 @@
 ! Evaluate Coulomb or Breit terms with unchanged subshell occupations.
-module two_electron_unchanged_occupations
+module fixed_occupations
     ! Module dependencies
     use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
@@ -28,7 +28,7 @@ contains
         use mcp_coefficient_output, only: buffer_mcp_coefficient
         use jj_ww_scalar_matrix_element, only: evaluate_jj_scalar_ww
         use wigner_6j, only: wigner_6j_value
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         use subshell_product_w_w, only: evaluate_subshell_product_w_w
         implicit none (type, external)
@@ -375,4 +375,4 @@ contains
             stop
         end subroutine report_rank_limit
     end subroutine accumulate_two_electron_unchanged_occupations
-end module two_electron_unchanged_occupations
+end module fixed_occupations

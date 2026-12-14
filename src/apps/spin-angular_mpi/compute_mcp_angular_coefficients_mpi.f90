@@ -1,5 +1,5 @@
 ! Generate this rank's angular contributions to one spin-angular symmetry block.
-module compute_mcp_angular_coefficients_mpi_interface
+module mcp_angular_coefficients_mpi
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
@@ -322,4 +322,4 @@ contains
             rank_local_count = rank_local_count + 1
         end subroutine increment_count
     end subroutine compute_spin_angular_coefficients_mpi
-end module compute_mcp_angular_coefficients_mpi_interface
+end module mcp_angular_coefficients_mpi

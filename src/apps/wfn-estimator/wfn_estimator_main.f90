@@ -24,7 +24,7 @@ program wfn_estimator_main
     use read_calculation_options_interface, only: read_calculation_options
     use write_input_summary_interface, only: write_input_summary
     use generate_initial_radial_wavefunctions_interface, only: generate_initial_radial_wavefunctions
-    use write_initial_wavefunction_summary_interface, only: write_initial_wavefunction_summary
+    use initial_wavefunction_summary, only: write_initial_wavefunction_summary
 
     ! Module dependencies
     use radial_orbital_orthogonalization, only: orthogonalize_radial_orbitals

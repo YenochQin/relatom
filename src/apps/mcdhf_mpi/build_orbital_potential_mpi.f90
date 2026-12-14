@@ -15,7 +15,7 @@ contains
         use mpi_state, only: mpi_allreduce, mpi_comm_world, mpi_double_precision, mpi_error_code, mpi_process_count, mpi_sum
 
         ! Procedure interfaces
-        use assemble_orbital_potential_coefficients_interface, only: assemble_orbital_potential_coefficients
+        use orbital_potential_coefficients, only: assemble_orbital_potential_coefficients
         use build_direct_radial_potential_interface, only: build_direct_radial_potential
         use build_exchange_radial_potential_interface, only: build_exchange_radial_potential
         use apply_lagrange_constraints_interface, only: apply_lagrange_constraints

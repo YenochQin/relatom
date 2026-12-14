@@ -1,6 +1,6 @@
 ! Contract MCP contributions with the current mixing coefficients to form orbital-equation
 ! coefficients.
-module assemble_orbital_potential_coefficients_interface
+module orbital_potential_coefficients
     implicit none (type, external)
 
     ! Module interface
@@ -466,4 +466,4 @@ contains
             normalized_group_coefficient = 0.5_real64*normalized_group_coefficient/current_orbital_weight
         end function normalized_sum
     end subroutine assemble_orbital_potential_coefficients
-end module assemble_orbital_potential_coefficients_interface
+end module orbital_potential_coefficients

@@ -262,7 +262,7 @@ A_{LR}(m)=
 \end{cases}
 $$
 
-[jj_reduced_w.f90](jj_reduced_w.f90) 按 $(j,k_q,k)$ 选择 $\widetilde W^{(k_q,k)}$ 的表值，$k_q$ 为准自旋秩，$k$ 为角动量秩。表分为 [$j=\tfrac12$](jj_reduced_w_j_one_half.f90)、[$\tfrac32$](jj_reduced_w_j_three_halves.f90)、[$\tfrac52$](jj_reduced_w_j_five_halves.f90)、[$\tfrac72$ 低秩](jj_reduced_w_j_seven_halves.f90)和 [$\tfrac72$ 高秩](jj_reduced_w_j_seven_halves_higher_ranks.f90)。最后一组在调换项索引时乘 $\eta_4(2J_R-2J_L+2Q_R-2Q_L)$。
+[jj_reduced_w.f90](jj_reduced_w.f90) 按 $(j,k_q,k)$ 选择 $\widetilde W^{(k_q,k)}$ 的表值，$k_q$ 为准自旋秩，$k$ 为角动量秩。表分为 [$j=\tfrac12$](jj_reduced_w_j_one_half.f90)、[$\tfrac32$](jj_reduced_w_j_three_halves.f90)、[$\tfrac52$](jj_reduced_w_j_five_halves.f90)、[$\tfrac72$ 低秩](jj_reduced_w_j_seven_halves.f90)和 [$\tfrac72$ 高秩](jj_w_7_2_high_k.f90)。最后一组在调换项索引时乘 $\eta_4(2J_R-2J_L+2Q_R-2Q_L)$。
 
 [jj_w_matrix_element.f90](jj_w_matrix_element.f90) 用两个 $A$ 的准自旋投影 $m_1,m_2$ 恢复占据依赖。令 $m=m_1+m_2$，通过对应的选择规则后，
 
@@ -481,8 +481,8 @@ $$
 
 | 条件 | 双电子角向路径 |
 | --- | --- |
-| $D=0$ | [two_electron_unchanged_occupations.f90](two_electron_unchanged_occupations.f90)，一壳或两壳占据保持 |
-| $D=2$ | [two_electron_single_transfer.f90](two_electron_single_transfer.f90)，净转移一个电子 |
+| $D=0$ | [fixed_occupations.f90](fixed_occupations.f90)，一壳或两壳占据保持 |
+| $D=2$ | [single_transfer.f90](single_transfer.f90)，净转移一个电子 |
 | $D=4,\ G=40$ | [two_electron_pair_transfer.f90](two_electron_pair_transfer.f90)，两个电子成对转移 |
 | $D=4,\ G=22$ | [two_electron_three_shell_transfer.f90](two_electron_three_shell_transfer.f90)，三壳层间分出或汇入一对电子 |
 | $D=4,\ G=4$ | [two_electron_four_shell_transfer.f90](two_electron_four_shell_transfer.f90)，按四壳层位置选择配对 |
@@ -539,12 +539,12 @@ $N_{\mathrm{span}}(p,q)$ 是从两个活跃位置中较早者到较晚者之前�
 | 两壳层成对转移 | `gg1122` 与 $R_2$ | $-\tfrac12\,\mathcal U(k;1,2;2,1;t_1+t_2+2k+2\lambda)$ |
 | [第一壳层有三个张量](single_transfer_triple_on_first_shell.f90) | `gg1222` 按 $(2,1)$ 取壳，$R_2$ 的秩为 $j_2$ | $-s_{12}\mathcal U(k;2,1;1,1;2t_1+2k+2\lambda)$ |
 | [第二壳层有三个张量](single_transfer_triple_on_second_shell.f90) | `gg1112` 按 $(2,1)$ 取壳，$R_2$ 的秩为 $j_1$ | $-s_{12}\mathcal U(k;2,2;1,2;2t_2+2k+2\lambda)$ |
-| [另有一个占据不变的壳层](single_transfer_with_spectator_shell.f90) | `gg1233` 与按 $(2,1,3)$ 计算的置换 $R_3$ | 直接路径为 $s_{12}s_{\mathrm{perm}}\mathcal D(k)$，交叉路径为 $s_{12}s_{\mathrm{perm}}\mathcal U(k;1,3;3,2;0)$ |
+| [另有一个占据不变的壳层](spectator_transfer.f90) | `gg1233` 与按 $(2,1,3)$ 计算的置换 $R_3$ | 直接路径为 $s_{12}s_{\mathrm{perm}}\mathcal D(k)$，交叉路径为 $s_{12}s_{\mathrm{perm}}\mathcal U(k;1,3;3,2;0)$ |
 | [三壳层分出或汇入一对](three_shell_pair_split_or_join.f90) | `gg1233` 与按 $(1,2,3)$ 计算的置换 $R_3$ | $-s_{12}s_{\mathrm{perm}}\mathcal U(k;3,1;2,3;\theta)$。两种排序的 $\theta$ 分别为 $t_3+t_1+2\lambda+2k$、$t_2+t_3+2\lambda+2k$ |
 
 表中 $s_{\mathrm{perm}}$ 在单转移有旁观壳层时按 $(2,1,3,3)$ 计算，在三壳层分出或汇入一对时按 $(3,1,2,3)$ 计算，其中数字指例程中的壳层参数位置。双电子入口只向这些分支传入相容的占据。三张量分支还分别要求 $t_2-\lambda+1$ 或 $t_1-\lambda+1$ 为偶数；三壳层分出或汇入一对时根据排序在两者中选择。
 
-[two_electron_unchanged_occupations.f90](two_electron_unchanged_occupations.f90) 的单壳层路径改用 $M_\lambda=(WW)^0_\lambda$。以该壳层角动量 $j$ 为例，
+[fixed_occupations.f90](fixed_occupations.f90) 的单壳层路径改用 $M_\lambda=(WW)^0_\lambda$。以该壳层角动量 $j$ 为例，
 
 $$
 V^k=
@@ -580,14 +580,14 @@ $$
 
 若 $L_{ab}=-1$，代码取 $L_{ab}=1$。两个下界奇偶不同则拒绝该配对。令 $L$ 为两个下界的较大值，$U$ 为两个上界的较小值，则准许的 $\nu$ 为 $L,L+2,\ldots\le U$。代码返回起点 $L$ 和整数项数 $1+\operatorname{trunc}((U-L)/2)$，对应 `first_direct_nu`、`direct_nu_count` 或交换路径的两项。同侧两个轨道标签相同时跳过交换范围，其余轨道相等关系用于选择积分子类。
 
-对固定多极阶数 $k$，普通多壳层路径对允许的 $\nu\in\{k-1,k,k+1\}$ 调用 [`calculate_breit_radial_integral_coefficients`](../breit_angular_support/breit_radial_integral_coefficients.f90)。设 $A_k^{D/E}$ 为对应的重耦合结果（例如四壳层表中的 $B_k$），$s_\mu^{D/E}(\nu,k)$ 为该过程返回的第 $\mu$ 个张量因子。`direct_breit_coefficients` 和 `exchange_breit_coefficients` 实现
+对固定多极阶数 $k$，普通多壳层路径对允许的 $\nu\in\{k-1,k,k+1\}$ 调用 [`calculate_breit_radial_integral_coefficients`](../breit_angular_support/breit_radial_weights.f90)。设 $A_k^{D/E}$ 为对应的重耦合结果（例如四壳层表中的 $B_k$），$s_\mu^{D/E}(\nu,k)$ 为该过程返回的第 $\mu$ 个张量因子。`direct_breit_coefficients` 和 `exchange_breit_coefficients` 实现
 
 $$
 B_{\mu,\nu}^{D/E}=\sum_{k:\,|\nu-k|\le1}
 A_k^{D/E}\,s_\mu^{D/E}(\nu,k).
 $$
 
-累加前按各分支检查轨道三角、径向阶数奇偶与下标范围。数组列号为 $1+(\nu-L)/2$。例如四壳层直接路径的 $\mu=1,\ldots,4$ 按径向阶数 $\nu$ 和积分类型 1 传给 `collect_breit_angular_coefficient`，$\mu=5,\ldots,12$ 按 $\nu+1$ 和类型 2 传给 `collect_breit_angular_coefficient`，各槽带有自己的轨道排列。单壳层路径直接发出 $-s_1 A_k/(2\sqrt{[J_{L,a}]})$；有三个张量落在同一壳层的单转移分支直接发出 $-s_1 A_k$。具体分支的排列和索引见[单壳层与同占据](two_electron_unchanged_occupations.f90)、[第一壳层三张量](single_transfer_triple_on_first_shell.f90)、[第二壳层三张量](single_transfer_triple_on_second_shell.f90)及[四壳层积分累加](four_shell_transfer_12_34.f90)。
+累加前按各分支检查轨道三角、径向阶数奇偶与下标范围。数组列号为 $1+(\nu-L)/2$。例如四壳层直接路径的 $\mu=1,\ldots,4$ 按径向阶数 $\nu$ 和积分类型 1 传给 `collect_breit_angular_coefficient`，$\mu=5,\ldots,12$ 按 $\nu+1$ 和类型 2 传给 `collect_breit_angular_coefficient`，各槽带有自己的轨道排列。单壳层路径直接发出 $-s_1 A_k/(2\sqrt{[J_{L,a}]})$；有三个张量落在同一壳层的单转移分支直接发出 $-s_1 A_k$。具体分支的排列和索引见[单壳层与同占据](fixed_occupations.f90)、[第一壳层三张量](single_transfer_triple_on_first_shell.f90)、[第二壳层三张量](single_transfer_triple_on_second_shell.f90)及[四壳层积分累加](four_shell_transfer_12_34.f90)。
 
 ## 来源
 

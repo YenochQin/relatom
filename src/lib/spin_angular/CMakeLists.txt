@@ -9,7 +9,7 @@ add_library(spin_angular STATIC
     jj_reduced_w_j_one_half.f90
     jj_reduced_w_j_three_halves.f90
     jj_reduced_w_j_five_halves.f90
-    jj_reduced_w_j_seven_halves_higher_ranks.f90
+    jj_w_7_2_high_k.f90
     jj_reduced_w_j_seven_halves.f90
     jj_reduced_cfp.f90
     jj_reduced_w.f90
@@ -64,12 +64,12 @@ add_library(spin_angular STATIC
     subshell_product_a_aw.f90
     subshell_product_a_a_w.f90
     subshell_product_a_a_a_a.f90
-    two_electron_unchanged_occupations.f90
+    fixed_occupations.f90
     two_electron_pair_transfer.f90
     single_transfer_triple_on_first_shell.f90
     single_transfer_triple_on_second_shell.f90
-    single_transfer_with_spectator_shell.f90
-    two_electron_single_transfer.f90
+    spectator_transfer.f90
+    single_transfer.f90
     three_shell_pair_split_or_join.f90
     two_electron_three_shell_transfer.f90
     four_shell_transfer_12_34.f90

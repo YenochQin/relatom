@@ -9,7 +9,12 @@
     "src/apps/rdensity/natural_orbitals.f90": "src/apps/radial-density/natural_orbitals.f90",
     "src/apps/rdensity/rdensity.f90": "src/apps/radial-density/radial_density_main.f90",
     "src/apps/rdensity/read_mixing_blocks.f90": "src/apps/radial-density/read_mixing_blocks.f90",
-    "src/apps/rdensity/read_radial_density_input.f90": "src/apps/radial-density/read_radial_density_input.f90"
+    "src/apps/rdensity/read_radial_density_input.f90": "src/apps/radial-density/read_radial_density_input.f90",
+    "src/lib/breit_angular_support/breit_radial_integral_coefficients.f90": "src/lib/breit_angular_support/breit_radial_weights.f90",
+    "src/lib/spin_angular/jj_reduced_w_j_seven_halves_higher_ranks.f90": "src/lib/spin_angular/jj_w_7_2_high_k.f90",
+    "src/lib/spin_angular/single_transfer_with_spectator_shell.f90": "src/lib/spin_angular/spectator_transfer.f90",
+    "src/lib/spin_angular/two_electron_single_transfer.f90": "src/lib/spin_angular/single_transfer.f90",
+    "src/lib/spin_angular/two_electron_unchanged_occupations.f90": "src/lib/spin_angular/fixed_occupations.f90"
   },
   "newly_indexed_source_files": [
     "src/apps/spin-angular_mpi/native_lbl_reuse.f90",
@@ -416,7 +421,7 @@
       }
     },
     "src/apps/hyperfine/calculate_hyperfine_matrix_elements_mpi.f90": {
-      "calculate_hyperfine_matrix_elements_mpi_interface::calculate_hyperfine_matrix_elements_mpi": {
+      "hyperfine_matrix_mpi::calculate_hyperfine_matrix_elements_mpi": {
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval.",
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       }
@@ -464,13 +469,13 @@
       }
     },
     "src/apps/isotope/calculate_seltzer_field_shift_factors.f90": {
-      "calculate_seltzer_field_shift_factors_interface::calculate_seltzer_field_shift_factors": {
+      "seltzer_field_shift::calculate_seltzer_field_shift_factors": {
         "distributed": "True for MPI-format progress reporting from rank zero.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval."
       }
     },
     "src/apps/isotope/calculate_seltzer_field_shift_factors_mpi.f90": {
-      "calculate_seltzer_field_shift_factors_mpi_interface::calculate_seltzer_field_shift_factors_mpi": {
+      "seltzer_field_shift_mpi::calculate_seltzer_field_shift_factors_mpi": {
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval."
       }
     },
@@ -531,7 +536,7 @@
       }
     },
     "src/apps/isotope/read_seltzer_field_shift_factors_mpi.f90": {
-      "read_seltzer_field_shift_factors_mpi_interface::read_seltzer_field_shift_factors_mpi": {
+      "seltzer_factor_input_mpi::read_seltzer_field_shift_factors_mpi": {
         "previous_reported_column": "Most recent CSF column passed to the progress reporter.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval."
       }
@@ -565,7 +570,7 @@
       }
     },
     "src/apps/mcdhf/assemble_orbital_potential_coefficients.f90": {
-      "assemble_orbital_potential_coefficients_interface::assemble_orbital_potential_coefficients": {
+      "orbital_potential_coefficients::assemble_orbital_potential_coefficients": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       }
     },
@@ -723,13 +728,13 @@
       }
     },
     "src/apps/spin-angular/compute_mcp_angular_coefficients.f90": {
-      "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients": {
+      "mcp_angular_coefficients::compute_spin_angular_coefficients": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
         "progress": "Throttled progress reporter local to the current angular block.",
         "record_message": "Diagnostic for a failed record transfer or positioning operation.",
         "record_status": "Status of the current record transfer or positioning operation."
       },
-      "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients::store_contribution": {
+      "mcp_angular_coefficients::compute_spin_angular_coefficients::store_contribution": {
         "buffered_counts": "Number of buffered records in each sorting channel.",
         "grew": "True if buffer growth succeeded.",
         "new_capacity": "Allocated number of entries after growth."
@@ -814,7 +819,7 @@
       }
     },
     "src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90": {
-      "compute_mcp_angular_coefficients_mpi_interface::compute_spin_angular_coefficients_mpi": {
+      "mcp_angular_coefficients_mpi::compute_spin_angular_coefficients_mpi": {
         "block_sorted_counts": "Rank-zero reduced record counts [one-electron T, two-electron V] for this symmetry block.",
         "local_sorted_counts": "Local record counts [one-electron T, two-electron V] for this symmetry block.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval.",
@@ -966,7 +971,7 @@
       }
     },
     "src/apps/wfn-estimator/write_initial_wavefunction_summary.f90": {
-      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary": {
+      "initial_wavefunction_summary::write_initial_wavefunction_summary": {
         "cells": "Formatted numbers for each initial orbital and numeric column.",
         "integer_exponents": "True when all unrounded origin exponents are integral.",
         "normal_width": "Default widths of the four real columns and the grid index.",
@@ -975,25 +980,25 @@
         "final_report": "Emit the final file legend and orthogonalized orbital title.",
         "sources": "Display labels for the current orbital table."
       },
-      "write_initial_wavefunction_summary_interface::append_cells": {
+      "initial_wavefunction_summary::append_cells": {
         "column": "One-based numeric column in the current orbital report.",
         "edge": "Last display column of the right-aligned field.",
         "row": "Formatted record for a row of the output table.",
         "values": "Formatted fields for one orbital.",
         "widths": "Column widths after accounting for scientific notation and grid indices."
       },
-      "write_initial_wavefunction_summary_interface::orbital_number": {
+      "initial_wavefunction_summary::orbital_number": {
         "text": "Formatted text for display.",
         "value": "Unrounded orbital property.",
         "width": "Available field width in display columns."
       },
-      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@69": {
+      "initial_wavefunction_summary::write_initial_wavefunction_summary::associate@69": {
         "source": "Displayed source label or estimate description of this orbital."
       },
-      "write_initial_wavefunction_summary_interface::write_initial_wavefunction_summary::associate@48": {
+      "initial_wavefunction_summary::write_initial_wavefunction_summary::associate@48": {
         "values": "Formatted fields for one orbital."
       },
-      "write_initial_wavefunction_summary_interface::report_source_files": {
+      "initial_wavefunction_summary::report_source_files": {
         "descriptions": "Unmodified input paths and generated orbital descriptions.",
         "file_count": "Number of distinct wavefunction inputs still in use.",
         "file_index": "One-based position of a source in the file legend.",
@@ -1132,7 +1137,7 @@
       }
     },
     "src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90": {
-      "write_transformed_radial_wavefunctions_interface::write_transformed_radial_wavefunctions::write_orbitals": {
+      "transformed_wavefunction_output::write_transformed_radial_wavefunctions::write_orbitals": {
         "energies": "Orbital energies written to the orbital records, in hartree.",
         "kappa": "Signed relativistic orbital quantum number kappa.",
         "orbitals": "Radial orbital set used by the procedure. P and Q have grid point as first index and orbital as second.",
@@ -3357,9 +3362,9 @@
         ]
       }
     },
-    "src/lib/spin_angular/two_electron_single_transfer.f90": {
-      "two_electron_single_transfer::accumulate_two_electron_single_transfer::report_invalid_shell_transfer": {
-        "src/lib/spin_angular/two_electron_single_transfer.f90": [
+    "src/lib/spin_angular/single_transfer.f90": {
+      "single_transfer::accumulate_two_electron_single_transfer::report_invalid_transfer": {
+        "src/lib/spin_angular/single_transfer.f90": [
           25,
           43,
           61,
@@ -3384,9 +3389,9 @@
         ]
       }
     },
-    "src/lib/spin_angular/two_electron_unchanged_occupations.f90": {
-      "two_electron_unchanged_occupations::accumulate_two_electron_unchanged_occupations::report_rank_limit": {
-        "src/lib/spin_angular/two_electron_unchanged_occupations.f90": [
+    "src/lib/spin_angular/fixed_occupations.f90": {
+      "fixed_occupations::accumulate_two_electron_unchanged_occupations::report_rank_limit": {
+        "src/lib/spin_angular/fixed_occupations.f90": [
           170,
           214,
           250,
@@ -3394,9 +3399,9 @@
         ]
       }
     },
-    "src/lib/spin_angular/single_transfer_with_spectator_shell.f90": {
-      "single_transfer_with_spectator_shell::accumulate_single_transfer_with_spectator_shell::report_rank_limit": {
-        "src/lib/spin_angular/single_transfer_with_spectator_shell.f90": [
+    "src/lib/spin_angular/spectator_transfer.f90": {
+      "spectator_transfer::accumulate_single_transfer_with_spectator_shell::report_rank_limit": {
+        "src/lib/spin_angular/spectator_transfer.f90": [
           126,
           175,
           213,
@@ -3632,7 +3637,7 @@
       }
     },
     "src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90": {
-      "write_transformed_radial_wavefunctions_interface::write_transformed_radial_wavefunctions::write_orbitals": {
+      "transformed_wavefunction_output::write_transformed_radial_wavefunctions::write_orbitals": {
         "src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90": [
           25,
           28
@@ -3643,6 +3648,36 @@
   "moved_scopes": {
     "src/apps/radial-density/radial_density_main.f90": {
       "rdensity": "radial_density"
+    },
+    "src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90": {
+      "write_transformed_radial_wavefunctions_interface::write_transformed_radial_wavefunctions": "transformed_wavefunction_output::write_transformed_radial_wavefunctions"
+    },
+    "src/lib/breit_angular_support/breit_radial_weights.f90": {
+      "breit_radial_integral_coefficients": "breit_radial_weights",
+      "breit_radial_integral_coefficients::set_breit_abort_handler": "breit_radial_weights::set_breit_abort_handler",
+      "breit_radial_integral_coefficients::calculate_breit_radial_integral_coefficients": "breit_radial_weights::calculate_breit_radial_integral_coefficients",
+      "breit_radial_integral_coefficients::calculate_breit_radial_integral_coefficients::stop_invalid_orbital_combination": "breit_radial_weights::calculate_breit_radial_integral_coefficients::fail_breit_case"
+    },
+    "src/lib/ci-solver_common/fullerton_rinker_k_function.f90": {
+      "fullerton_rinker_k_function_interface::fullerton_rinker_k_function": "fullerton_rinker_k::fullerton_rinker_k_function"
+    },
+    "src/lib/ci-solver_common/fullerton_rinker_l_function.f90": {
+      "fullerton_rinker_l_function_interface::fullerton_rinker_l_function": "fullerton_rinker_l::fullerton_rinker_l_function"
+    },
+    "src/lib/ci-solver_common/klarsfeld_maquet_self_energy_factor.f90": {
+      "klarsfeld_maquet_self_energy_factor_interface::klarsfeld_maquet_self_energy_factor": "klarsfeld_maquet_self_energy::klarsfeld_maquet_self_energy_factor"
+    },
+    "src/lib/spin_angular/fixed_occupations.f90": {
+      "two_electron_unchanged_occupations::accumulate_two_electron_unchanged_occupations": "fixed_occupations::accumulate_two_electron_unchanged_occupations"
+    },
+    "src/lib/spin_angular/jj_w_7_2_high_k.f90": {
+      "jj_reduced_w_j_seven_halves_higher_ranks::evaluate_reduced_w_j_seven_halves_high_rank": "jj_w_7_2_high_k::evaluate_reduced_w_j_seven_halves_high_rank"
+    },
+    "src/lib/spin_angular/single_transfer.f90": {
+      "two_electron_single_transfer::accumulate_two_electron_single_transfer": "single_transfer::accumulate_two_electron_single_transfer"
+    },
+    "src/lib/spin_angular/spectator_transfer.f90": {
+      "single_transfer_with_spectator_shell::accumulate_single_transfer_with_spectator_shell": "spectator_transfer::accumulate_single_transfer_with_spectator_shell"
     }
   }
 }

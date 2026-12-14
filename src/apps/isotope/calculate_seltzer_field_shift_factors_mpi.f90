@@ -1,5 +1,5 @@
 ! Distribute the Seltzer field-shift matrix-element calculation across MPI ranks.
-module calculate_seltzer_field_shift_factors_mpi_interface
+module seltzer_field_shift_mpi
     implicit none (type, external)
 
     ! Module interface
@@ -217,4 +217,4 @@ contains
         call manage_angular_coefficient_buffer (3)
         return
     end subroutine calculate_seltzer_field_shift_factors_mpi
-end module calculate_seltzer_field_shift_factors_mpi_interface
+end module seltzer_field_shift_mpi

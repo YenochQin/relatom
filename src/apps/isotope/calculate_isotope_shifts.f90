@@ -58,7 +58,7 @@ contains
         use read_specific_mass_shift_interface, only: read_specific_mass_shift
         use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift
         use fit_electron_density_interface, only: fit_electron_density, density_fit_point_count
-        use calculate_seltzer_field_shift_factors_interface, only: calculate_seltzer_field_shift_factors
+        use seltzer_field_shift, only: calculate_seltzer_field_shift_factors
         use read_seltzer_field_shift_factors_interface, only: read_seltzer_field_shift_factors
 
         implicit none (type, external)

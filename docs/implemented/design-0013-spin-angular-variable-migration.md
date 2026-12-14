@@ -435,7 +435,7 @@
 | `jbb` | `middle_sorted_shell` | 形参 |  |
 | `jcc` | `last_sorted_shell` | 形参 |  |
 
-### [el1](../../src/lib/spin_angular/two_electron_unchanged_occupations.f90)
+### [el1](../../src/lib/spin_angular/fixed_occupations.f90)
 
 | 原名 | 迁移后 | 角色 | 备注 |
 | --- | --- | --- | --- |
@@ -552,7 +552,7 @@
 | `s` | `breit_factors` | 局部量 |  |
 | `cond` | `direct_breit_coefficients` | 局部量 |  |
 
-### [el3](../../src/lib/spin_angular/two_electron_single_transfer.f90)
+### [el3](../../src/lib/spin_angular/single_transfer.f90)
 
 | 原名 | 迁移后 | 角色 | 备注 |
 | --- | --- | --- | --- |
@@ -685,7 +685,7 @@
 | `recc` | `recoupling_factor` | 局部量 |  |
 | `s` | `breit_factors` | 局部量 |  |
 
-### [el33](../../src/lib/spin_angular/single_transfer_with_spectator_shell.f90)
+### [el33](../../src/lib/spin_angular/spectator_transfer.f90)
 
 | 原名 | 迁移后 | 角色 | 备注 |
 | --- | --- | --- | --- |
@@ -1993,7 +1993,7 @@
 | `i05p` | `w_numerators_0_5_group_1` | DATA 初始化 |  |
 | `i05a` | `w_numerators_0_5_group_2` | DATA 初始化 |  |
 
-### [rmew7bjj](../../src/lib/spin_angular/jj_reduced_w_j_seven_halves_higher_ranks.f90)
+### [rmew7bjj](../../src/lib/spin_angular/jj_w_7_2_high_k.f90)
 
 | 原名 | 迁移后 | 角色 | 备注 |
 | --- | --- | --- | --- |

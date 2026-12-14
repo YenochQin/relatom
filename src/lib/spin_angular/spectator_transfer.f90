@@ -1,5 +1,5 @@
 ! Evaluate single-electron transfer with a pair tensor on an unchanged subshell.
-module single_transfer_with_spectator_shell
+module spectator_transfer
     ! Module dependencies
     use coulomb_angular_factor, only: coulomb_angular_factor_value
     implicit none (type, external)
@@ -32,7 +32,7 @@ contains
         use breit_radial_rank_ranges, only: breit_rank_bounds
         use subshell_product_a_a_w, only: evaluate_subshell_product_a_a_w
         use mcp_coefficient_output, only: buffer_mcp_coefficient
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         use wigner_6j, only: wigner_6j_value
         implicit none (type, external)
@@ -358,4 +358,4 @@ contains
             stop
         end subroutine report_rank_limit
     end subroutine accumulate_single_transfer_with_spectator_shell
-end module single_transfer_with_spectator_shell
+end module spectator_transfer

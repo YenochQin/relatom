@@ -38,7 +38,7 @@ program rangular_main
     use open_temporary_mcp_channels_interface, only: open_temporary_mcp_channels
 
     ! Procedure interfaces
-    use compute_mcp_angular_coefficients_interface, only: compute_spin_angular_coefficients
+    use mcp_angular_coefficients, only: compute_spin_angular_coefficients
     implicit none (type, external)
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer(int64) :: start_clock_count

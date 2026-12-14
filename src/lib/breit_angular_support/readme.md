@@ -5,7 +5,7 @@
 | 源文件 | 职责 |
 | --- | --- |
 | [breit_angular_coefficient_buffer.f90](breit_angular_coefficient_buffer.f90) | 定义外部 `collect_breit_angular_coefficient` 的显式接口和无筛选的模块存储过程。 |
-| [breit_radial_integral_coefficients.f90](breit_radial_integral_coefficients.f90) | 模块过程 `calculate_breit_radial_integral_coefficients` 计算 Breit 有效相互作用展开中各径向积分的权重。 |
+| [breit_radial_weights.f90](breit_radial_weights.f90) | 模块过程 `calculate_breit_radial_integral_coefficients` 计算 Breit 有效相互作用展开中各径向积分的权重。 |
 | [collect_breit_angular_coefficient.f90](collect_breit_angular_coefficient.f90) | 默认外部收集过程，组装积分标签、按调试标志打印并追加系数。 |
 
 ## 角系数缓冲
@@ -27,7 +27,7 @@ RCI 用类型码的绝对值选择径向积分。正码的贡献加到当前矩�
 | 两个直接对重合 | 奇数阶的磁 F 项使用槽 1。 |
 | 两个交换对重合 | 磁 G 项使用槽 1–3，$\nu=K-1$ 时另有四个 H 项。 |
 
-各路径把这些权重与 CSF 重耦合系数相乘，再为各槽附加径向阶数、轨道排列和积分类型码。 [阶数选择](../spin_angular/breit_radial_rank_ranges.f90) · [角核](breit_radial_integral_coefficients.f90) · [同占据分支](../spin_angular/two_electron_unchanged_occupations.f90)
+各路径把这些权重与 CSF 重耦合系数相乘，再为各槽附加径向阶数、轨道排列和积分类型码。 [阶数选择](../spin_angular/breit_radial_rank_ranges.f90) · [角核](breit_radial_weights.f90) · [同占据分支](../spin_angular/fixed_occupations.f90)
 
 ## 链接与数值实现
 

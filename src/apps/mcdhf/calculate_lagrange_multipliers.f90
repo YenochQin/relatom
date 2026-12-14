@@ -30,7 +30,7 @@ contains
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
 
         ! Procedure interfaces
-        use assemble_orbital_potential_coefficients_interface, only: assemble_orbital_potential_coefficients
+        use orbital_potential_coefficients, only: assemble_orbital_potential_coefficients
         use build_direct_radial_potential_interface, only: build_direct_radial_potential
         use build_exchange_radial_potential_interface, only: build_exchange_radial_potential
         use apply_off_diagonal_integrals_interface, only: apply_off_diagonal_integrals

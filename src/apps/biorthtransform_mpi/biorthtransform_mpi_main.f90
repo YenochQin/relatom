@@ -46,7 +46,7 @@ program biorthtransform_mpi_main
     use calculate_orbital_overlap_matrix_interface, only: calculate_orbital_overlap_matrix
     use calculate_subshell_overlap_interface, only: calculate_subshell_overlap
     use transform_orbital_sets_interface, only: transform_orbital_sets
-    use write_transformed_radial_wavefunctions_interface, only: write_transformed_radial_wavefunctions
+    use transformed_wavefunction_output, only: write_transformed_radial_wavefunctions
 
     ! Module dependencies
     use log_factorial_table, only: initialize_log_factorial_table

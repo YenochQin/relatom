@@ -1,5 +1,5 @@
 ! Distribute hyperfine and magnetic matrix-element evaluation across MPI ranks.
-module calculate_hyperfine_matrix_elements_mpi_interface
+module hyperfine_matrix_mpi
     implicit none (type, external)
 
     ! Module interface
@@ -544,4 +544,4 @@ contains
             write(error_unit,'(a)') "calculate_hyperfine_matrix_elements_mpi: reduced_anomalous_elements is not allocated"
         end if
     end subroutine calculate_hyperfine_matrix_elements_mpi
-end module calculate_hyperfine_matrix_elements_mpi_interface
+end module hyperfine_matrix_mpi

@@ -8,7 +8,7 @@
 | 原文件 | 现文件 | Fortran 模块 |
 | --- | --- | --- |
 | `talk.f90` | `breit_angular_coefficient_buffer.f90` | `talk_i` → `breit_angular_coefficient_buffer` |
-| `cxk.f90` | `breit_radial_integral_coefficients.f90` | `cxk_i` → `breit_radial_integral_coefficients` |
+| `cxk.f90` | `breit_radial_weights.f90` | `cxk_i` → `breit_radial_weights` |
 | `talk_external.f90` | `collect_breit_angular_coefficient.f90` | 可在链接时替换的默认收集过程 |
 | `cxk_external.f90` | 已删除 | 由模块过程 `calculate_breit_radial_integral_coefficients` 取代 |
 
@@ -38,7 +38,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 
 ## `CXK`
 
-映射适用于 [共享的径向积分系数模块过程](../../src/lib/breit_angular_support/breit_radial_integral_coefficients.f90)。
+映射适用于 [共享的径向积分系数模块过程](../../src/lib/breit_angular_support/breit_radial_weights.f90)。
 形参的含义来自原 RCI 实现，以及构造轨道索引和 `2κ` 数组的 [闭芯 Breit 过程](../../src/lib/ci-solver_common/accumulate_closed_shell_breit.f90)。
 
 | 原名 | 迁移后 | 含义 |
@@ -67,7 +67,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 ## 模块接口与链接
 
 自旋角库和串行、MPI RCI 的闭芯 Breit 路径直接使用
-`breit_radial_integral_coefficients::calculate_breit_radial_integral_coefficients`。该模块过程合并了串行和 MPI 中相同的计算实现，
+`breit_radial_weights::calculate_breit_radial_integral_coefficients`。该模块过程合并了串行和 MPI 中相同的计算实现，
 参数顺序和形参属性沿用原 RCI 过程。原外部符号 `cxk_` 已移除。使用该符号的外部 Fortran 代码需改用模块过程并重新编译和链接。
 九个自旋角过程和两个 RCI 闭芯过程共 41 处模块过程调用，均使用位置实参。
 

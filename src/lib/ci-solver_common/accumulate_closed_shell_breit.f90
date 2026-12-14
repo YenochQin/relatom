@@ -21,7 +21,7 @@ contains
         use relativistic_three_j, only: relativistic_three_j_value
         use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         use angular_momentum_triangle, only: satisfies_angular_triangle
-        use breit_radial_integral_coefficients, only: calculate_breit_radial_integral_coefficients
+        use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
         implicit none (type, external)
 
         ! Arguments

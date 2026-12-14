@@ -11,7 +11,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64
         use numeric_constants,          only: zero
         use jj_reduced_coefficients, only: first_same_parity_terms_low_j
-        use jj_reduced_w_j_seven_halves_higher_ranks, only: evaluate_reduced_w_j_seven_halves_high_rank
+        use jj_w_7_2_high_k, only: evaluate_reduced_w_j_seven_halves_high_rank
         implicit none (type, external)
 
         ! Arguments

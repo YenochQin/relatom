@@ -1,5 +1,5 @@
 ! Write the initial and final biorthogonal orbitals as separate RAD--WFN streams on the common grid.
-module write_transformed_radial_wavefunctions_interface
+module transformed_wavefunction_output
     use input_error_handling, only: close_output
     implicit none (type, external)
 
@@ -49,4 +49,4 @@ contains
             call close_output(wavefunction_output_unit, path)
         end subroutine write_orbitals
     end subroutine write_transformed_radial_wavefunctions
-end module write_transformed_radial_wavefunctions_interface
+end module transformed_wavefunction_output

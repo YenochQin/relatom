@@ -8,6 +8,27 @@ function(retire_fortran_modules former_targets)
     endforeach()
 endfunction()
 
+# Former module names shortened to avoid ifx global symbol truncation.
+retire_fortran_modules("breit_angular_support" breit_radial_integral_coefficients)
+retire_fortran_modules("spin_angular"
+    jj_reduced_w_j_seven_halves_higher_ranks single_transfer_with_spectator_shell
+    two_electron_single_transfer two_electron_unchanged_occupations
+)
+retire_fortran_modules("biorthogonal_common" write_transformed_radial_wavefunctions_interface)
+retire_fortran_modules("rci_common"
+    fullerton_rinker_k_function_interface fullerton_rinker_l_function_interface
+    klarsfeld_maquet_self_energy_factor_interface
+)
+retire_fortran_modules("mcdhf;mcdhf_mpi;test.mcp_io_mcdhf" assemble_orbital_potential_coefficients_interface)
+retire_fortran_modules("spin-angular" compute_mcp_angular_coefficients_interface)
+retire_fortran_modules("spin-angular_mpi" compute_mcp_angular_coefficients_mpi_interface)
+retire_fortran_modules("hyperfine_mpi" calculate_hyperfine_matrix_elements_mpi_interface)
+retire_fortran_modules("isotope;isotope_mpi" calculate_seltzer_field_shift_factors_interface)
+retire_fortran_modules("isotope_mpi"
+    calculate_seltzer_field_shift_factors_mpi_interface read_seltzer_field_shift_factors_mpi_interface
+)
+retire_fortran_modules("wfn-estimator" write_initial_wavefunction_summary_interface)
+
 function(retire_transition_modules)
     retire_fortran_modules("rtransition;rtransition_phase;transition_serial;rtransition_mpi"
         load_final_lsj_labels_interface load_initial_lsj_labels_interface write_lsj_transition_probability_interface
