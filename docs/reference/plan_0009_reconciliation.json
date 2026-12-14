@@ -160,6 +160,10 @@
         "block_csf_count": "Number of CSFs between the inclusive endpoints of the current symmetry block.",
         "phase": "Text identifying the computation in the progress report.",
         "progress": "Per-loop CSF reporter carrying the previous tick and throttling interval."
+      },
+      "write_biorthogonal_mcp_interface::write_biorthogonal_mcp::block@84": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
       }
     },
     "src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90": {
@@ -223,6 +227,10 @@
         "block_index": "1-based symmetry block number.",
         "reduction_status": "MPI return code from the collective reduction, MPI_SUCCESS on success.",
         "sort_counts": "Global sums by symmetry block. Slot zero counts ranks that rebuilt their cache."
+      },
+      "write_biorthogonal_mcp_interface::write_biorthogonal_mcp::block@93": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
       }
     },
     "src/apps/ci-solver/connect_ci_restart_file.f90": {
@@ -312,7 +320,8 @@
         "terminal_abort": "Local name of the input-failure callback imported at the declaration."
       },
       "read_ci_options_interface::write_ci_restart_header": {
-        "orbitals": "Radial orbital set used by the procedure. P and Q have grid point as first index and orbital as second."
+        "orbitals": "Radial orbital set used by the procedure. P and Q have grid point as first index and orbital as second.",
+        "random_source_message": "Operating system diagnostic for the run identity read."
       }
     },
     "src/apps/ci-solver_mpi/read_ci_restart.f90": {
@@ -322,7 +331,8 @@
     },
     "src/apps/ci-solver_mpi/solve_hamiltonian_blocks.f90": {
       "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "is_restart": "Whether to recover and report matrix rows from an existing restart."
       }
     },
     "src/apps/energy-levels/energy_levels_main.f90": {
@@ -600,12 +610,12 @@
       "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       },
-      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@103": {
-        "mcp_column_ends": "Cumulative end offsets delimiting MCP columns of the selected block."
-      },
-      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@222": {
+      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@217": {
         "block_mixing_vectors": "CI mixing coefficients for the selected symmetry block.",
         "selected_root_indices": "1-based eigenvector roots requested in this block."
+      },
+      "solve_hamiltonian_blocks_interface::solve_hamiltonian_blocks::block@98": {
+        "mcp_column_ends": "Cumulative end offsets delimiting MCP columns of the selected block."
       }
     },
     "src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90": {
@@ -678,7 +688,7 @@
       "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
       },
-      "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi::block@202": {
+      "solve_hamiltonian_blocks_mpi_interface::solve_hamiltonian_blocks_mpi::block@197": {
         "block_mixing_vectors": "CI mixing coefficients for the selected symmetry block.",
         "selected_root_indices": "1-based eigenvector roots requested in this block."
       }
@@ -710,7 +720,9 @@
     "src/apps/spin-angular/compute_mcp_angular_coefficients.f90": {
       "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
-        "progress": "Throttled progress reporter local to the current angular block."
+        "progress": "Throttled progress reporter local to the current angular block.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       },
       "compute_mcp_angular_coefficients_interface::compute_spin_angular_coefficients::store_contribution": {
         "buffered_counts": "Number of buffered records in each sorting channel.",
@@ -725,7 +737,9 @@
     },
     "src/apps/spin-angular/open_temporary_mcp_channels.f90": {
       "open_temporary_mcp_channels_interface::open_temporary_mcp_channels": {
-        "open_message": "Fortran IOMSG describing a failed file open."
+        "open_message": "Fortran IOMSG describing a failed file open.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular/rangular_input.f90": {
@@ -761,12 +775,15 @@
     },
     "src/apps/spin-angular/sort_mcp_coefficients.f90": {
       "sort_mcp_coefficients_interface::sort_mcp_coefficients": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90": {
       "sort_mcp_coefficients_in_memory_interface::sort_mcp_coefficients_in_memory": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular/try_allocate_sort_buffers.f90": {
@@ -786,7 +803,9 @@
     },
     "src/apps/spin-angular/write_mcp_sparsity.f90": {
       "write_mcp_sparsity_interface::write_mcp_sparsity": {
-        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+        "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90": {
@@ -797,7 +816,9 @@
         "reduction_status": "MPI return code from the collective reduction, MPI_SUCCESS on success.",
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
         "retained_columns": "Columns owned by this rank in the retained prefix.",
-        "reuse": "Previous layer shard and the mappings for its retained coefficients."
+        "reuse": "Previous layer shard and the mappings for its retained coefficients.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular_mpi/configure_debug_output.f90": {
@@ -808,19 +829,23 @@
     },
     "src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90": {
       "open_temporary_mcp_channels_interface::open_temporary_mcp_channels": {
-        "open_message": "Fortran IOMSG describing a failed file open."
+        "open_message": "Fortran IOMSG describing a failed file open.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/spin-angular_mpi/sort_mcp_coefficients.f90": {
       "sort_mcp_coefficients_interface::sort_mcp_coefficients": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
         "cursor": "Current directory position among retained integral groups.",
-        "reuse": "Previous layer shard and the mappings for its retained coefficients."
+        "reuse": "Previous layer shard and the mappings for its retained coefficients.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       },
       "sort_mcp_coefficients_interface::sort_mcp_coefficients::write_group": {
         "label": "Packed orbital label for this integral group."
       },
-      "sort_mcp_coefficients_interface::sort_mcp_coefficients::write_group::associate@243": {
+      "sort_mcp_coefficients_interface::sort_mcp_coefficients::write_group::associate@252": {
         "columns": "CSF column indices for new contributions to this integral.",
         "positions": "Sparse matrix positions for the new contributions.",
         "values": "New angular coefficients for the integral being written."
@@ -831,7 +856,9 @@
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success.",
         "prefix_size": "Number of leading CSFs in the source block.",
         "retained_rows": "Number of saved sparse entries on this rank.",
-        "reuse": "Previous layer shard and the mappings for its retained coefficients."
+        "reuse": "Previous layer shard and the mappings for its retained coefficients.",
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/apps/transition_mpi/load_final_transition_basis.f90": {
@@ -901,6 +928,14 @@
     "src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90": {
       "generate_initial_radial_wavefunctions_interface::generate_initial_radial_wavefunctions": {
         "storage_status": "STAT of the allocation/deallocation in this scope, zero on success."
+      },
+      "generate_initial_radial_wavefunctions_interface::generate_initial_radial_wavefunctions::block@126": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
+      },
+      "generate_initial_radial_wavefunctions_interface::generate_initial_radial_wavefunctions::block@164": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
       }
     },
     "src/apps/wfn-estimator/open_summary_file.f90": {
@@ -1252,7 +1287,7 @@
       }
     },
     "src/lib/ci-solver_common/rci_restart_records.f90": {
-      "rci_restart_records::read_rci_restart_header::block@105": {
+      "rci_restart_records::read_rci_restart_header::block@107": {
         "probe": "One extra character in a restart-record read used to detect incorrect record length."
       }
     },
@@ -1450,6 +1485,9 @@
     "src/lib/core/hartree_yz_functions.f90": {
       "hartree_yz_functions::evaluate_hartree_yz_functions": {
         "orbitals": "Radial orbital set used by the procedure. P and Q have grid point as first index and orbital as second."
+      },
+      "hartree_yz_functions": {
+        "rank_cached": "Radial powers initialized for each tensor rank on the current grid."
       }
     },
     "src/lib/core/level_selection_parser.f90": {
@@ -1741,6 +1779,40 @@
         "path": "Path supplied by the input record.",
         "source": "Input label for the path diagnostic.",
         "status": "Status of the formatted input operation."
+      },
+      "input_error_handling": {
+        "file_abort_handler": "MPI fatal error callback for shared file operations.",
+        "file_rank": "Rank reporting a fatal shared I/O error."
+      },
+      "input_error_handling::close_output": {
+        "context": "Output path or description for close failures.",
+        "message": "I/O diagnostic on failure.",
+        "status": "Return status of the file operation.",
+        "unit": "File unit for this operation."
+      },
+      "input_error_handling::fail_file_io": {
+        "block_index": "Symmetry block of a failed transfer.",
+        "message": "I/O diagnostic on failure.",
+        "operation": "Failed operation and file context.",
+        "status": "Return status of the file operation."
+      },
+      "input_error_handling::open_required_file": {
+        "access": "Sequential or stream access.",
+        "access_mode": "Resolved access method.",
+        "action": "Required access permissions.",
+        "file_form": "Resolved file format.",
+        "form": "Formatted or unformatted transfer.",
+        "initial_position": "Resolved initial file position.",
+        "io_status": "OPEN status.",
+        "message": "I/O diagnostic on failure.",
+        "path": "Destination or input path.",
+        "position": "Requested initial file position.",
+        "status": "Required file existence or creation mode.",
+        "unit": "File unit for this operation."
+      },
+      "input_error_handling::register_file_abort": {
+        "handler": "Abort procedure installed during MPI initialization.",
+        "rank": "Calling process rank."
       }
     },
     "src/lib/grasp_shared/isotope_properties.f90": {
@@ -1777,6 +1849,12 @@
         "new_coefficients": "Replacement storage for coefficient values and their matching packed labels.",
         "new_labels": "Replacement storage for coefficient values and their matching packed labels.",
         "required": "Allocated and required numbers of potential-coefficient slots, respectively."
+      },
+      "scf_iteration_state": {
+        "first_hamiltonian_solve": "Skip copying old eigenvectors at the first solve.",
+        "first_multiplier_call": "Initialize constrained orbital pairs once per SCF run.",
+        "previous_damped_orbital": "Orbital index from the preceding MPI damping update.",
+        "previous_damping_change": "Energy change from the preceding MPI damping update."
       }
     },
     "src/lib/grasp_shared/transition_matrix_workspace.f90": {
@@ -1938,6 +2016,10 @@
         "new_coefficients": "Replacement storage for coefficient values and their matching packed labels.",
         "new_labels": "Replacement storage for coefficient values and their matching packed labels.",
         "used": "Number of populated entries to preserve when resizing."
+      },
+      "transition_angular_generation::prepare_angular_coefficients::block@97": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
       }
     },
     "src/lib/transition_common/transition_final_wavefunction_input.f90": {
@@ -1953,6 +2035,18 @@
     "src/lib/transition_common/transition_line_report.f90": {
       "transition_line_report::signed_element": {
         "element": "Square root of the gauge strength with the sign of the corresponding transition amplitude."
+      },
+      "transition_line_report::open_transition_csv": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
+      },
+      "transition_line_report::open_transition_csv::block@27": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
+      },
+      "transition_line_report::write_transition_line": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
       }
     },
     "src/lib/transition_common/transition_output_cutoff.f90": {
@@ -1976,7 +2070,7 @@
       }
     },
     "src/lib/mpi/mpi_runtime.f90": {
-      "mpi_runtime::initialize_mpi_runtime::interface@28::setenv": {
+      "mpi_runtime::initialize_mpi_runtime::interface@30::setenv": {
         "name": "NUL-terminated environment variable name passed to C setenv.",
         "overwrite": "C integer flag controlling replacement of an existing environment value.",
         "status": "C setenv return code, zero on success.",
@@ -2006,6 +2100,9 @@
     "src/apps/jj2lsj/jj2lsj_conversion.f90": {
       "jj2lsj_conversion::write_ls_csf": {
         "destination_unit": "Terminal or CSF report file selected by the caller."
+      },
+      "jj2lsj_conversion": {
+        "orbital_letters": "Spectroscopic letters indexed by orbital angular momentum."
       }
     },
     "src/lib/core/block_level_selection.f90": {
@@ -2242,24 +2339,237 @@
       },
       "rci_matrix_reuse::parse_matrix_reuse_options": {
         "help_requested": "Return control to the caller for serial or MPI help output."
+      },
+      "rci_matrix_reuse::seal_matrix_source": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation.",
+        "staging_path": "Unique temporary receipt in the destination directory."
       }
     },
     "src/lib/core/posix_services.f90": {
-      "posix_services::interface@12::c_strlen": {
-        "address": "Address of the C-allocated working-directory string.",
-        "length": "Byte length before the first NUL."
-      },
-      "posix_services::interface@12::c_free": {
-        "address": "Address of the C-allocated working-directory string."
-      },
       "posix_services::working_directory": {
         "actual_length": "Working-directory byte count without the C terminator.",
         "path_length": "Optional full byte count even when the caller buffer is too short."
+      },
+      "posix_services::interface@13::c_free": {
+        "address": "Address of the C-allocated working-directory string."
+      },
+      "posix_services::interface@13::c_strlen": {
+        "address": "Address of the C-allocated working-directory string.",
+        "length": "Byte length before the first NUL."
+      },
+      "posix_services::interface@13::rename_file": {
+        "destination": "Destination path of the rename.",
+        "source": "Source path of the rename.",
+        "status": "Return status of the file operation."
+      },
+      "posix_services::open_receipt": {
+        "path": "Destination or input path.",
+        "staging_path": "Unique temporary receipt in the destination directory.",
+        "suffix": "Decimal clock count.",
+        "ticks": "Clock count for the exclusive staging filename.",
+        "unit": "File unit for this operation."
+      },
+      "posix_services::publish_receipt": {
+        "path": "Destination or input path.",
+        "staging_path": "Unique temporary receipt in the destination directory.",
+        "status": "Return status of the file operation.",
+        "unit": "File unit for this operation."
+      },
+      "posix_services::read_random_identity": {
+        "close_message": "Diagnostic when the entropy source cannot be closed.",
+        "close_status": "Status of the entropy source close.",
+        "identity": "Two random 64-bit words identifying a cold restart generation.",
+        "message": "I/O diagnostic on failure.",
+        "status": "Return status of the file operation.",
+        "unit": "File unit for this operation."
       }
     },
     "src/lib/grasp_shared/cal_constants.f90": {
       "cal_constants": {
         "max_path_length": "Byte capacity of fixed external path inputs."
+      }
+    },
+    "src/apps/ci-solver_mpi/assemble_ci_matrix.f90": {
+      "assemble_ci_matrix_interface::assemble_ci_matrix": {
+        "is_restart": "Whether to recover and report matrix rows from an existing restart."
+      }
+    },
+    "src/apps/jj2lsj/ls_jj_coefficients_f6.f90": {
+      "ls_jj_coefficients_f6": {
+        "ls_jj_f_6_1_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_1.",
+        "ls_jj_f_6_1_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_1.",
+        "ls_jj_f_6_1_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_1.",
+        "ls_jj_f_6_1_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_1.",
+        "ls_jj_f_6_1_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_1.",
+        "ls_jj_f_6_2_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_2.",
+        "ls_jj_f_6_2_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_2.",
+        "ls_jj_f_6_2_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_2.",
+        "ls_jj_f_6_2_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_2.",
+        "ls_jj_f_6_2_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_2.",
+        "ls_jj_f_6_3_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_3.",
+        "ls_jj_f_6_3_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_3.",
+        "ls_jj_f_6_3_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_3.",
+        "ls_jj_f_6_3_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_3.",
+        "ls_jj_f_6_3_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_3.",
+        "ls_jj_f_6_4_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_4.",
+        "ls_jj_f_6_4_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_4.",
+        "ls_jj_f_6_4_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_4.",
+        "ls_jj_f_6_4_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_4.",
+        "ls_jj_f_6_4_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_4.",
+        "ls_jj_f_6_5_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_5.",
+        "ls_jj_f_6_5_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_5.",
+        "ls_jj_f_6_5_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_5.",
+        "ls_jj_f_6_5_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_5.",
+        "ls_jj_f_6_5_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_5.",
+        "ls_jj_f_6_6_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_6.",
+        "ls_jj_f_6_6_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_6.",
+        "ls_jj_f_6_6_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_6.",
+        "ls_jj_f_6_6_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_6.",
+        "ls_jj_f_6_6_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_6.",
+        "ls_jj_f_6_7_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_7.",
+        "ls_jj_f_6_7_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_7.",
+        "ls_jj_f_6_7_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_6_7.",
+        "ls_jj_f_6_7_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_6_7.",
+        "ls_jj_f_6_7_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_6_7.",
+        "ls_jj_f_6_8_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_6_8.",
+        "ls_jj_f_6_8_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_6_8."
+      }
+    },
+    "src/apps/jj2lsj/ls_jj_coefficients_f7.f90": {
+      "ls_jj_coefficients_f7": {
+        "ls_jj_f_7_1_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_1.",
+        "ls_jj_f_7_1_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_1.",
+        "ls_jj_f_7_1_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_1.",
+        "ls_jj_f_7_1_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_1.",
+        "ls_jj_f_7_1_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_1.",
+        "ls_jj_f_7_2_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_2.",
+        "ls_jj_f_7_2_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_2.",
+        "ls_jj_f_7_2_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_2.",
+        "ls_jj_f_7_2_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_2.",
+        "ls_jj_f_7_2_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_2.",
+        "ls_jj_f_7_3_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_3.",
+        "ls_jj_f_7_3_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_3.",
+        "ls_jj_f_7_3_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_3.",
+        "ls_jj_f_7_3_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_3.",
+        "ls_jj_f_7_3_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_3.",
+        "ls_jj_f_7_4_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_4.",
+        "ls_jj_f_7_4_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_4.",
+        "ls_jj_f_7_4_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_4.",
+        "ls_jj_f_7_4_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_4.",
+        "ls_jj_f_7_4_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_4.",
+        "ls_jj_f_7_5_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_5.",
+        "ls_jj_f_7_5_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_5.",
+        "ls_jj_f_7_5_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_5.",
+        "ls_jj_f_7_5_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_5.",
+        "ls_jj_f_7_5_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_5.",
+        "ls_jj_f_7_6_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_6.",
+        "ls_jj_f_7_6_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_6.",
+        "ls_jj_f_7_6_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_6.",
+        "ls_jj_f_7_6_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_6.",
+        "ls_jj_f_7_6_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_6.",
+        "ls_jj_f_7_7_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_7.",
+        "ls_jj_f_7_7_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_7.",
+        "ls_jj_f_7_7_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_7.",
+        "ls_jj_f_7_7_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_7.",
+        "ls_jj_f_7_7_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_7.",
+        "ls_jj_f_7_8_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_7_8.",
+        "ls_jj_f_7_8_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_7_8.",
+        "ls_jj_f_7_8_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_7_8.",
+        "ls_jj_f_7_8_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_7_8.",
+        "ls_jj_f_7_8_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_7_8.",
+        "ls_jj_f_7_8_part_6": "Ordered LS-jj coefficient segment of ls_jj_f_7_8."
+      }
+    },
+    "src/apps/jj2lsj/ls_jj_coefficients_low_j.f90": {
+      "ls_jj_coefficients_low_j": {
+        "ls_jj_f_4_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_6": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_4_part_7": "Ordered LS-jj coefficient segment of ls_jj_f_4.",
+        "ls_jj_f_5_1_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_5_1.",
+        "ls_jj_f_5_1_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_5_1.",
+        "ls_jj_f_5_1_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_5_1.",
+        "ls_jj_f_5_1_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_5_1.",
+        "ls_jj_f_5_1_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_5_1.",
+        "ls_jj_f_5_2_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_5_2.",
+        "ls_jj_f_5_2_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_5_2.",
+        "ls_jj_f_5_2_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_5_2.",
+        "ls_jj_f_5_2_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_5_2.",
+        "ls_jj_f_5_2_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_5_2.",
+        "ls_jj_f_5_3_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_5_3.",
+        "ls_jj_f_5_3_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_5_3.",
+        "ls_jj_f_5_3_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_5_3.",
+        "ls_jj_f_5_3_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_5_3.",
+        "ls_jj_f_5_3_part_5": "Ordered LS-jj coefficient segment of ls_jj_f_5_3.",
+        "ls_jj_f_5_4_part_1": "Ordered LS-jj coefficient segment of ls_jj_f_5_4.",
+        "ls_jj_f_5_4_part_2": "Ordered LS-jj coefficient segment of ls_jj_f_5_4.",
+        "ls_jj_f_5_4_part_3": "Ordered LS-jj coefficient segment of ls_jj_f_5_4.",
+        "ls_jj_f_5_4_part_4": "Ordered LS-jj coefficient segment of ls_jj_f_5_4."
+      }
+    },
+    "src/apps/spin-angular/connect_mcp_files.f90": {
+      "connect_mcp_files_interface::connect_mcp_files": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
+      }
+    },
+    "src/apps/spin-angular/open_mcp_outputs.f90": {
+      "open_mcp_outputs_interface::open_mcp_outputs": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
+      }
+    },
+    "src/lib/biorthogonal_common/biorthogonal_angular_cache.f90": {
+      "biorthogonal_angular_cache::finish_cache_file": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
+      },
+      "biorthogonal_angular_cache::open_cache_file::block@93": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
+      }
+    },
+    "src/lib/core/complex_gamma.f90": {
+      "complex_gamma::complex_gamma_value": {
+        "denominators": "Denominators of the seven Bernoulli numbers.",
+        "even_orders": "Even orders of the Stirling series.",
+        "numerators": "Numerators of the seven Bernoulli numbers."
+      }
+    },
+    "src/lib/core/radial_wavefunction_format.f90": {
+      "radial_wavefunction_format::write_radial_orbital_set": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation."
+      }
+    },
+    "src/lib/grasp_shared/blas_lapack_interfaces.f90": {
+      "blas_lapack_interfaces::interface@13::dsyev": {
+        "a": "Symmetric matrix overwritten with eigenvectors.",
+        "info": "LAPACK solver status.",
+        "jobz": "LAPACK selection of eigenvalues or eigenvectors.",
+        "lda": "Leading dimension of the matrix.",
+        "lwork": "Workspace length or query flag.",
+        "n": "Matrix order.",
+        "uplo": "Stored triangle of the symmetric matrix.",
+        "w": "Eigenvalues in ascending order.",
+        "work": "LAPACK workspace or queried length."
+      }
+    },
+    "src/lib/spin-angular_support/lbl_angular_reuse.f90": {
+      "lbl_angular_reuse::save_lbl_source": {
+        "record_message": "Diagnostic for a failed record transfer or positioning operation.",
+        "record_status": "Status of the current record transfer or positioning operation.",
+        "staging_path": "Unique temporary receipt in the destination directory."
+      }
+    },
+    "src/lib/transition_common/transition_angular_cache.f90": {
+      "transition_angular_cache::open_cache::block@89": {
+        "file_message": "Diagnostic for the failed OPEN.",
+        "file_status": "Scratch or report OPEN status."
       }
     }
   },

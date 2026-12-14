@@ -52,10 +52,10 @@ contains
             & ket_shell_codes_1, &
             ket_shell_codes_2,ket_shell_values_1,ket_shell_values_2,q_projection_1,q_projection_2, &
             subshell_matrix_element)
-        if(dabs(subshell_matrix_element) > angular_tolerance) then
+        if(abs(subshell_matrix_element) > angular_tolerance) then
             call recouple_two_subshells(first_shell_position,last_shell_position,ket_shell_codes_2(3),1,coupling_allowed, &
                 recoupling_factor)
-            angular_coefficient=subshell_matrix_element*recoupling_factor*dsqrt(dble(ket_shell_codes_1(3)+1))
+            angular_coefficient=subshell_matrix_element*recoupling_factor*sqrt(real(ket_shell_codes_1(3)+1, kind=real64))
 
             ! The transfer sign depends on the bra occupations between the ordered subshells.
             intervening_electron_count=0

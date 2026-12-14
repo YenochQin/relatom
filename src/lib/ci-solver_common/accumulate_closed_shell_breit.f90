@@ -114,7 +114,7 @@ contains
             stop
         end if
         exchange_coefficients(:,:exchange_nu_count) = zero
-        exchange_prefactor = -occupation_product/dble(two_j_plus_one(1)*two_j_plus_one(2))
+        exchange_prefactor = -occupation_product/real(two_j_plus_one(1)*two_j_plus_one(2), kind=real64)
         ! Negative sign arises from Pauli phase factor
         do radial_order_index = 1, exchange_nu_count
             radial_integral_order = first_exchange_nu + 2*(radial_order_index - 1)

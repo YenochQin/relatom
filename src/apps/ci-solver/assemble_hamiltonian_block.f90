@@ -188,7 +188,7 @@ contains
                     end if
                     do prerun_level_index = 1,active_level_count
                         prerun_weight_product = &
-                            dabs(previous_csf_mixing_coefficients(bra_csf_index+(prerun_level_index-1)*csf_count)* &
+                            abs(previous_csf_mixing_coefficients(bra_csf_index+(prerun_level_index-1)*csf_count)* &
                                 previous_csf_mixing_coefficients(ket_csf_index+(prerun_level_index-1)*csf_count))
                         if (prerun_weight_product > prerun_one_body_weight_cutoff) include_coulomb_terms = 1
                         if (prerun_weight_product > prerun_two_body_weight_cutoff) include_breit_terms = 1
@@ -287,7 +287,7 @@ contains
                     call calculate_two_electron_angular_coefficients (bra_csf_index, ket_csf_index, &
                         & accumulate_closed_shell_breit, 1, 2)
                     do angular_coefficient_index = 1, angular_coefficient_count
-                        if (dabs (angular_coefficients(angular_coefficient_index)) > matrix_element_screening_cutoff) then
+                        if (abs(angular_coefficients(angular_coefficient_index)) > matrix_element_screening_cutoff) then
                             breit_coefficient_count = breit_coefficient_count + 1
                             breit_integral_type = abs (angular_coefficient_labels(6,angular_coefficient_index))
                             if (breit_integral_type == 1) then
@@ -341,7 +341,7 @@ contains
                     ! The closed-shell Breit shift is common to all diagonal entries.
                 end if
                 ! Store the diagonal and off-diagonal elements above the magnitude cutoff.
-                if ( (ket_csf_index == bra_csf_index) .or. (dabs (matrix_element) > matrix_element_screening_cutoff) ) then
+                if ( (ket_csf_index == bra_csf_index) .or. (abs(matrix_element) > matrix_element_screening_cutoff) ) then
                     stored_row_element_count       = stored_row_element_count + 1
                     hamiltonian_values(stored_row_element_count)  = matrix_element
                     matrix_partner_indices(stored_row_element_count) = ket_csf_index

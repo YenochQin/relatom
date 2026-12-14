@@ -1,5 +1,7 @@
 ! Generate indexed rank-local angular-coefficient shards for MPI MCDHF.
 program rangular_mpi_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use grasp_parameters, only: max_path_length
     use terminal_output, only: report_csf_inputs
@@ -90,7 +92,8 @@ program rangular_mpi_main
     if (mpi_rank == 0) call report_csf_inputs(output_unit, input_options%input_filename, &
         descriptor_header_path(input_options%input_filename, input_options%header_filename))
     if (mpi_rank == 0) then
-        open(newunit=angular_log_unit,file=trim(startup_directory)//"/"//calculation_files%angular_log,status="UNKNOWN")
+        call open_required_file(angular_log_unit, trim(startup_directory)//"/"//calculation_files%angular_log, &
+            action="write", status="unknown")
         write(angular_log_unit,"(A)") trim(state_name)
     end if
     call open_mpi_angular_profile(input_options)
@@ -163,7 +166,7 @@ program rangular_mpi_main
     if (input_options%save_lbl) call save_lbl_source(indexed_output%output_path, indexed_output%basis_id, .true.)
     call close_mpi_angular_input(input_options)
     if (summary_output_unit /= -1) close(summary_output_unit)
-    if (mpi_rank == 0) close(angular_log_unit)
+    if (mpi_rank == 0) call close_output(angular_log_unit, calculation_files%angular_log)
     if (debug_output_enabled .and. angular_debug_unit /= -1) close(angular_debug_unit)
     call record_stage("program_before_finalize_including_interaction_input",0,program_start_count)
     call close_stage_profile()

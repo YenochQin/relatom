@@ -45,7 +45,7 @@ contains
         character :: number_text*5
         ! Set the tail tolerance and the scale for the kappa terms.
         tail_tolerance = 0.01_real64*working_tolerance
-        half_step_times_kappa = 0.5_real64*transformed_grid_step*dble(orbital_kappa(orbital_index))
+        half_step_times_kappa = 0.5_real64*transformed_grid_step*real(orbital_kappa(orbital_index), kind=real64)
         ! Initialize counters
         elimination_index = 1
         radial_index = matching_grid_index

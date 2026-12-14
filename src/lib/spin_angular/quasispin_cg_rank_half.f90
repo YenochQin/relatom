@@ -26,16 +26,16 @@ contains
         two_ket_q=two*ket_q+tenth
         two_bra_q=two*bra_q+tenth
         if(satisfies_angular_triangle_and_parity(two_ket_q,two_bra_q,1) == 0)return
-        if(dabs(ket_q_projection+operator_q_projection-bra_q_projection) > angular_tolerance)return
-        if((half+tenth) < dabs(operator_q_projection))return
-        if((ket_q+tenth) < dabs(ket_q_projection))return
-        if((bra_q+tenth) < dabs(bra_q_projection))return
-        projection_sign_index=dabs(half-operator_q_projection)+one+tenth
-        if(dabs(ket_q+half-bra_q) < angular_tolerance) then
-            cg_coefficient=dsqrt((bra_q+projection_signs(projection_sign_index)*bra_q_projection)/(two*bra_q))
+        if(abs(ket_q_projection+operator_q_projection-bra_q_projection) > angular_tolerance)return
+        if((half+tenth) < abs(operator_q_projection))return
+        if((ket_q+tenth) < abs(ket_q_projection))return
+        if((bra_q+tenth) < abs(bra_q_projection))return
+        projection_sign_index=abs(half-operator_q_projection)+one+tenth
+        if(abs(ket_q+half-bra_q) < angular_tolerance) then
+            cg_coefficient=sqrt((bra_q+projection_signs(projection_sign_index)*bra_q_projection)/(two*bra_q))
         else
-            if(dabs(ket_q-half-bra_q) > angular_tolerance)return
-            cg_coefficient=-projection_signs(projection_sign_index)*dsqrt((bra_q- &
+            if(abs(ket_q-half-bra_q) > angular_tolerance)return
+            cg_coefficient=-projection_signs(projection_sign_index)*sqrt((bra_q- &
                 projection_signs(projection_sign_index)*bra_q_projection+one)/(two*bra_q+two))
         end if
         return

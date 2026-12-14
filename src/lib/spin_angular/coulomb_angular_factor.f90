@@ -28,9 +28,9 @@ contains
         if(satisfies_angular_triangle_and_parity(orbital_l_b,orbital_l_d,multipole_rank) == 0)return
         harmonic_rank=(2*multipole_rank+1)/2
         coulomb_angular_factor=reduced_angular_element (abs_kappa_a,harmonic_rank,abs_kappa_c)
-        if(dabs(coulomb_angular_factor) < angular_tolerance)return
+        if(abs(coulomb_angular_factor) < angular_tolerance)return
         coulomb_angular_factor=coulomb_angular_factor*reduced_angular_element (abs_kappa_b,harmonic_rank,abs_kappa_d)
-        if(dabs(coulomb_angular_factor) < angular_tolerance)return
+        if(abs(coulomb_angular_factor) < angular_tolerance)return
         ! Combine the two reduced elements with the phase for this orbital ordering.
         twice_phase_exponent=orbital_l_c-2*multipole_rank-orbital_l_a+orbital_l_d-orbital_l_b
         if((twice_phase_exponent/4)*4 /= twice_phase_exponent)coulomb_angular_factor=-coulomb_angular_factor

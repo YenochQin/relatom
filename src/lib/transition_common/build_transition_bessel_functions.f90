@@ -54,7 +54,8 @@ contains
                 series_term = 1.0_real64
                 bessel_sum = 1.0_real64
                 do series_term_index = 1, 4
-                    series_term = series_term*series_factor/dble(series_term_index*(2*(bessel_order + series_term_index) + 1))
+                    series_term = series_term*series_factor/real(series_term_index*(2*(bessel_order + series_term_index) + 1), &
+                        kind=real64)
                     bessel_sum = bessel_sum + series_term
                     if (abs(series_term) < abs(bessel_sum)*epsi) exit
                 end do
@@ -103,8 +104,9 @@ contains
                         if (asymptotic_term_index == 0) then
                             asymptotic_coefficient = 1.0_real64/asymptotic_argument
                         else
-                            asymptotic_coefficient = asymptotic_coefficient*dble((bessel_order + asymptotic_term_index)* &
-                                (bessel_order - asymptotic_term_index + 1))/dble(2*asymptotic_term_index)/asymptotic_argument
+                            asymptotic_coefficient = asymptotic_coefficient*real((bessel_order + asymptotic_term_index)* &
+                                (bessel_order - asymptotic_term_index + 1), kind=real64)/real(2*asymptotic_term_index, &
+                                    kind=real64)/asymptotic_argument
                         end if
                         bessel_sum = bessel_sum + asymptotic_coefficient*sine_phase_term
                         previous_sine_term = sine_phase_term

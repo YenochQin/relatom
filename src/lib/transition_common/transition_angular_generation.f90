@@ -94,7 +94,14 @@ contains
             first_final_csf_index = final_csf_offset + 1
             do final_block_index = 1, final_transition_block_count
                 progress = csf_progress_reporter()
-                open(newunit=coefficient_scratch_unit, status="scratch", form="unformatted", action="readwrite")
+                block
+                    use input_error_handling, only: fail_file_io
+                    integer :: file_status
+                    character(512) :: file_message
+                    open(newunit=coefficient_scratch_unit, status="scratch", form="unformatted", action="readwrite", &
+                        iostat=file_status, iomsg=file_message)
+                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
+                end block
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
                 record_coefficient_capacity = 32
                 allocate(record_integral_labels(record_coefficient_capacity), stat=storage_status)

@@ -9,6 +9,7 @@ contains
 
     ! Reduce the contributions from all CSF columns before rank 0 writes the report.
     subroutine calculate_isotope_shifts_mpi (state_name)
+        use input_error_handling, only: open_required_file
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
@@ -196,7 +197,7 @@ contains
                 if (table_bra_orbital_index/=table_ket_orbital_index) then
                     reduced_rank1_angular_element = reduced_angular_element(orbital_kappa(table_bra_orbital_index),1, &
                         & orbital_kappa(table_ket_orbital_index))
-                    if (dabs(reduced_rank1_angular_element) > matrix_element_screening_cutoff) then
+                    if (abs(reduced_rank1_angular_element) > matrix_element_screening_cutoff) then
                         vinti_integrals  (table_bra_orbital_index,table_ket_orbital_index) = &
                             & vinti_radial_integral(table_bra_orbital_index,table_ket_orbital_index)
                         recoil_corrected_vinti_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
@@ -275,8 +276,8 @@ contains
             call mpi_barrier(mpi_comm_world, mpi_error_code)
             if (mpi_rank == 0) then
                 if (one_body_cache_available) then
-                    open(newunit=one_body_cache_unit, file=isotope_shift_cache_path(state_name, 1), &
-                        status="OLD", form="UNFORMATTED")
+                    call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
+                        action="read", status="old", form="unformatted")
                     if (compute_higher_order_field_shift) then
                         call read_seltzer_field_shift_factors(contact_density_integrals,total_nms_integrals, &
                             & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
@@ -290,8 +291,8 @@ contains
                     close(one_body_cache_unit)
                 else
                     if (one_body_cache_mode == 1) then
-                        open(newunit=one_body_cache_unit, file=isotope_shift_cache_path(state_name, 1), &
-                            status="REPLACE", form="UNFORMATTED")
+                        call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
+                            action="readwrite", status="replace", form="unformatted")
                     end if
                     if (compute_higher_order_field_shift) then
                         call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
@@ -307,14 +308,14 @@ contains
                 end if
 
                 if (two_body_cache_available) then
-                    open(newunit=two_body_cache_unit, file=isotope_shift_cache_path(state_name, 2), &
-                        status="OLD", form="UNFORMATTED")
+                    call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
+                        action="read", status="old", form="unformatted")
                     call read_specific_mass_shift(vinti_integrals,recoil_corrected_vinti_integrals, distributed=.true.)
                     close(two_body_cache_unit)
                 else
                     if (two_body_cache_mode == 1) then
-                        open(newunit=two_body_cache_unit, file=isotope_shift_cache_path(state_name, 2), &
-                            status="REPLACE", form="UNFORMATTED")
+                        call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
+                            action="readwrite", status="replace", form="unformatted")
                     end if
                     call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals, &
                         distributed=.true.)
@@ -323,8 +324,8 @@ contains
             call mpi_barrier(mpi_comm_world, mpi_error_code)
         else
             if (one_body_cache_available) then
-                open(newunit=one_body_cache_unit, file=isotope_shift_cache_path(state_name, 1), &
-                    status="OLD", form="UNFORMATTED")
+                call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
+                    action="read", status="old", form="unformatted")
                 if (compute_higher_order_field_shift) then
                     call read_seltzer_field_shift_factors_mpi(contact_density_integrals,total_nms_integrals, &
                         & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
@@ -350,8 +351,8 @@ contains
             end if
 
             if (two_body_cache_available) then
-                open(newunit=two_body_cache_unit, file=isotope_shift_cache_path(state_name, 2), &
-                    status="OLD", form="UNFORMATTED")
+                call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
+                    action="read", status="old", form="unformatted")
                 call read_specific_mass_shift_mpi(vinti_integrals,recoil_corrected_vinti_integrals)
                 close(two_body_cache_unit)
             else
@@ -410,7 +411,7 @@ contains
                     leading_sms_by_level(level_index),total_sms_by_level(level_index)-leading_sms_by_level(level_index), &
                         & total_sms_by_level(level_index)
                 leading_sms_hz_u=leading_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s
-                if (dabs(leading_sms_hz_u) <= (10**8)) then
+                if (abs(leading_sms_hz_u) <= (10**8)) then
                     write (summary_output_unit,'(20x,3es20.9e3,2x,"(MHz u)")') leading_sms_hz_u*(1.0e-6_real64), &
                         (total_sms_by_level(level_index)-leading_sms_by_level(level_index))*electron_mass_u* &
                             & hartree_to_wavenumber_cm* &

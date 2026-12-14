@@ -64,7 +64,7 @@ contains
         if(select_ket_parity_intermediate_terms(bra_shell_codes,ket_shell_codes,two_total_rank,bra_shell_values,ket_shell_values, &
             intermediate_shell_codes,intermediate_shell_values,first_intermediate_term,last_intermediate_term, &
             intermediate_occupation_change) == 0)return
-        two_abs_intermediate_projection=two*dabs(intermediate_shell_values(3))+tenth
+        two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 
         ! Sum over admissible intermediate terms at the required occupation and projection.
         do intermediate_term_index=first_intermediate_term,last_intermediate_term
@@ -74,25 +74,25 @@ contains
             if(allows_wigner_6j_triangles(bra_shell_codes(3),two_w_rank,two_total_rank,ket_shell_codes(6),bra_shell_codes(6), &
                 intermediate_shell_codes(6)) == 0) cycle
             intermediate_shell_codes(1)=intermediate_term_index
-            intermediate_shell_values(2)=dble(intermediate_shell_codes(6))/two
-            intermediate_shell_values(1)=dble(intermediate_shell_codes(7))/two
+            intermediate_shell_values(2)=real(intermediate_shell_codes(6), kind=real64)/two
+            intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
             call evaluate_quasispin_cg_rank_half(intermediate_shell_values(1),intermediate_shell_values(3),q_projection_1, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),a_matrix_element_term)
-            if(dabs(a_matrix_element_term) < angular_tolerance) cycle
+            if(abs(a_matrix_element_term) < angular_tolerance) cycle
             call evaluate_jj_reduced_cfp(bra_shell_codes(3),bra_shell_codes(1),bra_shell_codes(7),bra_shell_codes(6), &
                 intermediate_shell_codes(1),intermediate_shell_codes(7),intermediate_shell_codes(6),reduced_cfp)
-            if(dabs(reduced_cfp) < angular_tolerance) cycle
+            if(abs(reduced_cfp) < angular_tolerance) cycle
             call evaluate_jj_w(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes,ket_shell_values, &
                 w_angular_rank,q_projection_2,q_projection_3,w_matrix_element)
             a_matrix_element_term=a_matrix_element_term*w_matrix_element*reduced_cfp
-            if(dabs(a_matrix_element_term) < angular_tolerance) cycle
+            if(abs(a_matrix_element_term) < angular_tolerance) cycle
             call wigner_6j_value(bra_shell_codes(3),two_w_rank,two_total_rank,ket_shell_codes(6),bra_shell_codes(6), &
                 intermediate_shell_codes(6),0,six_j_value)
-            a_matrix_element_term=a_matrix_element_term*six_j_value/dsqrt(dble(bra_shell_codes(7)+1))
+            a_matrix_element_term=a_matrix_element_term*six_j_value/sqrt(real(bra_shell_codes(7)+1, kind=real64))
             sum_over_terms=sum_over_terms+a_matrix_element_term
         end do
-        aw_matrix_element=sum_over_terms*dsqrt(dble(two_total_rank+1))
+        aw_matrix_element=sum_over_terms*sqrt(real(two_total_rank+1, kind=real64))
         twice_phase_exponent=two_total_rank+bra_shell_codes(6)+ket_shell_codes(6)+2
         if(((twice_phase_exponent/4)*4) /= twice_phase_exponent)aw_matrix_element=-aw_matrix_element
         return

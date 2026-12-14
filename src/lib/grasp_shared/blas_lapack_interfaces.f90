@@ -7,10 +7,22 @@ module blas_lapack_interfaces
     ! Module interface
     private
     public :: dcopy, ddot, daxpy, dscal, dgemv, dspevx, dswap, idamax
-    public :: slamch, dlamch
+    public :: slamch, dlamch, dsyev
 
     ! Procedure interfaces
     interface
+        recursive subroutine dsyev(jobz, uplo, n, a, lda, w, work, lwork, info)
+            ! Module dependencies
+            import real64
+            implicit none (type, external)
+
+            ! Arguments
+            character, intent(in) :: jobz, uplo
+            integer, intent(in) :: n, lda, lwork
+            real(real64), intent(inout) :: a(lda,*), work(*)
+            real(real64), intent(out) :: w(*)
+            integer, intent(out) :: info
+        end subroutine dsyev
         real(real32) function slamch(cmach)
             ! Module dependencies
             use, intrinsic :: iso_fortran_env, only: real32

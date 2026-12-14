@@ -152,7 +152,8 @@ contains
         open(newunit=file%unit, file=file%staging_path, form="unformatted", access="stream", &
             status="new", action="readwrite", iostat=open_status)
         call verify(open_status == 0, file, "create "//file%staging_path, open_status)
-        open(newunit=file%scratch, form="unformatted", access="stream", status="scratch", iostat=open_status)
+        open(newunit=file%scratch, form="unformatted", access="stream", status="scratch", iostat=open_status, &
+            action="readwrite")
         call verify(open_status == 0, file, "open temporary group directory", open_status)
         file%core_count = core
         file%max_rank = max_rank

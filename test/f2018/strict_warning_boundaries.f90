@@ -5,6 +5,7 @@ program strict_warning_boundaries
     call check_formatting()
     call check_text_oracle()
     call check_shell_partners()
+    call check_wigner_9j()
     call check_variation_step()
 
 contains
@@ -100,6 +101,39 @@ contains
             if (abs(value-expected(partner)) > epsilon(value)) error stop "single j=1/2 occupation"
         end do
     end subroutine check_shell_partners
+
+    subroutine check_wigner_9j()
+        use log_factorial_table, only: initialize_log_factorial_table
+        use physical_constants, only: initialize_physical_constants
+        integer :: position, twice_j(9)
+
+        call initialize_physical_constants()
+        call initialize_log_factorial_table()
+        ! Exact 9j references. The first two products of doubled arguments are 2**36 and 2**32.
+        twice_j = 16
+        call check_symbol(twice_j, 57234457.0_real64 / 93271169290.0_real64)
+        call check_symbol([8,8,16, 8,16,16, 16,16,8], -305.0_real64 / 66814488.0_real64)
+        ! Eight unit angular momenta give the same phase for every zero position.
+        do position = 1, 9
+            twice_j = 2
+            twice_j(position) = 0
+            call check_symbol(twice_j, 1.0_real64 / 18.0_real64)
+        end do
+    end subroutine check_wigner_9j
+
+    subroutine check_symbol(twice_j, expected)
+        use ieee_arithmetic, only: ieee_is_finite
+        use wigner_9j, only: wigner_9j_value
+        integer, intent(in) :: twice_j(9)
+        real(real64), intent(in) :: expected
+        integer :: status
+        real(real64) :: value
+
+        call wigner_9j_value(twice_j(1),twice_j(2),twice_j(3),twice_j(4),twice_j(5),twice_j(6), &
+            twice_j(7),twice_j(8),twice_j(9),0,status,value)
+        if (status /= 1 .or. .not. ieee_is_finite(value)) error stop "Wigner 9j invalid result"
+        if (abs(value-expected) > epsilon(value)) error stop "Wigner 9j zero dispatch"
+    end subroutine check_symbol
 
     subroutine check_variation_step()
         use solve_radial_orbital_interface, only: choose_variation_step

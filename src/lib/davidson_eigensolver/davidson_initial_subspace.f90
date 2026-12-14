@@ -42,7 +42,7 @@ contains
         if (operation_code /= 2) then
             ! Direct calls at this stage can seed a normalized constant column.
             if (initial_vector_count == 0) then
-                basis_vectors(:matrix_order) = 1.0_real64/sqrt(dble(matrix_order))
+                basis_vectors(:matrix_order) = 1.0_real64/sqrt(real(matrix_order, kind=real64))
                 initial_vector_count = 1
             end if
             first_batch_basis_column = 1

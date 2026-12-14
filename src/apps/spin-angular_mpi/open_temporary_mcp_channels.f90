@@ -1,4 +1,5 @@
 module open_temporary_mcp_channels_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -19,6 +20,8 @@ contains
         character , intent(in) :: temporary_file_prefix*(*)
 
         ! Local declarations
+        integer :: record_status
+        character(512) :: record_message
         integer :: mcp_channel_index, text_length, open_status, opened_channel_index, prefix_length
         character(256) :: open_message
         character :: channel_number_text*2
@@ -28,17 +31,20 @@ contains
             call format_integer (mcp_channel_index, channel_number_text, text_length)
             open (newunit=mcp_temporary_units(mcp_channel_index), &
                 file=temporary_file_prefix(1:prefix_length)//"."//channel_number_text(1:2), &
-                form="unformatted", status="unknown", position="rewind", iostat=open_status, iomsg=open_message)
+                form="unformatted", status="unknown", position="rewind", iostat=open_status, iomsg=open_message, &
+                action="readwrite")
             if (open_status == 0) cycle
             do opened_channel_index = 30, mcp_channel_index - 1
                 close(mcp_temporary_units(opened_channel_index))
             end do
-            write (error_unit, "(2a)") "Error opening temporary MCP file: ", trim(open_message)
-            stop
+            call fail_file_io("Opening temporary MCP "//trim(temporary_file_prefix), &
+                open_status, open_message, symmetry_block_index)
         end do
 
         do mcp_channel_index = 30, 32 + max_coulomb_multipole_rank
-            write (mcp_temporary_units(mcp_channel_index)) "MCP", symmetry_block_index
+            write(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index
+            if (record_status /= 0) &
+                call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
         end do
 
         return

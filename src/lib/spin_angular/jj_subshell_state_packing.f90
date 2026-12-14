@@ -42,12 +42,12 @@ contains
         ket_shell_codes(7)=iabs(orbital_kappa(orbital_index))-ket_subshell_quantum_codes(1,orbital_index)
 
         ! Real slots 1:3 store Q, J and the quasispin projection.
-        bra_shell_values(1)=half*dble(bra_shell_codes(7))
-        ket_shell_values(1)=half*dble(ket_shell_codes(7))
-        bra_shell_values(2)=half*dble(bra_shell_codes(6))
-        ket_shell_values(2)=half*dble(ket_shell_codes(6))
-        bra_shell_values(3)=-half*dble(iabs(orbital_kappa(orbital_index))-bra_shell_codes(4))
-        ket_shell_values(3)=-half*dble(iabs(orbital_kappa(orbital_index))-ket_shell_codes(4))
+        bra_shell_values(1)=half*real(bra_shell_codes(7), kind=real64)
+        ket_shell_values(1)=half*real(ket_shell_codes(7), kind=real64)
+        bra_shell_values(2)=half*real(bra_shell_codes(6), kind=real64)
+        ket_shell_values(2)=half*real(ket_shell_codes(6), kind=real64)
+        bra_shell_values(3)=-half*real(iabs(orbital_kappa(orbital_index))-bra_shell_codes(4), kind=real64)
+        ket_shell_values(3)=-half*real(iabs(orbital_kappa(orbital_index))-ket_shell_codes(4), kind=real64)
         bra_shell_codes(1)=lookup_jj_subshell_term(bra_shell_codes(7),bra_shell_codes(6),bra_shell_codes(3),ket_shell_codes(4), &
             bra_shell_codes(4))
         ket_shell_codes(1)=lookup_jj_subshell_term(ket_shell_codes(7),ket_shell_codes(6),ket_shell_codes(3),ket_shell_codes(4), &

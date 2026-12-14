@@ -48,7 +48,7 @@ contains
         if(evaluate_coefficient /= 0) then
             call wigner_6j_value(two_tensor_rank,two_ket_shell_j_2,two_bra_shell_j_2,two_bra_coupled_j,two_bra_prefix_j, &
                 two_ket_prefix_j,0,six_j_value)
-            recoupling_coefficient=six_j_value*dsqrt(dble((two_ket_shell_j_2+1)*(two_bra_prefix_j+1)))
+            recoupling_coefficient=six_j_value*sqrt(real((two_ket_shell_j_2+1)*(two_bra_prefix_j+1), kind=real64))
             phase_sum=two_bra_coupled_j+two_ket_prefix_j+two_bra_shell_j_2+two_tensor_rank
             if((phase_sum/4)*4 /= phase_sum)recoupling_coefficient=-recoupling_coefficient
             coupling_allowed=1

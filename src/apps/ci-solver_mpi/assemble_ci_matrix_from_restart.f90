@@ -111,7 +111,7 @@ contains
             mpi_comm_world, mpi_error_code)
         call mpi_allreduce (hamiltonian_energy_shift, global_diagonal_sum, 1, mpi_double_precision, &
             mpi_sum, mpi_comm_world, mpi_error_code)
-        hamiltonian_energy_shift = global_diagonal_sum / dble (block_assembly_csf_count) + closed_shell_breit_shift
+        hamiltonian_energy_shift = global_diagonal_sum / real(block_assembly_csf_count, kind=real64) + closed_shell_breit_shift
 
         if (mpi_rank == 0) then
             write (summary_output_unit,'("Maximum stored lower-triangle element count per rank: ",1i11)') &

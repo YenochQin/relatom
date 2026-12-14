@@ -27,7 +27,8 @@ contains
         if (len_trim(summary_file_path) == 0) summary_file_path = default_summary_path
         do
             open (newunit=summary_output_unit, file=summary_file_path, form="formatted", status="unknown", &
-                position="rewind", iostat=open_status, iomsg=open_message)
+                position="rewind", iostat=open_status, iomsg=open_message, &
+                action="write")
             if (open_status == 0) exit
             write (error_unit, "(a)") trim(open_message)
             do

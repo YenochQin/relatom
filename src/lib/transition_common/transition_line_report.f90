@@ -1,4 +1,5 @@
 module transition_line_report
+    use input_error_handling, only: fail_file_io, close_output
     use, intrinsic :: iso_fortran_env, only: real64
     use radiative_line_strengths, only: radiative_line, gauge_strengths
     implicit none (type, external)
@@ -18,15 +19,27 @@ contains
         character(*), intent(in) :: name(2)
         logical, intent(in) :: from_ci, signed_elements
         character(*), intent(in), optional :: directory
+        integer :: record_status
+        character(512) :: record_message
         character(:), allocatable :: path
 
         path = transition_csv_path(name(1), name(2), from_ci, signed_elements, directory)
-        open(newunit=csv_output_unit, file=path, status='replace', action='write', decimal='point')
-        write(csv_output_unit, '(2a)') csv_header, trim(merge(phase_columns, repeat(' ', len(phase_columns)), signed_elements))
+        block
+            integer :: file_status
+            character(512) :: file_message
+            open(newunit=csv_output_unit, file=path, status='replace', action='write', decimal='point', &
+                iostat=file_status, iomsg=file_message)
+            if (file_status /= 0) call fail_file_io("Opening "//path, file_status, file_message)
+        end block
+        write(csv_output_unit, fmt='(2a)', &
+            iostat=record_status, iomsg=record_message) csv_header, trim(merge(phase_columns, &
+                repeat(' ', len(phase_columns)), signed_elements))
+        if (record_status /= 0) &
+            call fail_file_io("Writing transition CSV", record_status, record_message)
     end subroutine open_transition_csv
 
     subroutine close_transition_csv()
-        close(csv_output_unit)
+        call close_output(csv_output_unit, "transition CSV")
     end subroutine close_transition_csv
 
     subroutine write_transition_line(line, initial_level_index, final_level_index, same_state, signed_elements)
@@ -38,6 +51,8 @@ contains
         type(radiative_line), intent(in) :: line
         integer, intent(in) :: initial_level_index, final_level_index
         logical, intent(in) :: same_state, signed_elements
+        integer :: record_status
+        character(512) :: record_message
         integer :: upper, lower, level(2), weight(2), parity(2)
         character(2) :: file_label(2)
         character(:), allocatable :: upper_j, lower_j
@@ -70,10 +85,13 @@ contains
         end if
         write(multipole, '(a,i0)') merge('E', 'M', line%electric), transition_multipole_rank
         ! Leave the air wavelength empty, as in RelAtom Kit's standard report table.
-        write(csv_output_unit, '(2(a,",",i0,2(",",a),","),es0.16e3,",",3a,",",es0.16e3,",",a)') &
+        write(csv_output_unit, fmt='(2(a,",",i0,2(",",a),","),es0.16e3,",",3a,",",es0.16e3,",",a)', &
+            iostat=record_status, iomsg=record_message) &
             trim(file_label(upper)), level(upper), trim(adjustl(upper_j)), trim(adjustl(parity_labels(parity(upper)))), &
             trim(file_label(lower)), level(lower), trim(adjustl(lower_j)), trim(adjustl(parity_labels(parity(lower)))), &
             line%wavenumber, trim(coulomb_csv), trim(b_csv), trim(multipole), line%vacuum_wavelength, trim(phase_csv)
+        if (record_status /= 0) &
+            call fail_file_io("Writing transition CSV", record_status, record_message)
     end subroutine write_transition_line
 
     pure real(real64) function signed_element(gauge) result(element)

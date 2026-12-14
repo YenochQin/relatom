@@ -21,7 +21,7 @@ contains
         integer :: abs_bra_kappa
         real(real64) :: subshell_degeneracy_product
         abs_bra_kappa = abs(bra_kappa)
-        subshell_degeneracy_product = dble(4*abs_bra_kappa*iabs(ket_kappa))
+        subshell_degeneracy_product = real(4*abs_bra_kappa*iabs(ket_kappa), kind=real64)
         reduced_angular_element = sqrt(subshell_degeneracy_product)*relativistic_three_j_value(bra_kappa,tensor_rank,ket_kappa)
         if (mod(abs_bra_kappa,2) == 1) reduced_angular_element = -reduced_angular_element
         return

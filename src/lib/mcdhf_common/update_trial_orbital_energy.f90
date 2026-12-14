@@ -56,8 +56,8 @@ contains
             current_orbital_energy = orbital_energy_parameters(orbital_index)
             absolute_energy_correction = abs(energy_correction)
             relative_energy_correction = abs(energy_correction/current_orbital_energy)
-            principal_n = dble(orbital_principal_n(orbital_index))
-            trial_principal_n = dble(effective_principal_n)
+            principal_n = real(orbital_principal_n(orbital_index), kind=real64)
+            trial_principal_n = real(effective_principal_n, kind=real64)
             node_energy_scale = (trial_principal_n/principal_n)**node_energy_scaling_exponent
             if (abs(node_count_difference)==1 .and. relative_energy_correction>single_node_energy_change_threshold .or. &
                 & node_count_difference==0 .and. relative_energy_correction>=minimum_relative_energy_correction .and. &

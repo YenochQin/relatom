@@ -137,7 +137,7 @@ contains
                 bra_shell_values_3,ket_shell_codes_2,ket_shell_codes_1,ket_shell_codes_3,ket_shell_values_2,  &
                 ket_shell_values_1,ket_shell_values_3,multipole_rank,q_projection_1,q_projection_2, &
                 q_projection_3,q_projection_4,subshell_matrix_element)
-            if(dabs(subshell_matrix_element) < angular_tolerance) cycle
+            if(abs(subshell_matrix_element) < angular_tolerance) cycle
             subshell_element_by_rank(rank_table_position)=subshell_matrix_element
             call recouple_permuted_three_subshells(shell_position_b,shell_position_a,shell_position_c,two_orbital_j(2), &
                 & two_orbital_j(1), &
@@ -177,25 +177,25 @@ contains
                         call coulomb_angular_factor_value(abs_kappa_2,abs_kappa_3,abs_kappa_1,abs_kappa_3,ket_shell_codes_2(5), &
                             & ket_shell_codes_3(5), &
                             ket_shell_codes_1(5),ket_shell_codes_3(5),multipole_rank,coulomb_angular_factor)
-                        if(dabs(coulomb_angular_factor) < angular_tolerance) cycle
+                        if(abs(coulomb_angular_factor) < angular_tolerance) cycle
                     end if
                     coupled_term=recoupling_by_rank(rank_table_position)
-                    if(dabs(coupled_term) < angular_tolerance) cycle
+                    if(abs(coupled_term) < angular_tolerance) cycle
                     coupled_term=coupled_term*subshell_element_by_rank(rank_table_position)
-                    if(dabs(coupled_term) < angular_tolerance) cycle
-                    coupled_term=coupled_term/dsqrt(dble(two_direct_rank_plus_one))
-                    coupled_term=coupled_term*dble(permutation_sign)
+                    if(abs(coupled_term) < angular_tolerance) cycle
+                    coupled_term=coupled_term/sqrt(real(two_direct_rank_plus_one, kind=real64))
+                    coupled_term=coupled_term*real(permutation_sign, kind=real64)
                     if (interaction_type == 1) then
-                        angular_coefficient=coulomb_angular_factor*coupled_term*dble(subshell_order_sign)
+                        angular_coefficient=coulomb_angular_factor*coupled_term*real(subshell_order_sign, kind=real64)
                         call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
                             ket_integral_orbital_1,ket_integral_orbital_2,multipole_rank,angular_coefficient)
                     else if (interaction_type == 2) then
                         breit_rank_index=(multipole_rank-first_direct_nu)/2+1
                         call calculate_breit_radial_integral_coefficients(breit_factors, integral_orbitals, &
                             two_kappas, multipole_rank, multipole_rank, 2, 1)
-                        if(dabs(breit_factors(1)) > angular_tolerance) then
+                        if(abs(breit_factors(1)) > angular_tolerance) then
                             angular_coefficient=breit_factors(1)*coupled_term
-                            if(dabs(angular_coefficient) > angular_tolerance)                    &
+                            if(abs(angular_coefficient) > angular_tolerance)                    &
                                 call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,multipole_rank, &
                                     & integral_orbitals(1),integral_orbitals(3), &
                                 integral_orbitals(2),integral_orbitals(4),3,angular_coefficient)
@@ -215,7 +215,7 @@ contains
                         call coulomb_angular_factor_value(abs_kappa_3,abs_kappa_2,abs_kappa_1,abs_kappa_3,ket_shell_codes_3(5), &
                             & ket_shell_codes_2(5), &
                             ket_shell_codes_1(5),ket_shell_codes_3(5),multipole_rank,coulomb_angular_factor)
-                        if(dabs(coulomb_angular_factor) < angular_tolerance) cycle
+                        if(abs(coulomb_angular_factor) < angular_tolerance) cycle
                     end if
 
                     ! Sum the 6j-transformed subshell factors over intermediate tensor ranks.
@@ -225,21 +225,21 @@ contains
                         rank_table_position=coupled_rank+1
                         if(rank_table_position > 30) call report_rank_limit()
                         coupled_term=recoupling_by_rank(rank_table_position)
-                        if(dabs(coupled_term) < angular_tolerance) cycle
+                        if(abs(coupled_term) < angular_tolerance) cycle
                         coupled_term=coupled_term*subshell_element_by_rank(rank_table_position)
-                        if(dabs(coupled_term) < angular_tolerance) cycle
+                        if(abs(coupled_term) < angular_tolerance) cycle
                         if(allows_wigner_6j_triangles(two_orbital_j(1),two_orbital_j(3),multipole_rank*2,two_orbital_j(3), &
                             & two_orbital_j(2), &
                             coupled_rank*2) == 0) cycle
                         call wigner_6j_value(two_orbital_j(1),two_orbital_j(3),multipole_rank*2,two_orbital_j(3),two_orbital_j(2), &
                             coupled_rank*2,0,six_j_value)
-                        coupled_term=coupled_term*six_j_value*dsqrt(dble(two_coupled_rank_plus_one))
+                        coupled_term=coupled_term*six_j_value*sqrt(real(two_coupled_rank_plus_one, kind=real64))
                         angular_sum=angular_sum+coupled_term
                     end do
-                    if(dabs(angular_sum) < angular_tolerance) cycle
-                    angular_sum=angular_sum*dble(permutation_sign)
+                    if(abs(angular_sum) < angular_tolerance) cycle
+                    angular_sum=angular_sum*real(permutation_sign, kind=real64)
                     if (interaction_type == 1) then
-                        angular_coefficient=coulomb_angular_factor*angular_sum*dble(subshell_order_sign)
+                        angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
                         call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
                             ket_integral_orbital_2,ket_integral_orbital_1,multipole_rank,angular_coefficient)
                     else if (interaction_type == 2) then

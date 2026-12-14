@@ -10,6 +10,7 @@ contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
     subroutine solve_hamiltonian_blocks(first_davidson_solve)
+        use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use mcp_file_metadata, only: mcp_input_units
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
@@ -52,13 +53,7 @@ contains
         real(real64), pointer :: mixing_vector_workspace(:)
         real(real64) :: mixing_update_coefficient, discarded_angular_coefficient, current_mixing_fraction, mixing_root_overlap
         character(len=len("Schmidt projection")) :: root_orientation_stage
-        logical :: first_hamiltonian_solve
         character :: mcp_record_signature*3
-
-        save first_hamiltonian_solve
-
-        ! Initial values
-        data first_hamiltonian_solve/ .true./
 
         if (mpi_rank == 0) write (output_unit, *)
 

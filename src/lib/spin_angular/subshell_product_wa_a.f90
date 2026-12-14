@@ -54,11 +54,11 @@ contains
         call evaluate_jj_reduced_cfp(bra_shell_codes_2(3),bra_shell_codes_2(1),bra_shell_codes_2(7),bra_shell_codes_2(6), &
             ket_shell_codes_2(1),ket_shell_codes_2(7),ket_shell_codes_2(6),reduced_cfp)
         if(abs(reduced_cfp) < angular_tolerance)return
-        three_operator_rank=half*dble(bra_shell_codes_2(3))
+        three_operator_rank=half*real(bra_shell_codes_2(3), kind=real64)
         call evaluate_jj_wa(bra_shell_codes_1,bra_shell_values_1,ket_shell_codes_1,ket_shell_values_1,w_angular_rank, &
             three_operator_rank,q_projection_1,q_projection_2,q_projection_3,wa_matrix_element)
         if(abs(wa_matrix_element) < angular_tolerance)return
-        subshell_matrix_element=-cg_factor*wa_matrix_element*reduced_cfp/sqrt(dble(bra_shell_codes_2(7)+1))
+        subshell_matrix_element=-cg_factor*wa_matrix_element*reduced_cfp/sqrt(real(bra_shell_codes_2(7)+1, kind=real64))
         return
     end subroutine evaluate_subshell_product_wa_a
 end module subshell_product_wa_a

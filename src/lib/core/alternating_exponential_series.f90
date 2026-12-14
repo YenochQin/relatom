@@ -25,7 +25,7 @@ contains
         inverse_cube_sum = 0.0_real64
         alternating_sign = 1.0_real64
         term_index = term_index + 1
-        term_index_real = dble(term_index)
+        term_index_real = real(term_index, kind=real64)
         inverse_term_index = 1.0_real64/term_index_real
         alternating_sign = -alternating_sign
         exponential_weight = exp(term_index_real*exponent_argument)
@@ -37,7 +37,7 @@ contains
         ! Stop when another term no longer changes the magnitude of the square sum in working precision.
         do while(abs(inverse_square_sum) /= abs(previous_square_sum))
             term_index = term_index + 1
-            term_index_real = dble(term_index)
+            term_index_real = real(term_index, kind=real64)
             inverse_term_index = 1.0_real64/term_index_real
             alternating_sign = -alternating_sign
             exponential_weight = exp(term_index_real*exponent_argument)

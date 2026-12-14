@@ -112,6 +112,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0018 · F2018 源码合规与可移植性收尾](archive/plan-0018-f2018-source-portability.md) | 2026-12-14 结项。修复 JJ2LSJ 续行超限，统一实数转换、文件错误处理和 SCF 状态管理，核对串行与 MPI 新旧文件互读。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-13 结项。统一 80 列终端输出、输入摘要与表格。[格式复查](archive/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)通过 44 项定向回归，40 对结果文件逐字节一致。 |
 | [Plan 0014 · RelAtom 标准输出与诊断流](archive/plan-0014-standard-output-routing.md) | 2026-12-13 结项。完成输出分流、能级导出和 [MPI 输出调整](archive/plan-0014-standard-output-routing.md#mpi-输出调整与验收)。共享进度按事件报告，续算和缓存保留各 rank 明细。 |

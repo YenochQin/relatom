@@ -7,6 +7,11 @@ module scf_iteration_state
     ! Module interface
     private :: real64
 
+    ! The initial Hamiltonian solve and Davidson basis selection are independent.
+    logical :: first_hamiltonian_solve = .true., first_multiplier_call = .true.
+    integer :: previous_damped_orbital = 0
+    real(real64) :: previous_damping_change = 0.0_real64
+
     ! Module state
     real(real64) :: orbital_occupation_weights(max_orbitals)
     integer :: radial_solution_methods(max_orbitals)
@@ -18,6 +23,13 @@ module scf_iteration_state
     real(real64), allocatable :: direct_coefficients(:), exchange_coefficients(:), y_potential_coefficients(:)
     integer, allocatable :: direct_orbital_indices(:), exchange_coefficient_labels(:), y_potential_coefficient_labels(:)
 contains
+    subroutine reset_scf_history()
+        first_hamiltonian_solve = .true.
+        first_multiplier_call = .true.
+        previous_damped_orbital = 0
+        previous_damping_change = 0.0_real64
+    end subroutine
+
     subroutine reserve_potential_coefficients(labels, coefficients, capacity, required)
         integer, allocatable, intent(inout) :: labels(:)
         real(real64), allocatable, intent(inout) :: coefficients(:)

@@ -1,5 +1,6 @@
 ! Write the initial radial orbital estimates in the Suite wavefunction format.
 module write_initial_radial_wavefunctions_interface
+    use input_error_handling, only: close_output
     implicit none (type, external)
 
     ! Module interface
@@ -24,7 +25,7 @@ contains
         if (open_status /= 0) error stop "Cannot create initial radial wavefunction: "//trim(initial_wavefunction_path)
         call write_radial_orbitals(wavefunction_output_unit)
 
-        close(wavefunction_output_unit)
+        call close_output(wavefunction_output_unit, initial_wavefunction_path)
         deallocate(current_radial_orbitals)
         return
     end subroutine write_initial_radial_wavefunctions

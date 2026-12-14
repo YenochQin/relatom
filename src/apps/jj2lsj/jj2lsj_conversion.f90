@@ -1,5 +1,6 @@
 ! Transform jj-coupled CSF expansions into LSJ expansions and write spectroscopic labels.
 module jj2lsj_conversion
+    use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
@@ -9,7 +10,11 @@ module jj2lsj_conversion
     implicit none (type, external)
 
     ! Module interface
+    private :: open_required_file, close_output
     private :: real64, write_line
+    character(1), parameter, private :: orbital_letters(0:20) = [ &
+        "s","p","d","f","g","h","i","k","l","m","n", &
+            "o","q","r","t","u","v","w","x","y","z" ]
     ! R o u t i n e s
     public  :: transform_asf_to_ls
     ! Expands an atomic state function, which is represented
@@ -185,7 +190,7 @@ contains
         & selected_global_levels,first_csf_index, &
         & last_csf_index,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use selected_level_indices, only: active_level_indices
 !$    USE omp_lib, ONLY: omp_get_max_threads
         implicit none (type, external)
@@ -258,7 +263,7 @@ contains
                     asf_set_ls%asf(level_index)%level_number = active_level_indices(level_index)
                 end do
                 if (limit_omitted_weight == 1) then
-                    weight_target_reached = .not. any(cumulative_weights*100.0_real32+dabs(max_omitted_percent) <= 100.0_real32)
+                    weight_target_reached = .not. any(cumulative_weights*100.0_real64+abs(max_omitted_percent) <= 100.0_real64)
                     if (weight_target_reached) exit
                 end if
             end do
@@ -313,7 +318,7 @@ contains
         & symmetry_block_index,selected_global_levels,first_csf_index,     &
         last_csf_index,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
         use eigenstate_expansions,          only: csf_mixing_coefficients
         use selected_level_indices,          only: active_level_indices
@@ -323,7 +328,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in) :: parity_reference_position, selected_level_count,symmetry_block_index,transformation_output_mode
         integer, intent(in) :: first_csf_index, last_csf_index
         integer, intent(in) :: retained_csf_mask(:)
@@ -331,9 +335,9 @@ contains
         integer      :: jj_csf_index, selection_index, level_index, ls_csf_index, cached_jj_position, cached_ls_csf_index
         integer      :: weight_target_reached, cache_status
         real(real64) :: transformation_coefficient
-        real(real64) :: ls_amplitudes(max_selected_levels)
-        real(real64) :: cumulative_weights(max_selected_levels)
+        real(real64), allocatable :: ls_amplitudes(:), cumulative_weights(:)
         integer(int64) :: level_mixing_offset, csf_count_int64
+        allocate(ls_amplitudes(selected_level_count), cumulative_weights(selected_level_count))
         cumulative_weights = zero
         csf_count_int64 = csf_count
         if (transformation_output_mode /= 0) call check_transformation_block(transformation_output_mode, &
@@ -379,7 +383,7 @@ contains
                         cumulative_weights(selection_index)
                     asf_set_ls%asf(level_index)%eigenvector(ls_csf_index) = ls_amplitudes(selection_index)
                     asf_set_ls%asf(level_index)%level_number = active_level_indices(level_index)
-                    if((cumulative_weights(selection_index)*100.0_real32+dabs(max_omitted_percent)) <= 100.0_real32) &
+                    if((cumulative_weights(selection_index)*100.0_real64+abs(max_omitted_percent)) <= 100.0_real64) &
                         weight_target_reached = 0
                 end do
                 if (limit_omitted_weight == 1 .and. weight_target_reached == 1) exit
@@ -898,8 +902,8 @@ contains
                                                     %upper_two_quasispin .and. &
                                                 upper_j_partner_two_term_j == ls_jj_f_7(table_entry_index)%upper_term_two_j) then
                                                 coefficient_value = one * ls_jj_f_7(table_entry_index)%coefficient_prefactor  * &
-                                                    dsqrt(one*ls_jj_f_7(table_entry_index)%ratio_numerator)/ &
-                                                    dsqrt(one*ls_jj_f_7(table_entry_index)%ratio_denominator )
+                                                    sqrt(one*ls_jj_f_7(table_entry_index)%ratio_numerator)/ &
+                                                    sqrt(one*ls_jj_f_7(table_entry_index)%ratio_denominator )
                                                 return
                                             end if
                                         end if
@@ -926,7 +930,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         type(asf_basis_ls), intent(inout) :: expansion
         integer :: ls_csf_index
         integer :: level_index
@@ -956,7 +959,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)           :: csf_index,shell_index
         character(len=4), intent(out) :: shell_term_label, intermediate_term_label
         integer          :: formatted_length
@@ -996,7 +998,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)           :: csf_index,shell_index
         character(len=4), intent(out) :: shell_term_label, intermediate_term_label
         integer          :: formatted_length, term_index, shell_two_l, shell_two_s, seniority
@@ -1006,13 +1007,12 @@ contains
             format_half_integer(2*(1+asf_set_ls%csf_set_ls%csf(csf_index)%shell_two_s(shell_index)),&
             formatted_number,formatted_length)
         spin_multiplicity_text = formatted_number(1:formatted_length)
-        ! 2024
-        if (asf_set_ls%csf_set_ls%shell(shell_index)%l == 2)    then
+        if (asf_set_ls%csf_set_ls%shell(shell_index)%l < 2) then
+            ! s and p terms have no index suffix.
+            term_index = 0
+        else if (asf_set_ls%csf_set_ls%shell(shell_index)%l == 2) then
             if (d_shell_label_convention == 0) then
-                call                                                       &
-                    format_half_integer(2*asf_set_ls%csf_set_ls%csf(csf_index)% &
-                    seniority(shell_index),formatted_number,formatted_length)
-                term_suffix = formatted_number(1:formatted_length)
+                term_index = asf_set_ls%csf_set_ls%csf(csf_index)%seniority(shell_index)
             else
                 shell_two_s=asf_set_ls%csf_set_ls%csf(csf_index)%shell_two_s(shell_index)
                 shell_two_l=asf_set_ls%csf_set_ls%csf(csf_index)%shell_two_l(shell_index)
@@ -1106,24 +1106,9 @@ contains
                 else
                     term_index = 0
                 end if
-                call format_half_integer(2*term_index,formatted_number,formatted_length)
-                term_suffix = formatted_number(1:formatted_length)
-            end if
-        else if (asf_set_ls%csf_set_ls%shell(shell_index)%l < 3)    then
-            if (d_shell_label_convention == 0) then
-                call                                                       &
-                    format_half_integer(2*asf_set_ls%csf_set_ls%csf(csf_index)% &
-                    seniority(shell_index),formatted_number,formatted_length)
-                term_suffix = formatted_number(1:formatted_length)
-            else
-                term_index = asf_set_ls%csf_set_ls%csf(csf_index)%w(shell_index)
-                call format_half_integer(2*term_index,formatted_number,formatted_length)
-                term_suffix = formatted_number(1:formatted_length)
             end if
         else
             term_index = asf_set_ls%csf_set_ls%csf(csf_index)%w(shell_index)
-            call format_half_integer(2*term_index, formatted_number,formatted_length)
-            term_suffix = formatted_number(1:formatted_length)
         end if
         if(asf_set_ls%csf_set_ls%shell(shell_index)%l < 2) then
             shell_term_label = spin_multiplicity_text //                                      &
@@ -1144,12 +1129,13 @@ contains
                     term_letters(asf_set_ls%csf_set_ls%csf(csf_index)%shell_two_l(    &
                     shell_index)/2)//"A"
             else
+                call format_half_integer(2*term_index, formatted_number, formatted_length)
+                term_suffix = formatted_number(1:formatted_length)
                 shell_term_label = spin_multiplicity_text //                                   &
                     term_letters(asf_set_ls%csf_set_ls%csf(csf_index)%shell_two_l(    &
                     shell_index)/2)//term_suffix
             end if
         end if
-        ! 2024 end
         call                                                            &
             format_half_integer(2*(1+asf_set_ls%csf_set_ls%csf(csf_index)%intermediate_two_s(shell_index)),&
             formatted_number,formatted_length)
@@ -1182,7 +1168,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)                                 :: l_shell, subshell_occupation
         type(subshell_term_ls), intent(out) :: allowed_terms(120)
         integer, intent(out)                                :: allowed_term_count
@@ -1390,7 +1375,7 @@ contains
         write_csf_list,write_ls_expansion, &
         write_unique_labels,transformation_output_mode)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use orbital_csf_basis,           only: csf_count, orbital_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
@@ -1411,7 +1396,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(out)      :: write_csf_list,write_ls_expansion,write_unique_labels,transformation_output_mode
         real(real64), intent(out) :: reporting_weight_threshold
         integer, intent(out) :: level_counts_by_block(max_symmetry_blocks)
@@ -1425,7 +1409,9 @@ contains
         character(:), allocatable :: report_stem, csf_list_path, expansion_path, label_path, unique_label_path, unique_summary_path
         integer    :: preceding_level_counts(max_symmetry_blocks)
         integer :: selection_index
-        integer :: requested_block_levels(1:max_selected_levels)
+        integer, allocatable :: requested_block_levels(:)
+
+        allocate(requested_block_levels(max_selected_levels))
         transition_block_count = 0
         call read_state_name(state_name)
         ! Load the configuration state functions from the descriptor pair.
@@ -1650,44 +1636,24 @@ contains
         write (output_unit, *)  " "
         if (transformation_output_mode /= 0) call open_transformation_cache(state_name, transformation_output_mode)
         if(write_csf_list == 1) then
-            open (newunit=ls_csf_output_unit, file=csf_list_path, form="formatted", status="unknown", &
-                position="rewind", iostat=io_status)
-            if (io_status /= 0) then
-                write (error_unit, *)  "Error when opening ",csf_list_path
-                stop
-            end if
+            call open_required_file(ls_csf_output_unit, csf_list_path, &
+                action="write", status="unknown", position="rewind")
         end if
         ! Open the source-specific LSJ label report.
-        open (newunit=lsj_label_unit, file=label_path, form="formatted", status="unknown", position="rewind", &
-            iostat=io_status)
-        if (io_status /= 0) then
-            write (error_unit, *)  "Error when opening ",label_path
-            stop
-        end if
+        call open_required_file(lsj_label_unit, label_path, &
+            action="readwrite", status="unknown", position="rewind")
         ! 2017
         if (write_unique_labels == 1) then
-            open (newunit=unique_label_unit, file=unique_label_path, form="formatted", status="unknown", &
-                position="rewind", iostat=io_status)
-            if (io_status /= 0) then
-                write (error_unit, *)  "Error when opening ",unique_label_path
-                stop
-            end if
-            open (newunit=unique_summary_unit, file=unique_summary_path, form="formatted", status="unknown", &
-                position="rewind", iostat=io_status)
-            if (io_status /= 0) then
-                write (error_unit, *)  "Error when opening ",unique_summary_path
-                stop
-            end if
+            call open_required_file(unique_label_unit, unique_label_path, &
+                action="write", status="unknown", position="rewind")
+            call open_required_file(unique_summary_unit, unique_summary_path, &
+                action="write", status="unknown", position="rewind")
         end if
         ! 2017 end
         write(lsj_label_unit,"(A53)") " Pos   J   Parity      Energy Total      Comp. of ASF"
         if(write_ls_expansion == 1) then
-            open (newunit=ls_expansion_unit, file=expansion_path, form="formatted", status="unknown", &
-                position="rewind", iostat=io_status)
-            if (io_status /= 0) then
-                write (error_unit, *)  "Error when opening ",expansion_path
-                stop
-            end if
+            call open_required_file(ls_expansion_unit, expansion_path, &
+                action="write", status="unknown", position="rewind")
             write (ls_expansion_unit,"(2X,A6,A,F5.1,A,I3,A,I7)" )    &
                 trim(state_name),"  Z = ",nuclear_charge ,"  NEL = ",electron_count,"   NCFG ="! ,asf_set_LS%csf_set_LS%nocsf
         end if
@@ -1756,7 +1722,7 @@ contains
             if (cached_completion_marker /= transformation_completion_marker) error stop &
                 "Unexpected records in JJ2LSJ transformation cache"
         end if
-        close(transformation_cache_unit)
+        call close_output(transformation_cache_unit, "JJ2LSJ transformation cache unit")
     end subroutine close_transformation_cache
 
     !     Attempts to interprete the serial level numbers which are given
@@ -1777,7 +1743,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         character(len=*), intent(in) :: selection_record
         logical, intent(out)         :: invalid_selection
         integer, intent(out)         :: selected_level_count
@@ -1787,7 +1752,9 @@ contains
         integer                   :: digit_value, token_index, parsed_level_number, numeric_token_count
         integer   :: parsed_level_numbers(2000)
         integer :: level_index
-        integer :: selected_level_mask(max_selected_levels)
+        integer, allocatable :: selected_level_mask(:)
+
+        allocate(selected_level_mask(max_selected_levels))
         invalid_selection = .true.;  selected_level_numbers(1:max_selected_levels) = 0;  selected_level_count = 0
         selected_level_mask(1:max_selected_levels) = 0;   remaining_text = adjustl(selection_record)
         numeric_token_count = 0;   parsed_level_number = 0;   starts_range(:) = .false.
@@ -1848,7 +1815,7 @@ contains
     !
     subroutine run_ls_coupling_conversion
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use, intrinsic :: iso_fortran_env, only: int64
         use eigenstate_expansions,          only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use orbital_csf_basis,           only: csf_count
@@ -1860,7 +1827,6 @@ contains
         implicit none (type, external)
 
         ! Local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer :: jj_csf_index, component_rank, leading_ls_count, j_text_length,symmetry_block_index,write_csf_list, &
             write_ls_expansion,write_unique_labels,transformation_output_mode
         integer :: level_index, displayed_jj_count, selection_index, label_length
@@ -1877,14 +1843,15 @@ contains
         character(len=4)   :: j_text
         character(len=164)  :: component_label
         integer      :: level_counts_by_block(max_symmetry_blocks)
-        integer :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
-        integer     :: leading_ls_csf_indices(1:max_selected_levels)
+        integer, allocatable :: selected_global_levels(:,:), leading_ls_csf_indices(:)
         integer, pointer     :: reported_ls_csf_indices(:)
         integer, pointer       :: ranked_csf_indices(:)
         real(real64), pointer  :: ranked_component_values(:), ranked_ls_weights(:)
         integer, pointer  :: retained_csf_mask(:)
-        character(len=164) :: leading_level_labels(1:max_selected_levels)
+        character(len=164), allocatable :: leading_level_labels(:)
         integer(int64) :: level_mixing_offset, csf_count_int64
+        allocate(selected_global_levels(max_symmetry_blocks, max_selected_levels))
+        allocate(leading_ls_csf_indices(max_selected_levels), leading_level_labels(max_selected_levels))
         reported_sms = zero;   reported_g_j = zero;   reported_ls_g_j = zero;    wrote_first_level = 0
         call read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
             write_csf_list,write_ls_expansion,write_unique_labels, &
@@ -1907,10 +1874,10 @@ contains
                 do  selection_index = 1, level_counts_by_block(symmetry_block_index)
                     level_index = selected_global_levels(symmetry_block_index,selection_index)
                     level_mixing_offset = (level_index-1)*csf_count_int64
-                    sum_absolute_coefficients = sum_absolute_coefficients + dabs(csf_mixing_coefficients(jj_csf_index+ &
+                    sum_absolute_coefficients = sum_absolute_coefficients + abs(csf_mixing_coefficients(jj_csf_index+ &
                         level_mixing_offset))
                 end do
-                if(dabs(sum_absolute_coefficients) >= dabs(coefficient_threshold)) retained_csf_mask(jj_csf_index) = 1
+                if(abs(sum_absolute_coefficients) >= abs(coefficient_threshold)) retained_csf_mask(jj_csf_index) = 1
             end do
             call profile_emit("screen",phase_start,symmetry_block_index,items= &
                 & count(retained_csf_mask(first_csf_index:last_csf_index)==1))
@@ -2013,7 +1980,7 @@ contains
                 write (output_unit, *)  " "
                 write (output_unit, *)  " Level  J Parity      CSF contributions"
                 write (output_unit, *)  " "
-                if (level_index > 1   .and.   dabs(jj_weight_sum) > 1.0001_real64) then
+                if (level_index > 1   .and.   abs(jj_weight_sum) > 1.0001_real64) then
                     write (output_unit, "(a,t18,a,i0,/,a,t18,a,g0)") "  level_index", "= ", level_index, &
                         "  jj_weight_sum", "= ", jj_weight_sum
                     stop "run_ls_coupling_conversion(): program stop A."
@@ -2066,7 +2033,7 @@ contains
                 call profile_emit("ls_rank_gather",phase_start,symmetry_block_index,level_index,asf_set_ls%csf_set_ls%ls_csf_count)
                 phase_start=profile_time()
                 if(limit_omitted_weight == 1) then
-                    if (level_index > 1 .and. (ls_weight_sum*100.0_real32+dabs(max_omitted_percent)) <= 100.0_real32) then
+                    if (level_index > 1 .and. (ls_weight_sum*100.0_real64+abs(max_omitted_percent)) <= 100.0_real64) then
                         write (error_unit,"(A,F5.0,A)")   &
                             "Attention!!!  The program not reach the accuracy",max_omitted_percent," %"
                         write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
@@ -2084,7 +2051,7 @@ contains
                 end if
                 reported_ls_count = ls_csf_count;   leading_ls_count = 0
                 do component_rank = 1,ls_csf_count
-                    if(dabs(ranked_ls_weights(component_rank)) < dabs(reporting_weight_threshold)) then
+                    if(abs(ranked_ls_weights(component_rank)) < abs(reporting_weight_threshold)) then
                         reported_ls_count = component_rank - 1
                         exit
                     end if
@@ -2174,7 +2141,7 @@ contains
         if (transformation_output_mode /= 0) call close_transformation_cache(transformation_output_mode)
         deallocate(retained_csf_mask)
         if(write_csf_list == 1) call profile_file_size("csf_bytes",ls_csf_output_unit)
-        if (ls_csf_output_unit /= -1) close(ls_csf_output_unit)
+        if (ls_csf_output_unit /= -1) call close_output(ls_csf_output_unit, "JJ2LSJ ls csf output unit")
         ls_csf_output_unit = -1
         ! 2017
         if (write_unique_labels == 1) then
@@ -2183,15 +2150,15 @@ contains
             call profile_emit("unique_total",phase_start)
             call profile_file_size("unique_summary_bytes",unique_summary_unit)
             call profile_file_size("unique_label_bytes",unique_label_unit)
-            close(unique_summary_unit)
-            close(unique_label_unit)
+            call close_output(unique_summary_unit, "JJ2LSJ unique summary unit")
+            call close_output(unique_label_unit, "JJ2LSJ unique label unit")
         end if
         ! 2017
         call profile_file_size("label_bytes",lsj_label_unit)
-        close(lsj_label_unit)
+        call close_output(lsj_label_unit, "JJ2LSJ lsj label unit")
         if(write_ls_expansion == 1) write(ls_expansion_unit,"(A)") "**"
         if(write_ls_expansion == 1) call profile_file_size("vector_bytes",ls_expansion_unit)
-        if (ls_expansion_unit /= -1) close(ls_expansion_unit)
+        if (ls_expansion_unit /= -1) call close_output(ls_expansion_unit, "JJ2LSJ ls expansion unit")
         ls_expansion_unit = -1
         deallocate(jj_intermediate_two_j)
         return
@@ -2213,7 +2180,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         type(csf_basis_ls), intent(in) :: csf_set_ls
         integer, intent(in)            :: csf_index
         character(len=164), intent(out) :: packed_csf_label
@@ -2229,11 +2195,7 @@ contains
         character(len=2)                        :: principal_n_text
         character(len=164)                       :: packed_label
         character(len=3), pointer :: nl_labels(:)
-        character(len=1)       :: orbital_letters(0:20)
 
-        ! Initial values
-        data orbital_letters /"s","p","d","f","g","h","i","k","l","m","n", &
-            "o","q","r","t","u","v","w","x","y","z"/
         occupied_shell_count = 0
         allocate(occupied_shell_indices(csf_set_ls%shell_count))
         allocate(shell_term_labels(csf_set_ls%shell_count))
@@ -2297,7 +2259,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in) :: csf_index, csf_number_local
         integer                                 :: occupied_orbital_index, orbital_index, occupied_orbital_count, text_length
         integer, pointer          :: occupied_orbital_indices(:)
@@ -2305,12 +2266,8 @@ contains
         character(len=4)                        :: formatted_j
         character(len=2)                        :: principal_n_text
         character(len=4), pointer ::  orbital_labels(:)
-        character(len=1)       :: orbital_letters(0:20)
         integer :: orbital_l
 
-        ! Initial values
-        data orbital_letters /"s","p","d","f","g","h","i","k","l","m","n", &
-            "o","q","r","t","u","v","w","x","y","z"/
         occupied_orbital_count = 0
         allocate(occupied_orbital_indices(orbital_count))
         allocate(shell_j_labels(orbital_count))
@@ -2372,7 +2329,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)            :: destination_unit, csf_index
         type(csf_basis_ls), intent(in) :: csf_set_ls
         integer                                 :: occupied_shell_index, shell_index, occupied_shell_count, text_length
@@ -2382,11 +2338,7 @@ contains
         character(len=4)                        :: formatted_j
         character(len=2)                        :: principal_n_text
         character(len=3), pointer :: nl_labels(:)
-        character(len=1)       :: orbital_letters(0:20)
 
-        ! Initial values
-        data orbital_letters /"s","p","d","f","g","h","i","k","l","m","n", &
-            "o","q","r","t","u","v","w","x","y","z"/
         occupied_shell_count = 0
         allocate(occupied_shell_indices(csf_set_ls%shell_count))
         allocate(shell_term_labels(csf_set_ls%shell_count))
@@ -2436,19 +2388,14 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)            :: output_unit
         type(csf_basis_ls), intent(in) :: csf_set_ls
         integer, intent(in)            :: wrote_first_level
         integer                                  :: core_shell_index, label_index
         character (len=2)                        :: principal_n_text
         character (len=3), pointer :: core_shell_labels(:)
-        character (len=1)       :: orbital_letters(0:20)
 
         integer :: ls_csf_index
-        ! Initial values
-        data orbital_letters /"s","p","d","f","g","h","i","k","l","m","n", &
-            "o","q","r","t","u","v","w","x","y","z"/
         if(wrote_first_level == 0) then
             write(output_unit,*) " "
             allocate(core_shell_labels(csf_set_ls%closed_shell_count))
@@ -2484,7 +2431,6 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        save  ! Preserve the legacy serial controller workspace.
         integer, intent(in)  :: retained_csf_mask(:)
         integer, intent(in)  :: first_csf_index, last_csf_index
         type(nonrelativistic_subshell_label), pointer :: unique_shell_labels(:)
@@ -2658,7 +2604,6 @@ contains
             implicit none (type, external)
 
             ! Local declarations
-            save  ! Preserve the legacy serial controller workspace.
 
             ! Arguments
             integer :: basis_action, generated_csf_count
@@ -2681,7 +2626,6 @@ contains
             implicit none (type, external)
 
             ! Local declarations
-            save  ! Preserve the legacy serial controller workspace.
             integer :: shell_index
             next_ls_csf_index = next_ls_csf_index + 1
             if(next_ls_csf_index  >  asf_set_ls%csf_set_ls%ls_csf_count) then
@@ -3040,7 +2984,6 @@ contains
         integer, intent(in) :: lsj_label_unit, unique_summary_unit, unique_label_unit
 
         ! Local declarations
-        save  ! Preserve the legacy serial controller workspace.
 
         ! Local constants
         !     The maximum number of levels in the list
@@ -3167,7 +3110,7 @@ contains
             write(unique_summary_unit,"(A)")                                                &
                 "--------------------------------------------------"
             do while (assigned_label_count < block_level_count)
-                largest_leading_weight = 0.0
+                largest_leading_weight = 0.0_real64
                 chosen_level_index = 0
                 do candidate_level_index = 1, block_level_count
                     if(unassigned_level_flags(candidate_level_index) == 0) cycle

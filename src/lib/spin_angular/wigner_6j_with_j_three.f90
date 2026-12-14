@@ -26,93 +26,93 @@ contains
             if (allows_wigner_6j_triangles(two_j_1,two_j_2,two_j_3,two_j_4,two_j_5,6) == 0) return
         end if
         triangle_sum = (two_j_1 + two_j_2 + two_j_3)/2
-        real_triangle_sum = dble(triangle_sum)
-        two_j_3_real = dble(two_j_3)
-        two_j_1_real = dble(two_j_1)
-        two_j_2_real = dble(two_j_2)
+        real_triangle_sum = real(triangle_sum, kind=real64)
+        two_j_3_real = real(two_j_3, kind=real64)
+        two_j_1_real = real(two_j_1, kind=real64)
+        two_j_2_real = real(two_j_2, kind=real64)
         phase_sign = one
         if (mod(triangle_sum,2) /= 0) phase_sign = -phase_sign
         if (two_j_1 - two_j_5 == 6) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum + one)*real_triangle_sum*(real_triangle_sum - one)* &
+                six_j_value = phase_sign*sqrt((real_triangle_sum + one)*real_triangle_sum*(real_triangle_sum - one)* &
                     (real_triangle_sum - two)*(real_triangle_sum - three)*(real_triangle_sum&
                     - four)/((two_j_1_real + one)*two_j_1_real*(two_j_1_real - one)*(two_j_1_real - two)*(two_j_1_real - &
                     three)*(two_j_1_real - four)&
                     *(two_j_1_real - three - two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - three - two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - three - two)*(real_triangle_sum - &
                     two_j_3_real - four)*(real_triangle_sum - two_j_3_real - &
                     three)*(real_triangle_sum - two_j_3_real - two)*(real_triangle_sum - two_j_3_real - one)* &
                     (real_triangle_sum - two_j_3_real)/((two_j_2_real + one)*two_j_2_real*(two_j_2_real - &
                     one)*(two_j_2_real - two)*(two_j_2_real - three)*(two_j_2_real - four)*(two_j_2_real - three - two)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_2_real - &
+                six_j_value = phase_sign*sqrt((real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_2_real - &
                     one)*(real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - two_j_2_real - &
                     three)*(real_triangle_sum - two_j_2_real - four)*(real_triangle_sum - two_j_2_real - three - two)/ &
                     ((two_j_1_real + one)*two_j_1_real*(two_j_1_real - &
                     one)*(two_j_1_real - two)*(two_j_1_real - three)*(two_j_1_real - four)*(two_j_1_real - three - two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + three + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + three + three)*(real_triangle_sum - &
                     two_j_1_real + three + two)*(real_triangle_sum&
                     - two_j_1_real + four)*(real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - two_j_1_real + &
                     two)*(real_triangle_sum - two_j_1_real + one)/((two_j_2_real&
                     + four + three)*(two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + four&
                     )*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)))
             else if (two_j_2 - two_j_4 == 4) then
-                six_j_value = phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
+                six_j_value = phase_sign*sqrt(two*three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
                     two_j_1_real + one)*(real_triangle_sum - three)*(real_triangle_sum&
                     - two)*(real_triangle_sum - one)*real_triangle_sum*(real_triangle_sum + one)/((two_j_1_real - &
                     three - two)*(two_j_1_real - four)*(&
                     two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - four)*(real_triangle_sum - &
                     two_j_3_real - three)*(real_triangle_sum - two_j_3_real - two)*(real_triangle_sum&
                     - two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_2_real - four)*(two_j_2_real - three)* &
                     (two_j_2_real - two)*(two_j_2_real - one)&
                     *two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)))
             else if (two_j_4 - two_j_2 == 4) then
-                six_j_value = phase_sign*dsqrt(two*three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                six_j_value = phase_sign*sqrt(two*three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_2_real - four)*(real_triangle_sum - &
                     two_j_2_real - three)*(real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - two_j_2_real - one) &
                     *(real_triangle_sum - two_j_2_real)/((two_j_2_real + three + &
                     three)*(two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)* &
                     (two_j_2_real + &
                     one)*two_j_2_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + three + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + three + two)*(real_triangle_sum - &
                     two_j_1_real + four)*(real_triangle_sum - two_j_1_real + &
                     three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)/ &
                     ((two_j_1_real - three - two)*(two_j_1_real - &
                     four)*(two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)))
             else if (two_j_2 - two_j_4 == 2) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_2_real)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_2_real)* &
                     (real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_1_real&
                     + two)*(real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two)*(real_triangle_sum - one)* &
                     real_triangle_sum*(real_triangle_sum + one)/((two_j_1_real&
                     - three - two)*(two_j_1_real - four)*(two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)* &
                     two_j_1_real*(two_j_1_real&
                     + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
                     two_j_3_real - two)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - &
                     two_j_3_real)/((two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real* &
                     (two_j_2_real + one)*(two_j_2_real + two)*(two_j_2_real + &
                     three)))
             else if (two_j_4 - two_j_2 == 2) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - two_j_3_real - one)*(real_triangle_sum&
                     - two_j_3_real)*(real_triangle_sum - two_j_2_real - three)*(real_triangle_sum - two_j_2_real - two)* &
                     (real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_2_real)/((&
                     two_j_1_real - three - two)*(two_j_1_real - four)*(two_j_1_real - three)*(two_j_1_real - two)* &
                     (two_j_1_real - one)*two_j_1_real*(two_j_1_real&
                     + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
                     two_j_1_real + three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum&
                     - two_j_1_real + one)/((two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + three)* &
                     (two_j_2_real + two)*&
                     (two_j_2_real + one)*two_j_2_real*(two_j_2_real - one)))
             else if (two_j_4 - two_j_2 == 0) then
-                six_j_value = phase_sign*two*dsqrt((three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                six_j_value = phase_sign*two*sqrt((three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - one)*(real_triangle_sum - two_j_3_real&
                     - two)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_1_real - &
                     three - two)*(two_j_1_real - four)*(two_j_1_real&
                     - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - &
                     two_j_2_real - one)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + &
                     three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)/ &
                     ((two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real&
@@ -120,26 +120,26 @@ contains
             end if
         else if (two_j_5 - two_j_1 == 6) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_1_real - &
+                six_j_value = phase_sign*sqrt((real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_1_real - &
                     one)*(real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - two_j_1_real - &
                     three)*(real_triangle_sum - two_j_1_real - four)*(real_triangle_sum - two_j_1_real - three - two)/ &
                     ((two_j_2_real + one)*two_j_2_real*(two_j_2_real - &
                     one)*(two_j_2_real - two)*(two_j_2_real - three)*(two_j_2_real - four)*(two_j_2_real - three - two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + three + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + three + three)*(real_triangle_sum - &
                     two_j_2_real + three + two)*(real_triangle_sum&
                     - two_j_2_real + four)*(real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - two_j_2_real + &
                     two)*(real_triangle_sum - two_j_2_real + one)/((two_j_1_real&
                     + four + three)*(two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + four&
                     )*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum - two_j_3_real + three + three)*(real_triangle_sum - &
+                six_j_value = phase_sign*sqrt((real_triangle_sum - two_j_3_real + three + three)*(real_triangle_sum - &
                     two_j_3_real + three + two)*(real_triangle_sum&
                     - two_j_3_real + four)*(real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - two_j_3_real + &
                     two)*(real_triangle_sum - two_j_3_real + one)/((two_j_1_real&
                     + seven)*(two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + four)* &
                     (two_j_1_real + &
                     three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + seven)*(real_triangle_sum + three + three)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + seven)*(real_triangle_sum + three + three)* &
                     (real_triangle_sum + three + two)*&
                     (real_triangle_sum + four)*(real_triangle_sum + three)*(real_triangle_sum + two)/((two_j_2_real + &
                     seven)*(two_j_2_real + three + &
@@ -147,64 +147,64 @@ contains
                     (two_j_2_real + &
                     one)))
             else if (two_j_2 - two_j_4 == 4) then
-                six_j_value = -phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
+                six_j_value = -phase_sign*sqrt(two*three*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     two)*(real_triangle_sum - two_j_1_real - four)&
                     *(real_triangle_sum - two_j_1_real - three)*(real_triangle_sum - two_j_1_real - two)* &
                     (real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_1_real)/((two_j_1_real + &
                     seven)*(two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + &
                     three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + three + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + three + two)*(real_triangle_sum - &
                     two_j_2_real + four)*(real_triangle_sum - two_j_2_real + &
                     three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)/ &
                     ((two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real&
                     - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)))
             else if (two_j_4 - two_j_2 == 4) then
-                six_j_value = -phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
+                six_j_value = -phase_sign*sqrt(two*three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
                     two_j_2_real + one)*(real_triangle_sum - two_j_3_real + three&
                     + two)*(real_triangle_sum - two_j_3_real + four)*(real_triangle_sum - two_j_3_real + three)* &
                     (real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - two_j_3_real&
                     + one)/((two_j_1_real + seven)*(two_j_1_real + three + three)*(two_j_1_real + three + two)* &
                     (two_j_1_real + &
                     four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + three + three)*(real_triangle_sum + three + two)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + three + three)*(real_triangle_sum + three + two)* &
                     (real_triangle_sum + four)*(&
                     real_triangle_sum + three)*(real_triangle_sum + two)/((two_j_2_real + three + three)*(two_j_2_real + &
                     three + two)*(two_j_2_real&
                     + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)*two_j_2_real))
             else if (two_j_2 - two_j_4 == 2) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_3_real + one)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_3_real + one)* &
                     (real_triangle_sum - two_j_3_real + two)*(&
                     real_triangle_sum + three)*(real_triangle_sum + two)*(real_triangle_sum - two_j_1_real - three)* &
                     (real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - two_j_1_real&
                     - one)*(real_triangle_sum - two_j_1_real)/((two_j_1_real + seven)*(two_j_1_real + three + three)* &
                     (two_j_1_real + three + &
                     two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
                     two_j_2_real + three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum&
                     - two_j_2_real + one)/((two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real* &
                     (two_j_2_real + one)*(two_j_2_real + &
                     two)*(two_j_2_real + three)))
             else if (two_j_4 - two_j_2 == 2) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_1_real)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_1_real)* &
                     (real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_2_real&
                     + two)*(real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two_j_3_real + four)* &
                     (real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - two_j_3_real&
                     + two)*(real_triangle_sum - two_j_3_real + one)/((two_j_1_real + seven)*(two_j_1_real + three + three) &
                     *(two_j_1_real + &
                     three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
                     (real_triangle_sum + three)*(real_triangle_sum + two&
                     )/((two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)* &
                     (two_j_2_real + one)*&
                     two_j_2_real*(two_j_2_real - one)))
             else if (two_j_4 - two_j_2 == 0) then
-                six_j_value = -phase_sign*two*dsqrt((three + two)*(real_triangle_sum - two_j_1_real)* &
+                six_j_value = -phase_sign*two*sqrt((three + two)*(real_triangle_sum - two_j_1_real)* &
                     (real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_1_real&
                     - two)*(real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - two_j_2_real + two)* &
                     (real_triangle_sum - two_j_2_real + one)/((two_j_1_real + &
                     seven)*(two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + &
                     three)*(two_j_1_real + two)*(two_j_1_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - &
                     two_j_3_real + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     four)*(real_triangle_sum + three)*(real_triangle_sum + two)/((two_j_2_real + four)*(two_j_2_real + &
                     three)*(two_j_2_real + two)*&
@@ -212,24 +212,24 @@ contains
             end if
         else if (two_j_1 - two_j_5 == 4) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
+                six_j_value = phase_sign*sqrt(two*three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
                     two_j_2_real + one)*(real_triangle_sum - three)*(real_triangle_sum&
                     - two)*(real_triangle_sum - one)*real_triangle_sum*(real_triangle_sum + one)/((two_j_2_real - &
                     three - two)*(two_j_2_real - four)*(&
                     two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - four)*(real_triangle_sum - &
                     two_j_3_real - three)*(real_triangle_sum - two_j_3_real - two)*(real_triangle_sum&
                     - two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_1_real - four)*(two_j_1_real - three)* &
                     (two_j_1_real - two)*(two_j_1_real - one)&
                     *two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = -phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
+                six_j_value = -phase_sign*sqrt(two*three*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     two)*(real_triangle_sum - two_j_2_real - four)&
                     *(real_triangle_sum - two_j_2_real - three)*(real_triangle_sum - two_j_2_real - two)* &
                     (real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_2_real)/((two_j_2_real + &
                     seven)*(two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + &
                     three)*(two_j_2_real + two)*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + three + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + three + two)*(real_triangle_sum - &
                     two_j_1_real + four)*(real_triangle_sum - two_j_1_real + &
                     three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)/ &
                     ((two_j_1_real - four)*(two_j_1_real - three)*(two_j_1_real&
@@ -237,10 +237,10 @@ contains
             else if (two_j_2 - two_j_4 == 4) then
                 six_j_value = phase_sign*((two + three)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
                     two_j_1_real) - (real_triangle_sum + two)*(real_triangle_sum - two_j_3_real - &
-                    four))*dsqrt((real_triangle_sum - two)*(real_triangle_sum - one)*real_triangle_sum* &
+                    four))*sqrt((real_triangle_sum - two)*(real_triangle_sum - one)*real_triangle_sum* &
                     (real_triangle_sum + one)/((two_j_1_real - four)*(two_j_1_real&
                     - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
                     two_j_3_real - two)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - &
                     two_j_3_real)/((two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)* &
                     two_j_2_real*(two_j_2_real + one)*(two_j_2_real + &
@@ -248,12 +248,12 @@ contains
             else if (two_j_4 - two_j_2 == 4) then
                 six_j_value = -phase_sign*((two + three)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real + &
                     one) - (real_triangle_sum - two_j_2_real + one)&
-                    *(real_triangle_sum - two_j_1_real + three + two))*dsqrt((real_triangle_sum - two_j_2_real - three)* &
+                    *(real_triangle_sum - two_j_1_real + three + two))*sqrt((real_triangle_sum - two_j_2_real - three)* &
                     (real_triangle_sum - two_j_2_real - two)*(&
                     real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_2_real)/((two_j_1_real - four)* &
                     (two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - &
                     one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
                     two_j_1_real + three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum&
                     - two_j_1_real + one)/((two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + &
                     four)*(two_j_2_real&
@@ -261,24 +261,24 @@ contains
             else if (two_j_2 - two_j_4 == 2) then
                 six_j_value = phase_sign*(two*(real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_1_real) &
                     - (real_triangle_sum + two)*(real_triangle_sum - two_j_3_real - three)&
-                    )*dsqrt(two*(three + two)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + one)* &
+                    )*sqrt(two*(three + two)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + one)* &
                     (real_triangle_sum - one)*real_triangle_sum*&
                     (real_triangle_sum + one)/((two_j_1_real - four)*(two_j_1_real - three)*(two_j_1_real - two)* &
                     (two_j_1_real - one)*two_j_1_real*(two_j_1_real + &
                     one)*(two_j_1_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - two)*(real_triangle_sum - &
                     two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_2_real - three)*(&
                     two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)* &
                     (two_j_2_real + three)))
             else if (two_j_4 - two_j_2 == 2) then
                 six_j_value = -phase_sign*(two*real_triangle_sum*(real_triangle_sum - two_j_3_real + one) - &
                     (real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two_j_1_real + four))*&
-                    dsqrt(two*(three + two)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                    sqrt(two*(three + two)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_2_real - two)*(real_triangle_sum&
                     - two_j_2_real - one)*(real_triangle_sum - two_j_2_real)/((two_j_1_real - four)*(two_j_1_real - three)* &
                     (two_j_1_real - two)*(two_j_1_real - one)&
                     *two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - &
                     two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)/((two_j_2_real + &
                     three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)* &
                     two_j_2_real*(two_j_2_real - &
@@ -286,12 +286,12 @@ contains
             else if (two_j_4 - two_j_2 == 0) then
                 six_j_value = -phase_sign*((real_triangle_sum - one)*(real_triangle_sum - two_j_3_real + one) - &
                     (real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two_j_1_real + &
-                    three))*dsqrt(two*three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                    three))*sqrt(two*three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - two_j_3_real - &
                     one)*(real_triangle_sum - two_j_3_real)/((two_j_1_real - four)*(two_j_1_real - three)*(two_j_1_real - &
                     two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real&
                     + one)*(two_j_1_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - &
                     two_j_2_real)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)&
                     /((two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)*two_j_2_real* &
                     (two_j_2_real - one)*(two_j_2_real - &
@@ -299,27 +299,27 @@ contains
             end if
         else if (two_j_5 - two_j_1 == 4) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt(two*three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                six_j_value = phase_sign*sqrt(two*three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_1_real - four)*(real_triangle_sum - &
                     two_j_1_real - three)*(real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - two_j_1_real - one) &
                     *(real_triangle_sum - two_j_1_real)/((two_j_1_real + three + &
                     three)*(two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
                     (two_j_1_real + &
                     one)*two_j_1_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + three + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + three + two)*(real_triangle_sum - &
                     two_j_2_real + four)*(real_triangle_sum - two_j_2_real + &
                     three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)/ &
                     ((two_j_2_real - three - two)*(two_j_2_real - &
                     four)*(two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = -phase_sign*dsqrt(two*three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
+                six_j_value = -phase_sign*sqrt(two*three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
                     two_j_1_real + one)*(real_triangle_sum - two_j_3_real + three&
                     + two)*(real_triangle_sum - two_j_3_real + four)*(real_triangle_sum - two_j_3_real + three)* &
                     (real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - two_j_3_real&
                     + one)/((two_j_2_real + seven)*(two_j_2_real + three + three)*(two_j_2_real + three + two)* &
                     (two_j_2_real + &
                     four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + three + three)*(real_triangle_sum + three + two)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + three + three)*(real_triangle_sum + three + two)* &
                     (real_triangle_sum + four)*(&
                     real_triangle_sum + three)*(real_triangle_sum + two)/((two_j_1_real + three + three)*(two_j_1_real + &
                     three + two)*(two_j_1_real&
@@ -327,12 +327,12 @@ contains
             else if (two_j_2 - two_j_4 == 4) then
                 six_j_value = -phase_sign*((two + three)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real + &
                     one) - (real_triangle_sum - two_j_1_real + one)&
-                    *(real_triangle_sum - two_j_2_real + three + two))*dsqrt((real_triangle_sum - two_j_1_real - three)* &
+                    *(real_triangle_sum - two_j_2_real + three + two))*sqrt((real_triangle_sum - two_j_1_real - three)* &
                     (real_triangle_sum - two_j_1_real - two)*(&
                     real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_1_real)/((two_j_2_real - four)* &
                     (two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - &
                     one)*two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
                     two_j_2_real + three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum&
                     - two_j_2_real + one)/((two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + &
                     four)*(two_j_1_real&
@@ -340,12 +340,12 @@ contains
             else if (two_j_4 - two_j_2 == 4) then
                 six_j_value = phase_sign*((two + three)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
                     two_j_2_real) - (real_triangle_sum - two_j_3_real)*(real_triangle_sum + three + &
-                    three))*dsqrt((real_triangle_sum - two_j_3_real + four)*(real_triangle_sum - two_j_3_real + three)* &
+                    three))*sqrt((real_triangle_sum - two_j_3_real + four)*(real_triangle_sum - two_j_3_real + three)* &
                     (real_triangle_sum - two_j_3_real + two)*(&
                     real_triangle_sum - two_j_3_real + one)/((two_j_1_real + three + three)*(two_j_1_real + three + two)* &
                     (two_j_1_real + four)*&
                     (two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)*two_j_1_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
                     (real_triangle_sum + three)*(real_triangle_sum + two&
                     )/((two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + &
                     three)*&
@@ -353,38 +353,38 @@ contains
             else if (two_j_2 - two_j_4 == 2) then
                 six_j_value = phase_sign*(two*(real_triangle_sum - two_j_3_real + two)*(real_triangle_sum + one) - &
                     (real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two_j_2_real + &
-                    four))*dsqrt(two*(three + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + two)* &
+                    four))*sqrt(two*(three + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + two)* &
                     (real_triangle_sum - two_j_1_real&
                     - two)*(real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_1_real)/((two_j_1_real + &
                     three + three)*(two_j_1_real + three&
                     + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)* &
                     two_j_1_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - &
                     two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)/((two_j_2_real - &
                     three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)* &
                     (two_j_2_real + three)))
             else if (two_j_4 - two_j_2 == 2) then
                 six_j_value = -phase_sign*(two*(real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - &
                     two_j_2_real) - (real_triangle_sum - two_j_3_real)*(real_triangle_sum + three + two&
-                    ))*dsqrt(two*(three + two)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + one) &
+                    ))*sqrt(two*(three + two)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + one) &
                     *(real_triangle_sum - two_j_3_real + &
                     three)*(real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - two_j_3_real + one)/ &
                     ((two_j_1_real + three + three)*(two_j_1_real + &
                     three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)* &
                     two_j_1_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + four)*(real_triangle_sum + three)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + four)*(real_triangle_sum + three)* &
                     (real_triangle_sum + two)/((two_j_2_real + three + two&
                     )*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)*two_j_2_real* &
                     (two_j_2_real - one)))
             else if (two_j_4 - two_j_2 == 0) then
                 six_j_value = phase_sign*((real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - two_j_2_real) - &
-                    (real_triangle_sum - two_j_3_real)*(real_triangle_sum + four))*dsqrt(two&
+                    (real_triangle_sum - two_j_3_real)*(real_triangle_sum + four))*sqrt(two&
                     *three*(three + two)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_1_real - one)* &
                     (real_triangle_sum - two_j_2_real + two)*(real_triangle_sum&
                     - two_j_2_real + one)/((two_j_1_real + three + three)*(two_j_1_real + three + two)*(two_j_1_real + &
                     four)*(two_j_1_real&
                     + three)*(two_j_1_real + two)*(two_j_1_real + one)*two_j_1_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
                     two_j_3_real + one)*(real_triangle_sum + three)*(real_triangle_sum + two)&
                     /((two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)*two_j_2_real* &
                     (two_j_2_real - one)*(two_j_2_real - &
@@ -392,27 +392,27 @@ contains
             end if
         else if (two_j_1 - two_j_5 == 2) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_1_real)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_1_real)* &
                     (real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_2_real&
                     + two)*(real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two)*(real_triangle_sum - one)* &
                     real_triangle_sum*(real_triangle_sum + one)/((two_j_2_real&
                     - three - two)*(two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)* &
                     two_j_2_real*(two_j_2_real&
                     + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
                     two_j_3_real - two)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - &
                     two_j_3_real)/((two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real* &
                     (two_j_1_real + one)*(two_j_1_real + two)*(two_j_1_real + &
                     three)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_3_real + one)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_3_real + one)* &
                     (real_triangle_sum - two_j_3_real + two)*(&
                     real_triangle_sum + three)*(real_triangle_sum + two)*(real_triangle_sum - two_j_2_real - three)* &
                     (real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - two_j_2_real&
                     - one)*(real_triangle_sum - two_j_2_real)/((two_j_2_real + seven)*(two_j_2_real + three + three)* &
                     (two_j_2_real + three + &
                     two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - &
                     two_j_1_real + three)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum&
                     - two_j_1_real + one)/((two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real* &
                     (two_j_1_real + one)*(two_j_1_real + &
@@ -420,25 +420,25 @@ contains
             else if (two_j_2 - two_j_4 == 4) then
                 six_j_value = phase_sign*(two*(real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_2_real) &
                     - (real_triangle_sum + two)*(real_triangle_sum - two_j_3_real - three)&
-                    )*dsqrt(two*(three + two)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + one)* &
+                    )*sqrt(two*(three + two)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + one)* &
                     (real_triangle_sum - one)*real_triangle_sum*&
                     (real_triangle_sum + one)/((two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real - two)* &
                     (two_j_2_real - one)*two_j_2_real*(two_j_2_real + &
                     one)*(two_j_2_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real - two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real - two)*(real_triangle_sum - &
                     two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_1_real - three)*(&
                     two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)* &
                     (two_j_1_real + three)))
             else if (two_j_4 - two_j_2 == 4) then
                 six_j_value = phase_sign*(two*(real_triangle_sum - two_j_3_real + two)*(real_triangle_sum + one) - &
                     (real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two_j_1_real + &
-                    four))*dsqrt(two*(three + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + two)* &
+                    four))*sqrt(two*(three + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + two)* &
                     (real_triangle_sum - two_j_2_real&
                     - two)*(real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_2_real)/((two_j_2_real + &
                     three + three)*(two_j_2_real + three&
                     + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)* &
                     two_j_2_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - &
                     two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)/((two_j_1_real - &
                     three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)* &
                     (two_j_1_real + three)))
@@ -449,7 +449,7 @@ contains
                     two)*(real_triangle_sum - two_j_3_real - two) + (real_triangle_sum + &
                     three)*(real_triangle_sum + two)*(real_triangle_sum - two_j_3_real - three)*(real_triangle_sum - &
                     two_j_3_real - two))
-                six_j_value = six_j_value*dsqrt(real_triangle_sum*(real_triangle_sum + one)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt(real_triangle_sum*(real_triangle_sum + one)*(real_triangle_sum - &
                     two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_1_real - three)*(two_j_1_real&
                     - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + two)*(two_j_1_real + &
                     three)*(two_j_2_real - three)*&
@@ -463,7 +463,7 @@ contains
                     three) + (real_triangle_sum - two_j_2_real + one)*(real_triangle_sum - two_j_2_real + two)* &
                     (real_triangle_sum - two_j_1_real + four)*(real_triangle_sum - two_j_1_real&
                     + three))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - &
                     two_j_2_real)*(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_1_real + one)&
                     /((two_j_1_real - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)* &
                     (two_j_1_real + two)*(two_j_1_real + &
@@ -477,7 +477,7 @@ contains
                     (real_triangle_sum - two_j_1_real + two) + (real_triangle_sum - two_j_2_real + one)&
                     *(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_1_real + three)* &
                     (real_triangle_sum - two_j_1_real + two))
-                six_j_value = six_j_value*dsqrt(three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                six_j_value = six_j_value*sqrt(three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + one)/((two_j_1_real&
                     - three)*(two_j_1_real - two)*(two_j_1_real - one)*two_j_1_real*(two_j_1_real + one)*(two_j_1_real + &
                     two)*(two_j_1_real + three)*&
@@ -487,27 +487,27 @@ contains
             end if
         else if (two_j_5 - two_j_1 == 2) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - two_j_3_real - one)*(real_triangle_sum&
                     - two_j_3_real)*(real_triangle_sum - two_j_1_real - three)*(real_triangle_sum - two_j_1_real - two)* &
                     (real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - two_j_1_real)/((&
                     two_j_2_real - three - two)*(two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real - two)* &
                     (two_j_2_real - one)*two_j_2_real*(two_j_2_real&
                     + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - &
                     two_j_2_real + three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum&
                     - two_j_2_real + one)/((two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + three)* &
                     (two_j_1_real + two)*&
                     (two_j_1_real + one)*two_j_1_real*(two_j_1_real - one)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = phase_sign*dsqrt(three*(three + two)*(real_triangle_sum - two_j_2_real)* &
+                six_j_value = phase_sign*sqrt(three*(three + two)*(real_triangle_sum - two_j_2_real)* &
                     (real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_1_real&
                     + two)*(real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two_j_3_real + four)* &
                     (real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - two_j_3_real&
                     + two)*(real_triangle_sum - two_j_3_real + one)/((two_j_2_real + seven)*(two_j_2_real + three + three) &
                     *(two_j_2_real + &
                     three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + three + two)*(real_triangle_sum + four)* &
                     (real_triangle_sum + three)*(real_triangle_sum + two&
                     )/((two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
                     (two_j_1_real + one)*&
@@ -515,12 +515,12 @@ contains
             else if (two_j_2 - two_j_4 == 4) then
                 six_j_value = -phase_sign*(two*real_triangle_sum*(real_triangle_sum - two_j_3_real + one) - &
                     (real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two_j_2_real + four))*&
-                    dsqrt(two*(three + two)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                    sqrt(two*(three + two)*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_1_real - two)*(real_triangle_sum&
                     - two_j_1_real - one)*(real_triangle_sum - two_j_1_real)/((two_j_2_real - four)*(two_j_2_real - three)* &
                     (two_j_2_real - two)*(two_j_2_real - one)&
                     *two_j_2_real*(two_j_2_real + one)*(two_j_2_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_2_real + three)*(real_triangle_sum - &
                     two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)/((two_j_1_real + &
                     three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)* &
                     two_j_1_real*(two_j_1_real - &
@@ -528,13 +528,13 @@ contains
             else if (two_j_4 - two_j_2 == 4) then
                 six_j_value = -phase_sign*(two*(real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - &
                     two_j_1_real) - (real_triangle_sum - two_j_3_real)*(real_triangle_sum + three + two&
-                    ))*dsqrt(two*(three + two)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + one) &
+                    ))*sqrt(two*(three + two)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_1_real + one) &
                     *(real_triangle_sum - two_j_3_real + &
                     three)*(real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - two_j_3_real + one)/ &
                     ((two_j_2_real + three + three)*(two_j_2_real + &
                     three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + one)* &
                     two_j_2_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum + four)*(real_triangle_sum + three)* &
+                six_j_value = six_j_value*sqrt((real_triangle_sum + four)*(real_triangle_sum + three)* &
                     (real_triangle_sum + two)/((two_j_1_real + three + two&
                     )*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)*two_j_1_real* &
                     (two_j_1_real - one)))
@@ -544,7 +544,7 @@ contains
                     - two*four*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
                     two_j_3_real)*(real_triangle_sum + four) + (real_triangle_sum - two_j_3_real)*(&
                     real_triangle_sum - two_j_3_real - one)*(real_triangle_sum + three + two)*(real_triangle_sum + four))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
                     two_j_3_real + one)*(real_triangle_sum + three)*(real_triangle_sum + two)&
                     /((two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
                     (two_j_1_real + one)*two_j_1_real&
@@ -559,7 +559,7 @@ contains
                     three) + (real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two_j_1_real + two)* &
                     (real_triangle_sum - two_j_2_real + four)*(real_triangle_sum - two_j_2_real&
                     + three))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - &
                     two_j_1_real)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)&
                     /((two_j_2_real - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)* &
                     (two_j_2_real + two)*(two_j_2_real + &
@@ -573,7 +573,7 @@ contains
                     (real_triangle_sum - two_j_3_real)*(real_triangle_sum + three) + (real_triangle_sum - &
                     two_j_3_real)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum + four)*(real_triangle_sum + &
                     three))
-                six_j_value = six_j_value*dsqrt(three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt(three*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - &
                     two_j_2_real + one)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     two)/((two_j_1_real + three + two)*(two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
                     (two_j_1_real + &
@@ -583,24 +583,24 @@ contains
             end if
         else if (two_j_1 - two_j_5 == 0) then
             if (two_j_2 - two_j_4 == 6) then
-                six_j_value = phase_sign*two*dsqrt((three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                six_j_value = phase_sign*two*sqrt((three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - one)*(real_triangle_sum - two_j_3_real&
                     - two)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - two_j_3_real)/((two_j_2_real - &
                     three - two)*(two_j_2_real - four)*(two_j_2_real&
                     - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real - two)*(real_triangle_sum - &
                     two_j_1_real - one)*(real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + &
                     three)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)/ &
                     ((two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real&
                     + two)*(two_j_1_real + one)*two_j_1_real*(two_j_1_real - one)*(two_j_1_real - two)))
             else if (two_j_4 - two_j_2 == 6) then
-                six_j_value = -phase_sign*two*dsqrt((three + two)*(real_triangle_sum - two_j_2_real)* &
+                six_j_value = -phase_sign*two*sqrt((three + two)*(real_triangle_sum - two_j_2_real)* &
                     (real_triangle_sum - two_j_2_real - one)*(real_triangle_sum - two_j_2_real&
                     - two)*(real_triangle_sum - two_j_1_real + three)*(real_triangle_sum - two_j_1_real + two)* &
                     (real_triangle_sum - two_j_1_real + one)/((two_j_2_real + &
                     seven)*(two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + &
                     three)*(two_j_2_real + two)*(two_j_2_real + one)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real + three)*(real_triangle_sum - &
                     two_j_3_real + two)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     four)*(real_triangle_sum + three)*(real_triangle_sum + two)/((two_j_1_real + four)*(two_j_1_real + &
                     three)*(two_j_1_real + two)*&
@@ -608,25 +608,25 @@ contains
             else if (two_j_2 - two_j_4 == 4) then
                 six_j_value = -phase_sign*((real_triangle_sum - one)*(real_triangle_sum - two_j_3_real + one) - &
                     (real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - two_j_2_real + &
-                    three))*dsqrt(two*three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
+                    three))*sqrt(two*three*(three + two)*(real_triangle_sum + one)*real_triangle_sum* &
                     (real_triangle_sum - two_j_3_real - &
                     one)*(real_triangle_sum - two_j_3_real)/((two_j_2_real - four)*(two_j_2_real - three)*(two_j_2_real - &
                     two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real&
                     + one)*(two_j_2_real + two)))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_1_real - one)*(real_triangle_sum - &
                     two_j_1_real)*(real_triangle_sum - two_j_2_real + two)*(real_triangle_sum - two_j_2_real + one)&
                     /((two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)*two_j_1_real* &
                     (two_j_1_real - one)*(two_j_1_real - &
                     two)))
             else if (two_j_4 - two_j_2 == 4) then
                 six_j_value = phase_sign*((real_triangle_sum - two_j_2_real - two)*(real_triangle_sum - two_j_1_real) - &
-                    (real_triangle_sum - two_j_3_real)*(real_triangle_sum + four))*dsqrt(two&
+                    (real_triangle_sum - two_j_3_real)*(real_triangle_sum + four))*sqrt(two&
                     *three*(three + two)*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - two_j_2_real - one)* &
                     (real_triangle_sum - two_j_1_real + two)*(real_triangle_sum&
                     - two_j_1_real + one)/((two_j_2_real + three + three)*(two_j_2_real + three + two)*(two_j_2_real + &
                     four)*(two_j_2_real&
                     + three)*(two_j_2_real + two)*(two_j_2_real + one)*two_j_2_real))
-                six_j_value = six_j_value*dsqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt((real_triangle_sum - two_j_3_real + two)*(real_triangle_sum - &
                     two_j_3_real + one)*(real_triangle_sum + three)*(real_triangle_sum + two)&
                     /((two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)*(two_j_1_real + one)*two_j_1_real* &
                     (two_j_1_real - one)*(two_j_1_real - &
@@ -638,7 +638,7 @@ contains
                     (real_triangle_sum - two_j_2_real + two) + (real_triangle_sum - two_j_1_real + one)&
                     *(real_triangle_sum - two_j_1_real + two)*(real_triangle_sum - two_j_2_real + three)* &
                     (real_triangle_sum - two_j_2_real + two))
-                six_j_value = six_j_value*dsqrt(three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
+                six_j_value = six_j_value*sqrt(three*(real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)* &
                     (real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + one)/((two_j_2_real&
                     - three)*(two_j_2_real - two)*(two_j_2_real - one)*two_j_2_real*(two_j_2_real + one)*(two_j_2_real + &
                     two)*(two_j_2_real + three)*&
@@ -652,7 +652,7 @@ contains
                     (real_triangle_sum - two_j_3_real)*(real_triangle_sum + three) + (real_triangle_sum - &
                     two_j_3_real)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum + four)*(real_triangle_sum + &
                     three))
-                six_j_value = six_j_value*dsqrt(three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
+                six_j_value = six_j_value*sqrt(three*(real_triangle_sum - two_j_2_real)*(real_triangle_sum - &
                     two_j_1_real + one)*(real_triangle_sum - two_j_3_real + one)*(real_triangle_sum + &
                     two)/((two_j_2_real + three + two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)* &
                     (two_j_2_real + &
@@ -672,7 +672,7 @@ contains
                     - two_j_3_real)*(real_triangle_sum - two_j_3_real - one)*(real_triangle_sum - two_j_3_real - two)* &
                     (real_triangle_sum + four)*(real_triangle_sum + three)*(real_triangle_sum&
                     + two))
-                six_j_value = six_j_value/dsqrt((two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
+                six_j_value = six_j_value/sqrt((two_j_1_real + four)*(two_j_1_real + three)*(two_j_1_real + two)* &
                     (two_j_1_real + one)*two_j_1_real*(two_j_1_real - one&
                     )*(two_j_1_real - two)*(two_j_2_real + four)*(two_j_2_real + three)*(two_j_2_real + two)*(two_j_2_real + &
                     one)*two_j_2_real*(two_j_2_real - &

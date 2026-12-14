@@ -7,6 +7,7 @@ module input_error_handling
 
     ! Module interface
     private
+    public :: open_required_file, fail_file_io, close_output, register_file_abort
     public :: fail_input_io, fail_input_answer, abort_input
     public :: flush_answer_prompt, read_input_record, read_path_answer, check_path_length
 
@@ -17,7 +18,60 @@ module input_error_handling
         end subroutine abort_input
     end interface
 
+    procedure(abort_input), pointer :: file_abort_handler => null()
+    integer :: file_rank = -1
 contains
+
+    ! Common writers can be called from either serial programs or an MPI rank.
+    subroutine register_file_abort(handler, rank)
+        procedure(abort_input) :: handler
+        integer, intent(in) :: rank
+        file_abort_handler => handler
+        file_rank = rank
+    end subroutine
+
+    subroutine fail_file_io(operation, status, message, block_index)
+        character(*), intent(in) :: operation, message
+        integer, intent(in) :: status
+        integer, optional, intent(in) :: block_index
+
+        write(error_unit, "(2a,i0,2a)") trim(operation), ", iostat=", status, " ", trim(message)
+        if (present(block_index)) write(error_unit, "(a,i0)") "Symmetry block ", block_index
+        if (file_rank >= 0) write(error_unit, "(a,i0)") "MPI rank ", file_rank
+        flush(error_unit)
+        if (associated(file_abort_handler)) call file_abort_handler()
+        error stop 1
+    end subroutine
+
+    ! Optional cache probes handle their own status and may fall back to recomputation.
+    subroutine open_required_file(unit, path, action, status, form, access, position)
+        integer, intent(out) :: unit
+        character(*), intent(in) :: path, action, status
+        character(*), optional, intent(in) :: form, access, position
+        character(16) :: file_form, access_mode, initial_position
+        integer :: io_status
+        character(512) :: message
+
+        file_form = "formatted"
+        access_mode = "sequential"
+        initial_position = "asis"
+        if (present(form)) file_form = form
+        if (present(access)) access_mode = access
+        if (present(position)) initial_position = position
+        open(newunit=unit, file=path, action=action, status=status, form=file_form, access=access_mode, &
+            position=initial_position, iostat=io_status, iomsg=message)
+        if (io_status /= 0) call fail_file_io("Opening "//trim(path)//" for "//action, io_status, message)
+    end subroutine
+
+    subroutine close_output(unit, context)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: context
+        integer :: status
+        character(512) :: message
+
+        close(unit, iostat=status, iomsg=message)
+        if (status /= 0) call fail_file_io("Closing "//context, status, message)
+    end subroutine
 
     subroutine flush_answer_prompt()
         flush(output_unit)

@@ -11,6 +11,8 @@ contains
 
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
+        use input_error_handling, only: register_file_abort
+        use mpi_io_errors, only: abort_input_mpi
         use mpi_f08, only: mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_get_processor_name, mpi_init, mpi_success
 #ifdef GRASP_OPENMPI_OSC_SM
         use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
@@ -41,6 +43,7 @@ contains
 #endif
         call mpi_init (mpi_return_code)
         call mpi_comm_rank (mpi_comm_world, rank, mpi_return_code)
+        call register_file_abort(abort_input_mpi, rank)
         call mpi_comm_size (mpi_comm_world, process_count, mpi_return_code)
         call mpi_get_processor_name (processor_name, processor_name_length, mpi_return_code)
         if (mpi_return_code /= mpi_success) &

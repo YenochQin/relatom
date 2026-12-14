@@ -19,10 +19,10 @@ contains
         ! Local declarations
         integer :: two_abs_ket_projection, two_abs_bra_projection
         projections_allowed=0
-        two_abs_ket_projection=two*dabs(ket_q_projection)+tenth
+        two_abs_ket_projection=two*abs(ket_q_projection)+tenth
         if(two_abs_ket_projection > two_ket_q)return
         if(mod(two_ket_q+two_abs_ket_projection,2) /= 0)return
-        two_abs_bra_projection=two*dabs(bra_q_projection)+tenth
+        two_abs_bra_projection=two*abs(bra_q_projection)+tenth
         if(two_abs_bra_projection > two_bra_q)return
         if(mod(two_bra_q+two_abs_bra_projection,2) /= 0)return
         projections_allowed=1

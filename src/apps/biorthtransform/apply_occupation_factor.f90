@@ -60,7 +60,7 @@ contains
             exit
         end do
         do coefficient_index = 1, coefficient_count
-            occupation_number = idnint(mcp_coefficient_values(first_coefficient_index-1+coefficient_index))
+            occupation_number = nint(mcp_coefficient_values(first_coefficient_index-1+coefficient_index))
             occupation_factor = diagonal_factor**occupation_number
             bra_csf_index = mcp_bra_csf_indices(first_coefficient_index - 1 + coefficient_index)
             transformed_mixing_coefficients(bra_csf_index,:level_count) = occupation_factor* &

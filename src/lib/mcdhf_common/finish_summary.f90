@@ -1,5 +1,6 @@
 ! Close the calculation summary after writing the final records.
 module finish_summary_interface
+    use input_error_handling, only: close_output
     implicit none (type, external)
 
     ! Module interface
@@ -63,7 +64,7 @@ contains
             call write_scf_energies (shifted_eigenvalues,requested_level_indices,selected_level_count,mode)
             call write_csf_weights (.false.)
         end if
-        close(summary_output_unit)
+        call close_output(summary_output_unit, "SCF summary")
         return
         return
     end subroutine finish_summary

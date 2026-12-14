@@ -163,7 +163,7 @@ contains
                         & ket_shell_codes_3(5), &
                         ket_shell_codes_1(5),ket_shell_codes_2(5),multipole_rank,coulomb_angular_factor)
                 end if
-                if(dabs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
             end if
 
             ! Sum the 6j-transformed subshell factors over intermediate tensor ranks.
@@ -185,23 +185,23 @@ contains
                     bra_shell_values_3,ket_shell_codes_1,ket_shell_codes_2,ket_shell_codes_3,ket_shell_values_1,    &
                     ket_shell_values_2,ket_shell_values_3,coupled_rank,q_projection_1,q_projection_2, &
                     q_projection_3,q_projection_4,coupled_term)
-                if(dabs(coupled_term) < angular_tolerance) cycle
+                if(abs(coupled_term) < angular_tolerance) cycle
                 call recouple_permuted_three_subshells(shell_position_a,shell_position_b,shell_position_c,two_orbital_j(1), &
                     & two_orbital_j(2), &
                     coupled_rank*2,1,coupling_allowed,recoupling_factor)
                 coupled_term=coupled_term*recoupling_factor
                 call wigner_6j_value(two_orbital_j(3),two_orbital_j(1),multipole_rank*2,two_orbital_j(2),two_orbital_j(3), &
                     coupled_rank*2,0,six_j_value)
-                coupled_term=coupled_term*six_j_value*dsqrt(dble(two_coupled_rank_plus_one))
+                coupled_term=coupled_term*six_j_value*sqrt(real(two_coupled_rank_plus_one, kind=real64))
                 phase_sum=two_orbital_j(3)+two_orbital_j(1)+2*coupled_rank+2*multipole_rank
                 if(orbital_order_case == 2)phase_sum=two_orbital_j(2)+two_orbital_j(3)+2*coupled_rank+2*multipole_rank
                 if((phase_sum/4)*4 /= phase_sum)coupled_term=-coupled_term
                 angular_sum=angular_sum+coupled_term
             end do
-            if(dabs(angular_sum) < angular_tolerance) cycle
-            angular_sum=-angular_sum*dble(permutation_sign)
+            if(abs(angular_sum) < angular_tolerance) cycle
+            angular_sum=-angular_sum*real(permutation_sign, kind=real64)
             if (interaction_type == 1) then
-                angular_coefficient=coulomb_angular_factor*angular_sum*dble(subshell_order_sign)
+                angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
                 call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
                     ket_integral_orbital_1,ket_integral_orbital_2,multipole_rank,angular_coefficient)
             else if (interaction_type == 2) then

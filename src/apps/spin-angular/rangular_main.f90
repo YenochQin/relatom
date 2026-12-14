@@ -1,5 +1,7 @@
 ! Generate sparse Hamiltonian structure and angular coefficients for serial MCDHF runs.
 program rangular_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
@@ -66,7 +68,8 @@ program rangular_main
     write(output_unit,*) "Output files: ", spin_angular_prefix, ".30, ", spin_angular_prefix, ".31, ..."
     call write_line(output_unit, calculation_files%angular_log)
     write(output_unit,*)
-    open(newunit=angular_log_unit,file=calculation_files%angular_log,status="UNKNOWN")
+    call open_required_file(angular_log_unit, calculation_files%angular_log, &
+        action="write", status="unknown")
     write(angular_log_unit,"(A)") trim(state_name)
     mpi_rank = 0
     mpi_process_count = 1
@@ -122,7 +125,7 @@ program rangular_main
     call record_stage("program_total_including_interaction_input", 0, program_start_count)
     call close_stage_profile()
     if (summary_output_unit /= -1) close(summary_output_unit)
-    close(angular_log_unit)
+    call close_output(angular_log_unit, calculation_files%angular_log)
     if (debug_output_enabled .and. angular_debug_unit /= -1) close(angular_debug_unit)
     call finish_run_timer (start_clock_count)
     stop

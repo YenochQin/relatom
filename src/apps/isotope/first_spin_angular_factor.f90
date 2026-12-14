@@ -43,14 +43,14 @@ contains
             ! Determine the Racah W coefficients.
             call evaluate_racah_coefficient (1,bra_two_j,1,ket_two_j,2*bra_small_l,2,racah_coefficient)
             if (mod(1+bra_two_j+1+ket_two_j,4) == 0) racah_coefficient=-racah_coefficient
-            spin_angular_factor =  racah_coefficient*dsqrt(6.0_real64*(ket_two_j+1))
+            spin_angular_factor =  racah_coefficient*sqrt(6.0_real64*(ket_two_j+1))
         else
             spin_angular_factor = 0.0_real64
         end if
         ! Determine the phase factor.
         if(mod(2*bra_small_l+1+bra_two_j+2,4) == 0) spin_angular_factor=-spin_angular_factor
         if(spin_matrix_element_convention == 2) then
-            spin_angular_factor = dsqrt(dble(bra_two_j+1))*spin_angular_factor
+            spin_angular_factor = sqrt(real(bra_two_j+1, kind=real64))*spin_angular_factor
         end if
         return
     end subroutine first_spin_angular_factor

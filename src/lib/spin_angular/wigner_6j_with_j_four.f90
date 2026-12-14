@@ -35,17 +35,17 @@ contains
             if (mod(two_j_1 + two_j_2 + two_j_5 + two_j_4,4) /= 0) six_j_value = -six_j_value
         else
             j6_for_rank_3 = three
-            j1 = dble(two_j_1)*half
-            j2 = dble(two_j_2)*half
-            j3 = dble(two_j_3)*half
-            j4 = dble(two_j_4)*half
-            j5 = dble(two_j_5)*half
-            rank_4_weight = j6_for_rank_3*dsqrt((j6_for_rank_3+j4+j2+two)*(j6_for_rank_3-j4+j2+one)*(j6_for_rank_3+j4- &
+            j1 = real(two_j_1, kind=real64)*half
+            j2 = real(two_j_2, kind=real64)*half
+            j3 = real(two_j_3, kind=real64)*half
+            j4 = real(two_j_4, kind=real64)*half
+            j5 = real(two_j_5, kind=real64)*half
+            rank_4_weight = j6_for_rank_3*sqrt((j6_for_rank_3+j4+j2+two)*(j6_for_rank_3-j4+j2+one)*(j6_for_rank_3+j4- &
                 j2+one)*((-         &
                 j6_for_rank_3)+j4+j2)*(j6_for_rank_3+j1+j5+two)*(j6_for_rank_3-j1+j5+one)*(j6_for_rank_3+j1-j5+one)* &
                 (             &
                 (-j6_for_rank_3)+j1+j5))
-            rank_2_weight = (j6_for_rank_3+one)*dsqrt((j6_for_rank_3+j4+j2+one)*(j6_for_rank_3-j4+j2)*(j6_for_rank_3+ &
+            rank_2_weight = (j6_for_rank_3+one)*sqrt((j6_for_rank_3+j4+j2+one)*(j6_for_rank_3-j4+j2)*(j6_for_rank_3+ &
                 j4-j2)*((-j6_for_rank_3)         &
                 + j4+j2+one)*(j6_for_rank_3+j1+j5+one)*(j6_for_rank_3-j1+j5)*(j6_for_rank_3+j1-j5)*((-j6_for_rank_3)+ &
                 j1           &
@@ -54,12 +54,12 @@ contains
                 j1*(j1+   &
                 one)-j2*(j2+one)*j5*(j5+one))+(j6_for_rank_3*(j6_for_rank_3+one)-j4*(j4+one)-j2*(j2       &
                 +one))*(j6_for_rank_3*(j6_for_rank_3+one)-j1*(j1+one)-j5*(j5+one)))
-            if (dabs(rank_2_weight) < angular_tolerance) then
+            if (abs(rank_2_weight) < angular_tolerance) then
                 rank_2_six_j = zero
             else
                 call wigner_6j_j_two (two_j_1, two_j_2, two_j_3, two_j_4, two_j_5, 0, rank_2_six_j)
             end if
-            if (dabs(rank_3_weight) < angular_tolerance) then
+            if (abs(rank_3_weight) < angular_tolerance) then
                 rank_3_six_j = zero
             else
                 call wigner_6j_j_three (two_j_1, two_j_2, two_j_3, two_j_4, two_j_5, 0, rank_3_six_j)

@@ -76,7 +76,7 @@ contains
         intermediate_shell_codes(2)=ket_shell_codes(2)
         intermediate_shell_codes(3)=ket_shell_codes(3)
         intermediate_shell_codes(4)=ket_shell_codes(4)+occupation_change
-        intermediate_shell_values(3)=ket_shell_values(3)+half*dble(occupation_change)
+        intermediate_shell_values(3)=ket_shell_values(3)+half*real(occupation_change, kind=real64)
         return
     end function select_ket_parity_intermediate_terms
 end module jj_intermediate_terms_ket_parity

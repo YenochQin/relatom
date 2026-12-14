@@ -61,8 +61,8 @@ contains
         end if
         call wigner_9j_value(two_ket_prefix_j,two_rank_1,two_bra_prefix_j,two_ket_shell_j_2,two_rank_2,two_bra_shell_j_2, &
             two_ket_coupled_j,two_tensor_rank,two_bra_coupled_j,0,coupling_allowed,nine_j_value)
-        recoupling_coefficient=nine_j_value*dsqrt(dble((two_bra_prefix_j+1)*(two_tensor_rank+1)*(two_bra_shell_j_2+1) &
-            *(two_ket_coupled_j+1)))
+        recoupling_coefficient=nine_j_value*sqrt(real((two_bra_prefix_j+1)*(two_tensor_rank+1)*(two_bra_shell_j_2+1) &
+            *(two_ket_coupled_j+1), kind=real64))
         return
     end subroutine recouple_pair_tensor
 end module pair_tensor_recoupling

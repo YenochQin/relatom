@@ -1,3 +1,7 @@
+add_executable(test.f2018_scf_state_lifecycle scf_state_lifecycle.f90)
+target_link_libraries_Fortran(test.f2018_scf_state_lifecycle PRIVATE core grasp_shared)
+add_test(NAME f2018_scf_state_lifecycle COMMAND test.f2018_scf_state_lifecycle)
+
 add_executable(test.f2018_library_modules library_modules.f90)
 target_link_libraries_Fortran(test.f2018_library_modules PRIVATE core grasp_shared)
 add_test(NAME f2018_library_modules COMMAND test.f2018_library_modules)
@@ -127,6 +131,8 @@ if(Python3_Interpreter_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/check_fortran_source_style.py apps)
     add_test(NAME f2018_source_style_interface_scope COMMAND ${Python3_EXECUTABLE} -B
         ${CMAKE_CURRENT_SOURCE_DIR}/test_fortran_source_style.py)
+    add_test(NAME f2018_required_file_errors COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/check_required_file_errors.py ${CMAKE_Fortran_COMPILER})
     add_test(NAME f2018_numeric_literals COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_numeric_literals.py ${CMAKE_Fortran_COMPILER})
     add_test(NAME f2018_bndinv_interfaces COMMAND ${Python3_EXECUTABLE}

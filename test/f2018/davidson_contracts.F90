@@ -11,7 +11,7 @@ program davidson_contracts
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
     implicit none (type, external)
     integer, parameter :: n=3, nd=6, lim=6, lwork=2*nd*lim+2*lim*lim+11*lim+1, liwork=6*lim+1
-    integer :: niv, ilow, ihigh, mblock, maxiter, loops, nmv, ierr, i
+    integer :: niv, ilow, ihigh, mblock, maxiter, loops, nmv, ierr, i, pass
     integer :: jcol(0:3), rows(3), selected(lim), iwork(liwork)
     real(real64) :: values(3), basis(8), work(lwork), diag(nd), h(n,n), big(nd,nd)
     real(real64) :: result(n,2), vectors(n,2), crite, critc, critr
@@ -47,56 +47,60 @@ program davidson_contracts
         call check_cluster()
         stop
     end if
-    big=0
-    select case (trim(scenario))
-    case ("")
+    ! A new solve after an early return must reinitialize the saved reverse-communication state.
+    do pass = 1, 2
+        big=0
+        select case (trim(scenario))
+        case ("")
+            do i=1,nd
+                big(i,i)=2.0_real64
+            end do
+            do i=1,nd-1
+                big(i,i+1)=-1.0_real64
+                big(i+1,i)=-1.0_real64
+            end do
+            expected=2.0_real64-2.0_real64*cos(acos(-1.0_real64)/real(nd+1,real64))
+        case ("early")
+            ! An invariant two-dimensional block reaches an exact Ritz pair
+            ! before a third expansion. It must never normalize a zero residual.
+            do i=1,nd
+                big(i,i)=real(i+1,real64)
+            end do
+            big(2,2)=2.0_real64
+            big(1,2)=1.0_real64
+            big(2,1)=1.0_real64
+            expected=1.0_real64
+        case default
+            error stop "Unknown Davidson scenario"
+        end select
+        work=0
+        work(1)=1
+        work(nd+1)=big(1,1)
         do i=1,nd
-            big(i,i)=2.0_real64
+            diag(i)=big(i,i)
         end do
-        do i=1,nd-1
-            big(i,i+1)=-1.0_real64
-            big(i+1,i)=-1.0_real64
-        end do
-        expected=2.0_real64-2.0_real64*cos(acos(-1.0_real64)/real(nd+1,real64))
-    case ("early")
-        ! An invariant two-dimensional block reaches an exact Ritz pair
-        ! before a third expansion. It must never normalize a zero residual.
-        do i=1,nd
-            big(i,i)=real(i+1,real64)
-        end do
-        big(2,2)=2.0_real64
-        big(1,2)=1.0_real64
-        big(2,1)=1.0_real64
-        expected=1.0_real64
-    case default
-        error stop "Unknown Davidson scenario"
-    end select
-    work=0
-    work(1)=1
-    work(nd+1)=big(1,1)
-    do i=1,nd
-        diag(i)=big(i,i)
+        niv=1
+        ilow=1
+        ihigh=1
+        mblock=1
+        maxiter=30
+        selected=0
+        iwork=0
+        loops=0
+        hiend=.false.
+        crite=1e-14_real64
+        critc=1e-12_real64
+        critr=1e-12_real64
+        call solve_davidson_eigenpairs(multiply,nd,lim,diag,ilow,ihigh,selected,niv,mblock,crite,critc,critr, &
+                  maxiter,work,lwork,iwork,liwork,hiend,loops,nmv,ierr)
+        if (ierr /= 0 .or. nmv < 1) error stop "Davidson solver callback execution"
+        if (.not. all(ieee_is_finite(work(:nd+1)))) error stop "Davidson solver nonfinite eigenpair"
+        if (abs(work(nd+1)-expected) > 1e-12_real64) &
+            error stop "Davidson solver eigenvalue"
+        if (maxval(abs(matmul(big,work(:nd))-work(nd+1)*work(:nd))) > 1e-12_real64) error stop "Davidson solver residual"
+        if (abs(sum(work(:nd)**2)-1.0_real64) > 1e-12_real64) error stop "Davidson solver normalization"
+        scenario = ""
     end do
-    niv=1
-    ilow=1
-    ihigh=1
-    mblock=1
-    maxiter=30
-    selected=0
-    iwork=0
-    loops=0
-    hiend=.false.
-    crite=1e-14_real64
-    critc=1e-12_real64
-    critr=1e-12_real64
-    call solve_davidson_eigenpairs(multiply,nd,lim,diag,ilow,ihigh,selected,niv,mblock,crite,critc,critr, &
-              maxiter,work,lwork,iwork,liwork,hiend,loops,nmv,ierr)
-    if (ierr /= 0 .or. nmv < 1) error stop "Davidson solver callback execution"
-    if (.not. all(ieee_is_finite(work(:nd+1)))) error stop "Davidson solver nonfinite eigenpair"
-    if (abs(work(nd+1)-expected) > 1e-12_real64) &
-        error stop "Davidson solver eigenvalue"
-    if (maxval(abs(matmul(big,work(:nd))-work(nd+1)*work(:nd))) > 1e-12_real64) error stop "Davidson solver residual"
-    if (abs(sum(work(:nd)**2)-1.0_real64) > 1e-12_real64) error stop "Davidson solver normalization"
     print *, "PASS Davidson interfaces and numerical contracts"
 contains
     subroutine check_cluster()

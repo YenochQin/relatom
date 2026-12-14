@@ -26,14 +26,14 @@ contains
         a_matrix_element=zero
         if(operator_q_projection_1 < angular_tolerance) then
             integer_norm_squared=(ket_shell_codes(6)+1)*ket_shell_codes(4)
-            norm_squared=dble(integer_norm_squared)
-            a_matrix_element=dsqrt(norm_squared)
+            norm_squared=real(integer_norm_squared, kind=real64)
+            a_matrix_element=sqrt(norm_squared)
             twice_phase_exponent=ket_shell_codes(6)+ket_shell_codes(3)-bra_shell_codes(6)+ket_shell_codes(4)*2
             if((twice_phase_exponent/4)*4 /= twice_phase_exponent)a_matrix_element=-a_matrix_element
         else
             integer_norm_squared=(bra_shell_codes(6)+1)*bra_shell_codes(4)
-            norm_squared=dble(integer_norm_squared)
-            a_matrix_element=dsqrt(norm_squared)
+            norm_squared=real(integer_norm_squared, kind=real64)
+            a_matrix_element=sqrt(norm_squared)
             if((bra_shell_codes(4)/2)*2 /= bra_shell_codes(4))a_matrix_element=-a_matrix_element
         end if
         return

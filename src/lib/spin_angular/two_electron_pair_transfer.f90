@@ -114,7 +114,7 @@ contains
                 call coulomb_angular_factor_value(abs_kappa_1,abs_kappa_1,abs_kappa_2,abs_kappa_2,ket_shell_codes_1(5), &
                     & ket_shell_codes_1(5), &
                     ket_shell_codes_2(5),ket_shell_codes_2(5),multipole_rank,coulomb_angular_factor)
-                if(dabs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
                 coulomb_angular_factor=-half*coulomb_angular_factor
             end if
 
@@ -131,14 +131,14 @@ contains
                         call evaluate_subshell_product_w_w(coupled_rank,coupled_rank,q_projection_1,q_projection_2, &
                             & q_projection_3,q_projection_4, &
                             coupled_term)
-                        if(dabs(coupled_term) > angular_tolerance) then
+                        if(abs(coupled_term) > angular_tolerance) then
                             call recouple_two_subshells(first_ordered_shell,last_ordered_shell,coupled_rank*2,1,coupling_allowed, &
                                 recoupling_factor)
                             coupled_term=coupled_term*recoupling_factor
                             call wigner_6j_value(two_orbital_j(1),two_orbital_j(2),multipole_rank*2,two_orbital_j(2), &
                                 & two_orbital_j(1), &
                                 coupled_rank*2,0,six_j_value)
-                            coupled_term=coupled_term*six_j_value*dsqrt(dble(two_coupled_rank_plus_one))
+                            coupled_term=coupled_term*six_j_value*sqrt(real(two_coupled_rank_plus_one, kind=real64))
                             phase_sum=bra_shell_codes_1(3)+bra_shell_codes_2(3)+multipole_rank*2+coupled_rank*2
                             if((phase_sum/4)*4 /= phase_sum)coupled_term=-coupled_term
                             angular_sum=angular_sum+coupled_term
@@ -153,8 +153,8 @@ contains
             ! The Coulomb orbital-order sign flips when sum(l*(N_bra-N_ket)) is not a multiple of four.
             if((orbital_phase_sum/4)*4 /= orbital_phase_sum)subshell_order_sign=-subshell_order_sign
             if (interaction_type == 1) then
-                angular_coefficient=coulomb_angular_factor*angular_sum*dble(subshell_order_sign)
-                if(dabs(angular_coefficient) > angular_tolerance)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index, &
+                angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
+                if(abs(angular_coefficient) > angular_tolerance)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index, &
                     & orbital_a, &
                     orbital_a,orbital_b,orbital_b,multipole_rank,angular_coefficient)
             else if (interaction_type == 2) then

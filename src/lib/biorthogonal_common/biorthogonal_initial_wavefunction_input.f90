@@ -75,7 +75,7 @@ contains
                 basis_origin_exponents(orbital_index) = real(absolute_kappa, real64)
                 cycle
             end if
-            squared_kappa = dble(absolute_kappa*absolute_kappa)
+            squared_kappa = real(absolute_kappa*absolute_kappa, kind=real64)
             if (squared_kappa >= squared_nuclear_coupling) then
                 basis_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
             else

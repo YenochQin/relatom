@@ -960,6 +960,7 @@ contains
     end function linearity_discrepancy
 
     subroutine write_reference_isotope_data(nucleus_file_path, line_shift_report_path, nuclear_charge)
+        use input_error_handling, only: open_required_file
         character(*), intent(in) :: nucleus_file_path, line_shift_report_path
         real(real64), intent(out) :: nuclear_charge
         type(nucleus_data) :: reference_nucleus
@@ -978,7 +979,8 @@ contains
             call fermi_nuclear_distribution(fermi_half_density_radius_fm, fermi_skin_thickness_fm, &
                 0.0_real64, 0.0_real64, 0.0_real64, 1, reference_radial_moments)
         end if
-        open (newunit=isotope_shift_output_unit,file=line_shift_report_path,status="replace",form="formatted")
+        call open_required_file(isotope_shift_output_unit, line_shift_report_path, &
+            action="write", status="replace")
         write(isotope_shift_output_unit,*)
         write(isotope_shift_output_unit,"(a)") " REFERENCE ISOTOPE DATA FROM ISODATA"
         write(isotope_shift_output_unit,"(a,f10.6)") " Atomic number: ", nuclear_charge
@@ -1062,6 +1064,7 @@ contains
 
     subroutine read_isotope_shift_report(report_path,output_unit_name,has_fitted_field_factors,use_relativistic_mass_terms, &
         level_count,level_numbers,level_symmetries,energies_hartree,nms_factors,sms_factors,mass_factors,field_data)
+            use input_error_handling, only: open_required_file
         implicit none (type, external)
 
         ! Arguments
@@ -1092,7 +1095,8 @@ contains
         mass_term_index = 1
         if (use_relativistic_mass_terms == 1) mass_term_index = 3
 
-        open(newunit=report_unit, file=report_path, status="old", action="read", form="formatted")
+        call open_required_file(report_unit, report_path, &
+            action="read", status="old")
         call next_report_line(report_unit,report_path,"eigenvalue count",level_count_record)
         if (index(level_count_record,"Number of eigenvalues:") == 0) error stop &
             "isotope-line-shift: missing eigenvalue count in "//trim(report_path)
@@ -1256,7 +1260,7 @@ contains
                 end do
 
                 do radial_index=0, radial_interval_count, 1
-                    polar_integral = 0.0
+                    polar_integral = 0.0_real64
                     do polar_panel_index=1, polar_interval_count-1, 2
                         polar_increment = polar_step/3.0_real64 &
                             *((1.0_real64 + fermi_omega*radii_fm(radial_index)**2.0_real64/half_density_radius_fm**2.0_real64) &
@@ -1328,6 +1332,7 @@ contains
     end subroutine fermi_nuclear_distribution
 
     subroutine read_lsj_report(label_file_path,label_count,level_numbers,level_j_text,level_parities,level_labels,max_label_length)
+        use input_error_handling, only: open_required_file
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: iostat_end
         implicit none (type, external)
@@ -1345,7 +1350,8 @@ contains
         character(len=200) :: report_header
         character(len=200) :: level_labels(500)
 
-        open (newunit=lsj_label_input_unit,file=label_file_path,status="unknown",form="formatted")
+        call open_required_file(lsj_label_input_unit, label_file_path, &
+            action="read", status="old")
 
         max_label_length = 0
         read(lsj_label_input_unit,"(a)") report_header

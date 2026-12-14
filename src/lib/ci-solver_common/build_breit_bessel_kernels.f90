@@ -117,10 +117,10 @@ contains
             bessel_kernel_sum = 0.0_real64
             neumann_kernel_sum = 0.0_real64
             do series_term_index = 1, 4
-                bessel_series_term = bessel_series_term*series_factor/dble(series_term_index* &
-                    (2*(bessel_order + series_term_index) + 1))
-                neumann_series_term = neumann_series_term*series_factor/dble(series_term_index* &
-                    (2*(series_term_index - bessel_order) - 1))
+                bessel_series_term = bessel_series_term*series_factor/real(series_term_index* &
+                    (2*(bessel_order + series_term_index) + 1), kind=real64)
+                neumann_series_term = neumann_series_term*series_factor/real(series_term_index* &
+                    (2*(series_term_index - bessel_order) - 1), kind=real64)
                 bessel_kernel_sum = bessel_kernel_sum + bessel_series_term
                 neumann_kernel_sum = neumann_kernel_sum + neumann_series_term
                 if (abs(bessel_series_term)>=abs(bessel_kernel_sum)*epsi .or. &
@@ -141,9 +141,9 @@ contains
         else
             dfnm = 1.0_real64
             do factor_index = 3, 2*bessel_order - 1, 2
-                dfnm = dfnm*dble(factor_index)
+                dfnm = dfnm*real(factor_index, kind=real64)
             end do
-            dfn = dfnm*dble(2*bessel_order + 1)
+            dfn = dfnm*real(2*bessel_order + 1, kind=real64)
         end if
         dfnm = 1.0_real64/dfnm
         order_modulo_four = mod(bessel_order,4)
@@ -187,8 +187,8 @@ contains
                 sine_phase_term = cosine_phase_term
                 cosine_phase_term = -previous_sine_term
                 asymptotic_coefficient = asymptotic_coefficient*inverse_radial_argument* &
-                    dble((bessel_order + asymptotic_term_index)*(bessel_order - asymptotic_term_index + 1))/ &
-                    dble(2*asymptotic_term_index)
+                    real((bessel_order + asymptotic_term_index)*(bessel_order - asymptotic_term_index + 1), kind=real64)/ &
+                    real(2*asymptotic_term_index, kind=real64)
                 bessel_kernel_sum = bessel_kernel_sum + asymptotic_coefficient*sine_phase_term
                 neumann_kernel_sum = neumann_kernel_sum + asymptotic_coefficient*cosine_phase_term
             end do

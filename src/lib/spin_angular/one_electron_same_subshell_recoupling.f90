@@ -28,8 +28,8 @@ contains
         real(real64) :: bra_subshell_j_weight, diagram_factor
         coupling_allowed=1
         orbital_index=peel_orbital_indices(first_shell_position)
-        bra_subshell_j_weight=dble(bra_subshell_quantum_codes(3,orbital_index))
-        recoupling_coefficient=one/dsqrt(bra_subshell_j_weight)
+        bra_subshell_j_weight=real(bra_subshell_quantum_codes(3,orbital_index), kind=real64)
+        recoupling_coefficient=one/sqrt(bra_subshell_j_weight)
         if(peel_orbital_count == 1 .and. active_shell_count == -1)return
         if(active_shell_count == -1) then
             coupled_shell_count = peel_orbital_count

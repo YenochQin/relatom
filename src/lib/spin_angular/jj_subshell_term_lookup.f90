@@ -18,16 +18,16 @@ contains
         ! Local declarations
         integer                :: two_seniority, packed_term_code, high_j_range_index, first_term_index, &
             last_term_index, table_index
-        integer  :: low_j_first_terms(9), low_j_last_terms(9)
-        integer :: high_j_first_terms(27), high_j_last_terms(27)
 
         ! Initial values
-        data low_j_first_terms/1,0,3,0,6,0,12,0,26/
-        data low_j_last_terms/2,0,5,0,11,0,25,0,63/
-        data high_j_first_terms/1,0,8,0,16,0,25,0,35,0,46,0,58,0,71,0,85,0,100,0, &
-            116,0,133,0,151,0,170/
-        data high_j_last_terms/7,0,15,0,24,0,34,0,45,0,57,0,70,0,84,0,99,0,115,0,&
-            132,0,150,0,169,0,189/
+        integer, parameter :: low_j_first_terms(9) = [ &
+            1, 0, 3, 0, 6, 0, 12, 0, 26 ]
+        integer, parameter :: low_j_last_terms(9) = [ &
+            2, 0, 5, 0, 11, 0, 25, 0, 63 ]
+        integer, parameter :: high_j_first_terms(27) = [ &
+            1, 0, 8, 0, 16, 0, 25, 0, 35, 0, 46, 0, 58, 0, 71, 0, 85, 0, 100, 0, 116, 0, 133, 0, 151, 0, 170 ]
+        integer, parameter :: high_j_last_terms(27) = [ &
+            7, 0, 15, 0, 24, 0, 34, 0, 45, 0, 57, 0, 70, 0, 84, 0, 99, 0, 115, 0, 132, 0, 150, 0, 169, 0, 189 ]
         term_index=0
         if(two_orbital_j > 37)return
         two_seniority=two_orbital_j+1-2*two_q

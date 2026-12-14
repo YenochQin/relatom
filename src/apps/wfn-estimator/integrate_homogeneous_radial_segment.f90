@@ -79,7 +79,7 @@ contains
         else if (grid_index_difference < 0) then
             integrate_outward = .false.
         end if
-        kappa = dble(orbital_kappa(orbital_index))
+        kappa = real(orbital_kappa(orbital_index), kind=real64)
         weighted_step_times_kappa = next_derivative_weight_factor*kappa*transformed_grid_step
         if (integrate_outward) then
             ! Seed the outward recurrence from the starting point and four inner samples.

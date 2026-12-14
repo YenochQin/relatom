@@ -14,10 +14,10 @@ contains
 
         ! Local declarations
         integer :: digit_value
-        character :: decimal_digits(0:9)
 
         ! Initial values
-        data decimal_digits/ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"/
+        character, parameter :: decimal_digits(0:9) = [ &
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" ]
         do digit_value = 0, 9
             if (character_to_test /= decimal_digits(digit_value)) cycle
             is_decimal_digit = .true.

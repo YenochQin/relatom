@@ -2,6 +2,7 @@
 module natural_orbitals
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64
+    use blas_lapack_interfaces, only: dsyev
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none (type, external)
 
@@ -9,21 +10,6 @@ module natural_orbitals
     private
     public :: diagonalize_density, transform_radial_block
 
-    ! Procedure interfaces
-    interface
-        recursive subroutine dsyev(jobz, uplo, n, a, lda, w, work, lwork, info)
-            ! Module dependencies
-            import real64
-            implicit none (type, external)
-
-            ! Arguments
-            character, intent(in) :: jobz, uplo
-            integer, intent(in) :: n, lda, lwork
-            real(real64), intent(inout) :: a(lda,*), work(*)
-            real(real64), intent(out) :: w(*)
-            integer, intent(out) :: info
-        end subroutine dsyev
-    end interface
 contains
     recursive subroutine diagonalize_density(density_block, orbital_ordering, natural_occupations, natural_orbital_rotation, &
         diagonalization_error)

@@ -29,10 +29,10 @@ contains
         coupling_allowed=0
         orbital_index_1=peel_orbital_indices(first_shell_position)
         orbital_index_2=peel_orbital_indices(second_shell_position)
-        first_bra_j_weight=dble(bra_subshell_quantum_codes(3,orbital_index_1))
-        bra_j_weight_product=dble(bra_subshell_quantum_codes(3,orbital_index_2))
+        first_bra_j_weight=real(bra_subshell_quantum_codes(3,orbital_index_1), kind=real64)
+        bra_j_weight_product=real(bra_subshell_quantum_codes(3,orbital_index_2), kind=real64)
         bra_j_weight_product=first_bra_j_weight*bra_j_weight_product
-        recoupling_coefficient=one/dsqrt(bra_j_weight_product)
+        recoupling_coefficient=one/sqrt(bra_j_weight_product)
         if(evaluate_coefficient == 0) then
             coupling_allowed=0
         else if(two_tensor_rank /= 0) then
@@ -49,8 +49,8 @@ contains
             & coupling_allowed, &
             diagram_factor)
         if(coupling_allowed == 0)return
-        recoupling_coefficient=diagram_factor*recoupling_coefficient*dsqrt(dble(two_bra_shell_j_2+1))/ &
-            dsqrt(dble((two_tensor_rank+1)*(two_ket_shell_j_2+1)))
+        recoupling_coefficient=diagram_factor*recoupling_coefficient*sqrt(real(two_bra_shell_j_2+1, kind=real64))/ &
+            sqrt(real((two_tensor_rank+1)*(two_ket_shell_j_2+1), kind=real64))
         if(first_shell_position == 1.and.second_shell_position == 2)return
         coupling_allowed=0
         call recouple_first_active_shell(first_shell_position,two_tensor_rank,evaluate_coefficient,coupling_allowed,diagram_factor)

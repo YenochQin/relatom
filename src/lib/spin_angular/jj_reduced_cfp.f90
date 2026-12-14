@@ -24,20 +24,23 @@ contains
 
         ! Local declarations
         integer :: cfp_row, cfp_column, twice_phase_exponent,  lower_term_index, upper_term_index
-        integer :: cfp_numerators_two_j_3(1, 2), cfp_denominators_two_j_3(1, 2)
-        integer :: cfp_numerators_two_j_5(3, 3), cfp_denominators_two_j_5(3, 3)
-        integer :: cfp_numerators_two_j_7(6, 8), cfp_denominators_two_j_7(6, 8)
 
         ! Initial values
-        data cfp_numerators_two_j_3/12,20/
-        data cfp_denominators_two_j_3/1,1/
-        data cfp_numerators_two_j_5/-24,2*0,-30,120,-90,-54,-48,330/
-        data cfp_denominators_two_j_5/4*1,2*7,1,2*7/
-        data cfp_numerators_two_j_7/2*0,-40,3*0,-54,-33,-40,-65,30,0,88,-1,0,-1755,-40,  &
-            0,198,-36,-72,4500,-234,-360,-78,156,0,108,-30,96,66,49,0,27,  &
-            130,136,0,195,-104,-245,-624,1224,3*0,2720,-2448,-7752/
-        data cfp_denominators_two_j_7/6*1,7,2*1,7,2*1,7,2*1,77,11,1,7,11,1,77,2*11,35,5,1, &
-            91,1,13,2*5,2*1,2*7,1,11,1,3*11,3*1,143,77,91/
+        integer, parameter :: cfp_numerators_two_j_3(1, 2) = reshape([ &
+            12, 20 ], [1, 2])
+        integer, parameter :: cfp_denominators_two_j_3(1, 2) = reshape([ &
+            1, 1 ], [1, 2])
+        integer, parameter :: cfp_numerators_two_j_5(3, 3) = reshape([ &
+            -24, 0, 0, -30, 120, -90, -54, -48, 330 ], [3, 3])
+        integer, parameter :: cfp_denominators_two_j_5(3, 3) = reshape([ &
+            1, 1, 1, 1, 7, 7, 1, 7, 7 ], [3, 3])
+        integer, parameter :: cfp_numerators_two_j_7(6, 8) = reshape([ &
+            0, 0, -40, 0, 0, 0, -54, -33, -40, -65, 30, 0, 88, -1, 0, -1755, -40, 0, 198, -36, -72, 4500, -234, &
+            -360, -78, 156, 0, 108, -30, 96, 66, 49, 0, 27, 130, 136, 0, 195, -104, -245, -624, 1224, 0, 0, 0, &
+            2720, -2448, -7752 ], [6, 8])
+        integer, parameter :: cfp_denominators_two_j_7(6, 8) = reshape([ &
+            1, 1, 1, 1, 1, 1, 7, 1, 1, 7, 1, 1, 7, 1, 1, 77, 11, 1, 7, 11, 1, 77, 11, 11, 35, 5, 1, 91, 1, 13, &
+            5, 5, 1, 1, 7, 7, 1, 11, 1, 11, 11, 11, 1, 1, 1, 143, 77, 91 ], [6, 8])
         reduced_cfp=zero
         if(two_orbital_j > 37) return
         if(two_orbital_j <= 9) then
@@ -60,27 +63,29 @@ contains
         else if(two_orbital_j == 3)then
             cfp_row=lower_term_index-2
             cfp_column=upper_term_index-3
-            reduced_cfp=-dsqrt(dble(cfp_numerators_two_j_3(cfp_row,cfp_column))/dble(cfp_denominators_two_j_3(cfp_row, &
-                cfp_column)))
+            reduced_cfp=-sqrt(real(cfp_numerators_two_j_3(cfp_row,cfp_column), kind=real64)/real(cfp_denominators_two_j_3(cfp_row, &
+                cfp_column), kind=real64))
         else if(two_orbital_j == 5)then
             cfp_row=lower_term_index-5
             cfp_column=upper_term_index-8
             if(cfp_numerators_two_j_5(cfp_row,cfp_column) >= 0) then
-                reduced_cfp=dsqrt(dble(cfp_numerators_two_j_5(cfp_row,cfp_column))/dble(cfp_denominators_two_j_5(cfp_row, &
-                    cfp_column)))
+                reduced_cfp=sqrt(real(cfp_numerators_two_j_5(cfp_row,cfp_column), &
+                    kind=real64)/real(cfp_denominators_two_j_5(cfp_row, &
+                    cfp_column), kind=real64))
             else
-                reduced_cfp=-dsqrt(-dble(cfp_numerators_two_j_5(cfp_row,cfp_column))/ &
-                    dble(cfp_denominators_two_j_5(cfp_row,cfp_column)))
+                reduced_cfp=-sqrt(-real(cfp_numerators_two_j_5(cfp_row,cfp_column), kind=real64)/ &
+                    real(cfp_denominators_two_j_5(cfp_row,cfp_column), kind=real64))
             end if
         else if(two_orbital_j == 7)then
             cfp_row=lower_term_index-11
             cfp_column=upper_term_index-17
             if(cfp_numerators_two_j_7(cfp_row,cfp_column) >= 0) then
-                reduced_cfp=dsqrt(dble(cfp_numerators_two_j_7(cfp_row,cfp_column))/dble(cfp_denominators_two_j_7(cfp_row, &
-                    cfp_column)))
+                reduced_cfp=sqrt(real(cfp_numerators_two_j_7(cfp_row,cfp_column), &
+                    kind=real64)/real(cfp_denominators_two_j_7(cfp_row, &
+                    cfp_column), kind=real64))
             else
-                reduced_cfp=-dsqrt(-dble(cfp_numerators_two_j_7(cfp_row,cfp_column))/ &
-                    dble(cfp_denominators_two_j_7(cfp_row,cfp_column)))
+                reduced_cfp=-sqrt(-real(cfp_numerators_two_j_7(cfp_row,cfp_column), kind=real64)/ &
+                    real(cfp_denominators_two_j_7(cfp_row,cfp_column), kind=real64))
             end if
         else if(two_orbital_j == 9) then
             if(bra_term_index > 300) then

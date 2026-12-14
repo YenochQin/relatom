@@ -19,9 +19,11 @@ module debug_output_settings
 contains
 
     subroutine ensure_debug_output()
+        use input_error_handling, only: open_required_file
         ! Workers and standalone callers can emit traces without a named debug file.
         if (angular_debug_unit == -1) then
-            open(newunit=angular_debug_unit, file="fort.99", status="unknown", form="formatted")
+            call open_required_file(angular_debug_unit, "fort.99", &
+                action="write", status="unknown")
         end if
     end subroutine ensure_debug_output
 end module debug_output_settings

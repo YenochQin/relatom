@@ -92,7 +92,7 @@ contains
                 & transformation_matrix(1,subshell_index), subshell_count, &
                     & transfer_power_coefficients, &
                     & global_trace_level)
-                inverse_factorial = inverse_factorial/float(transfer_order)
+                inverse_factorial = inverse_factorial/real(transfer_order, kind=real64)
                 call combine_vectors (transformed_mixing_coefficients, transformed_mixing_coefficients, &
                 & transfer_power_coefficients, 1.0_real64, inverse_factorial, &
                     & level_count*csf_count)

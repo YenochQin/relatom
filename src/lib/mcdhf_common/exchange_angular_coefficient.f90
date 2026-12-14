@@ -31,7 +31,8 @@ contains
         orbital_b_occupation = csf_occupation (orbital_b,csf_index)
         if (orbital_a_occupation==orbital_two_j(orbital_a) + 1 .or. orbital_b_occupation==orbital_two_j(orbital_b)+1) then
             angular_factor = relativistic_three_j_value(orbital_kappa(orbital_a),multipole_rank,orbital_kappa(orbital_b))
-            exchange_angular_coefficient = -dble(orbital_a_occupation*orbital_b_occupation)*angular_factor*angular_factor
+            exchange_angular_coefficient = -real(orbital_a_occupation*orbital_b_occupation, kind=real64)*angular_factor* &
+                angular_factor
         else
             exchange_angular_coefficient = 0.0_real64
         end if

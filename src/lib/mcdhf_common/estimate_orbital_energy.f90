@@ -30,11 +30,11 @@ contains
         speed_of_light_squared = speed_of_light_au*speed_of_light_au
         principal_n = orbital_principal_n(orbital_index)
         absolute_kappa = abs(orbital_kappa(orbital_index))
-        radial_quantum_number = dble(principal_n - absolute_kappa)
-        absolute_kappa_real = dble(absolute_kappa)
+        radial_quantum_number = real(principal_n - absolute_kappa, kind=real64)
+        absolute_kappa_real = real(absolute_kappa, kind=real64)
         kappa_squared = absolute_kappa_real*absolute_kappa_real
         ! Use the net charge seen after excluding the electron in this orbital.
-        asymptotic_nuclear_charge = nuclear_charge + dble((-electron_count) + 1)
+        asymptotic_nuclear_charge = nuclear_charge + real((-electron_count) + 1, kind=real64)
         ! Set the lower bound from the asymptotic charge.
         charge_times_fine_structure_constant = asymptotic_nuclear_charge*fine_structure_constant
         if (charge_times_fine_structure_constant < absolute_kappa_real) then
@@ -43,7 +43,7 @@ contains
                 & radial_quantum_number + 0.5_real64))**2)
             lower_trial_energy_bound = (1.0_real64 - dirac_energy_over_rest_energy)*speed_of_light_squared
         else
-            lower_trial_energy_bound = 0.25_real64*speed_of_light_squared/dble(principal_n*principal_n)
+            lower_trial_energy_bound = 0.25_real64*speed_of_light_squared/real(principal_n*principal_n, kind=real64)
         end if
         initial_lower_trial_energy_bound = lower_trial_energy_bound
         ! Set the upper bound from the bare nuclear charge.

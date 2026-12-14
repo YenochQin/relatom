@@ -45,7 +45,7 @@ contains
         charge_over_c = nuclear_charge*inverse_speed_of_light
         origin_exponent = orbital_origin_exponents(orbital_index)
         orbital_kappa_value = orbital_kappa(orbital_index)
-        kappa_real = dble(orbital_kappa_value)
+        kappa_real = real(orbital_kappa_value, kind=real64)
         one_minus_origin_exponent = 1.0_real64 - origin_exponent
         one_minus_exponent_minus_kappa = one_minus_origin_exponent - kappa_real
         one_minus_exponent_plus_kappa = one_minus_origin_exponent + kappa_real

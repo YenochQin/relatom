@@ -5,6 +5,20 @@
 [构建策略](design-0002-fortran-build-profiles.md)及 [Rust 原生输入构建说明](design-0001-native-csf-descriptors.md)为准。
 数值、状态与平台验收记录见 [Plan 0004 归档](../archive/plan-0004-f2018-follow-up-validation.md)。
 
+## 2026-12-14 源码约定
+
+[Plan 0018](../archive/plan-0018-f2018-source-portability.md) 在 `69945677496c` 基础上补齐以下约定。
+实现和验收边界以该计划的实施记录为准。
+
+- 自由格式每行至多 132 字符，每条语句至多 255 个续行。JJ2LSJ 大表用私有分段常量拼接。
+- 工作实数转换使用 `real(value, kind=real64)` 和泛型内在函数。DSYEV 与其他 LP64 入口共用
+  [数学库接口](../../src/lib/grasp_shared/blas_lapack_interfaces.f90)。
+- 必需文件和可选缓存分开处理。MPI 初始化时注册文件失败终止回调。复用完成记录关闭后通过
+  [POSIX 服务](../../src/lib/core/posix_services.f90)重命名发布。文件名与二进制布局不变。
+- SCF 入口重置首次调用标志和 MPI 阻尼历史。径向网格通过 `initialize_radial_grid` 重建时
+  自动清除 Hartree 幂缓存。直接改写网格的独立调用方须调用 `invalidate_hartree_powers`。
+- Davidson 的反向通信保留具名工作区偏移和选择计数。JJ2LSJ 的临时数组以单次调用为界。
+
 ## 标准、存储与平台接口
 
 - 严格验收使用 GNU Fortran 16，默认告警基线覆盖 16.2 系列。默认生产配置为 `f2018-release`。

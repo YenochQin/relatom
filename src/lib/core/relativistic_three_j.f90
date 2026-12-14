@@ -22,7 +22,7 @@ contains
         abs_kappa_b = abs(kappa_b)
         ! The triangle bounds use j=abs(kappa)-1/2.
         if (abs(abs_kappa_a - abs_kappa_b)<=tensor_rank .and. abs_kappa_a+abs_kappa_b-1>=tensor_rank) then
-            log_magnitude = -log(dble(abs_kappa_a*abs_kappa_b))
+            log_magnitude = -log(real(abs_kappa_a*abs_kappa_b, kind=real64))
             abs_kappa_sum = abs_kappa_a + abs_kappa_b
             abs_kappa_sum_plus_rank = abs_kappa_sum + tensor_rank
             abs_kappa_a_minus_b = abs_kappa_a - abs_kappa_b

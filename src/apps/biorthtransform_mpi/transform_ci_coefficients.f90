@@ -99,7 +99,7 @@ contains
                     & local_transfer_power_coefficients,global_trace_level)
                 call mpi_allreduce(local_transfer_power_coefficients,transfer_power_coefficients,coefficient_payload_count, &
                     mpi_double_precision, mpi_sum, mpi_comm_world, mpi_error_code)
-                inverse_factorial = inverse_factorial/float(transfer_order)
+                inverse_factorial = inverse_factorial/real(transfer_order, kind=real64)
                 call combine_vectors (transformed_mixing_coefficients, transformed_mixing_coefficients, &
                 & transfer_power_coefficients, 1.0_real64, inverse_factorial, &
                     & coefficient_payload_count)

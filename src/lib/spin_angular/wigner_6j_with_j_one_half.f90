@@ -26,29 +26,29 @@ contains
             if (allows_wigner_6j_triangles(two_j_1,two_j_2,two_j_3,two_j_4,two_j_5,1) == 0) return
         end if
         triangle_sum = (two_j_1 + two_j_2 + two_j_3)/2
-        real_triangle_sum = dble(triangle_sum)
-        two_j_3_real = dble(two_j_3)
-        two_j_2_real = dble(two_j_2)
-        two_j_1_real = dble(two_j_1)
+        real_triangle_sum = real(triangle_sum, kind=real64)
+        two_j_3_real = real(two_j_3, kind=real64)
+        two_j_2_real = real(two_j_2, kind=real64)
+        two_j_1_real = real(two_j_1, kind=real64)
         phase_sign = one
         if (mod(triangle_sum,2) /= 0) phase_sign = -phase_sign
         if (two_j_2 < two_j_4) then
             if (two_j_1 < two_j_5) then
-                six_j_value = -phase_sign*dsqrt((real_triangle_sum + two)*(real_triangle_sum - two_j_3_real + one)/ &
+                six_j_value = -phase_sign*sqrt((real_triangle_sum + two)*(real_triangle_sum - two_j_3_real + one)/ &
                     ((two_j_2_real + one)*(two_j_2_real + two)*(two_j_1_real&
                     + one)*(two_j_1_real + two)))
             else if (two_j_1 > two_j_5) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - &
+                six_j_value = phase_sign*sqrt((real_triangle_sum - two_j_1_real + one)*(real_triangle_sum - &
                     two_j_2_real)/((two_j_2_real + one)*(two_j_2_real + two)*two_j_1_real*(two_j_1_real + &
                     one)))
             end if
         else if (two_j_2 > two_j_4) then
             if (two_j_1 < two_j_5) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + &
+                six_j_value = phase_sign*sqrt((real_triangle_sum - two_j_1_real)*(real_triangle_sum - two_j_2_real + &
                     one)/(two_j_2_real*(two_j_2_real + one)*(two_j_1_real + one)*(two_j_1_real + &
                     two)))
             else if (two_j_1 > two_j_5) then
-                six_j_value = phase_sign*dsqrt((real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)/ &
+                six_j_value = phase_sign*sqrt((real_triangle_sum + one)*(real_triangle_sum - two_j_3_real)/ &
                     (two_j_2_real*(two_j_2_real + one)*two_j_1_real*(two_j_1_real + one)))
             end if
         end if

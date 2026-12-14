@@ -44,12 +44,12 @@ contains
         real(real64), intent(inout) :: real_workspace(real_workspace_size)
 
         ! Local declarations
-        real(kind(0.0_real64)) :: unused_dot_product
-        integer :: selected_pair_count, selection_position, spectrum_end_pair_count, constrained_basis_start, &
+        integer :: selection_position
+        ! Reverse communication resumes with the same selection and packed workspace offsets.
+        integer, save :: selected_pair_count, spectrum_end_pair_count, constrained_basis_start, &
             trial_basis_start, ritz_values_start, operator_product_start, projected_matrix_start, &
             lapack_packed_copy_start, ritz_coefficients_start, real_scratch_start, previous_ritz_values_start, &
             integer_scratch_start, pending_indices_start, convergence_flags_start
-        save
         ! Codes 1 and 3 resume the iteration. Code 2 resumes initialization.
         if (operation_code /= 1 .and. operation_code /= 3) then
             if (operation_code /= 2) then

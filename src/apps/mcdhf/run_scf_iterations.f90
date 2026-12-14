@@ -31,6 +31,7 @@ contains
         use block_mean_energies, only: mean_energy_by_block
         use orbital_csf_basis, only: csf_count, csf_subshell_occupations, orbital_count
         use scf_orbital_order, only: orbital_update_order
+        use scf_iteration_state, only: reset_scf_history
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
             exchange_coefficient_capacity, y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, &
             y_potential_coefficients, direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels
@@ -63,6 +64,7 @@ contains
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         logical :: scf_converged, sort_by_self_consistency, first_davidson_solve
 
+        call reset_scf_history()
         total_csf_count = csf_count
 
         ! Set the orbital order for Gram-Schmidt orthogonalization.
@@ -138,7 +140,7 @@ contains
             call solve_hamiltonian_blocks (first_davidson_solve)
             call update_scf_mixing (weighted_average_energy)
         end if
-        previous_weighted_average_energy = 0.0
+        previous_weighted_average_energy = 0.0_real64
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
@@ -149,7 +151,7 @@ contains
 
             ! Improve all orbitals in turn
 
-            maximum_orbital_damping = 0.0
+            maximum_orbital_damping = 0.0_real64
             if (mpi_rank == 0) call write_orbital_heading()
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)

@@ -44,19 +44,19 @@ contains
         if(bra_shell_codes_2(4) /= (ket_shell_codes_2(4)+occupation_change_2))return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_1(1),ket_shell_values_1(3),q_projection_1,bra_shell_values_1(1), &
             bra_shell_values_1(3),cg_product)
-        if(dabs(cg_product) < angular_tolerance)return
+        if(abs(cg_product) < angular_tolerance)return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_2(1),ket_shell_values_2(3),q_projection_2,bra_shell_values_2(1), &
             bra_shell_values_2(3),second_cg_factor)
-        if(dabs(second_cg_factor) < angular_tolerance)return
+        if(abs(second_cg_factor) < angular_tolerance)return
         cg_product=cg_product*second_cg_factor
         call evaluate_jj_reduced_cfp(bra_shell_codes_1(3),bra_shell_codes_1(1),bra_shell_codes_1(7),bra_shell_codes_1(6), &
             ket_shell_codes_1(1),ket_shell_codes_1(7),ket_shell_codes_1(6),first_reduced_cfp)
-        if(dabs(first_reduced_cfp) < angular_tolerance)return
+        if(abs(first_reduced_cfp) < angular_tolerance)return
         call evaluate_jj_reduced_cfp(bra_shell_codes_2(3),bra_shell_codes_2(1),bra_shell_codes_2(7),bra_shell_codes_2(6), &
             ket_shell_codes_2(1),ket_shell_codes_2(7),ket_shell_codes_2(6),second_reduced_cfp)
-        if(dabs(second_reduced_cfp) < angular_tolerance)return
-        subshell_matrix_element=cg_product*first_reduced_cfp*second_reduced_cfp/dsqrt(dble((bra_shell_codes_1(7)+1)* &
-            (bra_shell_codes_2(7)+1)))
+        if(abs(second_reduced_cfp) < angular_tolerance)return
+        subshell_matrix_element=cg_product*first_reduced_cfp*second_reduced_cfp/sqrt(real((bra_shell_codes_1(7)+1)* &
+            (bra_shell_codes_2(7)+1), kind=real64))
         return
     end subroutine evaluate_subshell_product_a_a
 end module subshell_product_a_a

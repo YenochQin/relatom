@@ -1,11 +1,20 @@
 ! Evaluate the inner and outer Hartree radial integrals and publish the Z and Y functions.
 module hartree_yz_functions
+    use grasp_parameters, only: maximum_orbital_two_j
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: evaluate_hartree_yz_functions
+    public :: evaluate_hartree_yz_functions, invalidate_hartree_powers
+
+    logical :: rank_cached(0:maximum_orbital_two_j) = .false.
 contains
+    ! Grid construction changes every tensor rank, including the inverse radius at rank zero.
+    subroutine invalidate_hartree_powers()
+        rank_cached = .false.
+    end subroutine
+
+
     subroutine evaluate_hartree_yz_functions(tensor_rank, first_orbital, second_orbital)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
@@ -25,7 +34,6 @@ contains
 
         ! Local declarations
         integer, parameter :: maximum_tensor_rank = maximum_orbital_two_j
-        integer, parameter :: rank_cache_size = maximum_tensor_rank + 1
         integer :: radial_index, first_padding_index, last_quadrature_index, first_asymptotic_index, stencil_or_tail_index, &
             & padded_grid_end
         real(real64) :: weighted_orbital_product(radial_workspace_capacity)
@@ -36,15 +44,11 @@ contains
         real(real64) :: inverse_radius(radial_workspace_capacity), hartree_outer_integral(radial_workspace_capacity), &
             & weighted_integrand(radial_workspace_capacity)
         real(real64) :: stencil_integral, interval_integral, inner_integral_limit, tail_correction
-        logical :: rank_cached(0:maximum_tensor_rank)
 
-        save rank_cached, radius_to_rank, inverse_radius_to_rank, radius_to_rank_plus_one, inverse_radius_to_rank_plus_one, &
+        save radius_to_rank, inverse_radius_to_rank, radius_to_rank_plus_one, inverse_radius_to_rank_plus_one, &
             & inverse_radius
 
-        ! Initial values
-        data rank_cached/ rank_cache_size*.false./
-        ! Cache the radial powers for each tensor rank on the initialized grid.
-        ! The cache key contains only the rank, so the radial grid must remain fixed across calls.
+        ! Each rank is built lazily after a grid change.
         if (tensor_rank < 0 .or. tensor_rank > maximum_tensor_rank) error stop "Hartree tensor rank outside supported range"
         if (.not.rank_cached(tensor_rank)) then
             rank_cached(tensor_rank) = .true.

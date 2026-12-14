@@ -30,11 +30,11 @@ contains
         real(real64) :: first_bra_j_weight, bra_j_weight_product, diagram_factor
         coupling_allowed=1
         orbital_index=peel_orbital_indices(first_shell_position)
-        first_bra_j_weight=dble(bra_subshell_quantum_codes(3,orbital_index))
+        first_bra_j_weight=real(bra_subshell_quantum_codes(3,orbital_index), kind=real64)
         orbital_index=peel_orbital_indices(second_shell_position)
-        bra_j_weight_product=dble(bra_subshell_quantum_codes(3,orbital_index))
+        bra_j_weight_product=real(bra_subshell_quantum_codes(3,orbital_index), kind=real64)
         bra_j_weight_product=first_bra_j_weight*bra_j_weight_product
-        recoupling_coefficient=one/dsqrt(bra_j_weight_product)
+        recoupling_coefficient=one/sqrt(bra_j_weight_product)
         if(peel_orbital_count == 1 .and. active_shell_count == -1)return
         ! A count of -1 extends recoupling through the entire peel chain.
         if(active_shell_count == -1) then

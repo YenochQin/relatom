@@ -44,7 +44,7 @@ contains
         else
             call wigner_6j_value(two_tensor_rank,two_ket_input_j,two_bra_input_j,two_spectator_j,two_bra_coupled_j, &
                 two_ket_coupled_j,0,diagram_factor)
-            recoupling_coefficient=diagram_factor*dsqrt(dble((two_bra_input_j+1)*(two_ket_coupled_j+1)))
+            recoupling_coefficient=diagram_factor*sqrt(real((two_bra_input_j+1)*(two_ket_coupled_j+1), kind=real64))
             if(mod(two_tensor_rank+two_spectator_j+two_ket_input_j+two_bra_coupled_j, &
                 4) /= 0)recoupling_coefficient=-recoupling_coefficient
             coupling_allowed=1

@@ -1,4 +1,5 @@
 module write_mcp_sparsity_interface
+    use input_error_handling, only: fail_file_io, close_output, open_required_file
     implicit none (type, external)
 
     ! Module interface
@@ -20,6 +21,8 @@ contains
         integer :: storage_status
 
         ! Arguments and local declarations
+        integer :: record_status
+        character(512) :: record_message
         integer :: mcp_append_unit
         procedure(write_mcp_sparsity_summary) :: write_sparsity_summary
         integer, intent(in) :: nonzero_element_count
@@ -30,7 +33,7 @@ contains
         character, intent(in) :: output_file_prefix*(*)
         integer :: stored_symmetry_block_index, previous_column_end, previous_column_index, sparse_entry_index, &
             & column_index, cumulative_nonzero_count, &
-            & io_status, csf_column_index
+            & csf_column_index
         integer, pointer :: column_end_positions(:)
         integer, pointer :: row_indices(:)
         character :: mcp_record_signature*3
@@ -38,11 +41,13 @@ contains
         if (mpi_rank == 0) write (output_unit, "(/,a)") &
             "Analysing sparse matrix array definition file"
 
-        read (mcp_temporary_units(30)) mcp_record_signature, stored_symmetry_block_index
+        read(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) mcp_record_signature, stored_symmetry_block_index
+        if (record_status /= 0) &
+            call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
         if (symmetry_block_index /= stored_symmetry_block_index) then
             write (error_unit, *) "write_mcp_sparsity: symmetry_block_index = ", symmetry_block_index, &
                 " differs from stored_symmetry_block_index = ", stored_symmetry_block_index
-            stop
+            error stop 1
         end if
         allocate(column_end_positions(0:csf_count), stat=storage_status)
         if (storage_status /= 0) error stop "write_mcp_sparsity: cannot allocate column_end_positions"
@@ -55,7 +60,10 @@ contains
         previous_column_end = 0
         previous_column_index = 0
         do sparse_entry_index = 1, nonzero_element_count
-            read (mcp_temporary_units(30)) column_index, row_indices(sparse_entry_index), cumulative_nonzero_count
+            read(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) column_index, &
+                row_indices(sparse_entry_index), cumulative_nonzero_count
+            if (record_status /= 0) &
+                call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
             if (column_index /= previous_column_index) then
                 column_end_positions(previous_column_index) = previous_column_end
                 previous_column_index = column_index
@@ -64,19 +72,22 @@ contains
         end do
         column_end_positions(previous_column_index) = previous_column_end
         ! Append this block after the .30 header and interaction settings.
-        open(newunit=mcp_append_unit, file=output_file_prefix//".30", status="OLD", form="UNFORMATTED", iostat=io_status&
-            , position="APPEND")
-        if (io_status /= 0) then
-            write (error_unit, *) " Error when opening ", output_file_prefix//".30"
-            stop
-        end if
+        call open_required_file(mcp_append_unit, output_file_prefix//".30", action="write", &
+            status="old", form="unformatted", position="append")
 
-        write (mcp_append_unit) "MCP", symmetry_block_index, csf_count
-        write (mcp_append_unit) nonzero_element_count
-        write (mcp_append_unit) (column_end_positions(csf_column_index),csf_column_index=mpi_rank + 1,csf_count, &
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) nonzero_element_count
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) (column_end_positions(csf_column_index), &
+            csf_column_index=mpi_rank + 1,csf_count, &
             & mpi_process_count), &
             & (row_indices(sparse_entry_index),sparse_entry_index=1,nonzero_element_count)
-        close(mcp_append_unit)
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        call close_output(mcp_append_unit, output_file_prefix//".30")
         if (associated(column_end_positions)) then
             deallocate(column_end_positions)
         else

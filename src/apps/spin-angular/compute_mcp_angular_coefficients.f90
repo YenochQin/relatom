@@ -1,5 +1,6 @@
 ! Generate and sort the angular contributions to one spin-angular symmetry block.
 module compute_mcp_angular_coefficients_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -73,6 +74,8 @@ contains
 
         ! Local declarations
         type(csf_progress_reporter) :: progress
+        integer :: record_status
+        character(512) :: record_message
         integer :: storage_status
         integer, pointer :: two_electron_counts_by_rank(:)
         logical :: channel_spilled_to_disk(31:32+max_coulomb_multipole_rank)
@@ -104,7 +107,7 @@ contains
         ! The application entry point starts a fresh generation for each block.
         if (is_restart) then
             write (error_unit, *)  "Not ready for RESTART"
-            stop
+            error stop 1
         else
             first_bra_csf_column_index = 1 + mpi_rank
             matrix_element_position = 0
@@ -130,8 +133,11 @@ contains
                         if (retained_column_records(retained_record_index)%channel == 30) then
                             if (matrix_element_position >= huge(0)-1) error stop "LBL sparse position exceeds integer capacity"
                             matrix_element_position = matrix_element_position + 1
-                            write(mcp_temporary_units(30)) bra_csf_column_index, &
+                            write(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) bra_csf_column_index, &
                                 & retained_column_records(retained_record_index)%row, matrix_element_position
+                            if (record_status /= 0) &
+                                call fail_file_io("Writing temporary MCP channel", record_status, record_message, &
+                                    symmetry_block_index)
                         else
                             call store_contribution(retained_column_records(retained_record_index)%channel, &
                                 & retained_column_records(retained_record_index)%label, &
@@ -223,8 +229,12 @@ contains
                     end if
                 end do
                 ! Scratch channel 30 records the column, row and cumulative sparse position.
-                if ((ket_csf_row_index == bra_csf_column_index) .or. (.not. increment_matrix_position))   &
-                    write (mcp_temporary_units(30)) bra_csf_column_index, ket_csf_row_index, matrix_element_position
+                if ((ket_csf_row_index == bra_csf_column_index) .or. (.not. increment_matrix_position)) then
+                    write(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) bra_csf_column_index, &
+                        ket_csf_row_index, matrix_element_position
+                    if (record_status /= 0) &
+                        call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
+                end if
             end do
             call progress%report("Angular coefficients", symmetry_block_index, bra_csf_column_index, csf_count)
         end do
@@ -248,11 +258,15 @@ contains
         end if
         ! Convert scratch channel 30 to the column ends and row indices in the .30 file.
         stage_start_count = stage_clock()
-        rewind (mcp_temporary_units(30))
+        rewind(mcp_temporary_units(30), iostat=record_status, iomsg=record_message)
+        if (record_status /= 0) &
+            call fail_file_io("rewind temporary MCP channel", record_status, record_message, symmetry_block_index)
         call write_mcp_sparsity (write_mcp_sparsity_summary, matrix_element_position, angular_debug_flags(4), &
             symmetry_block_index, mpi_rank, &
             & mpi_process_count, output_file_prefix)
-        close (mcp_temporary_units(30), status = "DELETE")
+        close(mcp_temporary_units(30), status = "DELETE", iostat=record_status, iomsg=record_message)
+        if (record_status /= 0) &
+            call fail_file_io("close temporary MCP channel", record_status, record_message, symmetry_block_index)
         call record_stage("sparse_structure_and_output", symmetry_block_index, stage_start_count, &
             & int(matrix_element_position,int64), storage="disk")
         ! Sort T contributions by packed radial-integral label.
@@ -264,12 +278,16 @@ contains
             call record_stage("sort_and_output", symmetry_block_index, stage_start_count, &
                 & int(one_electron_coefficient_count,int64), 31, "memory")
         else
-            rewind (mcp_temporary_units(31))
+            rewind(mcp_temporary_units(31), iostat=record_status, iomsg=record_message)
+            if (record_status /= 0) &
+                call fail_file_io("rewind temporary MCP channel", record_status, record_message, symmetry_block_index)
             call sort_mcp_coefficients (31, (one_electron_coefficient_count), distinct_radial_integral_count, &
                 angular_debug_flags(2), &
                 & symmetry_block_index, &
                 & output_file_prefix)
-            close (mcp_temporary_units(31), status = "DELETE")
+            close(mcp_temporary_units(31), status = "DELETE", iostat=record_status, iomsg=record_message)
+            if (record_status /= 0) &
+                call fail_file_io("close temporary MCP channel", record_status, record_message, symmetry_block_index)
             call record_stage("sort_and_output", symmetry_block_index, stage_start_count, &
                 & int(one_electron_coefficient_count,int64), 31, "disk")
         end if
@@ -285,11 +303,15 @@ contains
                 call record_stage("sort_and_output", symmetry_block_index, stage_start_count, &
                     & int(two_electron_counts_by_rank(multipole_rank),int64), multipole_rank+32, "memory")
             else
-                rewind (mcp_temporary_units(multipole_rank+32))
+                rewind(mcp_temporary_units(multipole_rank+32), iostat=record_status, iomsg=record_message)
+                if (record_status /= 0) &
+                    call fail_file_io("rewind temporary MCP channel", record_status, record_message, symmetry_block_index)
                 call sort_mcp_coefficients (multipole_rank+32, (two_electron_counts_by_rank(multipole_rank)), &
                     & distinct_radial_integral_count, angular_debug_flags(3), &
                     & symmetry_block_index, output_file_prefix)
-                close (mcp_temporary_units(multipole_rank+32), status = "DELETE")
+                close(mcp_temporary_units(multipole_rank+32), status = "DELETE", iostat=record_status, iomsg=record_message)
+                if (record_status /= 0) &
+                    call fail_file_io("close temporary MCP channel", record_status, record_message, symmetry_block_index)
                 call record_stage("sort_and_output", symmetry_block_index, stage_start_count, &
                     & int(two_electron_counts_by_rank(multipole_rank),int64), multipole_rank+32, "disk")
             end if
@@ -362,18 +384,24 @@ contains
                 else
                     call open_temporary_mcp_channels(symmetry_block_index, mcp_channel_index, temporary_file_prefix)
                     do buffered_coefficient_index = 1, channel_coefficient_count-1
-                        write(mcp_temporary_units(mcp_channel_index)) channel_csf_columns(buffered_coefficient_index, &
+                        write(mcp_temporary_units(mcp_channel_index), iostat=record_status, &
+                            iomsg=record_message) channel_csf_columns(buffered_coefficient_index, &
                             & channel_array_index), &
                             channel_matrix_positions(buffered_coefficient_index,channel_array_index), &
                                 & channel_packed_orbital_labels(buffered_coefficient_index,channel_array_index), &
                             channel_coefficients(buffered_coefficient_index,channel_array_index)
+                        if (record_status /= 0) &
+                            call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
                     end do
                     channel_spilled_to_disk(mcp_channel_index) = .true.
                 end if
             end if
             if (channel_spilled_to_disk(mcp_channel_index)) then
-                write(mcp_temporary_units(mcp_channel_index)) bra_csf_column_index, matrix_element_position, &
+                write(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) bra_csf_column_index, &
+                    matrix_element_position, &
                     & packed_integral_label, angular_coefficient
+                if (record_status /= 0) &
+                    call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
             else
                 channel_csf_columns(channel_coefficient_count,channel_array_index) = bra_csf_column_index
                 channel_matrix_positions(channel_coefficient_count,channel_array_index) = matrix_element_position

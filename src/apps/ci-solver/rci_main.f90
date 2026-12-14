@@ -1,12 +1,14 @@
 ! Solve the serial relativistic CI problem for a fixed set of radial orbitals.
 program rci_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: startup_rule, report_csf_inputs, write_line
     use csf_descriptor_reader, only: descriptor_header_path
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
-    use calculation_file_units, only: calculation_log_unit
+    use calculation_file_units, only: calculation_log_unit, summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use rci_prerun_settings, only: prerun_stage
     use hamiltonian_correction_flags, only: include_transverse_interaction
@@ -89,7 +91,8 @@ program rci_main
 
     ! Now the name of the state is known, open the log file
 
-    open(newunit=calculation_log_unit, file=trim(state_name)//ci_solver_log_suffix,status="unknown")
+    call open_required_file(calculation_log_unit, trim(state_name)//ci_solver_log_suffix, &
+        action="write", status="unknown")
     write(calculation_log_unit,"(a)") "y            ! Default settings"
     write(calculation_log_unit,"(a)") trim(state_name)
 
@@ -136,6 +139,7 @@ program rci_main
         write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j)
+        call close_output(summary_output_unit, trim(state_name)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)
 
@@ -143,7 +147,7 @@ program rci_main
         prerun_stage = 2
     end do
 
-    close(calculation_log_unit)
+    call close_output(calculation_log_unit, trim(state_name)//ci_solver_log_suffix)
     call write_run_stage("Output")
     call write_line(output_unit, "  Mixing            "//trim(state_name)//ci_mixing_suffix)
     call write_line(output_unit, "  Summary           "//trim(state_name)//".cisum")

@@ -37,8 +37,7 @@ contains
         ! Local declarations
         integer :: principal_quantum_number, kappa, absolute_kappa, orbital_angular_momentum, &
             target_node_count, relativistic_radial_quantum_number, computed_node_count
-        integer :: max_matching_iterations, matching_iteration_index, matching_grid_index, radial_equation_type, &
-            segment_start_grid_index, tail_grid_index
+        integer :: matching_iteration_index, matching_grid_index, radial_equation_type, segment_start_grid_index, tail_grid_index
         real(real64) :: radial_matching_tolerance, speed_of_light_squared, inverse_speed_of_light, &
             absolute_kappa_as_real, kappa_squared, charge_over_speed_of_light, coulomb_origin_exponent, &
             coulomb_energy_over_rest_energy, lower_binding_energy_bound, upper_binding_energy_bound, &
@@ -47,7 +46,7 @@ contains
             inward_large_at_match, inward_small_at_match, inward_solution_scale, first_oscillation_sign, &
             radial_norm_squared, small_component_matching_residual, normalization_factor
 
-        data max_matching_iterations/ 75/
+        integer, parameter :: max_matching_iterations = 75
         ! Set the relative tolerance for matching the small component.
         radial_matching_tolerance = working_tolerance*0.1e00_real64
         ! The target node count of the large component is n - l - 1.
@@ -64,7 +63,7 @@ contains
         speed_of_light_squared = speed_of_light_au*speed_of_light_au
         inverse_speed_of_light = 1.0_real64/speed_of_light_au
         relativistic_radial_quantum_number = principal_quantum_number - absolute_kappa
-        absolute_kappa_as_real = dble(absolute_kappa)
+        absolute_kappa_as_real = real(absolute_kappa, kind=real64)
         kappa_squared = absolute_kappa_as_real*absolute_kappa_as_real
         charge_over_speed_of_light = orbital_y_potential(radial_point_count)*inverse_speed_of_light
         if (charge_over_speed_of_light < absolute_kappa_as_real) then
@@ -73,7 +72,8 @@ contains
                 (charge_over_speed_of_light/(coulomb_origin_exponent + relativistic_radial_quantum_number + 0.5_real64))**2)
             lower_binding_energy_bound = (1.0_real64 - coulomb_energy_over_rest_energy)*speed_of_light_squared
         else
-            lower_binding_energy_bound = 0.25_real64*speed_of_light_squared/dble(principal_quantum_number*principal_quantum_number)
+            lower_binding_energy_bound = 0.25_real64*speed_of_light_squared/real(principal_quantum_number* &
+                principal_quantum_number, kind=real64)
         end if
         charge_over_speed_of_light = nuclear_charge*inverse_speed_of_light
         if (charge_over_speed_of_light < absolute_kappa_as_real) then

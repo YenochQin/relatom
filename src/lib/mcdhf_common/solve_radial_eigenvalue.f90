@@ -61,7 +61,7 @@ contains
                 & orbital_index))*radial_derivative_over_radius(radial_index)
         end do
         call integrate_radial_grid (piece4)
-        piece4 = -2.0_real64*dble(orbital_kappa(orbital_index))*speed_of_light_au*piece4
+        piece4 = -2.0_real64*real(orbital_kappa(orbital_index), kind=real64)*speed_of_light_au*piece4
         call differentiate_radial_wavefunctions (orbital_index)
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index

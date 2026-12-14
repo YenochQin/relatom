@@ -58,8 +58,8 @@ contains
         ! Apply the reduced angular factor and its phase to the radial terms.
         initial_two_j = orbital_two_j(first_orbital)
         final_two_j = orbital_two_j(second_orbital)
-        initial_two_j_real = dble(initial_two_j)
-        final_two_j_real = dble(final_two_j)
+        initial_two_j_real = real(initial_two_j, kind=real64)
+        final_two_j_real = real(final_two_j, kind=real64)
         angular_phase = 1.0_real64
         phase_exponent = (initial_two_j + 1)/2 + final_two_j
         if (mod(phase_exponent,2) /= 0) angular_phase = -angular_phase
@@ -67,10 +67,10 @@ contains
         final_kappa = orbital_kappa(second_orbital)
         angular_prefactor = angular_phase*sqrt(final_two_j_real + 1.0_real64)*relativistic_three_j_value(final_kappa, &
             transition_multipole_rank,initial_kappa)
-        multipole_rank_real = dble(transition_multipole_rank)
+        multipole_rank_real = real(transition_multipole_rank, kind=real64)
         next_multipole_rank_real = multipole_rank_real + 1.0_real64
-        initial_kappa_real = dble(initial_kappa)
-        final_kappa_real = dble(final_kappa)
+        initial_kappa_real = real(initial_kappa, kind=real64)
+        final_kappa_real = real(final_kappa, kind=real64)
         ! Integrate over the common radial support of the mapped initial and final orbitals.
         integration_last_index = min(initial_radial_orbitals%last_grid_index(merged_to_initial_orbital_index(first_orbital)), &
             final_radial_orbitals%last_grid_index(merged_to_final_orbital_index(second_orbital)))

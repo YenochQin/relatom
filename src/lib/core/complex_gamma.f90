@@ -19,35 +19,23 @@ contains
 
         ! Local declarations
         integer :: stirling_term_index
-        real(real64) :: stirling_coefficients(7), bernoulli_denominators(7)
-        real(real64) :: half_log_two_pi, twice_term_index, distance_to_integer, argument_magnitude, log_gamma_imaginary, &
+        real(real64), parameter :: numerators(7) = [1, -1, 1, -1, 5, -691, 7]
+        real(real64), parameter :: denominators(7) = [6, 30, 42, 30, 66, 2730, 6]
+        real(real64), parameter :: even_orders(7) = [2, 4, 6, 8, 10, 12, 14]
+        real(real64), parameter :: stirling_coefficients(7) = &
+            (numerators/denominators)/(even_orders*(even_orders - 1.0_real64))
+        real(real64) :: half_log_two_pi, distance_to_integer, argument_magnitude, log_gamma_imaginary, &
             & log_reflection_factor, shifted_argument_real, recurrence_product, &
             log_gamma_real, scale_factor, inverse_argument_squared, shifted_argument_imaginary, imaginary_part_squared, &
             & recurrence_product_real, recurrence_product_imaginary, term_real, term_imaginary, real_part_squared, &
             inverse_square_real, inverse_square_imaginary, argument_power_real, argument_power_imaginary
-        logical,save :: initialize_stirling_coefficients, use_reflection_formula
+        logical :: use_reflection_formula
 
-        ! Initial values
-        data stirling_coefficients/ 1.0_real64, -1.0_real64, 1.0_real64, -1.0_real64, 5.0_real64, -691.0_real64, 7.0_real64/
-        data bernoulli_denominators/ 6.0_real64, 30.0_real64, 42.0_real64, 30.0_real64, 66.0_real64, 2730.0_real64, 6.0_real64/
-        data half_log_two_pi/ 1.0_real64/
-        data initialize_stirling_coefficients/ .true./
-        ! Compute the seven scaled Bernoulli coefficients once for both real and complex arguments.
-        if (initialize_stirling_coefficients) then
-            half_log_two_pi = 0.5_real64*log(pi + pi)
-            do stirling_term_index = 1, 7
-                stirling_coefficients(stirling_term_index) = &
-                    & stirling_coefficients(stirling_term_index)/bernoulli_denominators(stirling_term_index)
-                twice_term_index = dble(stirling_term_index + stirling_term_index)
-                stirling_coefficients(stirling_term_index) = &
-                    & stirling_coefficients(stirling_term_index)/(twice_term_index*(twice_term_index - 1.0_real64))
-            end do
-            initialize_stirling_coefficients = .false.
-        end if
+        half_log_two_pi = 0.5_real64*log(pi + pi)
         if (argument_imaginary == 0.0_real64) then
             ! Reflect negative real arguments and reject values close to an integer pole.
             if (argument_real <= 0.0_real64) then
-                distance_to_integer = abs(dble(nint(argument_real)) - argument_real)
+                distance_to_integer = abs(real(nint(argument_real), kind=real64) - argument_real)
                 if (distance_to_integer <= machine_precision + machine_precision) then
                     write (error_unit, &
                         '("complex_gamma_value: Argument (",1es20.12e3,",",1es20.12e3,")"," too close to a pole.")') &

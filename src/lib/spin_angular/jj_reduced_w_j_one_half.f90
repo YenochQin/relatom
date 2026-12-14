@@ -19,20 +19,21 @@ contains
         real(real64), intent(out) :: reduced_w_element
 
         ! Local declarations
-        integer :: w_numerators_1_0(2), w_numerators_0_1(2)
 
         ! Initial values
-        data w_numerators_0_1/6,0/
-        data w_numerators_1_0/0,6/
+        integer, parameter :: w_numerators_0_1(2) = [ &
+            6, 0 ]
+        integer, parameter :: w_numerators_1_0(2) = [ &
+            0, 6 ]
         reduced_w_element=zero
         if(first_same_parity_terms_low_j(bra_term_index) /= first_same_parity_terms_low_j(ket_term_index)) return
         if(bra_term_index > 2) return
         if(quasispin_rank == 0 .and. angular_rank == 0) then
-            reduced_w_element=-dsqrt(dble(2))
+            reduced_w_element=-sqrt(real(2, kind=real64))
         else if(quasispin_rank == 1 .and. angular_rank == 0) then
-            reduced_w_element=-dsqrt(dble(w_numerators_1_0(bra_term_index)))
+            reduced_w_element=-sqrt(real(w_numerators_1_0(bra_term_index), kind=real64))
         else if(quasispin_rank == 0 .and. angular_rank == 1) then
-            reduced_w_element=-dsqrt(dble(w_numerators_0_1(bra_term_index)))
+            reduced_w_element=-sqrt(real(w_numerators_0_1(bra_term_index), kind=real64))
         else
             write(error_unit,"(2(A,I0))") "bra_term_index = ", bra_term_index, ", ket_term_index = ", ket_term_index
             write(error_unit,"(A)") "Unsupported term or rank in evaluate_reduced_w_j_one_half"

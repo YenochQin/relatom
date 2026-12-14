@@ -46,7 +46,7 @@ contains
         if(evaluate_coefficient /= 0) then
             call wigner_6j_value(two_tensor_rank,two_ket_subshell_j,two_bra_subshell_j,two_spectator_j,two_bra_coupled_j, &
                 two_ket_coupled_j,0,diagram_factor)
-            diagram_factor=diagram_factor*dsqrt(dble((two_bra_subshell_j+1)*(two_ket_coupled_j+1)))
+            diagram_factor=diagram_factor*sqrt(real((two_bra_subshell_j+1)*(two_ket_coupled_j+1), kind=real64))
             phase_sum=two_spectator_j+two_bra_coupled_j+two_ket_subshell_j+two_tensor_rank
             if((phase_sum/4)*4 /= phase_sum)diagram_factor=-diagram_factor
             recoupling_coefficient=diagram_factor

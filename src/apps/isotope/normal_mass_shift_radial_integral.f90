@@ -10,7 +10,7 @@ contains
     subroutine normal_mass_shift_radial_integral (bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real32, error_unit
+        use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: radial_workspace_capacity
         use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
@@ -90,8 +90,8 @@ contains
         end do
         call integrate_radial_grid (derivative_kinetic_term)
         derivative_kinetic_term = derivative_kinetic_term/(transformed_grid_step*transformed_grid_step)
-        large_l_factor = dble(ket_large_l*(ket_large_l+1))
-        small_l_factor = dble(ket_small_l*(ket_small_l+1))
+        large_l_factor = real(ket_large_l*(ket_large_l+1), kind=real64)
+        small_l_factor = real(ket_small_l*(ket_small_l+1), kind=real64)
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2,integration_last_index
             radial_workspace_a(radial_index) = radial_grid_derivative(radial_index) &
@@ -109,7 +109,7 @@ contains
                 ket_orbital_index)*bra_large_derivative(radial_index))/radial_grid(radial_index)
         end do
         call integrate_radial_grid (derivative_recoil_term)
-        derivative_recoil_term = -2.0_real32*nuclear_charge*derivative_recoil_term/(speed_of_light_au*transformed_grid_step)
+        derivative_recoil_term = -2.0_real64*nuclear_charge*derivative_recoil_term/(speed_of_light_au*transformed_grid_step)
         if (ket_kappa /= 1) then
             radial_workspace_a(1) = 0.0_real64
             do radial_index = 2,integration_last_index
@@ -120,12 +120,12 @@ contains
                     /(radial_grid(radial_index)*radial_grid(radial_index))
             end do
             call integrate_radial_grid (angular_recoil_term)
-            angular_recoil_term = -angular_recoil_term*nuclear_charge*(dble (ket_kappa)-1.0_real32)/speed_of_light_au
+            angular_recoil_term = -angular_recoil_term*nuclear_charge*(real(ket_kappa, kind=real64)-1.0_real64)/speed_of_light_au
         else
             angular_recoil_term = 0.0_real64
         end if
-        leading_nms_integral = 0.5_real32*(derivative_kinetic_term+angular_kinetic_term)
-        total_nms_integral = 0.5_real32*(derivative_kinetic_term+angular_kinetic_term+derivative_recoil_term+angular_recoil_term)
+        leading_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term)
+        total_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term+derivative_recoil_term+angular_recoil_term)
         if (rmcdhf_debug_flags(5)) then
             call ensure_debug_output()
             write (angular_debug_unit,'(/" K (",1i2,1a2,",",1i2,1a2,") = ",1pd19.12)') &

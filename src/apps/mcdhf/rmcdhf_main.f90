@@ -1,5 +1,7 @@
 ! Optimize radial orbitals and CSF mixing coefficients with a serial MCDHF calculation.
 program rmcdhf_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
@@ -61,7 +63,8 @@ program rmcdhf_main
         calculation_files%header)
     call write_line(output_unit, "  Initial orbitals  "//calculation_files%initial_orbitals)
 
-    open(newunit=calculation_log_unit,file=calculation_files%scf_log,status="UNKNOWN")
+    call open_required_file(calculation_log_unit, calculation_files%scf_log, &
+        action="write", status="unknown")
     write(calculation_log_unit,"(A)") trim(state_name)
 
     ! Record whether the run uses default SCF options.
@@ -112,7 +115,7 @@ program rmcdhf_main
 
     call write_run_stage("Self-consistent field iterations")
     call run_scf_iterations (extended_optimal_level, calculation_files%orbitals)
-    close (calculation_log_unit)
+    call close_output(calculation_log_unit, calculation_files%scf_log)
     call write_run_stage("Output")
     call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)
     if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//calculation_files%mixing)

@@ -1,4 +1,5 @@
 module write_mcp_sparsity_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -19,6 +20,8 @@ contains
         ! Procedure interfaces
         use write_mcp_sparsity_summary_mpi_interface, only: write_mcp_sparsity_summary_mpi
         implicit none (type, external)
+        integer :: record_status
+        character(512) :: record_message
         integer :: storage_status
 
         ! Arguments and local declarations
@@ -40,11 +43,13 @@ contains
         if (mpi_rank == 0) write (output_unit, "(/,a)") &
             "Analysing sparse matrix array definition file"
 
-        read (mcp_temporary_units(30)) mcp_record_signature, stored_symmetry_block_index
+        read(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) mcp_record_signature, stored_symmetry_block_index
+        if (record_status /= 0) &
+            call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
         if (symmetry_block_index /= stored_symmetry_block_index) then
             write (error_unit, *) "write_mcp_sparsity: symmetry_block_index = ", symmetry_block_index, &
                 " differs from stored_symmetry_block_index = ", stored_symmetry_block_index
-            stop
+            call fail_file_io("Temporary MCP channel", 0, "Block mismatch", symmetry_block_index)
         end if
         allocate(column_end_positions(0:csf_count), stat=storage_status)
         if (storage_status /= 0) error stop "write_mcp_sparsity: cannot allocate column_end_positions"
@@ -61,7 +66,10 @@ contains
                 column_end_positions(mpi_rank+1:prefix_size:mpi_process_count),row_indices(:retained_rows))
         end if
         do sparse_entry_index = retained_rows + 1, nonzero_element_count
-            read (mcp_temporary_units(30)) column_index, row_indices(sparse_entry_index), cumulative_nonzero_count
+            read(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) column_index, &
+                row_indices(sparse_entry_index), cumulative_nonzero_count
+            if (record_status /= 0) &
+                call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
             if (column_index /= previous_column_index) then
                 column_end_positions(previous_column_index) = previous_column_end
                 previous_column_index = column_index

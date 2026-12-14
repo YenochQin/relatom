@@ -100,7 +100,8 @@ contains
         manifest_path = pair%result_directory//"/manifest"
         inquire(file=manifest_path, exist=manifest_exists)
         if (manifest_exists) then
-            open(newunit=manifest_unit, file=manifest_path, status="old", iostat=io_status)
+            open(newunit=manifest_unit, file=manifest_path, status="old", iostat=io_status, &
+                action="read")
             if (io_status /= 0) call fail_input_io(io_status, -1, "Cannot open "//manifest_path, abort_handler)
             close(manifest_unit, status="delete", iostat=io_status)
             if (io_status /= 0) call fail_input_io(io_status, manifest_unit, "Cannot remove "//manifest_path, abort_handler)

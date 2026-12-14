@@ -25,16 +25,10 @@ contains
 
         ! Local declarations
         integer :: radial_index, last_orbital_grid_index_minus_three, last_orbital_grid_index_minus_two
-        logical :: first
 
-        ! Initial values
-        data first/ .true./
-        ! Outward integration starts at point four and first consumes the source at point three.
-        if (first) then
-            large_deferred_correction(:2) = 0.0_real64
-            small_deferred_correction(:2) = 0.0_real64
-            first = .false.
-        end if
+        ! Reinitialize the boundary on each call, including the first orbital of a new run.
+        large_deferred_correction(:2) = 0.0_real64
+        small_deferred_correction(:2) = 0.0_real64
         ! Intermediate points
         last_orbital_grid_index_minus_three = orbitals%last_grid_index(orbital_index) - 3
         do radial_index = 3, last_orbital_grid_index_minus_three

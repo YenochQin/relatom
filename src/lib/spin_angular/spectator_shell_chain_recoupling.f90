@@ -67,7 +67,7 @@ contains
             two_ket_coupled_j=ket_intermediate_couplings(coupled_position)-1
             call wigner_6j_value(two_tensor_rank,two_ket_input_j,two_bra_input_j,two_spectator_j,two_bra_coupled_j, &
                 two_ket_coupled_j,0,diagram_factor)
-            diagram_factor=diagram_factor*sqrt(dble((two_bra_input_j+1)*(two_ket_coupled_j+1)))
+            diagram_factor=diagram_factor*sqrt(real((two_bra_input_j+1)*(two_ket_coupled_j+1), kind=real64))
             phase_sum=two_tensor_rank+two_spectator_j+two_bra_input_j+two_ket_coupled_j
             if((phase_sum/4)*4 /= phase_sum)diagram_factor=-diagram_factor
             diagram_product=diagram_product*diagram_factor

@@ -68,8 +68,8 @@ contains
         intermediate_shell_codes(2)=ket_shell_codes(2)
         intermediate_shell_codes(3)=ket_shell_codes(3)
         intermediate_shell_codes(4)=ket_shell_codes(4)+occupation_change_2
-        intermediate_shell_values(3)=ket_shell_values(3)+half*dble(occupation_change_2)
-        two_abs_intermediate_projection=two*dabs(intermediate_shell_values(3))+tenth
+        intermediate_shell_values(3)=ket_shell_values(3)+half*real(occupation_change_2, kind=real64)
+        two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 
         ! Sum over admissible intermediate terms at the required occupation and projection.
         do intermediate_term_index=first_intermediate_term,last_intermediate_term
@@ -80,16 +80,16 @@ contains
                     & bra_shell_codes(6), &
                     intermediate_shell_codes(6)) /= 0) then
                     intermediate_shell_codes(1)=intermediate_term_index
-                    intermediate_shell_values(2)=dble(intermediate_shell_codes(6))/two
-                    intermediate_shell_values(1)=dble(intermediate_shell_codes(7))/two
+                    intermediate_shell_values(2)=real(intermediate_shell_codes(6), kind=real64)/two
+                    intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
                     call evaluate_jj_a_few_electrons(bra_shell_codes,bra_shell_values,intermediate_shell_codes, &
                         & intermediate_shell_values, &
                         q_projection_1,bra_a_matrix_element)
-                    if(dabs(bra_a_matrix_element) > angular_tolerance) then
+                    if(abs(bra_a_matrix_element) > angular_tolerance) then
                         call evaluate_jj_a_few_electrons(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes, &
                             & ket_shell_values, &
                             q_projection_2,ket_a_matrix_element)
-                        if(dabs(ket_a_matrix_element) > angular_tolerance) then
+                        if(abs(ket_a_matrix_element) > angular_tolerance) then
                             bra_a_matrix_element=bra_a_matrix_element*ket_a_matrix_element
                             call wigner_6j_value(bra_shell_codes(3),bra_shell_codes(3),two_w_rank,ket_shell_codes(6), &
                                 & bra_shell_codes(6), &
@@ -100,7 +100,7 @@ contains
                 end if
             end if
         end do
-        w_matrix_element=sum_over_terms*dsqrt(dble((two_w_rank+1)))
+        w_matrix_element=sum_over_terms*sqrt(real((two_w_rank+1), kind=real64))
         twice_phase_exponent=two_w_rank+bra_shell_codes(6)+ket_shell_codes(6)
         if(((twice_phase_exponent/4)*4) /= twice_phase_exponent)w_matrix_element=-w_matrix_element
         return

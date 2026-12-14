@@ -41,7 +41,7 @@ contains
         energy_over_speed_of_light = orbital_energy_relative_to_rest/speed_of_light_au
         energy_over_speed_of_light_squared = energy_over_speed_of_light/speed_of_light_au
         tail_decay_constant = sqrt((-orbital_energy_relative_to_rest*(2.0_real64 + energy_over_speed_of_light_squared)))
-        kappa = dble(orbital_kappa(orbital_index))
+        kappa = real(orbital_kappa(orbital_index), kind=real64)
         ! Search beyond the matching radius for the decay threshold and reserve four outer samples for the inward stencil.
         radial_index = matching_grid_index
         outermost_inward_start_index = radial_point_count - 4
@@ -72,7 +72,7 @@ contains
             large_component_series_sum = 0.0_real64
             small_component_series_sum = 0.0_real64
             series_order = series_order + 1
-            series_order_as_real = dble(series_order)
+            series_order_as_real = real(series_order, kind=real64)
             if (series_order == 0) then
                 series_coefficient_product = 1.0_real64
                 series_order_factorial = 1.0_real64
@@ -91,7 +91,7 @@ contains
             do while (abs(large_component_term/large_component_series_sum) >= relative_series_tolerance .or. &
                 abs(small_component_term/small_component_series_sum) >= relative_series_tolerance)
                 series_order = series_order + 1
-                series_order_as_real = dble(series_order)
+                series_order_as_real = real(series_order, kind=real64)
                 if (series_order == 0) then
                     series_coefficient_product = 1.0_real64
                     series_order_factorial = 1.0_real64

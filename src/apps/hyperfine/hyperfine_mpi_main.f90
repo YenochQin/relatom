@@ -109,7 +109,8 @@ program hyperfine_mpi_main
     if (mpi_rank == 0) call report_state_inputs(state_name, mixing_file_kind == 0)
     call load_csf_basis_mpi(state_name, unused_core_subshell_count)
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
-    basis_loading_seconds = dble(stage_finish_clock_count - stage_start_clock_count) / dble(clock_tick_rate)
+    basis_loading_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) / real(clock_tick_rate, &
+        kind=real64)
     stage_seconds_max_buffer(1) = basis_loading_seconds
     call reduce_mpi_real_max_to_root(stage_seconds_max_buffer, 1)
     if (mpi_rank == 0) basis_loading_seconds = stage_seconds_max_buffer(1)
@@ -117,14 +118,16 @@ program hyperfine_mpi_main
     call read_mpi_nucleus_data(nucleus_data_filename)
     call read_hyperfine_options(state_name)
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
-    hyperfine_option_input_seconds = dble(stage_finish_clock_count - stage_start_clock_count) / dble(clock_tick_rate)
+    hyperfine_option_input_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) / real(clock_tick_rate, &
+        kind=real64)
     stage_seconds_max_buffer(1) = hyperfine_option_input_seconds
     call reduce_mpi_real_max_to_root(stage_seconds_max_buffer, 1)
     if (mpi_rank == 0) hyperfine_option_input_seconds = stage_seconds_max_buffer(1)
     call system_clock(stage_start_clock_count, clock_tick_rate, maximum_clock_count)
     call read_mixing_blocks(state_name, mixing_file_kind)
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
-    mixing_input_seconds = dble(stage_finish_clock_count - stage_start_clock_count) / dble(clock_tick_rate)
+    mixing_input_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) / real(clock_tick_rate, &
+        kind=real64)
     stage_seconds_max_buffer(1) = mixing_input_seconds
     call reduce_mpi_real_max_to_root(stage_seconds_max_buffer, 1)
     if (mpi_rank == 0) mixing_input_seconds = stage_seconds_max_buffer(1)
@@ -134,7 +137,8 @@ program hyperfine_mpi_main
     if (mpi_rank == 0) call write_run_stage("Hyperfine structure")
     call calculate_hyperfine_matrix_elements_mpi
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
-    hyperfine_matrix_element_seconds = dble(stage_finish_clock_count - stage_start_clock_count) / dble(clock_tick_rate)
+    hyperfine_matrix_element_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) &
+        / real(clock_tick_rate, kind=real64)
     stage_seconds_max_buffer(1) = hyperfine_matrix_element_seconds
     call reduce_mpi_real_max_to_root(stage_seconds_max_buffer, 1)
     if (mpi_rank == 0) hyperfine_matrix_element_seconds = stage_seconds_max_buffer(1)

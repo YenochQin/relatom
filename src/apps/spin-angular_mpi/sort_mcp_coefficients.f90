@@ -1,4 +1,5 @@
 module sort_mcp_coefficients_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -22,6 +23,8 @@ contains
         implicit none (type, external)
 
         ! Local declarations
+        integer :: record_status
+        character(512) :: record_message
         integer :: storage_status
         integer :: heap_parent_index, heap_child_index
 
@@ -51,11 +54,14 @@ contains
         character :: mcp_record_signature*3
 
         call start_indexed_channel(indexed_output,mcp_channel_index-30)
-        read (mcp_temporary_units(mcp_channel_index)) mcp_record_signature, stored_symmetry_block_index
+        read(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) mcp_record_signature, &
+            stored_symmetry_block_index
+        if (record_status /= 0) &
+            call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
         if (symmetry_block_index /= stored_symmetry_block_index) then
             write (error_unit, *) "sort_mcp_coefficients: symmetry_block_index = ", symmetry_block_index, &
                 " differs from stored_symmetry_block_index = ", stored_symmetry_block_index
-            stop
+            call fail_file_io("Temporary MCP channel", 0, "Block mismatch", symmetry_block_index)
         end if
         if (coefficient_count > 0) then
             allocate(angular_coefficients(coefficient_count), stat=storage_status)
@@ -68,9 +74,12 @@ contains
             if (storage_status /= 0) error stop "sort_mcp_coefficients: cannot allocate packed_orbital_labels"
             ! Scratch records store (column, sparse position, packed label, coefficient).
             do coefficient_index = 1, coefficient_count
-                read (mcp_temporary_units(mcp_channel_index)) csf_column_indices(coefficient_index), &
+                read(mcp_temporary_units(mcp_channel_index), iostat=record_status, &
+                    iomsg=record_message) csf_column_indices(coefficient_index), &
                     & matrix_element_positions(coefficient_index), &
                     & packed_orbital_labels(coefficient_index), angular_coefficients(coefficient_index)
+                if (record_status /= 0) &
+                    call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
             end do
         end if
         ! Heapsort after Press et al. Move the column, position and coefficient with each label.

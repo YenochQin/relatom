@@ -50,15 +50,15 @@ contains
         two_w_rank=w_angular_rank*2
         call evaluate_quasispin_cg_rank_half(ket_shell_values_1(1),ket_shell_values_1(3),q_projection_1,bra_shell_values_1(1), &
             bra_shell_values_1(3),cg_factor)
-        if(dabs(cg_factor) < angular_tolerance)return
+        if(abs(cg_factor) < angular_tolerance)return
         call evaluate_jj_reduced_cfp(bra_shell_codes_1(3),bra_shell_codes_1(1),bra_shell_codes_1(7),bra_shell_codes_1(6), &
             ket_shell_codes_1(1),ket_shell_codes_1(7),ket_shell_codes_1(6),reduced_cfp)
-        if(dabs(reduced_cfp) < angular_tolerance)return
-        three_operator_rank=half*dble(bra_shell_codes_1(3))
+        if(abs(reduced_cfp) < angular_tolerance)return
+        three_operator_rank=half*real(bra_shell_codes_1(3), kind=real64)
         call evaluate_jj_aw(bra_shell_codes_2,bra_shell_values_2,ket_shell_codes_2,ket_shell_values_2,w_angular_rank, &
             three_operator_rank,q_projection_2,q_projection_3,q_projection_4,aw_matrix_element)
-        if(dabs(aw_matrix_element) < angular_tolerance)return
-        subshell_matrix_element=-cg_factor*aw_matrix_element*reduced_cfp/dsqrt(dble(bra_shell_codes_1(7)+1))
+        if(abs(aw_matrix_element) < angular_tolerance)return
+        subshell_matrix_element=-cg_factor*aw_matrix_element*reduced_cfp/sqrt(real(bra_shell_codes_1(7)+1, kind=real64))
         return
     end subroutine evaluate_subshell_product_a_aw
 end module subshell_product_a_aw

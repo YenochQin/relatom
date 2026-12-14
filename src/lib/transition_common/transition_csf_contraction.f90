@@ -96,7 +96,7 @@ contains
                         babushkin_amplitude = babushkin_amplitude+babushkin_single_particle_element*angular_coefficient* &
                             mixing_coefficient_product
                         if (rmcdhf_debug_flags(18) .and. &
-                            & (dabs(coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product)          &
+                            & (abs(coulomb_single_particle_element*angular_coefficient*mixing_coefficient_product)          &
                             .gt. matrix_element_screening_cutoff)) then
                             write (output_unit, contribution_format) &
                                 initial_csf_index, initial_csf_mixing_coefficients(initial_csf_index+(initial_level_index-1)* &

@@ -40,7 +40,7 @@ class InterfaceBody:
     has_implicit_none: bool = False
 
 
-def statements(source: str, *, openmp: bool = True) -> Iterator[tuple[int, str]]:
+def logical_lines(source: str, *, openmp: bool) -> Iterator[tuple[int, int, str]]:
     """Yield statements with comments and character literals masked."""
     parts: list[str] = []
     quote = ""
@@ -72,24 +72,44 @@ def statements(source: str, *, openmp: bool = True) -> Iterator[tuple[int, str]]
 
         fragment = "".join(code).rstrip()
         continued = bool(quote) or fragment.endswith("&")
-        parts.append(fragment.removesuffix("&"))
-        if not continued:
-            for statement in "".join(parts).split(";"):
-                if statement.strip():
-                    yield start, statement.strip()
-            parts.clear()
+        # A semicolon ends one statement even if the next one spans more lines.
+        fragments = fragment.removesuffix("&").split(";")
+        for index, part in enumerate(fragments):
+            if index:
+                start = number
+            parts.append(part)
+            if index < len(fragments) - 1 or not continued:
+                statement = "".join(parts).strip()
+                if statement:
+                    yield start, len(parts) - 1, statement
+                parts.clear()
+
+
+def statements(source: str, *, openmp: bool = True) -> Iterator[tuple[int, str]]:
+    for start, _, statement in logical_lines(source, openmp=openmp):
+        yield start, statement
+
+
+def source_violations(source: str, *, openmp: bool) -> Iterator[tuple[int, str]]:
+    lines = list(logical_lines(source, openmp=openmp))
+    for start, count, _ in lines:
+        if count > 255:
+            yield start, f"{count} continuation lines (limit 255)"
+    yield from statement_violations((start, statement) for start, _, statement in lines)
 
 
 def violations(source: str) -> Iterator[tuple[int, str]]:
     for number, line in enumerate(source.splitlines(), 1):
+        if len(line) > 132:
+            yield number, f"{len(line)} characters (limit 132)"
         indent = line[: len(line) - len(line.lstrip())]
         if indent.strip(" ") or len(indent) % 4:
             yield number, "Indent with groups of four spaces"
-    enabled = list(statement_violations(statements(source)))
+    enabled = list(source_violations(source, openmp=True))
     yield from enabled
     if "!$" in source:
         # Conditional lines can supply an interface body or hide a missing declaration.
-        for issue in statement_violations(statements(source, openmp=False)):
+        for issue in source_violations(source, openmp=False):
             if issue not in enabled:
                 yield issue
 
@@ -145,7 +165,7 @@ def main() -> None:
     if errors:
         raise SystemExit("\n".join(errors))
     print(
-        f"Checked indentation, labels, and interface bodies in {len(sources)} Fortran sources under src/{args.directory}"
+        f"Checked line limits, indentation, labels, and interface bodies in {len(sources)} Fortran sources under src/{args.directory}"
     )
 
 

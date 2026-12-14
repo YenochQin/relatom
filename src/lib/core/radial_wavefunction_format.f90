@@ -1,5 +1,6 @@
 ! Read and write RAD--WFN streams on little-endian hosts with IEEE binary64 support.
 module radial_wavefunction_format
+    use input_error_handling, only: fail_file_io
     use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, file_storage_size, iostat_end
     use, intrinsic :: ieee_arithmetic, only: ieee_support_datatype
     implicit none (type, external)
@@ -39,6 +40,8 @@ contains
             origins, large_components, small_components, grid)
         integer, intent(in) :: unit, orbital_count, principal_n(:), kappa(:), point_counts(:)
         real(real64), intent(in) :: energies(:), origins(:), large_components(:,:), small_components(:,:), grid(:)
+        integer :: record_status
+        character(512) :: record_message
         integer :: orbital_index, orbital_point_count, maximum_point_count
         integer(int8), allocatable :: orbital_metadata_bytes(:,:)
         real(real64), allocatable :: radial_columns(:,:)
@@ -63,8 +66,11 @@ contains
             radial_columns(:orbital_point_count,2*orbital_index+1) = small_components(:orbital_point_count,orbital_index)
         end do
         ! Byte arrays keep the wire encoding independent of unformatted I/O conversion settings.
-        write(unit) stream_signature, transfer(int([orbital_count,maximum_point_count],int32), [0_int8]), &
+        write(unit, iostat=record_status, iomsg=record_message) stream_signature, transfer(int([orbital_count, &
+            maximum_point_count],int32), [0_int8]), &
             orbital_metadata_bytes, transfer(radial_columns, [0_int8])
+        if (record_status /= 0) &
+            call fail_file_io("Writing RAD--WFN stream", record_status, record_message)
     end subroutine
 
     subroutine open_wavefunction_input(unit, path, status)

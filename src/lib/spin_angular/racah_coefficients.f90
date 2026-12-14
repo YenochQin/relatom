@@ -55,11 +55,12 @@ contains
             ! Evaluate the alternating sum by a descending recurrence in adjacent-term ratios.
             do term_iteration = sum_start, sum_end
                 descending_term_index = sum_end - terms_evaluated
-                racah_coefficient = 1.0_real64 - racah_coefficient*dble(descending_term_index*(quadrangle_sum_1 - &
+                racah_coefficient = 1.0_real64 - racah_coefficient*real(descending_term_index*(quadrangle_sum_1 - &
                     descending_term_index + 2)*(quadrangle_sum_2 - descending_term_index + 2)*(quadrangle_sum_3 - &
                     descending_term_index + 2&
-                    ))/dble((descending_term_index - 1 - triangle_sum_1)*(descending_term_index - 1 - triangle_sum_2)* &
-                    (descending_term_index - 1 - triangle_sum_3)*(descending_term_index - 1 - triangle_sum_4))
+                    ), kind=real64)/real((descending_term_index - 1 - triangle_sum_1)*(descending_term_index - 1 &
+                        - triangle_sum_2)* &
+                    (descending_term_index - 1 - triangle_sum_3)*(descending_term_index - 1 - triangle_sum_4), kind=real64)
                 terms_evaluated = terms_evaluated + 1
             end do
             sum_start = sum_start - 1

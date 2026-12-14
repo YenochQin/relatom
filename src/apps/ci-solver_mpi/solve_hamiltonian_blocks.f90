@@ -123,7 +123,7 @@ contains
             allocate(orbital_occupation_weights(orbital_count), stat=storage_status)
             if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate orbital_occupation_weights"
             do csf_index=1,csf_count
-                csf_self_energies(csf_index) = 0.0
+                csf_self_energies(csf_index) = 0.0_real64
             end do
 
             call load_csf_block_mpi (symmetry_block_index)

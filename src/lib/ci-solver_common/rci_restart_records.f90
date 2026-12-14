@@ -23,11 +23,13 @@ contains
         integer :: status
 
         if (is_restart) then
-            open(newunit=unit, file=path, status="old", form="unformatted", position="rewind", iostat=status)
+            open(newunit=unit, file=path, status="old", form="unformatted", position="rewind", iostat=status, &
+                action="readwrite")
             if (status /= 0) call fail_input_io(status, -1, "RCI cannot open restart file "//path, abort_handler)
             call read_restart_signature(unit, abort_handler)
         else
-            open(newunit=unit, file=path, status="unknown", form="unformatted", position="rewind", iostat=status)
+            open(newunit=unit, file=path, status="unknown", form="unformatted", position="rewind", iostat=status, &
+                action="readwrite")
             if (status /= 0) call fail_input_io(status, -1, "RCI cannot open matrix file "//path, abort_handler)
         end if
     end subroutine open_rci_restart_file

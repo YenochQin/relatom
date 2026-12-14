@@ -20,38 +20,40 @@ contains
 
         ! Local declarations
         integer               :: bra_table_index
-        integer :: w_numerators_0_0(3), w_numerators_1_0(3), w_numerators_0_1(3)
 
         ! Initial values
-        data w_numerators_0_0/16,6,10/
-        data w_numerators_1_0/12,12,0/
-        data w_numerators_0_1/12,0,12/
+        integer, parameter :: w_numerators_0_0(3) = [ &
+            16, 6, 10 ]
+        integer, parameter :: w_numerators_1_0(3) = [ &
+            12, 12, 0 ]
+        integer, parameter :: w_numerators_0_1(3) = [ &
+            12, 0, 12 ]
         reduced_w_element=zero
         if(first_same_parity_terms_low_j(bra_term_index) /= first_same_parity_terms_low_j(ket_term_index)) return
         if(bra_term_index < 2 .or. bra_term_index > 5) return
         bra_table_index=bra_term_index-2
         if(quasispin_rank == 0 .and. angular_rank == 0) then
             if(bra_term_index /= ket_term_index) return
-            reduced_w_element=-dsqrt(dble(w_numerators_0_0(bra_table_index)))
+            reduced_w_element=-sqrt(real(w_numerators_0_0(bra_table_index), kind=real64))
         else if(quasispin_rank == 1 .and. angular_rank == 0) then
             if(bra_term_index /= ket_term_index) return
-            reduced_w_element=-dsqrt(dble(w_numerators_1_0(bra_table_index)))
+            reduced_w_element=-sqrt(real(w_numerators_1_0(bra_table_index), kind=real64))
         else if(quasispin_rank == 0 .and. angular_rank == 1) then
             if(bra_term_index /= ket_term_index) return
-            reduced_w_element=-dsqrt(dble(w_numerators_0_1(bra_table_index)))
+            reduced_w_element=-sqrt(real(w_numerators_0_1(bra_table_index), kind=real64))
         else if(quasispin_rank == 1 .and. angular_rank == 2) then
             if(bra_term_index == 3 .and. ket_term_index == 3) then
-                reduced_w_element=dsqrt(dble(60))
+                reduced_w_element=sqrt(real(60, kind=real64))
             else if(bra_term_index == 5 .and. ket_term_index == 4) then
-                reduced_w_element=dsqrt(dble(30))
+                reduced_w_element=sqrt(real(30, kind=real64))
             else if(bra_term_index == 4 .and. ket_term_index == 5) then
-                reduced_w_element=-dsqrt(dble(30))
+                reduced_w_element=-sqrt(real(30, kind=real64))
             end if
         else if(quasispin_rank == 0 .and. angular_rank == 3) then
             if(bra_term_index == 3 .and. ket_term_index == 3) then
-                reduced_w_element=-dsqrt(dble(28))
+                reduced_w_element=-sqrt(real(28, kind=real64))
             else if(bra_term_index == 5 .and. ket_term_index == 5) then
-                reduced_w_element=dsqrt(dble(28))
+                reduced_w_element=sqrt(real(28, kind=real64))
             end if
         else
             write(error_unit,"(2(A,I0))") "bra_term_index = ", bra_term_index, ", ket_term_index = ", ket_term_index

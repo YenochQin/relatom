@@ -27,7 +27,7 @@ contains
             & screening_denominator, screening_amplitude
 
         one_third = 1.0_real64/3.0_real64
-        residual_charge = nuclear_charge - dble(electron_count - 1)
+        residual_charge = nuclear_charge - real(electron_count - 1, kind=real64)
         screening_electron_count = max(nuclear_charge - residual_charge,0.0_real64)
         inverse_screening_length = screening_electron_count**one_third/0.8853_real64
         do radial_index = 1, radial_point_count

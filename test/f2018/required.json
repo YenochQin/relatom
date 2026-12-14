@@ -18,6 +18,7 @@
       ],
       "tests": [
         "core_quadrature",
+        "f2018_scf_state_lifecycle",
         "f2018_nucleus_data_input",
         "f2018_strict_warning_boundaries",
         "shared_grid_capacity",
@@ -32,6 +33,7 @@
         "f2018_application_source_style",
         "f2018_source_style_interface_scope",
         "f2018_radial_orbital_interpolation",
+        "f2018_required_file_errors",
         "f2018_numeric_literals",
         "f2018_bndinv_interfaces",
         "f2018_numeric_provenance",

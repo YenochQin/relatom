@@ -30,7 +30,7 @@ contains
             component_difference = &
                 abs(trial_large_component(radial_index)-orbitals%large_components(radial_index,orbital_index)) + &
                 & abs(trial_small_component(radial_index)-orbitals%small_components(radial_index,orbital_index))
-            maximum_component_difference = dmax1(component_difference,maximum_component_difference)
+            maximum_component_difference = max(component_difference,maximum_component_difference)
         end do
         orbital_self_consistency_errors(orbital_index) = maximum_component_difference* &
             sqrt(orbital_occupation_weights(orbital_index))

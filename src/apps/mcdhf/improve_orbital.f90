@@ -63,12 +63,10 @@ contains
             & radial_node_count, orthogonalization_orbital_count
         real(real64) :: previous_relative_energy_change, origin_exponent, old_orbital_energy, radial_norm_squared, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
-        logical :: solve_failed, first
+        logical :: solve_failed
 
-        data unused_damping_flag/ 0/
-        data previous_relative_energy_change/ 0.0_real64/
-        data first/ .false./
 
+        unused_damping_flag = 0
         origin_exponent = orbital_origin_exponents(orbital_index)
         do
             old_orbital_energy = orbital_energy_parameters(orbital_index)

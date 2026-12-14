@@ -1,5 +1,7 @@
 ! Assemble and diagonalize the relativistic CI Hamiltonian across MPI ranks.
 program rci_mpi_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
@@ -8,7 +10,7 @@ program rci_mpi_main
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
-    use calculation_file_units, only: calculation_log_unit
+    use calculation_file_units, only: calculation_log_unit, summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use rci_prerun_settings, only: prerun_stage
     use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_integer, mpi_process_count, mpi_rank, processor_name, &
@@ -108,7 +110,8 @@ program rci_mpi_main
         call mpi_bcast(matrix_generation,1,mpi_integer8,0,mpi_comm_world,mpi_error_code)
     end if
     if (mpi_rank == 0) then
-        open(newunit=calculation_log_unit,file=trim(state_name)//ci_solver_log_suffix,status="unknown")
+        call open_required_file(calculation_log_unit, trim(state_name)//ci_solver_log_suffix, &
+            action="write", status="unknown")
         write(calculation_log_unit,"(a)") "y            ! Default settings"
         write(calculation_log_unit,"(a)") trim(state_name)
         nucleus_file_path = trim(permanent_directory)//"/"//nucleus_data_filename
@@ -156,6 +159,7 @@ program rci_mpi_main
         if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j, is_restart)
+        if (mpi_rank == 0) call close_output(summary_output_unit, trim(state_path_prefix)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)
 
@@ -168,6 +172,7 @@ program rci_mpi_main
         call write_line(output_unit, "  Mixing            "//trim(state_path_prefix)//ci_mixing_suffix)
         call write_line(output_unit, "  Summary           "//trim(state_path_prefix)//".cisum")
     end if
+    if (mpi_rank == 0) call close_output(calculation_log_unit, trim(state_name)//ci_solver_log_suffix)
     call finish_mpi_application (mpi_rank, start_clock_count)
 
     stop

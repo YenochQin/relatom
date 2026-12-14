@@ -140,6 +140,16 @@ def main() -> None:
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
+        # Multiple 2D terms must retain their distinct seniority or Nielson-Koster suffixes.
+        for case, default, seniority in (("d3", "12", "13"), ("d5", "123", "135")):
+            for mode, suffixes in (("default", default), ("seniority", seniority)):
+                work = root / f"{case}-{mode}"
+                prepare(work, case, identity=True)
+                run(executable, work, mode, 1)
+                labels = (work / "test.mcdhf.lsj.labels").read_text().splitlines()
+                terms = sorted(line.split()[-1] for line in labels if "_2D" in line)
+                assert terms == [f"3d({case[1]})_2D{suffix}" for suffix in suffixes], (case, mode, terms)
+
         for mode in ("default", "seniority"):
             work = root / f"d10-{mode}"
             prepare(work, "d10", identity=True)

@@ -45,7 +45,7 @@ contains
             intermediate_shell_values,two_total_rank,first_intermediate_term,last_intermediate_term, &
             intermediate_occupation_change) == 0)return
         partial_phase_sum=two_w_rank-bra_shell_codes(6)
-        two_abs_intermediate_projection=two*dabs(intermediate_shell_values(3))+tenth
+        two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 
         ! Sum over admissible intermediate terms at the required occupation and projection.
         do intermediate_term_index=first_intermediate_term,last_intermediate_term
@@ -55,20 +55,20 @@ contains
             if(allows_wigner_6j_triangles(two_w_rank,two_w_rank,0,ket_shell_codes(6),bra_shell_codes(6), &
                 intermediate_shell_codes(6)) == 0) cycle
             intermediate_shell_codes(1)=intermediate_term_index
-            intermediate_shell_values(2)=dble(intermediate_shell_codes(6))/two
-            intermediate_shell_values(1)=dble(intermediate_shell_codes(7))/two
+            intermediate_shell_values(2)=real(intermediate_shell_codes(6), kind=real64)/two
+            intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
             call evaluate_jj_w(bra_shell_codes,bra_shell_values,intermediate_shell_codes,intermediate_shell_values, &
                 w_angular_rank,q_projection_1,q_projection_2,bra_w_matrix_element)
-            if(dabs(bra_w_matrix_element) < angular_tolerance) cycle
+            if(abs(bra_w_matrix_element) < angular_tolerance) cycle
             call evaluate_jj_w(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes,ket_shell_values, &
                 w_angular_rank,q_projection_3,q_projection_4,ket_w_matrix_element)
-            if(dabs(ket_w_matrix_element) < angular_tolerance) cycle
+            if(abs(ket_w_matrix_element) < angular_tolerance) cycle
             bra_w_matrix_element=bra_w_matrix_element*ket_w_matrix_element
             twice_phase_exponent=partial_phase_sum+intermediate_shell_codes(6)
             if(((twice_phase_exponent/4)*4) /= twice_phase_exponent)bra_w_matrix_element=-bra_w_matrix_element
             sum_over_terms=sum_over_terms+bra_w_matrix_element
         end do
-        ww_scalar_matrix_element=sum_over_terms/dsqrt(dble(two_w_rank+1)*(bra_shell_codes(6)+1))
+        ww_scalar_matrix_element=sum_over_terms/sqrt(real(two_w_rank+1, kind=real64)*(bra_shell_codes(6)+1))
         return
     end subroutine evaluate_jj_scalar_ww
 end module jj_ww_scalar_matrix_element

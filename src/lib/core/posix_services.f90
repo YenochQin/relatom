@@ -6,10 +6,17 @@ module posix_services
 
     ! Module interface
     private
+    public :: read_random_identity, open_receipt, publish_receipt
     public :: run_shell, change_directory, working_directory, make_directory
 
     ! Procedure interfaces
     interface
+        function rename_file(source, destination) bind(c, name="rename") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: source(*), destination(*)
+            integer(c_int) :: status
+        end function
         function c_system(command) bind(c, name="system") result(status)
             ! Module dependencies
             import c_char, c_int
@@ -51,6 +58,53 @@ module posix_services
         end subroutine c_free
     end interface
 contains
+    ! Use one system entropy read for the two words shared by all restart shards.
+    subroutine read_random_identity(identity, status, message)
+        use, intrinsic :: iso_fortran_env, only: int64
+        integer(int64), intent(out) :: identity(2)
+        integer, intent(out) :: status
+        character(*), intent(out) :: message
+        integer :: unit, close_status
+        character(512) :: close_message
+
+        open(newunit=unit, file="/dev/urandom", status="old", action="read", access="stream", &
+            form="unformatted", iostat=status, iomsg=message)
+        if (status /= 0) return
+        read(unit, iostat=status, iomsg=message) identity
+        close(unit, iostat=close_status, iomsg=close_message)
+        if (status == 0 .and. close_status /= 0) then
+            status = close_status
+            message = close_message
+        end if
+    end subroutine
+
+    ! Stage next to the destination so the completion record becomes visible only after close.
+    subroutine open_receipt(unit, path, staging_path)
+        use, intrinsic :: iso_fortran_env, only: int64
+        use input_error_handling, only: open_required_file
+        integer, intent(out) :: unit
+        character(*), intent(in) :: path
+        character(:), allocatable, intent(out) :: staging_path
+        integer(int64) :: ticks
+        character(32) :: suffix
+
+        call system_clock(ticks)
+        write(suffix, "(i0)") ticks
+        staging_path = path//".part."//trim(suffix)
+        call open_required_file(unit, staging_path, action="write", status="new")
+    end subroutine
+
+    subroutine publish_receipt(unit, staging_path, path)
+        use input_error_handling, only: close_output, fail_file_io
+        integer, intent(in) :: unit
+        character(*), intent(in) :: staging_path, path
+        integer(c_int) :: status
+
+        call close_output(unit, staging_path)
+        status = rename_file(staging_path//c_null_char, path//c_null_char)
+        if (status /= 0) call fail_file_io("Publishing "//path, int(status), "Cannot rename "//staging_path)
+    end subroutine
+
 
     ! Return the raw wait status from POSIX system.
     integer function run_shell(command) result(raw_wait_status)

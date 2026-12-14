@@ -27,14 +27,10 @@ contains
 
         ! Local declarations
         integer :: twice_phase_exponent
-        real(real64) :: small_six_j_cache(0:4, 0:4, 0:4, 0:4, 0:4, 0:4)
-        real(real64) :: uncached_six_j_sentinel, normalization_squared
+        real(real64), parameter :: uncached_six_j_sentinel = 1.0e-20_real64
+        real(real64), save :: small_six_j_cache(0:4, 0:4, 0:4, 0:4, 0:4, 0:4) = uncached_six_j_sentinel
+        real(real64) :: normalization_squared
         logical :: store_in_six_j_cache
-        save :: small_six_j_cache
-
-        ! Initial values
-        data small_six_j_cache/ 15625*1.0e-20_real64/
-        data uncached_six_j_sentinel/ 1.0e-20_real64/
 !$OMP THREADPRIVATE(small_six_j_cache)
         six_j_value = zero
         ! A zero flag assumes that the caller has established the four triangle conditions.
@@ -56,25 +52,25 @@ contains
         ! A zero angular momentum reduces the symbol to a phase and a normalization.
         if (two_j_1*two_j_2*two_j_3*two_j_4*two_j_5*two_j_6 == 0) then
             if (two_j_1 == 0) then
-                normalization_squared = dble((two_j_5 + 1)*(two_j_3 + 1))
+                normalization_squared = real((two_j_5 + 1)*(two_j_3 + 1), kind=real64)
                 twice_phase_exponent = two_j_4 + two_j_5 + two_j_3
             else if (two_j_2 == 0) then
-                normalization_squared = dble((two_j_4 + 1)*(two_j_3 + 1))
+                normalization_squared = real((two_j_4 + 1)*(two_j_3 + 1), kind=real64)
                 twice_phase_exponent = two_j_1 + two_j_5 + two_j_6
             else if (two_j_3 == 0) then
-                normalization_squared = dble((two_j_1 + 1)*(two_j_4 + 1))
+                normalization_squared = real((two_j_1 + 1)*(two_j_4 + 1), kind=real64)
                 twice_phase_exponent = two_j_1 + two_j_5 + two_j_6
             else if (two_j_4 == 0) then
-                normalization_squared = dble((two_j_2 + 1)*(two_j_3 + 1))
+                normalization_squared = real((two_j_2 + 1)*(two_j_3 + 1), kind=real64)
                 twice_phase_exponent = two_j_1 + two_j_2 + two_j_3
             else if (two_j_5 == 0) then
-                normalization_squared = dble((two_j_1 + 1)*(two_j_3 + 1))
+                normalization_squared = real((two_j_1 + 1)*(two_j_3 + 1), kind=real64)
                 twice_phase_exponent = two_j_1 + two_j_2 + two_j_3
             else
-                normalization_squared = dble((two_j_1 + 1)*(two_j_2 + 1))
+                normalization_squared = real((two_j_1 + 1)*(two_j_2 + 1), kind=real64)
                 twice_phase_exponent = two_j_1 + two_j_2 + two_j_3
             end if
-            six_j_value = one/dsqrt(normalization_squared)
+            six_j_value = one/sqrt(normalization_squared)
             ! For a sign (-1)**p, the even integer 2*p is tested modulo four.
             if (mod(twice_phase_exponent,4) /= 0) six_j_value = -six_j_value
 

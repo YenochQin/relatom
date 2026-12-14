@@ -32,7 +32,7 @@ contains
             previous_large_component, previous_small_component, previous_large_equation_coefficient, &
                 previous_small_equation_coefficient, ucim1, udim1, uei
         ! One global initialization
-        dkhb2 = 0.5_real64*transformed_grid_step*dble(orbital_kappa(orbital_index))
+        dkhb2 = 0.5_real64*transformed_grid_step*real(orbital_kappa(orbital_index), kind=real64)
         ! Start the recurrence from the third sample supplied by the origin solver.
         radial_index = 3
         dkhb2f = dkhb2*radial_derivative_over_radius(radial_index)

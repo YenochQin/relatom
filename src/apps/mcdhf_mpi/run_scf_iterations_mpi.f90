@@ -34,6 +34,7 @@ contains
         use orbital_csf_basis, only: csf_count, orbital_count
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use scf_orbital_order, only: orbital_update_order
+        use scf_iteration_state, only: reset_scf_history
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
             exchange_coefficient_capacity, y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, &
             y_potential_coefficients, direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels
@@ -68,6 +69,7 @@ contains
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         logical :: scf_converged, sort_by_self_consistency, first_davidson_solve
         ! Use a fresh Davidson starting basis for the first solve.
+        call reset_scf_history()
         first_davidson_solve = .true.
 
         total_csf_count = csf_count
@@ -165,7 +167,7 @@ contains
         else
             call begin_density_epoch()
         end if
-        previous_weighted_average_energy = 0.0
+        previous_weighted_average_energy = 0.0_real64
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
             iteration_started = mcp_now()
@@ -177,7 +179,7 @@ contains
 
             ! Improve all orbitals in turn
 
-            maximum_orbital_damping = 0.0
+            maximum_orbital_damping = 0.0_real64
             if (mpi_rank == 0) call write_orbital_heading()
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)

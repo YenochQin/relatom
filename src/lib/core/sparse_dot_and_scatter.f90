@@ -25,7 +25,7 @@ contains
         integer(int64) :: entry_index
         real(real64) :: dot_product_sum
 
-        dot_product_sum = 0.0
+        dot_product_sum = 0.0_real64
         ! Reuse each stored entry for a local dot product and a scattered symmetric contribution.
         do entry_index = 1, element_count
             dot_product_sum = dot_product_sum + matrix_values(entry_index)*source_vector(target_indices(entry_index))

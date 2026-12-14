@@ -53,38 +53,39 @@ contains
 
         ! The sum of the two quasispin projections fixes the net occupation change.
         combined_q_projection=q_projection_1+q_projection_2
-        if(dabs(combined_q_projection) >= angular_tolerance) then
+        if(abs(combined_q_projection) >= angular_tolerance) then
             if(((w_angular_rank/2)*2) /= w_angular_rank)return
             net_q_projection=combined_q_projection+combined_q_projection*tenth
             if((bra_shell_codes(4)-ket_shell_codes(4)-2*net_q_projection) /= 0)return
             call evaluate_quasispin_cg_rank_one_unit_projection(ket_shell_values(1),ket_shell_values(3),combined_q_projection, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),matrix_element_factor)
-            if(dabs(matrix_element_factor) < angular_tolerance)return
+            if(abs(matrix_element_factor) < angular_tolerance)return
             call evaluate_jj_reduced_w(bra_shell_codes(3),bra_shell_codes(1),ket_shell_codes(1),1,w_angular_rank,reduced_w_element)
-            w_matrix_element=matrix_element_factor*reduced_w_element/dsqrt(two*bra_shell_values(1)+one)
+            w_matrix_element=matrix_element_factor*reduced_w_element/sqrt(two*bra_shell_values(1)+one)
         else if(bra_shell_codes(4) /= ket_shell_codes(4))then
             return
         else if(w_angular_rank == 0) then
             if(ket_shell_codes(1) /= bra_shell_codes(1))return
             if(q_projection_1 < angular_tolerance) then
-                matrix_element_factor=dble(ket_shell_codes(3)+1-ket_shell_codes(4))
+                matrix_element_factor=real(ket_shell_codes(3)+1-ket_shell_codes(4), kind=real64)
             else
-                matrix_element_factor=-dble(ket_shell_codes(4))
+                matrix_element_factor=-real(ket_shell_codes(4), kind=real64)
             end if
-            w_matrix_element=matrix_element_factor*dsqrt(dble(bra_shell_codes(6)+1)/dble(bra_shell_codes(3)+1))
+            w_matrix_element=matrix_element_factor*sqrt(real(bra_shell_codes(6)+1, kind=real64)/real(bra_shell_codes(3)+1, &
+                kind=real64))
         else
             w_quasispin_rank=1
             if(((w_angular_rank/2)*2) /= w_angular_rank)w_quasispin_rank=0
-            real_quasispin_rank=dble(w_quasispin_rank)
+            real_quasispin_rank=real(w_quasispin_rank, kind=real64)
             call evaluate_quasispin_cg_zero_projection(ket_shell_values(1),ket_shell_values(3),real_quasispin_rank, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),matrix_element_factor)
-            if(dabs(matrix_element_factor) < angular_tolerance)return
+            if(abs(matrix_element_factor) < angular_tolerance)return
             call evaluate_jj_reduced_w(bra_shell_codes(3),bra_shell_codes(1),ket_shell_codes(1),w_quasispin_rank,w_angular_rank, &
                 reduced_w_element)
             matrix_element_factor=matrix_element_factor*reduced_w_element
-            w_matrix_element=matrix_element_factor/dsqrt(two*two*bra_shell_values(1)+two)
+            w_matrix_element=matrix_element_factor/sqrt(two*two*bra_shell_values(1)+two)
             if(q_projection_1 >= angular_tolerance)return
             if(((w_angular_rank/2)*2) /= w_angular_rank)w_matrix_element=-w_matrix_element
         end if

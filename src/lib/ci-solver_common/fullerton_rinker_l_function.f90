@@ -22,21 +22,20 @@ contains
 
         ! Local declarations
         integer :: coefficient_column, term_index
-        real(real64) :: polynomial_coefficients(6, 2)
-        real(real64) :: linear_log_coefficients(3, 2)
-        real(real64) :: quadratic_log_coefficients(2, 2)
-        real(real64) :: asymptotic_constant, asymptotic_inverse_argument_coefficient, sum, argument_power, argument_squared, &
+        real(real64) :: sum, argument_power, argument_squared, &
             linear_log_polynomial, quadratic_log_polynomial, negative_argument
 
         ! Initial values
-        data polynomial_coefficients/ 2.008188_real64, -2.397605_real64, 1.046471_real64, -3.670660e-1_real64, &
-            6.374000e-2_real64, -3.705800e-2_real64, 1.646407_real64, -2.092942_real64, 9.623100e-1_real64, &
-            -2.549600e-1_real64, 1.644040e-1_real64, 0.0_real64/
-        data linear_log_coefficients/ 7.51198e-1_real64, 1.38889e-1_real64, 2.0886e-2_real64, 1.37691e-1_real64, &
-            -4.16667e-1_real64, &
-            - 9.7486e-2_real64/
-        data quadratic_log_coefficients/ -4.44444e-1_real64, -3.472e-3_real64, 4.44444e-1_real64, 1.7361e-2_real64/
-        data asymptotic_constant, asymptotic_inverse_argument_coefficient/ 2.2_real64,  - 1.72_real64/
+        real(real64), parameter :: polynomial_coefficients(6, 2) = reshape([ &
+            2.008188_real64, -2.397605_real64, 1.046471_real64, -3.670660e-1_real64, 6.374000e-2_real64, &
+            -3.705800e-2_real64, 1.646407_real64, -2.092942_real64, 9.623100e-1_real64, -2.549600e-1_real64, &
+            1.644040e-1_real64, 0.0_real64 ], [6, 2])
+        real(real64), parameter :: linear_log_coefficients(3, 2) = reshape([ &
+            7.51198e-1_real64, 1.38889e-1_real64, 2.0886e-2_real64, 1.37691e-1_real64, -4.16667e-1_real64, - &
+            9.7486e-2_real64 ], [3, 2])
+        real(real64), parameter :: quadratic_log_coefficients(2, 2) = reshape([ &
+            -4.44444e-1_real64, -3.472e-3_real64, 4.44444e-1_real64, 1.7361e-2_real64 ], [2, 2])
+        real(real64), parameter :: asymptotic_constant = 2.2_real64, asymptotic_inverse_argument_coefficient = -1.72_real64
         if (kernel_order>=0 .and. kernel_order<=1) then
             if (kernel_argument == 0.0_real64) then
                 if (kernel_order == 1) then

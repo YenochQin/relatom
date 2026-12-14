@@ -47,7 +47,7 @@ contains
 
         epsi = 1.0e-10_real64
         photon_wave_number = breit_photon_wave_numbers(kernel_frequency_slot)
-        two_rank_plus_one_real = dble(multipole_rank + multipole_rank + 1)
+        two_rank_plus_one_real = real(multipole_rank + multipole_rank + 1, kind=real64)
         ac_last_grid_index = min(current_radial_orbitals%last_grid_index(orbital_a), &
             & current_radial_orbitals%last_grid_index(orbital_c))
         bd_last_grid_index = min(current_radial_orbitals%last_grid_index(orbital_b), &
@@ -100,7 +100,7 @@ contains
                 *radial_grid_derivative(2:integration_last_index)
             call integrate_radial_grid (radial_integral_value)
             transverse_radial_integral = transverse_radial_integral - radial_integral_value*photon_wave_number* &
-                photon_wave_number/dble((2*multipole_rank + 3)*(2*multipole_rank - 1))
+                photon_wave_number/real((2*multipole_rank + 3)*(2*multipole_rank - 1), kind=real64)
         end if
         if (rmcdhf_debug_flags(11)) then
             call ensure_debug_output()

@@ -40,7 +40,9 @@ contains
             evaluation_status = 1
             return
         end if
-        if (two_j_11*two_j_12*two_j_13*two_j_21*two_j_22*two_j_23*two_j_31*two_j_32*two_j_33 == 0) then
+        ! The product of nine nonzero doubled arguments can overflow a default integer.
+        if (any([two_j_11, two_j_12, two_j_13, two_j_21, two_j_22, two_j_23, &
+                two_j_31, two_j_32, two_j_33] == 0)) then
             evaluation_status = 1
             call wigner_9j_j_zero (two_j_11, two_j_12, two_j_13, two_j_21, two_j_22, two_j_23, two_j_31, two_j_32, two_j_33, &
                 & nine_j_value)
@@ -70,7 +72,7 @@ contains
                 call wigner_6j_value (two_j_11, two_j_12, two_j_13, two_j_23, two_j_33, two_intermediate_j, 0, first_six_j)
                 call wigner_6j_value (two_j_21, two_j_22, two_j_23, two_j_12, two_intermediate_j, two_j_32, 0, second_six_j)
                 call wigner_6j_value (two_j_31, two_j_32, two_j_33, two_intermediate_j, two_j_11, two_j_21, 0, third_six_j)
-                weighted_six_j_product = first_six_j*second_six_j*third_six_j*dble(two_intermediate_j + 1)
+                weighted_six_j_product = first_six_j*second_six_j*third_six_j*real(two_intermediate_j + 1, kind=real64)
                 if (mod(two_intermediate_j,2) /= 0) weighted_six_j_product = -weighted_six_j_product
                 nine_j_value = weighted_six_j_product + nine_j_value
             end do

@@ -40,7 +40,7 @@ contains
                 ratio = radial_density_ratio(large_component,small_component,last_radial_index,principal_n,kappa, &
                     effective_nuclear_charge)
                 scaled_self_energy = ratio*hydrogenic_self_energy_factor(principal_n,kappa,effective_nuclear_charge)/ &
-                    dble(principal_n**3)
+                    real(principal_n**3, kind=real64)
                 slfint(orbital_index) = scaled_self_energy*effective_nuclear_charge**4/(pi*speed_of_light_au**3)
             else
                 slfint(orbital_index) = 0.0_real64

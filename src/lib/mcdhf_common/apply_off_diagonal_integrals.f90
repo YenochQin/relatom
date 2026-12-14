@@ -33,7 +33,7 @@ contains
             call differentiate_radial_wavefunctions (orbital_index)
             partner_last_grid_index = current_radial_orbitals%last_grid_index(orbital_index)
             direct_coefficient = direct_coefficients(direct_coefficient_index)
-            orbital_kappa_real = dble(orbital_kappa(orbital_index))
+            orbital_kappa_real = real(orbital_kappa(orbital_index), kind=real64)
             do radial_index = 2, partner_last_grid_index
                 inverse_grid_derivative_step = 1.0_real64/(transformed_grid_step*radial_derivative_over_radius(radial_index))
                 partner_large_component = current_radial_orbitals%large_components(radial_index,orbital_index)

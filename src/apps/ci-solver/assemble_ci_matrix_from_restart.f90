@@ -62,7 +62,7 @@ contains
         block_size = block_assembly_csf_count
         matrix_density = real(block_stored_element_count, real64) / real(block_size*(block_size+1_int64)/2_int64, real64)
 
-        hamiltonian_energy_shift = hamiltonian_energy_shift/dble(block_assembly_csf_count) + closed_shell_breit_shift
+        hamiltonian_energy_shift = hamiltonian_energy_shift/real(block_assembly_csf_count, kind=real64) + closed_shell_breit_shift
 
         write (summary_output_unit, '("Stored lower-triangle Hamiltonian elements: ",i0)') &
             block_stored_element_count

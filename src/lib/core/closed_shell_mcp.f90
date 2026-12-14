@@ -44,13 +44,13 @@ contains
         first_occupation = bra_occupations(first_orbital)
         ! Equivalent electrons use pair counting for the monopole and only even higher ranks.
         if (first_orbital == second_orbital) then
-            mcp_coefficient = dble(first_occupation*(first_occupation - 1)/2)
+            mcp_coefficient = real(first_occupation*(first_occupation - 1)/2, kind=real64)
             call buffer_mcp_coefficient (bra_csf_index, ket_csf_index, first_orbital, second_orbital, first_orbital, &
                 & second_orbital, 0, &
                 & mcp_coefficient)
             maximum_rank = first_abs_kappa + first_abs_kappa - 2
             if (maximum_rank <= 0) return
-            occupation_factor = dble(first_occupation*first_occupation/2)
+            occupation_factor = real(first_occupation*first_occupation/2, kind=real64)
             do tensor_rank = 2, maximum_rank, 2
                 three_j_symbol = relativistic_three_j_value(first_kappa,tensor_rank,first_kappa)
                 mcp_coefficient = -occupation_factor*three_j_symbol*three_j_symbol
@@ -63,7 +63,7 @@ contains
             second_kappa = orbital_kappa(second_orbital)
             second_abs_kappa = abs(second_kappa)
             second_occupation = bra_occupations(second_orbital)
-            occupation_factor = dble(first_occupation*second_occupation)
+            occupation_factor = real(first_occupation*second_occupation, kind=real64)
             call buffer_mcp_coefficient (bra_csf_index, ket_csf_index, first_orbital, second_orbital, first_orbital, &
                 & second_orbital, 0, &
                 & occupation_factor)

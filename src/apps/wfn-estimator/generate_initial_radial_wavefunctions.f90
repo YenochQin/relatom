@@ -67,9 +67,9 @@ contains
 
             absolute_kappa = abs(orbital_kappa(orbital_index))
             if (nuclear_model_parameter_count > 0) then
-                orbital_origin_exponents(orbital_index) = dble(absolute_kappa)
+                orbital_origin_exponents(orbital_index) = real(absolute_kappa, kind=real64)
             else if (nuclear_model_parameter_count == 0) then
-                kappa_squared = dble(absolute_kappa*absolute_kappa)
+                kappa_squared = real(absolute_kappa*absolute_kappa, kind=real64)
                 if (kappa_squared >= nuclear_charge_ratio_squared) then
                     orbital_origin_exponents(orbital_index) = sqrt(kappa_squared - nuclear_charge_ratio_squared)
                 else
@@ -123,7 +123,14 @@ contains
                 end if
 
                 write (output_unit, "(A)") "Select subshells (* for all):"
-                open(newunit=calculation_log_unit, status="SCRATCH")
+                block
+                    use input_error_handling, only: fail_file_io
+                    integer :: file_status
+                    character(512) :: file_message
+                    open(newunit=calculation_log_unit, status="SCRATCH", &
+                        action="readwrite", iostat=file_status, iomsg=file_message)
+                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
+                end block
                 call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
                 close(calculation_log_unit, status="DELETE")
                 calculation_log_unit = -1
@@ -154,7 +161,14 @@ contains
             do
                 write (output_unit, *) "Enter the list of subshells whose radial ", &
                     "wavefunctions are to be revised:"
-                open(newunit=calculation_log_unit, status="SCRATCH")
+                block
+                    use input_error_handling, only: fail_file_io
+                    integer :: file_status
+                    character(512) :: file_message
+                    open(newunit=calculation_log_unit, status="SCRATCH", &
+                        action="readwrite", iostat=file_status, iomsg=file_message)
+                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
+                end block
                 call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
                 close(calculation_log_unit, status="DELETE")
                 calculation_log_unit = -1

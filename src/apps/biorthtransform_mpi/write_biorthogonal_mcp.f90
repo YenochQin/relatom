@@ -90,7 +90,14 @@ contains
             block_csf_count = cumulative_csf_counts(symmetry_block_index) - first_block_csf_index + 1
             ! Open a scratch file for the angular records of each kappa.
             do scratch_group_index = 1, kappa_group_count
-                open(newunit=kappa_coefficient_units(scratch_group_index), status="scratch", form="unformatted")
+                block
+                    use input_error_handling, only: fail_file_io
+                    integer :: file_status
+                    character(512) :: file_message
+                    open(newunit=kappa_coefficient_units(scratch_group_index), status="scratch", form="unformatted", &
+                        action="readwrite", iostat=file_status, iomsg=file_message)
+                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
+                end block
             end do
             ! Initialize the counters for the total number of T coefficients
             coefficient_counts_by_group(:max_biorthogonal_kappa_groups) = 0
@@ -125,7 +132,7 @@ contains
                     if (bra_orbital_index == ket_orbital_index) then
                         do diagonal_orbital_index = 1, orbital_count
                             ! Store occupations with magnitude above the cutoff.
-                            if (dabs(shell_coefficients(diagonal_orbital_index)) <= coefficient_magnitude_cutoff) cycle
+                            if (abs(shell_coefficients(diagonal_orbital_index)) <= coefficient_magnitude_cutoff) cycle
                             coefficient_counts_by_group(kappa_group_by_orbital(diagonal_orbital_index)) = &
                                 & coefficient_counts_by_group(kappa_group_by_orbital(diagonal_orbital_index)) + 1
                             packed_orbital_pair = diagonal_orbital_index*orbital_index_radix + diagonal_orbital_index
@@ -135,7 +142,7 @@ contains
                                 , shell_coefficients(diagonal_orbital_index)
                         end do
                     else
-                        if (dabs(shell_coefficients(1))>coefficient_magnitude_cutoff .and. &
+                        if (abs(shell_coefficients(1))>coefficient_magnitude_cutoff .and. &
                             & orbital_kappa(bra_orbital_index)==orbital_kappa( &
                             & ket_orbital_index)) then
                             coefficient_counts_by_group(kappa_group_by_orbital(bra_orbital_index)) = &

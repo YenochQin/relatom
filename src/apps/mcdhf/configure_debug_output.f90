@@ -51,7 +51,8 @@ contains
             if (len_trim(file_path) == 0) file_path = debug_file_path
 
             open (newunit=angular_debug_unit, file=file_path, form="formatted", status="unknown", &
-                position="rewind", iostat=open_status, iomsg=open_message)
+                position="rewind", iostat=open_status, iomsg=open_message, &
+                action="write")
             if (open_status /= 0) then
                 write (error_unit, "(a)") trim(open_message)
             else

@@ -47,10 +47,10 @@ contains
         second_orbital_kappa = orbital_kappa(second_orbital)
         large_component_kappa_difference = first_orbital_kappa*(first_orbital_kappa + 1) - second_orbital_kappa* &
             (second_orbital_kappa + 1)
-        large_component_correction_weight = 0.5_real64*dble(large_component_kappa_difference)
+        large_component_correction_weight = 0.5_real64*real(large_component_kappa_difference, kind=real64)
         small_component_kappa_difference = (-first_orbital_kappa*((-first_orbital_kappa) + 1)) + second_orbital_kappa* &
             ((-second_orbital_kappa) + 1)
-        small_component_correction_weight = 0.5_real64*dble(small_component_kappa_difference)
+        small_component_correction_weight = 0.5_real64*real(small_component_kappa_difference, kind=real64)
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
             radial_workspace_a(radial_index) = radial_derivative_over_radius(radial_index)*(large_component_correction_weight* &

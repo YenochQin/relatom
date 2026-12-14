@@ -9,8 +9,9 @@ contains
 
     ! Build the constrained orbital pairs on the first call and update their multipliers on every call.
     subroutine calculate_lagrange_multipliers(extended_optimal_level)
+        use scf_iteration_state, only: first_multiplier_call
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real32, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: orbital_index_radix
         use scf_orbital_order, only: orbital_update_order
@@ -57,11 +58,9 @@ contains
         real(real64) :: full_occupation_tolerance, first_orbital_occupation, second_orbital_occupation, &
             & potential_matrix_element, one_electron_radial_integral, &
             & relative_occupation_difference, inverse_occupation_difference, inverse_occupation_sum
-        logical :: first_multiplier_call, earlier_orbital_is_fully_occupied, later_orbital_is_fully_occupied, &
+        logical :: earlier_orbital_is_fully_occupied, later_orbital_is_fully_occupied, &
             & earlier_orbital_is_varied, later_orbital_is_varied
 
-        ! Initial values
-        data first_multiplier_call/ .true./
 
         if (first_multiplier_call) then
 
@@ -76,13 +75,13 @@ contains
                     later_orbital_kappa = orbital_kappa(later_update_orbital_index)
                     later_orbital_is_varied = .not. is_orbital_fixed(later_update_orbital_index)
                     later_orbital_is_fully_occupied = abs ( orbital_occupation_weights(later_update_orbital_index)- &
-                        & dble (orbital_two_j(later_update_orbital_index)+1) ) < full_occupation_tolerance
+                        & real(orbital_two_j(later_update_orbital_index)+1, kind=real64) ) < full_occupation_tolerance
                     do earlier_update_position = 1, later_update_position-1
                         earlier_update_orbital_index = orbital_update_order(earlier_update_position)
                         earlier_orbital_is_varied = .not. is_orbital_fixed(earlier_update_orbital_index)
                         earlier_orbital_is_fully_occupied = &
                             & abs ( orbital_occupation_weights(earlier_update_orbital_index)- &
-                            & dble (orbital_two_j(earlier_update_orbital_index)+1) ) < full_occupation_tolerance
+                            & real(orbital_two_j(earlier_update_orbital_index)+1, kind=real64) ) < full_occupation_tolerance
                         if  (orbital_kappa(earlier_update_orbital_index) == later_orbital_kappa) then
                             if  (earlier_orbital_is_varied  .or. later_orbital_is_varied ) then
                                 ! Two varied, fully occupied orbitals need no multiplier for this pair.
@@ -282,7 +281,7 @@ contains
                     one_electron_radial_integral = integrate_one_electron_radial(second_constrained_orbital_index, &
                         & first_constrained_orbital_index,1)
                     lagrange_multiplier_values(multiplier_index) = (potential_matrix_element - &
-                        & 2.0_real32*one_electron_radial_integral)/inverse_occupation_sum
+                        & 2.0_real64*one_electron_radial_integral)/inverse_occupation_sum
 
                 end if
             end if

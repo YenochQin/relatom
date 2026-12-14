@@ -30,12 +30,12 @@ contains
         if (orbital_a == orbital_b) then
             orbital_a_occupation = csf_occupation (orbital_a,csf_index)
             if (multipole_rank == 0) then
-                direct_angular_coefficient = dble((orbital_a_occupation*(orbital_a_occupation - 1))/2)
+                direct_angular_coefficient = real((orbital_a_occupation*(orbital_a_occupation - 1))/2, kind=real64)
             else
                 orbital_b_occupation = orbital_two_j(orbital_a) + 1
                 if (orbital_a_occupation == orbital_b_occupation) then
                     kappa = orbital_kappa(orbital_a)
-                    angular_factor = relativistic_three_j_value(kappa,multipole_rank,kappa)*dble(orbital_a_occupation)
+                    angular_factor = relativistic_three_j_value(kappa,multipole_rank,kappa)*real(orbital_a_occupation, kind=real64)
                     direct_angular_coefficient = -0.5_real64*angular_factor*angular_factor
                 else
                     direct_angular_coefficient = 0.0_real64
@@ -43,7 +43,8 @@ contains
             end if
         else
             if (multipole_rank == 0) then
-                direct_angular_coefficient = dble (csf_occupation (orbital_a,csf_index)*csf_occupation (orbital_b,csf_index))
+                direct_angular_coefficient = real(csf_occupation (orbital_a,csf_index)*csf_occupation (orbital_b,csf_index), &
+                    kind=real64)
             else
                 direct_angular_coefficient = 0.0_real64
             end if

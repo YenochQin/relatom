@@ -40,11 +40,11 @@ contains
         bra_j_weight_3=bra_subshell_quantum_codes(3,orbital_index_3)
         bra_j_weight_4=bra_subshell_quantum_codes(3,orbital_index_4)
         bra_j_weight_product=bra_j_weight_1*bra_j_weight_2*bra_j_weight_3*bra_j_weight_4
-        recoupling_coefficient=one/dsqrt(bra_j_weight_product)
+        recoupling_coefficient=one/sqrt(bra_j_weight_product)
         two_bra_shell_j_4=bra_subshell_quantum_codes(3,orbital_index_4)-1
         two_ket_shell_j_4=ket_subshell_quantum_codes(3,orbital_index_4)-1
-        recoupling_coefficient=recoupling_coefficient*dsqrt(dble(two_bra_shell_j_4+1))/ &
-            dsqrt(dble((two_second_pair_rank+1)*(two_ket_shell_j_4+1)))
+        recoupling_coefficient=recoupling_coefficient*sqrt(real(two_bra_shell_j_4+1, kind=real64))/ &
+            sqrt(real((two_second_pair_rank+1)*(two_ket_shell_j_4+1), kind=real64))
         coupling_step_count=third_shell_position-second_shell_position
         if(coupling_step_count > 1) then
             coupling_allowed=0

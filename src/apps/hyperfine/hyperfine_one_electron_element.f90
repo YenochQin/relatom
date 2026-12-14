@@ -55,7 +55,7 @@ contains
                 angular_phase = -1.0_real64
             end if
             ! Apply the phase and the ket multiplicity factor sqrt(2*j + 1).
-            phase_times_sqrt_ket_multiplicity = angular_phase*sqrt(dble(2*abs(tensor_ket_kappa)))
+            phase_times_sqrt_ket_multiplicity = angular_phase*sqrt(real(2*abs(tensor_ket_kappa), kind=real64))
             if (mod(tensor_rank,2) == 1) then
                 ! These are for the magnetic multipole moments and the two operators of the g_j factor
                 hyperfine_angular_factor = (bra_kappa + orbital_kappa(ket_orbital_index))*relativistic_three_j_value(bra_kappa, &

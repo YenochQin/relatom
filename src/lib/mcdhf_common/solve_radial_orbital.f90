@@ -156,7 +156,8 @@ contains
                     & orbital_energy_parameters(orbital_index&
                     )
                 if (solve_iteration>maximum_solve_iterations .or. &
-                    & upper_trial_energy_bound-lower_trial_energy_bound<1.0_real64/dble(orbital_principal_n(orbital_index))**3) then
+                    & upper_trial_energy_bound-lower_trial_energy_bound<1.0_real64/real(orbital_principal_n(orbital_index), &
+                        kind=real64)**3) then
                     write (error_unit, '(" Method ",1i1," unable to solve for ",1i2,1a2," orbital")') &
                         radial_solution_methods(orbital_index), orbital_principal_n(orbital_index), &
                             orbital_symmetry_labels(orbital_index)

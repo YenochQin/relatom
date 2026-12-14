@@ -26,10 +26,10 @@ contains
         two_quasispin_rank=two*quasispin_rank+tenth
         if(satisfies_angular_triangle_and_parity(two_ket_q,two_bra_q,two_quasispin_rank)==0)return
         if(quasispin_rank<angular_tolerance) then
-            if((ket_q+tenth)<dabs(ket_q_projection))return
-            if((bra_q+tenth)<dabs(bra_q_projection))return
-            if(dabs(ket_q-bra_q)>angular_tolerance)return
-            if(dabs(ket_q_projection-bra_q_projection)>angular_tolerance)return
+            if((ket_q+tenth)<abs(ket_q_projection))return
+            if((bra_q+tenth)<abs(bra_q_projection))return
+            if(abs(ket_q-bra_q)>angular_tolerance)return
+            if(abs(ket_q_projection-bra_q_projection)>angular_tolerance)return
             cg_coefficient=one
         else
             call evaluate_quasispin_cg_rank_one_zero_projection(ket_q,ket_q_projection,bra_q,bra_q_projection,cg_coefficient)

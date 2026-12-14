@@ -65,6 +65,7 @@ MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapsho
 STANDARD_OUTPUT_ROUTING_SNAPSHOT = Path("docs/reference/rmcdhf_standard_output_routing_snapshot.json")
 PATH_LENGTH_SNAPSHOT = Path("docs/reference/rmcdhf_path_length_snapshot.json")
 MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
+PORTABILITY_SNAPSHOT = Path("docs/reference/rmcdhf_f2018_source_portability_snapshot.json")
 STDOUT_ADJUSTMENTS_SNAPSHOT = Path("docs/reference/rmcdhf_program_stdout_adjustments_snapshot.json")
 
 
@@ -893,6 +894,18 @@ def main(root: Path) -> None:
     for name, record in mpi_output["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= mpi_output["files"]
+
+    portability = json.loads((root / PORTABILITY_SNAPSHOT).read_text())
+    assert portability["schema_version"] == 1
+    assert portability["previous_manifest_sha256"] == hashlib.sha256(
+        (root / MPI_OUTPUT_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert len(portability["files"]) == 41
+    for name, record in portability["files"].items():
+        assert (name in expected or name in added) and name.endswith(".f90"), name
+        previous = reviewed_migration.get(name, {}).get("after_suite_sha256", added.get(name))
+        assert previous and record["before_suite_sha256"] == previous, name
+    reviewed_migration |= portability["files"]
 
     actual = {
         path

@@ -8,6 +8,7 @@ module improve_orbital_mpi_interface
 contains
 
     subroutine improve_orbital_mpi (extended_optimal_level, orbital_index, sort_by_self_consistency, maximum_orbital_damping)
+        use scf_iteration_state, only: previous_damped_orbital, previous_damping_change
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
@@ -63,22 +64,19 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: unused_damping_flag, potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
+        integer :: potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
             & radial_node_count, i, orthogonalization_orbital_count
         integer :: total_direct_coefficients, merged_direct_coefficient_count, gathered_rank_slot, &
             & rank_direct_coefficient_count, rank_coefficient_index
         integer :: direct_displacements(mpi_process_count)
         integer :: matched_direct_coefficient_index, gathered_coefficient_index, merged_coefficient_index
         real(real64) :: reduction_started, attempt_started
-        real(real64) :: previous_relative_energy_change, origin_exponent, old_orbital_energy, radial_norm_squared, &
+        real(real64) :: origin_exponent, old_orbital_energy, radial_norm_squared, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
-        logical :: solve_failed, first
+        logical :: solve_failed
         real(real64), pointer :: gathered_direct_coefficients(:)
         integer, pointer :: gathered_direct_orbital_indices(:),gathered_rank_coefficient_counts(:)
 
-        data unused_damping_flag/ 0/
-        data previous_relative_energy_change/ 0.0_real64/
-        data first/ .false./
 
         origin_exponent = orbital_origin_exponents(orbital_index)
         do
@@ -192,7 +190,7 @@ contains
 
             call evaluate_radial_self_consistency (orbital_index)
             ! Normalize
-            normalization_factor = 1.0_real64/dsqrt(radial_norm_squared)
+            normalization_factor = 1.0_real64/sqrt(radial_norm_squared)
             trial_large_origin_parameter = trial_large_origin_parameter*normalization_factor
             trial_large_component(:trial_orbital_last_grid_index) = trial_large_component(:trial_orbital_last_grid_index)* &
                 normalization_factor
@@ -200,9 +198,9 @@ contains
                 normalization_factor
             ! Check if different method should be used or if improvement
             ! count should be reduced
-            relative_energy_change = dabs(1.0_real64 - old_orbital_energy/orbital_energy_parameters(orbital_index))
+            relative_energy_change = abs(1.0_real64 - old_orbital_energy/orbital_energy_parameters(orbital_index))
             if (radial_solution_methods(orbital_index) == 1) then
-                normalization_error = dmax1(dabs(1.0_real64 - dsqrt(radial_norm_squared)),dabs(normalization_factor - 1.0_real64))
+                normalization_error = max(abs(1.0_real64 - sqrt(radial_norm_squared)),abs(normalization_factor - 1.0_real64))
                 if (relative_energy_change<method_switch_energy_change_threshold .and. &
                     & normalization_error>method_switch_norm_error_threshold) then
                     radial_solution_methods(orbital_index) = 2
@@ -216,8 +214,8 @@ contains
         end do
         ! Damp the orbital --- if not converged
         if (orbital_self_consistency_errors(orbital_index) > working_tolerance) then
-            call check_orbital_damping (unused_damping_flag, orbital_index, previous_relative_energy_change, old_orbital_energy)
-            orbital_damping_factor = dabs(orbital_damping_factors(orbital_index))
+            call check_orbital_damping (previous_damped_orbital, orbital_index, previous_damping_change, old_orbital_energy)
+            orbital_damping_factor = abs(orbital_damping_factors(orbital_index))
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital
         end if
@@ -234,7 +232,7 @@ contains
         end if
         if (mpi_rank == 0) call write_orbital_update(orbital_index, sqrt(radial_norm_squared)-1, &
             orbital_damping_factor, matching_grid_index)
-        maximum_orbital_damping = dmax1(maximum_orbital_damping,dabs(orbital_damping_factor))
+        maximum_orbital_damping = max(maximum_orbital_damping,abs(orbital_damping_factor))
 
         return
     end subroutine improve_orbital_mpi

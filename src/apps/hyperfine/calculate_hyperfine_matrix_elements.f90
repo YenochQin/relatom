@@ -274,7 +274,7 @@ contains
                 second_level_two_j_plus_one = level_two_j_plus_one(second_report_level)
                 if (.not.(first_level_two_j_plus_one==second_level_two_j_plus_one .and. second_level_two_j_plus_one>1 .or. &
                 & first_level_two_j_plus_one>second_level_two_j_plus_one)) cycle
-                electronic_j = 0.5_real64*dble(first_level_two_j_plus_one - 1)
+                electronic_j = 0.5_real64*real(first_level_two_j_plus_one - 1, kind=real64)
                 inverse_angular_momentum_norm = sqrt(1.0_real64/(electronic_j*(electronic_j + 1.0_real64)))
 
                 dipole_same_j_scale = magnetic_dipole_mhz_scale*inverse_angular_momentum_norm
@@ -379,8 +379,8 @@ contains
                     else
                         recoupling_phase = 1.0_real64
                     end if
-                    recoupling_prefactor = recoupling_phase*sqrt((dble(first_level_two_j) + 1.0_real64)* &
-                & (dble(two_nuclear_spin) + 1.0_real64))
+                    recoupling_prefactor = recoupling_phase*sqrt((real(first_level_two_j, kind=real64) + 1.0_real64)* &
+                & (real(two_nuclear_spin, kind=real64) + 1.0_real64))
                     !    Determine the Racah W coefficients.
                     call scott_fischer_racah_coefficient (two_nuclear_spin,second_level_two_j,two_nuclear_spin, &
                 & first_level_two_j,two_f,2,dipole_racah_coefficient)

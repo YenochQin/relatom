@@ -63,7 +63,7 @@ contains
                 & orbitals%small_components(radial_index,bra_orbital)*orbitals%large_components(radial_index,ket_orbital))
         end do
         call integrate_radial_grid (kappa_term)
-        kappa_term = kappa_term*speed_of_light_au*dble(orbital_kappa(ket_orbital))
+        kappa_term = kappa_term*speed_of_light_au*real(orbital_kappa(ket_orbital), kind=real64)
         ! Only mode zero includes the nuclear potential.
         if (potential_mode == 0) then
             radial_workspace_a(1) = 0.0_real64

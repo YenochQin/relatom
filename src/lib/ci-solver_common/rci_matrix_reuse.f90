@@ -1,5 +1,7 @@
 ! Read the common principal submatrix of a completed full fixed-orbital RCI calculation.
 module rci_matrix_reuse
+    use input_error_handling, only: fail_file_io, close_output
+    use posix_services, only: open_receipt, publish_receipt
     use iso_c_binding, only: c_null_char
     use iso_fortran_env, only: int8, int32, int64, real64, error_unit
     use ieee_arithmetic, only: ieee_is_finite
@@ -123,10 +125,14 @@ contains
     end subroutine
 
     subroutine seal_matrix_source(path, mixing_path, rank, ranks, generation)
+        use input_error_handling, only: open_required_file
         character(*), intent(in) :: path, mixing_path
         integer, intent(in) :: rank, ranks
         integer(int64), intent(in) :: generation
         integer :: unit, block
+        character(:), allocatable :: staging_path
+        integer :: record_status
+        character(512) :: record_message
         character(64) :: digest, settings_digest, mixing_digest
         character(:), allocatable :: signature
         if (.not. save_matrix_source .or. .not. eligible) return
@@ -139,24 +145,48 @@ contains
         if (correction_flags /= 0) then
             if (.not. all(recorded .and. self_energy_ready)) error stop "Incomplete RCI correction metadata"
             signature = "GRASP-RCI-CORR-2"
-            open(newunit=unit,file=path//".settings",form="unformatted",access="stream",status="replace",action="write")
-            write(unit) "GRCIOPS1", loaded_csf_basis_id, generation, correction_flags, principal_cutoff, &
+            call open_required_file(unit, path//".settings", &
+                action="write", status="replace", form="unformatted", access="stream")
+            write(unit, iostat=record_status, &
+                iomsg=record_message) "GRCIOPS1", loaded_csf_basis_id, generation, correction_flags, principal_cutoff, &
                 int(size(full_shells,1),int32), int(size(full_shells,2),int32)
+            if (record_status /= 0) &
+                call fail_file_io("Writing "//path//".settings", record_status, record_message)
             do block=1,size(recorded)
-                write(unit) full_shells(:,block), orbital_self_energy(:,block)
+                write(unit, iostat=record_status, iomsg=record_message) full_shells(:,block), orbital_self_energy(:,block)
+                if (record_status /= 0) &
+                    call fail_file_io("Writing "//path//".settings", record_status, record_message)
             end do
-            close(unit)
+            call close_output(unit, path//".settings")
             if (file_sha256(path//".settings"//c_null_char, settings_digest) /= 0) error stop "Cannot hash RCI corrections"
         end if
-        open(newunit=unit,file=path//".source",status="replace",action="write")
-        write(unit,'(a)') signature, loaded_csf_basis_id
-        write(unit,'(3(i0,1x))') rank, ranks, generation
-        write(unit,'(2(es25.17e3,1x))') rci_element_cutoff, working_tolerance
-        write(unit,'(a)') digest
-        if (correction_flags /= 0) write(unit,'(a)') settings_digest
-        if (rank == 0) write(unit,'(a)') mixing_digest
-        write(unit,'(a)') "complete"
-        close(unit)
+        call open_receipt(unit, path//".source", staging_path)
+        write(unit, '(a)', iostat=record_status, iomsg=record_message) signature, loaded_csf_basis_id
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//path//".source", record_status, record_message)
+        write(unit, '(3(i0,1x))', iostat=record_status, iomsg=record_message) rank, ranks, generation
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//path//".source", record_status, record_message)
+        write(unit, '(2(es25.17e3,1x))', iostat=record_status, iomsg=record_message) rci_element_cutoff, working_tolerance
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//path//".source", record_status, record_message)
+        write(unit, '(a)', iostat=record_status, iomsg=record_message) digest
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//path//".source", record_status, record_message)
+        if (correction_flags /= 0) then
+            write(unit, '(a)', iostat=record_status, iomsg=record_message) settings_digest
+            if (record_status /= 0) &
+                call fail_file_io("Writing "//path//".source", record_status, record_message)
+        end if
+        if (rank == 0) then
+            write(unit, '(a)', iostat=record_status, iomsg=record_message) mixing_digest
+            if (record_status /= 0) &
+                call fail_file_io("Writing "//path//".source", record_status, record_message)
+        end if
+        write(unit, '(a)', iostat=record_status, iomsg=record_message) "complete"
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//path//".source", record_status, record_message)
+        call publish_receipt(unit, staging_path, path//".source")
     end subroutine
 
     subroutine open_reuse_block(index, size, cache, verify_rows)

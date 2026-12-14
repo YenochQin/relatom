@@ -44,7 +44,7 @@ contains
         do column_index = 1, penultimate_column
             do row_index = first_active_index, matrix_order
                 if (matrix(row_index,column_index) == 0.0_real64) cycle
-                rotation_norm_or_value = dsqrt(matrix(column_index,column_index)*matrix(column_index,column_index)+ &
+                rotation_norm_or_value = sqrt(matrix(column_index,column_index)*matrix(column_index,column_index)+ &
                 & matrix(row_index,column_index)*matrix(row_index,column_index))
                 rotation_cosine = matrix(column_index,column_index)/rotation_norm_or_value
                 rotation_sine = matrix(row_index,column_index)/rotation_norm_or_value
@@ -75,9 +75,9 @@ contains
         largest_diagonal_pivot = matrix(1,1)
         smallest_diagonal_pivot = matrix(1,1)
         do row_index = 2, matrix_order
-            if (dabs(largest_diagonal_pivot) < dabs(matrix(row_index,row_index))) largest_diagonal_pivot = matrix(row_index, &
+            if (abs(largest_diagonal_pivot) < abs(matrix(row_index,row_index))) largest_diagonal_pivot = matrix(row_index, &
                 & row_index)
-            if (dabs(smallest_diagonal_pivot) <= dabs(matrix(row_index,row_index))) cycle
+            if (abs(smallest_diagonal_pivot) <= abs(matrix(row_index,row_index))) cycle
             smallest_diagonal_pivot = matrix(row_index,row_index)
         end do
         pivot_ratio_tolerance = singularity_tolerance

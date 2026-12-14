@@ -15,10 +15,9 @@ contains
 
         ! Local declarations
         integer           :: letter_position
-        character(len=26) :: orbital_letters
 
         ! Initial values
-        data orbital_letters/ "spdfghiklmnoqSPDFGHIKLMNOQ"/
+        character(len=26), parameter :: orbital_letters = "spdfghiklmnoqSPDFGHIKLMNOQ"
         letter_position = index(orbital_letters,symbol)
         if (letter_position <= 13) then
             orbital_letter_to_l = letter_position - 1

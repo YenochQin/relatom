@@ -46,10 +46,10 @@ contains
         if(bra_shell_codes_2(4) /= (ket_shell_codes_2(4)+last_shell_occupation_change))return
         call evaluate_jj_w(bra_shell_codes_1,bra_shell_values_1,ket_shell_codes_1,ket_shell_values_1,first_w_rank, &
             q_projection_1,q_projection_2,first_w_matrix_element)
-        if(dabs(first_w_matrix_element) < angular_tolerance)return
+        if(abs(first_w_matrix_element) < angular_tolerance)return
         call evaluate_jj_w(bra_shell_codes_2,bra_shell_values_2,ket_shell_codes_2,ket_shell_values_2,second_w_rank, &
             q_projection_3,q_projection_4,second_w_matrix_element)
-        if(dabs(second_w_matrix_element) < angular_tolerance)return
+        if(abs(second_w_matrix_element) < angular_tolerance)return
         subshell_matrix_element=first_w_matrix_element*second_w_matrix_element
         return
     end subroutine evaluate_subshell_product_w_w

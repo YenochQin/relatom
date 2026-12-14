@@ -39,9 +39,9 @@ contains
             q_projection_2=-half
             call evaluate_jj_w(bra_shell_codes_1,bra_shell_values_1,ket_shell_codes_1,ket_shell_values_1,0,q_projection_1, &
                 q_projection_2,w_matrix_element)
-            if(dabs(w_matrix_element) > angular_tolerance) then
-                recoupling_factor=one/dsqrt(dble(bra_shell_codes_1(6)+1))
-                angular_coefficient=w_matrix_element*recoupling_factor*dsqrt(dble(ket_shell_codes_1(3)+1))
+            if(abs(w_matrix_element) > angular_tolerance) then
+                recoupling_factor=one/sqrt(real(bra_shell_codes_1(6)+1, kind=real64))
+                angular_coefficient=w_matrix_element*recoupling_factor*sqrt(real(ket_shell_codes_1(3)+1, kind=real64))
                 angular_coefficient=-angular_coefficient
             end if
         end if

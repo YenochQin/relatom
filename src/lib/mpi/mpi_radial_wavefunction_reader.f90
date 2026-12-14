@@ -52,9 +52,9 @@ contains
             orbital_energy_parameters(orbital_index) = -1.0_real64
             abs_orbital_kappa = abs (orbital_kappa(orbital_index))
             if (nuclear_model_parameter_count > 0) then
-                orbital_origin_exponents(orbital_index) = dble (abs_orbital_kappa)
+                orbital_origin_exponents(orbital_index) = real(abs_orbital_kappa, kind=real64)
             else if (nuclear_model_parameter_count == 0) then
-                kappa_squared = dble (abs_orbital_kappa*abs_orbital_kappa)
+                kappa_squared = real(abs_orbital_kappa*abs_orbital_kappa, kind=real64)
                 if (kappa_squared >= squared_charge_to_light_speed_ratio) then
                     orbital_origin_exponents(orbital_index) = sqrt (kappa_squared-squared_charge_to_light_speed_ratio)
                 else

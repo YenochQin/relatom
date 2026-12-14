@@ -27,26 +27,26 @@ contains
         two_ket_q=two*ket_q+tenth
         two_bra_q=two*bra_q+tenth
         if(satisfies_angular_triangle_and_parity(two_ket_q,two_bra_q,2)==0)return
-        if(dabs(ket_q_projection+operator_q_projection-bra_q_projection)>angular_tolerance)return
-        if((ket_q+tenth)<dabs(ket_q_projection))return
-        if((bra_q+tenth)<dabs(bra_q_projection))return
+        if(abs(ket_q_projection+operator_q_projection-bra_q_projection)>angular_tolerance)return
+        if((ket_q+tenth)<abs(ket_q_projection))return
+        if((bra_q+tenth)<abs(bra_q_projection))return
         projection_sign_index=0
-        if(dabs(operator_q_projection-one)<angular_tolerance)projection_sign_index=1
-        if(dabs(operator_q_projection+one)<angular_tolerance)projection_sign_index=2
+        if(abs(operator_q_projection-one)<angular_tolerance)projection_sign_index=1
+        if(abs(operator_q_projection+one)<angular_tolerance)projection_sign_index=2
         if(projection_sign_index==0)return
-        if(dabs(ket_q+one-bra_q)<angular_tolerance) then
-            cg_coefficient=dsqrt((bra_q+projection_signs(projection_sign_index)*bra_q_projection-one)*(bra_q+ &
+        if(abs(ket_q+one-bra_q)<angular_tolerance) then
+            cg_coefficient=sqrt((bra_q+projection_signs(projection_sign_index)*bra_q_projection-one)*(bra_q+ &
                 projection_signs(projection_sign_index)*bra_q_projection)/ &
                 ((two*bra_q-one)*two*bra_q))
-        else if(dabs(ket_q-bra_q)<angular_tolerance) then
-            cg_coefficient=-projection_signs(projection_sign_index)*dsqrt((bra_q+ &
+        else if(abs(ket_q-bra_q)<angular_tolerance) then
+            cg_coefficient=-projection_signs(projection_sign_index)*sqrt((bra_q+ &
                 projection_signs(projection_sign_index)*bra_q_projection)*(bra_q- &
                 projection_signs(projection_sign_index)*bra_q_projection+one)/ &
                 ((bra_q+one)*two*bra_q))
-        else if(dabs(ket_q-one-bra_q)>angular_tolerance) then
+        else if(abs(ket_q-one-bra_q)>angular_tolerance) then
             return
         else
-            cg_coefficient=dsqrt((bra_q-projection_signs(projection_sign_index)*bra_q_projection+one)*(bra_q- &
+            cg_coefficient=sqrt((bra_q-projection_signs(projection_sign_index)*bra_q_projection+one)*(bra_q- &
                 projection_signs(projection_sign_index)*bra_q_projection+two)/ &
                 ((two*bra_q+two)*(two*bra_q+three)))
         end if

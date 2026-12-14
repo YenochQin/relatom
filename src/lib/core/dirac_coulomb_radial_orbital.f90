@@ -70,12 +70,12 @@ contains
             stop
         end if
         fine_structure_constant = 1.0_real64/speed_of_light_au
-        principal_n_real = dble(principal_n)
-        kappa_real = dble(kappa)
+        principal_n_real = real(principal_n, kind=real64)
+        kappa_real = real(kappa, kind=real64)
         abs_kappa = abs(kappa)
-        abs_kappa_real = dble(abs_kappa)
+        abs_kappa_real = real(abs_kappa, kind=real64)
         radial_quantum_number = principal_n - abs_kappa
-        radial_quantum_number_real = dble(radial_quantum_number)
+        radial_quantum_number_real = real(radial_quantum_number, kind=real64)
         charge_times_alpha = effective_nuclear_charge*fine_structure_constant
         origin_exponent = sqrt(abs_kappa_real*abs_kappa_real - charge_times_alpha*charge_times_alpha)
         twice_exponent_plus_one = origin_exponent + origin_exponent + 1.0_real64
@@ -94,7 +94,7 @@ contains
         call complex_gamma_value (gamma_argument_real, gamma_argument_imaginary, first_gamma_value, unused_gamma_imaginary)
         gamma_argument_real = twice_exponent_plus_one
         call complex_gamma_value (gamma_argument_real, gamma_argument_imaginary, second_gamma_value, unused_gamma_imaginary)
-        normalization_prefactor = -sqrt(first_gamma_value)/(second_gamma_value*sqrt(dble(radial_quantum_factorial)))* &
+        normalization_prefactor = -sqrt(first_gamma_value)/(second_gamma_value*sqrt(real(radial_quantum_factorial, kind=real64)))* &
             & sqrt(effective_nuclear_charge/(2.0_real64*effective_principal_n*effective_principal_n*(&
             effective_principal_n - kappa_real)))
         if (kappa > 0) normalization_prefactor = -normalization_prefactor

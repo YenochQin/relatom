@@ -1,5 +1,7 @@
 ! Validate SHA-256-bound LBL prefix columns for replay through the target's T/V sort path.
 module lbl_angular_reuse
+    use input_error_handling, only: fail_file_io
+    use posix_services, only: open_receipt, publish_receipt
     use iso_c_binding, only: c_null_char
     use iso_fortran_env, only: int32, int64, real64, error_unit
     use ieee_arithmetic, only: ieee_is_finite
@@ -30,6 +32,9 @@ contains
         character(*), intent(in) :: prefix, basis_id
         logical, intent(in) :: indexed
         integer :: unit, channel
+        character(:), allocatable :: staging_path
+        integer :: record_status
+        character(512) :: record_message
         character(2) :: suffix
         character(64) :: digest
         character(:), allocatable :: path
@@ -38,9 +43,13 @@ contains
             write(error_unit,'(a)') "LBL source requires full interaction"
             return
         end if
-        open(newunit=unit, file=prefix//".lbl-source", status="replace", action="write")
-        write(unit,'(a)') "GRASP-LBL-SOURCE-1", basis_id
-        write(unit,'(i0,1x,es24.16e3)') orbital_index_radix, angular_coefficient_cutoff
+        call open_receipt(unit, prefix//".lbl-source", staging_path)
+        write(unit, '(a)', iostat=record_status, iomsg=record_message) "GRASP-LBL-SOURCE-1", basis_id
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//prefix//".lbl-source", record_status, record_message)
+        write(unit, '(i0,1x,es24.16e3)', iostat=record_status, iomsg=record_message) orbital_index_radix, angular_coefficient_cutoff
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//prefix//".lbl-source", record_status, record_message)
         ! Hash every serial output channel or the single indexed shard for this rank.
         do channel = 30, 32 + max_coulomb_multipole_rank
             path = prefix
@@ -49,11 +58,15 @@ contains
                 path = prefix//"."//suffix
             end if
             if (file_sha256(path//c_null_char, digest) /= 0) error stop "Cannot hash completed spin-angular output"
-            write(unit,'(a)') digest
+            write(unit, '(a)', iostat=record_status, iomsg=record_message) digest
+            if (record_status /= 0) &
+                call fail_file_io("Writing "//prefix//".lbl-source", record_status, record_message)
             if (indexed) exit
         end do
-        write(unit,'(a)') "complete"
-        close(unit)
+        write(unit, '(a)', iostat=record_status, iomsg=record_message) "complete"
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//prefix//".lbl-source", record_status, record_message)
+        call publish_receipt(unit, staging_path, prefix//".lbl-source")
     end subroutine
 
     subroutine open_lbl_block(directory, basis_id, block, rows, prefix, verify_rows)

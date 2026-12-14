@@ -203,20 +203,17 @@ contains
         use rci_restart_records, only: write_rci_restart_identity
         use mpi_io_errors, only: abort_input_mpi
 
+        use posix_services, only: read_random_identity
         integer :: record_item_index, stored_grid_point_count, orbital_index
-        integer :: random_source_unit, random_source_io_status
+        integer :: random_source_io_status
+        character(512) :: random_source_message
         integer(int64) :: restart_run_id(2)
 
         ! Stamp every shard from this cold run with the same 128-bit identity.
         if (mpi_rank == 0) then
-            open(newunit=random_source_unit, file="/dev/urandom", status="old", action="read", &
-                access="stream", form="unformatted", iostat=random_source_io_status)
+            call read_random_identity(restart_run_id, random_source_io_status, random_source_message)
             if (random_source_io_status /= 0) call fail_input_io(random_source_io_status, -1, &
-                & "RCI cannot open /dev/urandom for run identity", abort_input_mpi)
-            read(random_source_unit, iostat=random_source_io_status) restart_run_id
-            if (random_source_io_status /= 0) call fail_input_io(random_source_io_status, random_source_unit, &
-                & "RCI reading run identity", abort_input_mpi)
-            close(random_source_unit)
+                "RCI reading run identity: "//trim(random_source_message), abort_input_mpi)
             if (all(restart_run_id == 0_int64)) call fail_input_io(0, -1, "RCI invalid generated run identity", abort_input_mpi)
         end if
         call mpi_bcast(restart_run_id, size(restart_run_id), mpi_integer8, 0, mpi_comm_world, mpi_error_code)

@@ -16,11 +16,10 @@ contains
 
         ! Local declarations
         integer :: message_index
-        character(len=10) :: routine_names(6)
 
         ! Initial values
-        data routine_names/"   I T L S"," I T L S 2"," I T L S 3", &
-            "AW P 1 L S","WA P 1 L S","       W 1"/
+        character(len=10), parameter :: routine_names(6) = [ &
+            "   I T L S", " I T L S 2", " I T L S 3", "AW P 1 L S", "WA P 1 L S", "       W 1" ]
         if(diagnostic_code > 50) then
             message_index=diagnostic_code-50
             write(error_unit,"(A)") " error in func./sub. "

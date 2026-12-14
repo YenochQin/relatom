@@ -48,9 +48,9 @@ contains
             initial_orbital_energy_parameters(orbital_index) = -1.0_real64
             absolute_kappa = abs(initial_orbital_kappa(orbital_index))
             if (nuclear_model_parameter_count > 0) then
-                initial_orbital_origin_exponents(orbital_index) = dble(absolute_kappa)
+                initial_orbital_origin_exponents(orbital_index) = real(absolute_kappa, kind=real64)
             else if (nuclear_model_parameter_count == 0) then
-                squared_kappa = dble(absolute_kappa*absolute_kappa)
+                squared_kappa = real(absolute_kappa*absolute_kappa, kind=real64)
                 if (squared_kappa >= squared_nuclear_coupling) then
                     initial_orbital_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
                 else

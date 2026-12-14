@@ -24,32 +24,15 @@ contains
 
         ! Local declarations
         integer :: radial_index, zero_baseline_row, small_component_row, large_component_row, radius_column
-        integer :: plot_column_index, plot_row_index
-        real(real64) :: sixty, plot_height_scale, plot_width_scale, maximum_amplitude, minimum_amplitude, &
+        integer :: plot_row_index
+        real(real64) :: maximum_amplitude, minimum_amplitude, &
             & scaled_large_value, scaled_small_value, maximum_radius, amplitude_to_row, &
             index_to_column, small_component_to_row, large_component_to_row
-        logical :: initialize_plot_templates
-        character :: bordered_row*132, dashed_row*132
-        character  :: plot_rows(last_radial_index)*132
+        real(real64), parameter :: plot_height_scale = 54.0_real64, plot_width_scale = 131.0_real64
+        character(132), parameter :: bordered_row = "|"//repeat(" ",130)//"|", dashed_row = repeat("-",132)
+        character(132) :: plot_rows(60)
         character :: large_component_marker, small_component_marker
 
-        ! Initial values
-        data sixty/ 60.0_real64/
-        data plot_height_scale/ 54.0_real64/
-        data plot_width_scale/ 131.0_real64/
-        data initialize_plot_templates/ .true./
-
-        if (initialize_plot_templates) then
-            bordered_row(1:1) = "|"
-            dashed_row(1:1) = "-"
-            do plot_column_index = 2, 131
-                bordered_row(plot_column_index:plot_column_index) = " "
-                dashed_row(plot_column_index:plot_column_index) = "-"
-            end do
-            bordered_row(132:132) = "|"
-            dashed_row(132:132) = "-"
-            initialize_plot_templates = .false.
-        end if
         if (small_component_scale == 0.0_real64) then
             large_component_marker = "X"
             small_component_marker = "-"
@@ -73,7 +56,7 @@ contains
         else
             amplitude_to_row = plot_height_scale/abs(maximum_amplitude - minimum_amplitude)
         end if
-        index_to_column = plot_width_scale/dble(radial_point_count)
+        index_to_column = plot_width_scale/real(radial_point_count, kind=real64)
         if (maximum_amplitude>0.0_real64 .and. minimum_amplitude<0.0_real64) then
             zero_baseline_row = 4 + amplitude_to_row*abs(minimum_amplitude)
         else
@@ -91,7 +74,7 @@ contains
         do radial_index = 1, last_radial_index
             small_component_row = nint(small_component_to_row*small_component(radial_index)) + zero_baseline_row
             large_component_row = nint(large_component_to_row*large_component(radial_index)) + zero_baseline_row
-            radius_column = max(1,nint(dble(radial_index)*index_to_column))
+            radius_column = max(1,nint(real(radial_index, kind=real64)*index_to_column))
             plot_rows(small_component_row)(radius_column:radius_column) = small_component_marker
             plot_rows(large_component_row)(radius_column:radius_column) = large_component_marker
         end do
@@ -104,7 +87,6 @@ contains
         call ensure_debug_output()
         write (angular_debug_unit, '(/,50x," r (max) = ",es11.3e3,"Bohr radii,"," Maximum of functions = ",es11.3e3)') &
             maximum_radius, maximum_amplitude
-        return
         return
     end subroutine plot_radial_orbital_ascii
 end module radial_ascii_plot

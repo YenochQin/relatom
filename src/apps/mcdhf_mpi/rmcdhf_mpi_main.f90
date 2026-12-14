@@ -1,5 +1,7 @@
 ! Optimize orbitals with the MPI MCDHF solver using rank-local MCP files.
 program rmcdhf_mpi_main
+    use input_error_handling, only: close_output
+    use input_error_handling, only: open_required_file
     ! Module dependencies
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
@@ -84,7 +86,8 @@ program rmcdhf_mpi_main
         call report_csf_inputs(output_unit, trim(serial_io_directory)//"/"//calculation_files%descriptors, &
             trim(serial_io_directory)//"/"//calculation_files%header)
         call write_line(output_unit, "  Initial orbitals  "//trim(serial_io_directory)//"/"//calculation_files%initial_orbitals)
-        open(newunit=calculation_log_unit,file=trim(startup_directory)//"/"//calculation_files%scf_log,status="UNKNOWN")
+        call open_required_file(calculation_log_unit, trim(startup_directory)//"/"//calculation_files%scf_log, &
+            action="write", status="unknown")
         write(calculation_log_unit,"(A)") trim(state_name)
         write(calculation_log_unit,"(A)") merge("y","n",use_default_settings)//"            ! Default settings"
     end if
@@ -144,6 +147,7 @@ program rmcdhf_mpi_main
 
     ! Report elapsed time.
 
+    if (mpi_rank == 0) call close_output(calculation_log_unit, calculation_files%scf_log)
     call finish_mpi_application (mpi_rank, start_clock_count)
 
 end program rmcdhf_mpi_main

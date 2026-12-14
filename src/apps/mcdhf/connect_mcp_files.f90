@@ -43,7 +43,8 @@ contains
         file_path = file_prefix(1:file_prefix_length)//".30"
         sparse_input_unit = -1
         open(newunit=sparse_input_unit, file=file_path, form="UNFORMATTED", status="OLD", iostat=io_status, &
-            position="asis")
+            position="asis", &
+            action="read")
         if (io_status /= 0) call fail_input_io(io_status, sparse_input_unit, "spin-angular input open "//trim(file_path))
 
         ! Check each record before using its contents.

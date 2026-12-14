@@ -25,17 +25,19 @@ def main() -> None:
               "implicit none\ncharacter(1024) :: output_path\ncontains\n" + body + "end module\n")
     driver = """program output_probe
 use startup_probe
+use input_error_handling, only: open_required_file
 use mpi_f08
 use program_banners, only: nucleus_startup
 use, intrinsic :: iso_fortran_env, only: int64, output_unit
 implicit none
-integer::rank,ranks,length,status
+integer::rank,ranks,length,status,file_unit
 integer(int64)::count
 character(MPI_MAX_PROCESSOR_NAME)::host
 character(16)::mode
 call get_command_argument(1,mode)
 call get_command_argument(2,output_path)
-call start_mpi_application(rank,ranks,host,length,count,'probe','probe','none','none',mode/='visible',startup=nucleus_startup)
+call start_mpi_application(rank,ranks,host,length,count,'probe','probe','none','none',mode/='visible'.and.mode/='fatal',startup=nucleus_startup)
+if (mode == 'fatal' .and. rank == 1) call open_required_file(file_unit,trim(output_path),'write','new')
 write(output_unit,'(a,i0)') 'visible rank ',rank
 call mpi_barrier(MPI_COMM_WORLD,status)
 call mpi_finalize(status)
@@ -50,6 +52,10 @@ end program
                         str(root / "src/lib/core/terminal_output.f90"),
                         str(root / "src/lib/core/run_timer.f90"),
                         str(root / "src/lib/core/csf_progress.f90"),
+                        str(root / "src/lib/grasp_shared/cal_constants.f90"),
+                        str(root / "src/lib/grasp_shared/grasp_parameters.f90"),
+                        str(root / "src/lib/grasp_shared/input_error_handling.f90"),
+                        str(root / "src/lib/mpi/mpi_io_errors.f90"),
                         str(root / "src/lib/mpi/mpi_runtime.f90"),
                         str(root / "src/lib/mpi/mpi_run_logging.f90"), "probe.f90", "-o", "probe"],
                        cwd=work, env=env, check=True, capture_output=True, text=True)
@@ -71,6 +77,12 @@ end program
                 assert "visible rank 1" not in result.stdout, result.stdout
             if mode == "visible":
                 assert "visible rank 1" in result.stdout, result.stdout
+        # Rank zero reaches a barrier. A worker's required-file failure must abort the group.
+        path = work / "absent" / "report"
+        result = subprocess.run([mpiexec, "-n", "2", str(work / "probe"), "fatal", str(path)],
+                                cwd=work, env=env, capture_output=True, text=True, timeout=20)
+        assert result.returncode != 0 and "MPI rank 1" in result.stderr, result.stderr
+        assert str(path) in result.stderr and not path.exists(), result.stderr
     print("MPI worker output: quiet, visible and nonfatal open failure passed on two ranks")
 
 

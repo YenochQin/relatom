@@ -28,14 +28,14 @@ contains
         call decode_jj_subshell_term(one_electron_term_index,two_orbital_j,two_ket_q,two_ket_seniority,two_ket_term_j)
         operator_q_projection=half
         bra_occupation=2
-        bra_q=half*dble(two_bra_q)
-        ket_q=half*dble(two_ket_q)
-        bra_q_projection=-half*dble(half*(two_orbital_j+1)-bra_occupation)
-        ket_q_projection=-half*dble(half*(two_orbital_j+1)-(bra_occupation-1))
+        bra_q=half*real(two_bra_q, kind=real64)
+        ket_q=half*real(two_ket_q, kind=real64)
+        bra_q_projection=-half*real(half*(two_orbital_j+1)-bra_occupation, kind=real64)
+        ket_q_projection=-half*real(half*(two_orbital_j+1)-(bra_occupation-1), kind=real64)
         call evaluate_quasispin_cg_rank_half(ket_q,ket_q_projection,operator_q_projection,bra_q,bra_q_projection,cg_coefficient)
-        if(dabs(cg_coefficient) < angular_tolerance) return
-        normalization_squared=dble(bra_occupation*(two_bra_q+1)*(two_bra_term_j+1))
-        reduced_cfp=dsqrt(normalization_squared)/cg_coefficient
+        if(abs(cg_coefficient) < angular_tolerance) return
+        normalization_squared=real(bra_occupation*(two_bra_q+1)*(two_bra_term_j+1), kind=real64)
+        reduced_cfp=sqrt(normalization_squared)/cg_coefficient
         phase_exponent=-bra_occupation-1
         if((phase_exponent/2)*2 /= phase_exponent)reduced_cfp=-reduced_cfp
         return

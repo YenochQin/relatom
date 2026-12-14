@@ -7,6 +7,7 @@ module radial_grid_setup
     public :: initialize_radial_grid, write_radial_grid_parameters, write_radial_grid_summary
 contains
     subroutine initialize_radial_grid
+        use hartree_yz_functions, only: invalidate_hartree_powers
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
@@ -23,6 +24,7 @@ contains
             & grid_step_ratio, previous_radius_estimate, radius_estimate, transformed_coordinate, shifted_radius_estimate, &
             & grid_equation_residual, &
             inverse_grid_equation_derivative, radius_correction
+        call invalidate_hartree_powers()
         ! Add ten workspace samples beyond the active grid.
         grid_points_with_padding = radial_point_count + 10
         radial_grid(1) = 0.0_real64
@@ -47,7 +49,7 @@ contains
             previous_radius_estimate = 0.0_real64
             radius_estimate = 0.0_real64
             do radial_index = 2, grid_points_with_padding
-                transformed_coordinate = transformed_grid_step*dble(radial_index - 1)
+                transformed_coordinate = transformed_grid_step*real(radial_index - 1, kind=real64)
                 do
                     shifted_radius_estimate = radius_estimate + radial_grid_scale
                     grid_equation_residual = log(shifted_radius_estimate/radial_grid_scale) + grid_step_ratio*radius_estimate &

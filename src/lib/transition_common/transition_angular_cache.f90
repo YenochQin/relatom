@@ -20,6 +20,7 @@ module transition_angular_cache
 
 contains
     subroutine open_cache(names, multipole, ranks, rank, unit, key, available)
+        use input_error_handling, only: open_required_file
         use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         character(*), intent(in) :: names(2)
         integer, intent(in) :: multipole, ranks, rank
@@ -47,9 +48,11 @@ contains
         inquire(file=path, exist=exists)
         available = .false.
         if (exists) then
-            ! Verify the completion record before checking the first block header.
-            open(newunit=unit, file=path, status="old", action="read", form="unformatted", position="append")
-            backspace(unit, iostat=status)
+            ! A cache that cannot be opened or rewound is not a reusable input.
+            unit = -1
+            open(newunit=unit, file=path, status="old", action="read", form="unformatted", position="append", &
+                iostat=status)
+            if (status == 0) backspace(unit, iostat=status)
             if (status == 0) read(unit, iostat=status) stored
             if (status == 0) then
                 available = stored%version == key%version .and. all(stored%bases == key%bases) .and. &
@@ -59,27 +62,38 @@ contains
             if (available) then
                 ! MPI block headers contain two additional fields, including in single-rank runs.
                 fields = merge(6, 4, rank >= 0)
-                rewind(unit)
-                read(unit, iostat=status) header(:fields)
+                rewind(unit, iostat=status)
+                if (status == 0) read(unit, iostat=status) header(:fields)
                 available = status == 0
                 if (available) available = all(header(:4) == [1, 1, orbital_count, requested_multipole_count])
                 if (available .and. rank >= 0) available = all(header(5:6) == [ranks, rank])
             end if
             if (available) then
-                rewind(unit)
+                rewind(unit, iostat=status)
+                available = status == 0
+            end if
+            if (available) then
                 call write_line(output_unit, rank_prefix(rank, ranks)// &
                     "Angular data read from file: "//path)
                 return
             end if
-            close(unit)
+            if (unit /= -1) close(unit)
             write(error_unit,*) rank_prefix(rank, ranks)// &
                 "Rebuilding incompatible or incomplete transition cache: ", path
         end if
         ! Scratch and persistent files use the same angular record layout.
         if (angular_output_dump_flag == 1) then
-            open(newunit=unit, file=path, status="replace", form="unformatted")
+            call open_required_file(unit, path, &
+                action="readwrite", status="replace", form="unformatted")
         else
-            open(newunit=unit, status="scratch", form="unformatted")
+            block
+                use input_error_handling, only: fail_file_io
+                integer :: file_status
+                character(512) :: file_message
+                open(newunit=unit, status="scratch", form="unformatted", &
+                    action="readwrite", iostat=file_status, iomsg=file_message)
+                if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
+            end block
         end if
     end subroutine open_cache
 end module transition_angular_cache
