@@ -138,7 +138,7 @@ program rci_main
         ! Proceed with the CI calculation
         write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (core_subshell_count, max_orbital_two_j)
+        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j)
         call close_output(summary_output_unit, trim(state_name)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)

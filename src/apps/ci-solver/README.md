@@ -7,6 +7,9 @@
 写出 `name.cimix`、`name.cisum`、`name.ci-solver.log` 和续算文件 `name.rci.restart`。
 `name.cimix` 可用于生成能级表，也可作为原子性质程序的 CI 输入。
 
+在标准输出中搜索 `BEGIN CI block` 和 `END CI block` 可定位每个对称性块。起始行列出块号与总块数、
+J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束后输出。
+
 [能级表程序](../energy-levels/README.md) · [MPI 版本](../ci-solver_mpi/README.md)
 
 ## 构建

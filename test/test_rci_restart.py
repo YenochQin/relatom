@@ -110,6 +110,11 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 failures.append(f"{work.name}: exit={result.returncode}, expected {diagnostic}; see {work}")
         elif result.returncode != 0 or not complete:
             raise RuntimeError(f"{work.name}: exit={result.returncode}; see {work}\n{output}")
+        elif command[-1] == str(rci):
+            begin = "==== BEGIN CI block 1/1 | J/parity=0+ | CSFs=4 | roots=2 "
+            end = "---- END CI block 1/1 | J/parity=0+ "
+            assert output.count(begin) == output.count(end) == 1, output
+            assert output.index(begin) < output.index("Entering QED") < output.index(end) < output.index("[Output]"), output
         return output
 
     run([str(estimator)], cold, "case\ny\n2\n*\n")
@@ -117,6 +122,9 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     command = [*launcher, str(rci)]
     output = run(command, cold, "y\ncase\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1-2\n")
     if launcher:
+        assert "Hamiltonian block 1: CSF 1/4 (rank 0)" in output, output
+        for rank in range(1, ranks):
+            assert f"Hamiltonian block 1: CSF {rank + 1}/4 (rank {rank})" not in output, output
         assert "rows read from restart file" not in output, output
         assert "rows read from restart file" not in (cold / "case.cisum").read_text()
     files = sorted(path.relative_to(cold) for path in cold.rglob("case.rci*.restart"))
@@ -151,6 +159,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     output = run(command, warm, restart_answers)
     assert output.count("rows read from restart file") == ranks, output
     if launcher:
+        assert "Hamiltonian block 1: CSF " not in output, output
         assert (warm / "case.cisum").read_text().count("rows read from restart file") == 1
         for rank in range(ranks):
             assigned = len(range(rank, 4, ranks))
@@ -162,15 +171,22 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     partial = root / "partial"
     shutil.copytree(cold, partial)
     (partial / "case.cimix").unlink()
-    path = partial / files[-1]
-    rows = records(path)
-    orbital_count = RESTART_BASIS.unpack(rows[1])[2]
+    # Leave rank 0 complete in multi-rank tests. Exercise one or several workers.
+    missing_ranks = (1, 3) if ranks == 4 else (ranks - 1,)
+    orbital_count = RESTART_BASIS.unpack(records(partial / files[-1])[1])[2]
     matrix_header = 7 + 2 * orbital_count
-    write_records(path, rows[:matrix_header])
+    for rank in missing_ranks:
+        path = partial / files[rank]
+        write_records(path, records(path)[:matrix_header])
     output = run(command, partial, restart_answers)
     if launcher:
-        assigned = len(range(ranks - 1, 4, ranks))
-        assert f"Rank {ranks - 1}: 0 (total {assigned}) rows read from restart file" in output, output
+        for rank in range(ranks):
+            assigned = len(range(rank, 4, ranks))
+            saved = 0 if rank in missing_ranks else assigned
+            assert f"Rank {rank}: {saved} (total {assigned}) rows read from restart file" in output, output
+            progress = f"Hamiltonian block 1: CSF {rank + 1}/4 (rank {rank})"
+            assert (progress in output) == (rank in missing_ranks), output
+        assert all((cold / file).read_bytes() == (partial / file).read_bytes() for file in files)
     compare_roots(cold, partial)
     checks = [check_eigenpairs(work, files) for work in (cold, warm, partial)]
     print(f"{rci.name}/{ranks}: both roots reproduced; max normalized residual "
@@ -188,7 +204,11 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         for file in files:
             rows = records(resumed / file)
             write_records(resumed / file, rows[:matrix_header + 2])
-        run(command, resumed, "n\ncase\ny\ny\n1-2\n")
+        output = run(command, resumed, "n\ncase\ny\ny\n1-2\n")
+        if launcher:
+            assert f"Hamiltonian block 1: CSF {ranks + 1}/4 (rank 0)" in output, output
+            if ranks == 2:
+                assert "Hamiltonian block 1: CSF 4/4 (rank 1)" not in output, output
         compare_roots(qed, resumed)
         assert all((qed / file).read_bytes() == (resumed / file).read_bytes() for file in files)
         original_mix = (resumed / "case.cimix").read_bytes()

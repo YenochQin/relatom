@@ -24,6 +24,13 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 
 ## 续算文件定位
 
+在标准输出中搜索 `BEGIN CI block` 和 `END CI block` 可定位每块的起止位置。rank 0 在块开始时列出块号与总块数、
+J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成，`END CI block` 在该块的能级和 QED 处理结束后输出。
+
+冷启动或 rank 0 需要补算时，只有 rank 0 报告矩阵组装进度。续算时若 rank 0 已读全当前块，仍有缺行的各个 rank
+分别报告当前处理的全局 CSF 编号，例如 `Hamiltonian block 5: CSF 463445/810146 (rank 4)`。
+分母是该块的 CSF 总数。所有 rank 完成组装后，rank 0 输出 `assembly complete`。
+
 [扫描器](../../lib/ci-solver_common/rci_restart_records.f90)按本地行顺序读取完整记录。缺少块头或下一行时，仅在遇到文件结束标记后回退一次，从该处补写。已有完整块保持在块尾。[回读](../../lib/ci-solver_common/rci_matrix_file_position.f90)从块尾逐条回退当前块的本地行和一条块头记录，不再从文件头跳过历史矩阵。磁盘模式在一次完整读取中同时取对角元和前导初猜，后续每批乘积也读到块尾。
 
 仍使用原有的顺序非格式化记录。已损坏的分片需要从有效记录边界恢复副本。请保留原件。

@@ -1,7 +1,7 @@
 ! Exercise output limits without generating a large CSF basis or starting MPI.
 program terminal_output_probe
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use terminal_output, only: report_pair_counts
+    use terminal_output, only: report_pair_counts, report_ci_block_start, report_ci_block_end
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels, orbital_energy_parameters
     use scf_iteration_output, only: write_orbital_heading, write_orbital_update, write_average_energy, write_iteration_heading
     use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
@@ -37,4 +37,9 @@ program terminal_output_probe
     call write_iteration_heading(4)
     call write_iteration_heading(999)
     call write_iteration_heading(1000)
+
+    call report_ci_block_start(4, 5, "    3-  ", 791144, 3)
+    call report_ci_block_end(4, 5, "    3-  ")
+    call report_ci_block_start(5, 5, "    4-  ", 810146, 1)
+    call report_ci_block_end(5, 5, "    4-  ")
 end program terminal_output_probe

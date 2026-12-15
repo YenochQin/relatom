@@ -9,7 +9,7 @@ contains
 
     subroutine assemble_hamiltonian_block (mpi_rank, mpi_process_count, symmetry_block_index, &
         & closed_shell_breit_shift,first_local_csf_column, initial_stored_element_count, &
-        inverse_nuclear_mass,csf_self_energies,cache)
+        inverse_nuclear_mass, csf_self_energies, cache, report_progress)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
         use grasp_parameters, only: orbital_index_radix
@@ -73,6 +73,7 @@ contains
         real(real64)        :: closed_shell_breit_shift, inverse_nuclear_mass
         real(real64) :: csf_self_energies(*)
         type(reuse_block), intent(inout) :: cache
+        logical, intent(in) :: report_progress
 
         ! Local declarations
         real(real64) :: shell_coefficients(max_orbitals)
@@ -129,8 +130,8 @@ contains
         ! Process the lower-triangular rows assigned to this rank.
 
         do bra_csf_index = first_local_csf_column, csf_count, mpi_process_count
-            if (mpi_rank == 0) call progress%report("Hamiltonian", symmetry_block_index, bra_csf_index, csf_count, &
-                distributed=.true.)
+            if (report_progress) call progress%report("Hamiltonian", symmetry_block_index, bra_csf_index, csf_count, &
+                reporting_rank=mpi_rank)
             stored_row_element_count = 0    ! counter - Number of non-zeros of this row
 
             ! Check whether the angular data for this row can be reused.

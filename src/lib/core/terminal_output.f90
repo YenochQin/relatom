@@ -8,6 +8,7 @@ module terminal_output
     public :: write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
     public :: report_block_sparsity, rank_prefix
     public :: report_mixing_counts, report_mixing_block, report_mixing_heading
+    public :: report_ci_block_start, report_ci_block_end
 contains
     ! Prefer complete path components or words. Never drop bytes from long filenames.
     ! Count UTF-8 sequences as one or (conservatively) two columns, keeping them intact.
@@ -49,6 +50,29 @@ contains
         end do
         write (unit, "(2a)") prefix, text(first:last)
     end subroutine write_line
+
+    subroutine report_ci_block_start(block_index, block_count, symmetry, csf_count, root_count)
+        integer, intent(in) :: block_index, block_count, csf_count, root_count
+        character(*), intent(in) :: symmetry
+        character(128) :: heading
+
+        write (heading, "(a,i0,a,i0,3a,i0,a,i0)") "==== BEGIN CI block ", block_index, "/", block_count, &
+            " | J/parity=", trim(adjustl(symmetry)), " | CSFs=", csf_count, " | roots=", root_count
+        write (output_unit, "(a)") ""
+        call write_line(output_unit, trim(heading)//" "//repeat("=", max(4, terminal_columns - len_trim(heading) - 1)))
+        flush (output_unit)
+    end subroutine report_ci_block_start
+
+    subroutine report_ci_block_end(block_index, block_count, symmetry)
+        integer, intent(in) :: block_index, block_count
+        character(*), intent(in) :: symmetry
+        character(128) :: heading
+
+        write (heading, "(a,i0,a,i0,2a)") "---- END CI block ", block_index, "/", block_count, &
+            " | J/parity=", trim(adjustl(symmetry))
+        call write_line(output_unit, trim(heading)//" "//repeat("-", max(4, terminal_columns - len_trim(heading) - 1)))
+        flush (output_unit)
+    end subroutine report_ci_block_end
 
     subroutine report_csf_inputs(unit, descriptor, header)
         integer, intent(in) :: unit

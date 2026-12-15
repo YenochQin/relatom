@@ -26,7 +26,7 @@ contains
         use input_error_handling, only: fail_input_io
 
         use mpi_io_errors, only: abort_input_mpi
-        use mpi_state, only: mpi_allreduce, mpi_comm_world, mpi_logical, mpi_lor
+        use mpi_state, only: mpi_allreduce, mpi_bcast, mpi_comm_world, mpi_logical, mpi_lor
 
         ! Procedure interfaces
         use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
@@ -48,7 +48,7 @@ contains
         integer :: occupation_csf_index
         type(reuse_block) :: cache
         integer :: mpi_return_code
-        logical :: rank_has_saved_header, any_rank_has_saved_header
+        logical :: rank_has_saved_header, any_rank_has_saved_header, root_needs_assembly
 
         stored_matrix_element_count = 0
         hamiltonian_energy_shift    = 0.0_real64
@@ -61,11 +61,17 @@ contains
 
         local_row_count = (csf_count - mpi_rank - 1 + mpi_process_count)/mpi_process_count
 
+        root_needs_assembly = .true.
         if (is_restart) then
             write (output_unit, "(a,i0,a,i0,a,i0,a)") "Rank ", mpi_rank, ": ", restart_rows_read, &
                 " (total ", local_row_count, ") rows read from restart file"
+            flush (output_unit)
             if (mpi_rank == 0) write (summary_output_unit, *) restart_rows_read, " (total ", local_row_count, &
                 ") rows read from restart file"
+
+            ! Decide once per block, before ranks with complete shards skip the row loop.
+            if (mpi_rank == 0) root_needs_assembly = restart_rows_read < local_row_count
+            call mpi_bcast(root_needs_assembly, 1, mpi_logical, 0, mpi_comm_world, mpi_return_code)
         end if
 
         ! The scan left us at the first unwritten record, including a clean EOF.
@@ -91,7 +97,7 @@ contains
             call assemble_hamiltonian_block (mpi_rank, mpi_process_count, symmetry_block_index, closed_shell_breit_shift, &
                 & first_unrestored_csf_index, &
                 & stored_matrix_element_count, inverse_nuclear_mass, &
-                csf_self_energies, cache)
+                csf_self_energies, cache, report_progress=mpi_rank == 0 .or. .not. root_needs_assembly)
         else
             block_stored_element_count = stored_matrix_element_count
             block_assembly_csf_count = csf_count

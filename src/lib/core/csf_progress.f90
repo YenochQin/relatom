@@ -15,18 +15,19 @@ module csf_progress
     end type csf_progress_reporter
 contains
 
-    ! Use a fresh reporter for each basis, block or block pair. In MPI, call on rank 0 only.
-    subroutine report_csf_progress(progress, phase, block_index, csf_index, csf_count, distributed, final_block_index)
+    ! Each reporting rank uses a fresh reporter for each basis, block or block pair.
+    subroutine report_csf_progress(progress, phase, block_index, csf_index, csf_count, distributed, final_block_index, &
+        reporting_rank)
         class(csf_progress_reporter), intent(inout) :: progress
         character(*), intent(in) :: phase
         integer, intent(in) :: csf_index, csf_count
         integer, intent(in), optional :: block_index
         logical, intent(in), optional :: distributed
-        integer, intent(in), optional :: final_block_index
+        integer, intent(in), optional :: final_block_index, reporting_rank
         integer(int64) :: current_tick, ticks_per_second, interval_seconds
         character(32) :: block_label
-        character(9) :: rank_suffix
-        character(len(phase) + 80) :: progress_line
+        character(24) :: rank_suffix
+        character(len(phase) + 96) :: progress_line
 
         call system_clock(current_tick)
         if (progress%last_report_tick >= 0) then
@@ -56,7 +57,9 @@ contains
             end if
         end if
         rank_suffix = ""
-        if (present(distributed)) then
+        if (present(reporting_rank)) then
+            write (rank_suffix, "(a,i0,a)") " (rank ", reporting_rank, ")"
+        else if (present(distributed)) then
             if (distributed) rank_suffix = " (rank 0)"
         end if
         write (progress_line, "(3a,i0,a,i0,a)") trim(phase), trim(block_label), &

@@ -8,8 +8,9 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
-    subroutine solve_hamiltonian_blocks (unused_core_subshell_count, max_orbital_two_j)
+    subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j)
         ! Module dependencies
+        use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
         use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
@@ -63,7 +64,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: unused_core_subshell_count
+        character(*), intent(in) :: block_labels(:)
         integer,  intent(in):: max_orbital_two_j
 
         ! Local declarations
@@ -90,6 +91,8 @@ contains
             active_level_count   =   eigenvector_counts_by_block(symmetry_block_index)
             highest_active_level_index = highest_selected_level_by_block(symmetry_block_index)
             active_csf_cutoffs(1)  = csf_cutoff_by_block(symmetry_block_index)
+            call report_ci_block_start(symmetry_block_index, symmetry_block_count, &
+                block_labels(symmetry_block_index), csf_count, active_level_count)
             allocate(csf_self_energies(csf_count), stat=storage_status)
             if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate csf_self_energies"
             allocate(orbital_occupation_weights(orbital_count), stat=storage_status)
@@ -264,6 +267,8 @@ contains
                 write(error_unit,'(a)') "solve_hamiltonian_blocks: orbital_occupation_weights is not allocated"
             end if
 
+            call report_ci_block_end(symmetry_block_index, symmetry_block_count, &
+                block_labels(symmetry_block_index))
         end do
         ! Finalize the CI mixing stream and close the local restart file.
         call close_mixing_stream(mixing_output_unit)
