@@ -8,7 +8,6 @@ program rci_storage
     use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
     use grasp_parameters, only: csf_angular_code_count, csf_total_j_slot, csf_parity_slot
     use orbital_csf_basis, only: csf_count
-    use rci_matrix_file_position, only: nposition
     use selected_level_indices, only: active_level_count, highest_active_level_index, active_level_indices
     use sparse_hamiltonian_storage, only: stored_matrix_element_count
 #ifdef CHECK_MPI
@@ -76,7 +75,6 @@ program rci_storage
     open(newunit=summary_output_unit, status="scratch", form="formatted")
     open(newunit=restart_matrix_unit, status="scratch", form="unformatted")
     write(restart_matrix_unit) "preceding block"
-    nposition = 1
     write(restart_matrix_unit) order, order, mpi_rank, mpi_process_count
     stored_matrix_element_count = 0_int64
     do column = mpi_rank + 1, order, mpi_process_count
@@ -104,6 +102,8 @@ program rci_storage
         previous = csf_mixing_coefficients
         deallocate(shifted_eigenvalues,csf_mixing_coefficients)
         write(restart_matrix_unit) "next block  "
+        ! Like a completed restart scan, enter at the end of the current block.
+        backspace(restart_matrix_unit)
         call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, leading_order, memory_limit)
         read(restart_matrix_unit) next_record
         if (next_record /= "next block") error stop "CI restart cursor"

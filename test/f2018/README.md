@@ -333,6 +333,13 @@ and check the next record and oriented coefficients. The production applications
 
 ## RCI restart records
 
+`f2018_rci_restart_position` replays partial and complete scans on a synthetic
+rank 4 of 48 with 6,097 saved rows, then 16,483 and 16,878 complete rows in
+successive blocks. It includes 157,308- and 131,076-byte row payloads. After
+appending the second block it rereads both blocks and verifies their row
+counts, entry counts and diagonal sums. `f2018_sparse_offset_counts` also
+checks immediate append after EOF at a missing header and inside a block.
+
 `ci-solver_restart_serial` and `ci-solver_restart_mpi_{1,2,4}` use `wfn-estimator` and
 the production RCI writer to prepare a four-CSF block with two selected roots.
 Each test compares a fresh calculation, a restart with a complete matrix and

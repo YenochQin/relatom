@@ -40,7 +40,6 @@ contains
             vacuum_polarization_integral_count, vacuum_polarization_integral_values
         use kinetic_energy_integral_table, only: kinetic_integral_indices, kinetic_integral_count, kinetic_integral_values
         use vinti_integral_table, only: vinti_integral_indices, vinti_integral_count, vinti_integral_values
-        use rci_matrix_file_position, only: nposition
 
         ! Procedure interfaces
         use prepare_correction_integral_tables_interface, only: prepare_correction_integral_tables
@@ -75,7 +74,7 @@ contains
         real(real64), pointer :: csf_self_energies(:), orbital_occupation_weights(:), corrected_level_energies(:)
         integer(int64) :: max_rank_stored_element_count
         integer :: mpi_rank, mpi_process_count,  block_two_j_plus_one, block_parity_sign
-        integer :: previous_block_index, local_csf_record_count, level_index, coefficient_csf_index, orbital_index
+        integer :: level_index, coefficient_csf_index, orbital_index
         integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index
 
         mpi_rank = 0
@@ -97,16 +96,6 @@ contains
             if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate orbital_occupation_weights"
             do csf_index=1,csf_count
                 csf_self_energies(csf_index) = 0.0_real64
-            end do
-
-            ! Skip the fixed restart header and two radial records per orbital.
-            nposition = 7 + orbital_count + orbital_count
-            do previous_block_index = 1, symmetry_block_index - 1
-                local_csf_record_count = (csf_counts_by_block(previous_block_index) - mpi_rank - 1 + mpi_process_count) / &
-                    & mpi_process_count
-                if (csf_counts_by_block(previous_block_index) < mpi_process_count) local_csf_record_count = &
-                    & csf_counts_by_block(previous_block_index) / (mpi_rank+1)
-                nposition = nposition + local_csf_record_count + 1
             end do
 
             ! Each rank must have at least one row in this block.

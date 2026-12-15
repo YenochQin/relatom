@@ -13,8 +13,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift
         use ci_restart_units, only: restart_matrix_unit
-        use rci_matrix_file_position, only: nposition
-        use file_positioning, only: position_calculation_file
+        use rci_matrix_file_position, only: revisit_rci_block
         use sparse_dot_and_scatter, only: sparse_dot_scatter
         implicit none (type, external)
 
@@ -39,7 +38,7 @@ contains
 
         output_vectors = 0.0_real64
 
-        call position_calculation_file (0, restart_matrix_unit, nposition)
+        call revisit_rci_block(restart_matrix_unit, matrix_order, mpi_rank, mpi_process_count)
 
         read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
         if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) stop &

@@ -16,7 +16,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use rci_matrix_file_position, only: nposition
+        use rci_matrix_file_position, only: revisit_rci_block
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
             matrix_partner_indices
         use orbital_csf_basis, only: csf_count
@@ -31,9 +31,6 @@ contains
 
         ! Procedure interfaces
         use multiply_restart_hamiltonian_interface, only: multiply_restart_hamiltonian
-
-        ! Module dependencies
-        use file_positioning, only: position_calculation_file
 
         ! Procedure interfaces
         use initialize_sparse_eigenvectors_interface, only: initialize_sparse_eigenvectors
@@ -63,7 +60,7 @@ contains
         integer :: storage_status
         integer(int64) :: matrix_offset, local_packed_element_count
         integer(int64) :: estimated_sparse_storage_words
-        integer :: mpi_rank, mpi_process_count, local_row_count, matrix_row_index, packed_element_count, file_csf_count, &
+        integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, file_csf_count, &
             & file_first_order_cutoff, file_mpi_rank, &
             file_mpi_process_count, selected_position, stored_entry_count, stored_entry_index, first_requested_root_index, &
                 & computed_root_count, lapack_eigenvalue_count, lapack_status, source_position, matrix_storage_mode, &
@@ -72,11 +69,10 @@ contains
                 & lowest_pair_index, &
             highest_pair_index, initial_vector_count, iteration_count, matrix_vector_product_count, davidson_status, &
                 & level_index, dominant_csf_index
-        integer :: restart_record_index
         integer :: selected_level_index
         integer :: component_csf_index
         real(real64) :: stored_closed_shell_breit_shift,  unused_real_value, &
-            stored_diagonal_value, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
+            eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 & initial_eigenvalue_placeholder, dominant_amplitude_magnitude, &
             & amplitude_magnitude, absolute_eigenvalue_tolerance
 
@@ -86,12 +82,6 @@ contains
         absolute_eigenvalue_tolerance = 2*dlamch("S")
         mpi_rank = 0
         mpi_process_count = 1
-
-        ! The restart block contains a header followed by the rows assigned to this rank.
-
-        local_row_count = (csf_count - mpi_rank - 1 + mpi_process_count)/mpi_process_count
-        if (csf_count < mpi_process_count) local_row_count = csf_count/(mpi_rank + 1)
-        call position_calculation_file (0, restart_matrix_unit, nposition)
 
         if (csf_count == 1) then
             write (summary_output_unit, *) "Trivial eigenvalue problem."
@@ -103,12 +93,8 @@ contains
             shifted_eigenvalues(1) = 0.0_real64
             csf_mixing_coefficients(1) = 1.0_real64
 
-            ! Advance past the restart header and rows for this block.
-            do restart_record_index = 1, local_row_count + 1
-                read (restart_matrix_unit)
-            end do
-
         else
+            call revisit_rci_block(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
             if (csf_count <= dense_initial_csf_limit) then
                 packed_element_count = (csf_count*(csf_count + 1))/2
                 if (mpi_rank == 0) then
@@ -238,18 +224,7 @@ contains
                     use_restart_storage = .true.
                     use_sparse_storage = .true.
                     matrix_storage_mode = 1
-
-
-                    read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
-                    if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) &
-                        & stop &
-                        "diagonalize_hamiltonian_block:2"
-
-                    do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                        read (restart_matrix_unit) stored_entry_count, stored_closed_shell_breit_shift, (unused_real_value, &
-                            & stored_entry_index=2,stored_entry_count), stored_diagonal_value
-                        matrix_diagonal(matrix_row_index) = stored_diagonal_value - hamiltonian_energy_shift
-                    end do
+                    ! The disk initial estimate also collects the full diagonal.
 
                 else
                     use_restart_storage = .false.
@@ -368,9 +343,8 @@ contains
                 case (1)
                     ! Use the restart file for sparse matrix-vector products.
                     write (output_unit, *) " Initializing eigenvectors from the sparse matrix on disk"
-                    call position_calculation_file (0, restart_matrix_unit, nposition)
                     call initialize_sparse_eigenvectors (dense_initial_csf_limit, csf_count, mpi_rank, mpi_process_count, &
-                        initial_vector_count, real_workspace, restart_matrix_unit, hamiltonian_energy_shift)
+                        initial_vector_count, real_workspace, restart_matrix_unit, hamiltonian_energy_shift, matrix_diagonal)
 
                     call solve_davidson_eigenpairs (multiply_restart_hamiltonian, csf_count, subspace_limit, matrix_diagonal, &
                         & lowest_pair_index, &

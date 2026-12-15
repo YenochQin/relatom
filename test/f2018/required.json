@@ -49,6 +49,7 @@
         "f2018_breit_radial",
         "f2018_array_memory",
         "f2018_sparse_offset_counts",
+        "f2018_rci_restart_position",
         "f2018_mixing_output",
         "f2018_nmtejj_parity",
         "f2018_acceptance_driver",

@@ -11,22 +11,26 @@ module initialize_sparse_eigenvectors_interface
     private
     public :: initialize_sparse_eigenvectors
 contains
-    subroutine initialize_sparse_eigenvectors(order, n, roots, basis, shift, block_index)
+    subroutine initialize_sparse_eigenvectors(order, n, roots, basis, shift, block_index, diagonal)
         integer, intent(in) :: order, n, roots, block_index
         real(real64), intent(in) :: shift
         real(real64), contiguous, intent(inout) :: basis(:)
+        real(real64), allocatable, intent(out) :: diagonal(:)
         real(real64), allocatable :: packed(:), values(:)
         integer, allocatable :: partners(:)
         integer :: column, count, status
         integer(int64) :: offset
 
         call allocate_packed(order, packed)
-        allocate(values(order), partners(order), stat=status)
+        allocate(values(n), partners(n), diagonal(n), stat=status)
         if (status /= 0) call fail_input_io_mpi(status, -1, "CI restart leading block allocation")
+        diagonal = 0
         call begin_restart_block(n)
-        do column = mpi_rank+1,order,mpi_process_count
+        do column = mpi_rank+1,n,mpi_process_count
             call read_restart_column(column, count, values, partners)
             values(count) = values(count)-shift
+            diagonal(column) = values(count)
+            if (column > order) cycle
             offset = int(column,int64)*(column-1)/2
             packed(offset+partners(:count)) = values(:count)
         end do

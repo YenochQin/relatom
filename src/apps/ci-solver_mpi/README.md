@@ -22,6 +22,12 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 
 设 `RELATOM_DAVIDSON_CHECKS=1` 开启[批次、基和缓存检查](../../lib/davidson_eigensolver/readme.md#mpi-诊断)。诊断会增加矩阵乘法和读盘量。`Davidson verified` 是对最终向量重新施加平移算子的检查，`2048` 表示达到迭代上限。
 
+## 续算文件定位
+
+[扫描器](../../lib/ci-solver_common/rci_restart_records.f90)按本地行顺序读取完整记录。缺少块头或下一行时，仅在遇到文件结束标记后回退一次，从该处补写。已有完整块保持在块尾。[回读](../../lib/ci-solver_common/rci_matrix_file_position.f90)从块尾逐条回退当前块的本地行和一条块头记录，不再从文件头跳过历史矩阵。磁盘模式在一次完整读取中同时取对角元和前导初猜，后续每批乘积也读到块尾。
+
+仍使用原有的顺序非格式化记录。已损坏的分片需要从有效记录边界恢复副本。请保留原件。
+
 ## 逐文件计算与数据流程
 
 以 Suite `72eaa7b0` 为基线，按当前工作树中的应用源码和 CMake 清单核对。

@@ -8,7 +8,7 @@ module initialize_sparse_eigenvectors_interface
 contains
 
     subroutine initialize_sparse_eigenvectors (initial_submatrix_limit, csf_count, mpi_rank, mpi_process_count, &
-        initial_vector_count, trial_basis, restart_matrix_unit, hamiltonian_energy_shift)
+        initial_vector_count, trial_basis, restart_matrix_unit, hamiltonian_energy_shift, matrix_diagonal)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
 
@@ -22,6 +22,7 @@ contains
         integer, intent(in) :: initial_submatrix_limit, csf_count, mpi_rank, mpi_process_count, initial_vector_count, &
             & restart_matrix_unit
         real(real64), intent(in) :: hamiltonian_energy_shift
+        real(real64), intent(out) :: matrix_diagonal(csf_count)
         real(real64), intent(inout):: trial_basis(*)
 
         ! Local declarations
@@ -54,13 +55,15 @@ contains
 
         ! Store the lower-triangular rows as upper-triangular columns for LAPACK.
 
-        do matrix_row_index = mpi_rank + 1, initial_submatrix_order, mpi_process_count
-            packed_row_offset = (matrix_row_index*(matrix_row_index-1))/2
+        ! Consume all rows so the next product starts at the end of this block.
+        do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
             read (restart_matrix_unit) stored_entry_count,stored_closed_shell_breit_shift, &
                 & (stored_row_values(stored_entry_index),stored_entry_index=1,stored_entry_count), &
                 (stored_partner_indices(stored_entry_index),stored_entry_index=1,stored_entry_count)
             stored_row_values(stored_entry_count) = stored_row_values(stored_entry_count) - hamiltonian_energy_shift
-            ! Shift the diagonal
+            matrix_diagonal(matrix_row_index) = stored_row_values(stored_entry_count)
+            if (matrix_row_index > initial_submatrix_order) cycle
+            packed_row_offset = (matrix_row_index*(matrix_row_index-1))/2
             do stored_entry_index = 1, stored_entry_count
                 packed_submatrix(stored_partner_indices(stored_entry_index) + packed_row_offset) = &
                     & stored_row_values(stored_entry_index)

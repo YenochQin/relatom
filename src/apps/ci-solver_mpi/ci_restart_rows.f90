@@ -3,22 +3,17 @@ module ci_restart_rows
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use ci_restart_units, only: restart_matrix_unit
-    use rci_matrix_file_position, only: nposition
+    use rci_matrix_file_position, only: revisit_rci_block
     use mpi_state, only: mpi_rank, mpi_process_count
-    use mpi_io_errors, only: fail_input_io_mpi
+    use mpi_io_errors, only: fail_input_io_mpi, abort_input_mpi
     implicit none (type, external)
     private
     public :: begin_restart_block, read_restart_column
 contains
     subroutine begin_restart_block(n)
         integer, intent(in) :: n
-        integer :: record, status, order, cutoff, rank, ranks
-        rewind(restart_matrix_unit, iostat=status)
-        if (status /= 0) call fail_input_io_mpi(status, restart_matrix_unit, "CI restart rewind")
-        do record = 1,nposition
-            read(restart_matrix_unit, iostat=status)
-            if (status /= 0) call fail_input_io_mpi(status, restart_matrix_unit, "CI restart positioning")
-        end do
+        integer :: status, order, cutoff, rank, ranks
+        call revisit_rci_block(restart_matrix_unit, n, mpi_rank, mpi_process_count, abort_input_mpi)
         read(restart_matrix_unit, iostat=status) order, cutoff, rank, ranks
         if (status /= 0) call fail_input_io_mpi(status, restart_matrix_unit, "CI restart header")
         if (order /= n .or. rank /= mpi_rank .or. ranks /= mpi_process_count) &

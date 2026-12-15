@@ -80,7 +80,13 @@ contains
         call check_block_parameters([storage])
         roots = highest_active_level_index-first+1
         call allocate_davidson_workspace(n, roots, limit, workspace)
-        call load_matrix(storage, n, diagonal)
+        if (storage == disk) then
+            ! Form the diagonal and leading estimate in a single full pass.
+            call initialize_sparse_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_energy_shift, &
+                block_number,diagonal)
+        else
+            call load_matrix(storage, n, diagonal)
+        end if
         if (n == 1) then
             if (mpi_rank == 0) write(summary_output_unit,*) "Trivial eigenvalue problem."
             workspace = [1.0_real64,0.0_real64]
@@ -94,8 +100,6 @@ contains
         else
             call allreduce_mpi_real_sum(diagonal, n)
             select case (storage)
-            case (disk)
-                call initialize_sparse_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_energy_shift,block_number)
             case (sparse)
                 call estimate_mpi_initial_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_values, &
                     stored_segment_end_offsets,matrix_partner_indices,block_number)

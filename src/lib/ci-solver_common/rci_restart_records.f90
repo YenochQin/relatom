@@ -191,7 +191,9 @@ contains
         end do
     end subroutine read_rci_restart_header
 
-    ! Scan complete rows at rank+1, rank+1+ranks, and so on. A clean EOF marks a resumable boundary.
+    ! If a header or row is absent at EOF, back over the endfile record once.
+    ! The caller can immediately append the missing data without a global rescan.
+    ! A complete block leaves the unit immediately after its last local row.
     ! Each record stores the entry count, separated Breit shift, values and ascending partner indices.
     ! The final entry is the diagonal for this row.
     subroutine scan_rci_matrix_block(unit, block, csfs, cutoff, rank, ranks, header_status, rows, last_shift, abort_handler)
@@ -202,40 +204,51 @@ contains
         real(real64), intent(inout) :: last_shift
         procedure(abort_input), optional :: abort_handler
 
-        integer :: status, file_csfs, file_cutoff, file_rank, file_ranks, row, entries, record_count, column
+        integer :: status, file_csfs, file_cutoff, file_rank, file_ranks, row, entries
         integer, allocatable :: columns(:)
-        real(real64) :: unused_value, diagonal, shift
+        real(real64), allocatable :: values(:)
+        real(real64) :: shift
         character(72) :: context
 
         rows = 0
         read(unit, iostat=header_status) file_csfs, file_cutoff, file_rank, file_ranks
-        if (header_status == iostat_end) return
+        if (header_status == iostat_end) then
+            call position_before_endfile()
+            return
+        end if
         write(context, "(a,i0)") "RCI restart matrix block header for block ", block
         if (header_status /= 0) call fail_input_io(header_status, unit, context, abort_handler)
         if (file_csfs /= csfs .or. file_cutoff /= cutoff .or. file_rank /= rank .or. file_ranks /= ranks) &
             call fail_input_io(0, unit, trim(context)//" does not match CSF cutoff or rank layout", abort_handler)
 
-        allocate(columns(csfs), stat=status)
+        allocate(columns(csfs), values(csfs), stat=status)
         if (status /= 0) call fail_input_io(status, unit, "RCI restart allocating matrix column indices", abort_handler)
         do row = rank + 1, csfs, ranks
-            read(unit, iostat=status) entries
-            if (status == iostat_end) exit
-            write(context, "(a,i0,a,i0)") "RCI restart matrix row entry count, block ", block, ", row ", row
-            if (status /= 0) call fail_input_io(status, unit, context, abort_handler)
-            if (entries < 1 .or. entries > row) call fail_input_io(0, unit, context, abort_handler)
-            backspace(unit, iostat=status)
-            if (status /= 0) call fail_input_io(status, unit, "RCI restart positioning "//trim(context), abort_handler)
-            read(unit, iostat=status) record_count, shift, (unused_value, column=2,entries), diagonal, columns(:entries)
+            ! Consume the complete row in one transfer, bounding the input length
+            ! before using an untrusted entry count as an array subscript.
+            read(unit, iostat=status) entries, shift, values(:min(row,max(0,entries))), columns(:min(row,max(0,entries)))
+            if (status == iostat_end) then
+                call position_before_endfile()
+                exit
+            end if
             write(context, "(a,i0,a,i0)") "RCI restart matrix row, block ", block, ", row ", row
             if (status /= 0) call fail_input_io(status, unit, context, abort_handler)
-            if (record_count /= entries) &
-                call fail_input_io(0, unit, trim(context)//" entry count changed on reread", abort_handler)
+            if (entries < 1 .or. entries > row) then
+                write(context, "(a,i0,a,i0)") "RCI restart matrix row entry count, block ", block, ", row ", row
+                call fail_input_io(0, unit, context, abort_handler)
+            end if
             if (columns(1) < 1 .or. columns(entries) /= row .or. any(columns(2:entries) <= columns(:entries-1))) &
                 call fail_input_io(0, unit, trim(context)//" has invalid column indices", abort_handler)
             rows = rows + 1
             last_shift = shift
             stored_matrix_element_count = stored_matrix_element_count + entries
-            hamiltonian_energy_shift = hamiltonian_energy_shift + diagonal
+            hamiltonian_energy_shift = hamiltonian_energy_shift + values(entries)
         end do
+    contains
+        subroutine position_before_endfile()
+            integer :: position_status
+            backspace(unit, iostat=position_status)
+            if (position_status /= 0) call fail_input_io(position_status, unit, "RCI backspace after EOF", abort_handler)
+        end subroutine position_before_endfile
     end subroutine scan_rci_matrix_block
 end module rci_restart_records

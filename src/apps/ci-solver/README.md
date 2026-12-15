@@ -21,6 +21,12 @@
 2. 对每个对称性块，逐个 CSF 对把角系数乘到相应的一体、二体径向积分上，再累加启用的修正，按阈值保存下三角条目。已有有效的 `.rci.restart` 可以用于恢复已完成的行。[矩阵组装](../ci-solver/assemble_hamiltonian_block.f90) · [续算位置恢复](../ci-solver/assemble_ci_matrix.f90)
 3. 以块平均能量为位移，按矩阵规模和存储选择 `DSPEVX` 或 Davidson 路径。写出选择的根、对称性、块偏移及本征向量。绝对能量由报告中的位移与对应本征值相加。[对角化](../ci-solver/diagonalize_hamiltonian_block.f90) · [分块求解与输出](../ci-solver/solve_hamiltonian_blocks.f90)
 
+## 续算文件定位
+
+[扫描器](../../lib/ci-solver_common/rci_restart_records.f90)按本地行顺序读取完整记录。缺少块头或下一行时，仅在遇到文件结束标记后回退一次，从该处补写。已有完整块保持在块尾。[回读](../../lib/ci-solver_common/rci_matrix_file_position.f90)从块尾逐条回退当前块的本地行和一条块头记录，不再从文件头跳过历史矩阵。磁盘模式在一次完整读取中同时取对角元和前导初猜，后续每批乘积也读到块尾。
+
+仍使用原有的顺序非格式化记录。已损坏的分片需要从有效记录边界恢复副本。请保留原件。
+
 ## 逐文件计算与数据流程
 
 以 Suite `72eaa7b0` 为基线，按当前工作树中的应用源码和 CMake 清单核对。

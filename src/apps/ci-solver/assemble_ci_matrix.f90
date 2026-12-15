@@ -14,12 +14,11 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use eigenstate_expansions, only: hamiltonian_energy_shift
         use csf_block_cutoffs, only: active_csf_cutoffs
-        use orbital_csf_basis, only: csf_count, orbital_count
+        use orbital_csf_basis, only: csf_count
         use ci_restart_units, only: restart_matrix_unit
-        use hamiltonian_symmetry_blocks, only: csf_counts_by_block
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, block_stored_element_count, block_assembly_csf_count
-        use file_positioning, only: position_calculation_file
         use rci_restart_records, only: scan_rci_matrix_block
+        use input_error_handling, only: fail_input_io
 
         ! Procedure interfaces
         use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
@@ -35,8 +34,7 @@ contains
         real(real64) :: csf_self_energies(*)
 
         ! Local declarations
-        integer :: restart_rows_read, io_status, restart_record_count, local_row_count, previous_block_index, &
-            & previous_block_row_count, first_unrestored_csf_index
+        integer :: restart_rows_read, io_status, local_row_count, first_unrestored_csf_index, write_status
 
         stored_matrix_element_count = 0
         hamiltonian_energy_shift    = 0.0_real64
@@ -44,13 +42,10 @@ contains
 
         call scan_rci_matrix_block(restart_matrix_unit, symmetry_block_index, csf_count, active_csf_cutoffs(1), &
             mpi_rank, mpi_process_count, io_status, restart_rows_read, closed_shell_breit_shift)
-        restart_record_count = 7 + 2*orbital_count + restart_rows_read
-        if (io_status == 0) restart_record_count = restart_record_count + 1
 
         ! Count the rows assigned to this rank.
 
         local_row_count = (csf_count - mpi_rank - 1 + mpi_process_count)/mpi_process_count
-        if (csf_count < mpi_process_count) local_row_count = csf_count/(mpi_rank + 1)
 
         ! Report how many assigned rows were recovered.
 
@@ -58,18 +53,12 @@ contains
         if (mpi_rank == 0) write (summary_output_unit, *) restart_rows_read, " (total ", local_row_count, &
             ") rows read from restart file"
 
-        ! Position the restart file at the first unwritten record.
-
-        do previous_block_index = 1, symmetry_block_index - 1
-            previous_block_row_count = (csf_counts_by_block(previous_block_index) - mpi_rank - 1 + &
-                & mpi_process_count)/mpi_process_count
-            if (csf_counts_by_block(previous_block_index) < mpi_process_count) previous_block_row_count = &
-                & csf_counts_by_block(previous_block_index)/(mpi_rank + 1)
-            restart_record_count = restart_record_count + previous_block_row_count + 1
-        end do
-        call position_calculation_file (0, restart_matrix_unit, restart_record_count)
-
-        if (io_status /= 0) write (restart_matrix_unit) csf_count, active_csf_cutoffs(1), mpi_rank, mpi_process_count
+        ! The scan left us at the first unwritten record, including a clean EOF.
+        if (io_status /= 0) then
+            write(restart_matrix_unit, iostat=write_status) csf_count, active_csf_cutoffs(1), mpi_rank, mpi_process_count
+            if (write_status /= 0) call fail_input_io(write_status, restart_matrix_unit, &
+                "RCI writing block header")
+        end if
 
         if (restart_rows_read < local_row_count) then
             first_unrestored_csf_index = restart_rows_read*mpi_process_count + mpi_rank + 1
