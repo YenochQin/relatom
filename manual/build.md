@@ -41,30 +41,35 @@ and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 保留所请求的程序范围。首次尝试的日志保存在构建目录的 `configure-oneapi.log` 或
 `configure-aocc.log`。编译阶段的错误和已有构建目录均不会触发自动切换。
 
-### 指定编译器和数学库
+### 指定工具链
 
-可用 `--toolchain oneapi`、`--toolchain aocc` 或 `--toolchain gnu` 跨 CPU 指定组合。
-自定义安装时，先让 `ifx` 或 `aof` 出现在 `PATH`，并设置 `MKLROOT` 或 `AOCL_ROOT`。
-AOCL 默认使用 ST，加载 MT 目录时选择 `AOCL_mt`。其他数学库可传入
-`-DBLA_VENDOR=OpenBLAS` 等 [CMake 库名](https://cmake.org/cmake/help/v3.31/module/FindBLAS.html)。
+仅支持下列三种组合，其他组合请自行测试。根据需要选择一条命令，显式指定后不再按 CPU 选择或回退。
 
 ```fish
-./configure.sh --toolchain oneapi --build-dir ../temp/tests/relatom-ifx
-./configure.sh --toolchain aocc --no-mpi --build-dir ../temp/tests/relatom-aof-serial
+./configure.sh --oneapi --build-dir ../temp/tests/relatom-ifx
+./configure.sh --aocc --build-dir ../temp/tests/relatom-aof
+./configure.sh --gfortran --build-dir ../temp/tests/relatom-gnu
 ```
 
-若系统 Open MPI 由 gfortran 编译，仅设置 `OMPI_FC=aof` 无法转换已有的 `mpi_f08.mod`。
-将匹配的 MPI 加入环境，或用 `-DMPI_HOME="$mpi_prefix"` 指定其安装前缀。
+- `--oneapi` 选择 `ifx`、Intel MPI 的 `mpiifx` 和 oneMKL 顺序版。
+- `--aocc` 选择 `aof`、用 `aof` 编译的 Open MPI 和 AOCL。默认使用 ST，指定 MT 目录时选择 `AOCL_mt`。
+- `--gfortran` 选择 `gfortran`、用 `gfortran` 编译的 Open MPI 和 OpenBLAS。
+
+自定义安装时，将编译器和 MPI 的 `bin` 目录加入 `PATH`，按需设置 `MKLROOT` 或 `AOCL_ROOT`。
+可用 `-DMPI_HOME="$mpi_prefix"` 指定 MPI 安装前缀。脚本检查 Open MPI 包装器的原始编译器，
+再由 CMake 验证 `mpi_f08`。仅设置 `OMPI_FC=aof` 无法转换由 `gfortran` 编译的 `mpi_f08.mod`。
 若环境中有多套 MPI，按配置摘要中的 fish 命令将所选 MPI 的 `bin` 和库目录分别放在
 `PATH` 与 `LD_LIBRARY_PATH` 首位，避免启动时载入系统的另一套同名库。
 没有兼容 MPI 时可用 `--no-mpi` 构建串行和 OpenMP 程序。
 
-`--toolchain` 和 `-DCMAKE_Fortran_COMPILER` 二选一，均优先于 `FC`。
-显式指定编译器后，依赖不兼容会使配置失败。切换工具链、数学库或 MPI 实现时请使用新目录。
+如需自行测试其他组合，可继续用 `--toolchain oneapi`、`--toolchain aocc`、`--toolchain gnu`
+或 `-DCMAKE_Fortran_COMPILER` 选择编译器，并用 `-DBLA_VENDOR` 指定
+[CMake 库名](https://cmake.org/cmake/help/v3.31/module/FindBLAS.html)。
+这些选项与上述三种预设分开使用。显式选择编译器优先于 `FC`。切换工具链、数学库或 MPI 实现时请使用新目录。
 
 ### GNU 16 服务器
 
-加载 GNU、Open MPI 和 BLAS/LAPACK 环境。若编译器命令是 `gfortran-16`，
+加载 GNU、Open MPI 和 OpenBLAS 环境。若编译器命令是 `gfortran-16`，
 将下例第一行的 `gfortran` 替换为 `gfortran-16`。核对两条版本命令均报告 GNU Fortran 16。
 
 ```fish
@@ -74,7 +79,7 @@ $FC -dumpfullversion
 mpifort -dumpfullversion
 
 set build_dir ../temp/tests/relatom-gf16
-./configure.sh --build-dir "$build_dir" -DBUILD_TESTING=OFF
+./configure.sh --gfortran --build-dir "$build_dir" -DBUILD_TESTING=OFF
 cmake --build "$build_dir" --parallel 4
 set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 ```

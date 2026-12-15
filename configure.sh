@@ -6,7 +6,8 @@ build_directory=""
 # wfn-estimator. Explicit options below may select a smaller or extended scope.
 cmake_args=(-DGRASP_BUILD_SERIAL_APPS=ON -DGRASP_ENABLE_MPI=ON
             -DGRASP_JJ2LSJ_OPENMP=ON)
-toolchain=auto
+toolchain=""
+preset=""
 requested_compiler=""
 profile=f2018-release
 build_type=Release
@@ -133,7 +134,10 @@ Configure the supported serial, MPI and jj2lsj OpenMP programs.
 This includes wfn-estimator. Compilation is the next step shown after configuration.
 
 Usage: ./configure.sh [options] [-DNAME=VALUE ...]
-  --toolchain NAME  auto (default), oneapi (ifx + MKL), aocc (aof + AOCL), gnu
+  --oneapi          Intel ifx + Intel MPI + oneMKL
+  --aocc            AMD aof + Open MPI built with aof + AOCL
+  --gfortran        GNU Fortran + Open MPI built with gfortran + OpenBLAS
+  --toolchain NAME  Legacy compiler selection: auto (default), oneapi, aocc or gnu
   --no-serial       Explicitly omit ordinary serial applications, including wfn-estimator
   --no-mpi          Disable MPI programs (enabled by default)
   --no-openmp       Disable jj2lsj OpenMP support
@@ -144,12 +148,15 @@ Usage: ./configure.sh [options] [-DNAME=VALUE ...]
   --pic             Enable position-independent code
   -h, --help        Show this help
 
-Auto selects oneapi on Intel CPUs and aocc on AMD CPUs for new release builds.
+Without a selector, new release builds try oneapi on Intel CPUs and aocc on AMD CPUs.
 Missing or incompatible vendor tools fall back to gfortran and LP64 BLAS/LAPACK.
-Explicit compilers and toolchains never fall back. Use a fresh build directory.
-  ./configure.sh --toolchain oneapi --build-dir build-ifx
-  ./configure.sh --toolchain aocc --build-dir build-aof
-Set MKLROOT or AOCL_ROOT for a custom installation. -DBLA_VENDOR overrides the library choice.
+Explicit selections never fall back. Use one preset per build directory.
+  ./configure.sh --oneapi --build-dir build-ifx
+  ./configure.sh --aocc --build-dir build-aof
+  ./configure.sh --gfortran --build-dir build-gnu
+Set MKLROOT, AOCL_ROOT or MPI_HOME for a custom installation.
+Only the three presets are supported. Test other combinations yourself using
+--toolchain NAME and -DBLA_VENDOR=NAME without a preset.
 Debug and audit profiles use GNU Fortran.
 
 Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
@@ -157,7 +164,7 @@ Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
   set -gx OMPI_FC \$FC
   \$FC -dumpfullversion
   mpifort -dumpfullversion
-  ./configure.sh --build-dir build-gf16$python_option
+  ./configure.sh --gfortran --build-dir build-gf16$python_option
 
 Use gfortran-16 if the server installs a versioned command.
 
@@ -181,9 +188,21 @@ Use a new directory when changing the source tree or compiler.
 EOF
 }
 
+select_toolchain() {
+    if [[ -n "$toolchain" ]]; then
+        echo "Choose only one of --oneapi, --aocc, --gfortran or --toolchain NAME." >&2
+        exit 2
+    fi
+    toolchain=$1
+}
+
 while (($#)); do
     case "$1" in
         -h|--help) show_help; exit 0 ;;
+        --oneapi|--aocc|--gfortran)
+            preset=${1#--}
+            select_toolchain "${preset/gfortran/gnu}"
+            shift ;;
         --debug) cmake_args+=(-DCMAKE_BUILD_TYPE=Debug); shift ;;
         --pic) cmake_args+=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON); shift ;;
         --no-mpi) cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
@@ -195,7 +214,7 @@ while (($#)); do
                 --profile) cmake_args+=("-DGRASP_FORTRAN_PROFILE=$2");;
                 --prefix) cmake_args+=("-DCMAKE_INSTALL_PREFIX=$2");;
                 --build-dir) build_directory="$2";;
-                --toolchain) toolchain="$2";;
+                --toolchain) select_toolchain "$2";;
             esac
             shift 2 ;;
         -DCMAKE_Fortran_COMPILER=*|-DCMAKE_Fortran_COMPILER:*=*)
@@ -229,6 +248,7 @@ find_compiler() {
     return 1
 }
 
+toolchain=${toolchain:-auto}
 case "$toolchain" in
     auto|gnu|oneapi|aocc) ;;
     *) echo "Unknown toolchain: $toolchain; choose auto, oneapi, aocc or gnu." >&2; exit 2 ;;
@@ -241,7 +261,7 @@ for argument in "${cmake_args[@]}"; do
 done
 if [[ "$toolchain" != auto ]]; then
     if [[ -n "$requested_compiler" ]]; then
-        echo "Choose either --toolchain or -DCMAKE_Fortran_COMPILER." >&2
+        echo "Choose either a toolchain or -DCMAKE_Fortran_COMPILER." >&2
         exit 2
     fi
     requested_compiler=$(find_compiler "$toolchain") || {
@@ -252,6 +272,7 @@ else
     requested_compiler=${requested_compiler:-${FC:-}}
 fi
 cmake_args=("-DGRASP_OPENMPI_OSC_SM:STRING=AUTO" "${cmake_args[@]}")
+cmake_args+=("-DGRASP_TOOLCHAIN_PRESET:STRING=$preset")
 if [[ -z "$build_directory" ]]; then
     build_directory=build
     if [[ "$build_type" == Debug ]]; then build_directory=build-debug; fi
@@ -288,10 +309,12 @@ if [[ -e "$build_abspath" ]]; then
 fi
 
 configure_compiler() {
-    local compiler
+    local compiler mpi_compiler
     compiler=$(command -v "$1") || { echo "Fortran compiler not found: $1" >&2; return 1; }
     shift
-    FC="$compiler" OMPI_FC="${OMPI_FC:-$compiler}" cmake "$@" -S "$GRASP" -B "$build_abspath" \
+    mpi_compiler=${OMPI_FC:-$compiler}
+    if [[ -n "$preset" ]]; then mpi_compiler=$compiler; fi
+    FC="$compiler" OMPI_FC="$mpi_compiler" cmake "$@" -S "$GRASP" -B "$build_abspath" \
         "${cmake_args[@]}" "-DCMAKE_Fortran_COMPILER:FILEPATH=$compiler"
 }
 

@@ -31,6 +31,22 @@ and git checkout main
 稀疏检出用于生产构建。开发测试以及手册引用的样例数据和技术说明位于完整源码树中。
 [严格验收](test/f2018/README.md)使用完整源码树。
 
+### 工具链
+
+RelAtom 仅支持以下三种组合，其他组合请自行测试。
+
+| `./configure.sh` 参数 | Fortran 编译器 | MPI | BLAS/LAPACK（LP64） |
+| --- | --- | --- | --- |
+| `--oneapi` | Intel oneAPI `ifx` | Intel MPI（`mpiifx`） | oneMKL |
+| `--aocc` | AMD AOCC `aof` | 用 `aof` 编译的 Open MPI | AOCL |
+| `--gfortran` | GNU `gfortran` | 用 `gfortran` 编译的 Open MPI | OpenBLAS |
+
+直接运行 `./configure.sh` 保留自动检测。在新目录配置 Release 且未设置 `FC` 时，
+脚本优先尝试 CPU 厂商对应的工具链，必要时回退到 GNU Fortran。
+显式指定组合后，缺少所需依赖会直接报错。切换工具链时请使用新的构建目录。
+
+## 仓库目录
+
 | 目录 | 内容 |
 | --- | --- |
 | [`manual/`](manual/README.md) | 构建安装、计算流程和各程序的使用手册。 |

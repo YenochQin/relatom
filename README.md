@@ -37,6 +37,23 @@ cloned source directory. The sparse checkout supports a production build.
 Development tests and the manual's sample data and technical references are in
 the full source tree. Use the full tree for [strict acceptance](test/f2018/README.md).
 
+### Toolchains
+
+RelAtom supports only these three combinations. Please test any other combination yourself.
+
+| `./configure.sh` option | Fortran compiler | MPI | BLAS/LAPACK (LP64) |
+| --- | --- | --- | --- |
+| `--oneapi` | Intel oneAPI `ifx` | Intel MPI (`mpiifx`) | oneMKL |
+| `--aocc` | AMD AOCC `aof` | Open MPI built with `aof` | AOCL |
+| `--gfortran` | GNU `gfortran` | Open MPI built with `gfortran` | OpenBLAS |
+
+Run `./configure.sh` without a preset to keep automatic detection. For a new
+Release build with `FC` unset, it tries the CPU vendor's toolchain first and
+falls back to GNU Fortran if needed. An explicit preset fails if a required
+dependency is unavailable. Use a fresh build directory when switching toolchains.
+
+## Repository layout
+
 | Directory | Contents |
 | --- | --- |
 | [`manual/`](manual/README.md) | Build instructions, calculation workflow, and program manuals. The manual is in Chinese. |

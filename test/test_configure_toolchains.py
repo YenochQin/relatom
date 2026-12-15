@@ -1,4 +1,4 @@
-"""Exercise CPU selection, fallback and cache reuse with a compiler-free CMake fixture."""
+"""Exercise presets, CPU selection, fallback and cache reuse without a compiler."""
 
 import os
 import subprocess
@@ -21,6 +21,25 @@ def main() -> None:
         wrapper.chmod(0o755)
         for name in ("gfortran-16", "ifx", "aof"):
             (work / name).touch(mode=0o755)
+
+        def mpi_bin(compiler: str, wrapper: str = "mpifort") -> Path:
+            directory = work / "mpi" / compiler / "bin"
+            directory.mkdir(parents=True)
+            (directory / "mpiexec").touch(mode=0o755)
+            script = directory / wrapper
+            script.write_text(f"""#!/bin/sh
+case "$1" in
+    --showme:version) echo "mpifort: Open MPI 5.0" ;;
+    --showme:command) echo "${{OMPI_FC:-/opt/bin/{compiler}}}" ;;
+    *) exit 1 ;;
+esac
+""")
+            script.chmod(0o755)
+            return directory
+
+        gnu = mpi_bin("gfortran-16")
+        amd = mpi_bin("aof")
+        intel = mpi_bin("ifx", "mpiifx")
         # Use the real cache and library selection. Simulate a dependency failure
         # before selection and a separate project error after selection.
         (work / "CMakeLists.txt").write_text("""
@@ -46,11 +65,15 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
 """)
         env = {
             **os.environ,
-            "PATH": f"{work}{os.pathsep}{os.environ['PATH']}",
+            "PATH": os.pathsep.join(
+                map(str, (work, gnu, amd, intel, os.environ["PATH"]))
+            ),
             "FC": "",
             "AOCL_ROOT": "",
+            "OMPI_FC": "gfortran",
         }
-        env.pop("BLA_VENDOR", None)
+        for variable in ("BLA_VENDOR", "MPI_HOME", "I_MPI_ROOT"):
+            env.pop(variable, None)
 
         def configure(name: str, cpu: str, *args: str, fail: bool = False) -> str:
             (work / "cpuinfo").write_text(f"vendor_id : {cpu}\n")
@@ -98,6 +121,40 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
         assert "OpenBLAS (LP64)" in configure(
             "blas", "GenuineIntel", "-DBLA_VENDOR=OpenBLAS"
         )
+
+        # A preset takes precedence over CPU, FC, OMPI_FC and BLA_VENDOR.
+        env["BLA_VENDOR"] = "Generic"
+        for preset, vendor, directory, mpi_wrapper in (
+            ("oneapi", "Intel10_64lp_seq", intel, "mpiifx"),
+            ("aocc", "AOCL", amd, "mpifort"),
+            ("gfortran", "OpenBLAS", gnu, "mpifort"),
+        ):
+            args = (f"--{preset}", "-DGRASP_ENABLE_MPI=ON")
+            for _ in range(2):
+                output = configure(preset, "unknown", *args)
+                assert f"{vendor} (LP64)" in output, output
+                assert f"MPI wrapper:     {directory / mpi_wrapper}" in output, output
+                assert f"MPI launcher:    {directory / 'mpiexec'}" in output, output
+        assert "AOCL_mt (LP64)" in configure(
+            "mt", "unknown", "--aocc", "-DAOCL_ROOT=/opt/aocl/MT"
+        )
+        assert "OpenBLAS" in configure(
+            "conflict", "unknown", "--gfortran", "-DBLA_VENDOR=Generic", fail=True
+        )
+        assert "Open MPI" in configure(
+            "mismatch",
+            "unknown",
+            "--aocc",
+            "-DGRASP_ENABLE_MPI=ON",
+            f"-DMPI_HOME={gnu.parent}",
+            fail=True,
+        )
+        assert "Falling back" not in configure(
+            "missing", "GenuineIntel", "--aocc", "-DREJECT=aof", fail=True
+        )
+        configure("two", "unknown", "--oneapi", "--aocc", fail=True)
+        configure("mixed", "unknown", "--gfortran", "--toolchain", "gnu", fail=True)
+        configure("fc", "unknown", "--aocc", "-DCMAKE_Fortran_COMPILER=ifx", fail=True)
 
 
 if __name__ == "__main__":
