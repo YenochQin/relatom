@@ -11,9 +11,9 @@ contains
         selected_pair_indices, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, ritz_values, basis_vectors, basis_with_constraints, operator_basis, projected_matrix, &
         lapack_packed_copy, ritz_coefficients, real_scratch, integer_scratch, pending_pair_indices, &
-        convergence_flags, previous_ritz_values, iteration_count, solver_status)
+        convergence_flags, previous_ritz_values, iteration_count, solver_status, report_residuals)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use blas_lapack_interfaces, only: slamch
         use davidson_subspace_restart, only: restart_davidson_subspace
         use davidson_convergence, only: check_davidson_convergence
@@ -21,7 +21,7 @@ contains
         use davidson_orthonormalization, only: orthonormalize_davidson_vectors
         use davidson_projected_matrix, only: update_davidson_projected_matrix
         use davidson_basis_transform, only: transform_davidson_basis
-        use blas_lapack_interfaces, only: daxpy, dcopy, ddot, dscal, dspevx
+        use blas_lapack_interfaces, only: daxpy, dcopy, ddot, dgemv, dscal, dspevx
         implicit none (type, external)
 
         ! Arguments
@@ -40,6 +40,7 @@ contains
         real(real64)  :: coefficient_tolerance
         real(real64)  :: residual_tolerance
         logical, intent(in) :: solve_high_end
+        logical, intent(in) :: report_residuals
         integer, intent(out) :: request_slots(*)
         integer  :: selected_pair_indices(selected_pair_count)
         integer  :: integer_scratch(5*subspace_limit)
@@ -61,7 +62,7 @@ contains
         integer :: convergence_screen_count, residual_candidate_count
         real(real64) :: lapack_abs_tolerance
         logical :: first_iteration, screening_passed, iteration_limit_reached
-        logical :: residuals_converged
+        logical :: residuals_converged, restarted
 
         save first_iteration, screening_passed, retained_ritz_count, pair_position, subspace_size, added_basis_column_count, &
             requested_ritz_count, lapack_abs_tolerance, computed_ritz_count, lapack_status, expansion_workspace_start
@@ -150,7 +151,8 @@ contains
                         pending_pair_indices(residual_candidate_count) = selected_pair_indices(pair_position)
                     end do
                 end if
-                if (subspace_size == subspace_limit) then
+                restarted = subspace_size == subspace_limit
+                if (restarted) then
                     call restart_davidson_subspace (matrix_order, retained_ritz_count, subspace_size, real_scratch, basis_vectors, &
                         operator_basis, projected_matrix, ritz_coefficients, ritz_values)
                 end if
@@ -162,6 +164,13 @@ contains
 
                 if (.not. residuals_converged) then
                     added_basis_column_count = residual_candidate_count
+                    if (report_residuals .and. iteration_count < iteration_limit) then
+                        if (restarted) then
+                            call report_current_residuals("restart")
+                        else if (iteration_count == 1) then
+                            call report_current_residuals("initial")
+                        end if
+                    end if
                     ! Prepare the Ritz values used by the preconditioner for the original matrix.
                     do pair_position = 1, added_basis_column_count
                         ritz_values(pending_pair_indices(pair_position)) = &
@@ -200,7 +209,54 @@ contains
                 operator_basis(spectrum_end_pair_count*matrix_order+1),1)
             real_scratch(pair_position) = sqrt(real_scratch(pair_position))
         end do
+        if (report_residuals) then
+            do pair_position = 1, selected_pair_count
+                call write_root_residual("final", selected_pair_indices(pair_position), &
+                    real_scratch(selected_pair_indices(pair_position)))
+            end do
+            flush(output_unit)
+        end if
         operation_code = 0
-        return
+    contains
+        subroutine report_current_residuals(stage)
+            character(*), intent(in) :: stage
+            integer :: position, root, column_start
+            real(real64), allocatable :: vector(:), residual(:)
+
+            ! Expansion may stop after just one correction. Form every requested residual
+            ! from the cached products, leaving all correction columns and flags untouched.
+            allocate(residual(matrix_order))
+            if (.not. restarted) allocate(vector(matrix_order))
+            do position = 1, selected_pair_count
+                root = selected_pair_indices(position)
+                if (restarted) then
+                    ! The retained columns are already Ritz vectors and their products.
+                    column_start = (root-1)*matrix_order + 1
+                    call dcopy(matrix_order, operator_basis(column_start), 1, residual, 1)
+                    call daxpy(matrix_order, -ritz_values(root), basis_vectors(column_start), 1, residual, 1)
+                else
+                    column_start = (root-1)*subspace_size + 1
+                    call dgemv("N", matrix_order, subspace_size, 1.0_real64, basis_vectors, matrix_order, &
+                        ritz_coefficients(column_start), 1, 0.0_real64, vector, 1)
+                    call dgemv("N", matrix_order, subspace_size, 1.0_real64, operator_basis, matrix_order, &
+                        ritz_coefficients(column_start), 1, 0.0_real64, residual, 1)
+                    call daxpy(matrix_order, -ritz_values(root), vector, 1, residual, 1)
+                end if
+                call write_root_residual(stage, root, sqrt(ddot(matrix_order, residual, 1, residual, 1)))
+            end do
+            flush(output_unit)
+        end subroutine report_current_residuals
+
+        subroutine write_root_residual(stage, root, residual_norm)
+            character(*), intent(in) :: stage
+            integer, intent(in) :: root
+            real(real64), intent(in) :: residual_norm
+            integer :: original_root
+
+            original_root = merge(matrix_order-root+1, root, solve_high_end)
+            write(output_unit, '(a,a,3(a,i0),a,es23.14e3,a,es12.4e3,a,l1)') &
+                "Davidson ", stage, " iter=", iteration_count, " subspace=", subspace_size, " root=", original_root, &
+                " residual=", residual_norm, " tol=", residual_tolerance, " below_tol=", residual_norm < residual_tolerance
+        end subroutine write_root_residual
     end subroutine iterate_davidson_solver
 end module davidson_iteration

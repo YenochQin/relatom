@@ -62,6 +62,9 @@ program davidson_contracts
     if (scenario == "cluster") then
         call check_cluster()
         stop
+    else if (scenario == "limit") then
+        call check_iteration_limit()
+        stop
     end if
     ! A new solve after an early return must reinitialize the saved reverse-communication state.
     do pass = 1, 2
@@ -119,6 +122,52 @@ program davidson_contracts
     end do
     print *, "PASS Davidson interfaces and numerical contracts"
 contains
+    subroutine check_iteration_limit()
+        integer, parameter :: roots = 2, real_size = lwork+1, integer_size = liwork+1
+        real(real64) :: workspace(real_size), baseline((nd+3)*roots)
+        integer :: attempt, scratch(integer_size), baseline_products
+
+        ! The first correction uses only one root. The other still needs a fresh diagnostic.
+        big = 0.0_real64
+        do i = 1, nd
+            big(i,i) = real(i,real64)
+        end do
+        big(1,4) = 0.25_real64
+        big(4,1) = big(1,4)
+        big(2,5) = 0.5_real64
+        big(5,2) = big(2,5)
+        do attempt = 1, 2
+            workspace = 0.0_real64
+            do i = 1, nd
+                diag(i) = big(i,i)
+            end do
+            niv = 3
+            do i = 1, niv
+                workspace((i-1)*nd+i) = 1.0_real64
+            end do
+            scratch = 0
+            selected = 0
+            ilow = 1
+            ihigh = roots
+            mblock = 1
+            maxiter = 2
+            crite = 1e-17_real64
+            critc = 1e-9_real64
+            critr = 1e-9_real64
+            call solve_davidson_eigenpairs(multiply,nd,lim,diag,ilow,ihigh,selected,niv,mblock,crite,critc,critr, &
+                maxiter,workspace,real_size,scratch,integer_size,hiend,loops,nmv,ierr,report_residuals=(attempt == 2))
+            if (ierr /= 2048 .or. loops /= maxiter) error stop "expected Davidson iteration limit"
+            if (attempt == 1) then
+                baseline = workspace(:size(baseline))
+                baseline_products = nmv
+            else
+                if (nmv /= baseline_products .or. any(transfer(baseline,0_int64,size(baseline)) /= &
+                    transfer(workspace(:size(baseline)),0_int64,size(baseline)))) error stop "diagnostics changed solver results"
+            end if
+        end do
+        print *, "PASS Davidson iteration limit"
+    end subroutine check_iteration_limit
+
     subroutine check_cluster()
         integer, parameter :: chain = 7, order = 2*chain, limit = 8, roots = 2
         integer, parameter :: real_size = 2*order*limit+2*limit*limit+11*limit+roots
@@ -189,7 +238,7 @@ contains
             residual_tol = 1.0e-12_real64
             call solve_davidson_eigenpairs(multiply_sparse_symmetric_matrix,order,limit,diagonal,first_root,last_root, &
                 selection,initial_vector_count,block_size,energy_tol,coefficient_tol,residual_tol,iteration_limit, &
-                workspace,real_size,scratch,integer_size,high_end,iteration,count,status)
+                workspace,real_size,scratch,integer_size,high_end,iteration,count,status,report_residuals=.true.)
             if (status /= 0 .or. count < 1) error stop "Davidson cluster solve failed"
             if (attempt == 1 .and. count <= limit) error stop "cold cluster did not exercise a restart"
             if (attempt == 2 .and. count /= roots+1) error stop "cluster warm start expanded an already converged basis"

@@ -22,7 +22,7 @@ contains
         use orbital_csf_basis, only: csf_count
         use selected_level_indices, only: active_level_indices, active_level_count, highest_active_level_index
         use ci_restart_units, only: restart_matrix_unit
-        use mpi_state, only: mpi_error_code, mpi_process_count, mpi_rank
+        use mpi_state, only: mpi_process_count, mpi_rank
 
         ! Procedure interfaces
         use multiply_sparse_hamiltonian_interface, only: multiply_sparse_hamiltonian
@@ -78,7 +78,7 @@ contains
                 & matrix_storage_mode, subspace_limit, real_workspace_size, integer_workspace_size, &
             iteration_limit, expansion_block_size, eigenvalue_offset, lowest_pair_index, highest_pair_index, initial_vector_count, &
             iteration_count, matrix_vector_product_count, level_index, dominant_csf_index, unused_partner_index
-        integer :: restart_record_index
+        integer :: restart_record_index, davidson_status
         integer :: selected_level_index
         integer :: component_csf_index
         real(real64) :: stored_closed_shell_breit_shift,  unused_real_value, &
@@ -427,7 +427,7 @@ contains
                             & residual_tolerance,iteration_limit,   &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count,mpi_error_code)
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
                     end if
 
                 case (2)
@@ -445,7 +445,7 @@ contains
                             & residual_tolerance,iteration_limit,   &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count,mpi_error_code)
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
                     end if
 
                     deallocate(hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets)
@@ -464,7 +464,7 @@ contains
                             & residual_tolerance,iteration_limit, &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count,mpi_error_code)
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
                     end if
                     deallocate(hamiltonian_values)
                 end select
@@ -487,10 +487,9 @@ contains
                     write (summary_output_unit, *) " ", iteration_count, " iterations;"
                     write (summary_output_unit, *) " ", matrix_vector_product_count, " matrix-vector multiplies."
                 end if
-                if (mpi_error_code /= 0) then
-                    write (error_unit, *) "diagonalize_hamiltonian_block: Returned from solve_davidson_eigenpairs with"
-                    write (error_unit, *) " mpi_error_code = ", mpi_error_code, "."
-                    stop "diagonalize_hamiltonian_block: solve_davidson_eigenpairs wrong"
+                if (davidson_status /= 0) then
+                    if (mpi_rank == 0) write(error_unit, '(a,i0)') "Davidson failed, davidson_status = ", davidson_status
+                    stop 1, quiet=.true.
                 end if
 
                 ! Put the eigenpairs in order, overwriting as necessary

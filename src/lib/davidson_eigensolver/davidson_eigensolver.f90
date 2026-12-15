@@ -29,7 +29,7 @@ contains
         highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
         eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, matrix_vector_product_count, solver_status)
+        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
@@ -51,6 +51,7 @@ contains
         integer  :: iteration_count
         integer, intent(out) :: matrix_vector_product_count
         integer, intent(out) :: solver_status
+        logical, optional, intent(in) :: report_residuals
         real(real64)  :: eigenvalue_tolerance
         real(real64)  :: coefficient_tolerance
         real(real64)  :: residual_tolerance
@@ -64,6 +65,7 @@ contains
 
         ! Local declarations
         integer :: request_slots(7)
+        logical :: show_residuals
         integer :: constraint_count, operation_code, requested_vector_count, input_workspace_start, output_workspace_start, &
             preconditioning_values_start, pending_pair_indices_start, residual_norms_start, preconditioner_shifts_start, &
             batch_vector_offset, batch_vector_index, ritz_pair_offset, component_index
@@ -72,6 +74,8 @@ contains
         ! The public wrapper requires a caller-supplied basis and uses no constraint columns.
         constraint_count = 0
         operation_code = 0
+        show_residuals = .false.
+        if (present(report_residuals)) show_residuals = report_residuals
 
         if (initial_vector_count == 0) then
             write (error_unit, *) "Davidson eigensolver requires an initial estimate."
@@ -85,7 +89,7 @@ contains
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
                 expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-                solve_high_end, iteration_count, solver_status)
+                solve_high_end, iteration_count, solver_status, show_residuals)
             requested_vector_count = request_slots(1)
             input_workspace_start = request_slots(2)
             output_workspace_start = request_slots(3)

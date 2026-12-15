@@ -11,7 +11,7 @@ contains
         lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, solver_status)
+        solve_high_end, iteration_count, solver_status, report_residuals)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
@@ -34,6 +34,7 @@ contains
         integer, intent(in) :: integer_workspace_size
         integer, intent(inout) :: iteration_count
         integer, intent(inout) :: solver_status
+        logical, intent(in) :: report_residuals
         real(real64)  :: eigenvalue_tolerance
         real(real64)  :: coefficient_tolerance
         real(real64)  :: residual_tolerance
@@ -164,7 +165,7 @@ contains
             real_workspace(ritz_coefficients_start), real_workspace(real_scratch_start), &
             integer_workspace(integer_scratch_start), integer_workspace(pending_indices_start), &
             integer_workspace(convergence_flags_start), real_workspace(previous_ritz_values_start), &
-            iteration_count, solver_status)
+            iteration_count, solver_status, report_residuals)
         ! Preconditioning reads the residual from the product workspace and writes a new basis vector.
         if (operation_code == 1) then
             request_slots(2) = operator_product_start + (request_slots(2)-1)*matrix_order

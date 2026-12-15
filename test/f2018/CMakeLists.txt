@@ -62,6 +62,9 @@ target_link_libraries_Fortran(test.f2018_davidson PRIVATE davidson_eigensolver c
 add_test(NAME f2018_davidson_contracts COMMAND test.f2018_davidson)
 add_test(NAME f2018_davidson_early COMMAND test.f2018_davidson early)
 add_test(NAME f2018_davidson_cluster COMMAND test.f2018_davidson cluster)
+add_test(NAME f2018_davidson_limit COMMAND test.f2018_davidson limit)
+set_tests_properties(f2018_davidson_limit PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION
+    "Davidson initial iter=1 subspace=3 root=1 residual= +2[.]50.*root=2 residual= +5[.]00.*Davidson final iter=2.*root=2.*PASS Davidson iteration limit")
 set_tests_properties(f2018_davidson_contracts f2018_davidson_early f2018_davidson_cluster PROPERTIES TIMEOUT 30)
 if(TARGET ci-solver)
     add_executable(test.f2018_ci-solver_matrix_summary rci_matrix_summary.f90

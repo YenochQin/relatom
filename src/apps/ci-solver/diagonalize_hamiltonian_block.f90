@@ -379,7 +379,7 @@ contains
                         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                         & iteration_limit, real_workspace, real_workspace_size, &
                         integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status)
+                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
 
                 case (2)
                     ! Use in-memory sparse matrix-vector products.
@@ -393,7 +393,7 @@ contains
                         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                         & iteration_limit, real_workspace, real_workspace_size, &
                         integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status)
+                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
 
                     deallocate(hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets)
 
@@ -409,7 +409,7 @@ contains
                         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                         & iteration_limit, real_workspace, real_workspace_size, &
                         integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status)
+                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
                     deallocate(hamiltonian_values)
                 end select
                 if (associated(matrix_diagonal)) then
@@ -432,9 +432,8 @@ contains
                 write (summary_output_unit, *) " ", matrix_vector_product_count, " matrix-vector multiplies."
 
                 if (davidson_status /= 0) then
-                    write (error_unit, *) "diagonalize_hamiltonian_block: Returned from solve_davidson_eigenpairs with"
-                    write (error_unit, *) " davidson_status = ", davidson_status, "."
-                    stop "diagonalize_hamiltonian_block: solve_davidson_eigenpairs wrong"
+                    write(error_unit, '(a,i0)') "Davidson failed, davidson_status = ", davidson_status
+                    stop 1, quiet=.true.
                 end if
 
                 ! Put the eigenpairs in order, overwriting as necessary

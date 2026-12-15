@@ -85,6 +85,14 @@ $$
 
 系数筛选后，主迭代先按 $g_i$ 降序处理 $g_i\ge\varepsilon_C$ 的目标态，再补上其余目标态。若全部通过系数筛选，则按选择次序检查全部残差。`screening_passed` 记录 Ritz 值或系数筛选的结果，`residuals_converged` 记录实际残差检查的结果。子空间尚未达到全空间阶数时，只有全部目标态的全空间残差范数都低于阈值才接受当前解。 [优先级筛选](davidson_convergence.f90) · [主迭代](davidson_iteration.f90)
 
+### CI 逐根残差日志
+
+在 RelAtom `7a53c5b` 基础上，`solve_davidson_eigenpairs` 新增可选参数 `report_residuals`，默认关闭。[串行 CI](../../apps/ci-solver/diagonalize_hamiltonian_block.f90) 和 [MPI CI](../../apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) 的 Davidson 路径打开此选项，MPI 仅由 rank 0 输出。MCDHF 沿用默认值。
+
+`Davidson initial` 记录首轮，`Davidson restart` 记录子空间压缩后的保留列数，`Davidson final` 记录返回的近似解，包括达到迭代上限（状态码 `2048`）的情况。同一轮只输出一组，最终结果优先。每组逐根写入标准输出并刷新。这里的 `restart` 指迭代内部的子空间重启，与从磁盘恢复 Hamiltonian 矩阵行相互独立。
+
+`iter` 为迭代序号，`subspace` 为当前基列数，`root` 为块内按原谱升序编号的根。CI 从第一个根求到最高选定根，日志也包含中间根。`residual` 为全空间残差二范数，`below_tol` 表示本轮该根的残差严格小于 `tol`。即使本轮只扩展一个方向，诊断仍会用缓存的基向量和算子乘积计算各根残差，不增加矩阵乘法回调次数。
+
 ## 残差修正与对角预条件
 
 `expand_davidson_residuals` 利用同一组 Ritz 系数计算原始残差及其二范数。

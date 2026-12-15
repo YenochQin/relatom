@@ -59,6 +59,7 @@
         "f2018_davidson_contracts",
         "f2018_davidson_early",
         "f2018_davidson_cluster",
+        "f2018_davidson_limit",
         "f2018_interp_contracts",
         "f2018_rk_count",
         "f2018_ci-solver_breit_cutoff",
