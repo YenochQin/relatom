@@ -11,8 +11,10 @@ contains
         lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, solver_status, report_residuals)
+        solve_high_end, iteration_count, solver_status, report_residuals, &
+        matrix_vector_callback, check_basis)
         ! Module dependencies
+        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use davidson_initial_subspace, only: initialize_davidson_subspace
@@ -21,6 +23,8 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
+        procedure(davidson_basis_check), optional :: check_basis
         integer, intent(inout) :: operation_code
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
@@ -112,7 +116,8 @@ contains
                 if (expansion_block_size < 1 .or. expansion_block_size > selected_pair_count) &
                     solver_status = solver_status + 256
 
-                if (real_workspace_size < subspace_limit*(2*matrix_order + subspace_limit + (spectrum_end_pair_count + 10)) &
+                ! Both packed triangles and a full square of Ritz coefficients precede the scratch arrays.
+                if (real_workspace_size < subspace_limit*(2*matrix_order + 2*subspace_limit + 10) &
                     + spectrum_end_pair_count + constraint_count*matrix_order .or. &
                     integer_workspace_size < 6*subspace_limit + spectrum_end_pair_count) solver_status = solver_status + 512
 
@@ -165,7 +170,7 @@ contains
             real_workspace(ritz_coefficients_start), real_workspace(real_scratch_start), &
             integer_workspace(integer_scratch_start), integer_workspace(pending_indices_start), &
             integer_workspace(convergence_flags_start), real_workspace(previous_ritz_values_start), &
-            iteration_count, solver_status, report_residuals)
+            iteration_count, solver_status, report_residuals, matrix_vector_callback, check_basis)
         ! Preconditioning reads the residual from the product workspace and writes a new basis vector.
         if (operation_code == 1) then
             request_slots(2) = operator_product_start + (request_slots(2)-1)*matrix_order

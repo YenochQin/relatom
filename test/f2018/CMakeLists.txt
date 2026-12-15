@@ -89,6 +89,15 @@ foreach(variant ci-solver ci-solver_mpi)
     set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
     target_link_libraries_Fortran(${target} PRIVATE rci_common core davidson_eigensolver grasp_shared)
     if(variant STREQUAL "ci-solver_mpi")
+        target_sources(${target} PRIVATE "${app}/ci_davidson_checks.f90")
+        add_executable(test.f2018_davidson_checks_mpi davidson_mpi_checks.f90 "${app}/ci_davidson_checks.f90")
+        set_property(TARGET test.f2018_davidson_checks_mpi PROPERTY Fortran_MODULE_DIRECTORY
+            "${Fortran_MODULE_DIRECTORY_root}/test.f2018_davidson_checks_mpi")
+        target_link_libraries_Fortran(test.f2018_davidson_checks_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
+        add_test(NAME f2018_davidson_checks_mpi COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_davidson_mpi.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_davidson_checks_mpi> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(f2018_davidson_checks_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2)
         target_compile_definitions(${target} PRIVATE CHECK_MPI)
         target_link_libraries_Fortran(${target} PRIVATE mpi_module)
         foreach(ranks 1 2 4)

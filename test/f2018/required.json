@@ -137,6 +137,7 @@
         "mpi_module_local_sparse",
         "mpi_progress_install",
         "f2018_mixing_output_mpi",
+        "f2018_davidson_checks_mpi",
         "f2018_ci-solver_sparse_mpi_1",
         "f2018_ci-solver_dense_mpi_1",
         "f2018_ci-solver_disk_mpi_1",

@@ -1,26 +1,13 @@
 ! Block Davidson driver for a real symmetric operator supplied by the caller.
 module davidson_eigensolver
+    use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
     implicit none (type, external)
 
     ! Module interface
     private
     public :: solve_davidson_eigenpairs
-    public :: davidson_matrix_vector_operator
+    public :: davidson_matrix_vector_operator, davidson_basis_check
 
-    ! Procedure interfaces
-    ! Read vector_count input columns and overwrite their products with the original matrix A.
-    abstract interface
-        subroutine davidson_matrix_vector_operator(matrix_order, vector_count, input_vectors, output_vectors)
-            ! Module dependencies
-            use, intrinsic :: iso_fortran_env, only: real64
-            implicit none (type, external)
-
-            ! Arguments
-            integer, intent(in) :: matrix_order, vector_count
-            real(real64), intent(in) :: input_vectors(matrix_order,vector_count)
-            real(real64), intent(inout) :: output_vectors(matrix_order,vector_count)
-        end subroutine davidson_matrix_vector_operator
-    end interface
 contains
 
     ! Supply orthonormal initial vectors in the leading workspace columns, the full diagonal of A,
@@ -29,7 +16,7 @@ contains
         highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
         eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals)
+        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
@@ -39,6 +26,7 @@ contains
 
         ! Arguments
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
+        procedure(davidson_basis_check), optional :: check_basis
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
         integer  :: lowest_pair_index
@@ -89,7 +77,7 @@ contains
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
                 expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-                solve_high_end, iteration_count, solver_status, show_residuals)
+                solve_high_end, iteration_count, solver_status, show_residuals, matrix_vector_callback, check_basis)
             requested_vector_count = request_slots(1)
             input_workspace_start = request_slots(2)
             output_workspace_start = request_slots(3)

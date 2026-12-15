@@ -11,8 +11,10 @@ contains
         selected_pair_indices, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, ritz_values, basis_vectors, basis_with_constraints, operator_basis, projected_matrix, &
         lapack_packed_copy, ritz_coefficients, real_scratch, integer_scratch, pending_pair_indices, &
-        convergence_flags, previous_ritz_values, iteration_count, solver_status, report_residuals)
+        convergence_flags, previous_ritz_values, iteration_count, solver_status, report_residuals, &
+        matrix_vector_callback, check_basis)
         ! Module dependencies
+        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use blas_lapack_interfaces, only: slamch
         use davidson_subspace_restart, only: restart_davidson_subspace
@@ -25,6 +27,8 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
+        procedure(davidson_basis_check), optional :: check_basis
         integer, intent(inout) :: operation_code
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
@@ -45,7 +49,7 @@ contains
         integer  :: selected_pair_indices(selected_pair_count)
         integer  :: integer_scratch(5*subspace_limit)
         integer, intent(inout) :: pending_pair_indices(subspace_limit)
-        integer, intent(inout) :: convergence_flags(spectrum_end_pair_count + 1)
+        integer, intent(inout) :: convergence_flags(spectrum_end_pair_count)
         real(real64), intent(inout) :: ritz_values(subspace_limit)
         real(real64)  :: basis_vectors(matrix_order*subspace_limit)
         real(real64)  :: basis_with_constraints(matrix_order*subspace_limit + constraint_count*matrix_order)
@@ -54,7 +58,7 @@ contains
         real(real64)  :: lapack_packed_copy(subspace_limit*(subspace_limit + 1)/2)
         real(real64)  :: ritz_coefficients(subspace_limit*subspace_limit)
         real(real64), intent(inout) :: real_scratch(8*subspace_limit)
-        real(real64), intent(inout) :: previous_ritz_values(spectrum_end_pair_count + 1)
+        real(real64), intent(inout) :: previous_ritz_values(spectrum_end_pair_count)
 
         ! Local declarations
         integer :: retained_ritz_count, pair_position, subspace_size, added_basis_column_count, requested_ritz_count, &
@@ -62,7 +66,10 @@ contains
         integer :: convergence_screen_count, residual_candidate_count
         real(real64) :: lapack_abs_tolerance
         logical :: first_iteration, screening_passed, iteration_limit_reached
-        logical :: residuals_converged, restarted
+        logical :: residuals_converged, restarted, checking
+        integer, parameter :: check_iteration_limit = 100
+        character(14) :: check_stage
+        integer :: first_checked_column
 
         save first_iteration, screening_passed, retained_ritz_count, pair_position, subspace_size, added_basis_column_count, &
             requested_ritz_count, lapack_abs_tolerance, computed_ritz_count, lapack_status, expansion_workspace_start
@@ -117,10 +124,26 @@ contains
         end select
 
         if (.not. iteration_limit_reached) then
+            checking = present(check_basis) .and. iteration_count <= check_iteration_limit
+            restarted = subspace_size == subspace_limit .and. subspace_size < matrix_order
+            if (checking) then
+                first_checked_column = 1
+                if (restarted) then
+                    check_stage = "before_restart"
+                else if (iteration_count == 1) then
+                    check_stage = "initial"
+                else
+                    check_stage = "expand"
+                    first_checked_column = subspace_size - added_basis_column_count + 1
+                end if
+                call check_basis(matrix_vector_callback, trim(check_stage), iteration_count, matrix_order, subspace_size, &
+                    first_checked_column, solve_high_end, basis_vectors, operator_basis)
+            end if
             ! Request the lowest working Ritz roots, including neighbors needed by the correction step.
             requested_ritz_count = min(subspace_size,retained_ritz_count)
             lapack_abs_tolerance = slamch("S")
-            call dcopy (requested_ritz_count, ritz_values, 1, previous_ritz_values, 1)
+            ! Only the target span has a previous value. Extra Ritz pairs serve the restart.
+            previous_ritz_values = ritz_values(:spectrum_end_pair_count)
             ! DSPEVX overwrites its packed input, so solve on a copy of the projection.
             call dcopy ((subspace_size*(subspace_size + 1))/2, projected_matrix, 1, lapack_packed_copy, 1)
             call dspevx ("Vectors also", "In a range", "Upper triangular", subspace_size, lapack_packed_copy, &
@@ -132,6 +155,7 @@ contains
                 operation_code = 0
                 return
             end if
+            if (checking .and. report_residuals) call report_ritz_values()
             convergence_screen_count = added_basis_column_count
             screening_passed = check_davidson_convergence(subspace_size, spectrum_end_pair_count, selected_pair_count, &
                 selected_pair_indices, ritz_coefficients, ritz_values, convergence_flags, eigenvalue_tolerance, &
@@ -151,10 +175,11 @@ contains
                         pending_pair_indices(residual_candidate_count) = selected_pair_indices(pair_position)
                     end do
                 end if
-                restarted = subspace_size == subspace_limit
                 if (restarted) then
                     call restart_davidson_subspace (matrix_order, retained_ritz_count, subspace_size, real_scratch, basis_vectors, &
                         operator_basis, projected_matrix, ritz_coefficients, ritz_values)
+                    if (checking) call check_basis(matrix_vector_callback, "after_restart", iteration_count, matrix_order, &
+                        subspace_size, 1, solve_high_end, basis_vectors, operator_basis)
                 end if
                 call expand_davidson_residuals (matrix_order, spectrum_end_pair_count, subspace_limit, expansion_block_size, &
                     subspace_size, residual_tolerance, residual_candidate_count, pending_pair_indices, &
@@ -169,6 +194,8 @@ contains
                             call report_current_residuals("restart")
                         else if (iteration_count == 1) then
                             call report_current_residuals("initial")
+                        else if (checking) then
+                            call report_current_residuals("expand")
                         end if
                     end if
                     ! Prepare the Ritz values used by the preconditioner for the original matrix.
@@ -218,6 +245,24 @@ contains
         end if
         operation_code = 0
     contains
+        subroutine report_ritz_values()
+            integer :: position, root, original_root
+            real(real64) :: value
+
+            do position = 1, selected_pair_count
+                root = selected_pair_indices(position)
+                original_root = merge(matrix_order-root+1, root, solve_high_end)
+                value = merge(-ritz_values(root), ritz_values(root), solve_high_end)
+                if (iteration_count == 1) then
+                    write(output_unit, '(a,i0,a,i0,a,es23.14e3,a)') "Davidson Ritz iter=", iteration_count, &
+                        " root=", original_root, " value=", value, " abs_delta=NA"
+                else
+                    write(output_unit, '(a,i0,a,i0,2(a,es23.14e3))') "Davidson Ritz iter=", iteration_count, &
+                        " root=", original_root, " value=", value, " abs_delta=", abs(ritz_values(root)-previous_ritz_values(root))
+                end if
+            end do
+        end subroutine report_ritz_values
+
         subroutine report_current_residuals(stage)
             character(*), intent(in) :: stage
             integer :: position, root, column_start

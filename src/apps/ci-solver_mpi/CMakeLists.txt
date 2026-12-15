@@ -1,4 +1,5 @@
 add_executable(ci-solver_mpi
+    ci_davidson_checks.f90
     multiply_sparse_hamiltonian.f90
     tabulate_breit_integrals_1_mpi.f90
     tabulate_breit_integrals_2_mpi.f90

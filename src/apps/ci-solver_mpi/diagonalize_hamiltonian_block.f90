@@ -40,7 +40,8 @@ contains
         use initialize_sparse_eigenvectors_interface, only: initialize_sparse_eigenvectors
 
         ! Module dependencies
-        use davidson_eigensolver, only: davidson_matrix_vector_operator, solve_davidson_eigenpairs
+        use davidson_eigensolver, only: davidson_basis_check, solve_davidson_eigenpairs
+        use ci_davidson_checks, only: select_davidson_checks
         use sparse_eigensolver_initial_basis, only: estimate_sparse_initial_basis
 
         ! Procedure interfaces
@@ -79,6 +80,7 @@ contains
             iteration_limit, expansion_block_size, eigenvalue_offset, lowest_pair_index, highest_pair_index, initial_vector_count, &
             iteration_count, matrix_vector_product_count, level_index, dominant_csf_index, unused_partner_index
         integer :: restart_record_index, davidson_status
+        procedure(davidson_basis_check), pointer :: check_basis
         integer :: selected_level_index
         integer :: component_csf_index
         real(real64) :: stored_closed_shell_breit_shift,  unused_real_value, &
@@ -406,6 +408,7 @@ contains
                 highest_pair_index = computed_root_count
                 initial_vector_count = computed_root_count
                 ! Call Davidson eigensolver
+                call select_davidson_checks(check_basis)
                 select case (matrix_storage_mode)
                 case (1)
                     ! Use the restart file for sparse matrix-vector products.
@@ -427,7 +430,7 @@ contains
                             & residual_tolerance,iteration_limit,   &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0), check_basis=check_basis)
                     end if
 
                 case (2)
@@ -445,7 +448,7 @@ contains
                             & residual_tolerance,iteration_limit,   &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0), check_basis=check_basis)
                     end if
 
                     deallocate(hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets)
@@ -464,7 +467,7 @@ contains
                             & residual_tolerance,iteration_limit, &
                             real_workspace,real_workspace_size,integer_workspace,integer_workspace_size,solve_high_end, &
                             & iteration_count, &
-                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0))
+                            matrix_vector_product_count, davidson_status, report_residuals=(mpi_rank == 0), check_basis=check_basis)
                     end if
                     deallocate(hamiltonian_values)
                 end select

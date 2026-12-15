@@ -1,4 +1,5 @@
 add_library(davidson_eigensolver STATIC
+    davidson_callbacks.f90
     davidson_projected_matrix.f90
     davidson_iteration.f90
     davidson_initial_subspace.f90

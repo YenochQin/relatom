@@ -4,6 +4,7 @@
 
 | 文件 | 过程 | 职责 |
 | --- | --- | --- |
+| [davidson_callbacks.f90](davidson_callbacks.f90) | `davidson_matrix_vector_operator`、`davidson_basis_check` | 定义矩阵乘法和可选的基向量检查接口 |
 | [davidson_eigensolver.f90](davidson_eigensolver.f90) | `solve_davidson_eigenpairs` | 执行矩阵乘法回调和对角预条件 |
 | [davidson_solver_control.f90](davidson_solver_control.f90) | `control_davidson_solver` | 选择谱端、划分工作区、调度并打包结果 |
 | [davidson_initial_subspace.f90](davidson_initial_subspace.f90) | `initialize_davidson_subspace` | 扩充初始子空间并构造首个投影 |
@@ -93,6 +94,23 @@ $$
 
 `iter` 为迭代序号，`subspace` 为当前基列数，`root` 为块内按原谱升序编号的根。CI 从第一个根求到最高选定根，日志也包含中间根。`residual` 为全空间残差二范数，`below_tol` 表示本轮该根的残差严格小于 `tol`。即使本轮只扩展一个方向，诊断仍会用缓存的基向量和算子乘积计算各根残差，不增加矩阵乘法回调次数。
 
+### MPI CI 的基向量与矩阵乘积检查
+
+在 RelAtom `6cfcb0d` 基础上，[MPI CI 检查模块](../../apps/ci-solver_mpi/ci_davidson_checks.f90) 读取环境变量 `RELATOM_DAVIDSON_CHECKS`。设为 `1` 时启用，默认关闭。rank 0 广播开关，全部 rank 参与检查，rank 0 输出结果。串行 CI 和 MCDHF 沿用原来的日志设置。
+
+每个 Davidson 块的前 100 轮输出 `Davidson check`、逐根残差和 `Davidson Ritz`。Ritz 值属于传给求解器的平移后 Hamiltonian，`abs_delta` 是同序号 Ritz 值相对上一轮的绝对变化量，首轮为 `NA`。后续迭代保留原有残差采样。
+
+令 $J$ 为 `first_col` 至 `subspace` 的列。首轮、子空间压缩前后（`before_restart`、`after_restart`）检查全部当前列。普通扩展（`expand`）检查新增列及其与现有列的交叉项。下表的 $B_p,W_p$ 表示 rank $p$ 上的基与缓存乘积。
+
+| 字段 | 量及解释 |
+| --- | --- |
+| `rank_diff` | $\max_{p,j\in J}\|B_p(:,j)-B_0(:,j)\|_2$，衡量各 rank 试探向量的差异 |
+| `orth_error` | 各 rank 上 $B_p^T B_p-I$ 涉及 $J$ 的元素的最大绝对值 |
+| `projection_skew` | 各 rank 上 $B_p^T W_p-W_p^T B_p$ 涉及 $J$ 的元素的最大绝对值，独立计算两个方向 |
+| `cache_error` | $\|W_0(:,J)-\widehat A B_0(:,J)\|_2$，单列取向量二范数，多列取最大奇异值 |
+
+各 rank 用 rank 0 广播的副本重算矩阵乘积。检查不会把参考向量写回求解器。重算沿用同一矩阵乘法实现，因此能检查缓存一致性，无法独立验证 Hamiltonian 元素。不同批次的归约舍入也可能造成小偏差。每个受检列增加一次矩阵乘法，磁盘模式需重新读取矩阵。求解器的乘法计数不含诊断开销。rank 0 另需暂存 $N\times\#J$ 个双精度差值。
+
 ## 残差修正与对角预条件
 
 `expand_davidson_residuals` 利用同一组 Ritz 系数计算原始残差及其二范数。
@@ -176,6 +194,8 @@ $$
 | `3` | 为迭代更新计算矩阵–向量乘积 |
 
 `initialize_davidson_subspace` 和 `iterate_davidson_solver` 用列号 $j$ 指定输入及输出。`control_davidson_solver` 根据各自在工作区的起点 $p_0$，将列号转换为一基地址 $p_0+(j-1)N$。`request_slots` 的第 1 至 3 项依次给出批次列数、输入地址和输出地址。预条件时第 4 至 7 项另给出 Ritz 值、整数工作区中的待处理本征对索引、残差范数和对角预条件位移的起点。
+
+无约束时实数工作区至少需要 $2NL+2L^2+10L+m$ 个元素，整数工作区至少需要 $6L+m$ 个元素。旧 Ritz 值和收敛标志各占 $m$ 个元素。额外的保留 Ritz 对参与重启，无需保存其上轮值。
 
 返回时，`real_workspace` 在约束列之后连续存放这 $m$ 个谱端近似本征对的数据。数组先放 $Nm$ 个全空间向量元素，再依次放 $m$ 个本征值、$m$ 个本征值绝对变化量和 $m$ 个残差范数。低端结果按本征值升序，高端结果按降序。收敛判定针对请求态，跨度内其余位置也保留当前近似。[控制与打包源码](davidson_solver_control.f90)
 
