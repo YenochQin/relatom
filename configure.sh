@@ -135,8 +135,8 @@ This includes wfn-estimator. Compilation is the next step shown after configurat
 
 Usage: ./configure.sh [options] [-DNAME=VALUE ...]
   --oneapi          Intel ifx + Intel MPI + oneMKL
-  --aocc            AMD aof + Open MPI built with aof + AOCL
-  --gfortran        GNU Fortran + Open MPI built with gfortran + OpenBLAS
+  --aocc            AMD aof + Open MPI built with the AOCC toolchain + AOCL
+  --gnu             GNU Fortran + Open MPI built with the GNU toolchain + OpenBLAS
   --toolchain NAME  Legacy compiler selection: auto (default), oneapi, aocc or gnu
   --no-serial       Explicitly omit ordinary serial applications, including wfn-estimator
   --no-mpi          Disable MPI programs (enabled by default)
@@ -153,7 +153,7 @@ Missing or incompatible vendor tools fall back to gfortran and LP64 BLAS/LAPACK.
 Explicit selections never fall back. Use one preset per build directory.
   ./configure.sh --oneapi --build-dir build-ifx
   ./configure.sh --aocc --build-dir build-aof
-  ./configure.sh --gfortran --build-dir build-gnu
+  ./configure.sh --gnu --build-dir build-gnu
 Set MKLROOT, AOCL_ROOT or MPI_HOME for a custom installation.
 Only the three presets are supported. Test other combinations yourself using
 --toolchain NAME and -DBLA_VENDOR=NAME without a preset.
@@ -164,7 +164,7 @@ Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
   set -gx OMPI_FC \$FC
   \$FC -dumpfullversion
   mpifort -dumpfullversion
-  ./configure.sh --gfortran --build-dir build-gf16$python_option
+  ./configure.sh --gnu --build-dir build-gf16$python_option
 
 Use gfortran-16 if the server installs a versioned command.
 
@@ -190,7 +190,7 @@ EOF
 
 select_toolchain() {
     if [[ -n "$toolchain" ]]; then
-        echo "Choose only one of --oneapi, --aocc, --gfortran or --toolchain NAME." >&2
+        echo "Choose only one of --oneapi, --aocc, --gnu or --toolchain NAME." >&2
         exit 2
     fi
     toolchain=$1
@@ -199,9 +199,9 @@ select_toolchain() {
 while (($#)); do
     case "$1" in
         -h|--help) show_help; exit 0 ;;
-        --oneapi|--aocc|--gfortran)
+        --oneapi|--aocc|--gnu)
             preset=${1#--}
-            select_toolchain "${preset/gfortran/gnu}"
+            select_toolchain "$preset"
             shift ;;
         --debug) cmake_args+=(-DCMAKE_BUILD_TYPE=Debug); shift ;;
         --pic) cmake_args+=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON); shift ;;

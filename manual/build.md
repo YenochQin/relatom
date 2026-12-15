@@ -48,12 +48,12 @@ and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 ```fish
 ./configure.sh --oneapi --build-dir ../temp/tests/relatom-ifx
 ./configure.sh --aocc --build-dir ../temp/tests/relatom-aof
-./configure.sh --gfortran --build-dir ../temp/tests/relatom-gnu
+./configure.sh --gnu --build-dir ../temp/tests/relatom-gnu
 ```
 
 - `--oneapi` 选择 `ifx`、Intel MPI 的 `mpiifx` 和 oneMKL 顺序版。
-- `--aocc` 选择 `aof`、用 `aof` 编译的 Open MPI 和 AOCL。默认使用 ST，指定 MT 目录时选择 `AOCL_mt`。
-- `--gfortran` 选择 `gfortran`、用 `gfortran` 编译的 Open MPI 和 OpenBLAS。
+- `--aocc` 选择 `aof`、用 `aocc` 套件编译的 Open MPI 和 AOCL。默认使用 ST，指定 MT 目录时选择 `AOCL_mt`。
+- `--gnu` 选择 `gfortran`、用 GNU 套件编译的 Open MPI 和 OpenBLAS。
 
 自定义安装时，将编译器和 MPI 的 `bin` 目录加入 `PATH`，按需设置 `MKLROOT` 或 `AOCL_ROOT`。
 可用 `-DMPI_HOME="$mpi_prefix"` 指定 MPI 安装前缀。脚本检查 Open MPI 包装器的原始编译器，
@@ -79,7 +79,7 @@ $FC -dumpfullversion
 mpifort -dumpfullversion
 
 set build_dir ../temp/tests/relatom-gf16
-./configure.sh --gfortran --build-dir "$build_dir" -DBUILD_TESTING=OFF
+./configure.sh --gnu --build-dir "$build_dir" -DBUILD_TESTING=OFF
 cmake --build "$build_dir" --parallel 4
 set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 ```

@@ -44,8 +44,8 @@ RelAtom supports only these three combinations. Please test any other combinatio
 | `./configure.sh` option | Fortran compiler | MPI | BLAS/LAPACK (LP64) |
 | --- | --- | --- | --- |
 | `--oneapi` | Intel oneAPI `ifx` | Intel MPI (`mpiifx`) | oneMKL |
-| `--aocc` | AMD AOCC `aof` | Open MPI built with `aof` | AOCL |
-| `--gfortran` | GNU `gfortran` | Open MPI built with `gfortran` | OpenBLAS |
+| `--aocc` | AMD AOCC `aof` | Open MPI built with the AOCC toolchain | AOCL |
+| `--gnu` | GNU `gfortran` | Open MPI built with the GNU toolchain | OpenBLAS |
 
 Run `./configure.sh` without a preset to keep automatic detection. For a new
 Release build with `FC` unset, it tries the CPU vendor's toolchain first and

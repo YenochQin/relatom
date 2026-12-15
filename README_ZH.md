@@ -38,8 +38,8 @@ RelAtom 仅支持以下三种组合，其他组合请自行测试。
 | `./configure.sh` 参数 | Fortran 编译器 | MPI | BLAS/LAPACK（LP64） |
 | --- | --- | --- | --- |
 | `--oneapi` | Intel oneAPI `ifx` | Intel MPI（`mpiifx`） | oneMKL |
-| `--aocc` | AMD AOCC `aof` | 用 `aof` 编译的 Open MPI | AOCL |
-| `--gfortran` | GNU `gfortran` | 用 `gfortran` 编译的 Open MPI | OpenBLAS |
+| `--aocc` | AMD AOCC `aof` | 用 `aocc` 套件编译的 Open MPI | AOCL |
+| `--gnu` | GNU `gfortran` | 用 GNU 套件编译的 Open MPI | OpenBLAS |
 
 直接运行 `./configure.sh` 保留自动检测。在新目录配置 Release 且未设置 `FC` 时，
 脚本优先尝试 CPU 厂商对应的工具链，必要时回退到 GNU Fortran。

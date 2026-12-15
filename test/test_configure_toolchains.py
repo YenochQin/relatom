@@ -127,7 +127,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
         for preset, vendor, directory, mpi_wrapper in (
             ("oneapi", "Intel10_64lp_seq", intel, "mpiifx"),
             ("aocc", "AOCL", amd, "mpifort"),
-            ("gfortran", "OpenBLAS", gnu, "mpifort"),
+            ("gnu", "OpenBLAS", gnu, "mpifort"),
         ):
             args = (f"--{preset}", "-DGRASP_ENABLE_MPI=ON")
             for _ in range(2):
@@ -139,7 +139,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
             "mt", "unknown", "--aocc", "-DAOCL_ROOT=/opt/aocl/MT"
         )
         assert "OpenBLAS" in configure(
-            "conflict", "unknown", "--gfortran", "-DBLA_VENDOR=Generic", fail=True
+            "conflict", "unknown", "--gnu", "-DBLA_VENDOR=Generic", fail=True
         )
         assert "Open MPI" in configure(
             "mismatch",
@@ -153,7 +153,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
             "missing", "GenuineIntel", "--aocc", "-DREJECT=aof", fail=True
         )
         configure("two", "unknown", "--oneapi", "--aocc", fail=True)
-        configure("mixed", "unknown", "--gfortran", "--toolchain", "gnu", fail=True)
+        configure("mixed", "unknown", "--gnu", "--toolchain", "gnu", fail=True)
         configure("fc", "unknown", "--aocc", "-DCMAKE_Fortran_COMPILER=ifx", fail=True)
 
 
