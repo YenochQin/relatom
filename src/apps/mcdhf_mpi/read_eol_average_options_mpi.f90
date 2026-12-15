@@ -26,6 +26,7 @@ contains
         use correlation_orbital_flags, only: is_correlation_orbital
         use scf_iteration_state, only: orbital_self_consistency_errors, radial_solution_methods
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_double_precision, mpi_error_code, mpi_integer, mpi_rank
+        use solver_dimensions, only: mcdhf_mpi_policy
         use block_level_selection, only: read_block_level_selection
         use mpi_io_errors, only: abort_input_mpi
 
@@ -56,7 +57,7 @@ contains
 
 
         if (mpi_rank == 0) then
-            call read_block_level_selection (block_labels, abort_input_mpi)
+            call read_block_level_selection (block_labels, abort_input_mpi, mcdhf=mcdhf_mpi_policy)
         end if
 
         call mpi_bcast (selected_level_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)

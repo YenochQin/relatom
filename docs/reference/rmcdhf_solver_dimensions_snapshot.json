@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "purpose": "Validate solver dimensions before opening mixing output and use checked block prefixes in both MCDHF paths.",
+  "previous_manifest_sha256": "5686de890f51efd26fc3de7e64eb4d28740010cde3fc56221f37c220c77fecd7",
+  "files": {
+    "src/appl/rmcdhf/getold.f90": {
+      "before_suite_sha256": "e13c4540f063c7d7b281c23d531e68ac386c9cd1bf4fc71162b035b98a6c3c00",
+      "after_suite_sha256": "9362e3d3302d31d33ae8e92f09535bbb5865e17cca10e7674b0ae4943b8a52d7"
+    },
+    "src/appl/rmcdhf/maneig.f90": {
+      "before_suite_sha256": "06ed715785375492bd96b15f91fbf36a538300fc0c04162eaf4dc4e7ee6ee4c2",
+      "after_suite_sha256": "5f1d8f7e7b3e96745107e8247864bbcef21c7b28dd501bb6502ef1903c3d8849"
+    },
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "c96874c634d095938f33b0b04a03961292e01865cc97f3f1e260d8086eb355ff",
+      "after_suite_sha256": "0a2040704c8fe1673d5480b6320491b9600613010d3ab2b3b3356f81f5a2919a"
+    },
+    "src/appl/rmcdhf_mpi/getoldmpi.f90": {
+      "before_suite_sha256": "2acae7333e12a2f4a991d86f5cbe5a5430eb79b71455e378dda796c5c85d62c3",
+      "after_suite_sha256": "9d1518f2d9c5e33c634bafe1745b4ba83412de70d11a7bfc4d77eeaea281a334"
+    },
+    "src/appl/rmcdhf_mpi/maneigmpi.f90": {
+      "before_suite_sha256": "e2b8288316a0e839f0b67995cd6c7eb89d7af52086f2fb7efacc6dffe6032317",
+      "after_suite_sha256": "087826b4668f1b2e5a453db68daf454c6fc8485cfce2076adc5b9463d703585b"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "e2abc8176d0dd45e0030935a7be0917d18b2d0b1113821affb5f407d34cb1256",
+      "after_suite_sha256": "e6810cf024912338d71e126ae1010464b2a4316b10c8066f4a1b4428dccb46b0"
+    }
+  }
+}

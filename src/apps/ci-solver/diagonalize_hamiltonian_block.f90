@@ -13,6 +13,7 @@ contains
         & in_memory_storage_word_limit)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use solver_dimensions, only: ci_policy, davidson_workspace_size
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
@@ -83,6 +84,12 @@ contains
         mpi_rank = 0
         mpi_process_count = 1
 
+        ! Reject impossible column offsets before revisiting records or allocating matrix storage.
+        if (csf_count > dense_initial_csf_limit) then
+            subspace_limit = ci_policy%subspace_limit(csf_count,highest_active_level_index)
+            real_workspace_size = davidson_workspace_size(csf_count,highest_active_level_index,subspace_limit)
+            if (real_workspace_size == 0) error stop "CI Davidson workspace offsets overflow"
+        end if
         if (csf_count == 1) then
             write (summary_output_unit, *) "Trivial eigenvalue problem."
 
@@ -302,10 +309,6 @@ contains
 
                     end if
                 end if
-                ! Choose the maximum Davidson subspace dimension.
-                subspace_limit = min(csf_count,2*highest_active_level_index + 60)
-                real_workspace_size = 2*csf_count*subspace_limit + subspace_limit*subspace_limit*2 + 11*subspace_limit + &
-                    highest_active_level_index
                 allocate(real_workspace(real_workspace_size), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
                 integer_workspace_size = 6*subspace_limit + highest_active_level_index

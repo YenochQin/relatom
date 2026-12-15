@@ -11,6 +11,7 @@ program rci_main
     use calculation_file_units, only: calculation_log_unit, summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use rci_prerun_settings, only: prerun_stage
+    use breit_table_layout, only: check_ci_integral_basis
     use hamiltonian_correction_flags, only: include_transverse_interaction
     use calculation_state_files, only: state_name_length, read_state_name, orbital_input_path, descriptor_input_path
     use yes_no_input, only: read_yes_no
@@ -118,6 +119,7 @@ program rci_main
         ! Set up the state-specific restart file; determine if this is a restart.
         call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), block_labels, is_restart)
+        call check_ci_integral_basis()
         ! Validate the requested eigenpairs before writing mixing and restart records.
         if (is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output (state_name, block_labels)

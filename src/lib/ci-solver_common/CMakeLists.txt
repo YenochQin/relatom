@@ -7,6 +7,7 @@ add_library(rci_common STATIC
     breit_bessel_cache_keys.f90
     breit_core_occupations.f90
     breit_integral_tables.f90
+    breit_table_layout.f90
     breit_radial_integral.f90
     breit_radial_integral_1.f90
     breit_radial_integral_2.f90

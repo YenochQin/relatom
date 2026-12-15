@@ -1,8 +1,9 @@
 ! Solve the shifted Hamiltonian before applying any mixing damping.
 module diagonalize_hamiltonian_block_mpi_interface
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use mcdhf_initial_basis, only: reuse_complete_basis
     use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
+    use solver_dimensions, only: mcdhf_mpi_policy
     use mpi_davidson, only: mpi_davidson_session, allocate_davidson_workspace, check_block_parameters
     use mpi_davidson_checks, only: check_mpi
     use mpi_state, only: mpi_process_count, mpi_rank, mpi_bcast, mpi_logical, mpi_comm_world
@@ -24,7 +25,7 @@ contains
         block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
         logical, intent(in) :: first_davidson_solve, print_details
         integer, intent(in) :: symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count
-        integer, parameter :: leading_order = 4000
+        integer, parameter :: leading_order = mcdhf_mpi_policy%leading_order
         integer :: n, roots, levels, limit, budget, column, level, root, destination, source, status, iterations, products
         real(real64), allocatable :: workspace(:), diagonal(:)
         type(mpi_davidson_session) :: session
@@ -51,7 +52,7 @@ contains
                 return
             end if
             limit = 0
-            if (n > leading_order) limit = min(n,2*roots+80)
+            if (n > leading_order) limit = mcdhf_mpi_policy%subspace_limit(n,roots)
             call allocate_davidson_workspace(n,roots,limit,workspace)
             warm = .false.
             if (mpi_rank == 0 .and. limit > 0 .and. .not. first_davidson_solve) &
@@ -96,30 +97,4 @@ contains
             end do
         end associate
     end subroutine
-
-    ! A gapped selection has no previous vector for at least one interior root.
-    ! Fall back to the full cold estimate instead of mixing two unrelated bases.
-    logical function reuse_complete_basis(indices, roots, n, offset, workspace) result(valid)
-        integer, intent(in) :: indices(:), roots, n, offset
-        real(real64), intent(inout) :: workspace(:)
-        integer :: level, source, destination, other
-        real(real64) :: tolerance
-        valid = .false.
-        if (size(indices) /= roots) return
-        tolerance = n*epsilon(1.0_real64)
-        do level = 1,roots
-            if (any(indices(:level-1) == indices(level))) return
-            source = offset+(level-1)*n
-            destination = (indices(level)-1)*n
-            associate(vector => csf_mixing_coefficients(source+1:source+n))
-                if (.not. all(ieee_is_finite(vector))) return
-                if (abs(norm2(vector)-1) > tolerance) return
-                do other = offset,source-n,n
-                    if (abs(dot_product(vector,csf_mixing_coefficients(other+1:other+n))) > tolerance) return
-                end do
-                workspace(destination+1:destination+n) = vector
-            end associate
-        end do
-        valid = .true.
-    end function
 end module diagonalize_hamiltonian_block_mpi_interface

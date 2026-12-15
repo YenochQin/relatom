@@ -58,6 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。A、B、C 已完成首批复现、修复和 GNU 合成回归。跨工具链、大体系验证及后续专项待办。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 草案。设计只读评价器、同轮快照、无阻尼试解及轨道和 ASF 残差。用同一后端的固定预算、联合收敛和交叉重启对照两种阻尼规则。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
@@ -68,6 +69,10 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [高 l 角动量与 Breit 积分](reviews/evidence-0045-breit-angular-limits.md) | Plan 0021 C。区分空通道、径向核相消、缓存键溢出与预制表容量，记录串行及 MPI 回归。 |
+| [CI 工作区与 MCDHF 跨块偏移](reviews/evidence-0044-solver-dimensions.md) | Plan 0021 B。给出尺寸溢出边界、选根预检、MPI 分段传输和混合文件保护证据。 |
+| [高 n 氢样轨道的归一化、级数与截尾](reviews/evidence-0043-hydrogenic-orbitals.md) | Plan 0021 A。对照原始 GRASP 与 RelAtom，区分整数阶乘、级数相消和网格范围误差。 |
+| [串行 MCDHF 跳号选根与失败处理](reviews/evidence-0042-mcdhf-davidson-warm-start.md) | 4001 行合成块复现未初始化列导致的错根和超限结果继续传播。记录串行、MPI 回归与数学库差异。 |
 | [Cd I 的 48-rank D 状态与 SCF 耗时](reviews/evidence-0040-cd-rmcdhf-d-state.md) | 作业 50/53 的 D 事件与整盘队列、I/O 压力及分阶段读量，作业 47/54 的完整墙钟、12 轮数值轨迹与最终文件对照。 |
 | [Zn I 冻结侧势与收缩筛选](reviews/evidence-0041-zn-frozen-multiplier-potentials.md) | 75-CSF 算例的 13 轮 SCF 与归档及改动前 Suite 对照，覆盖乘子分支、调试输出和逐 rank 逻辑读取。 |
 | [Cd I 的 C 版完整 EOL 收敛与作业内存](reviews/evidence-0039-cd-rmcdhf-c-convergence.md) | 作业 46、47 用 48 ranks 生成并复用 C 分片，第 12 轮正常收敛。记录完整能量、最终输出、作业及 step 峰值和有效限额。 |

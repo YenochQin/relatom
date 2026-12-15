@@ -9,8 +9,8 @@ contains
 
     subroutine prepare_correction_integral_tables(max_orbital_two_j, atwinv)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use grasp_parameters,   only: max_orbitals
+        use, intrinsic :: iso_fortran_env, only: real64
+        use grasp_parameters, only: maximum_orbital_two_j
         use hamiltonian_correction_flags, only: include_normal_mass_shift, include_specific_mass_shift, &
             include_transverse_interaction, include_vacuum_polarization
         use atomic_calculation_state, only: nuclear_mass_in_electron_masses
@@ -19,10 +19,9 @@ contains
         use radial_quadrature_workspace, only: radial_workspace_b
         use coulomb_integral_table, only: first_coulomb_integral_lookup, coulomb_integral_count
         use vacuum_polarization_integral_table, only: first_vacuum_polarization_lookup, vacuum_polarization_integral_count
-        use breit_integral_tables, only: breit_integral_counts, first_breit_integral_lookup
+        use breit_integral_tables, only: reset_breit_cache
         use kinetic_energy_integral_table, only: first_kinetic_integral_lookup, kinetic_integral_count
         use vinti_integral_table, only: first_vinti_lookup, vinti_integral_count
-        use orbital_csf_basis, only: orbital_count
 
         ! Procedure interfaces
         use build_nuclear_charge_distribution_interface, only: build_nuclear_charge_distribution
@@ -33,47 +32,13 @@ contains
         integer, intent(in) :: max_orbital_two_j
         real(real64), intent(out) :: atwinv
 
-        ! Local declarations
-        integer :: orbital_capacity_limit
-
         first_coulomb_integral_lookup = .true.
         coulomb_integral_count = 0
 
-        if (include_transverse_interaction) then
-            ! Apply the orbital limit for the requested angular range of the Breit tables.
-            orbital_capacity_limit = max_orbitals
-            select case (max_orbital_two_j)
-            case (11)
-                orbital_capacity_limit = 114
-            case (12)
-                orbital_capacity_limit = 112
-            case (13)
-                orbital_capacity_limit = 110
-            case (14)
-                orbital_capacity_limit = 108
-            case (15)
-                orbital_capacity_limit = 106
-            case (16)
-                orbital_capacity_limit = 105
-            case (17)
-                orbital_capacity_limit = 103
-            case (18)
-                orbital_capacity_limit = 101
-            case (19)
-                orbital_capacity_limit = 100
-            case (21:)
-                orbital_capacity_limit = 90
-            end select
-
-            if (orbital_capacity_limit < orbital_count) then
-                write (error_unit, *) "In prepare_correction_integral_tables. The number of orbitals is too"
-                write (error_unit, *) "large for the brint routine"
-                stop
-            end if
-
-            first_breit_integral_lookup = .true.
-            breit_integral_counts = 0
-        end if
+        ! The precomputed lists remain live. Start the on-demand tables with this basis.
+        if (include_transverse_interaction .and. max_orbital_two_j > maximum_orbital_two_j) &
+            error stop "Unsupported Breit orbital 2j"
+        call reset_breit_cache()
         ! Initialisations for the vacuum polarisation corrections
         if (include_vacuum_polarization) then
             call build_nuclear_charge_distribution

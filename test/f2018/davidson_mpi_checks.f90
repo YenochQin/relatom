@@ -1,6 +1,7 @@
 ! Exercise the same five-root, 70-column workspace and restart schedule as MPI CI.
 program davidson_mpi_checks
     use, intrinsic :: iso_fortran_env, only: int64, real64
+    use mpi_davidson_checks, only: broadcast_values
     use mpi_state, only: mpi_init, mpi_finalize, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_rank, mpi_process_count
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
     use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
@@ -14,6 +15,7 @@ program davidson_mpi_checks
     integer :: baseline_products, selected(limit), scratch(integer_size)
     real(real64) :: diagonal(n), workspace(real_size+1), baseline(packed), basis(2,2), cached(2,2)
     real(real64) :: energy_tol, coefficient_tol, residual_tol
+    real(real64) :: payload(10)
     logical :: high_end
     procedure(davidson_basis_check), pointer :: inspect
 
@@ -21,6 +23,12 @@ program davidson_mpi_checks
     call mpi_comm_rank(mpi_comm_world, mpi_rank, status)
     call mpi_comm_size(mpi_comm_world, mpi_process_count, status)
     if (mpi_process_count /= 2) error stop "expected two ranks"
+    ! Force three chunks, with a short final chunk and sentinels on both sides.
+    payload = -1.0_real64
+    if (mpi_rank == 0) payload(2:9) = [(real(column,real64), column=1,8)]
+    call broadcast_values(payload(2:9), 8_int64, chunk_limit=3)
+    if (any(abs(payload-[-1.0_real64, (real(column,real64), column=1,8), -1.0_real64]) > 0.0_real64)) &
+        error stop "segmented broadcast"
     call select_davidson_checks(inspect)
     if (.not. associated(inspect)) error stop "diagnostics not enabled"
     allocate(hamiltonian_values(2*n), matrix_partner_indices(2*n), stored_segment_end_offsets(0:n))

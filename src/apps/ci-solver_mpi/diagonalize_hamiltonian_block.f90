@@ -1,6 +1,7 @@
 ! Solve a shifted CI block. Keep the restart stream after the last local row.
 module diagonalize_hamiltonian_block_interface
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
+    use solver_dimensions, only: ci_policy
     use calculation_file_units, only: summary_output_unit
     use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
     use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
@@ -70,7 +71,7 @@ contains
                 description = "full matrix stored in memory"
                 multiply => multiply_sparse_hamiltonian
             end if
-            limit = int(min(int(n,int64),2_int64*highest_active_level_index+60))
+            limit = ci_policy%subspace_limit(n,highest_active_level_index)
             if (mpi_rank == 0) then
                 write(summary_output_unit,*) "solve_davidson_eigenpairs routine selected for eigenvalue problem;"
                 write(summary_output_unit,*) trim(description)

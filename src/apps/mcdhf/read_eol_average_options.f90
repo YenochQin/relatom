@@ -24,6 +24,7 @@ contains
         use scf_orbital_order, only: orbital_update_order
         use correlation_orbital_flags, only: is_correlation_orbital
         use scf_iteration_state, only: orbital_self_consistency_errors, radial_solution_methods
+        use solver_dimensions, only: mcdhf_policy
         use block_level_selection, only: read_block_level_selection
 
         ! Procedure interfaces
@@ -52,7 +53,7 @@ contains
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate eigenvector_counts_by_block"
 
 
-        call read_block_level_selection (block_labels)
+        call read_block_level_selection (block_labels, mcdhf=mcdhf_policy)
         !    Allocate the storage for and set the weights
         allocate(requested_level_weights(selected_level_count), stat=storage_status)
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate requested_level_weights"

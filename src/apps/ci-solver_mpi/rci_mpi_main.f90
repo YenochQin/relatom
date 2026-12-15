@@ -15,6 +15,7 @@ program rci_mpi_main
     use rci_prerun_settings, only: prerun_stage
     use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_integer, mpi_process_count, mpi_rank, processor_name, &
         processor_name_length
+    use breit_table_layout, only: check_ci_integral_basis
     use hamiltonian_correction_flags, only: include_transverse_interaction
     use calculation_state_files, only: state_name_length, orbital_input_path, descriptor_input_path
     use mpi_calculation_state, only: read_mpi_state_name
@@ -136,6 +137,7 @@ program rci_mpi_main
         call open_csf_blocks_mpi (descriptor_file_path, core_subshell_count, block_labels)
         if (mpi_rank == 0) call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, radial_file_path, block_labels, is_restart)
+        call check_ci_integral_basis(abort_input_mpi)
         ! Validate the requested eigenpairs before writing mixing and restart records.
         if (mpi_rank == 0 .and. is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output_mpi (state_path_prefix, block_labels)

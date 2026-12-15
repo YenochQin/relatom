@@ -43,6 +43,7 @@ module davidson_callbacks
         subroutine dispatch_product(self, multiply, purpose, n, width, vectors, images)
             use, intrinsic :: iso_fortran_env, only: real64
             import davidson_context, davidson_matrix_vector_operator
+            implicit none (type, external)
             class(davidson_context), intent(inout) :: self
             procedure(davidson_matrix_vector_operator) :: multiply
             integer, intent(in) :: purpose, n, width
@@ -53,6 +54,7 @@ module davidson_callbacks
         subroutine inspect_basis(self, multiply, stage, iteration, n, columns, first, high_end, basis, products)
             use, intrinsic :: iso_fortran_env, only: real64
             import davidson_context, davidson_matrix_vector_operator
+            implicit none (type, external)
             class(davidson_context), intent(inout) :: self
             procedure(davidson_matrix_vector_operator) :: multiply
             character(*), intent(in) :: stage

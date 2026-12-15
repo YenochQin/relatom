@@ -10,13 +10,14 @@ contains
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
     subroutine solve_hamiltonian_blocks (unused_core_subshell_count, max_orbital_two_j, is_restart)
         ! Module dependencies
+        use solver_dimensions, only: ci_policy
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
         use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use grasp_parameters,   only: max_orbitals
         use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
-            include_transverse_interaction, include_vacuum_polarization
+            include_vacuum_polarization
         use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm, requested_level_indices
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
@@ -32,10 +33,7 @@ contains
         use csf_block_cutoffs, only: active_csf_cutoffs, csf_cutoff_by_block
         use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
         use coulomb_integral_table, only: coulomb_integral_indices, coulomb_integral_count, coulomb_integral_values
-        use breit_integral_tables, only: breit_integral_counts, breit_integral_indices_1, breit_integral_indices_2, &
-            breit_integral_indices_3, breit_integral_indices_4, breit_integral_indices_5, breit_integral_indices_6, &
-            breit_integral_values_1, breit_integral_values_2, breit_integral_values_3, breit_integral_values_4, &
-            breit_integral_values_5, breit_integral_values_6
+        use breit_integral_tables, only: release_breit_tables
         use vacuum_polarization_integral_table, only: vacuum_polarization_integral_indices, &
             vacuum_polarization_integral_count, vacuum_polarization_integral_values
         use kinetic_energy_integral_table, only: kinetic_integral_indices, kinetic_integral_count, kinetic_integral_values
@@ -155,7 +153,8 @@ contains
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
 
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
-                    dense_initial_csf_limit=2000, per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
+                    dense_initial_csf_limit=ci_policy%leading_order, &
+                    per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
                 if (mpi_rank == 0) then
                     ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
                     if (csf_count > 1) then
@@ -308,81 +307,7 @@ contains
                 write(error_unit,'(a)') "solve_hamiltonian_blocks: coulomb_integral_values is not allocated"
             end if
         end if
-        ! Release the Breit integral lists.
-        if (include_transverse_interaction) then
-            if (breit_integral_counts(1) > 0) then
-                if (allocated(breit_integral_indices_1)) then
-                    deallocate(breit_integral_indices_1)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_1 is not allocated"
-                end if
-                if (allocated(breit_integral_values_1)) then
-                    deallocate(breit_integral_values_1)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_1 is not allocated"
-                end if
-            end if
-            if (breit_integral_counts(2) > 0) then
-                if (allocated(breit_integral_indices_2)) then
-                    deallocate(breit_integral_indices_2)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_2 is not allocated"
-                end if
-                if (allocated(breit_integral_values_2)) then
-                    deallocate(breit_integral_values_2)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_2 is not allocated"
-                end if
-            end if
-            if (breit_integral_counts(3) > 0) then
-                if (allocated(breit_integral_indices_3)) then
-                    deallocate(breit_integral_indices_3)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_3 is not allocated"
-                end if
-                if (allocated(breit_integral_values_3)) then
-                    deallocate(breit_integral_values_3)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_3 is not allocated"
-                end if
-            end if
-            if (breit_integral_counts(4) > 0) then
-                if (allocated(breit_integral_indices_4)) then
-                    deallocate(breit_integral_indices_4)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_4 is not allocated"
-                end if
-                if (allocated(breit_integral_values_4)) then
-                    deallocate(breit_integral_values_4)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_4 is not allocated"
-                end if
-            end if
-            if (breit_integral_counts(5) > 0) then
-                if (allocated(breit_integral_indices_5)) then
-                    deallocate(breit_integral_indices_5)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_5 is not allocated"
-                end if
-                if (allocated(breit_integral_values_5)) then
-                    deallocate(breit_integral_values_5)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_5 is not allocated"
-                end if
-            end if
-            if (breit_integral_counts(6) > 0) then
-                if (allocated(breit_integral_indices_6)) then
-                    deallocate(breit_integral_indices_6)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_indices_6 is not allocated"
-                end if
-                if (allocated(breit_integral_values_6)) then
-                    deallocate(breit_integral_values_6)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: breit_integral_values_6 is not allocated"
-                end if
-            end if
-        end if
+        call release_breit_tables()
         ! Release the nuclear-motion integral lists.
         if (include_normal_mass_shift) then
             if (kinetic_integral_count > 0) then

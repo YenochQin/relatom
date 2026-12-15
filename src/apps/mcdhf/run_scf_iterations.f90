@@ -11,6 +11,7 @@ contains
 
     subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path)
         ! Module dependencies
+        use solver_dimensions, only: block_offsets
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
@@ -59,7 +60,7 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: orbital_index, symmetry_block_index, mcp_unit, scf_iteration, orbital_update_index, extra_orbital_update, &
+        integer :: orbital_index, invalid_block, mcp_unit, scf_iteration, orbital_update_index, extra_orbital_update, &
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         logical :: scf_converged, sort_by_self_consistency, first_davidson_solve
@@ -104,22 +105,10 @@ contains
         allocate(mean_energy_by_block(symmetry_block_count), stat=storage_status)
         if (storage_status /= 0) error stop "run_scf_iterations: cannot allocate mean_energy_by_block"
 
-        csf_offsets_by_block(1) = 0
-        eigenvalue_offsets_by_block(1) = 0
-        mixing_offsets_by_block(1) = 0
-        do symmetry_block_index = 2, symmetry_block_count
-            csf_offsets_by_block(symmetry_block_index) = csf_offsets_by_block(symmetry_block_index-1) + &
-                & csf_counts_by_block(symmetry_block_index - 1)
-            eigenvalue_offsets_by_block(symmetry_block_index) = eigenvalue_offsets_by_block(symmetry_block_index-1) + &
-                & eigenvector_counts_by_block(symmetry_block_index - 1)
-            mixing_offsets_by_block(symmetry_block_index) = mixing_offsets_by_block(symmetry_block_index-1) + &
-                & eigenvector_counts_by_block(symmetry_block_index - 1) &
-                & *csf_counts_by_block(symmetry_block_index - 1)
-        end do
-
-        ! Size of the eigenvector array for all blocks
-        mixing_coefficient_storage_size = mixing_offsets_by_block(symmetry_block_count) + &
-            & eigenvector_counts_by_block(symmetry_block_count)*csf_counts_by_block(symmetry_block_count)
+        call block_offsets(csf_counts_by_block(:symmetry_block_count), eigenvector_counts_by_block, &
+            mixing_coefficient_storage_size, invalid_block, csf_offsets_by_block, eigenvalue_offsets_by_block, &
+            mixing_offsets_by_block)
+        if (invalid_block /= 0) error stop "Invalid MCDHF mixing offsets"
 
         if (extended_optimal_level) then
             allocate(shifted_eigenvalues(selected_level_count))

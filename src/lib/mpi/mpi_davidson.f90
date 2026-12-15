@@ -7,6 +7,7 @@ module mpi_davidson
     use davidson_eigensolver, only: solve_davidson_eigenpairs
     use mpi_state, only: mpi_rank, mpi_comm, mpi_comm_world, mpi_bcast, mpi_integer, mpi_reduce, mpi_max, mpi_wtime
     use mpi_davidson_checks, only: broadcast_values, check_mpi, diagnostics_enabled, compare_batch, basis_errors, spectral_norm
+    use solver_dimensions, only: davidson_workspace_size
     use mpi_io_errors, only: fail_input_io_mpi
     implicit none (type, external)
     private
@@ -44,17 +45,12 @@ contains
     subroutine allocate_davidson_workspace(n, roots, limit, workspace)
         integer, intent(in) :: n, roots, limit
         real(real64), allocatable, intent(out) :: workspace(:)
-        integer(int64) :: count
-        integer :: status
+        integer :: count, status
 
-        if (roots < 1 .or. roots > n .or. limit < 0 .or. limit > n) &
-            call fail_input_io_mpi(0, -1, "Davidson dimensions")
-        count = (int(n,int64)+1)*roots
-        if (limit > 0) then
-            if (int(n,int64)*limit > huge(0)) call fail_input_io_mpi(0, -1, "Davidson basis offsets")
-            if (mpi_rank == 0) count = (2_int64*n + 2_int64*limit + 11)*limit + roots
-        end if
-        if (count > huge(0)) call fail_input_io_mpi(0, -1, "Davidson workspace offsets")
+        ! Every rank validates the coordinator before workers allocate the shorter result buffer.
+        count = davidson_workspace_size(n,roots,limit)
+        if (count == 0) call fail_input_io_mpi(0, -1, "Davidson workspace offsets")
+        if (mpi_rank /= 0) count = davidson_workspace_size(n,roots,0)
         allocate(workspace(count), stat=status)
         if (status /= 0) call fail_input_io_mpi(status, -1, "Davidson workspace allocation")
     end subroutine

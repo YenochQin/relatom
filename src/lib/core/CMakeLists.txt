@@ -47,6 +47,7 @@ add_library(core STATIC
     mixing_file_format.f90
     radial_wavefunction_format.f90
     radial_wavefunction_records.f90
+    solver_dimensions.f90
     block_level_selection.f90
     nuclear_coulomb_potential.f90
     file_positioning.f90
