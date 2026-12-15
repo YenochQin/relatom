@@ -1,5 +1,5 @@
 EXE=mcdhf_mpi
-LIBRARIES="rmcdhf_common davidson_eigensolver mpi_module core grasp_shared"
+LIBRARIES="rmcdhf_common mpi_module davidson_eigensolver core grasp_shared"
 LAPACK=true
 ISMPI=true
 FILES="

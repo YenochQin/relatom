@@ -89,7 +89,18 @@ foreach(variant ci-solver ci-solver_mpi)
     set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
     target_link_libraries_Fortran(${target} PRIVATE rci_common core davidson_eigensolver grasp_shared)
     if(variant STREQUAL "ci-solver_mpi")
-        target_sources(${target} PRIVATE "${app}/ci_davidson_checks.f90")
+        target_sources(${target} PRIVATE "${app}/ci_restart_rows.f90")
+        add_executable(test.f2018_davidson_replay_mpi EXCLUDE_FROM_ALL davidson_mpi_replay.f90)
+        target_link_libraries_Fortran(test.f2018_davidson_replay_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
+        add_executable(test.f2018_davidson_driver_mpi davidson_mpi_driver.f90)
+        target_link_libraries_Fortran(test.f2018_davidson_driver_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
+        foreach(ranks 1 2 4)
+            add_test(NAME f2018_davidson_driver_mpi_${ranks} COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/check_davidson_driver.py ${ranks}
+                ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks} ${MPIEXEC_PREFLAGS}
+                $<TARGET_FILE:test.f2018_davidson_driver_mpi> ${MPIEXEC_POSTFLAGS})
+            set_tests_properties(f2018_davidson_driver_mpi_${ranks} PROPERTIES TIMEOUT 100 PROCESSORS ${ranks})
+        endforeach()
         add_executable(test.f2018_davidson_checks_mpi davidson_mpi_checks.f90 "${app}/ci_davidson_checks.f90")
         set_property(TARGET test.f2018_davidson_checks_mpi PROPERTY Fortran_MODULE_DIRECTORY
             "${Fortran_MODULE_DIRECTORY_root}/test.f2018_davidson_checks_mpi")
@@ -105,8 +116,8 @@ foreach(variant ci-solver ci-solver_mpi)
                 set(name f2018_ci-solver_${storage}_mpi_${ranks})
                 add_test(NAME ${name} COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks}
                     ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS} ${storage})
-                set_tests_properties(${name} PROPERTIES TIMEOUT 20 PROCESSORS ${ranks}
-                    PASS_REGULAR_EXPRESSION "PASS RCI storage")
+                set_tests_properties(${name} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
+                    ENVIRONMENT "RELATOM_DAVIDSON_CHECKS=1" PASS_REGULAR_EXPRESSION "PASS RCI storage")
             endforeach()
         endforeach()
     else()
@@ -233,6 +244,15 @@ foreach(variant mcdhf mcdhf_mpi)
     target_link_libraries_Fortran(${target} PRIVATE rmcdhf_common core grasp_shared)
     gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
     if(variant STREQUAL "mcdhf_mpi")
+        add_executable(test.f2018_davidson_mcdhf_mpi davidson_mcdhf_mpi.f90
+            "${app}/diagonalize_hamiltonian_block_mpi.f90")
+        setup_fortran_modules(test.f2018_davidson_mcdhf_mpi)
+        target_link_libraries_Fortran(test.f2018_davidson_mcdhf_mpi PRIVATE
+            rmcdhf_common mpi_module davidson_eigensolver core grasp_shared)
+        add_test(NAME f2018_davidson_mcdhf_mpi COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_davidson_mcdhf.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_davidson_mcdhf_mpi> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(f2018_davidson_mcdhf_mpi PROPERTIES TIMEOUT 120 PROCESSORS 2)
         target_compile_definitions(${target} PRIVATE CI_INDEXED)
         target_sources(${target} PRIVATE "${app}/rmcdhf_mcp_io.f90" "${app}/mcp_density_contractions.f90")
     endif()

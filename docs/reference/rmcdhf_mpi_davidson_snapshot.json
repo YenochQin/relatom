@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "purpose": "Plan 0020 on 78f8be0152c6. Rank-zero MPI Davidson iteration and SCF mixing handoff.",
+  "previous_manifest_sha256": "51487b82265daf800f61ac192049de6c4bfe70ca6d9d7e92c77e1f0e293ccc49",
+  "files": {
+    "src/appl/rmcdhf_mpi/BUILDCONF.sh": {
+      "before_suite_sha256": "0ce9c61039f5c6e0a6f0234c2668db2da05096cc6918cde4ab1f3d7e1be6fdf8",
+      "after_suite_sha256": "b00581791dfbdcbe06efdb8450aef9a0cd65d02a06cfb818f53cf4221c9a9a1d"
+    },
+    "src/appl/rmcdhf_mpi/CMakeLists.txt": {
+      "before_suite_sha256": "3e45606dbef5d81045da3f474f3480a7f0792a3bf5c66442456edb0f6af93365",
+      "after_suite_sha256": "5e2053e1fa60f173518ec7bf78ce442bb118f43eb71ccbc8c473ce63e218ec16"
+    },
+    "src/appl/rmcdhf_mpi/Makefile": {
+      "before_suite_sha256": "559bc2d0e7cb04cde69ea4522cf1cd0fc019309251d33171889335c2f4fbe374",
+      "after_suite_sha256": "c58c317f52a42e9c2b407588180d46851b4f48a59426c69455275998710973e2"
+    },
+    "src/appl/rmcdhf_mpi/maneigmpi.f90": {
+      "before_suite_sha256": "5e75193a7ccfd6ffafae1b7cc8f0a37468989198730989092194c468a6db729a",
+      "after_suite_sha256": "0e97c9203ffbac51a1f9008b2388386bfd35c498740a9fcb96b5ffc6fd4ae940"
+    },
+    "src/appl/rmcdhf_mpi/matrixmpi.f90": {
+      "before_suite_sha256": "8a627489036379a41aaa45abb67e7b281953c2f7f37a6c5299f232127c31fb1f",
+      "after_suite_sha256": "5e6248e11474ba4a4897659a5dc6ddec6f423af9c9ee42338c96be62480e4ab5"
+    },
+    "src/appl/rmcdhf_mpi/newcompi.f90": {
+      "before_suite_sha256": "6428b35f148379d1d4c92d9c91aa9c162695c9e7f32d89cdd9e309472307d6f0",
+      "after_suite_sha256": "8f6ed45d973e4f442bd915e9c13dc3bbf168e7c727f025a2ceb3c2a19070d381"
+    }
+  }
+}

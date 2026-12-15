@@ -80,7 +80,7 @@ contains
         real(real64), pointer :: csf_self_energies(:), orbital_occupation_weights(:), corrected_level_energies(:)
         integer(int64) :: max_rank_stored_element_count
         integer :: block_two_j_plus_one, block_parity_sign
-        integer :: previous_block_index, local_csf_record_count, level_index, coefficient_csf_index, orbital_index
+        integer :: previous_block_index, local_csf_record_count, level_index, orbital_index
         integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index
         ! Initialize the state shared by the symmetry blocks.
         call prepare_correction_integral_tables (max_orbital_two_j, inverse_nuclear_mass)
@@ -111,7 +111,7 @@ contains
             ! Collect the requested eigenpair indices for this block.
             if (active_level_count > 0) then
                 allocate(active_level_indices(active_level_count), stat=storage_status)
-                if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate active_level_indices"
+                if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"CI allocation: active_level_indices")
                 do level_index = 1, active_level_count
                     active_level_indices(level_index) = requested_level_indices(level_index+selected_level_offset)
                 end do
@@ -119,9 +119,9 @@ contains
             end if
 
             allocate(csf_self_energies(csf_count), stat=storage_status)
-            if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate csf_self_energies"
+            if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"CI allocation: csf_self_energies")
             allocate(orbital_occupation_weights(orbital_count), stat=storage_status)
-            if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate orbital_occupation_weights"
+            if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"CI allocation: orbital_occupation_weights")
             do csf_index=1,csf_count
                 csf_self_energies(csf_index) = 0.0_real64
             end do
@@ -163,12 +163,10 @@ contains
 
             if (active_level_count > 0) then
                 ! Manage the prerun mixing coefficients.
-                if (prerun_stage == 1) &
-                    allocate(previous_csf_mixing_coefficients(int(csf_count,int64)*active_level_count))
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
 
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
-                    dense_initial_csf_limit=2000, per_rank_matrix_element_limit=268435456)
+                    dense_initial_csf_limit=2000, per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
                 if (mpi_rank == 0) then
                     ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
                     if (csf_count > 1) then
@@ -191,12 +189,8 @@ contains
                 end if
                 ! Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then
-                    do level_index = 1, active_level_count
-                        do coefficient_csf_index = 1, csf_count
-                            previous_csf_mixing_coefficients(coefficient_csf_index+(level_index-1)*csf_count) = &
-                                & csf_mixing_coefficients(coefficient_csf_index+(level_index-1)*csf_count)
-                        end do
-                    end do
+                    allocate(previous_csf_mixing_coefficients,source=csf_mixing_coefficients,stat=storage_status)
+                    if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"CI prerun coefficients")
                 end if
                 ! Estimate diagonal self-energy corrections; the stored
                 ! eigenvalues and eigenvectors are not modified by these
@@ -204,7 +198,7 @@ contains
                 if (.not.estimate_self_energy) then
                     if (mpi_rank == 0)            write (output_unit, *)  "Entering QED ..."
                     allocate(corrected_level_energies(active_level_count), stat=storage_status)
-                    if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate corrected_level_energies"
+                    if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"CI allocation: corrected_level_energies")
                     if (mpi_rank == 0) then
                         write (summary_output_unit,*)
                         write (summary_output_unit,*) " Self Energy Corrections: "

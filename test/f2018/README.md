@@ -67,13 +67,13 @@ rank 1 exceeds the default MPI count range. The indexed MCP sparse writer
 regressions cover occupied and empty ranks at 2 and 4 processes.
 The orbopt programs are retired; their old binaries are not current test targets.
 
-`f2018_davidson_contracts` and `f2018_davidson_mpi_1/2/4` call production
+`f2018_davidson_contracts` calls production
 `estimate_sparse_initial_basis`,
 `multiply_sparse_symmetric_matrix`, and `solve_davidson_eigenpairs`. They check diagonal
 initial estimates, sparse multiplication, and the lowest eigenpair of a fully
 coupled 6-by-6 tridiagonal matrix against its analytic eigenvalue and residual
 (1e-12). These protect the callback interfaces and the MGS zero-column boundary.
-`f2018_davidson_early` and `f2018_davidson_early_mpi_1/2/4` additionally exercise
+`f2018_davidson_early` additionally exercises
 an isolated 2-by-2 block with analytic lowest eigenvalue 1. A directly converged
 residual must be accepted before preconditioning/MGS, even in the first loops;
 the energy/coefficient three-loop guards remain unchanged. Both cases check
@@ -283,6 +283,41 @@ Reference and candidate binary directories must be different. Their compiler,
 math library and flags still need independent verification; executable hashes
 are identities, not an automatic proof of matching build provenance.
 
+## MPI Davidson consistency
+
+`f2018_davidson_driver_mpi_{1,2,4}` uses the production MPI driver with independent
+dense residuals and analytic projectors. The two-rank test perturbs rank 1 by
+three ULPs before broadcasting and checks the inputs inside the real product
+callback. A separate injection after broadcast must fail. It also checks
+worker abort, missing columns, nonfinite data, short workspace, a corrupted
+cache, both spectrum ends, warm starts and the 65/100 restart schedule.
+It compares the trial sequence fingerprint and the returned bits with checks
+on and off. `f2018_davidson_checks_mpi` retains the replicated negative control.
+`f2018_davidson_mcdhf_mpi` uses 4,001 rows, nonzero block offsets and roots 1
+and 3. It verifies cold fallback for missing columns, changes the coupling
+before warm reuse and rejects a nonfinite initial matrix.
+
+For the optional [Plan 0020 replay](../../docs/plans/plan-0020-mpi-davidson-consistency.md),
+use an MPI test build. From its own scratch directory with `build_dir` set
+to the absolute build path, run the following with the matching MPI launcher.
+
+```fish
+cmake --build "$build_dir" --target test.f2018_davidson_replay_mpi
+set replay "$build_dir/test/f2018/test.f2018_davidson_replay_mpi"
+env RELATOM_DAVIDSON_CHECKS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    timeout 240 mpiexec -n 2 "$replay" -1,-1,15 0,0,15 0,8,15 0,16,15 0,32,15 \
+    8,0,15 16,0,15 32,0,15 -2,0,15 0,0,500
+```
+
+Each argument is the packed-matrix byte offset, workspace byte offset and
+iteration budget. Offsets are modulo 64. Use -1 for natural allocation and -2
+in the first field for a three-ULP injection before broadcast. The owner
+prints column fingerprints and upper-triangle dot products. The last four
+fields of `DONE` give elapsed, broadcast, operator and worker request wait
+times in seconds. Status 2048 is expected at 15 iterations. Require zero
+status and five verified residuals below the requested tolerance for the
+converged case.
+
 ## RCI Davidson storage paths
 
 The `f2018_ci-solver_{sparse,disk}_serial` tests and the
@@ -292,7 +327,8 @@ own restart records. The fixture supplies a leading-block limit of three,
 uses a zero memory limit for disk, and stores explicit zero entries to select
 MPI dense memory. It checks the storage diagnostic, energies, phase-aligned
 coefficients, normalized residuals and orthogonality for roots 1 and 3
-against the analytic sine modes. The production applications pass limits of
+against the analytic sine modes. MPI tests enable the checks, repeat the solve
+and check the next record and oriented coefficients. The production applications pass limits of
 2,000 CSFs and 268,435,456 matrix elements.
 
 ## RCI restart records

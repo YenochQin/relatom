@@ -3,7 +3,7 @@
 `mcdhf_mpi` 将 MCDHF 哈密顿量和轨道方程的计算分配给多个 MPI 进程。
 每个 rank 在迭代中从磁盘读取自己的自旋角系数通道。
 
-使用与 `rangular_mpi` 相同的基组、进程数和临时目录布局，并在永久 I/O 目录提供
+使用与 `spin-angular_mpi` 相同的基组、进程数和临时目录布局，并在永久 I/O 目录提供
 `nucleus.nml`、状态的描述符文件对及 `name.initial.wfn`。程序将 `name.wfn`、SCF 摘要和
 OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目录。
 
@@ -16,6 +16,12 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)
 2. 各 rank 对本地稀疏记录计算径向积分和哈密顿量贡献，归约块对角和以取得共同能量偏移。Davidson 矩阵乘根据本地稀疏矩阵计算并合并各 rank 的乘积。[分块哈密顿量](../mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) · [分布式求根](../mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)
 3. 归约广义占据和径向势，计算同 $\kappa$ 轨道的拉格朗日乘子，执行一致的轨道改善、阻尼和正交化。两个轨道均可变的 MPI 乘子分支使用势和公式。[乘子](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) · [轨道改善](../mcdhf_mpi/improve_orbital_mpi.f90)
+
+## 分块求解与跨轮交接
+
+[共用 MPI Davidson](../../lib/mpi/mpi_davidson.f90) 只在 rank 0 保存迭代基和缓存。阶数不超过 4000 的块直接采用前导子矩阵解。大块首次求解使用冷初猜，后续仅复用完整、有限、正交归一且根号可对应的上一轮向量。跳号、缺列或失效时回退到完整冷初猜。每次求解均用当前 Hamiltonian 重新计算乘积。
+
+rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmidt 正交化，最后广播每块能量和向量。设 `RELATOM_DAVIDSON_CHECKS=1` 可查看[迭代诊断](../../lib/davidson_eigensolver/readme.md#mpi-诊断)及每次密度更新前的 `scf_coefficients` 和 `scf_energies` 逐位比较。阻尼后的向量不使用未阻尼本征残差判据。
 
 ## 逐文件计算与数据流程
 
@@ -41,11 +47,11 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 | [`assemble_hamiltonian_block.f90`](../mcdhf_mpi/assemble_hamiltonian_block.f90) | 先按各 CSF 的子壳层占据累加对角直接项。循自旋角系数的 T 和各阶 V 标签计算一体／二体径向积分，以 `角系数 × 积分` 散加到记录指定的稀疏矩阵位置。 |
 | [`assemble_orbital_potential_coefficients.f90`](../mcdhf_mpi/assemble_orbital_potential_coefficients.f90) | 读一体和各多极二体自旋角系数条目，利用当前 CSF 密度矩阵将贡献收缩。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
 | [`csf_density_matrix_element.f90`](../../lib/mcdhf_common/csf_density_matrix_element.f90) | 用块偏移把局部 CSF 序号映射到混合数组。EOL 返回 $D_{ij}=\sum_s w_sc_{is}c_{js}$。平均层路径仅返回加权对角元。 |
-| [`diagonalize_hamiltonian_block_mpi.f90`](../mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) | 从本地矩阵各取对角并归约，构造分布式 Davidson 初猜。回调合并各 rank 的稀疏乘积，返回同一组目标根、位移能量和向量。 |
+| [`diagonalize_hamiltonian_block_mpi.f90`](../mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) | 从本地矩阵各取对角并归约，由 rank 0 选择冷热初猜并推进求解。各 rank 合并稀疏乘积。 |
 | [`direct_angular_coefficient.f90`](../../lib/mcdhf_common/direct_angular_coefficient.f90) | 零阶直接项按同壳电子对数 $q(q-1)/2$ 或两壳占据乘积计算。同壳的非零阶闭壳项按相对论 3j 系数计算。 |
 | [`exchange_angular_coefficient.f90`](../../lib/mcdhf_common/exchange_angular_coefficient.f90) | 当至少一个子壳层闭合时，以占据数乘积乘相对论 3j 系数平方并取负，形成对应多极阶的交换系数。 |
 | [`run_scf_iterations_mpi.f90`](../mcdhf_mpi/run_scf_iterations_mpi.f90) | 同步迭代和轨道选择设置，循环执行分布式矩阵组装／求根、权重与乘子更新和轨道改善。用一致的收敛判据结束循环，由输出 rank 写轨道与最终摘要。 |
-| [`solve_hamiltonian_blocks_mpi.f90`](../mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) | 各 rank 用本地自旋角系数组装块矩阵，对对角和做全归约并移去统一的平均值，然后分布式求根。更新与上一轮对应的混合向量，写所选块的能量和系数。 |
+| [`solve_hamiltonian_blocks_mpi.f90`](../mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) | 各 rank 用本地自旋角系数组装块矩阵，对对角和做全归约并移去统一的平均值，然后分布式求根。rank 0 更新、分发并写出所选块的能量和系数。 |
 | [`update_scf_mixing_mpi.f90`](../mcdhf_mpi/update_scf_mixing_mpi.f90) | 依据目标根生成和归一化权重，以本 rank 的 CSF 计算轨道占据的局部加和，用 MPI 归约获得完整占据后计算加权态能量。 |
 
 ### 径向积分与轨道

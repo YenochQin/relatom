@@ -15,6 +15,8 @@ add_library(mpi_module STATIC
     mpi_reuse_checksum.f90
     mpi_work_paths.f90
     mpi_calculation_state.f90
+    mpi_davidson.f90
+    mpi_davidson_checks.f90
     mpi_initial_eigenvectors.f90
     mpi_radial_wavefunction_reader.f90
     mpi_nucleus_input.f90
@@ -25,7 +27,7 @@ add_library(mpi_module STATIC
     mpi_make_directory.f90
 )
 setup_fortran_modules(mpi_module)
-target_link_libraries_Fortran(mpi_module PRIVATE grasp_shared core)
+target_link_libraries_Fortran(mpi_module PRIVATE grasp_shared core davidson_eigensolver)
 target_link_libraries(mpi_module PUBLIC MPI::MPI_Fortran)
 
 set_source_files_properties(mpi_runtime.f90 PROPERTIES Fortran_PREPROCESS ON)

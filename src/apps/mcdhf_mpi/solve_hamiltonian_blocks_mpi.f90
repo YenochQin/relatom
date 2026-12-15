@@ -15,14 +15,15 @@ contains
         use mpi_mcp_calculation_input, only: indexed_input
         use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage, verification_enabled, log_bits
         use mcp_density_contractions, only: record_solver_workspace
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use scf_damping_factors, only: mixing_damping_factors
         use ci_root_phase, only: orient_ci_root
         use atomic_calculation_state, only: requested_level_indices
         use mixing_file_format, only: write_mixing_block
-        use mpi_io_errors, only: abort_input_mpi
+        use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
+        use mpi_davidson_checks, only: broadcast_values, check_mpi
         use debug_output_settings, only: general_debug_flags
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, symmetry_block_count, &
@@ -63,9 +64,9 @@ contains
         ! Keep one workspace for the previous eigenvector estimates.
         ! Save previous estimate of eigenvectors
 
-        if (.not.first_hamiltonian_solve) then
+        if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
             allocate(mixing_vector_workspace(mixing_coefficient_storage_size), stat=storage_status)
-            if (storage_status /= 0) error stop "solve_hamiltonian_blocks_mpi: cannot allocate mixing_vector_workspace"
+            if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF mixing workspace")
             call dcopy (mixing_coefficient_storage_size, csf_mixing_coefficients, 1, mixing_vector_workspace, 1)
         end if
 
@@ -84,10 +85,10 @@ contains
             end if
 
             stored_matrix_element_count = indexed_input%row_counts(symmetry_block_index)
-            allocate(matrix_partner_indices(stored_matrix_element_count))
-            allocate(stored_segment_end_offsets(0:csf_count))
+            allocate(matrix_partner_indices(stored_matrix_element_count),stored_segment_end_offsets(0:csf_count), &
+                mcp_column_ends(0:indexed_input%column_counts(symmetry_block_index)),stat=storage_status)
+            if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF sparse offsets")
             stored_segment_end_offsets = 0_int64
-            allocate(mcp_column_ends(0:indexed_input%column_counts(symmetry_block_index)))
             mcp_column_ends(0) = 0
             call read_sparse(symmetry_block_index, mcp_column_ends(1:), matrix_partner_indices, "matrix")
             stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count) = int(mcp_column_ends(1:), int64)
@@ -96,7 +97,8 @@ contains
             block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
             block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
 
-            allocate(hamiltonian_values(stored_matrix_element_count))
+            allocate(hamiltonian_values(stored_matrix_element_count),stat=storage_status)
+            if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF Hamiltonian allocation")
             hamiltonian_values = 0.0_real64
             call record_solver_workspace(csf_count,stored_matrix_element_count, &
                 highest_selected_level_by_block(symmetry_block_index),mixing_coefficient_storage_size)
@@ -115,10 +117,12 @@ contains
             end do
             hamiltonian_stage_start_time = mcp_now()
             call mpi_barrier(mpi_comm_world,mpi_error_code)
+            call check_mpi(mpi_error_code,"MCDHF assembly barrier")
             call profile_stage("matrix_barrier",0,symmetry_block_index,hamiltonian_stage_start_time)
             hamiltonian_stage_start_time = mcp_now()
             call mpi_allreduce (hamiltonian_energy_shift,global_diagonal_sum,1,mpi_double_precision,mpi_sum,  &
                 mpi_comm_world,mpi_error_code)
+            call check_mpi(mpi_error_code,"MCDHF average energy")
             call profile_stage("matrix_reduction",0,symmetry_block_index,hamiltonian_stage_start_time)
             hamiltonian_energy_shift = global_diagonal_sum / csf_count
             mean_energy_by_block(symmetry_block_index) = hamiltonian_energy_shift
@@ -140,7 +144,7 @@ contains
 
             ! Damp and Schmidt orthogonalise eigenvectors for OL calculations
 
-            if (.not.first_hamiltonian_solve) then
+            if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
 
                 do level_index = 1, eigenvector_counts_by_block(symmetry_block_index)
 
@@ -193,6 +197,12 @@ contains
                 end do
             end if
 
+            ! Publish exactly the arrays that enter the density contractions, including
+            ! trivial and direct blocks and the first (undamped) SCF solution.
+            call broadcast_values(shifted_eigenvalues(block_eigenvalue_offset+1), &
+                int(eigenvector_counts_by_block(symmetry_block_index),int64))
+            call broadcast_values(csf_mixing_coefficients(block_mixing_offset+1), &
+                int(csf_count,int64)*eigenvector_counts_by_block(symmetry_block_index))
             if (mpi_rank == 0) then
                 block
                     integer :: selected_root_indices
@@ -210,17 +220,7 @@ contains
             deallocate(hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
 
         end do
-        ! Deallocate the temporary storage
-        if (.not.first_hamiltonian_solve) then
-            if (associated(mixing_vector_workspace)) then
-                deallocate(mixing_vector_workspace)
-            else
-                write(error_unit,'(a)') "solve_hamiltonian_blocks_mpi: mixing_vector_workspace is not allocated"
-            end if
-        else
-            first_hamiltonian_solve = .false.
-        end if
-
-        return
+        if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) deallocate(mixing_vector_workspace)
+        first_hamiltonian_solve = .false.
     end subroutine solve_hamiltonian_blocks_mpi
 end module solve_hamiltonian_blocks_mpi_interface

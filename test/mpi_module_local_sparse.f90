@@ -47,9 +47,9 @@ program mpi_module_local_sparse
        & packed_size
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets, &
         stored_matrix_element_count
-    use mpi_state, only: mpi_error_code
+    use blas_lapack_interfaces, only: dlamch
     use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
-    use mpi_initial_eigenvectors, only: estimate_mpi_initial_eigenvectors
+    use mpi_initial_eigenvectors, only: assemble_sparse_submatrix, solve_local_packed
     use, intrinsic :: iso_fortran_env, only: real64
     implicit none (type, external)
     integer, parameter :: rhs_count = 3, root_count = 2
@@ -58,6 +58,8 @@ program mpi_module_local_sparse
     real(real64) :: total(matrix_size, rhs_count), product_error, eigen_error
     real(real64) :: basis((matrix_size + 1) * root_count), vector(matrix_size)
     real(real64) :: eigenvalue
+    real(real64), allocatable :: packed(:)
+    integer :: result(2)
     integer :: i, j, k, count_index, mode, nmax, niv, root, failures
 
     dense = 0.0_real64
@@ -118,10 +120,10 @@ program mpi_module_local_sparse
                 if (mode == 2) nmax = 5
                 packed_size = nmax
                 niv = root_count
-                call estimate_mpi_initial_eigenvectors(nmax, matrix_size, niv, basis, hamiltonian_values, &
-                    & stored_segment_end_offsets, &
-                    matrix_partner_indices)
-                if (mpi_error_code /= 0) error stop "INIEST LAPACK failure"
+                call assemble_sparse_submatrix(nmax, hamiltonian_values, stored_segment_end_offsets, &
+                    matrix_partner_indices, packed)
+                call solve_local_packed(packed, nmax, matrix_size, 1, niv, 2*dlamch("S"), basis, result)
+                if (any(result /= [0,niv])) error stop "INIEST LAPACK failure"
                 do root = 1, root_count
                     vector = basis((root - 1) * matrix_size + 1 : root * matrix_size)
                     eigenvalue = basis(root_count * matrix_size + root)

@@ -16,7 +16,11 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 
 1. MPI 初始化后，集体打开描述符块和各 rank 的本地 `.rci.rankNNN.restart`。rank 0 读取目标根和物理选项。零阶优先选项从描述符头取各块截止位置。[入口](../ci-solver_mpi/rci_mpi_main.f90) · [分区选项](../ci-solver_mpi/read_ci_options.f90)
 2. 各 rank 分担预制的 Slater 与 Breit 积分，再合并径向表。分块加载 CSF 后，各 rank 组装负责的稀疏行，并归约对角和以确定共同的能量位移。[Slater 表归约](../ci-solver_mpi/tabulate_slater_integrals_mpi.f90) · [块组装](../ci-solver_mpi/assemble_hamiltonian_block.f90) · [能量位移](../ci-solver_mpi/assemble_ci_matrix_from_restart.f90)
-3. 在迭代求解路径中，每个 rank 计算本地的矩阵乘积，再归约得到 Davidson 所用的完整向量。所选能级及本征向量最终由 rank 0 写入共享混合文件。[矩阵乘子程序](../ci-solver_mpi/multiply_sparse_hamiltonian.f90) · [求根及写出](../ci-solver_mpi/solve_hamiltonian_blocks.f90)
+3. [MPI Davidson](../../lib/mpi/mpi_davidson.f90) 由 rank 0 生成初猜、推进迭代和判定收敛。各 rank 接收同一批列，计算本地乘积并归约。所选能级及本征向量最终由 rank 0 写入共享混合文件。[矩阵乘子程序](../ci-solver_mpi/multiply_sparse_hamiltonian.f90) · [求根及写出](../ci-solver_mpi/solve_hamiltonian_blocks.f90)
+
+阶数不超过 2000 时由 rank 0 直接求解并分发结果。迭代路径沿用稀疏内存、打包稠密内存和磁盘三种存储。磁盘扩展允许多列，内存扩展每次一列。每次从磁盘重算均定位到对应块，校验分片身份、行长、下标和对角项。成功后按请求根序提取系数，依主导分量定相，再按原顺序恢复闭壳层 Breit 位移。失败时退出求解，保留可恢复的矩阵行。
+
+设 `RELATOM_DAVIDSON_CHECKS=1` 开启[批次、基和缓存检查](../../lib/davidson_eigensolver/readme.md#mpi-诊断)。诊断会增加矩阵乘法和读盘量。`Davidson verified` 是对最终向量重新施加平移算子的检查，`2048` 表示达到迭代上限。
 
 ## 逐文件计算与数据流程
 
@@ -43,6 +47,7 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 | [`assemble_hamiltonian_block.f90`](../ci-solver_mpi/assemble_hamiltonian_block.f90) | 遍历负责的下三角 CSF 行。把 Dirac–Coulomb 角系数与一体、Slater 径向积分相乘，按选项叠加 Breit、质量位移、真空极化和轨道自能，并筛选小非对角元。逐行写稀疏值、列号及闭核能量偏移。 |
 | [`collect_breit_angular_coefficient.f90`](../../lib/ci-solver_common/collect_breit_angular_coefficient.f90) | 应用 Breit 系数阈值后按需扩容，将左、右轨道四元组、径向阶、积分类型和系数存入矩阵组装缓冲区。 |
 | [`diagonalize_hamiltonian_block.f90`](../ci-solver_mpi/diagonalize_hamiltonian_block.f90) | 读取块的对角和稀疏记录并减去平均能量。根据矩阵大小与存储，选择 LAPACK `DSPEVX` 的打包直接求解，或以主子空间初猜和矩阵乘回调驱动 Davidson 迭代，再保存所选根。 |
+| [`ci_restart_rows.f90`](ci_restart_rows.f90) | 统一校验块头和磁盘记录，读错时由 MPI 作业整体退出。 |
 | [`initialize_dense_eigenvectors.f90`](../ci-solver_mpi/initialize_dense_eigenvectors.f90) | 从已打包矩阵提取小主子矩阵，调用 `DSPEVX` 求低端根，按原 CSF 下标回填为全维 Davidson 初猜列。 |
 | [`initialize_sparse_eigenvectors.f90`](../ci-solver_mpi/initialize_sparse_eigenvectors.f90) | 从稀疏行中收集限定子空间内的条目，组装并求解打包主子矩阵，然后把本征向量嵌回大块工作区。 |
 | [`multiply_restart_hamiltonian.f90`](../ci-solver_mpi/multiply_restart_hamiltonian.f90) | 逐批从 `.rci.rankNNN.restart` 读取稀疏元素并对输入试向量执行点积与散加，恢复对称矩阵的两侧贡献，按求解模式处理对角项。 |

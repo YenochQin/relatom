@@ -10,6 +10,7 @@ contains
     subroutine assemble_ci_matrix_from_restart(restart_header_status, max_rank_stored_element_count, closed_shell_breit_shift)
         ! Module dependencies
         use calculation_file_units, only: summary_output_unit
+        use mpi_davidson_checks, only: check_mpi
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use sparse_hamiltonian_storage, only: block_matrix_element_cutoff, block_assembly_csf_count, &
             block_coulomb_one_body_coefficient_count, block_coulomb_one_body_integral_count, &
@@ -106,11 +107,15 @@ contains
         call mpi_allreduce (block_stored_element_count, max_rank_stored_element_count, 1, mpi_integer8, &
             &    mpi_max, mpi_comm_world, mpi_error_code)
 
+        call check_mpi(mpi_error_code,"CI storage selection")
+
         ! Combine the diagonal sum with the closed-shell Breit shift from rank 0.
         call mpi_bcast (closed_shell_breit_shift, 1, mpi_double_precision, 0,         &
             mpi_comm_world, mpi_error_code)
+        call check_mpi(mpi_error_code,"CI Breit shift")
         call mpi_allreduce (hamiltonian_energy_shift, global_diagonal_sum, 1, mpi_double_precision, &
             mpi_sum, mpi_comm_world, mpi_error_code)
+        call check_mpi(mpi_error_code,"CI diagonal sum")
         hamiltonian_energy_shift = global_diagonal_sum / real(block_assembly_csf_count, kind=real64) + closed_shell_breit_shift
 
         if (mpi_rank == 0) then

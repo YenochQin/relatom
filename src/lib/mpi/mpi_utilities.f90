@@ -157,6 +157,7 @@ contains
 
     ! Use the caller's buffer on every rank. A Slater table can exceed the process stack.
     subroutine allreduce_mpi_real_sum(values, value_count)
+        use mpi_io_errors, only: fail_input_io_mpi
         use, intrinsic :: iso_fortran_env, only: real64
         use mpi_f08, only: mpi_allreduce, mpi_comm_world, mpi_double_precision, mpi_in_place, mpi_sum
         implicit none (type, external)
@@ -169,6 +170,7 @@ contains
         integer :: mpi_return_code
 
         call mpi_allreduce(mpi_in_place, values, value_count, mpi_double_precision, mpi_sum, mpi_comm_world, mpi_return_code)
+        if (mpi_return_code /= 0) call fail_input_io_mpi(mpi_return_code, -1, "MPI_Allreduce: real sum")
     end subroutine allreduce_mpi_real_sum
 
     ! Sum integer values element by element and return the result on every rank.

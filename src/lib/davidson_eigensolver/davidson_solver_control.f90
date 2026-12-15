@@ -12,9 +12,9 @@ contains
         expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
         solve_high_end, iteration_count, solver_status, report_residuals, &
-        matrix_vector_callback, check_basis)
+        matrix_vector_callback, check_basis, context)
         ! Module dependencies
-        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
+        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check, davidson_context
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use davidson_initial_subspace, only: initialize_davidson_subspace
@@ -25,6 +25,7 @@ contains
         ! Arguments
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
         procedure(davidson_basis_check), optional :: check_basis
+        class(davidson_context), optional, intent(inout) :: context
         integer, intent(inout) :: operation_code
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
@@ -170,7 +171,7 @@ contains
             real_workspace(ritz_coefficients_start), real_workspace(real_scratch_start), &
             integer_workspace(integer_scratch_start), integer_workspace(pending_indices_start), &
             integer_workspace(convergence_flags_start), real_workspace(previous_ritz_values_start), &
-            iteration_count, solver_status, report_residuals, matrix_vector_callback, check_basis)
+            iteration_count, solver_status, report_residuals, matrix_vector_callback, check_basis, context)
         ! Preconditioning reads the residual from the product workspace and writes a new basis vector.
         if (operation_code == 1) then
             request_slots(2) = operator_product_start + (request_slots(2)-1)*matrix_order
@@ -187,6 +188,7 @@ contains
             return
         end if
 
+        if (solver_status < 0) return
         ! After the Ritz vectors, pack energies in original coordinates, then changes and residual norms.
         if (solve_high_end) call dscal (spectrum_end_pair_count, -1.0_real64, real_workspace(ritz_values_start), 1)
         call dcopy (spectrum_end_pair_count, real_workspace(ritz_values_start), 1, &

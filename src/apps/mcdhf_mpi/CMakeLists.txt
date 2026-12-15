@@ -23,5 +23,5 @@ add_executable(mcdhf_mpi
     run_scf_iterations_mpi.f90
     rmcdhf_mpi_main.f90
 )
-target_link_libraries_Fortran(mcdhf_mpi PUBLIC rmcdhf_common davidson_eigensolver mpi_module core grasp_shared)
+target_link_libraries_Fortran(mcdhf_mpi PUBLIC rmcdhf_common mpi_module davidson_eigensolver core grasp_shared)
 install(TARGETS mcdhf_mpi DESTINATION bin/)

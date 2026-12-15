@@ -1,6 +1,6 @@
 ! Block Davidson driver for a real symmetric operator supplied by the caller.
 module davidson_eigensolver
-    use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
+    use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check, davidson_context
     implicit none (type, external)
 
     ! Module interface
@@ -16,7 +16,7 @@ contains
         highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
         eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis)
+        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis, context)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
@@ -27,6 +27,7 @@ contains
         ! Arguments
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
         procedure(davidson_basis_check), optional :: check_basis
+        class(davidson_context), optional, intent(inout) :: context
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
         integer  :: lowest_pair_index
@@ -77,7 +78,7 @@ contains
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
                 expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-                solve_high_end, iteration_count, solver_status, show_residuals, matrix_vector_callback, check_basis)
+                solve_high_end, iteration_count, solver_status, show_residuals, matrix_vector_callback, check_basis, context)
             requested_vector_count = request_slots(1)
             input_workspace_start = request_slots(2)
             output_workspace_start = request_slots(3)
@@ -114,8 +115,17 @@ contains
 
             ! Initialization and iteration share the same matrix-vector callback.
             else if (operation_code==2 .or. operation_code==3) then
-                call matrix_vector_callback (matrix_order, requested_vector_count, real_workspace(input_workspace_start), &
-                    real_workspace(output_workspace_start))
+                if (present(context)) then
+                    call context%apply(matrix_vector_callback, operation_code, matrix_order, requested_vector_count, &
+                        real_workspace(input_workspace_start), real_workspace(output_workspace_start))
+                    if (context%product_status /= 0) then
+                        solver_status = context%product_status
+                        return
+                    end if
+                else
+                    call matrix_vector_callback(matrix_order, requested_vector_count, real_workspace(input_workspace_start), &
+                        real_workspace(output_workspace_start))
+                end if
                 matrix_vector_product_count = matrix_vector_product_count + requested_vector_count
             else
                 exit

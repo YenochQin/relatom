@@ -3,6 +3,7 @@ LIBRARIES="rci_common mpi_module spin_angular breit_angular_support davidson_eig
 LAPACK=true
 ISMPI=true
 FILES="
+ci_restart_rows.f90
 multiply_sparse_hamiltonian.f90
 tabulate_breit_integrals_1_mpi.f90
 tabulate_breit_integrals_2_mpi.f90

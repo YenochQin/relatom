@@ -95,6 +95,21 @@ program rci_storage
 #else
     call diagonalize_hamiltonian_block(j_code, parity, leading_order, memory_limit)
 #endif
+#ifdef CHECK_MPI
+    ! Save the oriented columns used by prerun weighting. Re-enter the same
+    ! block after all diagnostic reads and verify the final stream position.
+    block
+        real(real64) :: previous(order*size(roots))
+        character(12) :: next_record
+        previous = csf_mixing_coefficients
+        deallocate(shifted_eigenvalues,csf_mixing_coefficients)
+        write(restart_matrix_unit) "next block  "
+        call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, leading_order, memory_limit)
+        read(restart_matrix_unit) next_record
+        if (next_record /= "next block") error stop "CI restart cursor"
+        if (maxval(abs(previous-csf_mixing_coefficients)) > 1.e-8_real64) error stop "prerun coefficients"
+    end block
+#endif
     if (mpi_rank == 0) then
         rewind(summary_output_unit)
         do

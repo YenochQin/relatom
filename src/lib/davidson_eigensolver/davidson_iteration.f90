@@ -12,9 +12,10 @@ contains
         iteration_limit, ritz_values, basis_vectors, basis_with_constraints, operator_basis, projected_matrix, &
         lapack_packed_copy, ritz_coefficients, real_scratch, integer_scratch, pending_pair_indices, &
         convergence_flags, previous_ritz_values, iteration_count, solver_status, report_residuals, &
-        matrix_vector_callback, check_basis)
+        matrix_vector_callback, check_basis, context)
         ! Module dependencies
-        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check, davidson_context
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use blas_lapack_interfaces, only: slamch
         use davidson_subspace_restart, only: restart_davidson_subspace
@@ -29,6 +30,7 @@ contains
         ! Arguments
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
         procedure(davidson_basis_check), optional :: check_basis
+        class(davidson_context), optional, intent(inout) :: context
         integer, intent(inout) :: operation_code
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
@@ -125,6 +127,7 @@ contains
 
         if (.not. iteration_limit_reached) then
             checking = present(check_basis) .and. iteration_count <= check_iteration_limit
+            if (present(context)) checking = context%checks .and. iteration_count <= check_iteration_limit
             restarted = subspace_size == subspace_limit .and. subspace_size < matrix_order
             if (checking) then
                 first_checked_column = 1
@@ -136,8 +139,8 @@ contains
                     check_stage = "expand"
                     first_checked_column = subspace_size - added_basis_column_count + 1
                 end if
-                call check_basis(matrix_vector_callback, trim(check_stage), iteration_count, matrix_order, subspace_size, &
-                    first_checked_column, solve_high_end, basis_vectors, operator_basis)
+                call inspect_current_basis(check_basis, trim(check_stage), first_checked_column)
+                if (solver_status /= 0) return
             end if
             ! Request the lowest working Ritz roots, including neighbors needed by the correction step.
             requested_ritz_count = min(subspace_size,retained_ritz_count)
@@ -151,6 +154,11 @@ contains
                 ritz_values, ritz_coefficients, subspace_size, real_scratch, integer_scratch, pending_pair_indices, &
                 lapack_status)
             solver_status = -abs(lapack_status)
+            if (solver_status == 0 .and. computed_ritz_count /= requested_ritz_count) solver_status = -1001
+            if (solver_status == 0) then
+                if (.not. all(ieee_is_finite(ritz_values(:requested_ritz_count))) .or. &
+                    .not. all(ieee_is_finite(ritz_coefficients(:subspace_size*requested_ritz_count)))) solver_status = -1002
+            end if
             if (solver_status /= 0) then
                 operation_code = 0
                 return
@@ -178,8 +186,8 @@ contains
                 if (restarted) then
                     call restart_davidson_subspace (matrix_order, retained_ritz_count, subspace_size, real_scratch, basis_vectors, &
                         operator_basis, projected_matrix, ritz_coefficients, ritz_values)
-                    if (checking) call check_basis(matrix_vector_callback, "after_restart", iteration_count, matrix_order, &
-                        subspace_size, 1, solve_high_end, basis_vectors, operator_basis)
+                    if (checking) call inspect_current_basis(check_basis, "after_restart", 1)
+                    if (solver_status /= 0) return
                 end if
                 call expand_davidson_residuals (matrix_order, spectrum_end_pair_count, subspace_limit, expansion_block_size, &
                     subspace_size, residual_tolerance, residual_candidate_count, pending_pair_indices, &
@@ -245,6 +253,23 @@ contains
         end if
         operation_code = 0
     contains
+        subroutine inspect_current_basis(inspect, stage, first)
+            procedure(davidson_basis_check), optional :: inspect
+            character(*), intent(in) :: stage
+            integer, intent(in) :: first
+            if (present(context)) then
+                call context%inspect(matrix_vector_callback, stage, iteration_count, matrix_order, subspace_size, &
+                    first, solve_high_end, basis_vectors, operator_basis)
+                if (context%product_status /= 0) then
+                    solver_status = context%product_status
+                    operation_code = 0
+                end if
+            else
+                call inspect(matrix_vector_callback, stage, iteration_count, matrix_order, subspace_size, &
+                    first, solve_high_end, basis_vectors, operator_basis)
+            end if
+        end subroutine
+
         subroutine report_ritz_values()
             integer :: position, root, original_root
             real(real64) :: value

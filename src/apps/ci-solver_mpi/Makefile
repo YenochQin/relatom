@@ -6,6 +6,7 @@ APP_FFLAGS = $(FC_MPIFLAGS)
 APP_LDFLAGS = $(FC_MPILD)
 
 OBJS = \
+	ci_restart_rows.o \
 	multiply_sparse_hamiltonian.o \
 	tabulate_breit_integrals_1_mpi.o \
 	tabulate_breit_integrals_2_mpi.o \

@@ -11,6 +11,8 @@ contains
     subroutine update_scf_mixing_mpi(weighted_average_energy)
         ! Module dependencies
         use mcp_density_contractions, only: begin_density_epoch
+        use mpi_davidson_checks, only: diagnostics_enabled, compare_batch
+        use mpi_io_errors, only: fail_input_io_mpi
         use, intrinsic :: iso_fortran_env, only: output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
@@ -46,6 +48,21 @@ contains
             & selected_level_index, weight_block_index
         real(real64) :: requested_weight, level_energy, weight_sum, occupation_sum
         logical :: use_extended_optimal_level
+        ! Observe the actual SCF inputs after phasing, damping and Schmidt projection.
+        if (diagnostics_enabled()) then
+            block
+                real(real64), allocatable :: reference(:)
+                real(real64) :: difference
+                integer :: count, status
+                count = size(csf_mixing_coefficients)
+                allocate(reference(max(count,selected_level_count)),stat=status)
+                if (status /= 0) call fail_input_io_mpi(status,-1,"SCF mixing comparison")
+                if (mpi_rank == 0) reference(:count) = csf_mixing_coefficients
+                call compare_batch(count,1,csf_mixing_coefficients,reference,"scf_coefficients",0,difference)
+                if (mpi_rank == 0) reference(:selected_level_count) = shifted_eigenvalues
+                call compare_batch(selected_level_count,1,shifted_eigenvalues,reference,"scf_energies",0,difference)
+            end block
+        end if
         ! Compute weighting factors
         weight_sum = 0.0_real64
         do weight_index = 1, selected_level_count

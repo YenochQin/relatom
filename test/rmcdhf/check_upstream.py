@@ -65,6 +65,7 @@ MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapsho
 STANDARD_OUTPUT_ROUTING_SNAPSHOT = Path("docs/reference/rmcdhf_standard_output_routing_snapshot.json")
 PATH_LENGTH_SNAPSHOT = Path("docs/reference/rmcdhf_path_length_snapshot.json")
 MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
+MPI_DAVIDSON_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_davidson_snapshot.json")
 PORTABILITY_SNAPSHOT = Path("docs/reference/rmcdhf_f2018_source_portability_snapshot.json")
 STDOUT_ADJUSTMENTS_SNAPSHOT = Path("docs/reference/rmcdhf_program_stdout_adjustments_snapshot.json")
 
@@ -906,6 +907,21 @@ def main(root: Path) -> None:
         previous = reviewed_migration.get(name, {}).get("after_suite_sha256", added.get(name))
         assert previous and record["before_suite_sha256"] == previous, name
     reviewed_migration |= portability["files"]
+
+    davidson = read_snapshot(root / MPI_DAVIDSON_SNAPSHOT)
+    assert davidson["schema_version"] == 1
+    assert davidson["previous_manifest_sha256"] == hashlib.sha256(
+        (root / PORTABILITY_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert set(davidson["files"]) == {
+        f"src/appl/rmcdhf_mpi/{name}" for name in
+        ("BUILDCONF.sh", "CMakeLists.txt", "Makefile", "maneigmpi.f90", "matrixmpi.f90", "newcompi.f90")
+    }
+    for name, record in davidson["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+        path = suite_source_path(root, name, renamed_paths)
+        assert record["after_suite_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), name
+    reviewed_migration |= davidson["files"]
 
     actual = {
         path
