@@ -1,11 +1,11 @@
 # Plan 0021 · 运行时正确性与大规模原子结构计算联合审计
 
 2026-12-16，实施中。最初源码基线为 RelAtom `a35199a8`。[串行 MCDHF 修复](../reviews/evidence-0042-mcdhf-davidson-warm-start.md)
-与 A–C 首批修复已纳入 `25b1c2a`。合并后的 `c07fe0d` 是本轮跨编译器对照起点。
+与 A–C 首批修复已纳入 `25b1c2a`。合并后的 `c07fe0d` 是 A–C 跨编译器对照起点。
 首批勾选项的具体覆盖范围见[高 n 轨道](../reviews/evidence-0043-hydrogenic-orbitals.md)、
 [尺寸边界](../reviews/evidence-0044-solver-dimensions.md)和[高 l 与 Breit](../reviews/evidence-0045-breit-angular-limits.md)。
 
-**本机跨编译器回归已完成。** GNU、oneAPI、AOCC 的 Release 构建最终各通过 69/69 项，
+**A–C 首轮跨编译器回归已完成。** GNU、oneAPI、AOCC 的 Release 构建最终各通过 69/69 项，
 每套含 39 项非 MPI 启动和 30 项 MPI 启动测试。分轮结果和清单见
 [证据 0046](../reviews/evidence-0046-runtime-cross-compiler-regression.md)。
 
@@ -15,8 +15,12 @@
   串行、2 和 4 进程的首次写入与重写失败均保留未完成标记并返回 1。
 - [x] C：两进程 Ni I 七 CSF 夹具的 Coulomb 和 Breit 总能量跨工具链分别逐位一致，混合向量有末位差异。
 
-下一步优先 D 的重复求解与失败重入、E 的停止判据。真实大体系的物理验收、跨节点验证、
-Apple 数学库的 Check 异常复查和 D–I 的其余任务仍待完成。本轮未提交作业。
+**D1–D4 已修复。** 以 `35d5766` 为对照，`ce7ad33` 将每套 Release 的清单扩大到 76 项，
+含 43 项非 MPI 启动和 33 项 MPI 启动测试。三套共通过 228/228 项次。
+另复跑 201 个反例与对照，见[证据 0047](../reviews/evidence-0047-davidson-root-selection-and-damping.md)。
+
+下一步优先 D 的重复求解、失败重入和 E 的停止判据。真实大体系的物理验收、跨节点验证、
+Apple 数学库的 Check 异常复查和 D5–D9、E–I 仍待完成。本轮未提交作业。
 
 ## 1. 先找出哪个假设最早失效
 
@@ -113,6 +117,27 @@ $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+
 
 ### D. 状态生命周期和 MPI 一致性
 
+#### 已完成的四项修复
+
+实施顺序为 D2、D1、D4、D3。[最小反例与核验结果](../reviews/evidence-0047-davidson-root-selection-and-damping.md)
+分别检查投影有效列数、根号与向量的对应关系、阻尼后的正交性和初猜错误是否传到调用方。
+
+- [x] **D2 · Ritz 根数。** 保留完整目标跨度，扩展时多求一个邻根，拒绝零范数及非有限结果。
+  已核对 CI 2001 阶的第 2000 根和 MCDHF 4001 阶的第 4000 根。
+- [x] **D1 · 非升序选根。** 串行直接解和 Davidson 都按原根号从未重排的列中取值。
+  用逆序、跳号和全排列对照 MPI，连同根号回读能量和混合向量。
+- [x] **D4 · 分根阻尼。** 串行与 MPI 共用阻尼过程。前列参与阻尼后，后续零阻尼列仍须正交化。
+  已核对两轮矩阵、四种阻尼组合及写入的混合向量。
+- [x] **D3 · 初猜错误。** 统一串行打包矩阵求解检查。以受控故障验证非零 INFO、缺根和非有限向量
+  均在交付初猜前被拒绝，保留真实 LAPACK 的正常对照。
+
+#### 仍需完成的状态审计
+
+下列 D5–D9 保留为待验问题。已通过的块求解反例不能证明任意顺序重入、故障恢复和整次 SCF 生命周期安全。
+
+- [ ] D5 复核跨回调保留的状态和嵌套求解限制，D6 核对每种操作码的有效请求槽及失败返回计数。
+- [ ] D7 核对预条件前后的对角元位模式，D8 分开比较统一参数与生产默认参数下的串行和 MPI 行为。
+- [ ] D9 核对 SCF 跨计算的历史重置与模块数组释放，特别是选根权重和阻尼数组。
 - [ ] 清点[反向通信](../../src/lib/davidson_eigensolver/davidson_solver_control.f90)、
   [迭代](../../src/lib/davidson_eigensolver/davidson_iteration.f90)和 SCF 中的显式及隐含 `SAVE`、
   模块变量、指针、分配数组与首次调用标志。标明进程、计算、块、迭代各层的初始化、复用和释放位置。

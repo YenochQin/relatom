@@ -58,7 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。A–C 的本机 Release 定向回归在 GNU、oneAPI、AOCC 上各通过 69 项。真实大体系、跨节点和 D–I 仍待完成。 |
+| [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9、E–I、真实大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 草案。设计只读评价器、同轮快照、无阻尼试解及轨道和 ASF 残差。用同一后端的固定预算、联合收敛和交叉重启对照两种阻尼规则。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
@@ -69,6 +69,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Davidson 选根、初猜与阻尼反例](reviews/evidence-0047-davidson-root-selection-and-damping.md) | Plan 0021 D1–D4。记录错根、Ritz 列不足、初猜失败传播和阻尼失正交的修复，含 201 次对照及 75 组串行与 MPI 结果比较。 |
 | [三套工具链的 Release 回归与 I/O 修复](reviews/evidence-0046-runtime-cross-compiler-regression.md) | Plan 0021 A–C。记录 69 项清单、AOCC 退出死锁、ifx 报告格式、Workflows 跨行识别和二进制对照。 |
 | [高 l 角动量与 Breit 积分](reviews/evidence-0045-breit-angular-limits.md) | Plan 0021 C。区分空通道、径向核相消、缓存键溢出与预制表容量，记录 Ni I 小块的能量和混合系数对照。 |
 | [CI 工作区与 MCDHF 跨块偏移](reviews/evidence-0044-solver-dimensions.md) | Plan 0021 B。给出尺寸溢出边界、选根预检、MPI 分段传输和混合文件保护证据。 |

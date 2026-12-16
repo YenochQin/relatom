@@ -67,3 +67,7 @@ FlexiBLAS 的 NETLIB 后端，设置 `OPENBLAS_NUM_THREADS=1`。无随机输入�
 AOCC 串行版能报告写入错误，但会在退出清理时自锁。`abed381` 在终止前断开活动输出流。
 对已开始的首次写入和重写，三套均保留 256 字节的 `GRMIXTMP` 文件并返回 1。
 此时旧文件已被替换，不提供回滚保证。详见[退出栈、MPI 行为与回归范围](evidence-0046-runtime-cross-compiler-regression.md)。
+
+上述尺寸检查只保证工作区可寻址。后续 [D2 反例](evidence-0047-davidson-root-selection-and-damping.md)
+在 2001 阶块请求第 2000 根，工作区合法，但旧投影只求出 1998 根。D1 又表明即使每个本征对
+的残差为零，输出根号也可能错配。两项均已在 `ce7ad33` 修复。
