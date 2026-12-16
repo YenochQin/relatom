@@ -24,11 +24,30 @@ module scf_iteration_state
     integer, allocatable :: direct_orbital_indices(:), exchange_coefficient_labels(:), y_potential_coefficient_labels(:)
 contains
     subroutine reset_scf_history()
+        use orbital_csf_basis, only: previous_orbital_energy_changes
+
+        previous_orbital_energy_changes = 0.0_real64
         first_hamiltonian_solve = .true.
         first_multiplier_call = .true.
         previous_damped_orbital = 0
         previous_damping_change = 0.0_real64
     end subroutine
+
+    ! Release the selection owned by one completed EOL calculation. The
+    ! sentinel-bearing CSF count table belongs to the MCP input, not the selection.
+    subroutine release_eol_selection()
+        use atomic_calculation_state, only: requested_level_indices, requested_level_weights
+        use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, highest_selected_level_by_block
+        use scf_damping_factors, only: mixing_damping_factors
+        use transition_block_indices, only: level_block_indices
+
+        if (allocated(requested_level_indices)) deallocate(requested_level_indices)
+        if (associated(requested_level_weights)) deallocate(requested_level_weights)
+        if (associated(mixing_damping_factors)) deallocate(mixing_damping_factors)
+        if (associated(eigenvector_counts_by_block)) deallocate(eigenvector_counts_by_block)
+        if (associated(highest_selected_level_by_block)) deallocate(highest_selected_level_by_block)
+        if (associated(level_block_indices)) deallocate(level_block_indices)
+    end subroutine release_eol_selection
 
     subroutine reserve_potential_coefficients(labels, coefficients, capacity, required)
         integer, allocatable, intent(inout) :: labels(:)

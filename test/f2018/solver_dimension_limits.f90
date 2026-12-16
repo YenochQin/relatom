@@ -15,14 +15,21 @@ program solver_dimension_limits
     if (len_trim(mode) > 0) then
         open(newunit=calculation_log_unit,status="scratch",action="write")
         symmetry_block_count = merge(12,1,mode == "mixing")
-        allocate(csf_counts_by_block(symmetry_block_count), eigenvector_counts_by_block(symmetry_block_count), &
+        if (mode == "multiple") symmetry_block_count = 3
+        allocate(csf_counts_by_block(0:symmetry_block_count), eigenvector_counts_by_block(symmetry_block_count), &
             highest_selected_level_by_block(symmetry_block_count))
+        csf_counts_by_block(0) = 0
         labels = "0+"
         if (mode == "mixing") then
-            csf_counts_by_block = 6000000
+            csf_counts_by_block(1:) = 6000000
             call read_block_level_selection(labels,mcdhf=mcdhf_mpi_policy)
+        else if (mode == "single" .or. mode == "multiple") then
+            csf_counts_by_block(1:) = 1
+            if (mode == "multiple") csf_counts_by_block(1:) = [2,3,5]
+            call read_block_level_selection(labels,mcdhf=mcdhf_policy)
+            print *, "retained", sum(eigenvector_counts_by_block), "highest", maxval(highest_selected_level_by_block)
         else
-            csf_counts_by_block = merge(8947722,8947723,mode == "boundary")
+            csf_counts_by_block(1:) = merge(8947722,8947723,mode == "boundary")
             call read_block_level_selection(labels)
             print *, "retained", eigenvector_counts_by_block, "highest", highest_selected_level_by_block
         end if
@@ -43,6 +50,8 @@ program solver_dimension_limits
 
     rows = 6000000
     kept = 30
+    call block_offsets(rows,kept(:11),total,invalid)
+    if (invalid /= -1 .or. total /= 0) error stop "mismatched block counts"
     call block_offsets(rows,kept,total,invalid)
     if (invalid /= 12 .or. total /= 0) error stop "cumulative overflow"
     call block_offsets([40000000,40000000],[30,30],total,invalid)

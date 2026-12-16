@@ -99,8 +99,11 @@ contains
             end if
         end do
         if (present(mcdhf)) then
-            call block_offsets(csf_counts_by_block(:symmetry_block_count), eigenvector_counts_by_block, total, invalid_block)
-            if (invalid_block /= 0) then
+            ! The MCP reader keeps a zero sentinel before the physical blocks.
+            call block_offsets(csf_counts_by_block(1:symmetry_block_count), eigenvector_counts_by_block, total, invalid_block)
+            if (invalid_block < 0) then
+                call fail_input_io(0, input_unit, "MCDHF block count mismatch for mixing offsets", abort_handler)
+            else if (invalid_block > 0) then
                 write(selection_error,'(a,i0)') "MCDHF mixing coefficient offset overflow in block ", invalid_block
                 call fail_input_io(0, input_unit, selection_error, abort_handler)
             end if

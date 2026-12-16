@@ -68,6 +68,9 @@ MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
 COMPILER_IMPORTS_SNAPSHOT = Path("docs/reference/rmcdhf_compiler_imports_snapshot.json")
 DIMENSIONS_SNAPSHOT = Path("docs/reference/rmcdhf_solver_dimensions_snapshot.json")
 DAMPING_SNAPSHOT = Path("docs/reference/rmcdhf_ci_damping_snapshot.json")
+SCF_LIFECYCLE_SNAPSHOT = Path("docs/reference/rmcdhf_scf_lifecycle_snapshot.json")
+SCF_STOPPING_SNAPSHOT = Path("docs/reference/rmcdhf_scf_stopping_snapshot.json")
+SCF_POLICY_SNAPSHOT = Path("docs/reference/rmcdhf_scf_policy_snapshot.json")
 WARM_START_SNAPSHOT = Path("docs/reference/rmcdhf_warm_start_snapshot.json")
 MPI_DAVIDSON_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_davidson_snapshot.json")
 PORTABILITY_SNAPSHOT = Path("docs/reference/rmcdhf_f2018_source_portability_snapshot.json")
@@ -969,6 +972,36 @@ def main(root: Path) -> None:
     for name, record in damping["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= damping["files"]
+
+    lifecycle = read_snapshot(root / SCF_LIFECYCLE_SNAPSHOT)
+    assert lifecycle["schema_version"] == 1
+    assert lifecycle["previous_manifest_sha256"] == hashlib.sha256((root / DAMPING_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(lifecycle["files"]) == {"src/appl/rmcdhf/scf.f90", "src/appl/rmcdhf_mpi/scfmpi.f90"}
+    for name, record in lifecycle["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= lifecycle["files"]
+
+    stopping = read_snapshot(root / SCF_STOPPING_SNAPSHOT)
+    assert stopping["schema_version"] == 1
+    assert stopping["previous_manifest_sha256"] == hashlib.sha256((root / SCF_LIFECYCLE_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(stopping["files"]) == set(lifecycle["files"]) | {
+        "src/appl/rmcdhf/maxarr.f90", "src/appl/rmcdhf_mpi/maxarr.f90",
+    }
+    for name, record in stopping["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= stopping["files"]
+
+    policy = read_snapshot(root / SCF_POLICY_SNAPSHOT)
+    assert policy["schema_version"] == 1
+    assert policy["previous_manifest_sha256"] == hashlib.sha256((root / SCF_STOPPING_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(policy["files"]) == {
+        f"src/appl/{solver}/{stem}.f90"
+        for solver, suffix in (("rmcdhf", ""), ("rmcdhf_mpi", "mpi"))
+        for stem in ("dampck", "improv" + suffix, "getold" + suffix, "setlag" + suffix)
+    }
+    for name, record in policy["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= policy["files"]
 
     actual = {
         path

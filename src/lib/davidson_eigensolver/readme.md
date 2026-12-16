@@ -1,6 +1,6 @@
 # Davidson 本征求解器
 
-`solve_davidson_eigenpairs` 使用分块 Davidson 迭代，求实对称矩阵 $A$ 谱端的若干本征对。调用方给出 $A$ 的对角元，把正交归一的初始向量按列放入工作区，并提供对一批列向量执行 $AV$ 的回调 `davidson_matrix_vector_operator`。完整矩阵的存储由调用方负责。本文按 Suite `00661c0b` 的工作树核对。 [入口源码](davidson_eigensolver.f90)
+`solve_davidson_eigenpairs` 使用分块 Davidson 迭代，求实对称矩阵 $A$ 谱端的若干本征对。调用方给出 $A$ 的对角元，把正交归一的初始向量按列放入工作区，并提供对一批列向量执行 $AV$ 的回调 `davidson_matrix_vector_operator`。完整矩阵的存储由调用方负责。本文按 RelAtom `bc30edb` 及其后的 Plan 0021 D5–D9 修改核对。 [入口源码](davidson_eigensolver.f90)
 
 | 文件 | 过程 | 职责 |
 | --- | --- | --- |
@@ -96,11 +96,13 @@ $$
 
 ### MPI CI 与 MCDHF 的统一迭代
 
-[共用 MPI 驱动](../mpi/mpi_davidson.f90) 在每个块建立独立的求解上下文。rank 0 调用原有的 `solve_davidson_eigenpairs`，负责初猜求根、投影、预条件、两遍正交化、选根、重启和停止决定。串行库仅提供可选的 [Davidson 上下文接口](davidson_callbacks.f90)，不依赖 MPI。原反向通信过程保留跨回调的局部状态，同一进程内不得嵌套求解。
+[共用 MPI 驱动](../mpi/mpi_davidson.f90) 在每个块建立独立的求解上下文。rank 0 调用原有的 `solve_davidson_eigenpairs`，负责初猜求根、投影、预条件、两遍正交化、选根、重启和停止决定。串行库仅提供可选的 [Davidson 上下文接口](davidson_callbacks.f90)，不依赖 MPI。每次求解单独保存反向通信状态。回调可以使用独立工作区发起本地串行求解。MPI 回调仍须保持所有进程的集合通信顺序一致。
 
 所有 rank 使用 `MPI_COMM_WORLD`。rank 0 发布请求类型、序号、块号、阶数和批宽，并广播连续的 $Nq$ 个双精度数。各 rank 用同一批输入执行原存储回调，回调内部仅做一次乘积求和。初始的 $m$ 列和随后补足的列都经过这条路径。只有 rank 0 持有完整 $B,W$，工作进程使用当前批次缓冲区和结果区。每个正式批次的额外输入载荷为 $8Nq$ 字节。通信长度以 64 位计算，超过 MPI 单次计数时分段。原串行工作区偏移仍须能由默认整数表示。
 
-`Davidson final` 报告从缓存得到的残差。求解成功后，驱动对返回的全部根额外施加一次原平移算子，严格检查 $\|Hx_i-\lambda_i x_i\|_2$ 小于 `residual_tolerance`，对应输出为 `Davidson verified`。验证乘法与正式计数分开。失败消息给出块号、阶段和状态码。限步返回的近似值保留在求解器工作区，应用不会把它们写入结果或交给 SCF。
+`Davidson final` 报告从缓存得到的残差。串行入口在迭代成功后，用原算子重新计算整个跨度的乘积，并逐一检查请求根的 $\|Hx_i-\lambda_i x_i\|_2$。高端求解使用反射后的列号和恢复原符号的本征值。若范数非有限或未严格低于 `residual_tolerance`，返回 `-1004`。这一批乘积复用打包结果后的工作区，磁盘算子需额外扫描一次。
+
+MPI 驱动通过自身协议复核全部返回根，输出 `Davidson verified`，串行入口跳过重复复核。两条路径均将复核乘法与正式乘积计数分开。限步返回的近似值保留在求解器工作区，应用不会把它们写入结果或交给 SCF。
 
 ### MPI 诊断
 
@@ -162,7 +164,7 @@ t_{ji}=D_{jj}-\lambda_i^{\rm prec},
 \end{cases}
 $$
 
-`solve_davidson_eigenpairs` 在每个向量的预条件步骤结束时把位移加回对角数组。返回迭代后，$z_i$ 相对已有基和约束正交归一化，再由回调计算新增列的算子乘积。[预条件源码](davidson_eigensolver.f90) · [迭代调度](davidson_iteration.f90)
+`solve_davidson_eigenpairs` 逐分量计算局部分母，调用方传入的对角数组始终只读。返回迭代后，$z_i$ 相对已有基和约束正交归一化，再由回调计算新增列的算子乘积。[预条件源码](davidson_eigensolver.f90) · [迭代调度](davidson_iteration.f90)
 
 ## 子空间重启与结果
 
@@ -209,6 +211,8 @@ $$
 | `1` | 对扩展方向做预条件 |
 | `2` | 为初始化计算矩阵–向量乘积 |
 | `3` | 为迭代更新计算矩阵–向量乘积 |
+
+直接调用 `control_davidson_solver` 时，首个实参是本次求解专用的 `type(davidson_state)`。以操作码 0 开始时重置它，在后续回调之间保留同一个对象和工作区。公共入口 `solve_davidson_eigenpairs` 自动管理该对象，在校验输入前将迭代数和乘积数清零。每次返回的请求槽中，未使用的项均为零。
 
 `initialize_davidson_subspace` 和 `iterate_davidson_solver` 用列号 $j$ 指定输入及输出。`control_davidson_solver` 根据各自在工作区的起点 $p_0$，将列号转换为一基地址 $p_0+(j-1)N$。`request_slots` 的第 1 至 3 项依次给出批次列数、输入地址和输出地址。预条件时第 4 至 7 项另给出 Ritz 值、整数工作区中的待处理本征对索引、残差范数和对角预条件位移的起点。
 

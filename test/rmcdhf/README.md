@@ -22,3 +22,17 @@ ctest --test-dir build-gf16 \
 ```
 
 These small software fixtures do not establish physical or active-space convergence.
+
+## Independent radial derivative check
+
+[weak_radial_derivative.py](weak_radial_derivative.py) checks the derivative
+part of the radial Dirac integral using exact polynomial panel coefficients.
+Run it without arguments for the analytic refinement check, or pass a native
+wavefunction to inspect same-κ pairs. Supply `--speed-of-light` if the calculation
+uses a nondefault value. Compare both the directional gap and the variation
+across interpolation degrees. This offline diagnostic extends truncated
+orbitals with zeros. It does not replace production quadrature.
+
+```fish
+../relatom-workflows/.venv/bin/python test/rmcdhf/weak_radial_derivative.py
+```

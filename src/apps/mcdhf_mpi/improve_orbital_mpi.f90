@@ -8,11 +8,11 @@ module improve_orbital_mpi_interface
 contains
 
     subroutine improve_orbital_mpi (extended_optimal_level, orbital_index, sort_by_self_consistency, maximum_orbital_damping)
-        use scf_iteration_state, only: previous_damped_orbital, previous_damping_change
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
+        use scf_policy, only: fixed_weight
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
@@ -213,8 +213,8 @@ contains
             exit
         end do
         ! Damp the orbital --- if not converged
-        if (orbital_self_consistency_errors(orbital_index) > working_tolerance) then
-            call check_orbital_damping (previous_damped_orbital, orbital_index, previous_damping_change, old_orbital_energy)
+        if (fixed_weight >= 0.0_real64 .or. orbital_self_consistency_errors(orbital_index) > working_tolerance) then
+            call check_orbital_damping(orbital_index, old_orbital_energy, orbital_damping_factors(orbital_index))
             orbital_damping_factor = abs(orbital_damping_factors(orbital_index))
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital

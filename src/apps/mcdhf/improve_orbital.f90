@@ -11,6 +11,7 @@ contains
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use scf_policy, only: fixed_weight
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
@@ -18,7 +19,7 @@ contains
             trial_small_component
         use serial_mpi_context, only: mpi_rank
         use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents, orbital_principal_n, &
-            orbital_symmetry_labels, previous_orbital_energy_changes
+            orbital_symmetry_labels
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
         use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
@@ -59,18 +60,16 @@ contains
         real(real64), parameter :: iteration_reduction_energy_threshold = 1.0e-4_real64
 
         ! Local declarations
-        integer :: unused_damping_flag, potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
+        integer :: potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
             & radial_node_count, orthogonalization_orbital_count
-        real(real64) :: previous_relative_energy_change, origin_exponent, old_orbital_energy, radial_norm_squared, &
+        real(real64) :: origin_exponent, old_orbital_energy, radial_norm_squared, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
         logical :: solve_failed
 
 
-        unused_damping_flag = 0
         origin_exponent = orbital_origin_exponents(orbital_index)
         do
             old_orbital_energy = orbital_energy_parameters(orbital_index)
-            previous_relative_energy_change = previous_orbital_energy_changes(orbital_index)
             ! Assemble the direct, exchange, and constraint terms for the radial equation.
             potential_grid_point_count = radial_point_count
             call build_orbital_potential (extended_optimal_level, orbital_index, potential_grid_point_count)
@@ -132,8 +131,8 @@ contains
             exit
         end do
         ! Damp the orbital --- if not converged
-        if (orbital_self_consistency_errors(orbital_index) > working_tolerance) then
-            call check_orbital_damping (unused_damping_flag, orbital_index, previous_relative_energy_change, old_orbital_energy)
+        if (fixed_weight >= 0.0_real64 .or. orbital_self_consistency_errors(orbital_index) > working_tolerance) then
+            call check_orbital_damping(orbital_index, old_orbital_energy, orbital_damping_factors(orbital_index))
             orbital_damping_factor = abs(orbital_damping_factors(orbital_index))
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "purpose": "Exclude the MCP sentinel from MCDHF offsets and release the EOL selection on all ranks.",
+  "previous_manifest_sha256": "a3a702cbe14d4cf0e4359139dc75957e64cda40c862efdd461aff6d08109a936",
+  "files": {
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "0a2040704c8fe1673d5480b6320491b9600613010d3ab2b3b3356f81f5a2919a",
+      "after_suite_sha256": "0515dbd1450283f87288d53cc4e7338168072191ce136450863485665118e559"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "e6810cf024912338d71e126ae1010464b2a4316b10c8066f4a1b4428dccb46b0",
+      "after_suite_sha256": "7c5a2f791a0df86d603b23938b991f257ca9cb466574ad73711d58a8f25772df"
+    }
+  }
+}

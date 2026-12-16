@@ -55,6 +55,7 @@ add_library(core STATIC
     property_radial_grid.f90
     property_debug_output.f90
     one_electron_radial_integral.f90
+    orbital_multiplier.f90
     physical_constants.f90
     csf_basis_loader.f90
     nucleus_data_input.f90

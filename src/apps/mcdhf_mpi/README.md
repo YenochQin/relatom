@@ -15,7 +15,23 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)
 2. 各 rank 对本地稀疏记录计算径向积分和哈密顿量贡献，归约块对角和以取得共同能量偏移。Davidson 矩阵乘根据本地稀疏矩阵计算并合并各 rank 的乘积。[分块哈密顿量](../mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) · [分布式求根](../mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)
-3. 归约广义占据和径向势，计算同 $\kappa$ 轨道的拉格朗日乘子，执行一致的轨道改善、阻尼和正交化。两个轨道均可变的 MPI 乘子分支使用势和公式。[乘子](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) · [轨道改善](../mcdhf_mpi/improve_orbital_mpi.f90)
+3. 归约广义占据和径向势，计算同 $\kappa$ 轨道的拉格朗日乘子，执行一致的轨道改善、阻尼和正交化。两个轨道均可变时调用与串行相同的乘子策略。[乘子](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) · [轨道改善](../mcdhf_mpi/improve_orbital_mpi.f90)
+
+## SCF 数值策略
+
+默认使用 `smooth` 乘子、`relative` 阻尼和 `scaled` 额外更新次数。rank 0 读取
+[三个环境变量](../mcdhf/README.md#scf-数值策略)并向所有进程广播。已有作业如需保留旧 MPI
+策略，可在启动器前设置以下变量。进程数须与角系数分片一致。
+
+```fish
+env RELATOM_SCF_MULTIPLIER=sum RELATOM_SCF_DAMPING=consecutive RELATOM_SCF_EXTRA_UPDATES=extended mpiexec -n 2 mcdhf_mpi
+```
+
+旧组合仍使用修复后的原点求积。默认策略变化可能改变轨道、根序及退出轮次。
+
+## SCF 停止原因
+
+rank 0 输出与[串行 SCF](../mcdhf/README.md#scf-停止原因)相同的分项停止原因。额外更新轨道前，所有 rank 核对本轮额外更新次数和实际需要更新的轨道。达到更新上限后只核对是否满足轨道判据。每次更新混合后，各 rank 还核对能量判据的状态。出现无效输入或控制分歧时，rank 0 报告 `invalid-*` 或 `inconsistent-*` 并终止 MPI 作业。此检查只核对分支决定，未要求各 rank 的浮点量逐位相同。
 
 ## 分块求解与跨轮交接
 
@@ -66,8 +82,8 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`build_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/build_radial_inhomogeneous_terms.f90) | 按网格因子与步长组合相邻的交换源样本，加上延迟差分修正，供 $P,Q$ 向内和向外积分使用。 |
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
 | [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第三个活动网格点开始，对上一轮 $P,Q$ 施加权重为 `1,-15,40` 除以 `120` 的差分组合，得到径向步进的延迟修正，边界处置零。 |
-| [`calculate_lagrange_multipliers_mpi.f90`](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 分布式生成势和一电子修正，归约约束所需的积分。两个轨道均可变的分支使用势和与占据倒数和的公式，再记录乘子。 |
-| [`check_orbital_damping.f90`](../mcdhf_mpi/check_orbital_damping.f90) | 比较连续两次相对能量变化。启用自适应阻尼时，若乘积小于 `-1e-4` 则加强阻尼，否则将阻尼减半，并保存本次变化。 |
+| [`calculate_lagrange_multipliers_mpi.f90`](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 分布式生成势和一电子修正，归约约束所需的积分。按共用双变分乘子公式求各进程的贡献，再归约并记录乘子。 |
+| [`check_orbital_damping.f90`](../mcdhf_mpi/check_orbital_damping.f90) | 调用共用阻尼策略。可选 `consecutive` 恢复按连续更新历史调整阻尼的规则。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
 | [`damp_orbital_update.f90`](../../lib/mcdhf_common/damp_orbital_update.f90) | 阻尼启用时按旧解权重混合新旧径向分量和原点参数，再归一化、处理首振荡符号并截断径向尾部。试探工作区保存本次更新前的径向分量和末格点。 |
 | [`energy_outside_bounds.f90`](../../lib/mcdhf_common/energy_outside_bounds.f90) | 将候选能量与当前上下界做严格开区间比较，落在区间外或等于端点时通知更新例程采取修正。 |

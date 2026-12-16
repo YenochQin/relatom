@@ -29,6 +29,8 @@ def main() -> None:
         ("above", "1 2", 2, 2, ""),
         ("above", "1 30", 0, 0, "Invalid solver dimensions in block 1"),
         ("above", "1-30", 0, 0, "Invalid solver dimensions in block 1"),
+        ("single", "1", 1, 1, ""),
+        ("multiple", "1\n1 3\n2", 4, 3, ""),
         ("mixing", "1-30\n" * 12, 0, 0, "mixing coefficient offset overflow in block 12"),
     ):
         result = subprocess.run(

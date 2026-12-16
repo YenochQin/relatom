@@ -11,20 +11,20 @@ contains
 
     subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path)
         ! Module dependencies
+        use scf_stopping, only: scf_energy_test, energy_passed, energy_disabled, valid_scf_tolerance, write_scf_stop
         use solver_dimensions, only: block_offsets
         use mixing_file_format, only: close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
-        use transition_block_indices, only: level_block_indices
         use calculation_input_defaults, only: nondefault_options_flag
-        use atomic_calculation_state, only: working_tolerance, requested_level_indices, selected_level_count, &
+        use atomic_calculation_state, only: working_tolerance, selected_level_count, &
             maximum_scf_iterations, orbital_updates_per_scf_iteration, level_average_weights
         use debug_output_settings, only: rmcdhf_debug_flags
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
         use fixed_orbital_flags, only: is_orbital_fixed
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
-            highest_selected_level_by_block, symmetry_block_count
+            symmetry_block_count
         use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, lagrange_multiplier_count
         use mcp_density_contractions, only: release_contractions, begin_density_epoch
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
@@ -35,7 +35,7 @@ contains
         use orbital_csf_basis, only: csf_count, orbital_count
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use scf_orbital_order, only: orbital_update_order
-        use scf_iteration_state, only: reset_scf_history
+        use scf_iteration_state, only: reset_scf_history, release_eol_selection
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
             exchange_coefficient_capacity, y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, &
             y_potential_coefficients, direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels
@@ -68,8 +68,10 @@ contains
             & least_consistent_orbital
         real(real64) :: iteration_started, orbital_started
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
-        logical :: scf_converged, sort_by_self_consistency, first_davidson_solve
+        integer :: energy_status, extra_updates
+        logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
         ! Use a fresh Davidson starting basis for the first solve.
+        call agree_scf_action(merge(0,-1,valid_scf_tolerance(working_tolerance)), 0, "tolerance")
         call reset_scf_history()
         first_davidson_solve = .true.
 
@@ -115,10 +117,11 @@ contains
         allocate(mean_energy_by_block(symmetry_block_count), stat=storage_status)
         if (storage_status /= 0) error stop "run_scf_iterations_mpi: cannot allocate mean_energy_by_block"
 
-        call block_offsets(csf_counts_by_block(:symmetry_block_count), eigenvector_counts_by_block, &
+        call block_offsets(csf_counts_by_block(1:symmetry_block_count), eigenvector_counts_by_block, &
             mixing_coefficient_storage_size, invalid_block, csf_offsets_by_block, eigenvalue_offsets_by_block, &
             mixing_offsets_by_block)
-        if (invalid_block /= 0) call fail_input_io_mpi(0,-1,"Invalid MCDHF mixing offsets")
+        if (invalid_block < 0) call fail_input_io_mpi(0,-1,"MCDHF block count mismatch for mixing offsets")
+        if (invalid_block > 0) call fail_input_io_mpi(0,-1,"Invalid MCDHF mixing offsets")
 
         if (extended_optimal_level) then
             allocate(shifted_eigenvalues(selected_level_count))
@@ -150,13 +153,16 @@ contains
         ! mixing coefficients
 
         ! Use a fresh Davidson starting basis for the first solve.
+        previous_weighted_average_energy = 0.0_real64
+        energy_status = energy_disabled
         if (extended_optimal_level) then
             call solve_hamiltonian_blocks_mpi (first_davidson_solve)
             call update_scf_mixing_mpi (weighted_average_energy)
+            energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
+            call agree_scf_action(energy_status, 0, "energy")
         else
             call begin_density_epoch()
         end if
-        previous_weighted_average_energy = 0.0_real64
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
             iteration_started = mcp_now()
@@ -178,38 +184,25 @@ contains
                     & maximum_orbital_damping)
                 call profile_stage("orbital_update",orbital_update_index,0,orbital_started)
             end do
-            ! Use extra updates on the least self-consistent varied orbitals.
-            do extra_orbital_update = 1, orbital_updates_per_scf_iteration
-                call find_least_consistent_orbital (least_consistent_orbital)
-                if (least_consistent_orbital == 0) then
-                    scf_converged = .true.
-                    exit
-                else
-                    if (orbital_self_consistency_errors(least_consistent_orbital) <= working_tolerance) then
-                        scf_converged = .true.
-                        exit
-                    end if
+            ! An improvement may reduce the next sweep's budget. Keep this sweep's bound fixed.
+            extra_updates = max(0,orbital_updates_per_scf_iteration)
+            call agree_scf_action(extra_updates, scf_iteration, "update-count")
+            do extra_orbital_update = 0, extra_updates
+                call find_least_consistent_orbital(least_consistent_orbital)
+                if (least_consistent_orbital > 0) then
+                    if (orbital_self_consistency_errors(least_consistent_orbital) <= working_tolerance) &
+                        least_consistent_orbital = 0
                 end if
+                ! With no update left only the pass/fail decision must agree.
+                if (extra_orbital_update == extra_updates) least_consistent_orbital = min(1,least_consistent_orbital)
+                call agree_scf_action(least_consistent_orbital, scf_iteration, "orbital")
+                orbital_passed = least_consistent_orbital == 0
+                if (orbital_passed .or. extra_orbital_update == extra_updates) exit
                 orbital_started = mcp_now()
                 call improve_orbital_mpi (extended_optimal_level, least_consistent_orbital, sort_by_self_consistency, &
                     & maximum_orbital_damping)
                 call profile_stage("extra_orbital_update",least_consistent_orbital,0,orbital_started)
             end do
-
-            if (extra_orbital_update > orbital_updates_per_scf_iteration) then
-                call find_least_consistent_orbital (least_consistent_orbital)
-
-                if (least_consistent_orbital == 0) then
-                    scf_converged = .true.
-                else
-                    if (orbital_self_consistency_errors(least_consistent_orbital) <= working_tolerance) then
-                        scf_converged = .true.
-                    else
-                        scf_converged = .false.
-                    end if
-                end if
-
-            end if
             if (rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
 
             ! Orthogonalize after the orbital sweep when per-orbital orthogonality enforcement is disabled.
@@ -223,13 +216,18 @@ contains
                 call release_contractions()
                 call solve_hamiltonian_blocks_mpi(first_davidson_solve)
                 call update_scf_mixing_mpi (weighted_average_energy)
+                energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
+                    previous_weighted_average_energy, working_tolerance)
+                call agree_scf_action(energy_status, scf_iteration, "energy")
+                previous_weighted_average_energy = weighted_average_energy
             end if
-            ! Check the relative change in weighted average energy against the SCF tolerance.
-            if (abs((weighted_average_energy - previous_weighted_average_energy)/weighted_average_energy) < &
-                & 0.001_real64*working_tolerance) scf_converged = .true.
-            previous_weighted_average_energy = weighted_average_energy
+            if (mpi_rank == 0 .and. (orbital_passed .or. energy_status == energy_passed .or. &
+                scf_iteration == maximum_scf_iterations)) then
+                call write_scf_stop(scf_iteration, is_orbital_fixed(:orbital_count), &
+                    orbital_self_consistency_errors(:orbital_count), working_tolerance, orbital_passed, energy_status)
+            end if
             call profile_stage("scf_iteration",0,0,iteration_started)
-            if (.not.scf_converged) cycle
+            if (.not. orbital_passed .and. energy_status /= energy_passed) cycle
             if (rmcdhf_debug_flags(25) .and. .not.rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
             exit
 
@@ -323,25 +321,11 @@ contains
             else
                 write(error_unit,'(a)') "run_scf_iterations_mpi: level_parity_signs is not allocated"
             end if
-            if (associated(highest_selected_level_by_block)) then
-                deallocate(highest_selected_level_by_block)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: highest_selected_level_by_block is not allocated"
-            end if
+            call release_eol_selection()
             if (associated(mean_energy_by_block)) then
                 deallocate(mean_energy_by_block)
             else
                 write(error_unit,'(a)') "run_scf_iterations_mpi: mean_energy_by_block is not allocated"
-            end if
-            if (associated(level_block_indices)) then
-                deallocate(level_block_indices)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: level_block_indices is not allocated"
-            end if
-            if (allocated(requested_level_indices)) then
-                deallocate(requested_level_indices)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: requested_level_indices is not allocated"
             end if
         end if
         if (associated(csf_offsets_by_block)) then
@@ -362,4 +346,29 @@ contains
 
         return
     end subroutine run_scf_iterations_mpi
+
+    ! Check both extrema in a single collective before changing the sequence of MPI calls.
+    subroutine agree_scf_action(action, iteration, stage)
+        use, intrinsic :: iso_fortran_env, only: error_unit
+        use mpi_state, only: mpi_rank, mpi_allreduce, mpi_min, mpi_integer, mpi_comm_world, mpi_success, mpi_barrier
+        use mpi_io_errors, only: abort_input_mpi
+        integer, intent(in) :: action, iteration
+        character(*), intent(in) :: stage
+        integer :: bounds(2), status
+
+        call mpi_allreduce([action,-action],bounds,2,mpi_integer,mpi_min,mpi_comm_world,status)
+        if (status /= mpi_success) call abort_input_mpi()
+        if (bounds(1) >= 0 .and. bounds(1) == -bounds(2)) return
+        if (mpi_rank == 0) then
+            if (bounds(1) < 0) then
+                write(error_unit,'(3a,i0)') "SCF stop reason=invalid-",stage," iteration=",iteration
+            else
+                write(error_unit,'(3a,i0)') "SCF stop reason=inconsistent-",stage," iteration=",iteration
+            end if
+            flush(error_unit)
+        end if
+        ! Let rank zero finish the diagnostic before any worker aborts.
+        call mpi_barrier(mpi_comm_world,status)
+        call abort_input_mpi()
+    end subroutine agree_scf_action
 end module run_scf_iterations_mpi_interface

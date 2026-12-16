@@ -12,6 +12,7 @@ contains
     ! Build the constrained orbital pairs on the first call and update their multipliers on every call.
     subroutine calculate_lagrange_multipliers_mpi(extended_optimal_level)
         use scf_iteration_state, only: first_multiplier_call
+        use orbital_multiplier, only: varied_pair_multiplier
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use rmcdhf_mcp_io, only: mcp_now, profile_stage, log_bits, log_radial_grid, verification_enabled
@@ -45,9 +46,6 @@ contains
         ! Arguments
         logical  :: extended_optimal_level
 
-        ! Local constants
-        real(real64), parameter :: relative_occupation_difference_threshold = 1.0e-1_real64
-
         ! Local declarations
         integer :: storage_status
         integer :: earlier_update_orbital_index
@@ -61,7 +59,7 @@ contains
             first_orbital_small_exchange_source(max_radial_points), second_orbital_small_exchange_source(max_radial_points)
         real(real64) :: full_occupation_tolerance, first_orbital_occupation, second_orbital_occupation, &
             & potential_matrix_element, one_electron_radial_integral, &
-            inverse_occupation_sum, global_multiplier_value, multiplier_stage_start_time
+            global_multiplier_value, multiplier_stage_start_time
         logical :: earlier_orbital_is_fully_occupied, later_orbital_is_fully_occupied, &
             & earlier_orbital_is_varied, later_orbital_is_varied, include_frozen_potentials
 
@@ -230,36 +228,12 @@ contains
                     & one_electron_radial_integral / mpi_process_count)*second_orbital_occupation
 
             else
-                inverse_occupation_sum = 1.0_real64/first_orbital_occupation + 1.0_real64/second_orbital_occupation
-                radial_workspace_a(1) = 0.0_real64
-                do radial_grid_index = 2, integration_last_index
-                    radial_workspace_a(radial_grid_index) = &
-                        & radial_derivative_over_radius(radial_grid_index)*((orbitals%large_components(radial_grid_index, &
-                        & second_constrained_orbital_index)*first_orbital_small_exchange_source(radial_grid_index) &
-                        & -orbitals%small_components(radial_grid_index, &
-                            & second_constrained_orbital_index)*first_orbital_large_exchange_source(radial_grid_index)         &
-                        +orbitals%large_components(radial_grid_index, &
-                            & first_constrained_orbital_index)*second_orbital_small_exchange_source(radial_grid_index)- &
-                            & orbitals%small_components(radial_grid_index, &
-                            & first_constrained_orbital_index)*second_orbital_large_exchange_source(radial_grid_index))* &
-                        & speed_of_light_au      &
-                        +(first_orbital_direct_potential(radial_grid_index)+ &
-                            & second_orbital_direct_potential(radial_grid_index))*(orbitals%large_components( &
-                            & radial_grid_index, &
-                            & second_constrained_orbital_index)*orbitals%large_components(radial_grid_index, &
-                            & first_constrained_orbital_index)+ &
-                        & orbitals%small_components(radial_grid_index, &
-                            & second_constrained_orbital_index)*orbitals%small_components(radial_grid_index, &
-                            & first_constrained_orbital_index)))
-                end do
-
-                call integrate_radial_grid (potential_matrix_element)
-                one_electron_radial_integral = integrate_one_electron_radial(second_constrained_orbital_index, &
-                    & first_constrained_orbital_index,1)
-                lagrange_multiplier_values(multiplier_index) = (potential_matrix_element - &
-                    & 2.0_real64*one_electron_radial_integral / &
-                    mpi_process_count)/inverse_occupation_sum
-
+                lagrange_multiplier_values(multiplier_index) = varied_pair_multiplier( &
+                    first_constrained_orbital_index, second_constrained_orbital_index, &
+                    first_orbital_occupation, second_orbital_occupation, &
+                    first_orbital_direct_potential, second_orbital_direct_potential, &
+                    first_orbital_large_exchange_source, second_orbital_large_exchange_source, &
+                    first_orbital_small_exchange_source, second_orbital_small_exchange_source, mpi_process_count)
             end if
             ! Sum the rank-local contributions to this multiplier.
             multiplier_stage_start_time = mcp_now()

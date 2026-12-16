@@ -6,8 +6,9 @@ module davidson_iteration
     public :: iterate_davidson_solver
 contains
     ! Solve the projected problem, test full residuals, and expand or restart the trial subspace.
-    subroutine iterate_davidson_solver(operation_code, request_slots, matrix_order, solve_high_end, subspace_limit, &
-        expansion_block_size, constraint_count, spectrum_end_pair_count, initial_vector_count, selected_pair_count, &
+    recursive subroutine iterate_davidson_solver(operation_code, request_slots, matrix_order, solve_high_end, subspace_limit, &
+        subspace_size, added_basis_column_count, expansion_block_size, constraint_count, spectrum_end_pair_count, &
+        initial_vector_count, selected_pair_count, &
         selected_pair_indices, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, ritz_values, basis_vectors, basis_with_constraints, operator_basis, projected_matrix, &
         lapack_packed_copy, ritz_coefficients, real_scratch, integer_scratch, pending_pair_indices, &
@@ -31,7 +32,7 @@ contains
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
         procedure(davidson_basis_check), optional :: check_basis
         class(davidson_context), optional, intent(inout) :: context
-        integer, intent(inout) :: operation_code
+        integer, intent(inout) :: operation_code, subspace_size, added_basis_column_count
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
         integer  :: expansion_block_size
@@ -47,7 +48,7 @@ contains
         real(real64)  :: residual_tolerance
         logical, intent(in) :: solve_high_end
         logical, intent(in) :: report_residuals
-        integer, intent(out) :: request_slots(*)
+        integer, intent(out) :: request_slots(7)
         integer  :: selected_pair_indices(selected_pair_count)
         integer  :: integer_scratch(5*subspace_limit)
         integer, intent(inout) :: pending_pair_indices(subspace_limit)
@@ -63,18 +64,20 @@ contains
         real(real64), intent(inout) :: previous_ritz_values(spectrum_end_pair_count)
 
         ! Local declarations
-        integer :: retained_ritz_count, pair_position, subspace_size, added_basis_column_count, requested_ritz_count, &
+        integer :: retained_ritz_count, pair_position, requested_ritz_count, &
             computed_ritz_count, lapack_status, expansion_workspace_start
         integer :: convergence_screen_count, residual_candidate_count
         real(real64) :: lapack_abs_tolerance, vector_norm
-        logical :: first_iteration, screening_passed, iteration_limit_reached
+        logical :: screening_passed, iteration_limit_reached
         logical :: residuals_converged, restarted, checking
         integer, parameter :: check_iteration_limit = 100
         character(14) :: check_stage
         integer :: first_checked_column
 
-        save first_iteration, screening_passed, retained_ritz_count, pair_position, subspace_size, added_basis_column_count, &
-            requested_ritz_count, lapack_abs_tolerance, computed_ritz_count, lapack_status, expansion_workspace_start
+        request_slots = 0
+        ! Prefer three expansion slots, but never discard a requested root.
+        retained_ritz_count = max(subspace_limit/2,2*spectrum_end_pair_count)
+        retained_ritz_count = max(spectrum_end_pair_count,min(retained_ritz_count,subspace_limit-3))
         iteration_limit_reached = .false.
         select case (operation_code)
         case (1)
@@ -84,8 +87,6 @@ contains
                 ritz_values(pending_pair_indices(pair_position)) = ritz_values(pending_pair_indices(pair_position)) &
                     + real_scratch(subspace_limit+pending_pair_indices(pair_position))
             end do
-            expansion_workspace_start = subspace_size*matrix_order + 1
-
             call orthonormalize_davidson_vectors (matrix_order, constraint_count + subspace_size, added_basis_column_count, &
                 real_scratch(subspace_limit+1), basis_with_constraints)
             request_slots(1) = added_basis_column_count
@@ -94,6 +95,7 @@ contains
             operation_code = 3
             return
         case (3)
+            expansion_workspace_start = subspace_size*matrix_order + 1
             ! Apply the spectral sign to the new products and append the projection columns.
             if (solve_high_end) call dscal (matrix_order*added_basis_column_count, -1.0_real64, &
                 operator_basis(expansion_workspace_start), 1)
@@ -117,12 +119,8 @@ contains
                 convergence_flags(:spectrum_end_pair_count) = 0
                 pair_position = spectrum_end_pair_count + 1
             end if
-            first_iteration = .true.
             subspace_size = initial_vector_count
             added_basis_column_count = subspace_size
-            ! Prefer three expansion slots, but never discard a requested root.
-            retained_ritz_count = max(subspace_limit/2,2*spectrum_end_pair_count)
-            retained_ritz_count = max(spectrum_end_pair_count,min(retained_ritz_count,subspace_limit-3))
         end select
 
         if (.not. iteration_limit_reached) then

@@ -78,6 +78,41 @@ an isolated 2-by-2 block with analytic lowest eigenvalue 1. A directly converged
 residual must be accepted before preconditioning/MGS, even in the first loops;
 the energy/coefficient three-loop guards remain unchanged. Both cases check
 finite values, eigenvalues, explicit residuals and normalization at 1e-12.
+
+The [Davidson lifecycle fixture](davidson_lifecycle.F90) runs as
+`f2018_davidson_lifecycle` and `f2018_davidson_lifecycle_mpi` (two ranks).
+It checks zero counters on early failures, including a short workspace on
+the last rank. On diag(1,…,6) it perturbs the first product by −0.25 on the
+first component and requires independent verification to return −1004.
+The next clean solve and an outer solve with a local nested callback must
+match the two reference eigenpairs bit for bit. A coupled case checks that
+preconditioning preserves the diagonal, including a 1e−20 entry.
+The reverse-communication fixture also checks zeroed inactive request slots.
+
+`f2018_solver_dimensions` exercises one and several blocks with the
+zero-based MCP count table. The sentinel must stay outside the offset sums.
+`f2018_scf_state_lifecycle` checks EOL selection cleanup across two sizes.
+
+The [SCF stopping checks](check_scf_stopping.py) run the finite-nucleus
+Z=10, 1s² fixture through `f2018_scf_stopping_serial` and
+`f2018_scf_stopping_mpi` (two ranks). They check a one-sweep budget and
+the current energy-only exit with the default grid. A second budgeted run
+recovers the penultimate energy from the mixing file at full precision.
+A frozen replay recomputes the single Hamiltonian element from the final
+orbital. A one-step restart reports the occupation-weighted change on
+the common radial grid. This measures an update, without assigning a
+physical convergence threshold to it. The two-root replay uses 1s² and
+2s², a 2:1 weight ratio and three sweeps. It checks both root energies
+at the printed precision and compares phase-independent overlaps within
+each implementation. Both drivers also compare the first sweep across two
+weights bracketing the old occupation cutoff. The hybrid policy reproduces
+the jump. The smooth and sum policies must remove it. The one-CSF frozen
+replay allows eight ulps for reader renormalization and reintegration.
+
+[SCF decision tests](scf_decisions.f90) cover strict energy comparison,
+zero and extreme finite energies, nonfinite inputs, frozen orbitals and
+the distinction between energy, orbital, joint and budget exits.
+
 `f2018_sparse_empty_rank` calls the indexed RANGULAR_MPI sparse writer with occupied
 and empty partitions and checks its MCP records. Only this diagnostic test
 compilation poisons local integers (`-finit-integer=-999999`) to catch the former

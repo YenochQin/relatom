@@ -9,6 +9,8 @@ contains
     subroutine read_eol_average_options(block_labels)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
+        use scf_policy, only: choice_length, option_names, read_scf_policy, configure_scf_policy, &
+            initial_extra_updates, write_scf_policy
         use grasp_parameters,    only: max_orbitals
         use transition_block_indices, only: level_block_indices
         use scf_damping_factors, only: mixing_damping_factors, orbital_damping_factors
@@ -39,11 +41,18 @@ contains
         character  :: block_labels(*)*8
 
         ! Local declarations
-        integer :: storage_status
+        integer :: storage_status, invalid_policy
+        character(choice_length) :: choices(3)
         integer :: selected_subshell_index
         integer  :: selected_orbital_indices(max_orbitals)
         integer :: orbital_order_index, selected_subshell_count, varied_orbital_order_index, selected_orbital_index, &
             & selected_level_offset, symmetry_block_index, level_index
+
+        call read_scf_policy(choices)
+        call configure_scf_policy(choices,invalid_policy)
+        if (invalid_policy /= 0) then
+            error stop "Invalid SCF policy "//trim(option_names(invalid_policy))
+        end if
 
         ! Allocate the selection arrays for each symmetry block.
 
@@ -105,14 +114,9 @@ contains
             end do
         end if
 
-        ! Allow extra orbital updates only when all varied orbitals are spectroscopic.
-
-        orbital_updates_per_scf_iteration = (orbital_count - fixed_orbital_count)/4
-        do orbital_order_index = 1, orbital_count
-            if (.not.(.not.is_orbital_fixed(orbital_order_index) .and. is_correlation_orbital(orbital_order_index))) cycle
-            orbital_updates_per_scf_iteration = 0
-            exit
-        end do
+        orbital_updates_per_scf_iteration = initial_extra_updates(orbital_count-fixed_orbital_count, &
+            any(.not.is_orbital_fixed(:orbital_count) .and. is_correlation_orbital(:orbital_count)))
+        call write_scf_policy()
         maximum_scf_iterations = 24
         minimum_radial_solver_iterations = 3
         enforce_orbital_orthogonality = .true.

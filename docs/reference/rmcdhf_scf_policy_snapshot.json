@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "purpose": "Share multiplier, damping and extra-update policies across serial and MPI EOL calculations.",
+  "previous_manifest_sha256": "a85099c9ad6433a23548dfdb66a2f07a803a6f1a409e0980af3bde793a1c8ef0",
+  "files": {
+    "src/appl/rmcdhf/dampck.f90": {
+      "before_suite_sha256": "a3d8992531822755f5440f79b7825b892b1be43cca8fd3a8a4f50fe4ec282ff3",
+      "after_suite_sha256": "b1d602cd66bddc5f322eb4a7ad1c5ab2451dade583fb4c82b78945c24c621011"
+    },
+    "src/appl/rmcdhf/improv.f90": {
+      "before_suite_sha256": "af791abe5eced8876ede0669483d31835665256549d9b27851d84267cad295b2",
+      "after_suite_sha256": "d339500bae71e23bef4d943e0538be1638be466b2c267efdfe608fed45be3904"
+    },
+    "src/appl/rmcdhf/getold.f90": {
+      "before_suite_sha256": "9362e3d3302d31d33ae8e92f09535bbb5865e17cca10e7674b0ae4943b8a52d7",
+      "after_suite_sha256": "10abad91a0ce05c365dac83607503b64ded458036b681ed23302fae70a2c96bc"
+    },
+    "src/appl/rmcdhf/setlag.f90": {
+      "before_suite_sha256": "03be069fe18d3e4e9ea22d6c24eb660d339106327ee63ba35c2950f05535a956",
+      "after_suite_sha256": "f23c6eb18940d1469411e3f91fd58d53839e7df8771f5d3be8cd1ad5c5030e80"
+    },
+    "src/appl/rmcdhf_mpi/dampck.f90": {
+      "before_suite_sha256": "8832e19c01219002b52f33fa0175e0d5b224a43252e81c8c5fcde08667209cf2",
+      "after_suite_sha256": "b1d602cd66bddc5f322eb4a7ad1c5ab2451dade583fb4c82b78945c24c621011"
+    },
+    "src/appl/rmcdhf_mpi/improvmpi.f90": {
+      "before_suite_sha256": "6991be5c607842cc95979ccc4e5167a3c797687585536a4c82641d3dd4fcfe1c",
+      "after_suite_sha256": "49e6c62a5203dcf43078b58678f467abdefaddfc08fdcb471f02264ebc303f34"
+    },
+    "src/appl/rmcdhf_mpi/getoldmpi.f90": {
+      "before_suite_sha256": "9d1518f2d9c5e33c634bafe1745b4ba83412de70d11a7bfc4d77eeaea281a334",
+      "after_suite_sha256": "209f9b30352b02ee3f39788a0ce28420bc96cbedcc5539a1d69f9833706dc629"
+    },
+    "src/appl/rmcdhf_mpi/setlagmpi.f90": {
+      "before_suite_sha256": "b179d0ee7d294e3c55f678b921f5e5b4531e2ec708e582bea48d812f51396861",
+      "after_suite_sha256": "38d50a3d44b5140b8a3012c8f13874e84c8d11f23d4352041c09830514e43ad8"
+    }
+  }
+}

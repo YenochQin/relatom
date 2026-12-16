@@ -12,8 +12,8 @@ contains
 
     ! Supply orthonormal initial vectors in the leading workspace columns, the full diagonal of A,
     ! and a callback for A times a batch of vectors. The caller owns the matrix storage.
-    subroutine solve_davidson_eigenpairs(matrix_vector_callback, matrix_order, subspace_limit, matrix_diagonal, lowest_pair_index, &
-        highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
+    recursive subroutine solve_davidson_eigenpairs(matrix_vector_callback, matrix_order, subspace_limit, matrix_diagonal, &
+        lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
         eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
         solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis, context)
@@ -21,7 +21,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
-        use davidson_solver_control, only: control_davidson_solver
+        use davidson_solver_control, only: control_davidson_solver, davidson_state
         implicit none (type, external)
 
         ! Arguments
@@ -37,7 +37,7 @@ contains
         integer  :: iteration_limit
         integer, intent(in) :: real_workspace_size
         integer, intent(in) :: integer_workspace_size
-        integer  :: iteration_count
+        integer, intent(out) :: iteration_count
         integer, intent(out) :: matrix_vector_product_count
         integer, intent(out) :: solver_status
         logical, optional, intent(in) :: report_residuals
@@ -47,18 +47,19 @@ contains
         logical  :: solve_high_end
         integer  :: selected_pair_indices(subspace_limit)
         integer, intent(inout) :: integer_workspace(integer_workspace_size)
-        real(real64), intent(inout) :: matrix_diagonal(matrix_order)
+        real(real64), intent(in) :: matrix_diagonal(matrix_order)
         ! When results are packed, the leading workspace blocks hold Ritz vectors,
         ! eigenvalues, absolute eigenvalue changes, and residual norms in spectrum-end order.
         real(real64), intent(inout) :: real_workspace(real_workspace_size)
 
         ! Local declarations
+        type(davidson_state) :: state
         integer :: request_slots(7)
         logical :: show_residuals
         integer :: constraint_count, operation_code, requested_vector_count, input_workspace_start, output_workspace_start, &
-            preconditioning_values_start, pending_pair_indices_start, residual_norms_start, preconditioner_shifts_start, &
+            preconditioning_values_start, pending_pair_indices_start, &
             batch_vector_offset, batch_vector_index, ritz_pair_offset, component_index
-        real(real64) :: preconditioning_energy, requested_preconditioner_shift, residual_norm, residual_workspace_shift
+        real(real64) :: preconditioning_energy, denominator
 
         ! The public wrapper requires a caller-supplied basis and uses no constraint columns.
         constraint_count = 0
@@ -66,50 +67,46 @@ contains
         show_residuals = .false.
         if (present(report_residuals)) show_residuals = report_residuals
 
-        if (initial_vector_count == 0) then
+        iteration_count = 0
+        matrix_vector_product_count = 0
+        solve_high_end = .false.
+        if (initial_vector_count <= 0) then
             write (error_unit, *) "Davidson eigensolver requires an initial estimate."
             solver_status = -1000
             return
         end if
 
-        matrix_vector_product_count = 0
         do
-            call control_davidson_solver (operation_code, request_slots, matrix_order, subspace_limit, constraint_count, &
+            call control_davidson_solver (state, operation_code, request_slots, matrix_order, subspace_limit, constraint_count, &
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
                 expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
                 solve_high_end, iteration_count, solver_status, show_residuals, matrix_vector_callback, check_basis, context)
+            if (operation_code == 0) exit
             requested_vector_count = request_slots(1)
             input_workspace_start = request_slots(2)
             output_workspace_start = request_slots(3)
-            preconditioning_values_start = request_slots(4)
-            pending_pair_indices_start = request_slots(5)
-            residual_norms_start = request_slots(6)
-            preconditioner_shifts_start = request_slots(7)
 
             ! Divide each corrected residual by diag(A) minus the supplied Ritz value.
             if (operation_code == 1) then
+                preconditioning_values_start = request_slots(4)
+                pending_pair_indices_start = request_slots(5)
                 batch_vector_offset = 0
                 do batch_vector_index = 1, requested_vector_count
                     ritz_pair_offset = integer_workspace(pending_pair_indices_start+batch_vector_index-1) - 1
                     preconditioning_energy = real_workspace(preconditioning_values_start+ritz_pair_offset)
-                    requested_preconditioner_shift = real_workspace(preconditioner_shifts_start+ritz_pair_offset)
-                    residual_norm = real_workspace(residual_norms_start+ritz_pair_offset)
-                    residual_workspace_shift = real_workspace(residual_norms_start+subspace_limit+ritz_pair_offset)
-                    matrix_diagonal(:matrix_order) = matrix_diagonal(:matrix_order) - preconditioning_energy
                     ! For a near-zero denominator, scale the component by +1e6.
                     do component_index = 1, matrix_order
-                        if (abs(matrix_diagonal(component_index)) > 1.0e-6_real64) then
+                        denominator = matrix_diagonal(component_index) - preconditioning_energy
+                        if (abs(denominator) > 1.0e-6_real64) then
                             real_workspace(output_workspace_start + batch_vector_offset + component_index - 1) = &
                                 real_workspace(input_workspace_start + batch_vector_offset + component_index - 1) &
-                                / matrix_diagonal(component_index)
+                                / denominator
                         else
                             real_workspace(output_workspace_start + batch_vector_offset + component_index - 1) = &
                                 real_workspace(input_workspace_start + batch_vector_offset + component_index - 1)*1.0e6_real64
                         end if
                     end do
-                    matrix_diagonal(:matrix_order) = matrix_diagonal(:matrix_order) + preconditioning_energy
-
                     batch_vector_offset = batch_vector_offset + matrix_order
                 end do
 
@@ -131,5 +128,42 @@ contains
                 exit
             end if
         end do
+        ! MPI verifies through its own request protocol before publishing results.
+        if (solver_status == 0 .and. .not. present(context)) then
+            call verify_serial_roots(matrix_vector_callback,matrix_order,state%root_span, &
+                selected_pair_indices(:state%selected_count),real_workspace,residual_tolerance,solver_status)
+        end if
     end subroutine solve_davidson_eigenpairs
+
+    recursive subroutine verify_serial_roots(multiply,n,span,selected,workspace,tolerance,status)
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        procedure(davidson_matrix_vector_operator) :: multiply
+        integer, intent(in) :: n, span, selected(:)
+        real(real64), intent(inout) :: workspace(*)
+        real(real64), intent(in) :: tolerance
+        integer, intent(out) :: status
+        integer :: images_start, position, root, vector_start, image_start
+        real(real64) :: residual
+
+        ! Preserve the packed vectors, energies, changes and cached residuals.
+        ! One extra batch also limits disk-backed operators to one extra scan.
+        images_start = (n+3)*span+1
+        call multiply(n,span,workspace(1),workspace(images_start))
+        status = 0
+        do position = 1,size(selected)
+            root = selected(position)
+            vector_start = (root-1)*n+1
+            image_start = images_start+vector_start-1
+            workspace(image_start:image_start+n-1) = workspace(image_start:image_start+n-1) - &
+                workspace(n*span+root)*workspace(vector_start:vector_start+n-1)
+            residual = norm2(workspace(image_start:image_start+n-1))
+            if (.not. ieee_is_finite(residual) .or. residual >= tolerance) then
+                write(error_unit,'(a,i0,a,es23.14e3)') "Davidson verification failed at spectral index ",root, &
+                    " residual=",residual
+                status = -1004
+                return
+            end if
+        end do
+    end subroutine verify_serial_roots
 end module davidson_eigensolver

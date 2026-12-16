@@ -69,6 +69,8 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [原点求积与共用 SCF 策略](reviews/evidence-0049-scf-policy-and-origin-quadrature.md) | Plan 0021 E。积分适用域、离散弱形式试验、统一默认值及 Ni I、Ge I、Zn I 的三套工具链对照。 |
+| [有向径向积分、乘子与同阻尼对照](reviews/evidence-0048-mcdhf-multiplier-controls.md) | Plan 0021 E。分解离散积分差，比较 Ni I 的两种乘子公式、额外轨道更新次数和双进程结果。 |
 | [Davidson 选根、初猜与阻尼反例](reviews/evidence-0047-davidson-root-selection-and-damping.md) | Plan 0021 D1–D4。记录错根、Ritz 列不足、初猜失败传播和阻尼失正交的修复，含 201 次对照及 75 组串行与 MPI 结果比较。 |
 | [三套工具链的 Release 回归与 I/O 修复](reviews/evidence-0046-runtime-cross-compiler-regression.md) | Plan 0021 A–C。记录 69 项清单、AOCC 退出死锁、ifx 报告格式、Workflows 跨行识别和二进制对照。 |
 | [高 l 角动量与 Breit 积分](reviews/evidence-0045-breit-angular-limits.md) | Plan 0021 C。区分空通道、径向核相消、缓存键溢出与预制表容量，记录 Ni I 小块的能量和混合系数对照。 |
@@ -113,6 +115,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [同 κ 轨道的非对角拉格朗日乘子](reference/design-0035-mcdhf-orbital-multipliers.md) | Plan 0021 E。推导差式与和式，核对冻结分支、旋转导数与相对占据差 0.1 附近的首轮不连续。 |
 | [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0016 在 Linux x86_64、GNU Fortran 16.2.1 上复核 16 个 Check/Audit 配置，涵盖 715 个源文件，保留同一源文件和目标的一条历史 MPI Audit 诊断。 |
 | [evidence-0018-gnu15-warning-baseline.md](reference/f2018/evidence-0018-gnu15-warning-baseline.md) | GNU Fortran 15.3.0 的历史告警记录，包含当时 24 个配置的编译覆盖与诊断。 |
 | [design-0032-lande-g-theory.md](reference/design-0032-lande-g-theory.md) | 理论参考；概念、ASF 与 LS 近似的参考草稿，不能划为功能实施计划。算符规范与系数尚未完整独立核对。 |

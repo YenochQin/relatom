@@ -21,6 +21,46 @@
 2. 对 OL/EOL，每轮按块收缩自旋角系数系数和当前轨道积分来组装哈密顿量，由 Davidson 求目标本征对。用 $D_{ij}=\sum_s w_s c_{is}c_{js}$ 形成广义占据及势构造系数，更新加权级能量。[块矩阵](../mcdhf/solve_hamiltonian_blocks.f90) · [密度矩阵与权重](../../lib/mcdhf_common/csf_density_matrix_element.f90)
 3. 以核势、直接势、交换源及正交约束构造径向 Dirac 方程。试探解分别向外和向内积分，按节点与接点误差更新能量，应用阻尼和同 $\kappa$ 正交化。跟踪轨道自洽误差及加权能量变化，结束后写径向文件及报告。[单轨道求解](../../lib/mcdhf_common/solve_radial_orbital.f90) · [迭代控制](../mcdhf/run_scf_iterations.f90)
 
+## SCF 数值策略
+
+串行与 MPI 共用[同一套选项](../../lib/grasp_shared/scf_policy.f90)。两端的默认组合为
+`smooth`、`relative`、`scaled`。启动时输出 `SCF policy` 和 `SCF extra_updates`。
+MPI 只读取 rank 0 的环境并广播。以下环境变量均可省略，取值区分大小写。
+
+| 环境变量 | 取值 | 含义 |
+|---|---|---|
+| `RELATOM_SCF_MULTIPLIER` | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
+| `RELATOM_SCF_DAMPING` | `relative`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
+| `RELATOM_SCF_EXTRA_UPDATES` | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
+
+`fixed=` 直接指定每次改善的旧轨道权重，优先于原有逐轨道自适应设置。只影响径向轨道，
+混合系数阻尼另设。指定额外更新次数时，数字可覆盖关联轨道的初始零值。
+交互选项仍可修改上限，实际次数还受收敛与迭代中的上限缩减影响。
+
+令 η 为占据差的绝对值除以两占据中的较大值。`smooth` 在 η ≤ 0.1 时使用和式，在 η ≥ 0.2
+时使用差式，中间按三次平滑权重混合两个乘子。`hybrid` 在 η > 0.1 时立即使用差式，
+`sum` 始终使用和式。详见[双变分投影](../../lib/core/orbital_multiplier.f90)
+和[数值对照](../../../docs/reviews/evidence-0049-scf-policy-and-origin-quadrature.md)。
+
+沿用此前串行的策略选择可执行
+
+```fish
+env RELATOM_SCF_MULTIPLIER=hybrid RELATOM_SCF_DAMPING=relative RELATOM_SCF_EXTRA_UPDATES=scaled mcdhf
+```
+
+旧策略组合仍使用修复后的原点求积。复现实验需同时记录版本、选项、进程布局、网格和输入。
+
+## SCF 停止原因
+
+[共享判据](../../lib/grasp_shared/scf_stopping.f90)在原状态行之前输出 `SCF stop reason=...`，附轮次、能量检查结果、可变轨道的最大 `SC_error` 及工作容差。首轮没有上一轮 SCF 能量，记作 `energy=first`。后续若本轮加权能量为零，记作 `energy=zero`，只允许轨道判据决定是否收敛。
+
+- `orbital` 表示所有变分轨道的误差均不大于工作容差。
+- `energy` 表示只有加权能量的相对变化严格小于工作容差的 0.001 倍。此时仍有轨道误差超限。
+- `both` 表示两项都通过。`frozen` 表示所有轨道固定。`limit` 表示迭代预算用尽。
+- `invalid-tolerance`、`invalid-orbital`、`invalid-energy` 表示输入判据的容差无效，或变分轨道误差、加权能量出现非有限值。程序以错误状态退出，已有文件可能来自先前轮次。
+
+`SC_error` 在试探轨道归一化和阻尼前计算。以上停止原因只描述迭代控制，判断最终波函数质量还需独立检查轨道方程与目标性质。
+
 ## 逐文件计算与数据流程
 
 以 Suite `72eaa7b0` 为基线，按当前工作树中的应用源码和 CMake 清单核对。
@@ -63,8 +103,8 @@
 | [`build_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/build_radial_inhomogeneous_terms.f90) | 按网格因子与步长组合相邻的交换源样本，加上延迟差分修正，供 $P,Q$ 向内和向外积分使用。 |
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
 | [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第三个活动网格点开始，对上一轮 $P,Q$ 施加权重为 `1,-15,40` 除以 `120` 的差分组合，得到径向步进的延迟修正，边界处置零。 |
-| [`calculate_lagrange_multipliers.f90`](../mcdhf/calculate_lagrange_multipliers.f90) | 对合格的同 $\kappa$ 轨道对，重建势和交换源后径向积分。两轨道可变时根据广义占据的相对差是否大于 `0.1`，选择势差／倒数差或势和／倒数和表达式，保存轨道对及乘子。 |
-| [`check_orbital_damping.f90`](../mcdhf/check_orbital_damping.f90) | 比较连续两次相对能量变化。启用自适应阻尼时，若乘积小于 `-1e-4` 则加强阻尼，否则将阻尼减半，并保存本次变化。 |
+| [`calculate_lagrange_multipliers.f90`](../mcdhf/calculate_lagrange_multipliers.f90) | 对合格的同 $\kappa$ 轨道对，重建势和交换源后径向积分。两轨道可变时按共用乘子策略投影。 |
+| [`check_orbital_damping.f90`](../mcdhf/check_orbital_damping.f90) | 调用共用阻尼策略。默认按每条轨道的相对能量变化判断振荡。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
 | [`damp_orbital_update.f90`](../../lib/mcdhf_common/damp_orbital_update.f90) | 阻尼启用时按旧解权重混合新旧径向分量和原点参数，再归一化、处理首振荡符号并截断径向尾部。试探工作区保存本次更新前的径向分量和末格点。 |
 | [`energy_outside_bounds.f90`](../../lib/mcdhf_common/energy_outside_bounds.f90) | 将候选能量与当前上下界做严格开区间比较，落在区间外或等于端点时通知更新例程采取修正。 |

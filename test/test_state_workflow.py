@@ -136,7 +136,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             pair.append(older)
         previous_files.update({path: path.read_bytes() for path in pair})
         run("wfn-estimator", f"{name}\ny\n2\n*\n")
-        run("spin-angular" + suffix, name + ("\nn\n" if launcher else "\ny\n"))
+        run("spin-angular" + suffix, name + ("\nn\nn\n" if launcher else "\ny\n"))
         if name == "N":
             initial = permanent / "N.initial.wfn"
             valid = initial.read_bytes()
@@ -158,7 +158,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             if launcher:
                 (deep / "disks").write_text(f"'{deep}'\n" + "'scratch'\n" * 2)
             run("wfn-estimator", "N\ny\n2\n*\n", deep)
-            run("spin-angular" + suffix, "N\n" + ("n\n" if launcher else "y\n"), deep)
+            run("spin-angular" + suffix, "N\n" + ("n\nn\n" if launcher else "y\n"), deep)
             actual = run(solver, scf_answers, deep)
             for extension in (".initial.wfn", ".wfn", ".mix"):
                 assert (deep / ("N" + extension)).read_bytes() == (permanent / ("N" + extension)).read_bytes(), extension
@@ -315,7 +315,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     descriptors(basis)
     basis.unlink()
     run("wfn-estimator", "blocks\ny\n2\n*\n")
-    run("spin-angular" + suffix, "blocks\n" + ("n\n" if launcher else "y\n"))
+    run("spin-angular" + suffix, "blocks\n" + ("n\nn\n" if launcher else "y\n"))
 
     def check_roots(path: Path) -> None:
         blocks = read_stream(path, permanent / "blocks_desc.parquet")

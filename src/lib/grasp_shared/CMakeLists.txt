@@ -62,6 +62,8 @@ add_library(grasp_shared STATIC
     radial_stepping_coefficients.f90
     biorthogonal_subshell_layout.f90
     scf_iteration_state.f90
+    scf_stopping.f90
+    scf_policy.f90
     csf_coupling_data.f90
     level_symmetry_metadata.f90
     radial_quadrature_workspace.f90

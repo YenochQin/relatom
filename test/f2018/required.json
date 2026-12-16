@@ -19,6 +19,7 @@
       "tests": [
         "core_quadrature",
         "f2018_scf_state_lifecycle",
+        "f2018_scf_decisions",
         "f2018_nucleus_data_input",
         "f2018_strict_warning_boundaries",
         "shared_grid_capacity",
@@ -69,6 +70,7 @@
         "f2018_davidson_cluster",
         "f2018_davidson_limit",
         "f2018_davidson_neighbor",
+        "f2018_davidson_lifecycle",
         "f2018_interp_contracts",
         "f2018_rk_count",
         "f2018_ci-solver_breit_cutoff",
@@ -118,6 +120,7 @@
         "f2018_ci-solver_disk_serial",
         "ci-solver_restart_serial",
         "serial_mcp_identity",
+        "f2018_scf_stopping_serial",
         "csf_descriptor_input",
         "spin-angular_version_comparison"
       ]
@@ -150,6 +153,7 @@
         "mpi_progress_install",
         "f2018_mixing_output_mpi",
         "f2018_davidson_checks_mpi",
+        "f2018_davidson_lifecycle_mpi",
         "f2018_ci_span_mpi",
         "f2018_ci_selection_mpi",
         "f2018_ci_initial_mpi",
@@ -190,6 +194,7 @@
       "targets": [],
       "tests": [
         "multielectron_transition_mpi",
+        "f2018_scf_stopping_mpi",
         "radial_density_mpi_1",
         "radial_density_mpi_2",
         "radial_density_mpi_4",

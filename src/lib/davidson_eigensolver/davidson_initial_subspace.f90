@@ -7,7 +7,8 @@ module davidson_initial_subspace
 contains
     ! Extend the supplied basis with orthogonalized matrix-vector products and build its first projection.
     subroutine initialize_davidson_subspace(operation_code, request_slots, matrix_order, constraint_count, initial_vector_count, &
-        minimum_initial_basis_size, subspace_limit, solve_high_end, orthogonalization_work, &
+        first_batch_basis_column, last_basis_column, minimum_initial_basis_size, subspace_limit, solve_high_end, &
+        orthogonalization_work, &
         basis_with_constraints, basis_vectors, operator_basis, projected_matrix)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
@@ -20,11 +21,11 @@ contains
         integer, intent(inout) :: operation_code
         integer, intent(in) :: matrix_order
         integer, intent(in) :: constraint_count
-        integer, intent(inout) :: initial_vector_count
+        integer, intent(inout) :: initial_vector_count, first_batch_basis_column, last_basis_column
         integer, intent(in) :: minimum_initial_basis_size
         integer, intent(in) :: subspace_limit
         logical, intent(in) :: solve_high_end
-        integer, intent(out) :: request_slots(*)
+        integer, intent(out) :: request_slots(7)
         real(real64)  :: orthogonalization_work(*)
         ! The combined array starts with the constraints and overlaps basis_vectors after them.
         real(real64)  :: basis_with_constraints(matrix_order*(constraint_count + subspace_limit))
@@ -33,11 +34,9 @@ contains
         real(real64)  :: projected_matrix(*)
 
         ! Local declarations
-        integer :: first_batch_basis_column, last_basis_column, batch_vector_count, projected_basis_size
+        integer :: batch_vector_count, projected_basis_size, target_basis_size
 
-        integer :: target_basis_size
-
-        save first_batch_basis_column, last_basis_column, batch_vector_count, projected_basis_size
+        request_slots = 0
         target_basis_size = min(minimum_initial_basis_size, subspace_limit)
         if (operation_code /= 2) then
             ! Direct calls at this stage can seed a normalized constant column.

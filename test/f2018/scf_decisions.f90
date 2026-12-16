@@ -1,0 +1,93 @@
+! Exercise the numerical boundaries independently of the orbital solver.
+program scf_decisions
+    use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
+    use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_invalid, ieee_divide_by_zero, ieee_overflow
+    use scf_stopping, only: scf_energy_test, scf_stop_reason, energy_first, energy_passed, energy_failed, &
+        energy_zero, energy_invalid
+    use scf_iteration_state, only: orbital_self_consistency_errors
+    use orbital_csf_basis, only: orbital_count, orbital_energy_parameters
+    use scf_policy, only: configure_scf_policy, initial_extra_updates, update_damping, difference_weight
+    use scf_iteration_state, only: reset_scf_history
+    use fixed_orbital_flags, only: is_orbital_fixed
+    use find_least_consistent_orbital_interface, only: find_least_consistent_orbital
+    implicit none (type, external)
+    real(real64), parameter :: one = 1.0_real64, zero = 0.0_real64, tolerance = 1.e-8_real64
+    real(real64) :: nan, infinity
+    integer :: worst, invalid
+    real(real64) :: factor
+    character(32) :: settings(3)
+    logical :: raised
+
+    nan = ieee_value(one,ieee_quiet_nan)
+    infinity = ieee_value(one,ieee_positive_inf)
+    if (scf_energy_test(1,one,one,tolerance) /= energy_first) error stop "initial energy"
+    if (scf_energy_test(2,one,one,tolerance) /= energy_passed) error stop "stationary"
+    if (scf_energy_test(2,one,0.5_real64,500.0_real64) /= energy_failed) error stop "strict comparison"
+    if (scf_energy_test(2,zero,zero,tolerance) /= energy_zero) error stop "zero"
+    if (scf_energy_test(2,tiny(one),tiny(one),tolerance) /= energy_passed) error stop "small energy"
+    if (scf_energy_test(2,tiny(one),huge(one),tolerance) /= energy_failed) error stop "large ratio"
+    if (scf_energy_test(2,huge(one),-huge(one),tolerance) /= energy_failed) error stop "opposite signs"
+    if (scf_energy_test(2,nan,one,tolerance) /= energy_invalid) error stop "NaN"
+    if (scf_energy_test(2,one,infinity,tolerance) /= energy_invalid) error stop "infinite history"
+    if (scf_energy_test(2,one,one,nan) /= energy_invalid) error stop "invalid tolerance"
+    if (scf_stop_reason(.false.,.true.,energy_invalid) /= "invalid") error stop "masked failure"
+    if (scf_stop_reason(.false.,.true.,energy_passed) /= "both") error stop "both"
+    if (scf_stop_reason(.false.,.true.,energy_zero) /= "orbital") error stop "orbital"
+    if (scf_stop_reason(.false.,.false.,energy_zero) /= "limit") error stop "limit"
+
+    orbital_count = 3
+    is_orbital_fixed(:3) = [.true.,.false.,.false.]
+    orbital_self_consistency_errors(:3) = [nan,one,zero]
+    call find_least_consistent_orbital(worst)
+    if (worst /= 2) error stop "frozen orbital"
+    orbital_self_consistency_errors(2) = nan
+    call find_least_consistent_orbital(worst)
+    if (worst /= -2) error stop "NaN hidden by next orbital"
+    orbital_self_consistency_errors(2) = infinity
+    call find_least_consistent_orbital(worst)
+    if (worst /= -2) error stop "infinite error"
+
+    settings = ""
+    call configure_scf_policy(settings,invalid)
+    if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 1) error stop "default updates"
+    if (initial_extra_updates(4,.true.) /= 0) error stop "correlation orbitals"
+    if (abs(difference_weight(one,one)) > zero) error stop "equal occupations"
+    if (abs(difference_weight(one,0.85_real64)-0.5_real64) > 1.e-14_real64) error stop "smooth midpoint"
+    if (difference_weight(one,0.89_real64) >= difference_weight(one,0.81_real64)) error stop "smooth transition"
+    call reset_scf_history()
+    factor = zero
+    orbital_energy_parameters(1) = 0.8_real64
+    call update_damping(1,one,factor)
+    orbital_energy_parameters(1) = one
+    call update_damping(1,0.8_real64,factor)
+    if (abs(factor-0.1_real64) > epsilon(one)) error stop "relative history"
+
+    settings = [character(32) :: "sum","consecutive","extended"]
+    call configure_scf_policy(settings,invalid)
+    if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 5) error stop "extended updates"
+    if (difference_weight(one,0.5_real64) > zero) error stop "sum"
+    factor = zero
+    call update_damping(1,0.8_real64,factor)
+    orbital_energy_parameters(1) = 0.8_real64
+    call update_damping(1,one,factor)
+    if (abs(factor-0.25_real64) > epsilon(one)) error stop "consecutive history"
+    settings = [character(32) :: "hybrid","fixed=0.125","2"]
+    call configure_scf_policy(settings,invalid)
+    if (invalid /= 0 .or. initial_extra_updates(4,.true.) /= 2) error stop "explicit updates"
+    if (difference_weight(one,0.85_real64) < one) error stop "hybrid"
+    call update_damping(1,one,factor)
+    if (abs(factor-0.125_real64) > epsilon(one)) error stop "fixed weight"
+    settings = [character(32) :: "bad","fixed=1","-1"]
+    do worst=1,3
+        call configure_scf_policy(settings,invalid)
+        if (invalid /= worst) error stop "invalid policy accepted"
+        settings(worst) = ""
+    end do
+    call ieee_get_flag(ieee_invalid,raised)
+    if (raised) error stop "invalid arithmetic"
+    call ieee_get_flag(ieee_divide_by_zero,raised)
+    if (raised) error stop "divided by zero"
+    call ieee_get_flag(ieee_overflow,raised)
+    if (raised) error stop "overflow"
+end program scf_decisions

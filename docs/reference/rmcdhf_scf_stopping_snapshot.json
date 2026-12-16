@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "purpose": "Reject nonfinite SCF decisions, agree before MPI branches and identify the stopping criterion.",
+  "previous_manifest_sha256": "dda7c87410823bdf5437eb07d28108954dcc96f47e8a631b06c76c779dcb2096",
+  "files": {
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "0515dbd1450283f87288d53cc4e7338168072191ce136450863485665118e559",
+      "after_suite_sha256": "29db3cbbac3bda277f1a10f6e7ac473924d7db8a7d7398428f7a344bcf64726f"
+    },
+    "src/appl/rmcdhf/maxarr.f90": {
+      "before_suite_sha256": "0fa4b3c4d286b74b9a3a3f4315b724a513689d0513fdc7176fa0e1123c965a90",
+      "after_suite_sha256": "87cfd0d775c527e3c330ad1a2443ab99642a245dc9373d6447594deefa21a47b"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "7c5a2f791a0df86d603b23938b991f257ca9cb466574ad73711d58a8f25772df",
+      "after_suite_sha256": "593cf296af5fa470f4b64af7171cac72fd819190b68d94fbaf13b6827915537b"
+    },
+    "src/appl/rmcdhf_mpi/maxarr.f90": {
+      "before_suite_sha256": "0fa4b3c4d286b74b9a3a3f4315b724a513689d0513fdc7176fa0e1123c965a90",
+      "after_suite_sha256": "87cfd0d775c527e3c330ad1a2443ab99642a245dc9373d6447594deefa21a47b"
+    }
+  }
+}

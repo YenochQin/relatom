@@ -62,7 +62,8 @@ contains
         class(mpi_davidson_session), intent(out) :: self
         procedure(davidson_matrix_vector_operator) :: multiply
         integer, intent(in) :: block_index, storage, roots, limit, width, budget
-        real(real64), intent(inout), contiguous :: diagonal(:), workspace(:)
+        real(real64), intent(in), contiguous :: diagonal(:)
+        real(real64), intent(inout), contiguous :: workspace(:)
         integer, intent(out) :: iterations, products, status
         logical, intent(in) :: report
         logical, optional, intent(in) :: high_end

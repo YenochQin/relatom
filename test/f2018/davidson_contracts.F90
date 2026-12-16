@@ -126,7 +126,8 @@ program davidson_contracts
     print *, "PASS Davidson interfaces and numerical contracts"
 contains
     subroutine check_ritz_neighbor()
-        use davidson_solver_control, only: control_davidson_solver
+        use davidson_solver_control, only: control_davidson_solver, davidson_state
+        type(davidson_state) :: state
         integer :: op, slots(7), scratch(6*lim+3), column
         real(real64) :: buffer(lwork+2), neighbor
 
@@ -150,10 +151,11 @@ contains
         critc = 1.e-9_real64
         critr = 1.e-9_real64
         do
-            call control_davidson_solver(op,slots,nd,lim,0,ilow,ihigh,selected,niv,1,crite,critc,critr, &
+            call control_davidson_solver(state,op,slots,nd,lim,0,ilow,ihigh,selected,niv,1,crite,critc,critr, &
                 maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,ierr,.false.,multiply)
             if (ierr /= 0) error stop "neighbor projection failed"
             if (op /= 2) exit
+            if (any(slots(4:7) /= 0)) error stop "inactive initial request slots"
             call multiply(nd,slots(1),buffer(slots(2)),buffer(slots(3)))
         end do
         if (op /= 1) error stop "expected a correction for root three"

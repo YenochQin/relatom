@@ -2,10 +2,14 @@
 program scf_state_lifecycle
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use scf_iteration_state, only: reset_scf_history, first_hamiltonian_solve, first_multiplier_call, &
+    use scf_iteration_state, only: reset_scf_history, release_eol_selection, first_hamiltonian_solve, first_multiplier_call, &
         previous_damped_orbital, previous_damping_change
     use debug_output_settings, only: rmcdhf_debug_flags, angular_debug_unit
     use atomic_calculation_state, only: working_tolerance
+    use atomic_calculation_state, only: requested_level_indices, requested_level_weights
+    use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, highest_selected_level_by_block
+    use scf_damping_factors, only: mixing_damping_factors
+    use transition_block_indices, only: level_block_indices
     use radial_grid_state, only: radial_point_count, asymptotic_grid_step, transformed_grid_step, radial_grid_scale
     use radial_grid_setup, only: initialize_radial_grid
     use radial_stencil_weights, only: initialize_radial_stencil_weights
@@ -29,6 +33,15 @@ program scf_state_lifecycle
     call reset_scf_history()
     if (.not.first_hamiltonian_solve .or. .not.first_multiplier_call) error stop "stale SCF setup"
     if (previous_damped_orbital /= 0 .or. previous_damping_change /= 0.0_real64) error stop "stale MPI damping"
+
+    do pass = 1,2
+        allocate(requested_level_indices(pass),requested_level_weights(pass),mixing_damping_factors(pass))
+        allocate(eigenvector_counts_by_block(1),highest_selected_level_by_block(1),level_block_indices(pass))
+        call release_eol_selection()
+        if (allocated(requested_level_indices) .or. associated(requested_level_weights) .or. &
+            associated(mixing_damping_factors) .or. associated(eigenvector_counts_by_block) .or. &
+            associated(highest_selected_level_by_block) .or. associated(level_block_indices)) error stop "live EOL selection"
+    end do
 
     call allocate_radial_orbital_set(orbitals, 1, status)
     if (status /= 0) error stop "test orbital allocation"
