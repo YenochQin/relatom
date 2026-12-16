@@ -89,7 +89,8 @@ contains
         products = 0
         stage = 1
         local_status = 0
-        if (roots < 1 .or. roots > limit-3 .or. limit > n .or. width < 1 .or. width > roots .or. &
+        if (roots < 1 .or. roots > limit .or. (roots == limit .and. limit < n) .or. limit > n .or. &
+            width < 1 .or. width > roots .or. &
             budget < 1 .or. int(n,int64)*limit > huge(0)) local_status = 128
         if (local_status == 0) then
             if (size(workspace,kind=int64) > huge(0)) local_status = 512

@@ -136,6 +136,16 @@ program ci_damping
     eigenvector_counts_by_block = 2
     call matrix_step(.true.)
     if (solves /= 4) error stop "selected block could not reuse the matrix storage"
+    ! First damp the leading root only, then both. The second root must
+    ! remain orthogonal even when it has no history contribution of its own.
+    fixture_mode = "identity"
+    do i = 0,1
+        csf_mixing_coefficients(3:6) = [0.8_real64,0.6_real64,-0.6_real64,0.8_real64]
+        mixing_damping_factors = [0.5_real64,0.5_real64*i]
+        call matrix_step(.false.)
+        if (.not. all(abs(csf_mixing_coefficients(3:6)-[3,1,-1,3]/sqrt(10.0_real64)) < tol)) &
+            error stop "nonorthogonal roots after damping the first column"
+    end do
     if(mpi_rank==0) then
         close(mixing_output_unit,status="delete")
         print *, "PASS: production FIRST / nonzero multi-root DDOT / zero damping"

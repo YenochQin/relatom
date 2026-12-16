@@ -67,6 +67,7 @@ PATH_LENGTH_SNAPSHOT = Path("docs/reference/rmcdhf_path_length_snapshot.json")
 MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
 COMPILER_IMPORTS_SNAPSHOT = Path("docs/reference/rmcdhf_compiler_imports_snapshot.json")
 DIMENSIONS_SNAPSHOT = Path("docs/reference/rmcdhf_solver_dimensions_snapshot.json")
+DAMPING_SNAPSHOT = Path("docs/reference/rmcdhf_ci_damping_snapshot.json")
 WARM_START_SNAPSHOT = Path("docs/reference/rmcdhf_warm_start_snapshot.json")
 MPI_DAVIDSON_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_davidson_snapshot.json")
 PORTABILITY_SNAPSHOT = Path("docs/reference/rmcdhf_f2018_source_portability_snapshot.json")
@@ -958,6 +959,16 @@ def main(root: Path) -> None:
     for name, record in dimensions["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= dimensions["files"]
+
+    damping = json.loads((root / DAMPING_SNAPSHOT).read_text())
+    assert damping["schema_version"] == 1
+    assert damping["previous_manifest_sha256"] == hashlib.sha256((root / DIMENSIONS_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(damping["files"]) == {
+        "src/appl/rmcdhf/matrix.f90", "src/appl/rmcdhf_mpi/matrixmpi.f90", "src/lib/rmcdhf_common/ci_root_phase.f90"
+    }
+    for name, record in damping["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= damping["files"]
 
     actual = {
         path

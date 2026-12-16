@@ -12,7 +12,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64
         solves = solves + 1
         shifted_eigenvalues = [-2.0_real64, -1.0_real64]
-        if (solves == 1 .or. fixture_mode == "damping") then
+        if (solves == 1 .or. fixture_mode == "damping" .or. fixture_mode == "identity") then
             csf_mixing_coefficients(3:6) = [1.0_real64, 0.0_real64, 0.0_real64, 1.0_real64]
         else if (fixture_mode == "crossing") then
             ! Energy ordering switches between two diagonal Hamiltonians.

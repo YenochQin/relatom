@@ -4,15 +4,13 @@ module sparse_eigensolver_initial_basis
 
     ! Module interface
     private
-    public :: estimate_sparse_initial_basis
+    public :: estimate_sparse_initial_basis, solve_serial_packed
 contains
     subroutine estimate_sparse_initial_basis(maximum_submatrix_order, csf_count, requested_eigenvector_count, &
         & start_vectors_and_eigenvalues, &
         & sparse_matrix_values, column_end_offsets, row_indices)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit
-        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        use blas_lapack_interfaces, only: dcopy, dspevx
+        use, intrinsic :: iso_fortran_env, only: real64, int64
         implicit none (type, external)
 
         ! Arguments
@@ -27,11 +25,8 @@ contains
         ! Local declarations
         integer :: storage_status
         integer(int64) :: previous_sparse_column_end, sparse_entry_index
-        integer :: submatrix_order, column_index, packed_column_offset, &
-            & found_eigenvector_count, lapack_status
-
-        integer, pointer :: integer_workspace(:),failed_eigenvector_indices(:)
-        real(real64), pointer :: packed_submatrix(:), eigenvalues(:),eigenvectors(:), real_workspace(:)
+        integer :: submatrix_order, column_index, packed_column_offset
+        real(real64), allocatable :: packed_submatrix(:)
 
         ! Convert the leading sparse block to LAPACK upper-triangle packed storage.
         submatrix_order = min(maximum_submatrix_order,csf_count)
@@ -50,72 +45,44 @@ contains
             previous_sparse_column_end = column_end_offsets(column_index)
         end do
 
-        allocate(eigenvalues(submatrix_order), stat=storage_status)
-        if (storage_status /= 0) error stop "estimate_sparse_initial_basis: cannot allocate eigenvalues"
-        allocate(eigenvectors(submatrix_order*requested_eigenvector_count), stat=storage_status)
-        if (storage_status /= 0) error stop "estimate_sparse_initial_basis: cannot allocate eigenvectors"
-        allocate(real_workspace(8*submatrix_order), stat=storage_status)
-        if (storage_status /= 0) error stop "estimate_sparse_initial_basis: cannot allocate real_workspace"
-        allocate(integer_workspace(8*submatrix_order), stat=storage_status)
-        if (storage_status /= 0) error stop "estimate_sparse_initial_basis: cannot allocate integer_workspace"
-        allocate(failed_eigenvector_indices(submatrix_order), stat=storage_status)
-        if (storage_status /= 0) error stop "estimate_sparse_initial_basis: cannot allocate failed_eigenvector_indices"
+        call solve_serial_packed(packed_submatrix,submatrix_order,csf_count,1,requested_eigenvector_count, &
+            0.0_real64,start_vectors_and_eigenvalues)
+    end subroutine estimate_sparse_initial_basis
 
-        if (.not. all(ieee_is_finite(packed_submatrix))) error stop "Nonfinite initial Hamiltonian"
-        call dspevx ("V", "I", "U", submatrix_order, packed_submatrix, &
-            -1.0_real64, -1.0_real64, 1, requested_eigenvector_count, 0.0_real64, found_eigenvector_count, eigenvalues, &
-            & eigenvectors, submatrix_order, real_workspace, integer_workspace, failed_eigenvector_indices, &
-            lapack_status)
-        if (lapack_status /= 0) then
-            write(error_unit, '(a,i0)') "Initial Hamiltonian DSPEVX failed, status=", lapack_status
+    ! DSPEVX overwrites the packed triangle. Publish only a complete, finite
+    ! interval, with zero padding from the leading block to the full CSF basis.
+    subroutine solve_serial_packed(packed, order, n, first, count, tolerance, basis)
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use blas_lapack_interfaces, only: dspevx
+        implicit none (type, external)
+        integer, intent(in) :: order, n, first, count
+        real(real64), intent(in) :: tolerance
+        real(real64), intent(inout) :: packed(:)
+        real(real64), intent(out) :: basis(*)
+        real(real64), allocatable :: values(:), vectors(:,:), work(:)
+        integer, allocatable :: indices(:), failed(:)
+        integer :: computed, status, column, offset
+
+        if (order < 1 .or. order > n .or. first < 1 .or. count < 1 .or. count > order-first+1) &
+            error stop "Invalid initial Hamiltonian root interval"
+        if (.not. all(ieee_is_finite(packed))) error stop "Nonfinite initial Hamiltonian"
+        allocate(values(order),vectors(order,count),work(8*order),indices(5*order),failed(order),stat=status)
+        if (status /= 0) error stop "Cannot allocate initial eigensolver workspace"
+        call dspevx("V","I","U",order,packed,-1.0_real64,-1.0_real64,first,first+count-1,tolerance, &
+            computed,values,vectors,order,work,indices,failed,status)
+        if (status /= 0) then
+            write(error_unit,'(a,i0)') "Initial Hamiltonian DSPEVX failed, status=",status
             error stop 1
         end if
-        if (found_eigenvector_count /= requested_eigenvector_count) &
-            error stop "Incomplete initial Hamiltonian eigenpairs"
-        if (.not. all(ieee_is_finite(eigenvalues(:found_eigenvector_count))) .or. &
-            .not. all(ieee_is_finite(eigenvectors))) error stop "Nonfinite initial Hamiltonian eigenpairs"
-
-        start_vectors_and_eigenvalues(:csf_count*requested_eigenvector_count) = 0.0_real64
-
-        do column_index = 1, requested_eigenvector_count
-            call dcopy (submatrix_order, eigenvectors(submatrix_order*(column_index-1)+1:submatrix_order*(column_index-1)+ &
-                & (submatrix_order)), 1, start_vectors_and_eigenvalues(csf_count*(column_index-1)+1), 1)
+        if (computed /= count) error stop "Incomplete initial Hamiltonian eigenpairs"
+        if (.not. all(ieee_is_finite(values(:count))) .or. .not. all(ieee_is_finite(vectors))) &
+            error stop "Nonfinite initial Hamiltonian eigenpairs"
+        do column = 1,count
+            offset = (column-1)*n
+            basis(offset+1:offset+order) = vectors(:,column)
+            basis(offset+order+1:offset+n) = 0.0_real64
         end do
-
-        call dcopy (requested_eigenvector_count, eigenvalues, 1, &
-            & start_vectors_and_eigenvalues(requested_eigenvector_count*csf_count+1), 1)
-
-        if (associated(packed_submatrix)) then
-            deallocate(packed_submatrix)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: packed_submatrix is not allocated"
-        end if
-        if (associated(eigenvalues)) then
-            deallocate(eigenvalues)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: eigenvalues is not allocated"
-        end if
-        if (associated(eigenvectors)) then
-            deallocate(eigenvectors)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: eigenvectors is not allocated"
-        end if
-        if (associated(real_workspace)) then
-            deallocate(real_workspace)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: real_workspace is not allocated"
-        end if
-        if (associated(integer_workspace)) then
-            deallocate(integer_workspace)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: integer_workspace is not allocated"
-        end if
-        if (associated(failed_eigenvector_indices)) then
-            deallocate(failed_eigenvector_indices)
-        else
-            write(error_unit,'(a)') "estimate_sparse_initial_basis: failed_eigenvector_indices is not allocated"
-        end if
-
-        return
-    end subroutine estimate_sparse_initial_basis
+        basis(n*count+1:(n+1)*count) = values(:count)
+    end subroutine solve_serial_packed
 end module sparse_eigensolver_initial_basis

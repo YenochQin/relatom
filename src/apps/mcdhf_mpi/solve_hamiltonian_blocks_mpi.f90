@@ -19,7 +19,7 @@ contains
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use scf_damping_factors, only: mixing_damping_factors
-        use ci_root_phase, only: orient_ci_root
+        use ci_root_phase, only: damp_ci_roots
         use atomic_calculation_state, only: requested_level_indices
         use mixing_file_format, only: write_mixing_block
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
@@ -40,7 +40,7 @@ contains
         ! Procedure interfaces
         use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
         use diagonalize_hamiltonian_block_mpi_interface, only: diagonalize_hamiltonian_block_mpi
-        use blas_lapack_interfaces, only: dcopy, ddot
+        use blas_lapack_interfaces, only: dcopy
         implicit none (type, external)
 
         ! Arguments
@@ -50,14 +50,11 @@ contains
         integer :: storage_status
         integer(int64) :: diagonal_element_index
         integer :: symmetry_block_index, mixing_component_index, &
-            block_csf_offset, block_eigenvalue_offset, block_mixing_offset, csf_index, level_index, current_mixing_vector_offset, &
-            previous_level_index, previous_mixing_vector_offset
+            block_csf_offset, block_eigenvalue_offset, block_mixing_offset, csf_index
         integer(int64) :: matrix_entry
         integer, allocatable :: mcp_column_ends(:)
         real(real64), pointer :: mixing_vector_workspace(:)
-        real(real64) :: mixing_update_coefficient, global_diagonal_sum, current_mixing_fraction, mixing_root_overlap, &
-            & hamiltonian_stage_start_time
-        character(len=len("Schmidt projection")) :: root_orientation_stage
+        real(real64) :: global_diagonal_sum, hamiltonian_stage_start_time
 
         if (mpi_rank == 0) write (output_unit, *)
 
@@ -142,59 +139,12 @@ contains
             call diagonalize_hamiltonian_block_mpi (first_davidson_solve, general_debug_flags(3),                      &
                 symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
 
-            ! Damp and Schmidt orthogonalise eigenvectors for OL calculations
-
             if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
-
-                do level_index = 1, eigenvector_counts_by_block(symmetry_block_index)
-
-                    current_mixing_vector_offset = (level_index - 1)*csf_count + block_mixing_offset
-                    previous_level_index = level_index
-
-                    mixing_update_coefficient = mixing_damping_factors(level_index + block_eigenvalue_offset)
-                    if (mixing_update_coefficient == 0.0_real64) cycle
-
-                    current_mixing_fraction = 1.0_real64 - mixing_update_coefficient
-
-                    root_orientation_stage = "damping"
-                    ! ...Damp eigenvector and determine the new dominant component
-                    do
-                        do mixing_component_index = 1, csf_count
-                            csf_mixing_coefficients(mixing_component_index+current_mixing_vector_offset) = &
-                                & current_mixing_fraction*csf_mixing_coefficients(mixing_component_index+ &
-                                & current_mixing_vector_offset) + &
-                                & mixing_update_coefficient*mixing_vector_workspace(mixing_component_index+ &
-                                & current_mixing_vector_offset)
-                        end do
-                        call orient_ci_root(csf_mixing_coefficients(current_mixing_vector_offset+ &
-                            & 1:current_mixing_vector_offset+csf_count), symmetry_block_index, &
-                            requested_level_indices(level_index+block_eigenvalue_offset), root_orientation_stage, &
-                                & normalize=.true., &
-                            abort_handler=abort_input_mpi)
-
-                        ! ...Schmidt orthogonalise
-                        do
-                            previous_level_index = previous_level_index - 1
-                            if (previous_level_index < 1) exit
-                            previous_mixing_vector_offset = (previous_level_index - 1)*csf_count + block_mixing_offset
-                            mixing_root_overlap = ddot(csf_count,csf_mixing_coefficients(current_mixing_vector_offset+ &
-                                & 1:current_mixing_vector_offset+(csf_count)),1, &
-                                & csf_mixing_coefficients(previous_mixing_vector_offset+ &
-                                    & 1:previous_mixing_vector_offset+(csf_count)),1)
-                            if (mixing_root_overlap /= 0.0_real64) then
-                                current_mixing_fraction = 1.0_real64
-                                mixing_update_coefficient = -mixing_root_overlap
-                                root_orientation_stage = "Schmidt projection"
-                                call dcopy (csf_count, csf_mixing_coefficients(previous_mixing_vector_offset+ &
-                                    & 1:previous_mixing_vector_offset+(csf_count)), 1, &
-                                    & mixing_vector_workspace(current_mixing_vector_offset + &
-                                    & 1:current_mixing_vector_offset+(csf_count)), 1)
-                                exit
-                            end if
-                        end do
-                        if (previous_level_index < 1) exit
-                    end do
-                end do
+                call damp_ci_roots(csf_count, symmetry_block_index, &
+                    requested_level_indices(block_eigenvalue_offset+1: &
+                        block_eigenvalue_offset+eigenvector_counts_by_block(symmetry_block_index)), &
+                    mixing_damping_factors(block_eigenvalue_offset+1:), mixing_vector_workspace(block_mixing_offset+1:), &
+                    csf_mixing_coefficients(block_mixing_offset+1:), abort_input_mpi)
             end if
 
             ! Publish exactly the arrays that enter the density contractions, including

@@ -57,9 +57,12 @@ program davidson_contracts
     call check_partial_updates()
     call check_dependent_columns()
 
-    ! Davidson solver reserves three restart slots, so use LIM=6 even for this small block.
     call get_command_argument(1, scenario)
-    if (scenario == "cluster") then
+    if (scenario == "neighbor") then
+        call check_ritz_neighbor()
+        call check_full_span()
+        stop
+    else if (scenario == "cluster") then
         call check_cluster()
         stop
     else if (scenario == "limit") then
@@ -122,6 +125,75 @@ program davidson_contracts
     end do
     print *, "PASS Davidson interfaces and numerical contracts"
 contains
+    subroutine check_ritz_neighbor()
+        use davidson_solver_control, only: control_davidson_solver
+        integer :: op, slots(7), scratch(6*lim+3), column
+        real(real64) :: buffer(lwork+2), neighbor
+
+        ! The first four coordinate vectors project onto diag(1,2) plus a coupled 3,4 pair.
+        big = 0
+        buffer = -99
+        buffer(:4*nd) = 0
+        do column = 1,nd
+            big(column,column) = real(column,real64)
+            if (column <= 4) buffer((column-1)*nd+column) = 1
+            if (column < 4) cycle
+            big(column-1,column) = -0.5_real64
+            big(column,column-1) = -0.5_real64
+        end do
+        op = 0
+        ilow = 1
+        ihigh = 3
+        niv = 4
+        maxiter = 30
+        crite = 1.e-17_real64
+        critc = 1.e-9_real64
+        critr = 1.e-9_real64
+        do
+            call control_davidson_solver(op,slots,nd,lim,0,ilow,ihigh,selected,niv,1,crite,critc,critr, &
+                maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,ierr,.false.,multiply)
+            if (ierr /= 0) error stop "neighbor projection failed"
+            if (op /= 2) exit
+            call multiply(nd,slots(1),buffer(slots(2)),buffer(slots(3)))
+        end do
+        if (op /= 1) error stop "expected a correction for root three"
+        neighbor = 3.5_real64+sqrt(0.5_real64)
+        if (.not.(abs(buffer(slots(4)+3)-neighbor)<1.e-12_real64)) error stop "missing fourth Ritz value"
+    end subroutine
+
+    subroutine check_full_span()
+        integer :: scratch(7*nd), column, attempt
+        real(real64) :: buffer(lwork+nd-1)
+
+        big = 0
+        do column = 1,nd
+            big(column,column) = real(column,real64)
+            diag(column) = big(column,column)
+        end do
+        do attempt = 1,2
+            buffer = 0
+            do column = attempt,nd
+                buffer((column-1)*nd+column) = 1
+            end do
+            ilow = 1
+            ihigh = nd
+            niv = nd
+            mblock = 1
+            maxiter = 10
+            crite = 1.e-17_real64
+            critc = 1.e-9_real64
+            critr = 1.e-9_real64
+            call solve_davidson_eigenpairs(multiply,nd,nd,diag,ilow,ihigh,selected,niv,mblock,crite,critc,critr, &
+                maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,nmv,ierr)
+            if (attempt == 1) then
+                if (ierr /= 0 .or. .not. all(abs(buffer(nd*nd+1:nd*nd+nd)-diag)<1.e-12_real64)) &
+                    error stop "incomplete full-space solution"
+            else
+                if (ierr /= -1002) error stop "accepted zero Ritz vector with zero residual"
+            end if
+        end do
+    end subroutine
+
     subroutine check_iteration_limit()
         integer, parameter :: roots = 2, real_size = lwork+1, integer_size = liwork+1
         real(real64) :: workspace(real_size), baseline((nd+3)*roots)

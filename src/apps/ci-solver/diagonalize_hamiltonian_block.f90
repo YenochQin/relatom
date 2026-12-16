@@ -38,7 +38,7 @@ contains
 
         ! Module dependencies
         use davidson_eigensolver, only: davidson_matrix_vector_operator, solve_davidson_eigenpairs
-        use sparse_eigensolver_initial_basis, only: estimate_sparse_initial_basis
+        use sparse_eigensolver_initial_basis, only: estimate_sparse_initial_basis, solve_serial_packed
 
         ! Procedure interfaces
         use initialize_dense_eigenvectors_interface, only: initialize_dense_eigenvectors
@@ -47,7 +47,6 @@ contains
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
 
         ! Procedure interfaces
-        use blas_lapack_interfaces, only: dcopy, dspevx, dswap
         use blas_lapack_interfaces, only: dlamch
         implicit none (type, external)
 
@@ -64,7 +63,7 @@ contains
         integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, file_csf_count, &
             & file_first_order_cutoff, file_mpi_rank, &
             file_mpi_process_count, selected_position, stored_entry_count, stored_entry_index, first_requested_root_index, &
-                & computed_root_count, lapack_eigenvalue_count, lapack_status, source_position, matrix_storage_mode, &
+                & computed_root_count, source_position, matrix_storage_mode, &
                 & subspace_limit, &
             real_workspace_size, integer_workspace_size, iteration_limit, expansion_block_size, eigenvalue_offset, &
                 & lowest_pair_index, &
@@ -72,14 +71,14 @@ contains
                 & level_index, dominant_csf_index
         integer :: selected_level_index
         integer :: component_csf_index
-        real(real64) :: stored_closed_shell_breit_shift,  unused_real_value, &
+        real(real64) :: stored_closed_shell_breit_shift, &
             eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
-                & initial_eigenvalue_placeholder, dominant_amplitude_magnitude, &
+                & dominant_amplitude_magnitude, &
             & amplitude_magnitude, absolute_eigenvalue_tolerance
 
         logical :: solve_high_end, use_restart_storage, use_sparse_storage
-        real(real64), pointer :: dense_eigenvalues(:), dense_eigenvectors(:), real_workspace(:), matrix_diagonal(:)
-        integer, pointer :: integer_workspace(:), failed_eigenvector_indices(:), selected_pair_indices(:)
+        real(real64), pointer :: real_workspace(:), matrix_diagonal(:)
+        integer, pointer :: integer_workspace(:), selected_pair_indices(:)
         absolute_eigenvalue_tolerance = 2*dlamch("S")
         mpi_rank = 0
         mpi_process_count = 1
@@ -149,69 +148,15 @@ contains
 
                 ! Solve for the interval from the lowest to the highest requested eigenpair.
 
-                first_requested_root_index = csf_count
-                do selected_level_index = 1, active_level_count
-                    first_requested_root_index = min(first_requested_root_index,active_level_indices(selected_level_index))
-                end do
-                computed_root_count = highest_active_level_index - first_requested_root_index + 1
-                allocate(dense_eigenvalues(computed_root_count), stat=storage_status)
-                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate dense_eigenvalues"
-                allocate(dense_eigenvectors(csf_count*computed_root_count), stat=storage_status)
-                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate dense_eigenvectors"
-                allocate(real_workspace(csf_count*8), stat=storage_status)
-                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
-                allocate(integer_workspace(csf_count*5), stat=storage_status)
-                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate integer_workspace"
-                allocate(failed_eigenvector_indices(csf_count), stat=storage_status)
-                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate failed_eigenvector_indices"
-                call dspevx ("V", "I", "U", csf_count, hamiltonian_values, unused_real_value, unused_real_value, &
-                    & first_requested_root_index, highest_active_level_index&
-                    , absolute_eigenvalue_tolerance, lapack_eigenvalue_count, dense_eigenvalues, dense_eigenvectors, &
-                        & csf_count, real_workspace, integer_workspace, failed_eigenvector_indices, lapack_status)
-                if (lapack_status /= 0) stop "diagonalize_hamiltonian_block: Failure in DSPEVX [LAPACK]"
-                if (associated(real_workspace)) then
-                    deallocate(real_workspace)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
-                end if
-                if (associated(integer_workspace)) then
-                    deallocate(integer_workspace)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
-                end if
-                if (associated(failed_eigenvector_indices)) then
-                    deallocate(failed_eigenvector_indices)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: failed_eigenvector_indices is not allocated"
-                end if
+                first_requested_root_index = minval(active_level_indices(:active_level_count))
+                computed_root_count = highest_active_level_index-first_requested_root_index+1
+                allocate(real_workspace((csf_count+1)*computed_root_count),stat=storage_status)
+                if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate direct results"
+                call solve_serial_packed(hamiltonian_values,csf_count,csf_count,first_requested_root_index, &
+                    computed_root_count,absolute_eigenvalue_tolerance,real_workspace)
                 deallocate(hamiltonian_values)
-
-                ! Keep only the requested eigenpairs.
-
-                allocate(shifted_eigenvalues(active_level_count))
-                allocate(csf_mixing_coefficients(int(csf_count,int64)*active_level_count))
-
-                do selected_level_index = 1, active_level_count
-                    source_position = active_level_indices(selected_level_index)
-                    shifted_eigenvalues(selected_level_index) = dense_eigenvalues(source_position - first_requested_root_index + 1)
-                    selected_position = csf_count*(selected_level_index - 1)
-                    source_position = csf_count*(source_position - first_requested_root_index)
-                    call dcopy (csf_count, dense_eigenvectors(source_position + 1:source_position+(csf_count)), 1, &
-                        & csf_mixing_coefficients(selected_position+1:selected_position+(csf_count)), 1)
-                end do
-                if (associated(dense_eigenvalues)) then
-                    deallocate(dense_eigenvalues)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvalues is not allocated"
-                end if
-                if (associated(dense_eigenvectors)) then
-                    deallocate(dense_eigenvectors)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: dense_eigenvectors is not allocated"
-                end if
-
             else
-
+                first_requested_root_index = 1
                 write (summary_output_unit,*)"solve_davidson_eigenpairs routine selected for eigenvalue problem;"
 
 
@@ -322,12 +267,6 @@ contains
                 allocate(selected_pair_indices(subspace_limit), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate selected_pair_indices"
 
-                allocate(shifted_eigenvalues(highest_active_level_index))
-                allocate(csf_mixing_coefficients(int(csf_count,int64)*highest_active_level_index))
-
-                initial_eigenvalue_placeholder = 10.0e99_real64
-                shifted_eigenvalues = initial_eigenvalue_placeholder
-
                 ! Compute the eigenpairs in each block
 
                 computed_root_count = highest_active_level_index
@@ -336,7 +275,6 @@ contains
                 else
                     expansion_block_size = 1
                 end if
-                eigenvalue_offset = csf_count*computed_root_count
 
                 lowest_pair_index = 1
                 highest_pair_index = computed_root_count
@@ -413,52 +351,22 @@ contains
                     stop 1, quiet=.true.
                 end if
 
-                ! Put the eigenpairs in order, overwriting as necessary
-
-                call dcopy (computed_root_count, real_workspace(eigenvalue_offset+1:eigenvalue_offset+(computed_root_count)), &
-                    & 1, shifted_eigenvalues, 1)
-                call dcopy (csf_count*computed_root_count, real_workspace(1:csf_count*computed_root_count), 1, &
-                    & csf_mixing_coefficients, 1)
-                if (associated(real_workspace)) then
-                    deallocate(real_workspace)
-                else
-                    write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
-                end if
-
-                ! Rearrange and reallocate storage for the eigenpairs
-                ! as necessary
-
-                if (active_level_count < highest_active_level_index) then
-                    allocate(integer_workspace(highest_active_level_index), stat=storage_status)
-                    if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate integer_workspace"
-                    do selected_level_index = 1, highest_active_level_index
-                        integer_workspace(selected_level_index) = selected_level_index
-                    end do
-                    do selected_level_index = 1, active_level_count
-                        selected_position = active_level_indices(selected_level_index)
-                        source_position = integer_workspace(selected_level_index)
-                        if (selected_position == source_position) cycle
-                        call dswap (1, shifted_eigenvalues(selected_position:(selected_position)+((1)-1)), 1, &
-                            & shifted_eigenvalues(selected_level_index:(selected_level_index)+((1)-1)), 1)
-                        integer_workspace(selected_level_index) = integer_workspace(selected_position)
-                        integer_workspace(selected_position) = source_position
-                        selected_position = csf_count*(selected_position - 1)
-                        source_position = csf_count*(selected_level_index - 1)
-                        call dswap (csf_count, csf_mixing_coefficients(selected_position+1:selected_position+(csf_count)), 1, &
-                            & csf_mixing_coefficients(source_position+1:source_position+(csf_count)), 1)
-                    end do
-                    if (associated(integer_workspace)) then
-                        deallocate(integer_workspace)
-                    else
-                        write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
-                    end if
-                    shifted_eigenvalues = shifted_eigenvalues(:active_level_count)
-                    csf_mixing_coefficients = csf_mixing_coefficients(:int(csf_count,int64)*active_level_count)
-
-                end if
-
             end if
 
+            ! Both solvers return an ordered span. Gather by original root number
+            ! without overwriting the source columns, including for full permutations.
+            eigenvalue_offset = csf_count*computed_root_count
+            allocate(shifted_eigenvalues(active_level_count))
+            allocate(csf_mixing_coefficients(int(csf_count,int64)*active_level_count))
+            do selected_level_index = 1, active_level_count
+                source_position = active_level_indices(selected_level_index)-first_requested_root_index
+                shifted_eigenvalues(selected_level_index) = real_workspace(eigenvalue_offset+source_position+1)
+                source_position = source_position*csf_count
+                selected_position = (selected_level_index-1)*csf_count
+                csf_mixing_coefficients(selected_position+1:selected_position+csf_count) = &
+                    real_workspace(source_position+1:source_position+csf_count)
+            end do
+            deallocate(real_workspace)
         end if
 
         ! Use the dominant CSF to assign symmetry and fix the sign of each eigenvector.

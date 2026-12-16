@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "purpose": "Project later CI roots after damping even if their own damping factor is zero.",
+  "previous_manifest_sha256": "b7bb745ba77b5b2b79c7baedc982316f7b9cd0d700c9c130436c701d4baf8ded",
+  "files": {
+    "src/appl/rmcdhf/matrix.f90": {
+      "before_suite_sha256": "2a92852b5363831ba46261bf6e3549356e81e73b58fad435f1a21569d4b96819",
+      "after_suite_sha256": "5ae9a9de1cb636524098caee1ea69f7f5adda8a7acaedc3588537697ba4cb24c"
+    },
+    "src/appl/rmcdhf_mpi/matrixmpi.f90": {
+      "before_suite_sha256": "5e6248e11474ba4a4897659a5dc6ddec6f423af9c9ee42338c96be62480e4ab5",
+      "after_suite_sha256": "e527618ff4ff8a883ca39f0283492d50ee9625da504abd4bfaba768f3be62dfb"
+    },
+    "src/lib/rmcdhf_common/ci_root_phase.f90": {
+      "before_suite_sha256": "87436228b08736d7ff214fa289f88a2cc64e07b2e01caba9ab44fda572004782",
+      "after_suite_sha256": "8c8f54cd6817815b3cd36d9073ed75067f3594a162ca4e8404ea00a395e0d3dc"
+    }
+  }
+}

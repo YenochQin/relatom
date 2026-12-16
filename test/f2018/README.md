@@ -268,6 +268,12 @@ nonzero block offsets and finite normalized orthogonal outputs. The full MPI
 configuration registers one serial case and MPI cases at 1, 2 and 4 ranks. The fixture also exercises the MPI IENDC allocation's required
 zero lower bound. End-to-end validation uses separate SCF and RCI fixtures.
 
+The same fixture starts from the orthogonal columns (0.8, 0.6) and (−0.6, 0.8)
+and returns the identity on the next diagonalization. Damping factors (0.5, 0)
+and (0.5, 0.5) must both yield (3, 1) and (−1, 3) divided by √10. Once a
+preceding column has changed, a zero damping factor skips the history term
+but still requires projection against the earlier columns.
+
 ## Complete first-sweep comparison
 
 The comparator requires exactly seven binary outputs and the frozen MCP record
@@ -373,6 +379,23 @@ status and five verified residuals below the requested tolerance for the
 converged case.
 
 ## RCI Davidson storage paths
+
+The following small cases exercise the same boundaries without allocating
+the full 2,001- or 4,001-row production problems.
+
+- `f2018_ci_span_{serial,mpi}` requests roots 1 and 4 of diag(1,…,5)
+  with a leading order of four. Check both eigenvalues and oriented unit
+  vectors. A zero vector also has zero residual.
+- `f2018_davidson_neighbor` inspects the first preconditioner request on a
+  six-row matrix. The fourth projected value must be 3.5 + √0.5 for the
+  correction to root 3. It also exercises a full-span solve and a zero column.
+- `f2018_ci_selection_{serial,mpi}` checks reversed, gapped and permuted
+  roots against their original coordinates, including a disk-backed solve.
+- `f2018_ci_initial_{serial,mpi}` links a DSPEVX double only into the
+  [initialization fixture](ci_initial_failure.F90). The [driver](check_ci_initial.py)
+  requires a valid control and rejects nonzero INFO, a missing root and a
+  nonfinite coefficient before the disk or dense initializer can return.
+  Both MPI fixtures use two ranks, as does the MPI selection test.
 
 The `f2018_ci-solver_{sparse,disk}_serial` tests and the
 `f2018_ci-solver_{sparse,dense,disk}_mpi_{1,2,4}` tests run the RCI block solver

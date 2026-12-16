@@ -195,7 +195,7 @@ contains
         if (solver_status < 0) return
         ! After the Ritz vectors, pack energies in original coordinates, then changes and residual norms.
         if (solve_high_end) call dscal (spectrum_end_pair_count, -1.0_real64, real_workspace(ritz_values_start), 1)
-        call dcopy (spectrum_end_pair_count, real_workspace(ritz_values_start), 1, &
+        if (spectrum_end_pair_count < subspace_limit) call dcopy (spectrum_end_pair_count, real_workspace(ritz_values_start), 1, &
             real_workspace(trial_basis_start+matrix_order*spectrum_end_pair_count), 1)
         call dcopy (spectrum_end_pair_count, real_workspace(previous_ritz_values_start), 1, &
             real_workspace(trial_basis_start+(matrix_order+1)*spectrum_end_pair_count), 1)

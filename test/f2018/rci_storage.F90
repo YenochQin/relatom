@@ -38,6 +38,22 @@ program rci_storage
     call mpi_comm_size(mpi_comm_world, mpi_process_count, status)
 #endif
     call get_command_argument(1, storage)
+    if (storage == "span" .or. storage == "selection") then
+        if (storage == "span") then
+            call check_diagonal_block([1,4], 4)
+        else
+            call check_diagonal_block([2,1], 5)
+            call check_diagonal_block([2,1], 2)
+            call check_diagonal_block([3,1], 3)
+            call check_diagonal_block([3,1,2], 3)
+            call check_diagonal_block([3,1], 3, disk=.true.)
+        end if
+        if (mpi_rank == 0) print *, "PASS CI root ",trim(storage)
+#ifdef CHECK_MPI
+        call mpi_finalize(status)
+#endif
+        stop
+    end if
     memory_limit = huge(memory_limit)
     select case (storage)
     case ("disk")
@@ -142,4 +158,53 @@ program rci_storage
     call mpi_finalize(status)
 #endif
     if (mpi_rank == 0) write(output_unit,'(a,es10.3)') "PASS RCI storage, orthogonality error ", gram_error
+contains
+    ! Five diagonal entries have exact, distinct eigenpairs (j,e_j).
+    subroutine check_diagonal_block(indices_to_keep, leading, disk)
+        integer, intent(in) :: indices_to_keep(:), leading
+        logical, optional, intent(in) :: disk
+        integer, parameter :: n = 5
+        integer :: j, level, offset, capacity
+        real(real64) :: reference(n)
+
+        capacity = huge(0)
+        if (present(disk)) then
+            if (disk) capacity = 0
+        end if
+        csf_count = n
+        allocate(csf_angular_codes(csf_angular_code_count,n),source=0_int8)
+        csf_angular_codes(csf_total_j_slot,:) = 1
+        csf_angular_codes(csf_parity_slot,:) = 1
+        active_level_count = size(indices_to_keep)
+        highest_active_level_index = maxval(indices_to_keep)
+        allocate(active_level_indices(active_level_count),source=indices_to_keep)
+        hamiltonian_energy_shift = 3
+        open(newunit=summary_output_unit,status="scratch",form="formatted")
+        open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
+        write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
+        stored_matrix_element_count = 0
+        do j = mpi_rank+1,n,mpi_process_count
+            write(restart_matrix_unit) 1,0.0_real64,real(j,real64),j
+            stored_matrix_element_count = stored_matrix_element_count+1
+        end do
+#ifdef CHECK_MPI
+        call mpi_allreduce(stored_matrix_element_count,max_rank_entries,1,mpi_integer8,mpi_max,mpi_comm_world,status)
+        call diagonalize_hamiltonian_block(j_code,parity,max_rank_entries,leading,capacity)
+#else
+        call diagonalize_hamiltonian_block(j_code,parity,leading,capacity)
+#endif
+        do level = 1,active_level_count
+            j = indices_to_keep(level)
+            reference = 0
+            reference(j) = 1
+            offset = (level-1)*n
+            if (.not.(abs(shifted_eigenvalues(level)+hamiltonian_energy_shift-j) < 1.e-10_real64)) &
+                error stop "wrong diagonal root energy"
+            if (.not.(norm2(csf_mixing_coefficients(offset+1:offset+n)-reference) < 1.e-10_real64)) &
+                error stop "wrong diagonal root vector"
+        end do
+        close(summary_output_unit)
+        close(restart_matrix_unit)
+        deallocate(active_level_indices,csf_angular_codes,shifted_eigenvalues,csf_mixing_coefficients)
+    end subroutine
 end program rci_storage

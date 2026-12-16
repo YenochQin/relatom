@@ -166,11 +166,20 @@ $$
 
 ## 子空间重启与结果
 
-`iterate_davidson_solver` 每轮从投影问题请求 $\min(k,d)$ 个低端本征对，其中重启保留列数 $d$ 由子空间容量和所需谱端跨度决定。
+重启保留列数 $d$ 至少覆盖目标跨度 $m$。容量允许时给后续扩展预留三列。
+实际向 DSPEVX 请求的列数 $q$ 还要满足末根的间隔计算。令 $k$ 为本轮投影阶数。
 
 $$
-d=\min\!\left(\max\!\left(\left\lfloor\frac L2\right\rfloor,2m\right),L-3\right).
+d=\max\!\left(m,\min\!\left(\max\!\left(\left\lfloor\frac L2\right\rfloor,2m\right),L-3\right)\right),
+\qquad q=\begin{cases}
+\max(\min(k,d),m+1),&k<N,\\
+\min(k,d),&k=N.
+\end{cases}
 $$
+
+当 $k<N$ 时，第 $m+1$ 个 Ritz 值用于计算第 $m$ 根的最近间隔，即便这列不保留到重启后。
+完整空间无需扩展。工作区必须满足 $m\le q\le k$，返回前逐列检查向量范数和残差的有限性，
+拒绝零范数向量。最终残差直接在已变换的算子乘积列中计算，无需第 $m+1$ 个临时乘积列。
 
 当 $k=L$ 且继续迭代时，`restart_davidson_subspace` 取最近一次投影求解中前 $d$ 个 Ritz 系数 $C_d=[c_1,\ldots,c_d]$。程序同步压缩基和算子乘积，在新基中直接将投影置为对角矩阵，并把投影本征向量设为单位阵。
 

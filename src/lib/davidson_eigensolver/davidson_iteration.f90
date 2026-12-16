@@ -66,7 +66,7 @@ contains
         integer :: retained_ritz_count, pair_position, subspace_size, added_basis_column_count, requested_ritz_count, &
             computed_ritz_count, lapack_status, expansion_workspace_start
         integer :: convergence_screen_count, residual_candidate_count
-        real(real64) :: lapack_abs_tolerance
+        real(real64) :: lapack_abs_tolerance, vector_norm
         logical :: first_iteration, screening_passed, iteration_limit_reached
         logical :: residuals_converged, restarted, checking
         integer, parameter :: check_iteration_limit = 100
@@ -120,9 +120,9 @@ contains
             first_iteration = .true.
             subspace_size = initial_vector_count
             added_basis_column_count = subspace_size
-            ! Leave at least three columns available after restarting.
+            ! Prefer three expansion slots, but never discard a requested root.
             retained_ritz_count = max(subspace_limit/2,2*spectrum_end_pair_count)
-            retained_ritz_count = min(retained_ritz_count,subspace_limit - 3)
+            retained_ritz_count = max(spectrum_end_pair_count,min(retained_ritz_count,subspace_limit-3))
         end select
 
         if (.not. iteration_limit_reached) then
@@ -144,6 +144,14 @@ contains
             end if
             ! Request the lowest working Ritz roots, including neighbors needed by the correction step.
             requested_ritz_count = min(subspace_size,retained_ritz_count)
+            ! A correction for the last target reads the next Ritz value, even
+            ! when restart retains only the target columns. A full basis needs no correction.
+            if (subspace_size < matrix_order) requested_ritz_count = max(requested_ritz_count,spectrum_end_pair_count+1)
+            if (requested_ritz_count > subspace_size .or. requested_ritz_count < spectrum_end_pair_count) then
+                solver_status = -1001
+                operation_code = 0
+                return
+            end if
             lapack_abs_tolerance = slamch("S")
             ! Only the target span has a previous value. Extra Ritz pairs serve the restart.
             previous_ritz_values = ritz_values(:spectrum_end_pair_count)
@@ -233,16 +241,22 @@ contains
             basis_vectors)
         call transform_davidson_basis (matrix_order, subspace_size, spectrum_end_pair_count, ritz_coefficients, real_scratch, &
             operator_basis)
-        ! Use the first column after the returned products as scratch for the final residuals.
+        ! The transformed products are no longer needed. Reuse each in place,
+        ! including when the requested span fills the entire workspace.
         do pair_position = 1, spectrum_end_pair_count
-            call dcopy (matrix_order, operator_basis((pair_position-1)*matrix_order+1), 1, &
-                operator_basis(spectrum_end_pair_count*matrix_order+1), 1)
-            call daxpy (matrix_order, (-ritz_values(pair_position)), &
-                basis_vectors((pair_position-1)*matrix_order+1), 1, &
-                operator_basis(spectrum_end_pair_count*matrix_order+1), 1)
-            real_scratch(pair_position) = ddot(matrix_order,operator_basis(spectrum_end_pair_count*matrix_order+1),1, &
-                operator_basis(spectrum_end_pair_count*matrix_order+1),1)
-            real_scratch(pair_position) = sqrt(real_scratch(pair_position))
+            associate (vector => basis_vectors((pair_position-1)*matrix_order+1:pair_position*matrix_order), &
+                residual => operator_basis((pair_position-1)*matrix_order+1:pair_position*matrix_order))
+                vector_norm = norm2(vector)
+                call daxpy(matrix_order,-ritz_values(pair_position),vector,1,residual,1)
+                real_scratch(pair_position) = sqrt(ddot(matrix_order,residual,1,residual,1))
+            end associate
+            ! A zero vector has zero residual for every eigenvalue.
+            if (.not. ieee_is_finite(vector_norm) .or. vector_norm <= tiny(vector_norm) .or. &
+                .not. ieee_is_finite(real_scratch(pair_position))) then
+                solver_status = -1002
+                operation_code = 0
+                return
+            end if
         end do
         if (report_residuals) then
             do pair_position = 1, selected_pair_count
