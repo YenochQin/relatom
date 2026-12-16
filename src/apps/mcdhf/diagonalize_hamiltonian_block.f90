@@ -12,6 +12,8 @@ contains
         block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use solver_dimensions, only: mcdhf_policy, davidson_workspace_size
+        use mcdhf_initial_basis, only: reuse_complete_basis
         use ci_root_phase, only: orient_ci_root
         use atomic_calculation_state, only: requested_level_indices
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
@@ -38,17 +40,18 @@ contains
         logical  :: print_details
 
         ! Local declarations
-        integer :: storage_status
+        integer, parameter :: submatrix_order_limit = mcdhf_policy%leading_order
+        integer :: storage_status, levels
         integer :: requested_davidson_root_count, subspace_limit, real_workspace_size, effective_davidson_root_count, &
             & initial_vector_count, iteration_limit, &
-            & submatrix_order_limit, expansion_block_size, &
+            & expansion_block_size, &
             lowest_pair_index, highest_pair_index, integer_workspace_size, csf_index, iteration_count, &
             & matrix_vector_product_count, davidson_vector_region_size, level_index, solved_root_index, &
             selected_mixing_vector_offset, eigensolver_status
         integer, pointer :: integer_workspace(:), selected_pair_indices(:)
         real(real64) :: eigenvalue_tolerance, coefficient_tolerance, residual_tolerance
         real(real64), pointer :: real_workspace(:), matrix_diagonal(:)
-        logical :: solve_high_end
+        logical :: solve_high_end, warm
 
         ! Select the symmetry block for the sparse matrix-vector callback.
         active_block_index = symmetry_block_index
@@ -59,37 +62,27 @@ contains
         else
             ! Size the workspace from the largest requested eigenpair index.
             requested_davidson_root_count = highest_selected_level_by_block(symmetry_block_index)
-            subspace_limit = min(csf_count,2*requested_davidson_root_count + 40)
-            real_workspace_size = 2*csf_count*subspace_limit + subspace_limit*subspace_limit*2 + 11*subspace_limit + &
-                & requested_davidson_root_count
+            if (requested_davidson_root_count < 1 .or. requested_davidson_root_count > min(csf_count,submatrix_order_limit)) &
+                error stop "Invalid MCDHF initial root interval"
+            subspace_limit = mcdhf_policy%subspace_limit(csf_count,requested_davidson_root_count)
+            real_workspace_size = davidson_workspace_size(csf_count,requested_davidson_root_count,subspace_limit)
+            if (real_workspace_size == 0) error stop "MCDHF Davidson workspace offsets overflow"
             allocate(real_workspace(real_workspace_size), stat=storage_status)
             if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
 
             effective_davidson_root_count = min(requested_davidson_root_count,csf_counts_by_block(symmetry_block_index))
             initial_vector_count = effective_davidson_root_count
             iteration_limit = min(requested_davidson_root_count*200,csf_count)
-            submatrix_order_limit = 4000
-            !    Initial estimates for eigenvectors
-            if (first_davidson_solve .or. (csf_count <= submatrix_order_limit) ) then
-                call estimate_sparse_initial_basis (submatrix_order_limit, csf_count, initial_vector_count, real_workspace, &
-                    & hamiltonian_values, &
-                    & stored_segment_end_offsets, matrix_partner_indices)
-            else
-                ! Reuse the eigenpairs from the previous SCF iteration.
-                davidson_vector_region_size = csf_count * effective_davidson_root_count
-                do level_index = 1, eigenvector_counts_by_block(symmetry_block_index)
-                    real_workspace( davidson_vector_region_size + requested_level_indices(level_index+block_eigenvalue_offset) ) = &
-                        & shifted_eigenvalues(block_eigenvalue_offset+ &
-                        level_index)
-                    call dcopy (csf_count, csf_mixing_coefficients( block_mixing_offset + csf_count*(level_index-1) + &
-                        1:block_mixing_offset + &
-                        & csf_count*( &
-                        & level_index-1)+ &
-                        & (csf_count))    ,    1, &
-                        real_workspace( csf_count*(requested_level_indices(level_index+block_eigenvalue_offset)-1) + 1 :( &
-                            csf_count*(requested_level_indices(level_index+ &
-                        & block_eigenvalue_offset)-1) + 1 )+((csf_count)-1)), 1)
-                end do
+            ! Davidson needs every column through the largest requested root.
+            warm = .false.
+            if (.not. first_davidson_solve .and. csf_count > submatrix_order_limit) then
+                levels = eigenvector_counts_by_block(symmetry_block_index)
+                warm = reuse_complete_basis(requested_level_indices(block_eigenvalue_offset+1:block_eigenvalue_offset+levels), &
+                    initial_vector_count, csf_count, block_mixing_offset, real_workspace)
+            end if
+            if (.not. warm) then
+                call estimate_sparse_initial_basis(submatrix_order_limit, csf_count, initial_vector_count, real_workspace, &
+                    hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
             end if
 
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
@@ -98,6 +91,8 @@ contains
                 write (output_unit, "(a,/,a,t32,a,i0,/,a,t32,a,i0)") &
                     "Davidson eigensolver", "iteration_limit", "= ", iteration_limit, &
                     "requested_davidson_root_count", "= ", requested_davidson_root_count
+
+                write (output_unit, "(a,l1)") "Davidson warm start=", warm
 
                 ! Call Davidson eigensolver
 
@@ -146,8 +141,11 @@ contains
 
                 write (output_unit, "(a,t32,a,i0)") "iteration_count", "= ", iteration_count, &
                         "matrix_vector_product_count", "= ", matrix_vector_product_count
-                if (eigensolver_status /= 0) write (error_unit, &
-                    & '(" Davidson eigensolver returned eigensolver_status = ",1i4)') eigensolver_status
+                if (eigensolver_status /= 0) then
+                    write(error_unit, '(a,i0,a,i0)') "MCDHF Davidson failed, block=", symmetry_block_index, &
+                        " status=", eigensolver_status
+                    error stop 1
+                end if
             end if
             ! Copy the requested eigenpairs from the workspace.
             davidson_vector_region_size = csf_count*effective_davidson_root_count

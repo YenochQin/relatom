@@ -283,6 +283,46 @@ Reference and candidate binary directories must be different. Their compiler,
 math library and flags still need independent verification; executable hashes
 are identities, not an automatic proof of matching build provenance.
 
+## High angular momenta and Breit tables
+
+`f2018_breit_angular_limits` enumerates all four-tuples of nonzero signed
+kappa from -11 through 10. It independently constructs the direct and
+exchange sets from tensor ranks 1 through 21, both triangles and odd
+radial parity. Four Racah sums for j = 21/2 check the 3j symbol and the
+direct magnetic weight at K = 1, 9, 17 and 21.
+
+[Kernel reference data](breit_kernel_reference.txt) contain order, argument,
+Phi minus one and Psi minus one. For orders k = 0 through 22 and arguments
+0.2, 1, 5, 12, 22.5, 24 and 45, evaluate
+`hyp0f1(k + 1.5, -x*x/4) - 1` and `hyp0f1(0.5 - k, -x*x/4) - 1`
+at 80 decimal digits before rounding. The test uses a unit wave number
+and bounds the absolute difference by `2e-12 * max(1, abs(reference))`.
+Running the test requires no multiprecision package.
+
+`f2018_breit_tables` and `f2018_breit_tables_mpi` use a 51-point grid
+with step 0.1 and synthetic spinors. They compare two- and three-orbital
+tables against direct evaluation, exercise ordered cache keys, growth and
+basis changes, and test the old capacity boundaries using pair counts.
+The harness checks nonzero exits, diagnostics and unchanged matrix bytes
+for rejected inputs, including fresh and restart paths. These probes do
+not diagonalize a physical Hamiltonian.
+
+## Hydrogenic orbitals and solver dimensions
+
+`f2018_hydrogenic_limits` compares both the estimator and the SCF fallback with
+[80-digit analytic references](../../docs/reviews/evidence-0043-hydrogenic-orbitals.md).
+The [fixture](hydrogenic_reference.txt) stores n, kappa, sample index, last retained index,
+origin coefficient, P, Q and positive binding energy. The test uses 590 points,
+checks sample relative errors and the absolute squared-norm error against 1e-10,
+and checks the CI density self-ratio against 1e-12. These bounds apply to this
+fixture only. `f2018_hydrogenic_empty` requires the empty-support diagnostic.
+
+`f2018_solver_dimensions` exercises [allocation-free boundary cases](../../docs/reviews/evidence-0044-solver-dimensions.md)
+and checks a three-block layout with sentinels. `f2018_ci_workspace_rejection`
+and its MPI counterpart call the real file entry points with an oversized
+root span. Both must reject the selection and preserve an existing mixing file.
+`f2018_davidson_checks_mpi` also checks a broadcast split into 3, 3 and 2 elements.
+
 ## MPI Davidson consistency
 
 `f2018_davidson_driver_mpi_{1,2,4}` uses the production MPI driver with independent
@@ -293,9 +333,12 @@ worker abort, missing columns, nonfinite data, short workspace, a corrupted
 cache, both spectrum ends, warm starts and the 65/100 restart schedule.
 It compares the trial sequence fingerprint and the returned bits with checks
 on and off. `f2018_davidson_checks_mpi` retains the replicated negative control.
-`f2018_davidson_mcdhf_mpi` uses 4,001 rows, nonzero block offsets and roots 1
-and 3. It verifies cold fallback for missing columns, changes the coupling
-before warm reuse and rejects a nonfinite initial matrix.
+`f2018_davidson_mcdhf` and `f2018_davidson_mcdhf_mpi` run the same
+[4,001-row block](davidson_mcdhf.F90) with nonzero offsets and roots 1 and 3.
+They verify cold fallback for missing or zero columns, change the coupling
+before warm reuse and reject a nonfinite initial matrix. The serial test also
+starts a tridiagonal chain at the first coordinate and requires status 2048
+to stop the block solve before any unconverged roots reach SCF.
 
 For the optional [Plan 0020 replay](../../docs/plans/plan-0020-mpi-davidson-consistency.md),
 use an MPI test build. From its own scratch directory with `build_dir` set

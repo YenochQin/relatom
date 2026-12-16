@@ -84,6 +84,10 @@ contains
             end if
 
             if (range_start_position == 0) then
+                if (selected_level_count > huge(selected_level_count)-1) then
+                    parse_status = -4
+                    return
+                end if
                 selected_level_count = selected_level_count + 1
                 if (selected_level_count > allocated_level_capacity) then
                     call resize_requested_levels(selected_level_count, selected_level_count-1)
@@ -103,6 +107,10 @@ contains
                     return
                 end if
 
+                if (selected_level_count > huge(selected_level_count)-additional_level_count) then
+                    parse_status = -4
+                    return
+                end if
                 selected_level_count = selected_level_count + additional_level_count
                 if (selected_level_count > allocated_level_capacity) then
                     call resize_requested_levels(selected_level_count, selected_level_count-additional_level_count)

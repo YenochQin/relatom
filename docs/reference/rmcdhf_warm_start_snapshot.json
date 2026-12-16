@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "purpose": "MCDHF block solves on a35199a8. Share warm-start validation and reject failed serial Davidson results.",
+  "previous_manifest_sha256": "e60ac9422f747646e1649f5dc83e01722676b7186d0bee697ff8b6201081a8af",
+  "files": {
+    "src/appl/rmcdhf/maneig.f90": {
+      "before_suite_sha256": "3e6b288599210c0513914caf1ea0733d8a671d54e2cf358526981e8763a53f7a",
+      "after_suite_sha256": "06ed715785375492bd96b15f91fbf36a538300fc0c04162eaf4dc4e7ee6ee4c2"
+    },
+    "src/appl/rmcdhf_mpi/maneigmpi.f90": {
+      "before_suite_sha256": "0e97c9203ffbac51a1f9008b2388386bfd35c498740a9fcb96b5ffc6fd4ae940",
+      "after_suite_sha256": "e2b8288316a0e839f0b67995cd6c7eb89d7af52086f2fb7efacc6dffe6032317"
+    }
+  },
+  "added": {
+    "src/lib/rmcdhf_common/mcdhf_initial_basis.f90": "bbd66fb9acf1287ad716dcf2040ade7ca87b9d42d626228b2860f3bf7a7b125e"
+  }
+}

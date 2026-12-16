@@ -28,16 +28,20 @@ contains
         call check_mpi(status, "Davidson diagnostic selection")
     end function
 
-    subroutine broadcast_values(values, count)
+    subroutine broadcast_values(values, count, chunk_limit)
         integer(int64), intent(in) :: count
+        integer, optional, intent(in) :: chunk_limit
         real(real64), intent(inout) :: values(*)
-        integer(int64) :: offset
+        integer(int64) :: offset, capacity
         integer :: chunk, status
 
         if (count < 0 .or. count > huge(count)/8) call fail_input_io_mpi(0, -1, "Davidson transfer byte count")
+        capacity = max_mpi_count
+        if (present(chunk_limit)) capacity = min(capacity,int(chunk_limit,int64))
+        if (capacity <= 0) call fail_input_io_mpi(0, -1, "Davidson transfer chunk size")
         offset = 0
         do while (offset < count)
-            chunk = checked_mpi_count(min(count-offset, max_mpi_count), "Davidson broadcast")
+            chunk = checked_mpi_count(min(count-offset, capacity), "Davidson broadcast")
             call mpi_bcast(values(offset+1:offset+chunk), chunk, mpi_double_precision, 0, mpi_comm_world, status)
             call check_mpi(status, "Davidson broadcast")
             offset = offset + chunk

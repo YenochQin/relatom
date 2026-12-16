@@ -16,7 +16,7 @@ contains
         ! Module dependencies
         use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check, davidson_context
         use, intrinsic :: iso_fortran_env, only: error_unit
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, int64
         use davidson_initial_subspace, only: initialize_davidson_subspace
         use davidson_iteration, only: iterate_davidson_solver
         use blas_lapack_interfaces, only: dcopy, dscal
@@ -100,7 +100,7 @@ contains
                 spectrum_end_pair_count = highest_pair_index
                 ! The span includes all roots from the nearer edge through the farthest selected root.
                 ! For the high end, reflect the indices and solve for the low end of -A.
-                if (lowest_pair_index + highest_pair_index - 1 > matrix_order) then
+                if (int(lowest_pair_index,int64) + highest_pair_index - 1 > matrix_order) then
                     solve_high_end = .true.
                     spectrum_end_pair_count = matrix_order - lowest_pair_index + 1
                     selection_position = 1
@@ -118,9 +118,13 @@ contains
                     solver_status = solver_status + 256
 
                 ! Both packed triangles and a full square of Ritz coefficients precede the scratch arrays.
-                if (real_workspace_size < subspace_limit*(2*matrix_order + 2*subspace_limit + 10) &
-                    + spectrum_end_pair_count + constraint_count*matrix_order .or. &
-                    integer_workspace_size < 6*subspace_limit + spectrum_end_pair_count) solver_status = solver_status + 512
+                if (constraint_count < 0 .or. int(subspace_limit,int64)*matrix_order > huge(real_workspace_size)) then
+                    solver_status = solver_status + 512
+                else if (real_workspace_size < subspace_limit*(2_int64*matrix_order + 2_int64*subspace_limit + 10) &
+                    + spectrum_end_pair_count + int(constraint_count,int64)*matrix_order .or. &
+                    integer_workspace_size < 6_int64*subspace_limit + spectrum_end_pair_count) then
+                    solver_status = solver_status + 512
+                end if
 
                 if (initial_vector_count > subspace_limit) then
                     write (error_unit, *) "WARNING: Too many initial estimates.?"

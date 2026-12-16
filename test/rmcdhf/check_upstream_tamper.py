@@ -34,7 +34,8 @@ from check_upstream import (
     SCIENTIFIC_OUTPUT_SNAPSHOT,
     MPI_RANK_SCRATCH_SNAPSHOT,
     STANDARD_OUTPUT_ROUTING_SNAPSHOT,
-    MPI_DAVIDSON_SNAPSHOT, PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
+    DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
+    PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
     MCP_COLUMN_BOUNDS_SNAPSHOT,
     MPI_MCP_IO_SNAPSHOT,
     MPI_MODULE_TARGET_SNAPSHOT,
@@ -87,6 +88,8 @@ def main() -> None:
         paths += [current_source_path(root, name) for name in phase["added"]]
         adjustments = json.loads((root / STDOUT_ADJUSTMENTS_SNAPSHOT).read_text())
         paths += [current_source_path(root, name) for name in adjustments["added"]]
+        warm_start = json.loads((root / WARM_START_SNAPSHOT).read_text())
+        paths += [current_source_path(root, name) for name in warm_start["added"]]
         paths += list((root / "docs/reference").glob("rmcdhf_*.json"))
         for source in paths:
             target = work / source.relative_to(root)
@@ -132,8 +135,10 @@ def main() -> None:
                          MPI_MODULE_TARGET_SNAPSHOT, UNUSED_PROCEDURES_SNAPSHOT, NATIVE_ARRAY_STORAGE_SNAPSHOT,
                          RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT, SCIENTIFIC_OUTPUT_SNAPSHOT,
                          MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
-                         MPI_DAVIDSON_SNAPSHOT, PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
+                         DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
+                         PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
                          "src/lib/mcdhf_common/scf_iteration_output.f90",
+                         "src/lib/mcdhf_common/mcdhf_initial_basis.f90",
                          COMMON_VARIABLE_NAMES_SNAPSHOT,
                          DIAGNOSTIC_LABELS_SNAPSHOT,
                          V3_J_LABELS_SNAPSHOT,
@@ -197,7 +202,8 @@ def main() -> None:
                             MPI_MODULE_TARGET_SNAPSHOT, COMMON_VARIABLE_NAMES_SNAPSHOT, UNUSED_PROCEDURES_SNAPSHOT,
                             NATIVE_ARRAY_STORAGE_SNAPSHOT, RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT,
                             SCIENTIFIC_OUTPUT_SNAPSHOT, MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
-                            MPI_DAVIDSON_SNAPSHOT, PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT):
+                            DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
+                            PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT):
                 snapshot = json.loads(original)
                 name = next(iter(read_snapshot(target)["files"]))
                 snapshot["files"][name]["after_suite_sha256"] = "0" * 64

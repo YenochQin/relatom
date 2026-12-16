@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "purpose": "Record the module imports moved in 780c9449 and the ifx module rename in f6d33623 relative to 6629d92c.",
+  "previous_manifest_sha256": "7a326190f5ea9da6ce50fb8c9d7c183dd4c8b0447872f0a35f098001a7c8776c",
+  "files": {
+    "src/appl/rmcdhf/cofpot.f90": {
+      "before_suite_sha256": "3374aa9cda6c0bfa9d2782bb304c63c22548d63684dd8e0d3b9684af1b86b2e7",
+      "after_suite_sha256": "a74a42bd826d1f3f0f42036c441f731182f9fa5f0ae1be0cc4a2671ad0dac806"
+    },
+    "src/appl/rmcdhf/dampor.f90": {
+      "before_suite_sha256": "576118b224a20cd798c87342f6c62aa30ac1d5dbdbd0dc32cc56c2964d7b204b",
+      "after_suite_sha256": "d01fd38cadeaae318918eed0fe985608d66b47caa551ea53090302f871585608"
+    },
+    "src/appl/rmcdhf/setcof.f90": {
+      "before_suite_sha256": "5c6660417a383aabc2f6f7bdeed0990f10f4887d4f5f3984052092b35a4d472d",
+      "after_suite_sha256": "68aeb6353fc1b39264d377206409d31a13458b1d650b79ecfa38c4ff46a538fe"
+    },
+    "src/appl/rmcdhf/setlag.f90": {
+      "before_suite_sha256": "4088703967dc54ef055abb1cf1632e914aea03904c61b962403cfbc7e373aafb",
+      "after_suite_sha256": "03be069fe18d3e4e9ea22d6c24eb660d339106327ee63ba35c2950f05535a956"
+    },
+    "src/appl/rmcdhf/solve.f90": {
+      "before_suite_sha256": "2b6780200ef488dee0f79e39d55090612a2ed3b837519d63b388fbada5363830",
+      "after_suite_sha256": "e7e035c835d753c15ecb98fb6e998179426a8282b53d167d9224d4110ec34a95"
+    },
+    "src/appl/rmcdhf_mpi/cofpotmpi.f90": {
+      "before_suite_sha256": "9bfe1c0173ae56a1553c53a88d0a770ef0a29ef6df89eb5efdcadb1e66169c38",
+      "after_suite_sha256": "ad19cf2f1a652c5974d202a0b7a45b5ea4aa5d88916214448ab77fe930e9013b"
+    },
+    "src/appl/rmcdhf_mpi/dampor.f90": {
+      "before_suite_sha256": "576118b224a20cd798c87342f6c62aa30ac1d5dbdbd0dc32cc56c2964d7b204b",
+      "after_suite_sha256": "d01fd38cadeaae318918eed0fe985608d66b47caa551ea53090302f871585608"
+    },
+    "src/appl/rmcdhf_mpi/setcof.f90": {
+      "before_suite_sha256": "0471153be6af689824b41f6fa90191dd602aa8358f848edcd42fb0ab4561eabf",
+      "after_suite_sha256": "f27a1197874147f58ff49ae946a05d0ed8f56d40da9d26da723fd4ffb21a5a8e"
+    },
+    "src/appl/rmcdhf_mpi/setlagmpi.f90": {
+      "before_suite_sha256": "aad7611121602d493d52d489cb0d2147af307065bc050666728fa0680a180d05",
+      "after_suite_sha256": "b179d0ee7d294e3c55f678b921f5e5b4531e2ec708e582bea48d812f51396861"
+    },
+    "src/appl/rmcdhf_mpi/solve.f90": {
+      "before_suite_sha256": "2b6780200ef488dee0f79e39d55090612a2ed3b837519d63b388fbada5363830",
+      "after_suite_sha256": "e7e035c835d753c15ecb98fb6e998179426a8282b53d167d9224d4110ec34a95"
+    }
+  }
+}

@@ -185,6 +185,66 @@ endif()
 add_executable(test.f2018_array_memory array_memory.f90)
 target_link_libraries_Fortran(test.f2018_array_memory PRIVATE grasp_shared)
 add_test(NAME f2018_array_memory COMMAND test.f2018_array_memory)
+add_executable(test.f2018_breit_angular_limits breit_angular_limits.f90)
+target_link_libraries_Fortran(test.f2018_breit_angular_limits PRIVATE rci_common spin_angular breit_angular_support core grasp_shared)
+add_test(NAME f2018_breit_angular_limits COMMAND test.f2018_breit_angular_limits
+    "${CMAKE_CURRENT_SOURCE_DIR}/breit_kernel_reference.txt")
+
+add_executable(test.f2018_breit_tables breit_table_limits.F90)
+target_link_libraries_Fortran(test.f2018_breit_tables PRIVATE rci_common core grasp_shared)
+add_test(NAME f2018_breit_tables COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/check_breit_tables.py $<TARGET_FILE:test.f2018_breit_tables>)
+if(TARGET mpi_module)
+    set(breit_app "${PROJECT_SOURCE_DIR}/src/apps/ci-solver_mpi")
+    add_executable(test.f2018_breit_tables_mpi breit_table_limits.F90
+        "${breit_app}/tabulate_breit_integrals_1_mpi.f90" "${breit_app}/tabulate_breit_integrals_2_mpi.f90")
+    setup_fortran_modules(test.f2018_breit_tables_mpi)
+    target_compile_definitions(test.f2018_breit_tables_mpi PRIVATE CI_MPI)
+    target_link_libraries_Fortran(test.f2018_breit_tables_mpi PRIVATE mpi_module rci_common core grasp_shared)
+    add_test(NAME f2018_breit_tables_mpi COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/check_breit_tables.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+        ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_breit_tables_mpi> ${MPIEXEC_POSTFLAGS})
+    set_tests_properties(f2018_breit_tables_mpi PROPERTIES TIMEOUT 90 PROCESSORS 2)
+endif()
+
+add_executable(test.f2018_hydrogenic_limits hydrogenic_limits.f90
+    "${PROJECT_SOURCE_DIR}/src/apps/wfn-estimator/estimate_hydrogenic_orbitals.f90")
+setup_fortran_modules(test.f2018_hydrogenic_limits)
+target_link_libraries_Fortran(test.f2018_hydrogenic_limits PRIVATE rmcdhf_common rci_common core grasp_shared)
+add_test(NAME f2018_hydrogenic_limits COMMAND test.f2018_hydrogenic_limits
+    "${CMAKE_CURRENT_SOURCE_DIR}/hydrogenic_reference.txt")
+add_test(NAME f2018_hydrogenic_empty COMMAND test.f2018_hydrogenic_limits
+    "${CMAKE_CURRENT_SOURCE_DIR}/hydrogenic_reference.txt" empty)
+set_tests_properties(f2018_hydrogenic_empty PROPERTIES PASS_REGULAR_EXPRESSION "Dirac orbital: empty radial support")
+
+add_executable(test.f2018_solver_dimensions solver_dimension_limits.f90)
+target_link_libraries_Fortran(test.f2018_solver_dimensions PRIVATE core grasp_shared)
+add_test(NAME f2018_solver_dimensions COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/check_solver_dimensions.py $<TARGET_FILE:test.f2018_solver_dimensions>)
+
+foreach(suffix IN ITEMS "" "_mpi")
+    if(suffix AND NOT TARGET mpi_module)
+        continue()
+    endif()
+    set(app "${PROJECT_SOURCE_DIR}/src/apps/ci-solver${suffix}")
+    set(target test.f2018_ci_workspace_rejection${suffix})
+    add_executable(${target} ci_workspace_rejection.F90 "${app}/open_mixing_output${suffix}.f90"
+        "${app}/read_ci_mixing_coefficients${suffix}.f90")
+    setup_fortran_modules(${target})
+    target_link_libraries_Fortran(${target} PRIVATE core grasp_shared)
+    if(suffix)
+        target_compile_definitions(${target} PRIVATE CI_MPI)
+        target_link_libraries_Fortran(${target} PRIVATE mpi_module)
+        add_test(NAME f2018_ci_workspace_rejection_mpi COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_solver_dimensions.py --reject ${MPIEXEC_EXECUTABLE}
+            ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(f2018_ci_workspace_rejection_mpi PROPERTIES TIMEOUT 30 PROCESSORS 2)
+    else()
+        add_test(NAME f2018_ci_workspace_rejection COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_solver_dimensions.py --reject $<TARGET_FILE:${target}>)
+    endif()
+endforeach()
+
 add_executable(test.f2018_sparse_offset_counts sparse_offset_counts.f90)
 target_link_libraries_Fortran(test.f2018_sparse_offset_counts PRIVATE rci_common core grasp_shared)
 add_test(NAME f2018_sparse_offset_counts COMMAND test.f2018_sparse_offset_counts)
@@ -248,8 +308,9 @@ foreach(variant mcdhf mcdhf_mpi)
     target_link_libraries_Fortran(${target} PRIVATE rmcdhf_common core grasp_shared)
     gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace)
     if(variant STREQUAL "mcdhf_mpi")
-        add_executable(test.f2018_davidson_mcdhf_mpi davidson_mcdhf_mpi.f90
+        add_executable(test.f2018_davidson_mcdhf_mpi davidson_mcdhf.F90
             "${app}/diagonalize_hamiltonian_block_mpi.f90")
+        target_compile_definitions(test.f2018_davidson_mcdhf_mpi PRIVATE CI_MPI)
         setup_fortran_modules(test.f2018_davidson_mcdhf_mpi)
         target_link_libraries_Fortran(test.f2018_davidson_mcdhf_mpi PRIVATE
             rmcdhf_common mpi_module davidson_eigensolver core grasp_shared)
@@ -259,6 +320,15 @@ foreach(variant mcdhf mcdhf_mpi)
         set_tests_properties(f2018_davidson_mcdhf_mpi PROPERTIES TIMEOUT 120 PROCESSORS 2)
         target_compile_definitions(${target} PRIVATE CI_INDEXED)
         target_sources(${target} PRIVATE "${app}/rmcdhf_mcp_io.f90" "${app}/mcp_density_contractions.f90")
+    else()
+        add_executable(test.f2018_davidson_mcdhf davidson_mcdhf.F90
+            "${app}/serial_mpi_context.f90" "${app}/diagonalize_hamiltonian_block.f90")
+        setup_fortran_modules(test.f2018_davidson_mcdhf)
+        target_link_libraries_Fortran(test.f2018_davidson_mcdhf PRIVATE
+            rmcdhf_common davidson_eigensolver core grasp_shared)
+        add_test(NAME f2018_davidson_mcdhf COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_davidson_mcdhf.py --serial $<TARGET_FILE:test.f2018_davidson_mcdhf>)
+        set_tests_properties(f2018_davidson_mcdhf PROPERTIES TIMEOUT 120)
     endif()
     if(variant MATCHES "_mpi$")
         target_compile_definitions(${target} PRIVATE CI_MPI)

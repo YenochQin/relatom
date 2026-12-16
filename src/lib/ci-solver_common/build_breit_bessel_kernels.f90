@@ -48,22 +48,15 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer :: factor_index, asymptotic_term_index
-        real(real64) :: radial_argument
         integer, intent(in) :: orbital_a
         integer, intent(in) :: orbital_b
         integer, intent(in) :: rank_cache_slot
         integer, intent(in) :: frequency_cache_slot
         integer, intent(in) :: multipole_rank
 
-        ! Local constants
-
         ! Local declarations
-        integer :: packed_kernel_key, cached_frequency_slot, cached_rank_slot, series_term_index, bessel_order, radial_index, &
-            asymptotic_start_index, order_modulo_four, swap_sine_and_cosine
-        real(real64) :: epsi, photon_wave_number, series_factor, bessel_series_term, neumann_series_term, bessel_kernel_sum, &
-            neumann_kernel_sum, dfnm, dfn, ssn, scn&
-            , sine_phase_term, cosine_phase_term, inverse_radial_argument, asymptotic_coefficient, previous_sine_term
+        integer :: packed_kernel_key, cached_frequency_slot, cached_rank_slot, radial_index
+        real(real64) :: photon_wave_number, epsi
 
         epsi = sqrt(0.1_real64*working_tolerance)
         ! Key the four reusable slots by order and the unordered orbital pair.
@@ -106,98 +99,78 @@ contains
             breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = 0.0_real64
             return
         end if
-        bessel_order = multipole_rank
-        breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,1) = 0.0_real64
-        breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,1) = 0.0_real64
-        ! Use a four-term power series for low w*r
-        do radial_index = 2, radial_point_count
-            series_factor = -0.5_real64*(radial_grid(radial_index)*photon_wave_number)**2
-            bessel_series_term = 1.0_real64
-            neumann_series_term = 1.0_real64
-            bessel_kernel_sum = 0.0_real64
-            neumann_kernel_sum = 0.0_real64
-            do series_term_index = 1, 4
-                bessel_series_term = bessel_series_term*series_factor/real(series_term_index* &
-                    (2*(bessel_order + series_term_index) + 1), kind=real64)
-                neumann_series_term = neumann_series_term*series_factor/real(series_term_index* &
-                    (2*(series_term_index - bessel_order) - 1), kind=real64)
-                bessel_kernel_sum = bessel_kernel_sum + bessel_series_term
-                neumann_kernel_sum = neumann_kernel_sum + neumann_series_term
-                if (abs(bessel_series_term)>=abs(bessel_kernel_sum)*epsi .or. &
-                    abs(neumann_series_term)>=abs(neumann_kernel_sum)*epsi) &
-                    cycle
-                exit
-            end do
-            if (series_term_index > 4) exit
-            breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index) = bessel_kernel_sum
-            breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index) = neumann_kernel_sum
+        do radial_index = 1, radial_point_count
+            call normalized_kernels(multipole_rank,photon_wave_number*radial_grid(radial_index), &
+                breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index), &
+                breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index))
         end do
-        if (radial_index > radial_point_count) return
-        asymptotic_start_index = radial_index
-        ! Use the sine/cosine expansion beyond the power-series region.
-        if (bessel_order == 0) then
-            dfnm = 1.0_real64
-            dfn = 1.0_real64
-        else
-            dfnm = 1.0_real64
-            do factor_index = 3, 2*bessel_order - 1, 2
-                dfnm = dfnm*real(factor_index, kind=real64)
-            end do
-            dfn = dfnm*real(2*bessel_order + 1, kind=real64)
-        end if
-        dfnm = 1.0_real64/dfnm
-        order_modulo_four = mod(bessel_order,4)
-        select case (order_modulo_four)
-        case (1)
-            ! NN = 1, 5, 9, ...
-            ssn = -1.0_real64
-            scn = 1.0_real64
-            swap_sine_and_cosine = 1
-        case (2)
-            ! N = 2, 6, 10, ....
-            ssn = -1.0_real64
-            scn = -1.0_real64
-            swap_sine_and_cosine = 0
-        case (3)
-            ! NN = 3, 7, 11,...
-            ssn = 1.0_real64
-            scn = -1.0_real64
-            swap_sine_and_cosine = 1
-        case default
-            ! NN = 0, 4, 8,...
-            ssn = 1.0_real64
-            scn = 1.0_real64
-            swap_sine_and_cosine = 0
-        end select
-        do radial_index = asymptotic_start_index, radial_point_count
-            radial_argument = photon_wave_number*radial_grid(radial_index)
-            if (swap_sine_and_cosine == 0) then
-                sine_phase_term = ssn*sin(radial_argument)
-                cosine_phase_term = scn*cos(radial_argument)
-            else
-                sine_phase_term = ssn*cos(radial_argument)
-                cosine_phase_term = scn*sin(radial_argument)
-            end if
-            inverse_radial_argument = 1.0_real64/radial_argument
-            asymptotic_coefficient = inverse_radial_argument
-            bessel_kernel_sum = asymptotic_coefficient*sine_phase_term
-            neumann_kernel_sum = asymptotic_coefficient*cosine_phase_term
-            do asymptotic_term_index = 1, bessel_order
-                previous_sine_term = sine_phase_term
-                sine_phase_term = cosine_phase_term
-                cosine_phase_term = -previous_sine_term
-                asymptotic_coefficient = asymptotic_coefficient*inverse_radial_argument* &
-                    real((bessel_order + asymptotic_term_index)*(bessel_order - asymptotic_term_index + 1), kind=real64)/ &
-                    real(2*asymptotic_term_index, kind=real64)
-                bessel_kernel_sum = bessel_kernel_sum + asymptotic_coefficient*sine_phase_term
-                neumann_kernel_sum = neumann_kernel_sum + asymptotic_coefficient*cosine_phase_term
-            end do
-            bessel_kernel_sum = bessel_kernel_sum*dfn/radial_argument**bessel_order - 1.0_real64
-            neumann_kernel_sum = neumann_kernel_sum*radial_argument**(bessel_order + 1)*dfnm - 1.0_real64
-            breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index) = bessel_kernel_sum
-            breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index) = neumann_kernel_sum
-        end do
-        return
-        return
     end subroutine build_breit_bessel_kernels
+
+    pure subroutine normalized_kernels(order,x,phi,psi)
+        use, intrinsic :: iso_fortran_env, only: real64
+        integer, intent(in) :: order
+        real(real64), intent(in) :: x
+        real(real64), intent(out) :: phi,psi
+        integer :: i
+        real(real64) :: factor, previous, current, next, scale, sine, cosine
+
+        ! Subtracting the constant term after evaluation loses precision at small x.
+        if (x <= 1.0_real64) then
+            phi = kernel_series(x,2*order+1)
+            psi = kernel_series(x,-2*order-1)
+            return
+        end if
+        sine = sin(x)
+        cosine = cos(x)
+        if (order == 0) then
+            phi = sine/x-1.0_real64
+            psi = cosine-1.0_real64
+            return
+        end if
+
+        ! Recur on -x**(l+1)*y_l/(2*l-1)!! directly. Unlike j_l, this solution
+        ! remains stable under forward recurrence when the order exceeds x.
+        previous = cosine
+        current = cosine+x*sine
+        do i = 1,order-1
+            next = current-x*x*previous/real((2*i+1)*(2*i-1),real64)
+            previous = current
+            current = next
+        end do
+        psi = current-1.0_real64
+        if (x <= real(order+1,real64)) then
+            phi = kernel_series(x,2*order+1)
+            return
+        end if
+
+        ! Use forward recurrence for the regular solution only above the order.
+        previous = sine/x
+        current = (previous-cosine)/x
+        scale = 3.0_real64/x
+        do i = 1,order-1
+            factor = real(2*i+1,real64)/x
+            next = factor*current-previous
+            previous = current
+            current = next
+            scale = scale*real(2*i+3,real64)/x
+        end do
+        phi = scale*current-1.0_real64
+    end subroutine normalized_kernels
+
+    pure real(real64) function kernel_series(x,offset) result(value)
+        use, intrinsic :: iso_fortran_env, only: real64
+        real(real64), intent(in) :: x
+        integer, intent(in) :: offset
+        real(real64) :: term
+        integer :: i
+
+        value = 0.0_real64
+        term = 1.0_real64
+        do i = 1,128
+            term = -0.5_real64*x*x*term/real(i*(2*i+offset),real64)
+            value = value+term
+            if (abs(term) <= epsilon(value)*abs(value)) return
+        end do
+        error stop "Breit Bessel series did not converge"
+    end function kernel_series
 end module build_breit_bessel_kernels_interface

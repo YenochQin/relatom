@@ -65,6 +65,9 @@ MPI_RANK_SCRATCH_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_rank_scratch_snapsho
 STANDARD_OUTPUT_ROUTING_SNAPSHOT = Path("docs/reference/rmcdhf_standard_output_routing_snapshot.json")
 PATH_LENGTH_SNAPSHOT = Path("docs/reference/rmcdhf_path_length_snapshot.json")
 MPI_OUTPUT_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_output_snapshot.json")
+COMPILER_IMPORTS_SNAPSHOT = Path("docs/reference/rmcdhf_compiler_imports_snapshot.json")
+DIMENSIONS_SNAPSHOT = Path("docs/reference/rmcdhf_solver_dimensions_snapshot.json")
+WARM_START_SNAPSHOT = Path("docs/reference/rmcdhf_warm_start_snapshot.json")
 MPI_DAVIDSON_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_davidson_snapshot.json")
 PORTABILITY_SNAPSHOT = Path("docs/reference/rmcdhf_f2018_source_portability_snapshot.json")
 STDOUT_ADJUSTMENTS_SNAPSHOT = Path("docs/reference/rmcdhf_program_stdout_adjustments_snapshot.json")
@@ -919,9 +922,42 @@ def main(root: Path) -> None:
     }
     for name, record in davidson["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
-        path = suite_source_path(root, name, renamed_paths)
-        assert record["after_suite_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), name
     reviewed_migration |= davidson["files"]
+
+    imports = read_snapshot(root / COMPILER_IMPORTS_SNAPSHOT)
+    assert imports["schema_version"] == 1
+    assert imports["previous_manifest_sha256"] == hashlib.sha256(
+        (root / MPI_DAVIDSON_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert set(imports["files"]) == {
+        f"src/appl/{solver}/{stem}.f90" for solver, suffix in (("rmcdhf", ""), ("rmcdhf_mpi", "mpi"))
+        for stem in ("cofpot" + suffix, "dampor", "setcof", "setlag" + suffix, "solve")
+    }
+    for name, record in imports["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= imports["files"]
+
+    warm_start = json.loads((root / WARM_START_SNAPSHOT).read_text())
+    assert warm_start["schema_version"] == 1
+    assert warm_start["previous_manifest_sha256"] == hashlib.sha256(
+        (root / COMPILER_IMPORTS_SNAPSHOT).read_bytes()
+    ).hexdigest()
+    assert set(warm_start["files"]) == {"src/appl/rmcdhf/maneig.f90", "src/appl/rmcdhf_mpi/maneigmpi.f90"}
+    for name, record in warm_start["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= warm_start["files"]
+    assert set(warm_start["added"]) == {"src/lib/rmcdhf_common/mcdhf_initial_basis.f90"}
+    added.update(warm_start["added"])
+
+    dimensions = read_snapshot(root / DIMENSIONS_SNAPSHOT)
+    assert dimensions["previous_manifest_sha256"] == hashlib.sha256((root / WARM_START_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(dimensions["files"]) == {
+        f"src/appl/{solver}/{stem}{suffix}.f90" for solver, suffix in (("rmcdhf", ""), ("rmcdhf_mpi", "mpi"))
+        for stem in ("getold", "maneig", "scf")
+    }
+    for name, record in dimensions["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= dimensions["files"]
 
     actual = {
         path

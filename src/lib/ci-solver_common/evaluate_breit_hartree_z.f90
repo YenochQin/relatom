@@ -69,6 +69,8 @@ contains
         if (radius_power == 0) then
             radial_workspace_b(final_padding_index:radial_point_count) = zklim
         else
+            ! The accumulator has three padding points. Only physical points have radius powers.
+            final_accumulated_grid_index = min(final_accumulated_grid_index,radial_point_count)
             radial_workspace_b(2:final_accumulated_grid_index) = radial_workspace_b(2:final_accumulated_grid_index)/ &
                 radius_power_values(2:final_accumulated_grid_index)
             radial_workspace_b(final_padding_index:radial_point_count) = &

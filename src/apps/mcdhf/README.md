@@ -44,7 +44,7 @@
 | [`assemble_hamiltonian_block.f90`](../mcdhf/assemble_hamiltonian_block.f90) | 先按各 CSF 的子壳层占据累加对角直接项。循自旋角系数的 T 和各阶 V 标签计算一体／二体径向积分，以 `角系数 × 积分` 散加到记录指定的稀疏矩阵位置。 |
 | [`assemble_orbital_potential_coefficients.f90`](../mcdhf/assemble_orbital_potential_coefficients.f90) | 读一体和各多极二体自旋角系数条目，利用当前 CSF 密度矩阵将贡献收缩。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
 | [`csf_density_matrix_element.f90`](../../lib/mcdhf_common/csf_density_matrix_element.f90) | 用块偏移把局部 CSF 序号映射到混合数组。EOL 返回 $D_{ij}=\sum_s w_sc_{is}c_{js}$。平均层路径仅返回加权对角元。 |
-| [`diagonalize_hamiltonian_block.f90`](../mcdhf/diagonalize_hamiltonian_block.f90) | 以块对角和稀疏矩阵乘作为 Davidson 算子，首轮由小主子矩阵构造初猜，后续可复用已有本征向量。按目标根范围取出本征值和混合系数并规范相位。 |
+| [`diagonalize_hamiltonian_block.f90`](../mcdhf/diagonalize_hamiltonian_block.f90) | 4000 个 CSF 以内直接使用前导子矩阵解。更大块首次构造冷初猜，后续按[串行和 MPI 共用的检查](../../lib/mcdhf_common/mcdhf_initial_basis.f90)复用完整、有限、正交归一的向量。跳号或缺列时重建冷初猜。Davidson 返回非零状态时停止，避免把未收敛的根带入下一轮 SCF。 |
 | [`direct_angular_coefficient.f90`](../../lib/mcdhf_common/direct_angular_coefficient.f90) | 零阶直接项按同壳电子对数 $q(q-1)/2$ 或两壳占据乘积计算。同壳的非零阶闭壳项按相对论 3j 系数计算。 |
 | [`exchange_angular_coefficient.f90`](../../lib/mcdhf_common/exchange_angular_coefficient.f90) | 当至少一个子壳层闭合时，以占据数乘积乘相对论 3j 系数平方并取负，形成对应多极阶的交换系数。 |
 | [`run_scf_iterations.f90`](../mcdhf/run_scf_iterations.f90) | 分配分块、混合和径向工作区。每轮 EOL 用当前轨道求分块哈密顿量及混合权重，更新乘子并按顺序或误差最大的轨道刷新径向函数。比较轨道误差及加权能量变化，退出后正交化并写波函数。 |
