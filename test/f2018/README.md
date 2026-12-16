@@ -323,6 +323,17 @@ and its MPI counterpart call the real file entry points with an oversized
 root span. Both must reject the selection and preserve an existing mixing file.
 `f2018_davidson_checks_mpi` also checks a broadcast split into 3, 3 and 2 elements.
 
+## Mixing output failures
+
+`f2018_mixing_output` and `f2018_mixing_output_mpi` check a 272-byte two-block
+stream and a complete rewrite. The [fixture](mixing_output_contracts.F90) uses a
+[POSIX file limit](mixing_file_limit.c) to deny the last 16 bytes on the first
+pass or on the rewrite. Only the writer sets the limit and ignores `SIGXFSZ`.
+The process must report the payload error, leave the `GRMIXTMP` marker and exit
+with a nonzero status before the timeout. With two MPI ranks, rank zero checks
+that the stream is disconnected before calling the production abort handler
+while the other rank waits at a barrier.
+
 ## MPI Davidson consistency
 
 `f2018_davidson_driver_mpi_{1,2,4}` uses the production MPI driver with independent

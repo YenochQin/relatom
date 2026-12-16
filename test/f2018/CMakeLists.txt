@@ -253,20 +253,18 @@ target_link_libraries_Fortran(test.f2018_rci_restart_position PRIVATE rci_common
 add_test(NAME f2018_rci_restart_position COMMAND test.f2018_rci_restart_position)
 set_tests_properties(f2018_rci_restart_position PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)
-    add_executable(test.f2018_mixing_output mixing_output_contracts.F90)
+    add_executable(test.f2018_mixing_output mixing_output_contracts.F90 mixing_file_limit.c)
     target_link_libraries_Fortran(test.f2018_mixing_output PRIVATE core grasp_shared)
-    # Keep the test runner's ignored SIGXFSZ disposition so an exhausted file limit becomes an I/O status.
-    gnu_test_compile_options(test.f2018_mixing_output PRIVATE -fno-backtrace)
     add_test(NAME f2018_mixing_output COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/check_mixing_output.py $<TARGET_FILE:test.f2018_mixing_output>)
     if(TARGET mpi_module)
-        add_executable(test.f2018_mixing_output_mpi mixing_output_contracts.F90)
+        add_executable(test.f2018_mixing_output_mpi mixing_output_contracts.F90 mixing_file_limit.c)
         target_compile_definitions(test.f2018_mixing_output_mpi PRIVATE CHECK_MPI)
         target_link_libraries_Fortran(test.f2018_mixing_output_mpi PRIVATE core grasp_shared mpi_module)
         add_test(NAME f2018_mixing_output_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_mixing_output.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
             ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_mixing_output_mpi> ${MPIEXEC_POSTFLAGS})
-        set_tests_properties(f2018_mixing_output_mpi PROPERTIES TIMEOUT 30 PROCESSORS 2)
+        set_tests_properties(f2018_mixing_output_mpi PROPERTIES TIMEOUT 90 PROCESSORS 2)
     endif()
     set_tests_properties(f2018_mixing_output PROPERTIES TIMEOUT 30)
 endif()

@@ -137,7 +137,7 @@ contains
         if (block == 1 .and. output_stream%current_block_index == output_stream%block_count) then
             ! Start the new pass with an empty payload. A short rewrite must not
             ! inherit bytes from the preceding pass and satisfy the size check.
-            close(unit,iostat=stream_io_status)
+            call disconnect_mixing_output(stream_io_status)
             if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot close preceding mixing pass", &
                 abort_handler)
             call open_mixing_output(output_path,unit,stream_io_status)
@@ -178,7 +178,7 @@ contains
             if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot flush mixing payload", abort_handler)
             ! Check the disconnected file's size. A runtime may report the logical
             ! position on a connected unit even if the underlying write was short.
-            close(unit,iostat=stream_io_status)
+            call disconnect_mixing_output(stream_io_status)
             if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot close the mixing payload", abort_handler)
             written_file_bytes = -1_int64
             inquire(file=output_path,size=written_file_bytes,iostat=stream_io_status)
@@ -206,19 +206,32 @@ contains
             call fail_mixing_output(0, "Invalid mixing output unit on close", abort_handler)
         if (output_stream%current_block_index /= output_stream%block_count) &
             call fail_mixing_output(0, "Cannot close an incomplete mixing stream", abort_handler)
-        close(unit,iostat=status)
+        call disconnect_mixing_output(status)
         if (status /= 0) call fail_mixing_output(status, "Cannot close mixing stream", abort_handler)
         output_stream = mixing_file()
         deallocate(output_path)
     end subroutine close_mixing_stream
 
+    subroutine disconnect_mixing_output(status)
+        integer, intent(out) :: status
+
+        close(output_stream%unit,iostat=status)
+        output_stream%unit = -1
+    end subroutine disconnect_mixing_output
+
     subroutine fail_mixing_output(status, context, abort_handler)
         integer, intent(in) :: status
         character(*), intent(in) :: context
         procedure(abort_input), optional :: abort_handler
+        integer :: close_status
 
+        ! AOCC can deadlock when ERROR STOP retries a failed flush during global I/O cleanup.
+        ! Disconnect only the active writer and preserve the original failure for the caller.
+        close_status = 0
+        if (output_stream%unit /= -1) call disconnect_mixing_output(close_status)
         write(error_unit,"(a,a,a,i0,a)") "Mixing output failure: ", context, " (iostat ", status, ")"
         if (allocated(output_path)) write(error_unit,"(a,a)") "Mixing output file: ", output_path
+        if (close_status /= 0) write(error_unit,"(a,i0)") "Mixing output cleanup failed, iostat=", close_status
         flush(error_unit)
         if (present(abort_handler)) call abort_handler()
         error stop 1
