@@ -29,6 +29,7 @@ contains
         integer :: matched_subshell_index, orbital_index
         integer, intent(in) :: estimation_method
         real(real64) :: effective_nuclear_charge, effective_nuclear_charge_shift
+        character(16) :: charge_text
         character(len=48) :: custom_shift_description
 
         ! The same additive shift applies to every selected orbital in method 4.
@@ -39,7 +40,9 @@ contains
             call flush_answer_prompt()
             read  (input_unit, *) effective_nuclear_charge_shift
             write (output_unit, "(a)") ""
-            write (custom_shift_description, "(A,ES0.7E3)") ", custom Z shift = ", effective_nuclear_charge_shift
+            ! A positive field width keeps the exponent letter on ifx.
+            write (charge_text, "(es16.7e3)") effective_nuclear_charge_shift
+            custom_shift_description = ", custom Z shift = "//adjustl(charge_text)
         end if
         write (output_unit, "(A)") "Screened hydrogenic estimates (effective nuclear charge)"
         do matched_subshell_index = 1, matched_subshell_count
@@ -61,10 +64,11 @@ contains
                 & orbitals%origin_parameters(orbital_index), orbitals%large_components(:,orbital_index), &
                 orbitals%small_components(:,orbital_index), orbitals%last_grid_index(orbital_index))
             orbital_initialized(orbital_index) = .true.
-            write (orbital_source_description(orbital_index), "(A,ES0.7E3,2A)") &
-                "Screened hydrogenic (Z_eff = ", effective_nuclear_charge, trim(custom_shift_description), ")"
+            write (charge_text, "(es16.7e3)") effective_nuclear_charge
+            orbital_source_description(orbital_index) = "Screened hydrogenic (Z_eff = "// &
+                trim(adjustl(charge_text))//trim(custom_shift_description)//")"
         end do
-        write (output_unit, *)
+        write (output_unit, "(a)") ""
         return
     end subroutine estimate_hydrogenic_orbitals
 end module estimate_hydrogenic_orbitals_interface

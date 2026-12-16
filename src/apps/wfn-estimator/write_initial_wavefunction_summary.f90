@@ -130,7 +130,8 @@ contains
         text = adjustl(text)
         if (len_trim(text) > width .or. (abs(value) > 0.0_real64 .and. &
             (text == "0.000000" .or. text == "-0.000000"))) then
-            write (text, "(es0.6e3)") value
+            write (text, "(es16.6e3)") value
+            text = adjustl(text)
         end if
     end function orbital_number
 end module initial_wavefunction_summary

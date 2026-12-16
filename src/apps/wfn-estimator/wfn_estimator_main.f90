@@ -88,7 +88,7 @@ program wfn_estimator_main
         call write_initial_wavefunction_summary(summary_output_unit, final_report=.true.)
     end if
     call write_initial_radial_wavefunctions(calculation_files%initial_orbitals)
-    write (output_unit, *)
+    write (output_unit, "(a)") ""
     call write_line(output_unit, "Wrote initial wavefunction: "//calculation_files%initial_orbitals)
     if (nondefault_options_flag /= 0) then
         write (summary_output_unit, "(/,2A)") "Wrote initial wavefunction: ", calculation_files%initial_orbitals

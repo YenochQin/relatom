@@ -119,8 +119,9 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
             if option == 2:
                 assert source == "Thomas-Fermi"
             else:
+                charge = r"-?\d\.\d{7}E[+-]\d{3}"
                 match = re.fullmatch(
-                    r"Screened hydrogenic \(Z_eff = ([^,)]+)(?:, custom Z shift = ([^,)]+))?\)", source,
+                    rf"Screened hydrogenic \(Z_eff = ({charge})(?:, custom Z shift = ({charge}))?\)", source,
                 )
                 assert match, source
                 assert float(match[1]) == (28.5 if option == 4 else 28.0)
@@ -191,7 +192,10 @@ def check_bad_inputs(binary: Path, root: Path) -> None:
         )
         log = result.stdout + result.stderr
         (directory / "rwfnestimate.log").write_text(log)
-        assert result.returncode > 0 and diagnostic in log and "Input file: seed.wfn" in log, log
+        assert result.returncode > 0 and diagnostic in log, log
+        # INQUIRE(NAME=) can report either the supplied name or its absolute path.
+        reported = re.search(r"^Input file: (.+)$", log, re.MULTILINE)
+        assert reported and (directory / reported[1]).samefile(directory / "seed.wfn"), log
         assert not (directory / "case.initial.wfn").exists()
 
 
@@ -250,7 +254,7 @@ def exercise(binary: Path, root: Path) -> None:
     for answers, label in (("case\ny\n1\n", "Saved wavefunction"), ("case\nn\ny\n", "Debug file"),
                            ("case\nn\nn\n", "Summary file")):
         result = subprocess.run([binary], cwd=mixed, input=answers + oversized + "\n", text=True,
-                                capture_output=True, timeout=10)
+                                capture_output=True, timeout=10, check=False)
         assert result.returncode != 0 and f"{label} path is too long: 1025 bytes, capacity 1024" in result.stderr, result
         assert sentinel.read_bytes() == b"unchanged"
     check_bad_inputs(binary, root / "finite")

@@ -75,7 +75,7 @@ contains
                 else
                     write (error_unit, *) "generate_initial_radial_wavefunctions: Imaginary gamma parameter ", "for ", &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), " orbital;"
-                    write (error_unit, '(1x,2a,1x,es0.16e3,a)') "the point model for the nucleus ", &
+                    write (error_unit, '(1x,2a,es24.16e3,a)') "the point model for the nucleus ", &
                         "is inappropriate for Z >", speed_of_light_au, "."
                     stop
                 end if

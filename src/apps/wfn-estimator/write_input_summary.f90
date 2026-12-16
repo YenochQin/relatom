@@ -22,7 +22,7 @@ contains
         ! The value starts in column 37 after the aligned equals sign and two spaces.
         character(terminal_columns - 36) :: light_speed_text
 
-        write (report_unit, *)
+        write (report_unit, "(a)") ""
         call write_line(report_unit, "State: "//state_name)
         call write_line(report_unit, "CSF header: "//header_path)
         write (report_unit, "(/,a,i0,a,i0,a,i0,/)") "Electrons: ", electron_count, &
@@ -34,7 +34,7 @@ contains
                 "Diffuseness (Bohr radii)", "= ", nuclear_model_parameters(2)
         end if
         write (light_speed_text, "(f44.10)") speed_of_light_au
-        if (index(light_speed_text, "*") /= 0) write (light_speed_text, "(es0.10e3)") speed_of_light_au
+        if (index(light_speed_text, "*") /= 0) write (light_speed_text, "(es20.10e3)") speed_of_light_au
         write (report_unit, "(a,t34,2a)") "Speed of light (atomic units)", "=  ", trim(adjustl(light_speed_text))
         write (report_unit, "(a,t34,a,i0,a)") "Radial grid", "=  ", radial_point_count, " points"
         write (report_unit, "(a,t34,a,es20.12e3,a)") "Outer radius (Bohr radii)", "= ", radial_grid(radial_point_count), "", &
