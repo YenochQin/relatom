@@ -14,7 +14,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm
-        use angular_symmetry_labels, only: format_j_label, parity_labels
+        use angular_symmetry_labels, only: format_j_label, format_level_label, parity_labels
         use transition_block_indices, only: level_block_indices
         use block_mean_energies, only: mean_energy_by_block
         use level_symmetry_metadata,          only: packed_block_symmetries
@@ -45,7 +45,7 @@ contains
             else
                 parity_label_index = 1
             end if
-            write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, format_j_label(two_j_plus_one), &
+            write (summary_output_unit, '(a4,3x,2a,3es21.12e3)') format_level_label(level_number), format_j_label(two_j_plus_one), &
                 & parity_labels(parity_label_index), energy_hartree, &
                 & energy_wavenumber, energy_ev
         end do
@@ -66,7 +66,7 @@ contains
                     else
                         parity_label_index = 1
                     end if
-                    write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, &
+                    write (summary_output_unit, '(a4,3x,2a,3es21.12e3)') format_level_label(level_number), &
                         & format_j_label(two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, energy_wavenumber, energy_ev
                 end do
@@ -87,7 +87,7 @@ contains
                     else
                         parity_label_index = 1
                     end if
-                    write (summary_output_unit, '(1i3,4x,2a,3es21.12e3)') level_number, &
+                    write (summary_output_unit, '(a4,3x,2a,3es21.12e3)') format_level_label(level_number), &
                         & format_j_label(two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, energy_wavenumber, energy_ev
                 end do

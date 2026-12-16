@@ -85,13 +85,17 @@ It checks zero counters on early failures, including a short workspace on
 the last rank. On diag(1,…,6) it perturbs the first product by −0.25 on the
 first component and requires independent verification to return −1004.
 The next clean solve and an outer solve with a local nested callback must
-match the two reference eigenpairs bit for bit. A coupled case checks that
-preconditioning preserves the diagonal, including a 1e−20 entry.
-The reverse-communication fixture also checks zeroed inactive request slots.
+match the two reference eigenpairs bit for bit. The same session switches
+between one and two roots, exhausts a one-step budget and rejects nonfinite
+initial and expansion batches without counting them. A coupled matrix checks
+all diagonal bits for 0.5, 0.1 and 1e−20. The neighbor test checks all seven
+slots through initialization, correction, expansion and completion.
 
 `f2018_solver_dimensions` exercises one and several blocks with the
 zero-based MCP count table. The sentinel must stay outside the offset sums.
-`f2018_scf_state_lifecycle` checks EOL selection cleanup across two sizes.
+`f2018_scf_state_lifecycle` checks 2→3→2 selected roots, zero and nonzero
+multiplier counts, preservation of the current inputs during history reset,
+and repeated cleanup of the selection, offsets and potential work arrays.
 
 The [SCF stopping checks](check_scf_stopping.py) run the finite-nucleus
 Z=10, 1s² fixture through `f2018_scf_stopping_serial` and
@@ -111,7 +115,14 @@ replay allows eight ulps for reader renormalization and reintegration.
 
 [SCF decision tests](scf_decisions.f90) cover strict energy comparison,
 zero and extreme finite energies, nonfinite inputs, frozen orbitals and
-the distinction between energy, orbital, joint and budget exits.
+the distinction between energy, orbital, joint and budget exits. The radial
+checks include degenerate variation equations, guard history isolation and
+reset. The serial and MPI stopping fixtures enable the guard on the 4:1
+two-root case through the interactive policy dialogue. They check blank defaults,
+invalid-answer recovery and recorded choices with relative and fixed half damping.
+Both must retry method
+4, and half damping must exercise phase alignment. The energy window catches
+the observed instability and does not certify physical convergence.
 
 `f2018_sparse_empty_rank` calls the indexed RANGULAR_MPI sparse writer with occupied
 and empty partitions and checks its MCP records. Only this diagnostic test
@@ -385,8 +396,9 @@ worker abort, missing columns, nonfinite data, short workspace, a corrupted
 cache, both spectrum ends, warm starts and the 65/100 restart schedule.
 It compares the trial sequence fingerprint and the returned bits with checks
 on and off. `f2018_davidson_checks_mpi` retains the replicated negative control.
-`f2018_davidson_mcdhf` and `f2018_davidson_mcdhf_mpi` run the same
-[4,001-row block](davidson_mcdhf.F90) with nonzero offsets and roots 1 and 3.
+`f2018_davidson_mcdhf` and `f2018_davidson_mcdhf_mpi` exercise 1,999- and 2,000-row direct solves.
+The [iterative blocks](davidson_mcdhf.F90) use 2,001, 3,066, 4,001 and 4,131
+rows with nonzero offsets and roots 1 and 3.
 They verify cold fallback for missing or zero columns, change the coupling
 before warm reuse and reject a nonfinite initial matrix. The serial test also
 starts a tridiagonal chain at the first coordinate and requires status 2048
@@ -415,8 +427,31 @@ converged case.
 
 ## RCI Davidson storage paths
 
-The following small cases exercise the same boundaries without allocating
-the full 2,001- or 4,001-row production problems.
+The [policy comparison](davidson_policies.f90) runs as `f2018_davidson_policies_mpi`
+with two ranks. For each policy the same tridiagonal chain runs in serial
+and distributed sparse storage. The original 2,279-row CI example pins the old 2,000-row leading block and 66-column limit.
+Keep the 4,279-row CI and 4,169-row MCDHF controls at their historical
+4,000-row leading order. The current defaults use 2,279 and 2,169 rows
+respectively so that the same chain lengths extend past the 2,000-row boundary.
+The 170-site MCDHF chain distinguishes 42 and 82 basis columns
+at a fixed budget of 200. Check the analytic sine mode and residual before
+accepting a root. Only rank zero retains a failed diagnostic approximation.
+
+- `f2018_ci_boundary_{serial,mpi}` checks [both profiles](check_ci_boundary.py).
+  Orders 1,999 and 2,000 are direct. At 2,001 rows check the memory and
+  disk expansion widths and budgets. The 3,066- and 4,131-row synthetic
+  cases cover the iterative block sizes in the Zn I AS2 comparison.
+- `f2018_solver_dimensions` accepts root 2,000, rejects 2,001 and checks the adjacent
+  workspace limits at 7,669,438 and 10,737,312 rows for root 30. It retains
+  the old 120-column overflow case. The serial and MPI rejection fixtures
+  also require invalid profiles to leave a previous mixing file untouched.
+- `f2018_ci-solver_matrix_summary` checks high root labels in CI and SCF
+  energies, both difference tables and the CI mixing summary.
+- `f2018_ci_products_{serial,mpi}` checks two fixed columns against exact
+  sparse, packed and disk products. Rank 3 of four owns no entries.
+- `f2018_ci_initial_mpi` also corrupts only the worker's last disk record
+  outside the leading block. Invalid row indices and NaN must abort before
+  the initializer returns.
 
 - `f2018_ci_span_{serial,mpi}` requests roots 1 and 4 of diag(1,…,5)
   with a leading order of four. Check both eigenvalues and oriented unit

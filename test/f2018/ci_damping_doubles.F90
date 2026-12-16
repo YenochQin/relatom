@@ -39,18 +39,21 @@ module diagonalize_hamiltonian_block_interface
 contains
 #ifdef CI_MPI
     subroutine diagonalize_hamiltonian_block_mpi(dvdfirst, print_details, symmetry_block_index, &
-        ncfpat, ncminpat, nevecpat, total_csf_count)
+        ncfpat, ncminpat, nevecpat, total_csf_count, options)
 #else
     subroutine diagonalize_hamiltonian_block(dvdfirst, print_details, symmetry_block_index, &
-        ncfpat, ncminpat, nevecpat, total_csf_count)
+        ncfpat, ncminpat, nevecpat, total_csf_count, options)
 #endif
+        use solver_dimensions, only: davidson_options
         use ci_fixture, only: eigenpairs
         implicit none (type, external)
+        type(davidson_options), intent(in) :: options
         logical, intent(in) :: dvdfirst
         logical :: print_details
         integer, intent(in) :: symmetry_block_index, ncfpat, ncminpat, nevecpat
         integer :: total_csf_count
         if (symmetry_block_index /= 1 .or. nevecpat /= 2 .or. total_csf_count /= 2) error stop "eigensolver seam arguments"
+        if (options%extra_subspace_columns /= 80) error stop "wrong Davidson profile"
         call eigenpairs()
 #ifdef CI_MPI
     end subroutine diagonalize_hamiltonian_block_mpi

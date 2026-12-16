@@ -33,7 +33,7 @@ module atomic_calculation_state
     real(real64) :: working_tolerance
     ! SCF callers allocate the weight and selection arrays. Average-level weights are indexed by CSF.
     ! Extended-optimal-level weights are indexed by selected root and normalized during the SCF update.
-    real(real64), pointer :: level_average_weights(:), requested_level_weights(:)
+    real(real64), pointer :: level_average_weights(:) => null(), requested_level_weights(:) => null()
     integer :: selected_level_count, highest_requested_level_index
     integer, allocatable :: requested_level_indices(:)
     real(real64) :: vacuum_speed_of_light_au, pi

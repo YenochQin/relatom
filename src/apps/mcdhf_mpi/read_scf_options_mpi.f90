@@ -8,9 +8,10 @@ module read_scf_options_mpi_interface
     public :: read_scf_options_mpi
 contains
 
-    subroutine read_scf_options_mpi(extended_optimal_level, block_labels, nucleus_file_path, radial_file_path)
+    subroutine read_scf_options_mpi(extended_optimal_level, block_labels, nucleus_file_path, radial_file_path, options)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: input_unit, error_unit, output_unit
+        use solver_dimensions, only: davidson_options
         use calculation_file_units, only: calculation_log_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: max_orbitals, max_radial_points
@@ -48,6 +49,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(out) :: extended_optimal_level
         character  :: nucleus_file_path*(*)
         character  :: radial_file_path*(*)
@@ -167,7 +169,7 @@ contains
         if (mcp_diagonal_only) error stop &
             "Each symmetry block requires an atomic state function. Regenerate the angular data with spin-angular."
         extended_optimal_level = .true.
-        call read_eol_average_options_mpi (block_labels)
+        call read_eol_average_options_mpi (block_labels,options)
 
         if(mpi_rank == 0) then
             write (output_unit,*) "Enter the maximum number of SCF iterations (maximum_scf_iterations):"

@@ -7,5 +7,5 @@ module block_mean_energies
     private :: real64
 
     ! Module state
-    real(real64), pointer :: mean_energy_by_block(:)
+    real(real64), pointer :: mean_energy_by_block(:) => null()
 end module block_mean_energies

@@ -1,6 +1,12 @@
 ! Exercise the RCI block solver with a shifted tridiagonal Hamiltonian of known spectrum.
 program rci_storage
     use, intrinsic :: iso_fortran_env, only: int8, int64, real64, output_unit
+    use solver_dimensions, only: davidson_options
+#ifdef CHECK_MPI
+    use mpi_davidson, only: read_options => read_mpi_davidson_options
+#else
+    use solver_dimensions, only: read_options => read_davidson_options
+#endif
     use calculation_file_units, only: summary_output_unit
     use ci_restart_units, only: restart_matrix_unit
     use csf_coupling_data, only: csf_angular_codes
@@ -16,7 +22,8 @@ program rci_storage
 #endif
     implicit none (type, external)
 
-    integer, parameter :: order = 12, leading_order = 3, roots(*) = [1, 3]
+    type(davidson_options) :: options
+    integer, parameter :: order = 12, roots(*) = [1, 3]
     real(real64), parameter :: diagonal = -4.0_real64, coupling = -0.5_real64
     real(real64) :: matrix(order,order), angle, energy, matrix_norm, phase
     real(real64) :: expected(order), vectors(order,size(roots)), values(order)
@@ -37,10 +44,26 @@ program rci_storage
     call mpi_comm_rank(mpi_comm_world, mpi_rank, status)
     call mpi_comm_size(mpi_comm_world, mpi_process_count, status)
 #endif
+    call read_options(options)
     call get_command_argument(1, storage)
-    if (storage == "span" .or. storage == "selection") then
+    if (storage == "products") then
+        call check_products()
+#ifdef CHECK_MPI
+        call mpi_finalize(status)
+#endif
+        stop
+    end if
+    if (storage == "span" .or. storage == "selection" .or. storage == "boundary") then
         if (storage == "span") then
             call check_diagonal_block([1,4], 4)
+        else if (storage == "boundary") then
+            call check_diagonal_block([3,1],block_order=1999)
+            call check_diagonal_block([1],block_order=2000)
+            call check_diagonal_block([3,1],block_order=2001)
+            call check_diagonal_block([2,1],block_order=2001,disk=.true.)
+            call check_diagonal_block([4,1],block_order=3066)
+            call check_diagonal_block([2,1],block_order=4131)
+            call check_diagonal_block([3,1],block_order=1999)
         else
             call check_diagonal_block([2,1], 5)
             call check_diagonal_block([2,1], 2)
@@ -71,6 +94,8 @@ program rci_storage
         error stop "Unknown RCI storage test"
     end select
 
+    options%direct_diagonalization_limit = 3
+    options%initial_submatrix_order = 3
     csf_count = order
     allocate(csf_angular_codes(csf_angular_code_count,order), source=0_int8)
     csf_angular_codes(csf_total_j_slot,:) = 1
@@ -105,9 +130,9 @@ program rci_storage
     end do
 #ifdef CHECK_MPI
     call mpi_allreduce(stored_matrix_element_count, max_rank_entries, 1, mpi_integer8, mpi_max, mpi_comm_world, status)
-    call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, leading_order, memory_limit)
+    call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, options, memory_limit)
 #else
-    call diagonalize_hamiltonian_block(j_code, parity, leading_order, memory_limit)
+    call diagonalize_hamiltonian_block(j_code, parity, options, memory_limit)
 #endif
 #ifdef CHECK_MPI
     ! Save the oriented columns used by prerun weighting. Re-enter the same
@@ -120,7 +145,7 @@ program rci_storage
         write(restart_matrix_unit) "next block  "
         ! Like a completed restart scan, enter at the end of the current block.
         backspace(restart_matrix_unit)
-        call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, leading_order, memory_limit)
+        call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, options, memory_limit)
         read(restart_matrix_unit) next_record
         if (next_record /= "next block") error stop "CI restart cursor"
         if (maxval(abs(previous-csf_mixing_coefficients)) > 1.e-8_real64) error stop "prerun coefficients"
@@ -159,13 +184,77 @@ program rci_storage
 #endif
     if (mpi_rank == 0) write(output_unit,'(a,es10.3)') "PASS RCI storage, orthogonality error ", gram_error
 contains
-    ! Five diagonal entries have exact, distinct eigenpairs (j,e_j).
-    subroutine check_diagonal_block(indices_to_keep, leading, disk)
-        integer, intent(in) :: indices_to_keep(:), leading
+    ! Two exact products check storage and reduction independently of the
+    ! eigensolver. With four ranks the fourth file has only a block header.
+    subroutine check_products()
+        use sparse_hamiltonian_storage, only: hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices
+        use multiply_sparse_hamiltonian_interface, only: packed_product => multiply_sparse_hamiltonian
+        use multiply_restart_hamiltonian_interface, only: disk_product => multiply_restart_hamiltonian
+#ifdef CHECK_MPI
+        use mpi_sparse_matrix_product, only: sparse_product => multiply_mpi_sparse_matrix
+#else
+        use sparse_symmetric_matvec, only: sparse_product => multiply_sparse_symmetric_matrix
+#endif
+        integer, parameter :: n=3
+        real(real64), parameter :: operator(n,n) = reshape([2,-1,0,-1,3,1,0,1,4],[n,n])
+        real(real64), parameter :: trial(n,2) = reshape([1,2,3,-1,0,2],[n,2])
+        real(real64), parameter :: image(n,2) = reshape([0,8,14,-2,3,8],[n,2])
+        real(real64) :: result(n,2), stored(n)
+        integer(int64), parameter :: expected_bits(*) = transfer(image,[0_int64])
+        integer :: j, k, start, finish, length
+
+        length = 0
+        do j = mpi_rank+1,n,mpi_process_count
+            length = length+j
+        end do
+        allocate(hamiltonian_values(length),matrix_partner_indices(length),stored_segment_end_offsets(0:n))
+        stored_segment_end_offsets = 0
+        hamiltonian_energy_shift = -4
+        open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
+        write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
+        finish = 0
+        do j = mpi_rank+1,n,mpi_process_count
+            start = finish+1
+            finish = finish+j
+            stored_segment_end_offsets(j) = finish
+            hamiltonian_values(start:finish) = operator(:j,j)
+            matrix_partner_indices(start:finish) = [(k,k=1,j)]
+            stored(:j) = operator(:j,j)
+            stored(j) = stored(j)+hamiltonian_energy_shift
+            write(restart_matrix_unit) j,0.0_real64,stored(:j),matrix_partner_indices(start:finish)
+        end do
+        write(output_unit,'(3(a,i0))') "shard rank=",mpi_rank," entries=",length," stride=",mpi_process_count
+        result = -99
+        call sparse_product(n,2,trial,result)
+        if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "sparse product"
+        result = -99
+        call packed_product(n,2,trial,result)
+        if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "packed product"
+        result = -99
+        call disk_product(n,2,trial,result)
+        if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "disk product"
+        close(restart_matrix_unit)
+        deallocate(hamiltonian_values,matrix_partner_indices,stored_segment_end_offsets)
+    end subroutine
+
+    ! Distinct diagonal entries have exact eigenpairs (j,e_j).
+    subroutine check_diagonal_block(indices_to_keep, leading, block_order, disk)
+        integer, intent(in) :: indices_to_keep(:)
         logical, optional, intent(in) :: disk
-        integer, parameter :: n = 5
+        integer, optional, intent(in) :: leading, block_order
+        type(davidson_options) :: settings
+        integer :: n
         integer :: j, level, offset, capacity
-        real(real64) :: reference(n)
+        real(real64), allocatable :: reference(:)
+
+        settings = options
+        if (present(leading)) then
+            settings%direct_diagonalization_limit = leading
+            settings%initial_submatrix_order = leading
+        end if
+        n = 5
+        if (present(block_order)) n = block_order
+        allocate(reference(n))
 
         capacity = huge(0)
         if (present(disk)) then
@@ -189,9 +278,9 @@ contains
         end do
 #ifdef CHECK_MPI
         call mpi_allreduce(stored_matrix_element_count,max_rank_entries,1,mpi_integer8,mpi_max,mpi_comm_world,status)
-        call diagonalize_hamiltonian_block(j_code,parity,max_rank_entries,leading,capacity)
+        call diagonalize_hamiltonian_block(j_code,parity,max_rank_entries,settings,capacity)
 #else
-        call diagonalize_hamiltonian_block(j_code,parity,leading,capacity)
+        call diagonalize_hamiltonian_block(j_code,parity,settings,capacity)
 #endif
         do level = 1,active_level_count
             j = indices_to_keep(level)

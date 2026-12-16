@@ -11,9 +11,10 @@ contains
 
     ! Use the supplied damping factor as the weight of the old orbital.
     ! Keep the old radial components and last index in the trial workspace after the update.
-    subroutine damp_orbital_update(orbital_index, orbital_sign_reversal_count, orbital_damping_factor)
+    subroutine damp_orbital_update(orbital_index, orbital_sign_reversal_count, orbital_damping_factor, abort_run)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use grasp_parameters,    only: max_radial_points
         use atomic_calculation_state, only: working_tolerance, max_radial_points
         use radial_dirac_workspace, only: max_radial_points, trial_orbital_last_grid_index, trial_large_component, &
@@ -28,12 +29,23 @@ contains
         integer, intent(inout) :: orbital_sign_reversal_count
         real(real64), intent(in) :: orbital_damping_factor
 
+        abstract interface
+            subroutine abort_callback()
+                implicit none (type, external)
+            end subroutine abort_callback
+        end interface
+        procedure(abort_callback), optional :: abort_run
+
         ! Local declarations
         integer :: old_last_grid_index, trial_last_grid_index, common_last_grid_index, radial_index, radial_node_count, &
             & last_radial_index
         real(real64) :: damping_threshold, trial_weight, old_large_component, old_small_component, original_norm_squared, &
             & normalization_factor, first_extremum_sign
         logical :: allow_sign_reversal
+        if (.not.ieee_is_finite(orbital_damping_factor)) then
+            if (present(abort_run)) call abort_run()
+            error stop "Nonfinite orbital damping"
+        end if
         damping_threshold = 0.01_real64*working_tolerance
         allow_sign_reversal = .not.suppress_radial_inversion(orbital_index)
         ! The damped branch mixes and renormalizes the spinor. The other branch takes the trial spinor directly.
@@ -62,6 +74,10 @@ contains
             ! Compute normalization factor
             orbitals%last_grid_index(orbital_index) = common_last_grid_index
             original_norm_squared = integrate_weighted_radial_overlap(orbital_index,orbital_index,0)
+            if (.not.ieee_is_finite(original_norm_squared) .or. original_norm_squared <= epsilon(1.0_real64)) then
+                if (present(abort_run)) call abort_run()
+                error stop "Invalid or cancelled damped orbital"
+            end if
             normalization_factor = 1.0_real64/sqrt(original_norm_squared)
             ! Determine if inversion is necessary
             if (allow_sign_reversal) then
@@ -79,7 +95,7 @@ contains
                 & orbitals%small_components(:common_last_grid_index,orbital_index)
             ! Trim the damped tail using the large-component threshold.
             last_radial_index = common_last_grid_index + 1
-            do
+            do while (last_radial_index > 1)
                 last_radial_index = last_radial_index - 1
                 if (abs(orbitals%large_components(last_radial_index,orbital_index)) < damping_threshold) then
                     orbitals%large_components(last_radial_index,orbital_index) = 0.0_real64
@@ -89,6 +105,10 @@ contains
                     exit
                 end if
             end do
+            if (last_radial_index <= 1) then
+                if (present(abort_run)) call abort_run()
+                error stop "Empty damped orbital"
+            end if
         else
             orbitals%origin_parameters(orbital_index) = trial_large_origin_parameter
             old_last_grid_index = orbitals%last_grid_index(orbital_index)

@@ -8,6 +8,6 @@ module orbital_lagrange_multipliers
 
     ! Module state
     integer :: lagrange_multiplier_count
-    real(real64), pointer :: lagrange_multiplier_values(:)
-    integer, pointer :: lagrange_orbital_pair_labels(:)
+    real(real64), pointer :: lagrange_multiplier_values(:) => null()
+    integer, pointer :: lagrange_orbital_pair_labels(:) => null()
 end module orbital_lagrange_multipliers

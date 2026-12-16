@@ -5,39 +5,114 @@ module scf_policy
     private
 
     integer, parameter, public :: choice_length = 32
-    character(32), parameter, public :: option_names(*) = [character(32) :: &
-        "RELATOM_SCF_MULTIPLIER", "RELATOM_SCF_DAMPING", "RELATOM_SCF_EXTRA_UPDATES"]
-    character(choice_length), public, protected :: multiplier_policy = "smooth", damping_policy = "relative", &
-        extra_update_policy = "scaled"
+    ! Build-time defaults, shared by serial and MPI. Only an explicit
+    ! request at the settings prompt opens the policy dialogue.
+    character(choice_length), parameter, public :: policy_defaults(*) = [character(choice_length) :: &
+        "smooth", "relative", "scaled", "standard"]
+    character(choice_length), public, protected :: multiplier_policy = policy_defaults(1), &
+        damping_policy = policy_defaults(2), extra_update_policy = policy_defaults(3)
+    logical, public, protected :: guarded_radial_updates = policy_defaults(4)=="guarded"
     real(real64), public, protected :: fixed_weight = -1.0_real64
-    public :: read_scf_policy, write_scf_policy, configure_scf_policy, initial_extra_updates, update_damping, difference_weight
+    public :: read_scf_settings, record_scf_settings, write_scf_policy, configure_scf_policy
+    public :: initial_extra_updates, update_damping, difference_weight
 contains
-    subroutine read_scf_policy(choices)
-        character(choice_length), intent(out) :: choices(3)
-        integer :: i, status
+    subroutine read_scf_settings(use_defaults, choices, abort_handler)
+        use, intrinsic :: iso_fortran_env, only: input_unit, error_unit, iostat_end
+        use input_error_handling, only: abort_input, fail_input_answer, flush_answer_prompt, read_input_record
+        logical, intent(out) :: use_defaults
+        character(choice_length), intent(out) :: choices(size(policy_defaults))
+        procedure(abort_input), optional :: abort_handler
+        character(56), parameter :: questions(*) = [character(56) :: &
+            "SCF multiplier (smooth, hybrid, sum)", &
+            "Orbital damping (relative, consecutive, fixed=0.25)", &
+            "Extra updates (scaled, extended, nonnegative integer)", &
+            "Correlation radial protection (standard, guarded)"]
+        character(:), allocatable :: answer
+        integer :: i, invalid
 
-        do i=1,size(choices)
-            call get_environment_variable(option_names(i),choices(i),status=status)
-            if (status == 1) choices(i) = ""
-            if (status < 0 .or. status > 1) choices(i) = "invalid"
+        choices = policy_defaults
+        call configure_scf_policy(choices,invalid)
+        if (invalid /= 0) call fail_input_answer(0,questions(invalid),abort_handler)
+        do
+            call ask("Default settings? (y/n, p to edit SCF policy)")
+            if (len(answer)>0) answer = answer(1:1)
+            select case (answer)
+            case ("y","Y","n","N")
+                exit
+            case ("p","P")
+                write(output_unit,'(a)') "Press Enter to use the value in brackets."
+                do i=1,size(choices)
+                    do
+                        call ask(trim(questions(i))//" ["//trim(policy_defaults(i))//"]")
+                        if (len(answer) <= choice_length) then
+                            choices(i) = answer
+                            if (len(answer)==0) choices(i) = policy_defaults(i)
+                            call configure_scf_policy(choices,invalid)
+                            if (invalid == 0) exit
+                        end if
+                        write(error_unit,'(a)') "Invalid choice. Please try again."
+                    end do
+                end do
+                do
+                    call ask("Use defaults for the remaining settings? (y/n)")
+                    if (any(answer == ["y","Y","n","N"])) exit
+                    write(error_unit,'(a)') "Enter y or n."
+                end do
+                exit
+            case default
+                write(error_unit,'(a)') "Enter y, n or p."
+            end select
         end do
-    end subroutine read_scf_policy
+        use_defaults = answer=="y" .or. answer=="Y"
+    contains
+        subroutine ask(prompt)
+            character(*), intent(in) :: prompt
+            character(256) :: message
+            integer :: status
+
+            write(output_unit,'(a)') prompt
+            call flush_answer_prompt()
+            call read_input_record(input_unit,answer,status,message)
+            if (status /= 0 .and. .not.(status == iostat_end .and. len(answer)>0)) &
+                call fail_input_answer(status,prompt,abort_handler)
+            write(output_unit,'(a)') ""
+            status = index(answer,"!")
+            if (status>0) answer = answer(:status-1)
+            answer = trim(adjustl(answer))
+        end subroutine ask
+    end subroutine read_scf_settings
+
+    subroutine record_scf_settings(unit, use_defaults, choices)
+        integer, intent(in) :: unit
+        logical, intent(in) :: use_defaults
+        character(*), intent(in) :: choices(size(policy_defaults))
+        integer :: i
+
+        if (any(choices /= policy_defaults)) then
+            write(unit,'(a)') "p            ! SCF policy"
+            do i=1,size(choices)
+                write(unit,'(a)') trim(choices(i))
+            end do
+        end if
+        write(unit,'(a)') merge("y","n",use_defaults)//"            ! Default settings"
+    end subroutine record_scf_settings
 
     subroutine write_scf_policy()
         write(output_unit,'(4a)') "SCF policy multiplier=",trim(multiplier_policy)," damping=",trim(damping_policy)
         write(output_unit,'(2a)') "SCF extra_updates=",trim(extra_update_policy)
+        if (guarded_radial_updates) write(output_unit,'(a)') "SCF correlation radial guard enabled"
     end subroutine write_scf_policy
 
     subroutine configure_scf_policy(choices, invalid)
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        character(*), intent(in) :: choices(3)
+        character(*), intent(in) :: choices(size(policy_defaults))
         integer, intent(out) :: invalid
         integer :: status, count
         character(choice_length) :: value
 
         invalid = 1
         multiplier_policy = choices(1)
-        if (multiplier_policy == "") multiplier_policy = "smooth"
+        if (multiplier_policy == "") multiplier_policy = policy_defaults(1)
         select case (multiplier_policy)
         case ("sum","hybrid","smooth")
         case default
@@ -45,7 +120,7 @@ contains
         end select
         invalid = 2
         damping_policy = choices(2)
-        if (damping_policy == "") damping_policy = "relative"
+        if (damping_policy == "") damping_policy = policy_defaults(2)
         fixed_weight = -1.0_real64
         select case (damping_policy)
         case ("relative","consecutive")
@@ -61,7 +136,7 @@ contains
         end select
         invalid = 3
         extra_update_policy = choices(3)
-        if (extra_update_policy == "") extra_update_policy = "scaled"
+        if (extra_update_policy == "") extra_update_policy = policy_defaults(3)
         select case (extra_update_policy)
         case ("scaled","extended")
         case default
@@ -69,6 +144,17 @@ contains
             read(extra_update_policy,*,iostat=status) count
             if (status /= 0) return
             if (count < 0 .or. count == huge(count)) return
+        end select
+        invalid = 4
+        select case (choices(4))
+        case ("")
+            guarded_radial_updates = policy_defaults(4)=="guarded"
+        case ("standard")
+            guarded_radial_updates = .false.
+        case ("guarded")
+            guarded_radial_updates = .true.
+        case default
+            return
         end select
         invalid = 0
     end subroutine configure_scf_policy

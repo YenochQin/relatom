@@ -6,6 +6,7 @@ program ci_initial_failure
     use initialize_sparse_eigenvectors_interface, only: initialize_sparse_eigenvectors
     use ci_restart_units, only: restart_matrix_unit
 #ifdef CHECK_MPI
+    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use mpi_state, only: mpi_init, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_rank, mpi_process_count, mpi_finalize
 #endif
     implicit none (type, external)
@@ -16,6 +17,8 @@ program ci_initial_failure
     character(8) :: storage
 #ifdef CHECK_MPI
     integer :: status
+    character(8) :: fault
+    call get_command_argument(2,fault)
     call mpi_init(status)
     call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
@@ -29,6 +32,18 @@ program ci_initial_failure
         open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
         write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
         do column = mpi_rank+1,n,mpi_process_count
+#ifdef CHECK_MPI
+            ! Only the worker's last column, outside the leading block, is damaged.
+            if (mpi_rank == 1 .and. column == n) then
+                if (fault == "badrow") then
+                    write(restart_matrix_unit) 1,0.0_real64,real(column,real64),column-1
+                    cycle
+                else if (fault == "badvalue") then
+                    write(restart_matrix_unit) 1,0.0_real64,ieee_value(0.0_real64,ieee_quiet_nan),column
+                    cycle
+                end if
+            end if
+#endif
             write(restart_matrix_unit) 1,0.0_real64,real(column,real64),column
         end do
 #ifdef CHECK_MPI

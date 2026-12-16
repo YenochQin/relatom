@@ -8,10 +8,10 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
-    subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart)
+    subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
         ! Module dependencies
+        use solver_dimensions, only: davidson_options
         use terminal_output, only: report_ci_block_start, report_ci_block_end
-        use solver_dimensions, only: ci_policy
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
         use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
@@ -23,7 +23,7 @@ contains
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             highest_selected_level_by_block, symmetry_block_count
-        use angular_symmetry_labels, only: format_j_label, parity_labels
+        use angular_symmetry_labels, only: format_j_label, format_level_label, parity_labels
         use orbital_csf_basis, only: csf_count, orbital_count
         use selected_level_indices, only: active_level_indices, active_level_count, highest_active_level_index
         use radial_wavefunctions, only: max_orbitals, current_radial_orbitals
@@ -66,6 +66,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         character(*), intent(in) :: block_labels(:)
         integer,  intent(in):: max_orbital_two_j
         logical, intent(in) :: is_restart
@@ -156,7 +157,7 @@ contains
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
 
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
-                    dense_initial_csf_limit=ci_policy%leading_order, &
+                    options=options, &
                     per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
                 if (mpi_rank == 0) then
                     ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
@@ -200,7 +201,6 @@ contains
                     do level_index = 1, active_level_count
                         call build_qed_self_energy (level_index,orbital_self_energy_integrals,orbital_occupation_weights)
                         self_energy_shift = 0.0_real64
-                        csf_index = active_level_indices(level_index)
                         do orbital_index = 1,orbital_count
                             self_energy_shift = &
                                 & self_energy_shift + orbital_occupation_weights(orbital_index) &
@@ -212,8 +212,8 @@ contains
                         energy_ev = energy_hartree*hartree_to_ev
                         parity_label_index = (block_parity_sign+3)/2
                         if (mpi_rank == 0)                                           &
-                            write (summary_output_unit,'(1i3,2x,2a,3es23.14e3)') &
-                                & level_index,format_j_label(block_two_j_plus_one), &
+                            write (summary_output_unit,'(a4,1x,2a,3es23.14e3)') &
+                                format_level_label(active_level_indices(level_index)),format_j_label(block_two_j_plus_one), &
                             & parity_labels(parity_label_index),energy_hartree, &
                             & energy_wavenumber,energy_ev
                     end do

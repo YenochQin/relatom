@@ -14,7 +14,7 @@ contains
         use scf_policy, only: fixed_weight
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
-        use radial_grid_state, only: radial_point_count, radial_grid_derivative
+        use radial_grid_state, only: radial_point_count
         use radial_dirac_workspace, only: trial_orbital_last_grid_index, trial_large_component, trial_large_origin_parameter, &
             trial_small_component
         use serial_mpi_context, only: mpi_rank
@@ -22,13 +22,12 @@ contains
             orbital_symmetry_labels
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
         use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
-        use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
 
         ! Procedure interfaces
         use build_orbital_potential_interface, only: build_orbital_potential
         use calculate_deferred_corrections_interface, only: calculate_deferred_corrections
-        use solve_radial_orbital_interface, only: solve_radial_orbital
+        use radial_trial_control, only: solve_scf_trial, align_damped_trial
 
         ! Module dependencies
         use radial_orbital_orthogonalization, only: orthogonalize_radial_orbitals
@@ -39,7 +38,6 @@ contains
         use calculate_lagrange_multipliers_interface, only: calculate_lagrange_multipliers
 
         ! Module dependencies
-        use radial_quadrature, only: integrate_radial_grid
 
         ! Procedure interfaces
         use evaluate_radial_self_consistency_interface, only: evaluate_radial_self_consistency
@@ -77,14 +75,17 @@ contains
             call calculate_deferred_corrections (orbital_index)
             ! Solve the Dirac equation
             orbital_sign_reversal_count = 0
-            call solve_radial_orbital (orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
-                & radial_node_count, report_energy_reset=mpi_rank == 0)
+            call solve_scf_trial(orbital_index,solve_failed,orbital_sign_reversal_count,matching_grid_index, &
+                radial_node_count,mpi_rank == 0,radial_norm_squared)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
                 if (mpi_rank == 0) write (error_unit, '(/," Failure; equation for orbital ",1i2,1a2,&
                     &" could not be solved using method ",1i1)') &
                     orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                         radial_solution_methods(orbital_index)
+                if (radial_solution_methods(orbital_index) >= 3) then
+                    error stop "Invalid correlation orbital trial"
+                end if
                 if (radial_solution_methods(orbital_index) /= 2) then
                     radial_solution_methods(orbital_index) = 2
                     call orthogonalize_radial_orbitals
@@ -96,14 +97,6 @@ contains
                     error stop
                 end if
             end if
-            ! Compute norm of radial function
-            radial_workspace_a(1) = 0.0_real64
-            radial_workspace_a(2:trial_orbital_last_grid_index) = (trial_large_component(2:trial_orbital_last_grid_index)**2+ &
-                trial_small_component(2:trial_orbital_last_grid_index)**2)*radial_grid_derivative(2:trial_orbital_last_grid_index)
-            integration_last_index = trial_orbital_last_grid_index
-
-            call integrate_radial_grid (radial_norm_squared)
-
             ! Measure the orbital change using the square root of its occupation as a weight.
 
             call evaluate_radial_self_consistency (orbital_index)
@@ -137,7 +130,9 @@ contains
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital
         end if
-        call damp_orbital_update (orbital_index, orbital_sign_reversal_count, orbital_damping_factor)
+        call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
+            mpi_rank == 0)
+        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor)
 
         ! Orthogonalize all orbitals of the same kappa in the order
         ! fixed, spectroscopic, correlation orbitals. The order of

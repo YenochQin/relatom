@@ -7,15 +7,15 @@ module mpi_davidson
     use davidson_eigensolver, only: solve_davidson_eigenpairs
     use mpi_state, only: mpi_rank, mpi_comm, mpi_comm_world, mpi_bcast, mpi_integer, mpi_reduce, mpi_max, mpi_wtime
     use mpi_davidson_checks, only: broadcast_values, check_mpi, diagnostics_enabled, compare_batch, basis_errors, spectral_norm
-    use solver_dimensions, only: davidson_workspace_size
-    use mpi_io_errors, only: fail_input_io_mpi
+    use solver_dimensions, only: davidson_options, read_davidson_options, davidson_workspace_size
+    use mpi_io_errors, only: fail_input_io_mpi, abort_input_mpi
     implicit none (type, external)
     private
+    public :: read_mpi_davidson_options
     public :: mpi_davidson_session, allocate_davidson_workspace, check_block_parameters
 
     integer, parameter :: finished=0, initialize=2, check_cache=4, verify_roots=5
     character(10), parameter :: purpose_name(2:5) = [character(10) :: "initial", "expand", "cache", "verify"]
-    real(real64), parameter :: residual_tolerance=1.0e-9_real64
 
     type, extends(davidson_context) :: mpi_davidson_session
         type(mpi_comm) :: communicator
@@ -30,6 +30,17 @@ module mpi_davidson
         procedure :: broadcast_input
     end type
 contains
+    ! Rank zero is the only environment reader. The column allowance is the
+    ! only setting that varies between profiles. All other fields use type defaults.
+    subroutine read_mpi_davidson_options(options)
+        type(davidson_options), intent(out) :: options
+        integer :: status
+
+        if (mpi_rank == 0) call read_davidson_options(options,abort_input_mpi)
+        call mpi_bcast(options%extra_subspace_columns,1,mpi_integer,0,mpi_comm_world,status)
+        call check_mpi(status,"Davidson profile")
+    end subroutine
+
     ! Call before any dimension-dependent collective, including the initial estimate.
     subroutine check_block_parameters(parameters)
         integer, intent(in) :: parameters(:)
@@ -58,7 +69,7 @@ contains
     ! The application requests the complete span from the chosen spectrum end.
     ! Workspace starts with the trial columns and returns columns followed by energies.
     subroutine solve_mpi_davidson(self, multiply, block_index, storage, diagonal, roots, limit, width, budget, &
-        workspace, iterations, products, status, report, high_end, tolerance)
+        workspace, iterations, products, status, report, high_end, tolerance, options)
         class(mpi_davidson_session), intent(out) :: self
         procedure(davidson_matrix_vector_operator) :: multiply
         integer, intent(in) :: block_index, storage, roots, limit, width, budget
@@ -68,6 +79,8 @@ contains
         logical, intent(in) :: report
         logical, optional, intent(in) :: high_end
         real(real64), optional, intent(in) :: tolerance
+        type(davidson_options), optional, intent(in) :: options
+        type(davidson_options) :: settings
 
         integer :: n, low, high, initial_count, allocation_status, mpi_status, local_status, stage, column
         integer :: header(8), packed_size, first
@@ -130,9 +143,10 @@ contains
             low = merge(n-roots+1,1,upper)
             high = merge(n,roots,upper)
             initial_count = roots
-            energy_tol = 1.0e-17_real64
-            coefficient_tol = 1.0e-9_real64
-            residual_tol = residual_tolerance
+            if (present(options)) settings = options
+            energy_tol = settings%eigenvalue_tolerance
+            coefficient_tol = settings%coefficient_tolerance
+            residual_tol = settings%residual_tolerance
             if (present(tolerance)) residual_tol = tolerance
             stage = 2
             call solve_davidson_eigenpairs(multiply, n, limit, diagonal, low, high, selected, initial_count, width, &

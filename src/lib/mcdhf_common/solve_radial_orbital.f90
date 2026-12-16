@@ -6,7 +6,7 @@ module solve_radial_orbital_interface
 
     ! Module interface
     private
-    public :: solve_radial_orbital, choose_variation_step
+    public :: solve_radial_orbital, choose_variation_step, normalization_step
 contains
 
     ! Follow step 2 of C. Froese Fischer, Comput. Phys. Rep. 3 (1986), Algorithms 5.2 and 5.3.
@@ -14,6 +14,7 @@ contains
     subroutine solve_radial_orbital(orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
         & radial_node_count, report_energy_reset)
         ! Module dependencies
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use grasp_parameters,    only: max_radial_points
@@ -80,8 +81,7 @@ contains
             & homogeneous_inward_match_small, inhomogeneous_outward_match_small, &
             inhomogeneous_inward_match_small, dnorm, alfa, p0h, origin_slope_parameter, small_component_origin_coefficient, &
                 & outward_small_variation_at_match, inward_small_variation_at_match, trial_variation_overlap, &
-                    variation_norm_squared, quadratic_coefficient, &
-            linear_coefficient, constant_coefficient, discriminant, stable_root_numerator, root1, root2, energy_step
+                    variation_norm_squared, energy_step, matching_jump
         logical :: check, step_found
         ! Initialization
         check = .not.suppress_radial_inversion(orbital_index)
@@ -178,6 +178,10 @@ contains
             end if
             ! Tabulate the radial equation coefficients and choose the matching point.
             call calculate_radial_dirac_coefficients (orbital_index, matching_grid_index)
+            if (radial_solution_methods(orbital_index)==4 .and. matching_grid_index<=3) then
+                solve_failed = .true.
+                return
+            end if
             ! Set right-hand side to zero to form homogeneous equations;
             ! integrate homogeneous equations outwards and inwards; store
             ! small component at join point each time
@@ -202,6 +206,11 @@ contains
             call integrate_radial_inward (orbital_index, matching_grid_index, trial_large_component, trial_small_component, &
                 inhomogeneous_last_grid_index)
             inhomogeneous_inward_match_small = trial_small_component(matching_grid_index)
+            if (.not.all(ieee_is_finite([homogeneous_inward_match_small, homogeneous_outward_match_small, &
+                    inhomogeneous_inward_match_small, inhomogeneous_outward_match_small]))) then
+                solve_failed = .true.
+                return
+            end if
             ! Determine energy adjustment for methods 1 and 2
             if (radial_solution_methods(orbital_index) <= 2) then
                 radial_workspace_a(1) = 0.0_real64
@@ -211,14 +220,26 @@ contains
                     & *radial_grid_derivative(2:inhomogeneous_last_grid_index)
                 integration_last_index = inhomogeneous_last_grid_index
                 call integrate_radial_grid (dnorm)
+                if (.not.ieee_is_finite(dnorm) .or. dnorm<=tiny(dnorm)) then
+                    solve_failed = .true.
+                    return
+                end if
                 energy_correction = speed_of_light_au*trial_large_component(matching_grid_index)* &
                     (inhomogeneous_inward_match_small - &
                     & inhomogeneous_outward_match_small)/dnorm
             end if
             ! Generate the continuous solution
             combined_last_grid_index = max(homogeneous_last_grid_index,inhomogeneous_last_grid_index)
-            alfa = -(inhomogeneous_inward_match_small - inhomogeneous_outward_match_small)/(homogeneous_inward_match_small - &
-                & homogeneous_outward_match_small)
+            matching_jump = homogeneous_inward_match_small - homogeneous_outward_match_small
+            if (.not.ieee_is_finite(matching_jump) .or. abs(matching_jump) <= tiny(matching_jump)) then
+                solve_failed = .true.
+                return
+            end if
+            alfa = -(inhomogeneous_inward_match_small - inhomogeneous_outward_match_small)/matching_jump
+            if (.not.ieee_is_finite(alfa)) then
+                solve_failed = .true.
+                return
+            end if
             p0h = trial_large_origin_parameter
             trial_large_origin_parameter = trial_large_origin_parameter*(1.0_real64 + alfa)
             trial_large_component(:combined_last_grid_index) = trial_large_component(:combined_last_grid_index) + alfa* &
@@ -242,8 +263,11 @@ contains
                 inward_small_variation_at_match = variation_small_component(matching_grid_index)
                 ! Generate continuous solutions
                 combined_variation_last_grid_index = max(combined_last_grid_index,variation_last_grid_index)
-                alfa = -(inward_small_variation_at_match - outward_small_variation_at_match)/(homogeneous_inward_match_small - &
-                    homogeneous_outward_match_small)
+                alfa = -(inward_small_variation_at_match - outward_small_variation_at_match)/matching_jump
+                if (.not.ieee_is_finite(alfa)) then
+                    solve_failed = .true.
+                    return
+                end if
                 variation_large_component(:combined_variation_last_grid_index) = &
                     variation_large_component(:combined_variation_last_grid_index) + &
                     & alfa*large_component_values(:combined_variation_last_grid_index)
@@ -273,24 +297,13 @@ contains
                 ! Determine deleps required to normalize new solution to
                 ! first order: modified form of solution to a quadratic
                 ! equation (see Press et al.)
-                quadratic_coefficient = variation_norm_squared
-                linear_coefficient = trial_variation_overlap + trial_variation_overlap
-                constant_coefficient = dnorm - 1.0_real64
-                discriminant = linear_coefficient*linear_coefficient - 4.0_real64*quadratic_coefficient*constant_coefficient
-                if (discriminant > 0.0_real64) then
-                    stable_root_numerator = -0.5_real64*(linear_coefficient + sign(1.0_real64,linear_coefficient)* &
-                        sqrt(discriminant))
-                    root1 = constant_coefficient/stable_root_numerator
-                    root2 = stable_root_numerator/quadratic_coefficient
-                    call choose_variation_step(trial_large_component(2:matching_grid_index), &
-                        variation_large_component(2:matching_grid_index), &
-                        root1, root2, energy_step, step_found)
-                    if (.not. step_found) then
-                        solve_failed = .true.
-                        return
-                    end if
-                else
-                    energy_step = -linear_coefficient/(quadratic_coefficient + quadratic_coefficient)
+                call normalization_step(trial_large_component(2:matching_grid_index), &
+                    variation_large_component(2:matching_grid_index),variation_norm_squared, &
+                    2.0_real64*trial_variation_overlap,dnorm-1.0_real64,radial_solution_methods(orbital_index)==4, &
+                    energy_step,step_found)
+                if (.not. step_found) then
+                    solve_failed = .true.
+                    return
                 end if
                 ! Generate new solution
                 trial_orbital_last_grid_index = max(combined_last_grid_index,combined_variation_last_grid_index)
@@ -305,6 +318,11 @@ contains
                 trial_orbital_last_grid_index = combined_last_grid_index
             end if
 
+            if (.not.all(ieee_is_finite(trial_large_component(:trial_orbital_last_grid_index))) .or. &
+                .not.all(ieee_is_finite(trial_small_component(:trial_orbital_last_grid_index)))) then
+                solve_failed = .true.
+                return
+            end if
             if (rmcdhf_debug_flags(23)) call print_radial_wavefunction (orbital_index)
             ! Count large-component nodes and obtain the sign of the first oscillation.
             call count_radial_nodes (trial_large_component, trial_orbital_last_grid_index, radial_node_count, &
@@ -344,12 +362,54 @@ contains
             end if
             exit
         end do
-        return
-        return
     end subroutine solve_radial_orbital
+
+    ! Solve ||u + step*v||^2 = 1. Method 2 retains its historical
+    ! minimum-norm step when no real root exists. Method 4 must have a root.
+    subroutine normalization_step(component,variation,quadratic,linear,constant,require_root,step,found)
+        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        real(real64), intent(in) :: component(:),variation(:),quadratic,linear,constant
+        logical, intent(in) :: require_root
+        real(real64), intent(out) :: step
+        logical, intent(out) :: found
+        real(real64) :: a,b,c,scale,discriminant,numerator,root1,root2
+
+        found = .false.
+        step = 0.0_real64
+        if (.not.all(ieee_is_finite([quadratic,linear,constant]))) return
+        if (quadratic <= 0.0_real64 .or. size(component) /= size(variation) .or. size(component)==0) return
+        if (.not.all(ieee_is_finite(component)) .or. .not.all(ieee_is_finite(variation))) return
+        a = quadratic
+        b = linear
+        c = constant
+        scale = max(a,abs(b),abs(c))
+        if (scale > sqrt(huge(scale))/4 .or. scale < sqrt(tiny(scale))) then
+            a = a/scale
+            b = b/scale
+            c = c/scale
+        end if
+        if (a <= tiny(a)) return
+        discriminant = b*b - 4.0_real64*a*c
+        if (discriminant <= 0.0_real64) then
+            if (require_root .and. discriminant < 0.0_real64) return
+            if (abs(b)>0.0_real64 .and. exponent(abs(b))-exponent(a) >= maxexponent(a)-1) return
+            step = -b/(a+a)
+            found = ieee_is_finite(step)
+            return
+        end if
+        numerator = -0.5_real64*(b+sign(sqrt(discriminant),b))
+        if (abs(numerator) <= tiny(numerator)) return
+        if (exponent(abs(c))-exponent(abs(numerator)) >= maxexponent(c)-1 .and. abs(c)>0.0_real64) return
+        if (exponent(abs(numerator))-exponent(a) >= maxexponent(a)-1) return
+        root1 = c/numerator
+        root2 = numerator/a
+        call choose_variation_step(component,variation,root1,root2,step,found)
+    end subroutine normalization_step
 
     subroutine choose_variation_step(component, variation, root1, root2, step, found)
         use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         real(real64), intent(in) :: component(:), variation(:), root1, root2
         real(real64), intent(out) :: step
         logical, intent(out) :: found
@@ -358,7 +418,7 @@ contains
 
         step = 0.0_real64
         found = .false.
-        if (size(component) == 0) return
+        if (size(component) == 0 .or. size(variation)/=size(component)) return
         peak = 1
         positive_peak = 1
         do sample_index = 2, size(component)
@@ -372,6 +432,7 @@ contains
 
         test1 = component(peak) + root1*variation(peak)
         test2 = component(peak) + root2*variation(peak)
+        if (.not.ieee_is_finite(test1) .or. .not.ieee_is_finite(test2)) return
         ! Prefer a positive amplitude. Within a common sign, keep the
         ! smaller magnitude, preserving the original second-root tie break.
         if (test1 > 0.0_real64 .and. test2 > 0.0_real64) then

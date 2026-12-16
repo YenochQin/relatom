@@ -128,7 +128,7 @@ contains
     subroutine check_ritz_neighbor()
         use davidson_solver_control, only: control_davidson_solver, davidson_state
         type(davidson_state) :: state
-        integer :: op, slots(7), scratch(6*lim+3), column
+        integer :: op, slots(7), scratch(6*lim+3), column, seen(0:3), step, product_start, scratch_start
         real(real64) :: buffer(lwork+2), neighbor
 
         ! The first four coordinate vectors project onto diag(1,2) plus a coupled 3,4 pair.
@@ -138,7 +138,8 @@ contains
         do column = 1,nd
             big(column,column) = real(column,real64)
             if (column <= 4) buffer((column-1)*nd+column) = 1
-            if (column < 4) cycle
+        end do
+        do column = 4,nd
             big(column-1,column) = -0.5_real64
             big(column,column-1) = -0.5_real64
         end do
@@ -150,17 +151,37 @@ contains
         crite = 1.e-17_real64
         critc = 1.e-9_real64
         critr = 1.e-9_real64
-        do
+        product_start = nd*lim+lim+1
+        scratch_start = product_start+nd*lim+lim*(lim+1)+lim*lim
+        seen = 0
+        do step = 1,12
+            slots = -77
             call control_davidson_solver(state,op,slots,nd,lim,0,ilow,ihigh,selected,niv,1,crite,critc,critr, &
                 maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,ierr,.false.,multiply)
-            if (ierr /= 0) error stop "neighbor projection failed"
-            if (op /= 2) exit
-            if (any(slots(4:7) /= 0)) error stop "inactive initial request slots"
-            call multiply(nd,slots(1),buffer(slots(2)),buffer(slots(3)))
+            if (ierr /= 0 .or. op < 0 .or. op > 3) error stop "neighbor projection failed"
+            seen(op) = seen(op)+1
+            select case (op)
+            case (0)
+                if (any(slots /= 0)) error stop "inactive completion slots"
+                exit
+            case (2,3)
+                if (any(slots(4:7) /= 0)) error stop "inactive product slots"
+                if (slots(1) /= merge(4,1,op==2) .or. slots(3)-slots(2) /= product_start-1) &
+                    error stop "invalid product request"
+                call multiply(nd,slots(1),buffer(slots(2)),buffer(slots(3)))
+            case (1)
+                if (any(slots /= [1,product_start+nd*state%subspace_size,1+nd*state%subspace_size, &
+                    nd*lim+1,5*lim+1,scratch_start,scratch_start+lim])) error stop "correction slots"
+                if (scratch(slots(5)) /= 3) error stop "wrong pending root"
+                if (seen(1) == 1) then
+                    neighbor = 3.5_real64+sqrt(0.5_real64)
+                    if (.not.(abs(buffer(slots(4)+3)-neighbor)<1.e-12_real64)) error stop "missing fourth Ritz value"
+                end if
+                ! Identity preconditioning suffices to expose both expansion requests.
+                buffer(slots(3):slots(3)+nd-1) = buffer(slots(2):slots(2)+nd-1)
+            end select
         end do
-        if (op /= 1) error stop "expected a correction for root three"
-        neighbor = 3.5_real64+sqrt(0.5_real64)
-        if (.not.(abs(buffer(slots(4)+3)-neighbor)<1.e-12_real64)) error stop "missing fourth Ritz value"
+        if (any(seen /= [1,2,1,2])) error stop "incomplete reverse communication"
     end subroutine
 
     subroutine check_full_span()

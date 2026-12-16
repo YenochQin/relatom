@@ -9,7 +9,8 @@ module solve_hamiltonian_blocks_mpi_interface
 contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
-    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve)
+    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve, options)
+        use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use mpi_mcp_calculation_input, only: indexed_input
@@ -44,6 +45,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
@@ -98,7 +100,7 @@ contains
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF Hamiltonian allocation")
             hamiltonian_values = 0.0_real64
             call record_solver_workspace(csf_count,stored_matrix_element_count, &
-                highest_selected_level_by_block(symmetry_block_index),mixing_coefficient_storage_size)
+                highest_selected_level_by_block(symmetry_block_index),mixing_coefficient_storage_size,options)
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count, mcp_column_ends)
             deallocate(mcp_column_ends)
             if (verification_enabled) then
@@ -137,7 +139,7 @@ contains
 
             ! Compute and store eigenpairs
             call diagonalize_hamiltonian_block_mpi (first_davidson_solve, general_debug_flags(3),                      &
-                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
+                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options)
 
             if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
                 call damp_ci_roots(csf_count, symmetry_block_index, &

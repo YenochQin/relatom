@@ -24,7 +24,7 @@ contains
         end do
     end subroutine report_symmetry_blocks
 
-    subroutine read_block_level_selection(block_labels, abort_handler, mcdhf)
+    subroutine read_block_level_selection(block_labels, options, check_mixing_offsets, abort_handler)
         ! Module dependencies
         use calculation_file_units, only: calculation_log_unit, ensure_calculation_log
         use atomic_calculation_state, only: requested_level_indices, selected_level_count
@@ -32,7 +32,7 @@ contains
             highest_selected_level_by_block, symmetry_block_count
         use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
         use input_error_handling, only: fail_input_io
-        use solver_dimensions, only: solver_policy, ci_policy, davidson_workspace_size, block_offsets
+        use solver_dimensions, only: davidson_options, davidson_workspace_size, block_offsets
         use level_selection_parser, only: parse_level_selection, no_levels_selected
         implicit none (type, external)
 
@@ -44,17 +44,15 @@ contains
             end subroutine abort_handler
         end interface
         optional :: abort_handler
-        type(solver_policy), optional, intent(in) :: mcdhf
+        type(davidson_options), intent(in) :: options
+        logical, intent(in) :: check_mixing_offsets
 
         ! Local declarations
         integer :: block_index, block_csf_count, previous_selection_count, input_status, parse_status
-        type(solver_policy) :: policy
         integer :: roots, limit, total, invalid_block, max_root
         character(len=256) :: selection_input
         character(len=128) :: selection_error
 
-        policy = ci_policy
-        if (present(mcdhf)) policy = mcdhf
         eigenvector_counts_by_block = 0
         highest_selected_level_by_block = 0
 
@@ -68,7 +66,7 @@ contains
             write (output_unit, "(a,i0,a,i0,2a)") "Block ", block_index, "  block_csf_count = ", block_csf_count, "  J/parity = ", &
                 trim(adjustl(block_labels(block_index)))
 
-            max_root = min(block_csf_count, policy%leading_order)
+            max_root = options%initial_order(block_csf_count)
             previous_selection_count = selected_level_count
             parse_status = no_levels_selected
             call flush_answer_prompt()
@@ -90,7 +88,7 @@ contains
             highest_selected_level_by_block(block_index) = &
                 maxval(requested_level_indices(previous_selection_count + 1:selected_level_count))
             roots = highest_selected_level_by_block(block_index)
-            limit = policy%subspace_limit(block_csf_count, roots)
+            limit = options%subspace_limit(block_csf_count, roots)
             if (eigenvector_counts_by_block(block_index) > roots .or. &
                 davidson_workspace_size(block_csf_count, roots, limit) == 0) then
                 write(selection_error,'(a,i0,a,i0,a,i0)') "Invalid solver dimensions in block ", block_index, &
@@ -98,7 +96,7 @@ contains
                 call fail_input_io(0, input_unit, selection_error, abort_handler)
             end if
         end do
-        if (present(mcdhf)) then
+        if (check_mixing_offsets) then
             ! The MCP reader keeps a zero sentinel before the physical blocks.
             call block_offsets(csf_counts_by_block(1:symmetry_block_count), eigenvector_counts_by_block, total, invalid_block)
             if (invalid_block < 0) then

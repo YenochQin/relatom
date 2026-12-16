@@ -6,6 +6,9 @@ program scf_decisions
     use scf_stopping, only: scf_energy_test, scf_stop_reason, energy_first, energy_passed, energy_failed, &
         energy_zero, energy_invalid
     use scf_iteration_state, only: orbital_self_consistency_errors
+    use radial_trial_control, only: record_radial_risk
+    use solve_radial_orbital_interface, only: normalization_step
+    use scf_iteration_state, only: radial_history
     use orbital_csf_basis, only: orbital_count, orbital_energy_parameters
     use scf_policy, only: configure_scf_policy, initial_extra_updates, update_damping, difference_weight
     use scf_iteration_state, only: reset_scf_history
@@ -16,8 +19,9 @@ program scf_decisions
     real(real64) :: nan, infinity
     integer :: worst, invalid
     real(real64) :: factor
-    character(32) :: settings(3)
-    logical :: raised
+    character(32) :: settings(4)
+    logical :: raised, found
+    real(real64) :: step
 
     nan = ieee_value(one,ieee_quiet_nan)
     infinity = ieee_value(one,ieee_positive_inf)
@@ -63,7 +67,7 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     if (abs(factor-0.1_real64) > epsilon(one)) error stop "relative history"
 
-    settings = [character(32) :: "sum","consecutive","extended"]
+    settings = [character(32) :: "sum","consecutive","extended","guarded"]
     call configure_scf_policy(settings,invalid)
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 5) error stop "extended updates"
     if (difference_weight(one,0.5_real64) > zero) error stop "sum"
@@ -72,18 +76,43 @@ program scf_decisions
     orbital_energy_parameters(1) = 0.8_real64
     call update_damping(1,one,factor)
     if (abs(factor-0.25_real64) > epsilon(one)) error stop "consecutive history"
-    settings = [character(32) :: "hybrid","fixed=0.125","2"]
+    settings = [character(32) :: "hybrid","fixed=0.125","2","standard"]
     call configure_scf_policy(settings,invalid)
     if (invalid /= 0 .or. initial_extra_updates(4,.true.) /= 2) error stop "explicit updates"
     if (difference_weight(one,0.85_real64) < one) error stop "hybrid"
     call update_damping(1,one,factor)
     if (abs(factor-0.125_real64) > epsilon(one)) error stop "fixed weight"
-    settings = [character(32) :: "bad","fixed=1","-1"]
-    do worst=1,3
+    settings = [character(32) :: "bad","fixed=1","-1","unsupported"]
+    do worst=1,4
         call configure_scf_policy(settings,invalid)
         if (invalid /= worst) error stop "invalid policy accepted"
         settings(worst) = ""
     end do
+    call normalization_step([one],[one],one,zero,one,.true.,step,found)
+    if (found) error stop "negative discriminant accepted for method 4"
+    call normalization_step([one],[one],one,zero,one,.false.,step,found)
+    if (.not.found .or. abs(step)>zero) error stop "method 2 vertex"
+    call normalization_step([one],[one],zero,zero,-one,.true.,step,found)
+    if (found) error stop "zero variation"
+    call normalization_step([one],[one],one,2*one,one,.true.,step,found)
+    if (.not.found .or. abs(step+one)>epsilon(one)) error stop "double root"
+    call normalization_step([one],[one],huge(one),zero,-huge(one),.true.,step,found)
+    if (.not.found .or. abs(step-one)>epsilon(one)) error stop "scaled quadratic"
+    call normalization_step([one],[one],one,nan,one,.true.,step,found)
+    if (found) error stop "invalid coefficient"
+    call normalization_step([one],[infinity],one,zero,-one,.true.,step,found)
+    if (found) error stop "invalid variation"
+    call reset_scf_history()
+    do worst=1,5
+        call record_radial_risk(radial_history(1),0.2_real64,real(worst,real64),found)
+        if (found .neqv. (worst==5)) error stop "radial risk persistence"
+    end do
+    call record_radial_risk(radial_history(2),0.1_real64,one,found)
+    if (found) error stop "orbital history leaked"
+    radial_history(1)%prefer_variation = .true.
+    call reset_scf_history()
+    call record_radial_risk(radial_history(1),0.1_real64,one,found)
+    if (found .or. radial_history(1)%growth_count/=0) error stop "radial retry survived reset"
     call ieee_get_flag(ieee_invalid,raised)
     if (raised) error stop "invalid arithmetic"
     call ieee_get_flag(ieee_divide_by_zero,raised)

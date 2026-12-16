@@ -15,6 +15,11 @@
 
 普通串行和 MPI 版的 Makefile 从 `GRASP` 指定的 Suite 构建目录或安装前缀读取模块和归档。用 `FC` 或 `FC_MPI` 指定编译器，用 `LAPACK_LIBS` 指定 LP64 BLAS/LAPACK 链接参数。[Make 构建规则](../../lib/mcdhf_common/legacy-rmcdhf.mk)
 
+[统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
+直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
+`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
+
 ## 计算流程
 
 1. 核对自旋角系数元数据和描述符基组，生成径向网格、核势与初猜轨道，设置优化状态、权重和轨道更新方式。[SCF 设置](../mcdhf/read_scf_options.f90)
@@ -23,15 +28,23 @@
 
 ## SCF 数值策略
 
-串行与 MPI 共用[同一套选项](../../lib/grasp_shared/scf_policy.f90)。两端的默认组合为
-`smooth`、`relative`、`scaled`。启动时输出 `SCF policy` 和 `SCF extra_updates`。
-MPI 只读取 rank 0 的环境并广播。以下环境变量均可省略，取值区分大小写。
+串行与 MPI 在[共享模块](../../lib/grasp_shared/scf_policy.f90)的 `policy_defaults` 中定义默认值。
+修改源码后须重新编译。单次计算也可在输入状态名后的 `Default settings?` 提示中选择以下回答。
 
-| 环境变量 | 取值 | 含义 |
+- `y` 直接采用默认设置。已有默认输入文件保持原样。
+- `n` 进入原有非默认设置流程。
+- `p` 依次询问下表四项。每项可按回车接受方括号中的默认值，输入错误只重问当前项。
+  完成后输入 `y` 沿用其余默认设置，或输入 `n` 继续原有非默认设置流程。
+
+使用小写策略名称。选择非默认策略时，程序按顺序把实际回答写入状态的 `.rmcdhf.log`。
+只有 rank 0 读取 MPI 输入，随后广播所选策略。
+
+| 提示 | 取值 | 含义 |
 |---|---|---|
-| `RELATOM_SCF_MULTIPLIER` | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
-| `RELATOM_SCF_DAMPING` | `relative`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
-| `RELATOM_SCF_EXTRA_UPDATES` | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
+| SCF multiplier | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
+| Orbital damping | `relative`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
+| Extra updates | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
+| Correlation radial protection | `standard`（默认）、`guarded` | 可选的关联轨道方法 4 重试和阻尼前相位保护。 |
 
 `fixed=` 直接指定每次改善的旧轨道权重，优先于原有逐轨道自适应设置。只影响径向轨道，
 混合系数阻尼另设。指定额外更新次数时，数字可覆盖关联轨道的初始零值。
@@ -42,13 +55,34 @@ MPI 只读取 rank 0 的环境并广播。以下环境变量均可省略，取�
 `sum` 始终使用和式。详见[双变分投影](../../lib/core/orbital_multiplier.f90)
 和[数值对照](../../../docs/reviews/evidence-0049-scf-policy-and-origin-quadrature.md)。
 
-沿用此前串行的策略选择可执行
+默认组合依次为 `smooth`、`relative`、`scaled`、`standard`。
+复现旧串行策略时可选 `hybrid`、`relative`、`scaled`、`standard`。
+旧策略组合仍使用修复后的原点求积。
 
-```fish
-env RELATOM_SCF_MULTIPLIER=hybrid RELATOM_SCF_DAMPING=relative RELATOM_SCF_EXTRA_UPDATES=scaled mcdhf
+## 关联轨道保护
+
+默认 `standard` 保留已有方法选择。只启用保护时，输入状态名后逐行回答如下，
+最后的 `y` 表示其余设置沿用默认值。
+
+```text
+p
+smooth
+relative
+scaled
+guarded
+y
 ```
 
-旧策略组合仍使用修复后的原点求积。复现实验需同时记录版本、选项、进程布局、网格和输入。
+[保护控制](../../lib/mcdhf_common/radial_trial_control.f90)只对以方法 3 求解的关联轨道自动重试。
+若连续 5 次更新的试探范数低于 7/15，且最近 3 次内部高频指标连续增长，则在原势上试用方法 4。
+一旦接受，本次计算该轨道的后续更新会继续保留方法 3 备份并试用方法 4。日志的
+`SCF radial guard accepted` 和 `rejected` 分别记录接受与回退，轨道表的 Meth 仍表示配置的方法。
+这会增加触发轨道的求解成本。方法 3、4 的关联轨道在混合前若重叠为负且预测混合范数低于
+0.5，则同步翻转两个分量和原点系数，记录 `aligned`。不改变谱学轨道选择及停止容差。
+
+两种模式均拒绝失效的范数。显式方法 4 若不能构造有效归一化解，程序报告错误；
+可选方法 4 失败时恢复已验证的原方法 3 候选。反复回退仍可能失稳，请核查
+[试验范围与限制](../../../docs/reviews/evidence-0050-correlation-orbital-method-switch.md)。
 
 ## SCF 停止原因
 
@@ -84,7 +118,7 @@ env RELATOM_SCF_MULTIPLIER=hybrid RELATOM_SCF_DAMPING=relative RELATOM_SCF_EXTRA
 | [`assemble_hamiltonian_block.f90`](../mcdhf/assemble_hamiltonian_block.f90) | 先按各 CSF 的子壳层占据累加对角直接项。循自旋角系数的 T 和各阶 V 标签计算一体／二体径向积分，以 `角系数 × 积分` 散加到记录指定的稀疏矩阵位置。 |
 | [`assemble_orbital_potential_coefficients.f90`](../mcdhf/assemble_orbital_potential_coefficients.f90) | 读一体和各多极二体自旋角系数条目，利用当前 CSF 密度矩阵将贡献收缩。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
 | [`csf_density_matrix_element.f90`](../../lib/mcdhf_common/csf_density_matrix_element.f90) | 用块偏移把局部 CSF 序号映射到混合数组。EOL 返回 $D_{ij}=\sum_s w_sc_{is}c_{js}$。平均层路径仅返回加权对角元。 |
-| [`diagonalize_hamiltonian_block.f90`](../mcdhf/diagonalize_hamiltonian_block.f90) | 4000 个 CSF 以内直接使用前导子矩阵解。更大块首次构造冷初猜，后续按[串行和 MPI 共用的检查](../../lib/mcdhf_common/mcdhf_initial_basis.f90)复用完整、有限、正交归一的向量。跳号或缺列时重建冷初猜。Davidson 返回非零状态时停止，避免把未收敛的根带入下一轮 SCF。 |
+| [`diagonalize_hamiltonian_block.f90`](../mcdhf/diagonalize_hamiltonian_block.f90) | 2000 个 CSF 以内直接使用前导子矩阵解。更大块首次构造冷初猜，后续按[串行和 MPI 共用的检查](../../lib/mcdhf_common/mcdhf_initial_basis.f90)复用完整、有限、正交归一的向量。跳号或缺列时重建冷初猜。Davidson 返回非零状态时停止，避免把未收敛的根带入下一轮 SCF。 |
 | [`direct_angular_coefficient.f90`](../../lib/mcdhf_common/direct_angular_coefficient.f90) | 零阶直接项按同壳电子对数 $q(q-1)/2$ 或两壳占据乘积计算。同壳的非零阶闭壳项按相对论 3j 系数计算。 |
 | [`exchange_angular_coefficient.f90`](../../lib/mcdhf_common/exchange_angular_coefficient.f90) | 当至少一个子壳层闭合时，以占据数乘积乘相对论 3j 系数平方并取负，形成对应多极阶的交换系数。 |
 | [`run_scf_iterations.f90`](../mcdhf/run_scf_iterations.f90) | 分配分块、混合和径向工作区。每轮 EOL 用当前轨道求分块哈密顿量及混合权重，更新乘子并按顺序或误差最大的轨道刷新径向函数。比较轨道误差及加权能量变化，退出后正交化并写波函数。 |

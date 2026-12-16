@@ -18,6 +18,7 @@ contains
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
         solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis, context)
         ! Module dependencies
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
@@ -76,6 +77,13 @@ contains
             return
         end if
 
+        ! Reject invalid inputs before projecting or applying the preconditioner.
+        if (.not. all(ieee_is_finite(matrix_diagonal)) .or. &
+            .not. all(ieee_is_finite([eigenvalue_tolerance,coefficient_tolerance,residual_tolerance]))) then
+            solver_status = 8192
+            return
+        end if
+
         do
             call control_davidson_solver (state, operation_code, request_slots, matrix_order, subspace_limit, constraint_count, &
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
@@ -120,8 +128,23 @@ contains
                         return
                     end if
                 else
+                    ! Offsets are safe only after the control layer has validated
+                    ! the workspace. MPI validates its input at session preparation.
+                    if (operation_code == 2 .and. input_workspace_start == 1) then
+                        if (.not. all(ieee_is_finite(real_workspace(:matrix_order*requested_vector_count)))) then
+                            solver_status = 8192
+                            return
+                        end if
+                    end if
                     call matrix_vector_callback(matrix_order, requested_vector_count, real_workspace(input_workspace_start), &
                         real_workspace(output_workspace_start))
+                    ! A failed batch contributes no completed columns. In particular,
+                    ! never send a nonfinite projection to LAPACK.
+                    if (.not. all(ieee_is_finite(real_workspace(output_workspace_start: &
+                        output_workspace_start+matrix_order*requested_vector_count-1)))) then
+                        solver_status = -1002
+                        return
+                    end if
                 end if
                 matrix_vector_product_count = matrix_vector_product_count + requested_vector_count
             else

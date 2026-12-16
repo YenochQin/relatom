@@ -1,4 +1,5 @@
 program ci_damping
+    use solver_dimensions, only: davidson_options
     use mixing_file_format, only: open_mixing_stream
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use ci_fixture, only: shifted_eigenvalues, csf_mixing_coefficients, solves, fixture_mode
@@ -164,9 +165,9 @@ contains
     subroutine matrix_step(first)
         logical,intent(in)::first
 #ifdef CI_MPI
-        call solve_hamiltonian_blocks_mpi(first)
+        call solve_hamiltonian_blocks_mpi(first,davidson_options())
 #else
-        call solve_hamiltonian_blocks(first)
+        call solve_hamiltonian_blocks(first,davidson_options())
 #endif
         if (allocated(hamiltonian_values) .or. allocated(matrix_partner_indices) .or. &
             allocated(stored_segment_end_offsets)) error stop "solve left live matrix storage"

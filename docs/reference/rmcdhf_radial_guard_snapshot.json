@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "purpose": "Guard correlation trials and orbital damping with opt-in method 4 recovery.",
+  "previous_manifest_sha256": "8b4ab2d986e659f76d2c59d7bd7118f4ac4da506248a76a93c7530332b53294e",
+  "files": {
+    "src/appl/rmcdhf/improv.f90": {
+      "before_suite_sha256": "d339500bae71e23bef4d943e0538be1638be466b2c267efdfe608fed45be3904",
+      "after_suite_sha256": "e89f801d7d61ebaec5fd3d861716bbe0b17a149b8cb904ff5d2669bc55c0a0b2"
+    },
+    "src/appl/rmcdhf/getold.f90": {
+      "before_suite_sha256": "10abad91a0ce05c365dac83607503b64ded458036b681ed23302fae70a2c96bc",
+      "after_suite_sha256": "1591ebb324ad62a77000657238b6828b9f3238328f5866e8b4c66c17d4d547ec"
+    },
+    "src/appl/rmcdhf/dampor.f90": {
+      "before_suite_sha256": "d01fd38cadeaae318918eed0fe985608d66b47caa551ea53090302f871585608",
+      "after_suite_sha256": "388695837e3c9317ee46ef23c1b52acd35d0d283f4d1db0428398744dbed6b62"
+    },
+    "src/appl/rmcdhf/solve.f90": {
+      "before_suite_sha256": "e7e035c835d753c15ecb98fb6e998179426a8282b53d167d9224d4110ec34a95",
+      "after_suite_sha256": "e41ca814418c027868c6ce74f3111efdb16bd310a239b067cfc217a077a978f9"
+    },
+    "src/appl/rmcdhf_mpi/improvmpi.f90": {
+      "before_suite_sha256": "49e6c62a5203dcf43078b58678f467abdefaddfc08fdcb471f02264ebc303f34",
+      "after_suite_sha256": "9c11271dd0fb1bd9b2be64f5d50618a59dec26074348a8e0791489389436c4ce"
+    },
+    "src/appl/rmcdhf_mpi/getoldmpi.f90": {
+      "before_suite_sha256": "209f9b30352b02ee3f39788a0ce28420bc96cbedcc5539a1d69f9833706dc629",
+      "after_suite_sha256": "fadafd70abd9548fa2bdbc7c724258f88053d67fde33d805627e19477b15586a"
+    },
+    "src/appl/rmcdhf_mpi/dampor.f90": {
+      "before_suite_sha256": "d01fd38cadeaae318918eed0fe985608d66b47caa551ea53090302f871585608",
+      "after_suite_sha256": "388695837e3c9317ee46ef23c1b52acd35d0d283f4d1db0428398744dbed6b62"
+    },
+    "src/appl/rmcdhf_mpi/solve.f90": {
+      "before_suite_sha256": "e7e035c835d753c15ecb98fb6e998179426a8282b53d167d9224d4110ec34a95",
+      "after_suite_sha256": "e41ca814418c027868c6ce74f3111efdb16bd310a239b067cfc217a077a978f9"
+    }
+  },
+  "added": {
+    "src/lib/rmcdhf_common/radial_trial_control.f90": "d8795450afa19feb66b71ce8abb65ca3ba0117506cd6474023b2cb7835c0803d"
+  }
+}

@@ -7,8 +7,9 @@ module read_ci_mixing_coefficients_mpi_interface
 contains
 
     ! Read the requested eigenpairs for each symmetry block.
-    subroutine read_ci_mixing_coefficients_mpi (block_labels)
+    subroutine read_ci_mixing_coefficients_mpi (block_labels, options)
         ! Module dependencies
+        use solver_dimensions, only: davidson_options
         use atomic_calculation_state, only: resize_requested_levels, &
             requested_level_indices, selected_level_count
         use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, &
@@ -20,6 +21,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         character(len=8), intent(in) :: block_labels(*)
 
         ! Local declarations
@@ -34,7 +36,7 @@ contains
         if (storage_status /= 0) error stop "read_ci_mixing_coefficients_mpi: cannot allocate eigenvector_counts_by_block"
 
         if (mpi_rank == 0) then
-            call read_block_level_selection (block_labels, abort_input_mpi)
+            call read_block_level_selection(block_labels,options,.false.,abort_input_mpi)
         end if
 
         call mpi_bcast (eigenvector_counts_by_block, symmetry_block_count, mpi_integer, 0,               &

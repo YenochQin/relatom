@@ -9,22 +9,21 @@ module run_scf_iterations_interface
     public :: run_scf_iterations
 contains
 
-    subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path)
+    subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path, options)
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_passed, energy_disabled, valid_scf_tolerance, write_scf_stop
-        use solver_dimensions, only: block_offsets
+        use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
         use calculation_input_defaults, only: nondefault_options_flag
         use atomic_calculation_state, only: working_tolerance, selected_level_count, &
-            maximum_scf_iterations, orbital_updates_per_scf_iteration, level_average_weights
+            maximum_scf_iterations, orbital_updates_per_scf_iteration
         use debug_output_settings, only: rmcdhf_debug_flags
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
         use fixed_orbital_flags, only: is_orbital_fixed
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             symmetry_block_count
-        use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, lagrange_multiplier_count
         use mcp_file_metadata, only: max_mcp_file_multipole_rank
         use serial_mpi_context, only: mpi_rank
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -32,10 +31,9 @@ contains
         use block_mean_energies, only: mean_energy_by_block
         use orbital_csf_basis, only: csf_count, csf_subshell_occupations, orbital_count
         use scf_orbital_order, only: orbital_update_order
-        use scf_iteration_state, only: reset_scf_history, release_eol_selection
+        use scf_iteration_state, only: reset_scf_history, release_scf_workspace
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
-            exchange_coefficient_capacity, y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, &
-            y_potential_coefficients, direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels
+            exchange_coefficient_capacity, y_potential_coefficient_capacity
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
 
         ! Procedure interfaces
@@ -55,6 +53,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(in) :: extended_optimal_level
         character  :: output_wavefunction_path*(*)
 
@@ -94,8 +93,6 @@ contains
             end do
         end if
 
-        ! Deallocate storage that will no longer be used
-
         ! Allocate and fill in auxiliary arrays
 
         allocate(csf_offsets_by_block(symmetry_block_count), stat=storage_status)
@@ -131,7 +128,7 @@ contains
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (extended_optimal_level) then
-            call solve_hamiltonian_blocks (first_davidson_solve)
+            call solve_hamiltonian_blocks (first_davidson_solve,options)
             call update_scf_mixing (weighted_average_energy)
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
@@ -178,7 +175,7 @@ contains
             if (mpi_rank == 0) call write_scf_radial_wavefunctions (output_wavefunction_path)
 
             if (extended_optimal_level) then
-                call solve_hamiltonian_blocks(first_davidson_solve)
+                call solve_hamiltonian_blocks(first_davidson_solve,options)
                 call update_scf_mixing (weighted_average_energy)
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
                     previous_weighted_average_energy, working_tolerance)
@@ -212,91 +209,8 @@ contains
             call finish_summary
         end if
         ! Deallocate storage
-        if (associated(level_average_weights)) then
-            deallocate(level_average_weights)
-        else
-            write(error_unit,'(a)') "run_scf_iterations: level_average_weights is not allocated"
-        end if
-
-        if (lagrange_multiplier_count > 0) then
-            if (associated(lagrange_orbital_pair_labels)) then
-                deallocate(lagrange_orbital_pair_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: lagrange_orbital_pair_labels is not allocated"
-            end if
-            if (associated(lagrange_multiplier_values)) then
-                deallocate(lagrange_multiplier_values)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: lagrange_multiplier_values is not allocated"
-            end if
-            deallocate(csf_subshell_occupations)
-        end if
-
-        if (direct_coefficient_capacity > 0) then
-            if (allocated(direct_coefficients)) then
-                deallocate(direct_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: direct_coefficients is not allocated"
-            end if
-            if (allocated(direct_orbital_indices)) then
-                deallocate(direct_orbital_indices)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: direct_orbital_indices is not allocated"
-            end if
-        end if
-
-        if (exchange_coefficient_capacity > 0) then
-            if (allocated(exchange_coefficients)) then
-                deallocate(exchange_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: exchange_coefficients is not allocated"
-            end if
-            if (allocated(exchange_coefficient_labels)) then
-                deallocate(exchange_coefficient_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: exchange_coefficient_labels is not allocated"
-            end if
-        end if
-
-        if (y_potential_coefficient_capacity > 0) then
-            if (allocated(y_potential_coefficients)) then
-                deallocate(y_potential_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: y_potential_coefficients is not allocated"
-            end if
-            if (allocated(y_potential_coefficient_labels)) then
-                deallocate(y_potential_coefficient_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: y_potential_coefficient_labels is not allocated"
-            end if
-        end if
-
-        if (extended_optimal_level) then
-            deallocate(shifted_eigenvalues)
-            deallocate(csf_mixing_coefficients)
-
-            call release_eol_selection()
-            if (associated(mean_energy_by_block)) then
-                deallocate(mean_energy_by_block)
-            else
-                write(error_unit,'(a)') "run_scf_iterations: mean_energy_by_block is not allocated"
-            end if
-        end if
-        if (associated(csf_offsets_by_block)) then
-            deallocate(csf_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations: csf_offsets_by_block is not allocated"
-        end if
-        if (associated(eigenvalue_offsets_by_block)) then
-            deallocate(eigenvalue_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations: eigenvalue_offsets_by_block is not allocated"
-        end if
-        if (associated(mixing_offsets_by_block)) then
-            deallocate(mixing_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations: mixing_offsets_by_block is not allocated"
-        end if
+        call release_scf_workspace(extended_optimal_level)
+        if (allocated(csf_subshell_occupations)) deallocate(csf_subshell_occupations)
 
         return
     end subroutine run_scf_iterations

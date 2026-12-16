@@ -1,6 +1,6 @@
 # Davidson 本征求解器
 
-`solve_davidson_eigenpairs` 使用分块 Davidson 迭代，求实对称矩阵 $A$ 谱端的若干本征对。调用方给出 $A$ 的对角元，把正交归一的初始向量按列放入工作区，并提供对一批列向量执行 $AV$ 的回调 `davidson_matrix_vector_operator`。完整矩阵的存储由调用方负责。本文按 RelAtom `bc30edb` 及其后的 Plan 0021 D5–D9 修改核对。 [入口源码](davidson_eigensolver.f90)
+`solve_davidson_eigenpairs` 使用分块 Davidson 迭代，求实对称矩阵 $A$ 谱端的若干本征对。调用方给出 $A$ 的对角元，把正交归一的初始向量按列放入工作区，并提供对一批列向量执行 $AV$ 的回调 `davidson_matrix_vector_operator`。完整矩阵的存储由调用方负责。本文按 RelAtom `4272dea` 后的 Plan 0021 D5–D9 及统一配置核对。 [入口源码](davidson_eigensolver.f90)
 
 | 文件 | 过程 | 职责 |
 | --- | --- | --- |
@@ -15,6 +15,52 @@
 | [davidson_residual_expansion.f90](davidson_residual_expansion.f90) | `expand_davidson_residuals` | 计算 Ritz 残差及预条件右端项 |
 | [davidson_subspace_restart.f90](davidson_subspace_restart.f90) | `restart_davidson_subspace` | 保留谱端 Ritz 向量并压缩子空间 |
 | [davidson_basis_transform.f90](davidson_basis_transform.f90) | `transform_davidson_basis` | 按行暂存结果并原地右乘系数矩阵 |
+
+## 生产配置
+
+`ci-solver`、`ci-solver_mpi`、`mcdhf` 和 `mcdhf_mpi` 每次启动创建一份
+[`davidson_options`](../core/solver_dimensions.f90)。MPI 由 rank 0 读取环境并广播可变的额外列数。
+同一份配置用于选根预检、初猜、工作区分配和各块求解。原有交互答案和文件格式不变。
+
+| 参数 | 默认值 | 紧凑模式 |
+| --- | ---: | ---: |
+| 直接对角化的最大阶数 | 2000 | 2000 |
+| 冷初猜前导子矩阵的最大阶数 | 2000 | 2000 |
+| 额外子空间列数 | 80 | 40 |
+| 每根基础迭代预算 | 200 | 200 |
+| 本征值变化、系数筛选、残差容差 | `1e-17`、`1e-9`、`1e-9` | 同默认值 |
+| 内存模式扩展宽度 | 1 | 1 |
+
+不设置 `RELATOM_DAVIDSON_PROFILE`、留空或设为 `default` 均使用默认配置。
+显式设置 `compact` 仅改变额外列数。其他值在选根及打开混合输出之前报错。
+以下示例只改变当前命令的环境，在 MPI 时将配置传给启动器。
+
+```fish
+env RELATOM_DAVIDSON_PROFILE=compact ci-solver
+env RELATOM_DAVIDSON_PROFILE=compact mpiexec -n 4 mcdhf_mpi
+```
+
+记 $N$ 为当前块的阶数，$m$ 为最高请求根号。$N\le2000$ 时使用直接解，单 CSF 块保留平凡解。
+大块从前 2000 行列构造冷初猜。MCDHF 可以复用完整且有效的旧列。
+例如选根 1、30 时 $m=30$，工作区与迭代预算按前 30 根估算。CI 磁盘模式一次最多扩展 $m$ 列。
+输入层限制 $m\le\min(N,2000)$，同时检查工作区可寻址性。
+
+- 子空间上限 $L=\min(N,2m+c)$，默认 $c=80$，紧凑模式 $c=40$。
+- CI 迭代上限 $\max(200m,\lfloor N/10\rfloor)$。MCDHF 每次块求解上限 $\min(200m,N)$。
+  两者均独立于外层 SCF 轮数。
+- 实数主工作区为 $(2N+2L+11)L+m$ 个双精度元素。MPI 由 rank 0 保存完整子空间，
+  工作进程另持结果区和批次缓冲。超限不会自动切换配置。紧凑模式可能增加重启次数或导致限步。
+- `Davidson profile=` 记录启动配置，`Davidson order=` 记录每个迭代块的实际维度、扩展宽度、
+  预算和容差。这里的 `initial_limit` 是冷初猜上限。是否使用旧列见 `Davidson warm start=`。
+  `RELATOM_DAVIDSON_CHECKS` 只控制独立诊断。
+
+此前 4000 阶配置允许选择第 2001–4000 根。现在两种模式都在选根时拒绝超过 2000 的根号。
+额外列数控制迭代子空间容量，不会扩大可选根号范围。四位根号的输出格式继续保留。
+边界调整依据见 [Zn I 固定 CI 矩阵重放](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)和
+[完整 MCDHF 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
+
+上述三项容差用于 Davidson 迭代。初猜 LAPACK `DSPEVX` 的 `ABSTOL` 仍沿用各存储路径的设置。
+配置统一不保证不同数学库和 MPI 归约顺序下逐位相同。另见[统一配置初版记录](../../../docs/reviews/evidence-0052-unified-davidson-options.md)。
 
 ## 目标本征对与工作算子
 
@@ -213,6 +259,11 @@ $$
 | `3` | 为迭代更新计算矩阵–向量乘积 |
 
 直接调用 `control_davidson_solver` 时，首个实参是本次求解专用的 `type(davidson_state)`。以操作码 0 开始时重置它，在后续回调之间保留同一个对象和工作区。公共入口 `solve_davidson_eigenpairs` 自动管理该对象，在校验输入前将迭代数和乘积数清零。每次返回的请求槽中，未使用的项均为零。
+
+公共入口拒绝非有限初猜、对角元和容差，返回 `8192`。初猜长度由工作区检查确认后才读取。
+正式乘积按成功完成的列数计数。串行回调或 MPI 归约产出非有限值时，整批返回 `-1002`，
+此前完成的列仍计入总数。初始乘积失败时迭代数为零。扩展乘积失败时保留最后完成的迭代数。
+独立复核与诊断不增加正式乘积数。参见[重入与故障回归](../../../docs/reviews/evidence-0051-davidson-reentry-and-scf-cleanup.md)。
 
 `initialize_davidson_subspace` 和 `iterate_davidson_solver` 用列号 $j$ 指定输入及输出。`control_davidson_solver` 根据各自在工作区的起点 $p_0$，将列号转换为一基地址 $p_0+(j-1)N$。`request_slots` 的第 1 至 3 项依次给出批次列数、输入地址和输出地址。预条件时第 4 至 7 项另给出 Ritz 值、整数工作区中的待处理本征对索引、残差范数和对角预条件位移的起点。
 

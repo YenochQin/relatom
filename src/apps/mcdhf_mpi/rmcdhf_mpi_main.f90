@@ -3,6 +3,8 @@ program rmcdhf_mpi_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
+    use solver_dimensions, only: davidson_options
+    use mpi_davidson, only: read_mpi_davidson_options
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
@@ -14,11 +16,14 @@ program rmcdhf_mpi_main
     use mpi_indexed_mcp, only: mpi_spin_angular_input_prefix
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
+    use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings, configure_scf_policy
+    use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_logical, mpi_character, mpi_success
+    use mpi_io_errors, only: abort_input_mpi
     use closed_core_subshells, only: closed_core_subshell_count
     use mpi_state, only: mpi_process_count, mpi_rank, processor_name, processor_name_length
     use calculation_state_files, only: check_orbital_output
     use calculation_state_files, only: state_files, state_name_length, files_for_state
-    use mpi_calculation_state, only: read_mpi_state_name, read_mpi_state_settings
+    use mpi_calculation_state, only: read_mpi_state_name
 
     ! Procedure interfaces
     use configure_debug_output_mpi_interface, only: configure_debug_output_mpi
@@ -47,12 +52,15 @@ program rmcdhf_mpi_main
     use mpi_utilities, only: initialize_mpi_runtime_with_status
     use mpi_utilities, only: finish_mpi_application
     implicit none (type, external)
+    type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count, serial_io_directory_length
     integer(int64) :: start_clock_count
     type(state_files) :: calculation_files
     character(state_name_length+1) :: state_name
     logical :: extended_optimal_level, use_default_settings
+    character(choice_length) :: choices(size(policy_defaults))
+    integer :: policy_status
     character :: block_labels(maximum_input_symmetry_blocks)*8
     character(max_path_length) :: startup_directory, serial_io_directory, rank_scratch_root
     character(:), allocatable :: csf_descriptor_path, nucleus_file_path, initial_radial_file_path
@@ -69,13 +77,22 @@ program rmcdhf_mpi_main
         & start_clock_count,       &
         startup_directory, serial_io_directory, rank_scratch_root, "RMCDHF_MPI", banner=mcdhf_banner, &
             startup=mcdhf_mpi_startup)
+    call read_mpi_davidson_options(options)
     call read_mcp_options()
     serial_io_directory_length = len_trim (serial_io_directory)
 
     ! Record whether the run uses default SCF options.
 
     call read_mpi_state_name(state_name)
-    call read_mpi_state_settings("Default settings? (y/n)", use_default_settings)
+    if (mpi_rank == 0) call read_scf_settings(use_default_settings,choices,abort_input_mpi)
+    call mpi_bcast(use_default_settings,1,mpi_logical,0,mpi_comm_world,policy_status)
+    if (policy_status /= mpi_success) call abort_input_mpi()
+    call mpi_bcast(choices,size(choices)*choice_length,mpi_character,0,mpi_comm_world,policy_status)
+    if (policy_status /= mpi_success) call abort_input_mpi()
+    if (mpi_rank /= 0) then
+        call configure_scf_policy(choices,policy_status)
+        if (policy_status /= 0) call abort_input_mpi()
+    end if
     calculation_files = files_for_state(state_name)
     if (mpi_rank == 0) call check_orbital_output(trim(serial_io_directory)//"/"//calculation_files%orbitals, &
         & writing_initial=.false.)
@@ -89,7 +106,7 @@ program rmcdhf_mpi_main
         call open_required_file(calculation_log_unit, trim(startup_directory)//"/"//calculation_files%scf_log, &
             action="write", status="unknown")
         write(calculation_log_unit,"(A)") trim(state_name)
-        write(calculation_log_unit,"(A)") merge("y","n",use_default_settings)//"            ! Default settings"
+        call record_scf_settings(calculation_log_unit,use_default_settings,choices)
     end if
 
     ! Load the MCP metadata and the descriptor basis, then check that they agree.
@@ -120,7 +137,8 @@ program rmcdhf_mpi_main
 
     if(mpi_rank == 0) nucleus_file_path = serial_io_directory(1:serial_io_directory_length) // "/"//nucleus_data_filename
     if(mpi_rank == 0) initial_radial_file_path = trim(serial_io_directory)//"/"//calculation_files%initial_orbitals
-    call read_scf_options_mpi (extended_optimal_level, block_labels, nucleus_file_path, initial_radial_file_path )
+    call read_scf_options_mpi (extended_optimal_level, block_labels, nucleus_file_path, &
+        initial_radial_file_path, options)
     mixing_output_path = "  "
     if(mpi_rank == 0) mixing_output_path = trim(serial_io_directory)//"/"//calculation_files%mixing
     if (mpi_rank == 0) then
@@ -137,7 +155,7 @@ program rmcdhf_mpi_main
 
     call start_mcp_logs(trim(state_name)//".spin-angular")
     if (mpi_rank == 0) call write_run_stage("Self-consistent field iterations")
-    call run_scf_iterations_mpi (extended_optimal_level, radial_output_path)
+    call run_scf_iterations_mpi (extended_optimal_level, radial_output_path, options)
     call close_mcp_input()
     if (mpi_rank == 0) then
         call write_run_stage("Output")

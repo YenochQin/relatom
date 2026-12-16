@@ -1,7 +1,7 @@
 ! Solve a shifted CI block. Keep the restart stream after the last local row.
 module diagonalize_hamiltonian_block_interface
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
-    use solver_dimensions, only: ci_policy
+    use solver_dimensions, only: davidson_options
     use calculation_file_units, only: summary_output_unit
     use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
     use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
@@ -28,33 +28,36 @@ module diagonalize_hamiltonian_block_interface
     integer, parameter :: direct=0, disk=1, sparse=2, dense=3
 contains
     subroutine diagonalize_hamiltonian_block(block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
-        dense_initial_csf_limit, per_rank_matrix_element_limit, block_index)
+        options, per_rank_matrix_element_limit, block_index)
         integer, intent(out) :: block_two_j_plus_one, block_parity_sign
         integer(int64), intent(in) :: max_rank_stored_element_count
-        integer, intent(in) :: dense_initial_csf_limit, per_rank_matrix_element_limit
+        type(davidson_options), intent(in) :: options
+        integer, intent(in) :: per_rank_matrix_element_limit
         integer, optional, intent(in) :: block_index
 
         type(mpi_davidson_session) :: session
         procedure(davidson_matrix_vector_operator), pointer :: multiply
         integer :: n, block_number, storage, first, roots, limit, width, budget, iterations, products, status
-        integer :: level, source, destination, dominant
+        integer :: level, source, destination, dominant, initial_order
         integer(int64) :: dense_estimate
         real(real64), allocatable :: workspace(:), diagonal(:)
         character(48) :: description
 
         n = csf_count
+        initial_order = options%initial_order(n)
         block_number = 1
         if (present(block_index)) block_number = block_index
-        call check_block_parameters([block_number,n,active_level_count,highest_active_level_index,dense_initial_csf_limit])
+        call check_block_parameters([block_number,n,active_level_count,highest_active_level_index, &
+            options%direct_diagonalization_limit,initial_order,options%extra_subspace_columns])
         call check_block_parameters(active_level_indices(:active_level_count))
         if (active_level_count < 1 .or. any(active_level_indices(:active_level_count) < 1) .or. &
             highest_active_level_index /= maxval(active_level_indices(:active_level_count)) .or. &
-            highest_active_level_index > n) call fail_input_io_mpi(0,-1,"Invalid CI root selection")
+            highest_active_level_index > initial_order) call fail_input_io_mpi(0,-1,"Invalid CI root selection")
         if (mpi_rank == 0) write(output_unit,'(a)') "Diagonalizing Hamiltonian block"
         first = 1
         limit = 0
         storage = direct
-        if (n <= dense_initial_csf_limit) then
+        if (n <= options%direct_diagonalization_limit) then
             first = minval(active_level_indices(:active_level_count))
         else
             dense_estimate = ((int(n,int64)+mpi_process_count-1)/mpi_process_count)*((int(n,int64)+1)/2)
@@ -71,7 +74,7 @@ contains
                 description = "full matrix stored in memory"
                 multiply => multiply_sparse_hamiltonian
             end if
-            limit = ci_policy%subspace_limit(n,highest_active_level_index)
+            limit = options%subspace_limit(n,highest_active_level_index)
             if (mpi_rank == 0) then
                 write(summary_output_unit,*) "solve_davidson_eigenpairs routine selected for eigenvalue problem;"
                 write(summary_output_unit,*) trim(description)
@@ -83,7 +86,7 @@ contains
         call allocate_davidson_workspace(n, roots, limit, workspace)
         if (storage == disk) then
             ! Form the diagonal and leading estimate in a single full pass.
-            call initialize_sparse_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_energy_shift, &
+            call initialize_sparse_eigenvectors(initial_order,n,roots,workspace,hamiltonian_energy_shift, &
                 block_number,diagonal)
         else
             call load_matrix(storage, n, diagonal)
@@ -102,15 +105,16 @@ contains
             call allreduce_mpi_real_sum(diagonal, n)
             select case (storage)
             case (sparse)
-                call estimate_mpi_initial_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_values, &
+                call estimate_mpi_initial_eigenvectors(initial_order,n,roots,workspace,hamiltonian_values, &
                     stored_segment_end_offsets,matrix_partner_indices,block_number)
             case (dense)
-                call initialize_dense_eigenvectors(dense_initial_csf_limit,n,roots,workspace,hamiltonian_values,block_number)
+                call initialize_dense_eigenvectors(initial_order,n,roots,workspace,hamiltonian_values,block_number)
             end select
-            width = merge(roots,1,storage==disk)
-            budget = max(roots*100,n/10)
+            width = options%expansion_width(roots,storage==disk)
+            budget = options%ci_iteration_limit(n,roots)
+            if (mpi_rank == 0) call options%report_block(n,roots,limit,width,budget)
             call session%solve(multiply, block_number, storage, diagonal, roots, limit, width, budget, workspace, &
-                iterations, products, status, report=.true.)
+                iterations, products, status, report=.true.,options=options)
             if (status /= 0) then
                 call abort_input_mpi()
                 return

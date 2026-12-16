@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "purpose": "Pass the unified Davidson options from preflight through all SCF blocks and MPI memory estimates.",
+  "previous_manifest_sha256": "c169260f9ce416287a9d1153b272a46f44dbcdf26e4ef33ef2aff90bfc2dcc0e",
+  "files": {
+    "src/appl/rmcdhf/rscfvu.f90": {
+      "before_suite_sha256": "1b0c18c070d389d66a5d4fb100e2d77369b8c8e992f452cf6b6378c51dd20eb1",
+      "after_suite_sha256": "39479f8e06e27c96e5a56b1988f30b6a763a69ab061a8973d2f46a3d819157f3"
+    },
+    "src/appl/rmcdhf_mpi/rscfmpivu.f90": {
+      "before_suite_sha256": "67365fae1cf736aad644f50ea019a45fb1f945b6a154c5616137703373ee0874",
+      "after_suite_sha256": "c712ea846b12181fde6acd8941efd27a97352ae91aef5b1670385076c2ea02ed"
+    },
+    "src/appl/rmcdhf/getscd.f90": {
+      "before_suite_sha256": "0cd2cf2b75c1b3b76a60546b9b6f16bbe787746a47aca017c6e612630eb2e46f",
+      "after_suite_sha256": "cdd432aac444344612357daaed39d3051048aa67dd1f1f70bc717c83d17b8b45"
+    },
+    "src/appl/rmcdhf_mpi/getscdmpi.f90": {
+      "before_suite_sha256": "2ecc31ae758360529d867fa5b2bbe507be25750fe9108a65f4fadd3bb6515f68",
+      "after_suite_sha256": "390996f24ae513407d50294d65c912a252e158240f228d29ab3fe130fa7db917"
+    },
+    "src/appl/rmcdhf/getold.f90": {
+      "before_suite_sha256": "a26c1699992568fcaa2bd1f5f04122eb65c5ff6b4eff59a0aec02855929b7ddf",
+      "after_suite_sha256": "cae5cf62aa0925b00914a3c7ac9989f1d8121d36892fb5851b4cf176c947c027"
+    },
+    "src/appl/rmcdhf_mpi/getoldmpi.f90": {
+      "before_suite_sha256": "2b1f9993e1eb0a8ebd7b01534a4ff1cf7dc19465994f2451dfbf22e2aa778b67",
+      "after_suite_sha256": "09d80c9b9de52bd4344e2a1c756f3f9bc59843185651a556a1c7884626ceceac"
+    },
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "79e701898c46c1a3e9af067317b5ec382427284f6a99eba2f7334066f0f27289",
+      "after_suite_sha256": "28666b1e058b76934262874164053296fd9505abe78e042ec824e08cf12e6806"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "cdb3a362d5ed4070595313848816cd5dee6a08c7fc4974eec14627f44f44bbf5",
+      "after_suite_sha256": "c63b3d5747e16ee2385800b6d2016127b23b56f96762cb8c9ff5af2729459bba"
+    },
+    "src/appl/rmcdhf/matrix.f90": {
+      "before_suite_sha256": "5ae9a9de1cb636524098caee1ea69f7f5adda8a7acaedc3588537697ba4cb24c",
+      "after_suite_sha256": "5a7868f94c0cb611c624f2dbe75d6294df551692a64cb74a3b85d4cee124e3e2"
+    },
+    "src/appl/rmcdhf_mpi/matrixmpi.f90": {
+      "before_suite_sha256": "e527618ff4ff8a883ca39f0283492d50ee9625da504abd4bfaba768f3be62dfb",
+      "after_suite_sha256": "ec4e18fa02c14a05a90aa93dfaa7d9647ec84d7cbd14e6bcfe7b904146a32bf0"
+    },
+    "src/appl/rmcdhf/maneig.f90": {
+      "before_suite_sha256": "5f1d8f7e7b3e96745107e8247864bbcef21c7b28dd501bb6502ef1903c3d8849",
+      "after_suite_sha256": "dd3fbe4d89e5d44596bc82a633ade105ca1bb0abf19b903ea65bf1564cce29b7"
+    },
+    "src/appl/rmcdhf_mpi/maneigmpi.f90": {
+      "before_suite_sha256": "087826b4668f1b2e5a453db68daf454c6fc8485cfce2076adc5b9463d703585b",
+      "after_suite_sha256": "3b88d145bd448c97bf3f59795a82cfd0cbfe951cd75551b5c31577c1807652d6"
+    },
+    "src/apps/rmcdhf_mpi/mcp_density_contractions.f90": {
+      "before_suite_sha256": "1c006a8629e5386cce787132cb99fa7579ef322f004d886321d5dd4bd382e4ff",
+      "after_suite_sha256": "237499d79c83c6102063fa5fa62c1de790121bf9e2d0fa6b7921ed737d6bd4f6"
+    },
+    "src/appl/rmcdhf/engoutgg.f90": {
+      "before_suite_sha256": "66b6b0aa937b447f53cdffd97b4a06a8c3a54991191aae74923c5c3db4a19aa7",
+      "after_suite_sha256": "885bff62b6e37e2623005709e4d30ad70433e739b789fa79c18fc7d3c949fe0b"
+    },
+    "src/appl/rmcdhf_mpi/engoutgg.f90": {
+      "before_suite_sha256": "66b6b0aa937b447f53cdffd97b4a06a8c3a54991191aae74923c5c3db4a19aa7",
+      "after_suite_sha256": "885bff62b6e37e2623005709e4d30ad70433e739b789fa79c18fc7d3c949fe0b"
+    }
+  }
+}

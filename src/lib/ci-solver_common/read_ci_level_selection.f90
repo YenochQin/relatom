@@ -12,7 +12,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use eigenstate_expansions, only: csf_mixing_coefficients
-        use angular_symmetry_labels, only: format_j_label, parity_labels
+        use angular_symmetry_labels, only: format_j_label, format_level_label, parity_labels
         use orbital_csf_basis, only: csf_count
         use selected_level_indices, only: active_level_indices, active_level_count
         implicit none (type, external)
@@ -63,7 +63,8 @@ contains
             end do
             ! Print first five elements of list.
             parity_label_index = (block_parity_sign + 3 ) / 2
-            write (summary_output_unit,'(i3,2x,2a,5(3x,f8.5))') selected_level_index,format_j_label(block_two_j_plus_one), &
+            write (summary_output_unit,'(a4,1x,2a,5(3x,f8.5))') format_level_label(selected_level_index), &
+                format_j_label(block_two_j_plus_one), &
                 parity_labels(parity_label_index), &
                 (csf_mixing_coefficients(dominant_coefficient_indices(dominant_slot)),dominant_slot = 1,printed_dominant_count)
             write (summary_output_unit,'(13x,5(i11))') (dominant_coefficient_indices(dominant_slot)-level_mixing_offset, &

@@ -9,7 +9,8 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
-    subroutine solve_hamiltonian_blocks(first_davidson_solve)
+    subroutine solve_hamiltonian_blocks(first_davidson_solve, options)
+        use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use mcp_file_metadata, only: mcp_input_units
@@ -39,6 +40,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
@@ -156,7 +158,7 @@ contains
             ! Compute and store eigenpairs
 
             call diagonalize_hamiltonian_block (first_davidson_solve, general_debug_flags(3),                      &
-                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
+                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options)
 
             if (.not.first_hamiltonian_solve) then
                 call damp_ci_roots(csf_count, symmetry_block_index, &

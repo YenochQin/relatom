@@ -10,5 +10,5 @@ module scf_damping_factors
 
     ! Module state
     real(real64) :: orbital_damping_factors(max_orbitals)
-    real(real64), pointer :: mixing_damping_factors(:)
+    real(real64), pointer :: mixing_damping_factors(:) => null()
 end module scf_damping_factors

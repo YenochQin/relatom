@@ -2,8 +2,20 @@
 program scf_state_lifecycle
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use scf_iteration_state, only: reset_scf_history, release_eol_selection, first_hamiltonian_solve, first_multiplier_call, &
+    use scf_iteration_state, only: reset_scf_history, release_scf_workspace, first_hamiltonian_solve, first_multiplier_call, &
         previous_damped_orbital, previous_damping_change
+    use scf_iteration_state, only: direct_coefficient_capacity, exchange_coefficient_capacity, &
+        y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, y_potential_coefficients, &
+        direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels, &
+        direct_coefficient_count, exchange_coefficient_count, y_potential_coefficient_count
+    use orbital_csf_basis, only: previous_orbital_energy_changes
+    use atomic_calculation_state, only: level_average_weights, selected_level_count, highest_requested_level_index
+    use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
+    use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels, lagrange_multiplier_values
+    use block_mean_energies, only: mean_energy_by_block
+    use symmetry_block_offsets, only: csf_offsets_by_block, eigenvalue_offsets_by_block, mixing_offsets_by_block, &
+        mixing_coefficient_storage_size
+    use hamiltonian_symmetry_blocks, only: csf_counts_by_block
     use debug_output_settings, only: rmcdhf_debug_flags, angular_debug_unit
     use atomic_calculation_state, only: working_tolerance
     use atomic_calculation_state, only: requested_level_indices, requested_level_weights
@@ -26,22 +38,17 @@ program scf_state_lifecycle
     real(real64), parameter :: scales(*) = [0.03_real64, 0.09_real64, 0.03_real64]
     character(160) :: next_line
 
-    first_hamiltonian_solve = .false.
-    first_multiplier_call = .false.
-    previous_damped_orbital = 3
-    previous_damping_change = -1.0_real64
-    call reset_scf_history()
-    if (.not.first_hamiltonian_solve .or. .not.first_multiplier_call) error stop "stale SCF setup"
-    if (previous_damped_orbital /= 0 .or. previous_damping_change /= 0.0_real64) error stop "stale MPI damping"
-
-    do pass = 1,2
-        allocate(requested_level_indices(pass),requested_level_weights(pass),mixing_damping_factors(pass))
-        allocate(eigenvector_counts_by_block(1),highest_selected_level_by_block(1),level_block_indices(pass))
-        call release_eol_selection()
-        if (allocated(requested_level_indices) .or. associated(requested_level_weights) .or. &
-            associated(mixing_damping_factors) .or. associated(eigenvector_counts_by_block) .or. &
-            associated(highest_selected_level_by_block) .or. associated(level_block_indices)) error stop "live EOL selection"
+    ! Exercise a fresh process, A-B-A with different allocations, and idempotent release.
+    call release_scf_workspace(.true.)
+    allocate(mean_energy_by_block(1),level_average_weights(1))
+    call release_scf_workspace(.false.)
+    if (associated(mean_energy_by_block) .or. associated(level_average_weights)) error stop "live average weights"
+    allocate(csf_counts_by_block(0:2))
+    csf_counts_by_block = [0,2,3]
+    do pass = 1,3
+        call check_scf_run(merge(3,2,pass==2))
     end do
+    deallocate(csf_counts_by_block)
 
     call allocate_radial_orbital_set(orbitals, 1, status)
     if (status /= 0) error stop "test orbital allocation"
@@ -89,6 +96,64 @@ program scf_state_lifecycle
     end block
     close(angular_debug_unit)
 contains
+    subroutine check_scf_run(levels)
+        integer, intent(in) :: levels
+
+        first_hamiltonian_solve = .false.
+        first_multiplier_call = .false.
+        previous_orbital_energy_changes = 7
+        previous_damped_orbital = 3
+        previous_damping_change = -1.0_real64
+        selected_level_count = levels
+        highest_requested_level_index = levels-1
+        allocate(requested_level_indices(levels),requested_level_weights(levels),mixing_damping_factors(levels))
+        allocate(eigenvector_counts_by_block(2),highest_selected_level_by_block(2),level_block_indices(levels))
+        allocate(level_average_weights(levels),mean_energy_by_block(2))
+        allocate(csf_offsets_by_block(2),eigenvalue_offsets_by_block(2),mixing_offsets_by_block(2))
+        mixing_coefficient_storage_size = 2+3*(levels-1)
+        allocate(shifted_eigenvalues(levels),csf_mixing_coefficients(mixing_coefficient_storage_size))
+        requested_level_weights = real(levels,real64)
+        mixing_damping_factors = 0.25_real64
+        call reset_scf_history()
+        if (.not.first_hamiltonian_solve .or. .not.first_multiplier_call) error stop "stale SCF setup"
+        if (previous_damped_orbital /= 0 .or. transfer(previous_damping_change,0_int64) /= 0_int64 .or. &
+            any(transfer(previous_orbital_energy_changes,[0_int64]) /= 0_int64)) error stop "stale damping"
+        if (any(transfer(requested_level_weights,[0_int64]) /= transfer(real(levels,real64),0_int64)) .or. &
+            any(transfer(mixing_damping_factors,[0_int64]) /= transfer(0.25_real64,0_int64))) &
+            error stop "history reset changed current inputs"
+
+        lagrange_multiplier_count = levels-2
+        if (lagrange_multiplier_count > 0) allocate(lagrange_orbital_pair_labels(1),lagrange_multiplier_values(1))
+        direct_coefficient_capacity = levels
+        exchange_coefficient_capacity = levels
+        y_potential_coefficient_capacity = levels
+        direct_coefficient_count = 1
+        exchange_coefficient_count = 0
+        y_potential_coefficient_count = 1
+        allocate(direct_coefficients(levels),direct_orbital_indices(levels))
+        allocate(exchange_coefficients(levels),exchange_coefficient_labels(levels))
+        allocate(y_potential_coefficients(levels),y_potential_coefficient_labels(levels))
+        call release_scf_workspace(.true.)
+        if (allocated(requested_level_indices) .or. associated(requested_level_weights) .or. &
+            associated(mixing_damping_factors) .or. associated(eigenvector_counts_by_block) .or. &
+            associated(highest_selected_level_by_block) .or. associated(level_block_indices) .or. &
+            associated(level_average_weights)) error stop "live EOL selection"
+        if (associated(lagrange_orbital_pair_labels) .or. associated(lagrange_multiplier_values) .or. &
+            associated(mean_energy_by_block) .or. associated(csf_offsets_by_block) .or. &
+            associated(eigenvalue_offsets_by_block) .or. associated(mixing_offsets_by_block) .or. &
+            allocated(shifted_eigenvalues) .or. allocated(csf_mixing_coefficients)) error stop "live block state"
+        if (allocated(direct_coefficients) .or. allocated(direct_orbital_indices) .or. &
+            allocated(exchange_coefficients) .or. allocated(exchange_coefficient_labels) .or. &
+            allocated(y_potential_coefficients) .or. allocated(y_potential_coefficient_labels)) error stop "live potentials"
+        if (any([lagrange_multiplier_count,selected_level_count,highest_requested_level_index, &
+            mixing_coefficient_storage_size,direct_coefficient_capacity,exchange_coefficient_capacity, &
+            y_potential_coefficient_capacity,direct_coefficient_count,exchange_coefficient_count, &
+            y_potential_coefficient_count] /= 0)) error stop "stale SCF dimensions"
+        call release_scf_workspace(.true.)
+        if (.not.associated(csf_counts_by_block)) error stop "released MCP counts"
+        if (any(csf_counts_by_block /= [0,2,3])) error stop "changed MCP counts"
+    end subroutine
+
     subroutine sample(bits)
         integer(int64), intent(out) :: bits(2*points)
         call evaluate_hartree_yz_functions(2, 1, 1)

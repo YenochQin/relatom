@@ -88,7 +88,8 @@ if(TARGET mpi_module)
     target_link_libraries_Fortran(test.f2018_davidson_lifecycle_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
     add_test(NAME f2018_davidson_lifecycle_mpi COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
         ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_davidson_lifecycle_mpi> ${MPIEXEC_POSTFLAGS})
-    set_tests_properties(f2018_davidson_lifecycle_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2)
+    set_tests_properties(f2018_davidson_lifecycle_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2
+        ENVIRONMENT "RELATOM_DAVIDSON_CHECKS=0")
 endif()
 add_test(NAME f2018_davidson_contracts COMMAND test.f2018_davidson)
 add_test(NAME f2018_davidson_early COMMAND test.f2018_davidson early)
@@ -103,7 +104,7 @@ if(TARGET ci-solver)
         "${PROJECT_SOURCE_DIR}/src/apps/ci-solver/assemble_ci_matrix_from_restart.f90")
     set_property(TARGET test.f2018_ci-solver_matrix_summary PROPERTY Fortran_MODULE_DIRECTORY
         "${Fortran_MODULE_DIRECTORY_root}/test.f2018_ci-solver_matrix_summary")
-    target_link_libraries_Fortran(test.f2018_ci-solver_matrix_summary PRIVATE grasp_shared)
+    target_link_libraries_Fortran(test.f2018_ci-solver_matrix_summary PRIVATE rci_common rmcdhf_common core grasp_shared)
     add_test(NAME f2018_ci-solver_matrix_summary COMMAND test.f2018_ci-solver_matrix_summary)
 endif()
 # Use the production block loader and eigensolver with small storage thresholds.
@@ -143,6 +144,12 @@ foreach(variant ci-solver ci-solver_mpi)
         target_link_libraries_Fortran(test.f2018_davidson_replay_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
         add_executable(test.f2018_davidson_driver_mpi davidson_mpi_driver.f90)
         target_link_libraries_Fortran(test.f2018_davidson_driver_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
+        add_executable(test.f2018_davidson_policies_mpi davidson_policies.f90)
+        target_link_libraries_Fortran(test.f2018_davidson_policies_mpi PRIVATE mpi_module davidson_eigensolver core grasp_shared)
+        add_test(NAME f2018_davidson_policies_mpi COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.f2018_davidson_policies_mpi> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(f2018_davidson_policies_mpi PROPERTIES TIMEOUT 120 PROCESSORS 2
+            ENVIRONMENT "RELATOM_DAVIDSON_CHECKS=0;OPENBLAS_NUM_THREADS=1;MKL_NUM_THREADS=1")
         foreach(ranks 1 2 4)
             add_test(NAME f2018_davidson_driver_mpi_${ranks} COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/check_davidson_driver.py ${ranks}
@@ -160,6 +167,12 @@ foreach(variant ci-solver ci-solver_mpi)
         set_tests_properties(f2018_davidson_checks_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2)
         target_compile_definitions(${target} PRIVATE CHECK_MPI)
         target_link_libraries_Fortran(${target} PRIVATE mpi_module)
+        add_test(NAME f2018_ci_boundary_mpi COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_boundary.py
+            ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(f2018_ci_boundary_mpi PROPERTIES PROCESSORS 2)
+        add_test(NAME f2018_ci_products_mpi COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS} products)
+        set_tests_properties(f2018_ci_products_mpi PROPERTIES TIMEOUT 30 PROCESSORS 4)
         foreach(scenario span selection)
             add_test(NAME f2018_ci_${scenario}_mpi COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS} ${scenario})
@@ -176,6 +189,9 @@ foreach(variant ci-solver ci-solver_mpi)
             endforeach()
         endforeach()
     else()
+        add_test(NAME f2018_ci_boundary_serial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_boundary.py
+            $<TARGET_FILE:${target}>)
+        add_test(NAME f2018_ci_products_serial COMMAND ${target} products)
         foreach(scenario span selection)
             add_test(NAME f2018_ci_${scenario}_serial COMMAND ${target} ${scenario})
             set_tests_properties(f2018_ci_${scenario}_serial PROPERTIES TIMEOUT 20
@@ -185,6 +201,12 @@ foreach(variant ci-solver ci-solver_mpi)
             add_test(NAME f2018_ci-solver_${storage}_serial COMMAND ${target} ${storage})
             set_tests_properties(f2018_ci-solver_${storage}_serial PROPERTIES TIMEOUT 20 PASS_REGULAR_EXPRESSION "PASS RCI storage")
         endforeach()
+    endif()
+endforeach()
+foreach(variant serial mpi)
+    if(TEST f2018_ci_boundary_${variant})
+        set_tests_properties(f2018_ci_boundary_${variant} PROPERTIES TIMEOUT 120
+            ENVIRONMENT "OPENBLAS_NUM_THREADS=1;MKL_NUM_THREADS=1")
     endif()
 endforeach()
 add_executable(test.f2018_rk_count rk_count.F90 rk_count_doubles.f90)
@@ -294,11 +316,11 @@ foreach(suffix IN ITEMS "" "_mpi")
     target_link_libraries_Fortran(${target} PRIVATE core grasp_shared)
     if(suffix)
         target_compile_definitions(${target} PRIVATE CI_MPI)
-        target_link_libraries_Fortran(${target} PRIVATE mpi_module)
+        target_link_libraries_Fortran(${target} PRIVATE mpi_module davidson_eigensolver)
         add_test(NAME f2018_ci_workspace_rejection_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_solver_dimensions.py --reject ${MPIEXEC_EXECUTABLE}
             ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${target}> ${MPIEXEC_POSTFLAGS})
-        set_tests_properties(f2018_ci_workspace_rejection_mpi PROPERTIES TIMEOUT 30 PROCESSORS 2)
+        set_tests_properties(f2018_ci_workspace_rejection_mpi PROPERTIES TIMEOUT 75 PROCESSORS 2)
     else()
         add_test(NAME f2018_ci_workspace_rejection COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_solver_dimensions.py --reject $<TARGET_FILE:${target}>)

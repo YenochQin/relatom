@@ -1,6 +1,7 @@
 ! Cache group contractions for the current EOL mixing coefficients and level weights.
 module mcp_density_contractions
     use iso_fortran_env, only: int64, real64
+    use solver_dimensions, only: davidson_options, davidson_workspace_size
     use grasp_parameters, only: orbital_index_radix
     use mcp_file_metadata, only: max_mcp_file_multipole_rank
     use hamiltonian_symmetry_blocks, only: symmetry_block_count
@@ -44,19 +45,22 @@ contains
         mcp_epoch = mcp_epoch + 1
     end subroutine begin_density_epoch
 
-    subroutine record_solver_workspace(csf_count, row_count, highest_root, mixing_size)
+    subroutine record_solver_workspace(csf_count, row_count, highest_root, mixing_size, options)
+        type(davidson_options), intent(in) :: options
         integer, intent(in) :: csf_count, highest_root, mixing_size
         integer(int64), intent(in) :: row_count
-        integer(int64) :: csf_count_wide, highest_root_wide, davidson_subspace_limit, packed_submatrix_order, solver_workspace_bytes
+        integer :: limit, workspace_elements
+        integer(int64) :: csf_count_wide, highest_root_wide, packed_submatrix_order, solver_workspace_bytes
         csf_count_wide = csf_count
         highest_root_wide = highest_root
-        davidson_subspace_limit = min(csf_count_wide,2*highest_root_wide+80)
-        packed_submatrix_order = min(csf_count_wide,4000_int64)
+        limit = options%subspace_limit(csf_count,highest_root)
+        workspace_elements = davidson_workspace_size(csf_count,highest_root,limit)
+        if (workspace_elements == 0) call fail_input_io_mpi(0,-1,"Invalid MCDHF solver workspace")
+        packed_submatrix_order = options%initial_order(csf_count)
         ! Sparse matrix, mixing vectors, Davidson work arrays and packed LAPACK initialization.
         solver_workspace_bytes = 12*row_count + 8*(csf_count_wide+1) + 16_int64*mixing_size
         if (csf_count_wide > 1) solver_workspace_bytes = solver_workspace_bytes + &
-            & 8*(2*csf_count_wide*davidson_subspace_limit+2*davidson_subspace_limit**2+11*davidson_subspace_limit+ &
-            & highest_root_wide) + 24*csf_count_wide + 4*(7*davidson_subspace_limit+highest_root_wide) + &
+            8_int64*workspace_elements + 24*csf_count_wide + 4*(7_int64*limit+highest_root_wide) + &
             4*packed_submatrix_order*(packed_submatrix_order+1) + 8*packed_submatrix_order*min(highest_root_wide, &
                 & packed_submatrix_order) + 96*packed_submatrix_order
         solver_workspace_reserve_bytes = max(solver_workspace_reserve_bytes,solver_workspace_bytes)

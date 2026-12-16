@@ -12,6 +12,11 @@
 
 MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[RCI 构建说明](../ci-solver/README.md#构建)
 
+[统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
+直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
+`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
+
 ## 计算流程
 
 1. MPI 初始化后，集体打开描述符块和各 rank 的本地 `.rci.rankNNN.restart`。rank 0 读取目标根和物理选项。零阶优先选项从描述符头取各块截止位置。[入口](../ci-solver_mpi/rci_mpi_main.f90) · [分区选项](../ci-solver_mpi/read_ci_options.f90)

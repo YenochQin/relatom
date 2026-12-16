@@ -1,5 +1,6 @@
 """Exercise the real selection parser before either solver can create mixing output."""
 
+import os
 import re
 import subprocess
 import sys
@@ -13,12 +14,17 @@ def main() -> None:
             path = Path(directory) / "boundary.cimix"
             marker = b"previous run"
             path.write_bytes(marker)
-            result = subprocess.run(
-                sys.argv[2:], cwd=directory, input="1 30\n", text=True, capture_output=True, timeout=20, check=False
-            )
-            output = result.stdout + result.stderr
-            assert result.returncode != 0 and "Invalid solver dimensions in block 1" in output, output
-            assert path.read_bytes() == marker, "previous mixing output changed"
+            for profile in ("default", "compact", "unknown"):
+                result = subprocess.run(
+                    sys.argv[2:], cwd=directory, input="1 30\n", text=True, capture_output=True,
+                    env=os.environ | {"RELATOM_DAVIDSON_PROFILE": profile}, timeout=20, check=False,
+                )
+                output = result.stdout + result.stderr
+                diagnostic = "Invalid solver dimensions in block 1"
+                if profile == "unknown":
+                    diagnostic = "RELATOM_DAVIDSON_PROFILE must be default or compact"
+                assert result.returncode != 0 and diagnostic in output, output
+                assert path.read_bytes() == marker, "previous mixing output changed"
         return
     program = Path(sys.argv[1])
     subprocess.run([program], check=True, timeout=10)
@@ -29,12 +35,18 @@ def main() -> None:
         ("above", "1 2", 2, 2, ""),
         ("above", "1 30", 0, 0, "Invalid solver dimensions in block 1"),
         ("above", "1-30", 0, 0, "Invalid solver dimensions in block 1"),
+        ("above_compact", "1 30", 2, 30, ""),
+        ("compact", "1 30", 2, 30, ""),
+        ("over_compact", "1 30", 0, 0, "Invalid solver dimensions in block 1"),
+        ("highest", "1 2000", 2, 2000, ""),
+        ("highest", "2001", 0, 0, "requires at least one valid"),
         ("single", "1", 1, 1, ""),
         ("multiple", "1\n1 3\n2", 4, 3, ""),
         ("mixing", "1-30\n" * 12, 0, 0, "mixing coefficient offset overflow in block 12"),
     ):
         result = subprocess.run(
-            [program, mode], input=selection + "\n", text=True, capture_output=True, timeout=10, check=False
+            [program, mode], input=selection + "\n", text=True, capture_output=True, timeout=10, check=False,
+            env=os.environ | {"RELATOM_DAVIDSON_PROFILE": "compact" if mode.endswith("compact") else "default"},
         )
         output = result.stdout + result.stderr
         if diagnostic:

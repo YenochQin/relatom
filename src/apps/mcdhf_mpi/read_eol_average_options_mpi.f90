@@ -6,12 +6,11 @@ module read_eol_average_options_mpi_interface
     public :: read_eol_average_options_mpi
 contains
 
-    subroutine read_eol_average_options_mpi(block_labels)
+    subroutine read_eol_average_options_mpi(block_labels, options)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
-        use scf_policy, only: choice_length, option_names, read_scf_policy, configure_scf_policy, &
-            initial_extra_updates, write_scf_policy
-        use mpi_state, only: mpi_character
+        use solver_dimensions, only: davidson_options
+        use scf_policy, only: initial_extra_updates, write_scf_policy
         use grasp_parameters,    only: max_orbitals
         use transition_block_indices, only: level_block_indices
         use scf_damping_factors, only: mixing_damping_factors, orbital_damping_factors
@@ -29,7 +28,6 @@ contains
         use correlation_orbital_flags, only: is_correlation_orbital
         use scf_iteration_state, only: orbital_self_consistency_errors, radial_solution_methods
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_double_precision, mpi_error_code, mpi_integer, mpi_rank
-        use solver_dimensions, only: mcdhf_mpi_policy
         use block_level_selection, only: read_block_level_selection
         use mpi_io_errors, only: abort_input_mpi
 
@@ -42,26 +40,15 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         character  :: block_labels(*)*8
 
         ! Local declarations
-        integer :: storage_status, invalid_policy
-        character(choice_length) :: choices(3)
+        integer :: storage_status
         integer :: selected_subshell_index
         integer  :: selected_orbital_indices(max_orbitals)
         integer :: orbital_order_index, selected_subshell_count, varied_orbital_order_index, selected_orbital_index, &
             & selected_level_offset, symmetry_block_index, level_index
-
-        if (mpi_rank == 0) call read_scf_policy(choices)
-        call mpi_bcast(choices, size(choices)*choice_length, mpi_character, 0, mpi_comm_world, mpi_error_code)
-        call configure_scf_policy(choices,invalid_policy)
-        if (invalid_policy /= 0) then
-            if (mpi_rank == 0) then
-                write(output_unit,'(2a)') "Invalid SCF policy ",trim(option_names(invalid_policy))
-                flush(output_unit)
-            end if
-            call abort_input_mpi()
-        end if
 
         ! Allocate the selection arrays for each symmetry block.
 
@@ -72,7 +59,7 @@ contains
 
 
         if (mpi_rank == 0) then
-            call read_block_level_selection (block_labels, abort_input_mpi, mcdhf=mcdhf_mpi_policy)
+            call read_block_level_selection(block_labels,options,.true.,abort_input_mpi)
         end if
 
         call mpi_bcast (selected_level_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)

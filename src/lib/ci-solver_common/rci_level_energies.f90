@@ -15,7 +15,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm
-        use angular_symmetry_labels, only: format_j_label, parity_labels
+        use angular_symmetry_labels, only: format_j_label, format_level_label, parity_labels
         implicit none (type, external)
 
         ! Arguments
@@ -39,7 +39,8 @@ contains
             ecm = energy_hartree*hartree_to_wavenumber_cm
             eev = energy_hartree*hartree_to_ev
             parity_label_index = (block_parity_sign + 3)/2
-            write (summary_output_unit, '(1i3,2x,2a,3es23.14e3)') selected_level_index, format_j_label(block_two_j_plus_one), &
+            write (summary_output_unit, '(a4,1x,2a,3es23.14e3)') format_level_label(selected_level_index), &
+                format_j_label(block_two_j_plus_one), &
                 parity_labels(parity_label_index), energy_hartree, &
                 & ecm, eev
         end do
@@ -54,7 +55,7 @@ contains
                     ecm = energy_hartree*hartree_to_wavenumber_cm
                     eev = energy_hartree*hartree_to_ev
                     parity_label_index = (block_parity_sign + 3)/2
-                    write (summary_output_unit, '(1i3,2x,2a,3es23.14e3)') selected_level_index, &
+                    write (summary_output_unit, '(a4,1x,2a,3es23.14e3)') format_level_label(selected_level_index), &
                         format_j_label(block_two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, ecm, eev
                 end do
@@ -69,7 +70,7 @@ contains
                     ecm = energy_hartree*hartree_to_wavenumber_cm
                     eev = energy_hartree*hartree_to_ev
                     parity_label_index = (block_parity_sign + 3)/2
-                    write (summary_output_unit, '(1i3,2x,2a,3es23.14e3)') selected_level_index, &
+                    write (summary_output_unit, '(a4,1x,2a,3es23.14e3)') format_level_label(selected_level_index), &
                         format_j_label(block_two_j_plus_one), parity_labels(parity_label_index), &
                         & energy_hartree, ecm, eev
                 end do

@@ -11,6 +11,11 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 势系数复用当前密度权重下的收缩结果。[格式与诊断选项](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
+[统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
+直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
+`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
+
 ## 计算流程
 
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)
@@ -19,15 +24,23 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 ## SCF 数值策略
 
-默认使用 `smooth` 乘子、`relative` 阻尼和 `scaled` 额外更新次数。rank 0 读取
-[三个环境变量](../mcdhf/README.md#scf-数值策略)并向所有进程广播。已有作业如需保留旧 MPI
-策略，可在启动器前设置以下变量。进程数须与角系数分片一致。
+串行和 MPI 使用[同一套默认值与交互问题](../mcdhf/README.md#scf-数值策略)。
+rank 0 读入回答，向所有进程广播。回答 `y` 或 `n` 时原有输入顺序不变。
 
-```fish
-env RELATOM_SCF_MULTIPLIER=sum RELATOM_SCF_DAMPING=consecutive RELATOM_SCF_EXTRA_UPDATES=extended mpiexec -n 2 mcdhf_mpi
+需要复现旧 MPI 策略时，在状态名后逐行回答如下。旧组合仍使用修复后的原点求积。
+
+```text
+p
+sum
+consecutive
+extended
+standard
+y
 ```
 
-旧组合仍使用修复后的原点求积。默认策略变化可能改变轨道、根序及退出轮次。
+启用[关联轨道保护](../mcdhf/README.md#关联轨道保护)时，在第四项回答 `guarded`。
+rank 0 广播重试和翻相决定。任一 rank 拒绝方法 4 候选，全部进程都恢复方法 3。
+默认关闭此额外通信路径。
 
 ## SCF 停止原因
 
@@ -35,7 +48,7 @@ rank 0 输出与[串行 SCF](../mcdhf/README.md#scf-停止原因)相同的分项
 
 ## 分块求解与跨轮交接
 
-[共用 MPI Davidson](../../lib/mpi/mpi_davidson.f90) 只在 rank 0 保存迭代基和缓存。阶数不超过 4000 的块直接采用前导子矩阵解。大块首次求解使用冷初猜，后续仅复用完整、有限、正交归一且根号可对应的上一轮向量。跳号、缺列或失效时回退到完整冷初猜。每次求解均用当前 Hamiltonian 重新计算乘积。
+[共用 MPI Davidson](../../lib/mpi/mpi_davidson.f90) 只在 rank 0 保存迭代基和缓存。阶数不超过 2000 的块直接采用前导子矩阵解。大块首次求解使用冷初猜，后续仅复用完整、有限、正交归一且根号可对应的上一轮向量。跳号、缺列或失效时回退到完整冷初猜。每次求解均用当前 Hamiltonian 重新计算乘积。
 
 rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmidt 正交化，最后广播每块能量和向量。设 `RELATOM_DAVIDSON_CHECKS=1` 可查看[迭代诊断](../../lib/davidson_eigensolver/readme.md#mpi-诊断)及每次密度更新前的 `scf_coefficients` 和 `scf_energies` 逐位比较。阻尼后的向量不使用未阻尼本征残差判据。
 

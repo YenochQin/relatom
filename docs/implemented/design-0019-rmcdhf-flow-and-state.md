@@ -125,9 +125,10 @@ IF (ABS((WTAEV - WTAEV0)/WTAEV) < 0.001*ACCY) CONVG = .TRUE.
 [MANEIG](../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90) 的路径不能一概称为 Davidson：
 
 - `NCF=1` 为直接处理的特殊情况。
-- 当前阈值 `N1000=4000`；`NCF<=4000` 由 `INIEST2` 得到结果，不调用大矩阵 Davidson。
-- 较大 block 在初次对角化时用 `INIEST2` 建初猜，后续可复用现有本征向量，
-  再调用 `GDVD`，通过回调 `SPICMV2` 计算稀疏矩阵与向量乘积。
+- 原基线的直接解边界为 4000。[现行配置](../../src/lib/davidson_eigensolver/readme.md#生产配置)
+  将直接解和冷初猜上限统一为 2000。阶数不超过 2000 的块直接求解。
+- 较大块用前 2000 行列求冷初猜，后续可复用完整的旧混合向量，再用 Davidson 迭代。
+  [Zn I AS2 分块计时](../reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)记录了 3066 阶块切换后的热启动开销。
 
 [NEWCO](../../src/apps/mcdhf/update_scf_mixing.f90) 使用新混合系数归一化权重、
 计算平均能量 `WTAEV`、有效占据数 `UCF` 和 CSF 权重，供下一轮势与轨道方程使用。

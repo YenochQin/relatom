@@ -7,7 +7,7 @@ import sys
 def check(command: list[str]) -> None:
     mpi = len(command) > 1
     for storage in ("disk", "dense"):
-        for fault, diagnostic in (
+        cases = [
             ("ok", "initial basis returned"),
             ("failed", "status=1"),
             (
@@ -20,7 +20,10 @@ def check(command: list[str]) -> None:
                 "nan",
                 "status=-1002" if mpi else "Nonfinite initial Hamiltonian eigenpairs",
             ),
-        ):
+        ]
+        if mpi and storage == "disk":
+            cases.extend((fault, "Invalid CI restart row") for fault in ("badrow", "badvalue"))
+        for fault, diagnostic in cases:
             result = subprocess.run(
                 [*command, storage, fault],
                 capture_output=True,

@@ -20,6 +20,19 @@ module angular_symmetry_labels
 
 contains
 
+    ! The fourth character occupies one former separator column. Preserve
+    ! the existing three-column alignment for levels below 1000.
+    pure function format_level_label(level) result(label)
+        integer, intent(in) :: level
+        character(4) :: label
+
+        if (level < 1000) then
+            write(label,"(i3)") level
+        else
+            write(label,"(i4)") level
+        end if
+    end function
+
     ! GRASP output uses at least four columns for J. Larger labels grow to fit.
     pure function format_j_label(two_j_plus_one) result(label)
         integer, intent(in) :: two_j_plus_one

@@ -9,10 +9,10 @@ contains
 
     ! Solve small blocks in the packed leading submatrix. Larger blocks use sparse Davidson iterations.
     subroutine diagonalize_hamiltonian_block(first_davidson_solve, print_details, symmetry_block_index, &
-        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
+        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
-        use solver_dimensions, only: mcdhf_policy, davidson_workspace_size
+        use solver_dimensions, only: davidson_options, davidson_workspace_size
         use mcdhf_initial_basis, only: reuse_complete_basis
         use ci_root_phase, only: orient_ci_root
         use atomic_calculation_state, only: requested_level_indices
@@ -31,6 +31,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(in) ::  first_davidson_solve
         integer, intent(in) :: symmetry_block_index
         integer, intent(in) :: block_csf_offset
@@ -40,7 +41,7 @@ contains
         logical  :: print_details
 
         ! Local declarations
-        integer, parameter :: submatrix_order_limit = mcdhf_policy%leading_order
+        integer :: submatrix_order_limit
         integer :: storage_status, levels
         integer :: requested_davidson_root_count, subspace_limit, real_workspace_size, effective_davidson_root_count, &
             & initial_vector_count, iteration_limit, &
@@ -61,10 +62,11 @@ contains
             csf_mixing_coefficients(block_mixing_offset+1) = 1.0_real64
         else
             ! Size the workspace from the largest requested eigenpair index.
+            submatrix_order_limit = options%initial_order(csf_count)
             requested_davidson_root_count = highest_selected_level_by_block(symmetry_block_index)
             if (requested_davidson_root_count < 1 .or. requested_davidson_root_count > min(csf_count,submatrix_order_limit)) &
                 error stop "Invalid MCDHF initial root interval"
-            subspace_limit = mcdhf_policy%subspace_limit(csf_count,requested_davidson_root_count)
+            subspace_limit = options%subspace_limit(csf_count,requested_davidson_root_count)
             real_workspace_size = davidson_workspace_size(csf_count,requested_davidson_root_count,subspace_limit)
             if (real_workspace_size == 0) error stop "MCDHF Davidson workspace offsets overflow"
             allocate(real_workspace(real_workspace_size), stat=storage_status)
@@ -72,10 +74,10 @@ contains
 
             effective_davidson_root_count = min(requested_davidson_root_count,csf_counts_by_block(symmetry_block_index))
             initial_vector_count = effective_davidson_root_count
-            iteration_limit = min(requested_davidson_root_count*200,csf_count)
+            iteration_limit = options%mcdhf_iteration_limit(csf_count,requested_davidson_root_count)
             ! Davidson needs every column through the largest requested root.
             warm = .false.
-            if (.not. first_davidson_solve .and. csf_count > submatrix_order_limit) then
+            if (.not. first_davidson_solve .and. subspace_limit > 0) then
                 levels = eigenvector_counts_by_block(symmetry_block_index)
                 warm = reuse_complete_basis(requested_level_indices(block_eigenvalue_offset+1:block_eigenvalue_offset+levels), &
                     initial_vector_count, csf_count, block_mixing_offset, real_workspace)
@@ -87,7 +89,7 @@ contains
 
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
-            if (csf_count > submatrix_order_limit) then
+            if (subspace_limit > 0) then
                 write (output_unit, "(a,/,a,t32,a,i0,/,a,t32,a,i0)") &
                     "Davidson eigensolver", "iteration_limit", "= ", iteration_limit, &
                     "requested_davidson_root_count", "= ", requested_davidson_root_count
@@ -96,14 +98,16 @@ contains
 
                 ! Call Davidson eigensolver
 
-                expansion_block_size = 1
+                expansion_block_size = options%expansion_width(effective_davidson_root_count,.false.)
+                call options%report_block(csf_count,effective_davidson_root_count,subspace_limit, &
+                    expansion_block_size,iteration_limit)
                 lowest_pair_index = 1
                 highest_pair_index = effective_davidson_root_count
                 integer_workspace_size = 6*subspace_limit + requested_davidson_root_count
-                eigenvalue_tolerance = 1.0e-17_real64
+                eigenvalue_tolerance = options%eigenvalue_tolerance
 
-                coefficient_tolerance = 1.0e-9_real64
-                residual_tolerance = 1.0e-9_real64
+                coefficient_tolerance = options%coefficient_tolerance
+                residual_tolerance = options%residual_tolerance
                 ! Store the diagonals in a separate array and make it global
                 allocate(matrix_diagonal(csf_count), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate matrix_diagonal"

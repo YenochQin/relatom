@@ -3,6 +3,8 @@ program rci_mpi_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
+    use solver_dimensions, only: davidson_options
+    use mpi_davidson, only: read_mpi_davidson_options
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
@@ -59,6 +61,7 @@ program rci_mpi_main
     use mpi_utilities, only: initialize_mpi_runtime_with_status, show_mpi_help_and_stop
     use mpi_utilities, only: finish_mpi_application
     implicit none (type, external)
+    type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer, parameter :: nblk=50
     integer(int64) :: matrix_generation
@@ -80,6 +83,7 @@ program rci_mpi_main
         & start_clock_count,       &
         startup_directory, permanent_directory, scratch_directory, "RCI_MPI", banner=ci_solver_banner, &
             startup=ci_solver_mpi_startup)
+    call read_mpi_davidson_options(options)
     call resolve_matrix_reuse_directory(startup_directory)
     call set_breit_abort_handler(abort_input_mpi)
 
@@ -140,7 +144,7 @@ program rci_mpi_main
         call check_ci_integral_basis(abort_input_mpi)
         ! Validate the requested eigenpairs before writing mixing and restart records.
         if (mpi_rank == 0 .and. is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
-        call open_mixing_output_mpi (state_path_prefix, block_labels)
+        call open_mixing_output_mpi (state_path_prefix, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         if (mpi_rank == 0) call write_run_stage("Configuration interaction")
         call bind_matrix_run(restart_file_path, is_restart)
@@ -160,7 +164,7 @@ program rci_mpi_main
         ! Proceed with the CI calculation
         if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart)
+        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
         if (mpi_rank == 0) call close_output(summary_output_unit, trim(state_path_prefix)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)

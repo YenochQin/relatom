@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "purpose": "Read optional SCF policy answers in the MCDHF dialogue and record them before other settings.",
+  "previous_manifest_sha256": "50c3d88b858cc884c1c52370c59d040bcc0d74fde1f16306417f1d2972317460",
+  "files": {
+    "src/appl/rmcdhf/getold.f90": {
+      "before_suite_sha256": "1591ebb324ad62a77000657238b6828b9f3238328f5866e8b4c66c17d4d547ec",
+      "after_suite_sha256": "a26c1699992568fcaa2bd1f5f04122eb65c5ff6b4eff59a0aec02855929b7ddf"
+    },
+    "src/appl/rmcdhf/rscfvu.f90": {
+      "before_suite_sha256": "d63a05fe5f1f6eb7862eb6aa3e11e43005bc1631745088c7a3f1169b4426e7b4",
+      "after_suite_sha256": "1b0c18c070d389d66a5d4fb100e2d77369b8c8e992f452cf6b6378c51dd20eb1"
+    },
+    "src/appl/rmcdhf_mpi/getoldmpi.f90": {
+      "before_suite_sha256": "fadafd70abd9548fa2bdbc7c724258f88053d67fde33d805627e19477b15586a",
+      "after_suite_sha256": "2b1f9993e1eb0a8ebd7b01534a4ff1cf7dc19465994f2451dfbf22e2aa778b67"
+    },
+    "src/appl/rmcdhf_mpi/rscfmpivu.f90": {
+      "before_suite_sha256": "9ecafbcf8303d78acc0b589b9d39d53a4b817f480afacd6c8b99e589c30c7aa7",
+      "after_suite_sha256": "67365fae1cf736aad644f50ea019a45fb1f945b6a154c5616137703373ee0874"
+    }
+  }
+}

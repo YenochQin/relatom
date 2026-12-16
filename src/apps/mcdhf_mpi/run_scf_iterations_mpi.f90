@@ -9,23 +9,22 @@ module run_scf_iterations_mpi_interface
     public :: run_scf_iterations_mpi
 contains
 
-    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path)
+    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path, options)
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_passed, energy_disabled, valid_scf_tolerance, write_scf_stop
-        use solver_dimensions, only: block_offsets
+        use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
         use calculation_input_defaults, only: nondefault_options_flag
         use atomic_calculation_state, only: working_tolerance, selected_level_count, &
-            maximum_scf_iterations, orbital_updates_per_scf_iteration, level_average_weights
+            maximum_scf_iterations, orbital_updates_per_scf_iteration
         use debug_output_settings, only: rmcdhf_debug_flags
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
         use fixed_orbital_flags, only: is_orbital_fixed
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             symmetry_block_count
-        use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, lagrange_multiplier_count
         use mcp_density_contractions, only: release_contractions, begin_density_epoch
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_logical, mpi_rank
@@ -35,7 +34,7 @@ contains
         use orbital_csf_basis, only: csf_count, orbital_count
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use scf_orbital_order, only: orbital_update_order
-        use scf_iteration_state, only: reset_scf_history, release_eol_selection
+        use scf_iteration_state, only: reset_scf_history, release_scf_workspace
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
             exchange_coefficient_capacity, y_potential_coefficient_capacity, direct_coefficients, exchange_coefficients, &
             y_potential_coefficients, direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels
@@ -59,6 +58,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(davidson_options), intent(in) :: options
         logical, intent(in) :: extended_optimal_level
         character  :: output_wavefunction_path*(*)
 
@@ -103,8 +103,6 @@ contains
             end if
             call mpi_bcast (sort_by_self_consistency, 1, mpi_logical, 0, mpi_comm_world, mpi_error_code)
         end if
-
-        ! Deallocate storage that will no longer be used
 
         ! Allocate and fill in auxiliary arrays
 
@@ -156,7 +154,7 @@ contains
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (extended_optimal_level) then
-            call solve_hamiltonian_blocks_mpi (first_davidson_solve)
+            call solve_hamiltonian_blocks_mpi (first_davidson_solve,options)
             call update_scf_mixing_mpi (weighted_average_energy)
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             call agree_scf_action(energy_status, 0, "energy")
@@ -214,7 +212,7 @@ contains
 
             if (extended_optimal_level) then
                 call release_contractions()
-                call solve_hamiltonian_blocks_mpi(first_davidson_solve)
+                call solve_hamiltonian_blocks_mpi(first_davidson_solve,options)
                 call update_scf_mixing_mpi (weighted_average_energy)
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
                     previous_weighted_average_energy, working_tolerance)
@@ -246,103 +244,9 @@ contains
         end if
         if (mpi_rank == 0) call finish_summary
         ! Deallocate storage
-        if (associated(level_average_weights)) then
-            deallocate(level_average_weights)
-        else
-            write(error_unit,'(a)') "run_scf_iterations_mpi: level_average_weights is not allocated"
-        end if
-
-        if (lagrange_multiplier_count > 0) then
-            if (associated(lagrange_orbital_pair_labels)) then
-                deallocate(lagrange_orbital_pair_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: lagrange_orbital_pair_labels is not allocated"
-            end if
-            if (associated(lagrange_multiplier_values)) then
-                deallocate(lagrange_multiplier_values)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: lagrange_multiplier_values is not allocated"
-            end if
-        end if
+        call release_scf_workspace(extended_optimal_level)
+        if (extended_optimal_level) deallocate(level_two_j_plus_one,level_parity_signs)
         call release_shared_csf()
-
-        if (direct_coefficient_capacity > 0) then
-            if (allocated(direct_coefficients)) then
-                deallocate(direct_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: direct_coefficients is not allocated"
-            end if
-            if (allocated(direct_orbital_indices)) then
-                deallocate(direct_orbital_indices)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: direct_orbital_indices is not allocated"
-            end if
-            direct_coefficient_capacity = 0
-        end if
-
-        if (exchange_coefficient_capacity > 0) then
-            if (allocated(exchange_coefficients)) then
-                deallocate(exchange_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: exchange_coefficients is not allocated"
-            end if
-            if (allocated(exchange_coefficient_labels)) then
-                deallocate(exchange_coefficient_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: exchange_coefficient_labels is not allocated"
-            end if
-            exchange_coefficient_capacity = 0
-        end if
-
-        if (y_potential_coefficient_capacity > 0) then
-            if (allocated(y_potential_coefficients)) then
-                deallocate(y_potential_coefficients)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: y_potential_coefficients is not allocated"
-            end if
-            if (allocated(y_potential_coefficient_labels)) then
-                deallocate(y_potential_coefficient_labels)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: y_potential_coefficient_labels is not allocated"
-            end if
-            y_potential_coefficient_capacity = 0
-        end if
-
-        if (extended_optimal_level) then
-            deallocate(shifted_eigenvalues)
-            deallocate(csf_mixing_coefficients)
-            if (associated(level_two_j_plus_one)) then
-                deallocate(level_two_j_plus_one)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: level_two_j_plus_one is not allocated"
-            end if
-            if (associated(level_parity_signs)) then
-                deallocate(level_parity_signs)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: level_parity_signs is not allocated"
-            end if
-            call release_eol_selection()
-            if (associated(mean_energy_by_block)) then
-                deallocate(mean_energy_by_block)
-            else
-                write(error_unit,'(a)') "run_scf_iterations_mpi: mean_energy_by_block is not allocated"
-            end if
-        end if
-        if (associated(csf_offsets_by_block)) then
-            deallocate(csf_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations_mpi: csf_offsets_by_block is not allocated"
-        end if
-        if (associated(eigenvalue_offsets_by_block)) then
-            deallocate(eigenvalue_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations_mpi: eigenvalue_offsets_by_block is not allocated"
-        end if
-        if (associated(mixing_offsets_by_block)) then
-            deallocate(mixing_offsets_by_block)
-        else
-            write(error_unit,'(a)') "run_scf_iterations_mpi: mixing_offsets_by_block is not allocated"
-        end if
 
         return
     end subroutine run_scf_iterations_mpi

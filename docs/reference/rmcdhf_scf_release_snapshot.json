@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "purpose": "Release shared SCF work arrays on every normal return and separate CSF ownership from multiplier counts.",
+  "previous_manifest_sha256": "a85099c9ad6433a23548dfdb66a2f07a803a6f1a409e0980af3bde793a1c8ef0",
+  "files": {
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "29db3cbbac3bda277f1a10f6e7ac473924d7db8a7d7398428f7a344bcf64726f",
+      "after_suite_sha256": "79e701898c46c1a3e9af067317b5ec382427284f6a99eba2f7334066f0f27289"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "593cf296af5fa470f4b64af7171cac72fd819190b68d94fbaf13b6827915537b",
+      "after_suite_sha256": "cdb3a362d5ed4070595313848816cd5dee6a08c7fc4974eec14627f44f44bbf5"
+    }
+  }
+}

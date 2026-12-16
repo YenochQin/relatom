@@ -3,7 +3,7 @@ module diagonalize_hamiltonian_block_mpi_interface
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
     use mcdhf_initial_basis, only: reuse_complete_basis
     use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
-    use solver_dimensions, only: mcdhf_mpi_policy
+    use solver_dimensions, only: davidson_options
     use mpi_davidson, only: mpi_davidson_session, allocate_davidson_workspace, check_block_parameters
     use mpi_davidson_checks, only: check_mpi
     use mpi_state, only: mpi_process_count, mpi_rank, mpi_bcast, mpi_logical, mpi_comm_world
@@ -22,10 +22,11 @@ module diagonalize_hamiltonian_block_mpi_interface
     public :: diagonalize_hamiltonian_block_mpi
 contains
     subroutine diagonalize_hamiltonian_block_mpi(first_davidson_solve, print_details, symmetry_block_index, &
-        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count)
+        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options)
+        type(davidson_options), intent(in) :: options
         logical, intent(in) :: first_davidson_solve, print_details
         integer, intent(in) :: symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count
-        integer, parameter :: leading_order = mcdhf_mpi_policy%leading_order
+        integer :: leading_order, width
         integer :: n, roots, levels, limit, budget, column, level, root, destination, source, status, iterations, products
         real(real64), allocatable :: workspace(:), diagonal(:)
         type(mpi_davidson_session) :: session
@@ -33,10 +34,11 @@ contains
 
         active_block_index = symmetry_block_index
         n = csf_count
+        leading_order = options%initial_order(n)
         roots = highest_selected_level_by_block(symmetry_block_index)
         levels = eigenvector_counts_by_block(symmetry_block_index)
         call check_block_parameters([symmetry_block_index,n,roots,levels,block_csf_offset,block_eigenvalue_offset, &
-            block_mixing_offset])
+            block_mixing_offset,options%direct_diagonalization_limit,leading_order,options%extra_subspace_columns])
         if (n /= csf_counts_by_block(symmetry_block_index) .or. block_csf_offset < 0 .or. &
             block_csf_offset > total_csf_count-n .or. block_eigenvalue_offset < 0 .or. block_mixing_offset < 0 .or. &
             levels < 1 .or. levels > roots .or. roots > min(leading_order,n) .or. &
@@ -51,8 +53,7 @@ contains
                 csf_mixing_coefficients(block_mixing_offset+1) = 1
                 return
             end if
-            limit = 0
-            if (n > leading_order) limit = mcdhf_mpi_policy%subspace_limit(n,roots)
+            limit = options%subspace_limit(n,roots)
             call allocate_davidson_workspace(n,roots,limit,workspace)
             warm = .false.
             if (mpi_rank == 0 .and. limit > 0 .and. .not. first_davidson_solve) &
@@ -63,7 +64,9 @@ contains
                 stored_segment_end_offsets,matrix_partner_indices,symmetry_block_index)
 
             if (limit > 0) then
-                budget = min(roots*200,n)
+                budget = options%mcdhf_iteration_limit(n,roots)
+                width = options%expansion_width(roots,.false.)
+                if (mpi_rank == 0) call options%report_block(n,roots,limit,width,budget)
                 if (mpi_rank == 0) write(output_unit,'(a,/,a,t32,a,i0,/,a,t32,a,i0,/,a,l1)') &
                     "Davidson eigensolver", "iteration_limit", "= ", budget, &
                     "requested_davidson_root_count", "= ", roots, "Davidson warm start=", warm
@@ -74,8 +77,8 @@ contains
                     diagonal(column) = hamiltonian_values(stored_segment_end_offsets(column))
                 end do
                 call allreduce_mpi_real_sum(diagonal,n)
-                call session%solve(multiply_mpi_sparse_matrix,symmetry_block_index,2,diagonal,roots,limit,1,budget, &
-                    workspace,iterations,products,status,report=print_details)
+                call session%solve(multiply_mpi_sparse_matrix,symmetry_block_index,2,diagonal,roots,limit,width,budget, &
+                    workspace,iterations,products,status,report=print_details,options=options)
                 if (status /= 0) then
                     call abort_input_mpi()
                     return

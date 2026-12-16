@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import os
 import re
 import shutil
 import struct
@@ -16,10 +15,8 @@ from compare_first_sweep import NUCLEUS, check_diagnostics, prepare_inputs, read
 from native_fixture import descriptors
 
 
-def run(command: list[str], answers: str, work: Path, **policy: str) -> str:
-    env = {key: value for key, value in os.environ.items() if not key.startswith("RELATOM_SCF_")}
-    env.update(policy)
-    result = subprocess.run(command, cwd=work, input=answers, text=True, capture_output=True, timeout=60, env=env)
+def run(command: list[str], answers: str, work: Path) -> str:
+    result = subprocess.run(command, cwd=work, input=answers, text=True, capture_output=True, timeout=60)
     log = result.stdout + result.stderr
     if result.returncode or "Calculation Completed :" not in log:
         raise RuntimeError(f"{command} failed ({result.returncode})\n{log}")
@@ -73,6 +70,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     limited = "Self-consistent field did not converge within maximum_scf_iterations"
     log, _ = solve(1)
     assert limited in log and "Converged after" not in log
+    assert "SCF multiplier (" not in log
     assert log.count("SCF policy multiplier=smooth damping=relative\nSCF extra_updates=scaled") == 1
     assert "SCF stop reason=limit" in log and "energy=first" in log
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1"]
@@ -160,14 +158,35 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
 
     # Use the same initial spinors on both sides of the legacy contrast cutoff.
     (state / "sweep.initial.wfn").write_bytes(initial)
+    # Leave both orbitals in method 3. Fixed half damping makes the first
+    # continuous 1s trial almost cancel the input spinor before normalization.
+    for damping in ("relative", "fixed=0.5"):
+        # Empty answers keep the multiplier and extra-update defaults.
+        invalid = "fixed=1\n" if damping == "fixed=0.5" else ""
+        answers = f"sweep\np\n\n{invalid}{damping}\n\nguarded\ny\n1 2\n9\n4 1\n1s 2s\n\n24\n"
+        log = run(solver, answers, launch)
+        assert log.count("SCF correlation radial guard enabled") == 1
+        assert log.count("Orbital damping (") == 1 + bool(invalid)
+        assert log.count("SCF multiplier (") == 1
+        recorded = (launch / "sweep.rmcdhf.log").read_text().splitlines()
+        assert [line.split("!")[0].strip() for line in recorded[:7]] == [
+            "sweep", "p", "smooth", damping, "scaled", "guarded", "y",
+        ]
+        assert "SCF radial guard accepted method 4 orbital=1" in log, log
+        assert "SCF stop reason=energy " in log
+        if damping == "fixed=0.5":
+            assert "SCF radial guard aligned orbital=1" in log
+        block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
+        assert block.roots == [1, 2]
+        assert abs(block.energies[0] - (-93.97899354)) < 1e-5
+        assert all(math.isfinite(x) for x in block.energies)
+
     gaps: dict[str, float] = {}
     for multiplier in ("hybrid", "smooth", "sum"):
         energies = []
         for weight in ("1.1111133193969729", "1.1111133241653444"):
-            log = run(
-                solver, selection.replace("2 1", f"{weight} 1") + "1s 2s\n\n1\n", launch,
-                RELATOM_SCF_MULTIPLIER=multiplier, RELATOM_SCF_DAMPING="fixed=0", RELATOM_SCF_EXTRA_UPDATES="0",
-            )
+            answers = f"sweep\np\n{multiplier}\nfixed=0\n0\nstandard\ny\n1 2\n9\n{weight} 1\n1s 2s\n\n1\n"
+            log = run(solver, answers, launch)
             assert f"SCF policy multiplier={multiplier} damping=fixed=0\nSCF extra_updates=0" in log
             assert "SCF stop reason=limit" in log
             block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")

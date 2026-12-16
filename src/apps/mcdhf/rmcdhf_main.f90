@@ -3,6 +3,7 @@ program rmcdhf_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
+    use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: report_csf_inputs, write_line
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
@@ -11,10 +12,11 @@ program rmcdhf_main
     use orbital_csf_basis, only: csf_count
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
+    use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings
     use closed_core_subshells, only: closed_core_subshell_count
     use serial_mpi_context, only: mpi_process_count, mpi_rank
     use calculation_state_files, only: check_orbital_output, spin_angular_prefix
-    use calculation_state_files, only: state_files, state_name_length, files_for_state, read_state_name, read_state_settings
+    use calculation_state_files, only: state_files, state_name_length, files_for_state, read_state_name
     use program_banners, only: mcdhf_banner, mcdhf_startup
     use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
 
@@ -41,20 +43,23 @@ program rmcdhf_main
 
     ! Module dependencies
     implicit none (type, external)
+    type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count
     integer(int64) :: start_clock_count
     type(state_files) :: calculation_files
     character(state_name_length+1) :: state_name
     logical :: extended_optimal_level, use_default_settings
+    character(choice_length) :: choices(size(policy_defaults))
     character :: block_labels(maximum_input_symmetry_blocks)*8
     call begin_run_timer (start_clock_count, "RMCDHF", banner=mcdhf_banner, startup=mcdhf_startup)
     ! Use a single-process context for the serial kernels.
     mpi_rank = 0
     mpi_process_count = 1
+    call read_davidson_options(options)
 
     call read_state_name(state_name)
-    call read_state_settings("Default settings? (y/n)", use_default_settings)
+    call read_scf_settings(use_default_settings,choices)
     calculation_files = files_for_state(state_name)
     call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     call write_run_stage("Input")
@@ -69,15 +74,8 @@ program rmcdhf_main
 
     ! Record whether the run uses default SCF options.
 
-    if (mpi_rank == 0) then
-        if (use_default_settings) then
-            nondefault_options_flag = 0
-            write(calculation_log_unit,"(A)") "y            ! Default settings"
-        else
-            nondefault_options_flag = 1
-            write(calculation_log_unit,"(A)") "n            ! Default settings"
-        end if
-    end if
+    nondefault_options_flag = merge(0, 1, use_default_settings)
+    call record_scf_settings(calculation_log_unit,use_default_settings,choices)
 
     ! Load the MCP metadata and the descriptor basis, then check that they agree.
 
@@ -102,7 +100,8 @@ program rmcdhf_main
 
     ! Read the SCF controls and prepare the radial orbitals.
 
-    call read_scf_options (extended_optimal_level, block_labels, nucleus_data_filename, calculation_files%initial_orbitals)
+    call read_scf_options (extended_optimal_level, block_labels, nucleus_data_filename, &
+        calculation_files%initial_orbitals, options)
 
     if (mpi_rank == 0) then
         call write_input_summary
@@ -114,7 +113,7 @@ program rmcdhf_main
     ! Iterate the SCF solution and save the optimized orbitals.
 
     call write_run_stage("Self-consistent field iterations")
-    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals)
+    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options)
     call close_output(calculation_log_unit, calculation_files%scf_log)
     call write_run_stage("Output")
     call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)

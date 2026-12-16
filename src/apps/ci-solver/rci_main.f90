@@ -3,6 +3,7 @@ program rci_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
+    use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: startup_rule, report_csf_inputs, write_line
     use csf_descriptor_reader, only: descriptor_header_path
@@ -48,6 +49,7 @@ program rci_main
     use program_banners, only: ci_solver_banner, ci_solver_startup
     use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
     implicit none (type, external)
+    type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer, parameter :: nblk=50
     integer(int64) :: matrix_generation
@@ -70,6 +72,7 @@ program rci_main
     prerun_stage = 0
     mpi_rank = 0
     mpi_process_count = 1
+    call read_davidson_options(options)
 
     write(output_unit,*) "Output files: name.cimix, name.cisum, name"//ci_solver_log_suffix
     write (output_unit, "(a)") startup_rule
@@ -122,7 +125,7 @@ program rci_main
         call check_ci_integral_basis()
         ! Validate the requested eigenpairs before writing mixing and restart records.
         if (is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
-        call open_mixing_output (state_name, block_labels)
+        call open_mixing_output (state_name, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         call write_run_stage("Configuration interaction")
         call bind_matrix_run(restart_file_path, is_restart)
@@ -140,7 +143,7 @@ program rci_main
         ! Proceed with the CI calculation
         write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j)
+        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, options)
         call close_output(summary_output_unit, trim(state_name)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation)

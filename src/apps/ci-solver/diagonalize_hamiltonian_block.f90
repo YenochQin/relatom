@@ -9,11 +9,11 @@ contains
 
     ! Use the stored energy shift directly for a one-CSF block. Use LAPACK for small blocks.
     ! Larger blocks use Davidson with a storage mode chosen from the matrix size.
-    subroutine diagonalize_hamiltonian_block(block_two_j_plus_one, block_parity_sign, dense_initial_csf_limit, &
+    subroutine diagonalize_hamiltonian_block(block_two_j_plus_one, block_parity_sign, options, &
         & in_memory_storage_word_limit)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
-        use solver_dimensions, only: ci_policy, davidson_workspace_size
+        use solver_dimensions, only: davidson_options, davidson_workspace_size
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
@@ -54,10 +54,11 @@ contains
         integer, intent(out) :: block_two_j_plus_one
         integer, intent(out) :: block_parity_sign
 
-        integer, intent(in) :: dense_initial_csf_limit, in_memory_storage_word_limit
+        type(davidson_options), intent(in) :: options
+        integer, intent(in) :: in_memory_storage_word_limit
 
         ! Local declarations
-        integer :: storage_status
+        integer :: storage_status, initial_order
         integer(int64) :: matrix_offset, local_packed_element_count
         integer(int64) :: estimated_sparse_storage_words
         integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, file_csf_count, &
@@ -84,8 +85,11 @@ contains
         mpi_process_count = 1
 
         ! Reject impossible column offsets before revisiting records or allocating matrix storage.
-        if (csf_count > dense_initial_csf_limit) then
-            subspace_limit = ci_policy%subspace_limit(csf_count,highest_active_level_index)
+        initial_order = options%initial_order(csf_count)
+        if (highest_active_level_index < 1 .or. highest_active_level_index > initial_order) &
+            error stop "Invalid CI initial root interval"
+        if (csf_count > options%direct_diagonalization_limit) then
+            subspace_limit = options%subspace_limit(csf_count,highest_active_level_index)
             real_workspace_size = davidson_workspace_size(csf_count,highest_active_level_index,subspace_limit)
             if (real_workspace_size == 0) error stop "CI Davidson workspace offsets overflow"
         end if
@@ -101,7 +105,7 @@ contains
 
         else
             call revisit_rci_block(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
-            if (csf_count <= dense_initial_csf_limit) then
+            if (csf_count <= options%direct_diagonalization_limit) then
                 packed_element_count = (csf_count*(csf_count + 1))/2
                 if (mpi_rank == 0) then
                     write (output_unit, *) &
@@ -259,22 +263,19 @@ contains
                 integer_workspace_size = 6*subspace_limit + highest_active_level_index
                 allocate(integer_workspace(integer_workspace_size), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate integer_workspace"
-                eigenvalue_tolerance = 1.0e-17_real64
-                coefficient_tolerance = 1.0e-9_real64
-                residual_tolerance = 1.0e-9_real64
+                eigenvalue_tolerance = options%eigenvalue_tolerance
+                coefficient_tolerance = options%coefficient_tolerance
+                residual_tolerance = options%residual_tolerance
 
-                iteration_limit = max(highest_active_level_index*200,csf_count/10)
+                iteration_limit = options%ci_iteration_limit(csf_count,highest_active_level_index)
                 allocate(selected_pair_indices(subspace_limit), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate selected_pair_indices"
 
                 ! Compute the eigenpairs in each block
 
                 computed_root_count = highest_active_level_index
-                if (use_restart_storage) then
-                    expansion_block_size = computed_root_count
-                else
-                    expansion_block_size = 1
-                end if
+                expansion_block_size = options%expansion_width(computed_root_count,use_restart_storage)
+                call options%report_block(csf_count,computed_root_count,subspace_limit,expansion_block_size,iteration_limit)
 
                 lowest_pair_index = 1
                 highest_pair_index = computed_root_count
@@ -284,7 +285,7 @@ contains
                 case (1)
                     ! Use the restart file for sparse matrix-vector products.
                     write (output_unit, *) " Initializing eigenvectors from the sparse matrix on disk"
-                    call initialize_sparse_eigenvectors (dense_initial_csf_limit, csf_count, mpi_rank, mpi_process_count, &
+                    call initialize_sparse_eigenvectors (initial_order, csf_count, mpi_rank, mpi_process_count, &
                         initial_vector_count, real_workspace, restart_matrix_unit, hamiltonian_energy_shift, matrix_diagonal)
 
                     call solve_davidson_eigenpairs (multiply_restart_hamiltonian, csf_count, subspace_limit, matrix_diagonal, &
@@ -299,7 +300,7 @@ contains
                 case (2)
                     ! Use in-memory sparse matrix-vector products.
                     write (output_unit, *) " Initializing eigenvectors from the sparse matrix in memory"
-                    call estimate_sparse_initial_basis (dense_initial_csf_limit, csf_count, initial_vector_count, &
+                    call estimate_sparse_initial_basis (initial_order, csf_count, initial_vector_count, &
                         real_workspace, hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
 
                     call solve_davidson_eigenpairs (multiply_sparse_symmetric_matrix, csf_count, subspace_limit, &
@@ -315,7 +316,7 @@ contains
                 case (3)
                     ! Use in-memory dense matrix-vector products.
                     write (output_unit, *) " Initializing eigenvectors from the dense matrix in memory"
-                    call initialize_dense_eigenvectors (dense_initial_csf_limit, csf_count, initial_vector_count, &
+                    call initialize_dense_eigenvectors (initial_order, csf_count, initial_vector_count, &
                         real_workspace, hamiltonian_values)
                     call solve_davidson_eigenpairs (multiply_sparse_hamiltonian, csf_count, subspace_limit, matrix_diagonal, &
                         & lowest_pair_index, &
