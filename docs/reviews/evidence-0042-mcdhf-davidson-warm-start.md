@@ -13,7 +13,11 @@
 
 ## 回归范围和未决问题
 
-macOS arm64、GNU Fortran 16.2.0、Open MPI 和 FlexiBLAS Netlib 下，Check 和 Release 的 33 项定向检查各通过 33 项。覆盖 Davidson、CI 存储、阻尼、零范数、源码样式与来源。串行测试在两种构建下另以 `MallocScribble=1` 通过。未在 oneAPI 或 AOCC 上运行。
+macOS arm64、GNU Fortran 16.2.0、Open MPI 和 FlexiBLAS Netlib 下，Check 和 Release 的 33 项定向检查各通过 33 项。覆盖 Davidson、CI 存储、阻尼、零范数、源码样式与来源。串行测试在两种构建下另以 `MallocScribble=1` 通过。
+
+后续 [Linux 跨编译器 Release 回归](evidence-0046-runtime-cross-compiler-regression.md)包含
+`f2018_davidson_mcdhf` 和 `f2018_davidson_mcdhf_mpi`。GNU、oneAPI、AOCC 均通过这两项。
+这些用例覆盖上述初猜和失败传递，Plan 0021 D 的跨块重入和状态生命周期仍需独立验证。
 
 另有[历史记录](../archive/plan-0009-fortran-variable-naming.md)中的 MPI 稀疏 CI 故障。Check 配合 Apple 后端时，1、2、4 个进程均触发 SIGILL。三个崩溃报告的调用链均为 `solve_local_packed → DSPEVX → DSTEIN → libBLAS`。同一批 Check 二进制切换 Netlib 后通过，Apple 后端 Release 也通过这三项。现有证据未确定具体指令或触发条件，不能据此认定所有后端的行为。
 

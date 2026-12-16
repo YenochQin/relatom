@@ -1,10 +1,22 @@
 # Plan 0021 · 运行时正确性与大规模原子结构计算联合审计
 
-2026-12-16，实施中。源码基线为 RelAtom `a35199a8`。另列当前工作树中已有的
-[串行 MCDHF 修复及回归](../reviews/evidence-0042-mcdhf-davidson-warm-start.md)，避免把未提交的改动计入基线。
-A、B、C 首批合成检查完成，见[高 n 轨道证据](../reviews/evidence-0043-hydrogenic-orbitals.md)、
-[尺寸边界证据](../reviews/evidence-0044-solver-dimensions.md)和[高 l 与 Breit 证据](../reviews/evidence-0045-breit-angular-limits.md)。勾选表示完成本机 GNU 定向回归。
-oneAPI、AOCC、真实原子体系与跨节点验证仍待进行。未提交作业。
+2026-12-16，实施中。最初源码基线为 RelAtom `a35199a8`。[串行 MCDHF 修复](../reviews/evidence-0042-mcdhf-davidson-warm-start.md)
+与 A–C 首批修复已纳入 `25b1c2a`。合并后的 `c07fe0d` 是本轮跨编译器对照起点。
+首批勾选项的具体覆盖范围见[高 n 轨道](../reviews/evidence-0043-hydrogenic-orbitals.md)、
+[尺寸边界](../reviews/evidence-0044-solver-dimensions.md)和[高 l 与 Breit](../reviews/evidence-0045-breit-angular-limits.md)。
+
+**本机跨编译器回归已完成。** GNU、oneAPI、AOCC 的 Release 构建最终各通过 69/69 项，
+每套含 39 项非 MPI 启动和 30 项 MPI 启动测试。分轮结果和清单见
+[证据 0046](../reviews/evidence-0046-runtime-cross-compiler-regression.md)。
+
+- [x] A：统一初猜数值和空行格式，按文件身份核查错误路径（RelAtom `7937ec7`）。Workflows `b9471e8`
+  识别换行的氢样来源。每套内部修复前后各 5 组波函数逐字节一致，三套监控共 24 组通过。
+- [x] B：混合流写入失败后先断开文件，再执行错误终止或 MPI 回调（`abed381`）。
+  串行、2 和 4 进程的首次写入与重写失败均保留未完成标记并返回 1。
+- [x] C：两进程 Ni I 七 CSF 夹具的 Coulomb 和 Breit 总能量跨工具链分别逐位一致，混合向量有末位差异。
+
+下一步优先 D 的重复求解与失败重入、E 的停止判据。真实大体系的物理验收、跨节点验证、
+Apple 数学库的 Check 异常复查和 D–I 的其余任务仍待完成。本轮未提交作业。
 
 ## 1. 先找出哪个假设最早失效
 
@@ -158,7 +170,7 @@ $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+
 
 | 层次 | 最小对照与判定 |
 | --- | --- |
-| 语言和构建 | 按[构建配置](../../cmake/FortranProfiles.cmake)分别建立 GNU 16 Check、Audit、Release 和 oneAPI、AOCC Release 构建树。各环境先跑相同的合成边界用例。记录缺失工具链和未跑项。 |
+| 语言和构建 | 按[构建配置](../../cmake/FortranProfiles.cmake)分别建立 GNU 16 Check、Audit、Release 和 oneAPI、AOCC Release 构建树。GNU 16.2.0 的历史 Check、Audit、Release 清单与本轮三套 Release 清单分别记录。本轮未以最终源码重跑 Check 或 Audit。 |
 | 串行和 MPI | 串行、MPI 1/2/4 ranks，含进程数多于本地可分行数的情形。固定输入先改变进程数，再改变数学库和编译器。明确必须逐位相同的广播副本与允许舍入差异的归约结果。 |
 | 数学正确性 | 用独立矩阵检查未阻尼根的 $\lVert Hv-\lambda v\rVert_2$、$\lVert V^TV-I\rVert$、目标谱位置与根数。按既有求解容差、参考精度和问题尺度预先确定误差预算。残差小仍须验证选中了目标根。 |
 | 运行和物理结果 | 分别报告执行状态、求解器数值一致性、SCF 自洽性、网格与活性空间收敛、目标性质精度。按研究目的单列激发能、精细结构、超精细常数、同位素位移或跃迁量，未验项目保留待验。 |
