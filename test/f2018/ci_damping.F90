@@ -165,9 +165,9 @@ contains
     subroutine matrix_step(first)
         logical,intent(in)::first
 #ifdef CI_MPI
-        call solve_hamiltonian_blocks_mpi(first,davidson_options())
+        call solve_hamiltonian_blocks_mpi(first,davidson_options(),merge(0,1,first))
 #else
-        call solve_hamiltonian_blocks(first,davidson_options())
+        call solve_hamiltonian_blocks(first,davidson_options(),merge(0,1,first))
 #endif
         if (allocated(hamiltonian_values) .or. allocated(matrix_partner_indices) .or. &
             allocated(stored_segment_end_offsets)) error stop "solve left live matrix storage"

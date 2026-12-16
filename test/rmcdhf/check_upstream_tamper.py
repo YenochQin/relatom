@@ -35,7 +35,7 @@ from check_upstream import (
     MPI_RANK_SCRATCH_SNAPSHOT,
     STANDARD_OUTPUT_ROUTING_SNAPSHOT,
     SCF_RELEASE_SNAPSHOT, SCF_POLICY_SNAPSHOT, SCF_STOPPING_SNAPSHOT, SCF_LIFECYCLE_SNAPSHOT,
-    DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
+    JOINT_STOPPING_SNAPSHOT, DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
     DAMPING_SNAPSHOT, DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
     PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
     MCP_COLUMN_BOUNDS_SNAPSHOT,
@@ -94,6 +94,8 @@ def main() -> None:
         paths += [current_source_path(root, name) for name in warm_start["added"]]
         guard = json.loads((root / RADIAL_GUARD_SNAPSHOT).read_text())
         paths += [current_source_path(root, name) for name in guard["added"]]
+        joint = json.loads((root / JOINT_STOPPING_SNAPSHOT).read_text())
+        paths += [current_source_path(root, name) for name in joint["added"]]
         paths += list((root / "docs/reference").glob("rmcdhf_*.json"))
         for source in paths:
             target = work / source.relative_to(root)
@@ -140,10 +142,10 @@ def main() -> None:
                          RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT, SCIENTIFIC_OUTPUT_SNAPSHOT,
                          MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
                          SCF_RELEASE_SNAPSHOT, SCF_POLICY_SNAPSHOT, SCF_STOPPING_SNAPSHOT, SCF_LIFECYCLE_SNAPSHOT,
-                         DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT, "src/lib/mcdhf_common/radial_trial_control.f90",
+                         JOINT_STOPPING_SNAPSHOT, DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT, "src/lib/mcdhf_common/radial_trial_control.f90",
                          DAMPING_SNAPSHOT, DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
                          PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
-                         "src/lib/mcdhf_common/scf_iteration_output.f90",
+                         "src/lib/mcdhf_common/scf_iteration_output.f90", "src/lib/mcdhf_common/scf_diagnostics.f90",
                          "src/lib/mcdhf_common/mcdhf_initial_basis.f90",
                          COMMON_VARIABLE_NAMES_SNAPSHOT,
                          DIAGNOSTIC_LABELS_SNAPSHOT,
@@ -209,7 +211,7 @@ def main() -> None:
                             NATIVE_ARRAY_STORAGE_SNAPSHOT, RADIAL_ORBITAL_SETS_SNAPSHOT, OUTPUT_LABELS_SNAPSHOT, NATIVE_IO_SNAPSHOT,
                             SCIENTIFIC_OUTPUT_SNAPSHOT, MPI_RANK_SCRATCH_SNAPSHOT, STANDARD_OUTPUT_ROUTING_SNAPSHOT,
                             SCF_RELEASE_SNAPSHOT, SCF_POLICY_SNAPSHOT, SCF_STOPPING_SNAPSHOT, SCF_LIFECYCLE_SNAPSHOT,
-                            DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
+                            JOINT_STOPPING_SNAPSHOT, DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
                             DAMPING_SNAPSHOT, DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
                             PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT):
                 snapshot = json.loads(original)

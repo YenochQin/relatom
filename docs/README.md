@@ -58,6 +58,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 草案。设计只读评价器、同轮快照、无阻尼试解及轨道和 ASF 残差。用同一后端的固定预算、联合收敛和交叉重启对照两种阻尼规则。 |
@@ -69,6 +70,8 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Zn I 轨道误差平台与独立径向残差](reviews/evidence-0056-zn-i-as2-radial-defects.md) | Plan 0021 E4 首阶段。分解范数和正交约束的影响，检查离散区间与导数残差，说明临时跳过轨道的风险。 |
+| [Zn I 奇宇称 AS2 联合停止与逐轮诊断](reviews/evidence-0055-zn-i-as2-scf-stopping.md) | Plan 0021 E1–E3。复现第 9 轮能量停止，比较第 18、19 轮联合停止与 100 轮固定轨迹的能量、混合和径向变化。 |
 | [Zn I 奇宇称 AS2 完整 MCDHF](reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md) | Plan 0021 D8/E。分离冷启动、热启动与直接解耗时，比较能量、混合向量和径向 P、Q，记录能量先达标的停止路径。 |
 | [Zn I 奇宇称 AS2 固定 CI 矩阵重放](reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md) | Plan 0021 D8。四组参数下的求解耗时、内存、逐根残差与向量差异，支持 2000 阶默认边界。 |
 | [CI 与 MCDHF 统一 Davidson 配置](reviews/evidence-0052-unified-davidson-options.md) | Plan 0021 D8 初版。保留当时的 4000 阶配置、四位根号输出及合成对照。现行阶数上限见证据 0053、0054。 |

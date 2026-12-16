@@ -9,7 +9,10 @@ module solve_hamiltonian_blocks_mpi_interface
 contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
-    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve, options)
+    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve, options, iteration)
+        use scf_policy, only: detailed_scf
+        use scf_diagnostics, only: report_block_residuals
+        use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
@@ -46,6 +49,7 @@ contains
 
         ! Arguments
         type(davidson_options), intent(in) :: options
+        integer, intent(in) :: iteration
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
@@ -169,6 +173,9 @@ contains
                 end block
             end if
 
+            if (detailed_scf) call report_block_residuals(multiply_mpi_sparse_matrix,iteration, &
+                symmetry_block_index,csf_count,block_mixing_offset,block_eigenvalue_offset, &
+                eigenvector_counts_by_block(symmetry_block_index),mpi_rank==0)
             deallocate(hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
 
         end do

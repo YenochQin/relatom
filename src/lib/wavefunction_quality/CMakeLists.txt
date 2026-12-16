@@ -1,0 +1,2 @@
+add_library(wavefunction_quality STATIC radial_equation_defects.f90)
+setup_fortran_modules(wavefunction_quality)

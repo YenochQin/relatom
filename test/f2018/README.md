@@ -97,10 +97,19 @@ zero-based MCP count table. The sentinel must stay outside the offset sums.
 multiplier counts, preservation of the current inputs during history reset,
 and repeated cleanup of the selection, offsets and potential work arrays.
 
+The default `joint2` requires two consecutive joint passes in varied EOL runs.
+The optional `s` dialogue enables diagnostics and supports `legacy`, `joint`, `joint2` and `fixed`.
+The serial and MPI fixtures compare both output streams byte for byte
+at the same budget, including a single-criterion exit, interrupted joint
+streaks in the decision test, a frozen calculation, bad input recovery
+and a two-root reconstruction of all three change metrics.
 The [SCF stopping checks](check_scf_stopping.py) run the finite-nucleus
 Z=10, 1s² fixture through `f2018_scf_stopping_serial` and
 `f2018_scf_stopping_mpi` (two ranks). They check a one-sweep budget and
-the current energy-only exit with the default grid. A second budgeted run
+the explicit `legacy` energy-only exit with the default grid. With the same budget,
+the original `y` input must report the limit. A separate `n` fixture specifies
+a tolerance of 1e-5 to reach two joint passes and compares the result with
+pressing Enter at the optional stopping prompt. A second budgeted run
 recovers the penultimate energy from the mixing file at full precision.
 A frozen replay recomputes the single Hamiltonian element from the final
 orbital. A one-step restart reports the occupation-weighted change on
@@ -112,6 +121,12 @@ each implementation. Both drivers also compare the first sweep across two
 weights bracketing the old occupation cutoff. The hybrid policy reproduces
 the jump. The smooth and sum policies must remove it. The one-CSF frozen
 replay allows eight ulps for reader renormalization and reintegration.
+
+The [radial defect tests](radial_defects.f90) check a manufactured spinor
+on a nonlinear grid, source and component perturbations, refinement and
+the production inward and outward interval equations. They exercise the
+read-only interior kernels with explicit fields. Reconstruction of an
+EOL snapshot and the physical boundary conditions require separate checks.
 
 [SCF decision tests](scf_decisions.f90) cover strict energy comparison,
 zero and extreme finite energies, nonfinite inputs, frozen orbitals and

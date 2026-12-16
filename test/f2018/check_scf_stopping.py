@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from compare_first_sweep import NUCLEUS, check_diagnostics, prepare_inputs, read_radial_stream, read_stream
+from compare_first_sweep import NUCLEUS, check_diagnostics, prepare_inputs, read_radial_stream, read_stream, solver_inputs
 from native_fixture import descriptors
 
 
@@ -52,11 +52,15 @@ def prepare(root: Path, binaries: Path, launcher: list[str], *, two_roots: bool)
 def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     state, launch, solver = prepare(root, binaries, launcher, two_roots=False)
 
-    def solve(limit: int, *, frozen: bool = False) -> tuple[str, float]:
+    def solve(limit: int, *, frozen: bool = False, mode: str | None = None) -> tuple[str, float]:
         varied = "" if frozen else "1s"
+        settings = "" if mode is None else f"s\n{mode}\n"
         for name in ("sweep.wfn", "sweep.mix"):
             (state / name).unlink(missing_ok=True)
-        log = run(solver, f"sweep\ny\n1\n{varied}\n\n{limit}\n", launch)
+        log = run(solver, f"sweep\n{settings}y\n1\n{varied}\n\n{limit}\n", launch)
+        if mode is None:
+            assert "SCF stopping mode=joint2" in log
+            assert "SCF decision iter=" not in log and "SCF residual iter=" not in log
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (1, [1], 0, 1)
         assert abs(struct.unpack("<d", block.coefficients)[0]) == 1
@@ -75,7 +79,8 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert "SCF stop reason=limit" in log and "energy=first" in log
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1"]
 
-    log, final_energy = solve(24)
+    # Reproduce the historical single-criterion exit by explicit selection.
+    log, final_energy = solve(24, mode="legacy")
     iterations = list(map(int, re.findall(r"Iteration number\s+(\d+)", log)))
     count = len(iterations)
     assert iterations == list(range(1, count + 1)) and 1 < count <= 24
@@ -90,6 +95,44 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert error > tolerance, "Fixture no longer isolates the energy-only exit"
     saved = root / "final.wfn"
     shutil.copyfile(state / "sweep.wfn", saved)
+
+    # Identical initial files must follow the same prefix across all policies.
+    baseline = [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")]
+    log, _ = solve(count)
+    assert f"SCF stop reason=limit iteration={count} energy=passed" in log
+    assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
+    for mode in ("legacy", "joint", "joint2", "fixed"):
+        expected = {"legacy": "energy", "fixed": "fixed"}.get(mode, "limit")
+        log = run(solver, f"sweep\ns\ninvalid\n{mode}\ny\n1\n1s\n\n{count}\n", launch)
+        assert f"SCF stop reason={expected} iteration={count} energy=passed" in log, log
+        assert log.count("Invalid stopping mode.") == 1
+        assert log.count("SCF decision iter=") == count
+        assert log.count("SCF accepted iter=") == log.count("SCF trial iter=") == count
+        assert log.count("SCF residual iter=") == log.count("SCF level iter=") == count + 1
+        assert "projected_l2=" in log and "accepted_l2=" in log
+        assert "orbital=F joint=F streak=0" in log
+        assert ("Converged after" in log) == (mode == "legacy")
+        assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
+        answers = (launch / "sweep.rmcdhf.log").read_text().splitlines()
+        assert [s.split("!")[0].strip() for s in answers[:4]] == ["sweep", "s", mode, "y"]
+    # The original 'n' path sets a fixture-only tolerance above this spinor's
+    # error plateau. Enter at the optional prompt must give the same result.
+    answers = solver_inputs(24).replace("1.5625d-8", "1d-5")
+    plain = run(solver, answers, launch)
+    assert "SCF stopping mode=joint2" in plain and "SCF decision iter=" not in plain
+    default_files = [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")]
+    detailed = run(solver, answers.replace("sweep\n", "sweep\ns\n\n", 1), launch)
+    assert "SCF stopping (legacy, joint, joint2, fixed) [joint2]" in detailed
+    assert "SCF stopping mode=joint2" in detailed
+    assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == default_files
+    decisions = [line for line in detailed.splitlines() if line.startswith("SCF decision iter=")]
+    assert len(decisions) >= 3 and all("mode=joint2" in line for line in decisions)
+    assert "joint=T streak=1" in decisions[-2] and "joint=T streak=2" in decisions[-1], decisions
+    stop = f"SCF stop reason=both iteration={len(decisions)} energy=passed"
+    assert stop in plain and stop in detailed
+    print(f"Default joint2 exit at {len(decisions)} with explicit fixture tolerance")
+    log = run(solver, "sweep\ns\njoint2\ny\n1\n\n\n2\n", launch)
+    assert "SCF stop reason=frozen iteration=1" in log and "SCF trial iter=" not in log
 
     # Recover the preceding energy at file precision, without subtracting rounded log values.
     log, previous_energy = solve(count - 1)
@@ -155,6 +198,33 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
             else:
                 reference.append((energy, vector))
 
+    # Rebuild the reported changes from the unrounded level series. The
+    # diagnostic selection must compose with the existing four policy answers.
+    answers = "sweep\ns\nfixed\np\n\nrelative\n0\nstandard\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
+    log = run(solver, answers, launch)
+    assert "SCF stop reason=fixed iteration=3" in log
+    settings = (launch / "sweep.rmcdhf.log").read_text().splitlines()[:9]
+    assert [x.split("!")[0].strip() for x in settings] == [
+        "sweep", "s", "fixed", "p", "smooth", "relative", "0", "standard", "y"
+    ]
+    levels = [line for line in log.splitlines() if line.startswith("SCF level iter=")]
+    totals = [line for line in log.splitlines() if line.startswith("SCF energy iter=")]
+    assert len(levels) == 8 and len(totals) == 4
+    previous: list[float] = []
+    for i, line in enumerate(totals):
+        fields = dict(re.findall(r"(\w+)=\s*(\S+)", line))
+        pair = [dict(re.findall(r"(\w+)=\s*(\S+)", item)) for item in levels[2 * i : 2 * i + 2]]
+        assert [int(x["root"]) for x in pair] == [1, 2]
+        energies = [float(x["energy"]) for x in pair]
+        weights = [float(x["weight"]) for x in pair]
+        assert weights == [2 / 3, 1 / 3]
+        changes = [x - y for x, y in zip(energies, previous or energies, strict=True)]
+        assert changes == [float(x["delta"]) for x in pair]
+        weighted = sum(w * abs(v) for w, v in zip(weights, changes, strict=True))
+        assert math.isclose(float(fields["abs_weighted"]), weighted)
+        assert float(fields["max_root"]) == max(map(abs,changes))
+        assert float(fields["max_interval"]) == max(changes) - min(changes)
+        previous = energies
 
     # Use the same initial spinors on both sides of the legacy contrast cutoff.
     (state / "sweep.initial.wfn").write_bytes(initial)
@@ -163,14 +233,14 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     for damping in ("relative", "fixed=0.5"):
         # Empty answers keep the multiplier and extra-update defaults.
         invalid = "fixed=1\n" if damping == "fixed=0.5" else ""
-        answers = f"sweep\np\n\n{invalid}{damping}\n\nguarded\ny\n1 2\n9\n4 1\n1s 2s\n\n24\n"
+        answers = f"sweep\ns\nlegacy\np\n\n{invalid}{damping}\n\nguarded\ny\n1 2\n9\n4 1\n1s 2s\n\n24\n"
         log = run(solver, answers, launch)
         assert log.count("SCF correlation radial guard enabled") == 1
         assert log.count("Orbital damping (") == 1 + bool(invalid)
         assert log.count("SCF multiplier (") == 1
         recorded = (launch / "sweep.rmcdhf.log").read_text().splitlines()
-        assert [line.split("!")[0].strip() for line in recorded[:7]] == [
-            "sweep", "p", "smooth", damping, "scaled", "guarded", "y",
+        assert [line.split("!")[0].strip() for line in recorded[:9]] == [
+            "sweep", "s", "legacy", "p", "smooth", damping, "scaled", "guarded", "y",
         ]
         assert "SCF radial guard accepted method 4 orbital=1" in log, log
         assert "SCF stop reason=energy " in log
@@ -187,6 +257,7 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
         for weight in ("1.1111133193969729", "1.1111133241653444"):
             answers = f"sweep\np\n{multiplier}\nfixed=0\n0\nstandard\ny\n1 2\n9\n{weight} 1\n1s 2s\n\n1\n"
             log = run(solver, answers, launch)
+            assert "SCF stopping mode=joint2" in log and "SCF decision iter=" not in log
             assert f"SCF policy multiplier={multiplier} damping=fixed=0\nSCF extra_updates=0" in log
             assert "SCF stop reason=limit" in log
             block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")

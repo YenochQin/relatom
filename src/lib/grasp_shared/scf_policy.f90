@@ -8,7 +8,11 @@ module scf_policy
     ! Build-time defaults, shared by serial and MPI. Only an explicit
     ! request at the settings prompt opens the policy dialogue.
     character(choice_length), parameter, public :: policy_defaults(*) = [character(choice_length) :: &
-        "smooth", "relative", "scaled", "standard"]
+        "smooth", "relative", "scaled", "standard", ""]
+    ! A blank last field selects the default without enabling detailed diagnostics.
+    character(*), parameter :: default_stopping_mode = "joint2"
+    character(choice_length), public, protected :: stopping_mode = default_stopping_mode
+    logical, public, protected :: detailed_scf = .false.
     character(choice_length), public, protected :: multiplier_policy = policy_defaults(1), &
         damping_policy = policy_defaults(2), extra_update_policy = policy_defaults(3)
     logical, public, protected :: guarded_radial_updates = policy_defaults(4)=="guarded"
@@ -32,16 +36,28 @@ contains
 
         choices = policy_defaults
         call configure_scf_policy(choices,invalid)
-        if (invalid /= 0) call fail_input_answer(0,questions(invalid),abort_handler)
+        if (invalid /= 0) call fail_input_answer(0,"SCF policy defaults",abort_handler)
         do
-            call ask("Default settings? (y/n, p to edit SCF policy)")
+            call ask("Default settings? (y/n, p for SCF policy, s for stopping and diagnostics)")
             if (len(answer)>0) answer = answer(1:1)
             select case (answer)
             case ("y","Y","n","N")
                 exit
+            case ("s","S")
+                do
+                    call ask("SCF stopping (legacy, joint, joint2, fixed) ["//default_stopping_mode//"]")
+                    if (len(answer)==0) answer = default_stopping_mode
+                    if (len(answer)<=choice_length) then
+                        choices(5) = answer
+                        call configure_scf_policy(choices,invalid)
+                        if (invalid==0) exit
+                    end if
+                    write(error_unit,'(a)') "Invalid stopping mode. Please try again."
+                end do
+                cycle
             case ("p","P")
                 write(output_unit,'(a)') "Press Enter to use the value in brackets."
-                do i=1,size(choices)
+                do i=1,size(questions)
                     do
                         call ask(trim(questions(i))//" ["//trim(policy_defaults(i))//"]")
                         if (len(answer) <= choice_length) then
@@ -60,7 +76,7 @@ contains
                 end do
                 exit
             case default
-                write(error_unit,'(a)') "Enter y, n or p."
+                write(error_unit,'(a)') "Enter y, n, p or s."
             end select
         end do
         use_defaults = answer=="y" .or. answer=="Y"
@@ -88,9 +104,13 @@ contains
         character(*), intent(in) :: choices(size(policy_defaults))
         integer :: i
 
-        if (any(choices /= policy_defaults)) then
+        if (choices(5)/="") then
+            write(unit,'(a)') "s            ! SCF stopping and diagnostics"
+            write(unit,'(a)') trim(choices(5))
+        end if
+        if (any(choices(:4) /= policy_defaults(:4))) then
             write(unit,'(a)') "p            ! SCF policy"
-            do i=1,size(choices)
+            do i=1,4
                 write(unit,'(a)') trim(choices(i))
             end do
         end if
@@ -100,6 +120,7 @@ contains
     subroutine write_scf_policy()
         write(output_unit,'(4a)') "SCF policy multiplier=",trim(multiplier_policy)," damping=",trim(damping_policy)
         write(output_unit,'(2a)') "SCF extra_updates=",trim(extra_update_policy)
+        write(output_unit,'(2a)') "SCF stopping mode=",trim(stopping_mode)
         if (guarded_radial_updates) write(output_unit,'(a)') "SCF correlation radial guard enabled"
     end subroutine write_scf_policy
 
@@ -153,6 +174,17 @@ contains
             guarded_radial_updates = .false.
         case ("guarded")
             guarded_radial_updates = .true.
+        case default
+            return
+        end select
+        invalid = 5
+        select case (choices(5))
+        case ("")
+            stopping_mode = default_stopping_mode
+            detailed_scf = .false.
+        case ("legacy","joint","joint2","fixed")
+            stopping_mode = choices(5)
+            detailed_scf = .true.
         case default
             return
         end select

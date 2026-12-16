@@ -69,11 +69,11 @@ graph TD
     D -->|有| E[[SETLAG：更新正交约束乘子]]
     E --> F[[按 IORDER 逐个 IMPROV，跳过 LFIX]]
     F --> G[[MAXARR：按 NSIC 上限追加改善最不自洽轨道]]
-    G --> H[由 SCNSTY 设置 CONVG]
+    G --> H[检查最大变分轨道误差]
     H --> I[按 ORTHST 选择轮末正交化；ORBOUT]
     I --> J[[MATRIX → NEWCO：更新混合系数和能量]]
-    J --> K[能量变化满足阈值时也设置 CONVG]
-    K --> L{CONVG？}
+    J --> K[核对能量变化与所选停止模式]
+    K --> L{结束迭代？}
     L -->|否| D
     L -->|是| M([ENDSUM、关闭和释放])
     D -->|无| N[报告超过最大 SCF 轮数]
@@ -82,23 +82,13 @@ graph TD
 
 ### 停止条件与更新次序
 
-[SCF](../../src/apps/mcdhf/run_scf_iterations.f90) 每轮先完成顺序轨道改善，再按
-`NSIC` 上限追加改善当前最不自洽的轨道；`MAXARR` 返回无候选或
-`SCNSTY(K)<=ACCY` 时设置 `CONVG=.TRUE.`。随后写轨道，EOL 分支重建矩阵和权重。
-
-普通版本还执行：
-
-```fortran
-IF (ABS((WTAEV - WTAEV0)/WTAEV) < 0.001*ACCY) CONVG = .TRUE.
-```
-
-因此能量条件可以单独触发停止，不要求轨道条件同时通过。
-`WTAEV0` 在进入循环前置零，之后逐轮更新。达到 `NSCF` 上限仍会进入收尾并保留输出，
-但会报告 `Self-consistent field did not converge within maximum_scf_iterations`，不能归为已收敛。
-
-另一个需保留的源码边界是：上述能量判断位于 `IF(EOL)` 外，而本过程的
-`WTAEV` 由 EOL 分支的 `NEWCO` 赋值。EAL 分支的该变量定义路径需要单独正确性复核；
-本次未执行 EAL，也不将其描述为已验证可用。
+[串行](../../src/apps/mcdhf/run_scf_iterations.f90)和 [MPI](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
+每轮先更新轨道并按上限追加改善最差轨道，再写轨道、重建矩阵、更新混合系数和加权能量。
+原 `CONVG` 的两条路径由[共享停止判据](../../src/lib/grasp_shared/scf_stopping.f90)统一处理。
+变分 EOL 默认使用 `joint2`，要求轨道与能量连续两轮同时达标。从第 2 个完整更新轮起检查能量，
+未启用能量检查时仅检查轨道。`legacy` 允许单项触发停止，`joint` 要求同轮达标，`fixed` 用于观察固定预算轨迹。
+达到上限仍保留输出，须结合停止原因判断状态。见[各模式与诊断](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。
+以上核对常用 EOL 路径，未对 EAL 做数值验收。
 
 ## 3. 矩阵、混合系数与径向积分
 

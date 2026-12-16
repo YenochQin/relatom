@@ -74,6 +74,7 @@ SCF_RELEASE_SNAPSHOT = Path("docs/reference/rmcdhf_scf_release_snapshot.json")
 SCF_POLICY_SNAPSHOT = Path("docs/reference/rmcdhf_scf_policy_snapshot.json")
 RADIAL_GUARD_SNAPSHOT = Path("docs/reference/rmcdhf_radial_guard_snapshot.json")
 DAVIDSON_OPTIONS_SNAPSHOT = Path("docs/reference/rmcdhf_davidson_options_snapshot.json")
+JOINT_STOPPING_SNAPSHOT = Path("docs/reference/rmcdhf_joint_stopping_snapshot.json")
 SCF_DIALOGUE_SNAPSHOT = Path("docs/reference/rmcdhf_scf_dialogue_snapshot.json")
 WARM_START_SNAPSHOT = Path("docs/reference/rmcdhf_warm_start_snapshot.json")
 MPI_DAVIDSON_SNAPSHOT = Path("docs/reference/rmcdhf_mpi_davidson_snapshot.json")
@@ -1052,6 +1053,19 @@ def main(root: Path) -> None:
     for name, record in options["files"].items():
         assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
     reviewed_migration |= options["files"]
+
+    joint = json.loads((root / JOINT_STOPPING_SNAPSHOT).read_text())
+    assert joint["schema_version"] == 1
+    assert joint["previous_manifest_sha256"] == hashlib.sha256((root / DAVIDSON_OPTIONS_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(joint["files"]) == {
+        f"src/appl/{solver}/{stem}{suffix}.f90" for solver, suffix in (("rmcdhf", ""), ("rmcdhf_mpi", "mpi"))
+        for stem in ("scf", "matrix", "improv")
+    }
+    for name, record in joint["files"].items():
+        assert record["before_suite_sha256"] == reviewed_migration[name]["after_suite_sha256"], name
+    reviewed_migration |= joint["files"]
+    assert set(joint["added"]) == {"src/lib/rmcdhf_common/scf_diagnostics.f90"}
+    added.update(joint["added"])
 
     actual = {
         path

@@ -11,7 +11,10 @@ contains
 
     subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path, options)
         ! Module dependencies
-        use scf_stopping, only: scf_energy_test, energy_passed, energy_disabled, valid_scf_tolerance, write_scf_stop
+        use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, write_scf_stop, &
+            decide_scf_action, write_scf_status, scf_continue, scf_converged, scf_limit
+        use scf_policy, only: detailed_scf, stopping_mode
+        use scf_diagnostics, only: sweep_trace
         use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
@@ -62,11 +65,17 @@ contains
         integer :: orbital_index, invalid_block, mcp_unit, scf_iteration, orbital_update_index, extra_orbital_update, &
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
-        integer :: energy_status, extra_updates
+        type(sweep_trace) :: trace
+        integer :: energy_status, extra_updates, streak, action
+        logical :: frozen
         logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
 
         if (.not. valid_scf_tolerance(working_tolerance)) error stop "SCF stop reason=invalid-tolerance"
         call reset_scf_history()
+        frozen = all(is_orbital_fixed(:orbital_count))
+        streak = 0
+        action = scf_limit
+        orbital_passed = .false.
         total_csf_count = csf_count
 
         ! Set the orbital order for Gram-Schmidt orthogonalization.
@@ -128,13 +137,15 @@ contains
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (extended_optimal_level) then
-            call solve_hamiltonian_blocks (first_davidson_solve,options)
+            call solve_hamiltonian_blocks (first_davidson_solve,options,0)
             call update_scf_mixing (weighted_average_energy)
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
+            if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
         end if
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
+            if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
             ! Update the Lagrange multipliers using the current orbital occupations.
@@ -149,7 +160,7 @@ contains
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle
                 call improve_orbital (extended_optimal_level, orbital_update_index, sort_by_self_consistency, &
-                    & maximum_orbital_damping)
+                    & maximum_orbital_damping,trace)
             end do
             ! An improvement may reduce the next sweep's budget. Keep this sweep's bound fixed.
             extra_updates = max(0,orbital_updates_per_scf_iteration)
@@ -163,7 +174,7 @@ contains
                 orbital_passed = least_consistent_orbital == 0
                 if (orbital_passed .or. extra_orbital_update == extra_updates) exit
                 call improve_orbital (extended_optimal_level, least_consistent_orbital, sort_by_self_consistency, &
-                    & maximum_orbital_damping)
+                    & maximum_orbital_damping,trace)
             end do
             if (rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
 
@@ -175,30 +186,29 @@ contains
             if (mpi_rank == 0) call write_scf_radial_wavefunctions (output_wavefunction_path)
 
             if (extended_optimal_level) then
-                call solve_hamiltonian_blocks(first_davidson_solve,options)
+                call solve_hamiltonian_blocks(first_davidson_solve,options,scf_iteration)
                 call update_scf_mixing (weighted_average_energy)
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
                     previous_weighted_average_energy, working_tolerance)
                 if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
+                if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
                 previous_weighted_average_energy = weighted_average_energy
             end if
-            if (mpi_rank == 0 .and. (orbital_passed .or. energy_status == energy_passed .or. &
-                scf_iteration == maximum_scf_iterations)) then
-                call write_scf_stop(scf_iteration, is_orbital_fixed(:orbital_count), &
-                    orbital_self_consistency_errors(:orbital_count), working_tolerance, orbital_passed, energy_status)
-            end if
-            if (.not. orbital_passed .and. energy_status /= energy_passed) cycle
+            call decide_scf_action(stopping_mode,frozen,orbital_passed,energy_status,scf_iteration, &
+                maximum_scf_iterations,streak,action)
+            if (action < 0) error stop "SCF stop reason=invalid-decision"
+            if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
+            if (action==scf_continue) cycle
+            if (mpi_rank==0) call write_scf_stop(scf_iteration,is_orbital_fixed(:orbital_count), &
+                orbital_self_consistency_errors(:orbital_count),working_tolerance,orbital_passed,energy_status,action)
+            if (action/=scf_converged) exit
             if (rmcdhf_debug_flags(25) .and. .not.rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
             exit
 
         end do
 
-        if (scf_iteration > maximum_scf_iterations) then
-            if (mpi_rank == 0) write (error_unit, "(A,I0)") &
-                "Self-consistent field did not converge within maximum_scf_iterations = ", maximum_scf_iterations
-        else if (mpi_rank == 0) then
-            write (output_unit, "(2x,a,i0,a)") "Status           Converged after ", scf_iteration, " iterations"
-        end if
+        if (mpi_rank==0) call write_scf_status(action,maximum_scf_iterations,scf_iteration, &
+            frozen,orbital_passed,energy_status)
 
         do mcp_unit = 31, 32 + max_mcp_file_multipole_rank
             close(mcp_unit)                                ! The MCP coefficient files

@@ -7,11 +7,13 @@ module improve_orbital_interface
     public :: improve_orbital
 contains
 
-    subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, maximum_orbital_damping)
+    subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, &
+        maximum_orbital_damping,trace)
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use scf_policy, only: fixed_weight
+        use scf_policy, only: fixed_weight, detailed_scf
+        use scf_diagnostics, only: sweep_trace
         use scf_damping_factors, only: orbital_damping_factors
         use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count
@@ -47,6 +49,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(sweep_trace), intent(inout) :: trace
         integer, intent(in) :: orbital_index
         real(real64) , intent(inout) :: maximum_orbital_damping
         logical, intent(in) :: extended_optimal_level
@@ -130,6 +133,7 @@ contains
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital
         end if
+        if (detailed_scf .and. mpi_rank==0) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor)
         call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
             mpi_rank == 0)
         call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor)

@@ -213,6 +213,7 @@ add_subdirectory("src/lib/biorthogonal_common")
 add_subdirectory("src/lib/spin-angular_support")
 add_subdirectory("src/lib/ci-solver_common")
 add_subdirectory("src/lib/mcdhf_common")
+add_subdirectory("src/lib/wavefunction_quality")
 add_subdirectory("src/lib/transition_common")
 
 # GRASP application programs

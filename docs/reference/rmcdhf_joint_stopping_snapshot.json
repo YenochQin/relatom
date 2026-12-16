@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "purpose": "Report trial and accepted orbital changes, verify published roots and select the outer stopping rule without changing the default.",
+  "previous_manifest_sha256": "14c3ce9fbdde54de8ed045fd9c69e312b274a5d1b34f1b17bebe644e52015b60",
+  "files": {
+    "src/appl/rmcdhf/scf.f90": {
+      "before_suite_sha256": "28666b1e058b76934262874164053296fd9505abe78e042ec824e08cf12e6806",
+      "after_suite_sha256": "67c416e685b21a186938ea711f9e3455c07d948a5e889541fd97d942a2db361f"
+    },
+    "src/appl/rmcdhf/improv.f90": {
+      "before_suite_sha256": "e89f801d7d61ebaec5fd3d861716bbe0b17a149b8cb904ff5d2669bc55c0a0b2",
+      "after_suite_sha256": "45e843c10e2a4860ee9edd91b7534fed6c25341f889357bdb28ec861955bbd25"
+    },
+    "src/appl/rmcdhf/matrix.f90": {
+      "before_suite_sha256": "5a7868f94c0cb611c624f2dbe75d6294df551692a64cb74a3b85d4cee124e3e2",
+      "after_suite_sha256": "de0ce6270f1dbf5db4a8dbc25e412afd8fd048e7510660ed6b90b56e8c4c5c5b"
+    },
+    "src/appl/rmcdhf_mpi/scfmpi.f90": {
+      "before_suite_sha256": "c63b3d5747e16ee2385800b6d2016127b23b56f96762cb8c9ff5af2729459bba",
+      "after_suite_sha256": "46704d53834a7401163e5553d068a8afd5d5e27609e14ec83e77dc95fbbe15eb"
+    },
+    "src/appl/rmcdhf_mpi/improvmpi.f90": {
+      "before_suite_sha256": "9c11271dd0fb1bd9b2be64f5d50618a59dec26074348a8e0791489389436c4ce",
+      "after_suite_sha256": "5e64f7067776c8c023c77501119a1cfae6c8f547e871336a68390bdded2bea03"
+    },
+    "src/appl/rmcdhf_mpi/matrixmpi.f90": {
+      "before_suite_sha256": "ec4e18fa02c14a05a90aa93dfaa7d9647ec84d7cbd14e6bcfe7b904146a32bf0",
+      "after_suite_sha256": "890f052488b7fb998974474dcd96715f32fd13086f36aba88b82475ebc1cc282"
+    }
+  },
+  "added": {
+    "src/lib/rmcdhf_common/scf_diagnostics.f90": "20d3e552c8be5dae15f3f056866bb16fd500c45e619fae8093217f038009c200"
+  }
+}

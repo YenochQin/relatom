@@ -5,6 +5,9 @@ program scf_decisions
     use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_invalid, ieee_divide_by_zero, ieee_overflow
     use scf_stopping, only: scf_energy_test, scf_stop_reason, energy_first, energy_passed, energy_failed, &
         energy_zero, energy_invalid
+    use scf_stopping, only: decide_scf_action, scf_continue, scf_converged, scf_fixed, scf_limit, scf_invalid
+    use scf_diagnostics, only: spinor_change
+    use scf_policy, only: detailed_scf, stopping_mode
     use scf_iteration_state, only: orbital_self_consistency_errors
     use radial_trial_control, only: record_radial_risk
     use solve_radial_orbital_interface, only: normalization_step
@@ -19,7 +22,7 @@ program scf_decisions
     real(real64) :: nan, infinity
     integer :: worst, invalid
     real(real64) :: factor
-    character(32) :: settings(4)
+    character(32) :: settings(5)
     logical :: raised, found
     real(real64) :: step
 
@@ -40,6 +43,49 @@ program scf_decisions
     if (scf_stop_reason(.false.,.true.,energy_zero) /= "orbital") error stop "orbital"
     if (scf_stop_reason(.false.,.false.,energy_zero) /= "limit") error stop "limit"
 
+    block
+        integer :: streak, action, phase
+        real(real64) :: x(3,2), y(3,2), distance, peak
+        real(real64), parameter :: grid(*) = [0.0_real64,1.0_real64,3.0_real64]
+
+        streak = 0
+        call decide_scf_action("legacy",.false.,.false.,energy_passed,2,2,streak,action)
+        if (action/=scf_converged) error stop "legacy energy path"
+        call decide_scf_action("legacy",.false.,.true.,energy_failed,2,2,streak,action)
+        if (action/=scf_converged) error stop "legacy orbital path"
+        call decide_scf_action("joint",.false.,.true.,energy_first,1,2,streak,action)
+        if (action/=scf_continue) error stop "joint first sweep"
+        call decide_scf_action("joint",.false.,.false.,energy_passed,2,2,streak,action)
+        if (action/=scf_limit) error stop "joint energy only"
+        call decide_scf_action("joint",.false.,.true.,energy_zero,2,2,streak,action)
+        if (action/=scf_limit) error stop "joint zero denominator"
+        call decide_scf_action("joint",.false.,.true.,energy_passed,2,2,streak,action)
+        if (action/=scf_converged) error stop "joint on last sweep"
+        streak = 0
+        call decide_scf_action("joint2",.false.,.true.,energy_passed,2,5,streak,action)
+        if (action/=scf_continue .or. streak/=1) error stop "premature joint2"
+        call decide_scf_action("joint2",.false.,.true.,energy_failed,3,5,streak,action)
+        if (action/=scf_continue .or. streak/=0) error stop "joint2 streak not reset"
+        call decide_scf_action("joint2",.false.,.true.,energy_passed,4,5,streak,action)
+        if (action/=scf_continue .or. streak/=1) error stop "nonadjacent joint2"
+        call decide_scf_action("joint2",.false.,.true.,energy_passed,5,5,streak,action)
+        if (action/=scf_converged .or. streak/=2) error stop "joint2 on last sweep"
+        call decide_scf_action("fixed",.false.,.true.,energy_passed,2,3,streak,action)
+        if (action/=scf_continue) error stop "early fixed exit"
+        call decide_scf_action("fixed",.false.,.true.,energy_passed,3,3,streak,action)
+        if (action/=scf_fixed) error stop "fixed status"
+        call decide_scf_action("fixed",.true.,.true.,energy_invalid,1,1,streak,action)
+        if (action/=scf_invalid) error stop "masked invalid data"
+        call decide_scf_action("joint2",.true.,.true.,energy_first,1,1,streak,action)
+        if (action/=scf_converged) error stop "frozen exemption"
+        x = 0
+        x(2,1) = 1
+        y = -x
+        y(3,2) = 2
+        call spinor_change(grid,x,y,distance,peak,phase)
+        if (phase/=-1 .or. abs(distance-2)>epsilon(one) .or. abs(peak-2)>epsilon(one)) error stop "spinor tail"
+    end block
+
     orbital_count = 3
     is_orbital_fixed(:3) = [.true.,.false.,.false.]
     orbital_self_consistency_errors(:3) = [nan,one,zero]
@@ -54,6 +100,7 @@ program scf_decisions
 
     settings = ""
     call configure_scf_policy(settings,invalid)
+    if (detailed_scf .or. stopping_mode/="joint2") error stop "expected joint2 by default"
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 1) error stop "default updates"
     if (initial_extra_updates(4,.true.) /= 0) error stop "correlation orbitals"
     if (abs(difference_weight(one,one)) > zero) error stop "equal occupations"
@@ -67,7 +114,7 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     if (abs(factor-0.1_real64) > epsilon(one)) error stop "relative history"
 
-    settings = [character(32) :: "sum","consecutive","extended","guarded"]
+    settings = [character(32) :: "sum","consecutive","extended","guarded","joint"]
     call configure_scf_policy(settings,invalid)
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 5) error stop "extended updates"
     if (difference_weight(one,0.5_real64) > zero) error stop "sum"
@@ -75,15 +122,17 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     orbital_energy_parameters(1) = 0.8_real64
     call update_damping(1,one,factor)
+    if (.not.detailed_scf .or. stopping_mode/="joint") error stop "joint policy"
     if (abs(factor-0.25_real64) > epsilon(one)) error stop "consecutive history"
-    settings = [character(32) :: "hybrid","fixed=0.125","2","standard"]
+    settings = [character(32) :: "hybrid","fixed=0.125","2","standard",""]
     call configure_scf_policy(settings,invalid)
+    if (detailed_scf .or. stopping_mode/="joint2") error stop "stale stopping policy"
     if (invalid /= 0 .or. initial_extra_updates(4,.true.) /= 2) error stop "explicit updates"
     if (difference_weight(one,0.85_real64) < one) error stop "hybrid"
     call update_damping(1,one,factor)
     if (abs(factor-0.125_real64) > epsilon(one)) error stop "fixed weight"
-    settings = [character(32) :: "bad","fixed=1","-1","unsupported"]
-    do worst=1,4
+    settings = [character(32) :: "bad","fixed=1","-1","unsupported","bad"]
+    do worst=1,5
         call configure_scf_policy(settings,invalid)
         if (invalid /= worst) error stop "invalid policy accepted"
         settings(worst) = ""
