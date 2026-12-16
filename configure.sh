@@ -136,7 +136,7 @@ This includes wfn-estimator. Compilation is the next step shown after configurat
 Usage: ./configure.sh [options] [-DNAME=VALUE ...]
   --oneapi          Intel ifx + Intel MPI + oneMKL
   --aocc            AMD aof + Open MPI built with the AOCC toolchain + AOCL
-  --gnu             GNU Fortran + Open MPI built with the GNU toolchain + OpenBLAS
+  --gnu             GNU Fortran + GNU-built Open MPI + auto-detected LP64 BLAS/LAPACK
   --toolchain NAME  Legacy compiler selection: auto (default), oneapi, aocc or gnu
   --no-serial       Explicitly omit ordinary serial applications, including wfn-estimator
   --no-mpi          Disable MPI programs (enabled by default)
@@ -155,8 +155,9 @@ Explicit selections never fall back. Use one preset per build directory.
   ./configure.sh --aocc --build-dir build-aof
   ./configure.sh --gnu --build-dir build-gnu
 Set MKLROOT, AOCL_ROOT or MPI_HOME for a custom installation.
-Only the three presets are supported. Test other combinations yourself using
---toolchain NAME and -DBLA_VENDOR=NAME without a preset.
+With --gnu, CMake searches all BLAS/LAPACK vendors by default.
+Use -DBLA_VENDOR=NAME to narrow the search, e.g. -DBLA_VENDOR=FlexiBLAS.
+For other compiler and MPI combinations, use --toolchain NAME without a preset.
 Debug and audit profiles use GNU Fortran.
 
 Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
@@ -304,6 +305,12 @@ if [[ -e "$build_abspath" ]]; then
     if [[ -z "$requested_compiler" ]]; then
         echo "ERROR: Incomplete compiler cache. Choose a new directory with --build-dir PATH." >&2
         exit 1
+    fi
+    # Earlier --gnu runs cached OpenBLAS before dependency checks completed.
+    # Clear only that failed default, before applying any explicit -DBLA_VENDOR.
+    if [[ "$preset" == gnu && $(cache_value GRASP_TOOLCHAIN_PRESET) == gnu &&
+          $(cache_value BLA_VENDOR) == OpenBLAS && -z $(cache_value GRASP_COMPILER_ID) ]]; then
+        cmake_args=(-UBLA_VENDOR "${cmake_args[@]}")
     fi
     echo "Updating the existing build configuration: $build_abspath"
 fi

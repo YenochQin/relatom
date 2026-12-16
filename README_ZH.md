@@ -39,7 +39,10 @@ RelAtom 仅支持以下三种组合，其他组合请自行测试。
 | --- | --- | --- | --- |
 | `--oneapi` | Intel oneAPI `ifx` | Intel MPI（`mpiifx`） | oneMKL |
 | `--aocc` | AMD AOCC `aof` | 用 `aocc` 套件编译的 Open MPI | AOCL |
-| `--gnu` | GNU `gfortran` | 用 GNU 套件编译的 Open MPI | OpenBLAS |
+| `--gnu` | GNU `gfortran` | 用 GNU 套件编译的 Open MPI | CMake 找到的兼容 LP64 BLAS/LAPACK |
+
+`--gnu` 默认让 CMake 自动查找数学库。需要指定实现时，可追加 `-DBLA_VENDOR=FlexiBLAS` 等参数。
+配置摘要的 `Linked libraries` 列出实际选中的库。
 
 直接运行 `./configure.sh` 保留自动检测。在新目录配置 Release 且未设置 `FC` 时，
 脚本优先尝试 CPU 厂商对应的工具链，必要时回退到 GNU Fortran。

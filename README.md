@@ -45,7 +45,11 @@ RelAtom supports only these three combinations. Please test any other combinatio
 | --- | --- | --- | --- |
 | `--oneapi` | Intel oneAPI `ifx` | Intel MPI (`mpiifx`) | oneMKL |
 | `--aocc` | AMD AOCC `aof` | Open MPI built with the AOCC toolchain | AOCL |
-| `--gnu` | GNU `gfortran` | Open MPI built with the GNU toolchain | OpenBLAS |
+| `--gnu` | GNU `gfortran` | Open MPI built with the GNU toolchain | Any compatible LP64 BLAS/LAPACK found by CMake |
+
+With `--gnu`, CMake searches all supported vendors by default. To select a specific
+provider, add e.g. `-DBLA_VENDOR=FlexiBLAS`. Check `Linked libraries` in the
+configuration summary for the selected libraries.
 
 Run `./configure.sh` without a preset to keep automatic detection. For a new
 Release build with `FC` unset, it tries the CPU vendor's toolchain first and

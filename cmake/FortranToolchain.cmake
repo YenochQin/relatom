@@ -1,4 +1,4 @@
-# The three configure.sh presets pin the math library and MPI implementation.
+# All presets select MPI. Only the vendor toolchains require a specific math library.
 # Direct CMake and automatic builds retain the compiler-specific defaults.
 get_filename_component(compiler_bin "${CMAKE_Fortran_COMPILER}" DIRECTORY)
 get_filename_component(compiler_root "${compiler_bin}" DIRECTORY)
@@ -21,17 +21,13 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
     endif()
 else()
     set(compiler_preset gnu)
-    if(GRASP_TOOLCHAIN_PRESET)
-        set(default_blas_vendor OpenBLAS)
-    else()
-        set(default_blas_vendor All)
-    endif()
+    set(default_blas_vendor All)
 endif()
 if(GRASP_TOOLCHAIN_PRESET)
     if(NOT GRASP_TOOLCHAIN_PRESET STREQUAL compiler_preset)
         message(FATAL_ERROR "--${GRASP_TOOLCHAIN_PRESET} is incompatible with ${CMAKE_Fortran_COMPILER}.")
     endif()
-    if(DEFINED BLA_VENDOR AND NOT BLA_VENDOR STREQUAL default_blas_vendor)
+    if(NOT compiler_preset STREQUAL "gnu" AND DEFINED BLA_VENDOR AND NOT BLA_VENDOR STREQUAL default_blas_vendor)
         message(FATAL_ERROR "--${GRASP_TOOLCHAIN_PRESET} requires BLA_VENDOR=${default_blas_vendor}. "
             "Remove the conflicting setting or choose a fresh build directory.")
     endif()

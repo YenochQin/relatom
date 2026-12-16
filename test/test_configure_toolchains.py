@@ -127,7 +127,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
         for preset, vendor, directory, mpi_wrapper in (
             ("oneapi", "Intel10_64lp_seq", intel, "mpiifx"),
             ("aocc", "AOCL", amd, "mpifort"),
-            ("gnu", "OpenBLAS", gnu, "mpifort"),
+            ("gnu", "All", gnu, "mpifort"),
         ):
             args = (f"--{preset}", "-DGRASP_ENABLE_MPI=ON")
             for _ in range(2):
@@ -138,8 +138,27 @@ file(WRITE "${CMAKE_BINARY_DIR}/f2018-targets.txt" "")
         assert "AOCL_mt (LP64)" in configure(
             "mt", "unknown", "--aocc", "-DAOCL_ROOT=/opt/aocl/MT"
         )
-        assert "OpenBLAS" in configure(
-            "conflict", "unknown", "--gnu", "-DBLA_VENDOR=Generic", fail=True
+        assert "FlexiBLAS (LP64)" in configure(
+            "gnu-flexi", "unknown", "--gnu", "-DBLA_VENDOR=FlexiBLAS"
+        )
+        assert "FlexiBLAS (LP64)" in configure("gnu-flexi", "unknown", "--gnu")
+        configure("gnu-cached", "unknown", "--gnu", "-DBLA_VENDOR=OpenBLAS")
+        assert "OpenBLAS (LP64)" in configure("gnu-cached", "unknown", "--gnu")
+        # An incomplete old --gnu cache pinned OpenBLAS even when it was absent.
+        configure(
+            "gnu-retry",
+            "unknown",
+            "--gnu",
+            "-DBLA_VENDOR=OpenBLAS",
+            "-DREJECT=gfortran-16",
+            fail=True,
+        )
+        assert "All (LP64)" in configure("gnu-retry", "unknown", "--gnu", "-DREJECT=")
+        assert "requires BLA_VENDOR=AOCL" in configure(
+            "conflict", "unknown", "--aocc", "-DBLA_VENDOR=Generic", fail=True
+        )
+        assert "requires BLA_VENDOR=Intel10_64lp_seq" in configure(
+            "intel-conflict", "unknown", "--oneapi", "-DBLA_VENDOR=Generic", fail=True
         )
         assert "Open MPI" in configure(
             "mismatch",

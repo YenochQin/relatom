@@ -53,7 +53,10 @@ and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 
 - `--oneapi` 选择 `ifx`、Intel MPI 的 `mpiifx` 和 oneMKL 顺序版。
 - `--aocc` 选择 `aof`、用 `aocc` 套件编译的 Open MPI 和 AOCL。默认使用 ST，指定 MT 目录时选择 `AOCL_mt`。
-- `--gnu` 选择 `gfortran`、用 GNU 套件编译的 Open MPI 和 OpenBLAS。
+- `--gnu` 选择 `gfortran` 和用 GNU 套件编译的 Open MPI，由 CMake 自动查找 LP64 BLAS/LAPACK。
+  配置摘要中的 `All` 表示自动查找，`Linked libraries` 列出实际选中的库。
+  如需限定实现，可追加 `-DBLA_VENDOR=FlexiBLAS` 等参数。使用 FlexiBLAS 时需提供
+  可供链接的前端库，运行时再由 FlexiBLAS 选择后端。
 
 自定义安装时，将编译器和 MPI 的 `bin` 目录加入 `PATH`，按需设置 `MKLROOT` 或 `AOCL_ROOT`。
 可用 `-DMPI_HOME="$mpi_prefix"` 指定 MPI 安装前缀。脚本检查 Open MPI 包装器的原始编译器，
@@ -65,11 +68,11 @@ and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 如需自行测试其他组合，可继续用 `--toolchain oneapi`、`--toolchain aocc`、`--toolchain gnu`
 或 `-DCMAKE_Fortran_COMPILER` 选择编译器，并用 `-DBLA_VENDOR` 指定
 [CMake 库名](https://cmake.org/cmake/help/v3.31/module/FindBLAS.html)。
-这些选项与上述三种预设分开使用。显式选择编译器优先于 `FC`。切换工具链、数学库或 MPI 实现时请使用新目录。
+编译器选择选项与上述三种预设分开使用。显式选择编译器优先于 `FC`。切换工具链、数学库或 MPI 实现时请使用新目录。
 
 ### GNU 16 服务器
 
-加载 GNU、Open MPI 和 OpenBLAS 环境。若编译器命令是 `gfortran-16`，
+加载 GNU、匹配的 Open MPI 和可用的 LP64 BLAS/LAPACK 环境。若编译器命令是 `gfortran-16`，
 将下例第一行的 `gfortran` 替换为 `gfortran-16`。核对两条版本命令均报告 GNU Fortran 16。
 
 ```fish
