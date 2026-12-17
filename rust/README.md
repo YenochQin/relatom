@@ -1,8 +1,9 @@
 # Native CSF descriptor reader in RelAtom
 
-CMake builds RelAtom's native Parquet and TOML header reader from the sources
-in this directory. It writes `libcsf_descriptor.a` to `<build>/lib/` and installs
-it in `<prefix>/lib/`. The bundled sources provide the complete reader.
+This Cargo package provides RelAtom's native Parquet and TOML reader and Unix
+state file services. Fortran calls the Rust library through its C ABI.
+CMake stages `libcsf_descriptor.a` in `<build>/lib/` and installs it in
+`<prefix>/lib/`.
 
 The initial implementation was copied from
 [RelAtom CSF](https://github.com/YenochQin/relatom-csf), revision
@@ -53,7 +54,7 @@ Status calls return 0 on success or 1 on failure. A supplied diagnostic buffer
 receives a NUL-terminated message on error. A failed read can advance the cursor
 and leave partial output. The Fortran adapter clears its block outputs and
 closes the handle on failure. [C interface](include/rcsfs_descriptor.h) ·
-[Fortran reader](../core/csf_descriptor_reader.f90)
+[Fortran reader](../src/lib/core/csf_descriptor_reader.f90)
 
 ## Build and test
 
@@ -64,13 +65,27 @@ and allows Cargo to download missing dependencies. Set
 The installed Fortran programs call the statically linked reader directly.
 They run without Python or Rust tools.
 
+By default, sibling CMake builds share `.relatom-rust/` in their parent directory.
+Use `./configure.sh --rust-cache-dir PATH` or `-DGRASP_RUST_CACHE_DIR=PATH` to
+select a trusted local cache. The [build guide](../manual/build.md) shows how to
+build just `csf_descriptor_build` before configuring another Fortran profile.
+
+[reader_cache.cmake](reader_cache.cmake) probes the cache at configuration and
+checks it again at build time. Cargo uses `target/` for intermediate files.
+`archives/<fingerprint>/` contains the release archive and its SHA-256 digest.
+The fingerprint covers Rust sources, the manifest and lockfile, tool versions,
+native target, features, Cargo configuration files and common Rust and C build
+flags. The build lock serializes cache misses. Cleaning a Fortran tree leaves
+these shared files intact. Use a fresh cache when changing system libraries
+or other native inputs outside this fingerprint.
+
 The Rust format, FFI, and lifecycle tests are registered as
 `csf_descriptor_rust` in CTest. Run them independently from `relatom/` with Cargo.
 
 ```fish
-cargo test --manifest-path src/lib/csf_descriptor/Cargo.toml \
+cargo test --manifest-path rust/Cargo.toml \
     --target-dir ../temp/tests/csf-descriptor-cargo --release --locked --offline --jobs 4
 ```
 
 The default and extended reader contracts are documented in
-[native CSF inputs](../../../docs/implemented/design-0001-native-csf-descriptors.md).
+[native CSF inputs](../docs/implemented/design-0001-native-csf-descriptors.md).

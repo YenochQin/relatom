@@ -28,7 +28,7 @@
 
 ### CSF 编码和共享库过程名
 
-- Core README 已改用 V3 字段顺序和编码。总 `2J+1` 与宇称分别写入 `csf_total_j_slot` 和 `csf_parity_slot`，查询函数直接读取各槽位。原先的带符号合并编码描述已替换。[Core README](../../src/lib/core/readme.md#L349) · [V3 字段定义](../../src/lib/csf_descriptor/src/descriptor_transport.rs#L19) · [Fortran 安装槽位](../../src/lib/core/csf_descriptor_reader.f90#L280) · [查询函数](../../src/lib/core/csf_quantum_queries.f90#L76)
+- Core README 已改用 V3 字段顺序和编码。总 `2J+1` 与宇称分别写入 `csf_total_j_slot` 和 `csf_parity_slot`，查询函数直接读取各槽位。原先的带符号合并编码描述已替换。[Core README](../../src/lib/core/readme.md#L349) · [V3 字段定义](../../rust/src/descriptor_transport.rs#L19) · [Fortran 安装槽位](../../src/lib/core/csf_descriptor_reader.f90#L280) · [查询函数](../../src/lib/core/csf_quantum_queries.f90#L76)
 - Core、Davidson 和自旋角库 README 已更新旧过程名，包括 `radgrd` 对应的 `initialize_radial_grid`、`mgs_nrm` 对应的 `orthonormalize_davidson_vectors`，以及 `onescalar`、`oneparticlejj` 对应的两个单电子系数入口。共享库 README 中的旧 Slater 制表名称也已更新。[Core README](../../src/lib/core/readme.md#L9) · [Davidson README](../../src/lib/davidson_eigensolver/readme.md#L5) · [自旋角库 README](../../src/lib/spin_angular/readme.md#L5) · [共享库 README](../../src/lib/grasp_shared/readme.md#L9)
 
 ### 顶层贡献指南的文件命名

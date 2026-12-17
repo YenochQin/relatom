@@ -70,7 +70,7 @@ RCI 的能级表、性质程序及 SCF 输出使用相同的 J 格式。
 
 | 层 | 归属/实现 |
 | --- | --- |
-| V3 格式 | Suite `src/lib/csf_descriptor/src/descriptor_transport.rs` 定义本地读取布局，与 RelAtom CSF 的 V3 磁盘契约一致 |
+| V3 格式 | Suite `rust/src/descriptor_transport.rs` 定义本地读取布局，与 RelAtom CSF 的 V3 磁盘契约一致 |
 | Rust I/O | 同目录 `descriptor_reader.rs`：同一 header 字节快照的哈希和 TOML 解析、footer/schema/空值检查、目标块有界批次读取，逐行核对电子数、宇称、子壳层态和累计耦合链 |
 | C ABI 3 | 同目录 `descriptor_ffi.rs`、库内 `include/rcsfs_descriptor.h`：独立句柄、明确容量的调用方缓冲、状态码及 UTF-8 错误信息。独立的 `rcsfs_descriptor_format_version()` 返回 3 |
 | 径向初猜 | [wfn-estimator](design-0023-rwfnestimate-header-input.md) 复用 Rust 的 TOML 解析，通过只读 header 的 C 接口获取轨道表和总电子数 |
@@ -98,10 +98,12 @@ Rust panic 不跨 C/Fortran 边界；正常格式/I/O 错误返回状态。abort
 
 ## 构建和运行
 
-reader 的完整构建源码位于 [src/lib/csf_descriptor](../../src/lib/csf_descriptor/README.md)，
-包含三份 Rust 实现、C 头文件、Cargo manifest/lockfile、测试及原 MIT 许可。
-CMake 将它与其他共享库一起构建，最终链接的归档为 `<build>/lib/libcsf_descriptor.a`，
-安装后位于 `<prefix>/lib/libcsf_descriptor.a`。Cargo 中间产物保存在构建目录内。
+reader 的完整构建源码位于 [rust](../../rust/README.md)，
+包含 Rust 实现、C 头文件、Cargo manifest/lockfile、测试及原 MIT 许可。
+基于 RelAtom `22f48d3` 的构建调整将 Cargo 包移至顶层，保留 Fortran 主程序和 C ABI。
+CMake 在配置和构建时校验[共享 Rust 缓存](../../manual/build.md)，默认路径为
+`<build>/../.relatom-rust/`。其中 `target/` 保存 Cargo 中间产物，`archives/` 按输入指纹保存静态库。
+每个构建链接自己的 `<build>/lib/libcsf_descriptor.a`，安装路径仍为 `<prefix>/lib/libcsf_descriptor.a`。
 构建不读取相邻的 `relatom-csf/` 源码目录，不接收外部 reader 静态库，也不自动同步上游源码。
 原有 ABI 符号名 `rcsfs_descriptor_*` 保留，零阶计数由额外的查询函数取得。
 该库没有 Python、CLI 或 CSF 生成器依赖。

@@ -17,6 +17,35 @@ Cargo 按锁文件解析依赖，默认允许下载缺失的包。先准备好�
 `-DGRASP_CSF_READER_OFFLINE=ON`。`rcsfs` 用于生成 V3 描述符或测试夹具，
 构建生产 reader 所需的 Rust 源码随仓库提供。
 
+## 多个 Fortran 构建共用 Rust 库
+
+[rust/](../rust/README.md) 是独立的 Cargo 包。CMake 仍负责构建和链接 Fortran 程序。
+同一父目录下的构建默认共用 `.relatom-rust/`。例如，`../temp/tests/relatom-gnu`
+和 `../temp/tests/relatom-debug` 都使用 `../temp/tests/.relatom-rust/`。
+如果构建目录分散在不同位置，给它们指定同一个私有缓存目录。
+
+```fish
+set rust_cache "$PWD/../temp/tests/relatom-rust-cache"
+set release_dir ../temp/tests/relatom-release
+set debug_dir ../temp/tests/relatom-debug
+./configure.sh --gnu --build-dir "$release_dir" --rust-cache-dir "$rust_cache"
+and cmake --build "$release_dir" --target csf_descriptor_build
+and ./configure.sh --gnu --debug --build-dir "$debug_dir" --rust-cache-dir "$rust_cache"
+and cmake --build "$debug_dir" --parallel 4
+```
+
+上例先单独构建 Rust 静态库，再编译 Debug 程序。Debug 配置需要完整源码树。
+常规构建可以直接编译全部程序。直接使用 CMake 时传入
+`-DGRASP_RUST_CACHE_DIR="$rust_cache"`。配置摘要中的 `Rust cache` 显示实际路径。
+
+- 配置阶段检查 Rust 工具链、输入指纹和静态库的 SHA-256，报告 `reuse` 或 `build on demand`。
+  构建阶段再次检查，缺失或校验失败时才调用 Cargo 编译。命中缓存仍需安装 Rust 和 Cargo。
+- 只改 Fortran 编译选项、Debug/Release 或 MPI 开关时，共用同一份 Rust Release 库。
+  Rust 源码、Cargo 清单、锁文件、工具链版本或 `RUSTFLAGS` 改变会重新匹配缓存。
+- 每个构建保留自己的 `lib/libcsf_descriptor.a`。清理单个构建会保留共享缓存。
+  旧版构建目录内的 Cargo 产物不会自动导入，新缓存首次使用时需编译一次。
+  缓存仅供可信的本机环境使用，切换系统 SDK 或本机 CPU 优化环境时可另选目录。
+
 ## 配置、编译与设置路径
 
 ### 自动选择

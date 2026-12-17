@@ -63,6 +63,8 @@ endif()
 if(Python3_Interpreter_FOUND)
     add_test(NAME configure_toolchains COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_configure_toolchains.py")
+    add_test(NAME rust_reader_cache COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_rust_cache.py" "${CMAKE_Fortran_COMPILER}" "${GRASP_RUSTC}")
     add_executable(test.terminal_output terminal_output_probe.f90)
     target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core grasp_shared)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"

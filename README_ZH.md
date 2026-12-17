@@ -22,7 +22,7 @@ git clone --depth 1 --branch main --filter=blob:none --no-checkout \
     https://github.com/YenochQin/relatom.git
 and cd relatom
 and git sparse-checkout set --no-cone \
-    '/src/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
+    '/src/' '/rust/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
     '/README.md' '/README_ZH.md' '/LICENSE'
 and git checkout main
 ```
@@ -55,6 +55,7 @@ RelAtom 仅支持以下三种组合，其他组合请自行测试。
 | [`manual/`](manual/README.md) | 构建安装、计算流程和各程序的使用手册。 |
 | [`src/apps/`](src/apps/) | 应用程序源码和实现说明。 |
 | [`src/lib/`](src/lib/) | 公共数值计算、文件读写和并行运行库。 |
+| [`rust/`](rust/) | Rust CSF 读取库、状态文件服务和 C ABI。 |
 | [`docs/`](docs/README.md) | 技术设计、验证证据和开发记录。 |
 | [`data/`](data/) 与 [`test/`](test/) | 样例输入、参考输出和测试。 |
 | [`scripts/`](scripts/README.md) | 径向网格配置和开发工具。 |

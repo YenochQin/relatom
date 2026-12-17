@@ -34,7 +34,7 @@ MCDHF 混合数组长度为 $\sum_b N_b r_b$，其中 $r_b$ 是保留列数。
 
 | 阶段 | 检查及结果 |
 | --- | --- |
-| 描述符 | [Rust 读取器](../../src/lib/csf_descriptor/src/descriptor_reader.rs)校验块起点和长度，检查总行数加法。[Fortran 接口](../../src/lib/core/csf_descriptor_reader.f90)在缩窄头部及块长前检查整数范围。合法的总行数仍可能产生超限的列乘积。 |
+| 描述符 | [Rust 读取器](../../rust/src/descriptor_reader.rs)校验块起点和长度，检查总行数加法。[Fortran 接口](../../src/lib/core/csf_descriptor_reader.f90)在缩窄头部及块长前检查整数范围。合法的总行数仍可能产生超限的列乘积。 |
 | 选根 | [共用入口](../../src/lib/core/block_level_selection.f90)用初始子矩阵阶数约束范围展开，CI 为 2,000，MCDHF 为 4,000。[解析器](../../src/lib/core/level_selection_parser.f90)在累加前检查可表示性。8,947,723 行时选 1 和 2 通过，选 1 和 30、选 1 到 30 均因求解跨度达到 30 被拒绝。 |
 | 工作区 | [尺寸函数](../../src/lib/core/solver_dimensions.f90)用宽整数计算，先界定 $NL$，再计算乘加。零返回值表示不能分配。[串行 CI](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)在重定位前复查。[MPI](../../src/lib/mpi/mpi_davidson.f90)各进程先核对主进程尺寸，工作进程只申请 $(N+1)m$。直接法以实际求解跨度为准。 |
 | 求解器 | [Davidson 控制层](../../src/lib/davidson_eigensolver/davidson_solver_control.f90)用宽整数检查包含约束列的最小空间、整数辅助区和谱端判断。分配公式中每列预留 11 个附加元素，内部最小值按原布局保留 10。工作区的可表示性仍受默认整数下标和 LP64 接口约束。 |

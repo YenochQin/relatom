@@ -57,7 +57,7 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 | Breit 与库仑积分 | `breit_bessel_cache_keys`、`breit_core_occupations`、`breit_integral_tables`、`breit_rank_offsets`、`coulomb_integral_table`、`coulomb_rank_offsets`、`distributed_slater_integrals` |
 | 单电子、核与 QED 修正 | `hydrogenic_radial_components`、`kinetic_energy_integral_table`、`nuclear_charge_distribution`、`qed_orbital_cutoffs`、`vacuum_polarization_integral_table`、`vinti_integral_table` |
 
-**文件锁与校验。** Rust 的 `state_file_ffi.rs` 向双正交交接模块提供文件 SHA-256、共享锁、排他锁及解锁。Fortran 的 C 绑定集中在 `core/state_file_services`，Rust 通过 `state-file-ffi` 独立控制这三个入口。Suite 构建显式启用 `state-file-ffi` 和 `descriptor-ffi`，继续通过 `libcsf_descriptor.a` 交付 `grasp_file_sha256`、`grasp_lock_state_files`、`grasp_unlock_state_files`。Cargo 默认构建也启用这两个功能。将来独立交付文件服务时再设子库。[Rust 入口和功能开关](../../src/lib/csf_descriptor/src/lib.rs) · [文件服务实现](../../src/lib/csf_descriptor/src/state_file_ffi.rs)
+**文件锁与校验。** Rust 的 `state_file_ffi.rs` 向双正交交接模块提供文件 SHA-256、共享锁、排他锁及解锁。Fortran 的 C 绑定集中在 `core/state_file_services`，Rust 通过 `state-file-ffi` 独立控制这三个入口。Suite 构建显式启用 `state-file-ffi` 和 `descriptor-ffi`，继续通过 `libcsf_descriptor.a` 交付 `grasp_file_sha256`、`grasp_lock_state_files`、`grasp_unlock_state_files`。Cargo 默认构建也启用这两个功能。将来独立交付文件服务时再设子库。[Rust 入口和功能开关](../../rust/src/lib.rs) · [文件服务实现](../../rust/src/state_file_ffi.rs)
 
 各库只依赖下层库。若候选过程还调用应用私有实现，先移入其已确认共用的依赖，或让调用方传入具体数据或已有过程接口。RCI 的 `build_nuclear_charge_distribution` 已核对两版的双精度内建函数调用，并与调用它的 `prepare_correction_integral_tables` 一同迁库。[现有库与依赖配置](../../CMakeLists.txt) · [共享库命名与接口](../implemented/design-0006-shared-library-naming.md)
 

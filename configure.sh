@@ -68,6 +68,7 @@ Build configuration
 Output locations
   Executable programs: $build_abspath/bin
   Libraries:           $build_abspath/lib
+  Rust cache:          $(cache_value GRASP_RUST_CACHE_DIR)
   Optional install:    $install_prefix
 
 Next commands (fish; usable from any working directory)
@@ -144,6 +145,7 @@ Usage: ./configure.sh [options] [-DNAME=VALUE ...]
   --debug           Use a Debug build; default directory becomes build-debug
   --profile NAME    f2018-release (production), f2018-check or f2018-audit
   --build-dir PATH  Build directory (default: build); compatible caches are updated
+  --rust-cache-dir PATH  Shared Rust cache (default: .relatom-rust beside the build directory)
   --prefix PATH     Optional installation prefix (default: <build>/install)
   --pic             Enable position-independent code
   -h, --help        Show this help
@@ -170,7 +172,9 @@ Configure all ordinary programs with MPI and jj2lsj OpenMP on a GNU 16 server.
 Use gfortran-16 if the server installs a versioned command.
 
 Use ifx, aof or GNU Fortran >= 15 with Rust >= 1.99.0, Cargo, CMake >= 3.31 and BLAS/LAPACK.
-The bundled CSF reader builds into lib/libcsf_descriptor.a with the other libraries.
+Configuration checks the shared Rust cache. The build runs Cargo only on a miss
+and stages lib/libcsf_descriptor.a in each build directory. Relative cache paths
+are resolved from the source root, like --build-dir.
 Cargo uses a C compiler to build the reader's Zstd dependency.
 Cargo uses --locked and downloads missing dependencies by default.
 Set -DGRASP_CSF_READER_OFFLINE=ON to use only cached dependencies.
@@ -209,12 +213,16 @@ while (($#)); do
         --no-mpi) cmake_args+=(-DGRASP_ENABLE_MPI=OFF); shift ;;
         --no-serial) cmake_args+=(-DGRASP_BUILD_SERIAL_APPS=OFF); shift ;;
         --no-openmp) cmake_args+=(-DGRASP_JJ2LSJ_OPENMP=OFF); shift ;;
-        --profile|--prefix|--build-dir|--toolchain)
+        --profile|--prefix|--build-dir|--rust-cache-dir|--toolchain)
             if (($# < 2)) || [[ -z "$2" ]]; then echo "Missing value for $1; see ./configure.sh --help" >&2; exit 2; fi
             case "$1" in
                 --profile) cmake_args+=("-DGRASP_FORTRAN_PROFILE=$2");;
                 --prefix) cmake_args+=("-DCMAKE_INSTALL_PREFIX=$2");;
                 --build-dir) build_directory="$2";;
+                --rust-cache-dir)
+                    cache_directory=$2
+                    if [[ "$cache_directory" != /* ]]; then cache_directory="$GRASP/$cache_directory"; fi
+                    cmake_args+=("-DGRASP_RUST_CACHE_DIR:PATH=$cache_directory");;
                 --toolchain) select_toolchain "$2";;
             esac
             shift 2 ;;

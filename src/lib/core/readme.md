@@ -338,7 +338,7 @@ $\mathrm{CRE}=(-1)^a\sqrt{(2j_a+1)(2j_b+1)}\,w_k(a,b)$。
 
 ### CSF 解码、筛选和重耦合表
 
-V3 描述符按轨道顺序为每个非闭核（peel）子壳层存储占据数、seniority、子壳层角动量编码 $2J_i+1$ 和累计耦合编码 $2K_i+1$，行末单独存储总 $2J+1$ 和宇称 $\pi$。完整行宽为 $4n_{\rm peel}+2$。读取时根据单电子 $\kappa$ 和已占据子壳层校验下列关系。[V3 字段定义](../csf_descriptor/src/descriptor_transport.rs) · [Fortran 读入](csf_descriptor_reader.f90)
+V3 描述符按轨道顺序为每个非闭核（peel）子壳层存储占据数、seniority、子壳层角动量编码 $2J_i+1$ 和累计耦合编码 $2K_i+1$，行末单独存储总 $2J+1$ 和宇称 $\pi$。完整行宽为 $4n_{\rm peel}+2$。读取时根据单电子 $\kappa$ 和已占据子壳层校验下列关系。[V3 字段定义](../../../rust/src/descriptor_transport.rs) · [Fortran 读入](csf_descriptor_reader.f90)
 
 $$
 l=\begin{cases}\kappa&\kappa>0,\\-\kappa-1&\kappa<0,\end{cases}

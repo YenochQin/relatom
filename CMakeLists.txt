@@ -179,7 +179,7 @@ message("* LAPACK_LIBRARIES:                ${LAPACK_LIBRARIES}")
 message("* LAPACK_LINKER_FLAGS:             ${LAPACK_LINKER_FLAGS}")
 
 # GRASP libraries
-add_subdirectory("src/lib/csf_descriptor")
+add_subdirectory("rust")
 add_subdirectory("src/lib/grasp_shared")
 add_subdirectory("src/lib/core")
 add_subdirectory("src/lib/davidson_eigensolver")

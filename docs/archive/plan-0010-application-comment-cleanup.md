@@ -121,7 +121,7 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 csf_descriptor 批次
 
-- **范围。** Suite `00661c0b`，起始时 `src/lib/csf_descriptor/` 干净。核对 V3 Parquet/TOML 的双向字节摘要、Int8 列及编码、零基块索引与径向初猜的纯 TOML 路径。澄清 ABI 3 的句柄生命周期、调用方缓冲区的容量单位、UTF-8 错误返回及失败后部分输出。对照 Fortran 适配层的错误清理和私有状态文件接口的摘要与锁所有权。 [读取与 ABI 说明](../../src/lib/csf_descriptor/README.md) · [C 头文件](../../src/lib/csf_descriptor/include/rcsfs_descriptor.h)
+- **范围。** Suite `00661c0b`，起始时 `src/lib/csf_descriptor/` 干净。核对 V3 Parquet/TOML 的双向字节摘要、Int8 列及编码、零基块索引与径向初猜的纯 TOML 路径。澄清 ABI 3 的句柄生命周期、调用方缓冲区的容量单位、UTF-8 错误返回及失败后部分输出。对照 Fortran 适配层的错误清理和私有状态文件接口的摘要与锁所有权。 [读取与 ABI 说明](../../rust/README.md) · [C 头文件](../../rust/include/rcsfs_descriptor.h)
 - **有效源码。** 对照 6 份 Rust 文件及 C 头文件，4 份 Rust 文件和头文件只改注释。Rust 编译器记号树、标点结合方式、字符串及属性一致。改写的 Rust 文档注释均为说明文字。Clang 的原始记号和 C11、C++17 预处理结果一致，两种模式的头文件语法检查均通过。Cargo 配置和锁文件、CMake 文件及许可证逐字节一致。限定路径的 `git diff --check` 通过。
 - **Rust 测试。** 用 Rust 1.100.0 按 `csf_descriptor_rust` 注册的 Release 特性及锁文件离线运行 Cargo，10 项单元测试全部通过。覆盖文件绑定、块读取、C ABI 缓冲区和独立句柄，以及私有状态文件的摘要和锁。Rust 文档测试发现 0 个示例。
 - **Fortran 定向回归。** GNU Fortran 16.2.0 的 Check 和 Audit 各通过 18 项 CTest，其中各有 10 项 MPI 用例。覆盖描述符读取和句柄生命周期、径向初猜的 header-only 输入、高角占据失败路径、基组合并、MPI 集合通信与错误传播、MCDHF/CI 工作流和 CI 续算。首轮双进程 CI 续算的损坏文件夹具路径为 129–140 字符，超过现有 128 字符的 `MPI_TMP` 容量。缩短夹具目录后，两种配置整组复跑通过。

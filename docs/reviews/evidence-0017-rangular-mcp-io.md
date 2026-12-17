@@ -9,7 +9,7 @@ Suite `0f35673` 已接入带目录 MPI MCP 和势系数收缩。以下旧布局�
 
 ## 本轮修改影响了哪一段
 
-新版 V3 描述符在 header 中记录各块的起始行和长度。Rust 读取器打开输入时顺序读取完整 Parquet 文件以核对 SHA-256，随后按 row group 定位所选块。MPI 版由 rank 0 读取，各 rank 接收本块完整的占据与耦合数组。当前主程序依次处理所有块。输入索引可以定位 CSF 数据，输出端仍按块把系数追加到各通道，RMCDHF 仍通过 Fortran 顺序记录读取它们。[描述符校验](../../src/lib/csf_descriptor/src/descriptor_reader.rs#L358) · [按块定位](../../src/lib/csf_descriptor/src/descriptor_reader.rs#L475) · [MPI 块循环](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90#L110) · [块广播](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90#L168)
+新版 V3 描述符在 header 中记录各块的起始行和长度。Rust 读取器打开输入时顺序读取完整 Parquet 文件以核对 SHA-256，随后按 row group 定位所选块。MPI 版由 rank 0 读取，各 rank 接收本块完整的占据与耦合数组。当前主程序依次处理所有块。输入索引可以定位 CSF 数据，输出端仍按块把系数追加到各通道，RMCDHF 仍通过 Fortran 顺序记录读取它们。[描述符校验](../../rust/src/descriptor_reader.rs#L358) · [按块定位](../../rust/src/descriptor_reader.rs#L475) · [MPI 块循环](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90#L110) · [块广播](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90#L168)
 
 对上述两个版本的生成、排序、稀疏结构、矩阵装配和轨道势读取路径比对，相关读写语句及其循环一致。本轮用 GNU Fortran 16.2.0 的 Release 构建复核了实际文件布局。全相互作用下，块内候选 CSF 对数为 `N_b(N_b+1)/2`，跨块无需配对。每列保留对角位置，非对角位置有保留贡献时才落盘。同一位置可以对应多个积分标签。若启用零阶／一阶分区，块内允许的相互作用会变化，估算时应使用目标作业的分区设置。[生成循环与筛选](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L115) · [MPI 分区选项](../../src/apps/spin-angular_mpi/read_calculation_options.f90) · [构建配置](../implemented/design-0002-fortran-build-profiles.md)
 

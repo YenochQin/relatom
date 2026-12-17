@@ -27,7 +27,7 @@ git clone --depth 1 --branch main --filter=blob:none --no-checkout \
     https://github.com/YenochQin/relatom.git
 and cd relatom
 and git sparse-checkout set --no-cone \
-    '/src/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
+    '/src/' '/rust/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
     '/README.md' '/README_ZH.md' '/LICENSE'
 and git checkout main
 ```
@@ -63,6 +63,7 @@ dependency is unavailable. Use a fresh build directory when switching toolchains
 | [`manual/`](manual/README.md) | Build instructions, calculation workflow, and program manuals. The manual is in Chinese. |
 | [`src/apps/`](src/apps/) | Application sources and implementation notes. |
 | [`src/lib/`](src/lib/) | Shared numerical, I/O, and parallel libraries. |
+| [`rust/`](rust/) | Rust CSF reader, state file services and C ABI. |
 | [`docs/`](docs/README.md) | Technical designs, validation evidence, and development records. |
 | [`data/`](data/) and [`test/`](test/) | Sample inputs, reference outputs, and tests. |
 | [`scripts/`](scripts/README.md) | Grid configuration and development utilities. |
