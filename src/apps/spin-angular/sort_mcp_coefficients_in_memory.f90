@@ -13,14 +13,15 @@ contains
         & distinct_integral_count,print_details, &
         & symmetry_block_index,output_file_prefix)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: int64, real64
         use grasp_parameters,   only: orbital_index_radix
         use orbital_csf_basis,           only: orbital_principal_n, csf_count, orbital_symmetry_labels
         use angular_coefficient_channels, only: channel_coefficients, channel_packed_orbital_labels, &
             & channel_csf_columns, channel_matrix_positions
         use integer_format, only: format_integer
+        use rangular_profile, only: stage_clock, record_stage
         implicit none (type, external)
 
         ! Local declarations
@@ -47,6 +48,7 @@ contains
         real(real64) :: saved_angular_coefficient
         character :: channel_number_text*2
         character (len = len (output_file_prefix) + 3):: file_path
+        integer(int64) :: sort_start_count, write_start_count
 
         if(mcp_channel_index == 31) then
             channel_array_index = 1
@@ -64,6 +66,7 @@ contains
         call open_required_file(mcp_append_unit, file_path, action="write", &
             status="old", form="unformatted", position="append")
         ! Heapsort after Press et al. Move the column, position and coefficient with each label.
+        sort_start_count = stage_clock()
         if (coefficient_count > 1) then
             heap_root_index = coefficient_count/2 + 1
             heap_end_index = coefficient_count
@@ -122,6 +125,9 @@ contains
                 channel_packed_orbital_labels(heap_parent_index,channel_array_index) = saved_orbital_label
             end do
         end if
+        call record_stage("sort_heap_order", symmetry_block_index, sort_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "memory")
+        write_start_count = stage_clock()
         ! Append the block header after the channel-wide header written at startup.
         write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count, coefficient_count
         if (record_status /= 0) &
@@ -178,6 +184,8 @@ contains
         if (record_status /= 0) &
             call fail_file_io("Writing "//file_path, record_status, record_message, symmetry_block_index)
         call close_output(mcp_append_unit, file_path)
+        call record_stage("sort_group_and_write", symmetry_block_index, write_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "memory")
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,"From sort_mcp_coefficients_in_memory:")')

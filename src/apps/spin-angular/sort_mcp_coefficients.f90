@@ -14,12 +14,13 @@ contains
         & output_file_prefix)
         ! Module dependencies
         use mcp_generation_options, only: mcp_temporary_units
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: int64, real64
         use grasp_parameters,   only: orbital_index_radix
         use orbital_csf_basis,           only: orbital_principal_n, csf_count, orbital_symmetry_labels
         use integer_format, only: format_integer
+        use rangular_profile, only: stage_clock, record_stage
         implicit none (type, external)
 
         ! Local declarations
@@ -50,6 +51,7 @@ contains
         real(real64) :: saved_coefficient
         character :: mcp_record_signature*3, channel_number_text*2
         character (len = len (output_file_prefix) + 3):: file_path
+        integer(int64) :: read_start_count, sort_start_count, write_start_count
         call format_integer (mcp_channel_index, channel_number_text, channel_number_text_length)
         if (channel_number_text_length > 2) then
             write (error_unit, *) "sort_mcp_coefficients: mcp_channel_index exceeds the two-digit filename limit"
@@ -61,6 +63,7 @@ contains
         call open_required_file(mcp_append_unit, file_path, action="write", &
             status="old", form="unformatted", position="append")
 
+        read_start_count = stage_clock()
         read(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) mcp_record_signature, &
             stored_symmetry_block_index
         if (record_status /= 0) &
@@ -91,6 +94,9 @@ contains
             end do
 
         end if
+        call record_stage("sort_scratch_readback", symmetry_block_index, read_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
+        sort_start_count = stage_clock()
         ! Heapsort after Press et al. Move the column, position and coefficient with each label.
         if (coefficient_count > 1) then
             heap_root_index = coefficient_count/2 + 1
@@ -144,6 +150,9 @@ contains
                 packed_orbital_labels(heap_parent_index) = saved_orbital_label
             end do
         end if
+        call record_stage("sort_heap_order", symmetry_block_index, sort_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
+        write_start_count = stage_clock()
         ! Append the block header after the channel-wide header written at startup.
         write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count, coefficient_count
         if (record_status /= 0) &
@@ -198,6 +207,8 @@ contains
         if (record_status /= 0) &
             call fail_file_io("Writing "//file_path, record_status, record_message, symmetry_block_index)
         call close_output(mcp_append_unit, file_path)
+        call record_stage("sort_group_and_write", symmetry_block_index, write_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,"From sort_mcp_coefficients:")')

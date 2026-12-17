@@ -1,0 +1,716 @@
+#!/usr/bin/env python3
+"""Normalize generator timings, solver traces and /proc samples for Plan 0023-1 A2.
+
+The report keeps generator stages, solver/MCP reader phases and external I/O
+counters separate. Missing or combined measurements are reported explicitly
+instead of being inferred. No calculation is started by this tool.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import re
+import sys
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from angular_report import emit_report
+
+GENERATION_HEADER = ["stage", "block", "channel", "wall_seconds", "records", "storage"]
+SOLVER_PROFILE_HEADER = [
+    "stage", "block", "orbital", "channel", "wall_seconds", "records", "bytes", "source",
+]
+TRACE_REQUIRED = {
+    "phase", "source", "epoch", "rank", "orbital", "block", "channel", "sparse_blocks",
+    "groups_read", "groups_skipped", "contributions", "skipped_contributions", "bytes_read",
+    "bytes_skipped", "max_group", "wall_seconds", "structure_bytes", "table_bytes",
+    "solver_bytes", "peak_estimate_bytes", "reason",
+}
+TRACE_DATA_PHASES = {
+    "channel", "sparse", "cache", "directory", "decode", "payload", "accumulate", "radial_integral",
+}
+PROCESS_COUNTERS = (
+    "rchar", "wchar", "syscr", "syscw", "read_bytes", "write_bytes", "cancelled_write_bytes",
+)
+RANK_FILE = re.compile(r"\.rank([0-9]{3,})\.csv$")
+
+
+class ProfileError(ValueError):
+    """Malformed or inconsistent profile input."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ProfileError(message)
+
+
+def expand_files(paths: list[Path], suffix: str) -> list[Path]:
+    files: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            discovered = sorted(item for item in path.glob(f"*{suffix}") if item.is_file())
+            require(bool(discovered), f"{path}: no *{suffix} files found")
+            files.extend(discovered)
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise ProfileError(f"{path}: no such profile file or directory")
+    return files
+
+
+def number(text: Any, context: str, *, nonnegative: bool = True) -> float:
+    try:
+        value = float(text)
+    except (TypeError, ValueError) as error:
+        raise ProfileError(f"{context}: invalid number {text!r}") from error
+    require(math.isfinite(value), f"{context}: non-finite number")
+    if nonnegative:
+        require(value >= 0, f"{context}: negative value")
+    return value
+
+
+def integer(text: Any, context: str, *, nonnegative: bool = True) -> int:
+    try:
+        value = int(text)
+    except (TypeError, ValueError) as error:
+        raise ProfileError(f"{context}: invalid integer {text!r}") from error
+    if nonnegative:
+        require(value >= 0, f"{context}: negative integer")
+    return value
+
+
+def parse_stage_csv(path: Path, header: list[str]) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        require(reader.fieldnames == header, f"{path}: unexpected header {reader.fieldnames}")
+        rows = []
+        for line, row in enumerate(reader, 2):
+            require(all(key in row and row[key] is not None for key in header), f"{path}:{line}: incomplete row")
+            rows.append(row)
+    require(bool(rows), f"{path}: no timing rows")
+    return rows
+
+
+def generation_report(paths: list[Path]) -> dict[str, Any]:
+    files = expand_files(paths, ".csv")
+    stage_totals: dict[str, dict[str, Any]] = {}
+    rank_stage_totals: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    rank_rows: dict[int, int] = defaultdict(int)
+    storage_by_stage: dict[str, set[str]] = defaultdict(set)
+    records_by_stage: dict[str, int] = defaultdict(int)
+    pair_outer: dict[tuple[int, int], float] = defaultdict(float)
+    pair_segments: dict[str, dict[tuple[int, int], float]] = defaultdict(lambda: defaultdict(float))
+    detail_stages = {
+        "pair_loop_one_electron_kernel", "pair_loop_two_electron_kernel",
+        "pair_loop_staging",
+    }
+    total_rows = 0
+    for path in files:
+        match = RANK_FILE.search(path.name)
+        file_rank = int(match[1]) if match else 0
+        rows = parse_stage_csv(path, GENERATION_HEADER)
+        for line, row in enumerate(rows, 2):
+            context = f"{path.name}:{line}"
+            stage = row["stage"].strip()
+            require(bool(stage), f"{context}: empty stage")
+            block = integer(row["block"], f"{context} block", nonnegative=False)
+            channel = integer(row["channel"], f"{context} channel", nonnegative=False)
+            wall = number(row["wall_seconds"], f"{context} wall_seconds")
+            records = integer(row["records"], f"{context} records", nonnegative=False)
+            storage = row["storage"].strip()
+            total_rows += 1
+            entry = stage_totals.setdefault(stage, {
+                "rows": 0, "wall_seconds": 0.0, "max_row_wall_seconds": 0.0,
+            })
+            entry["rows"] += 1
+            entry["wall_seconds"] += wall
+            entry["max_row_wall_seconds"] = max(entry["max_row_wall_seconds"], wall)
+            rank_stage_totals[file_rank][stage] += wall
+            rank_rows[file_rank] += 1
+            storage_by_stage[stage].add(storage)
+            if records >= 0:
+                records_by_stage[stage] += records
+            if stage == "pair_generation_and_buffering":
+                pair_outer[(file_rank, block)] += wall
+            if stage in detail_stages or stage == "pair_loop_reuse_cache":
+                pair_segments[stage][(file_rank, block)] += wall
+    for stage, entry in stage_totals.items():
+        entry["records"] = records_by_stage.get(stage, 0)
+        entry["storage"] = sorted(storage_by_stage[stage])
+        entry["max_rank_wall_seconds"] = max(
+            rank_stage_totals[rank][stage] for rank in rank_stage_totals
+        )
+    ranks = sorted(rank_stage_totals)
+    outer_total = sum(pair_outer.values())
+    segment_totals = {name: sum(values.values()) for name, values in pair_segments.items()}
+    accounted = sum(
+        segment_totals.get(name, 0.0)
+        for name in ("pair_loop_one_electron_kernel", "pair_loop_two_electron_kernel",
+                     "pair_loop_staging", "pair_loop_reuse_cache")
+    )
+    residual = outer_total - accounted
+    disk_sort = any("disk" in storage_by_stage.get(name, set())
+                    for name in ("sort_and_output", "sort_group_and_write"))
+    serial_like = max(ranks) == 0 and "directory_and_publish" not in stage_totals
+    missing = []
+    if "pair_generation_and_buffering" not in stage_totals:
+        missing.append("pair_generation_and_buffering")
+    for name in ("pair_loop_one_electron_kernel", "pair_loop_two_electron_kernel", "pair_loop_staging"):
+        if name not in stage_totals:
+            missing.append(name)
+    for name in ("sparsity_scratch_readback", "sparsity_final_write"):
+        if name not in stage_totals:
+            missing.append(name)
+    for name in ("sort_heap_order", "sort_group_and_write"):
+        if name not in stage_totals:
+            missing.append(name)
+    if disk_sort and "sort_scratch_readback" not in stage_totals:
+        missing.append("sort_scratch_readback")
+    directory_status = "present"
+    if "directory_and_publish" not in stage_totals:
+        directory_status = "not_applicable" if serial_like else "missing"
+        if directory_status == "missing":
+            missing.append("directory_and_publish")
+    readback = {
+        "sparsity_scratch_readback": stage_totals.get("sparsity_scratch_readback", {}).get("wall_seconds"),
+        "sort_scratch_readback": stage_totals.get("sort_scratch_readback", {}).get("wall_seconds"),
+        "disk_sort_observed": disk_sort,
+        "status": "present" if "sparsity_scratch_readback" in stage_totals
+        and (not disk_sort or "sort_scratch_readback" in stage_totals) else "missing",
+    }
+    return {
+        "files": [str(path.resolve()) for path in files],
+        "ranks": ranks,
+        "row_count": total_rows,
+        "rank_rows": {str(rank): rank_rows[rank] for rank in ranks},
+        "stage_totals": stage_totals,
+        "breakdown": {
+            "pair_filtering_and_kernels_and_staging": {
+                "outer_total_seconds": outer_total,
+                "one_electron_kernel_seconds": segment_totals.get("pair_loop_one_electron_kernel", 0.0),
+                "two_electron_kernel_seconds": segment_totals.get("pair_loop_two_electron_kernel", 0.0),
+                "staging_seconds": segment_totals.get("pair_loop_staging", 0.0),
+                "reuse_cache_seconds": segment_totals.get("pair_loop_reuse_cache", 0.0),
+                "filter_and_control_residual_seconds": residual,
+                "status": "detailed" if detail_stages <= set(stage_totals) else "partial_or_coarse",
+            },
+            "readback": readback,
+            "grouping_and_final_write": {
+                "sort_heap_order_seconds": stage_totals.get("sort_heap_order", {}).get("wall_seconds"),
+                "sort_group_and_write_seconds": stage_totals.get("sort_group_and_write", {}).get("wall_seconds"),
+                "sparsity_final_write_seconds": stage_totals.get("sparsity_final_write", {}).get("wall_seconds"),
+                "status": "present" if {"sort_heap_order", "sort_group_and_write",
+                                         "sparsity_final_write"} <= set(stage_totals) else "missing",
+            },
+            "directory_and_publish": {
+                "seconds": stage_totals.get("directory_and_publish", {}).get("wall_seconds"),
+                "status": directory_status,
+            },
+        },
+        "missing_stages": missing,
+    }
+
+
+def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
+    files = expand_files(paths, ".csv")
+    stage_totals: dict[str, dict[str, Any]] = {}
+    for path in files:
+        rows = parse_stage_csv(path, SOLVER_PROFILE_HEADER)
+        for line, row in enumerate(rows, 2):
+            context = f"{path.name}:{line}"
+            stage = row["stage"].strip()
+            require(bool(stage), f"{context}: empty stage")
+            integer(row["block"], f"{context} block", nonnegative=False)
+            integer(row["orbital"], f"{context} orbital", nonnegative=False)
+            integer(row["channel"], f"{context} channel", nonnegative=False)
+            wall = number(row["wall_seconds"], f"{context} wall_seconds")
+            records = integer(row["records"], f"{context} records", nonnegative=False)
+            byte_count = integer(row["bytes"], f"{context} bytes", nonnegative=False)
+            entry = stage_totals.setdefault(stage, {
+                "rows": 0, "wall_seconds": 0.0, "records": 0, "bytes": 0,
+            })
+            entry["rows"] += 1
+            entry["wall_seconds"] += wall
+            if records >= 0:
+                entry["records"] += records
+            if byte_count >= 0:
+                entry["bytes"] += byte_count
+    selectors = {
+        "sparse_structure": ["sparse_structure_read"],
+        "payload": ["matrix_payload_read", "potential_payload_read"],
+        "decode": ["matrix_decode", "potential_decode"],
+        "matrix_accumulation": ["matrix_accumulation", "matrix_diagonal_terms", "matrix_radial_integral"],
+        "density_evaluation": ["density_evaluation"],
+        "contraction": ["contraction"],
+        "potential": [
+            "potential_coefficients", "radial_direct_potential",
+            "radial_exchange_potential", "potential_constraints",
+        ],
+        "multipliers": ["lagrange_multipliers"],
+    }
+    categories: dict[str, Any] = {
+        "directory": {"status": "not_applicable", "seconds": None,
+                      "reason": "serial MC2 files have sequential group records and no directory"},
+        "wait": {"status": "not_applicable", "seconds": None, "reason": "serial solver has no MPI wait"},
+        "reduction": {"status": "not_applicable", "seconds": None,
+                      "reason": "serial solver has no MPI reduction"},
+    }
+    missing = []
+    for category, stages in selectors.items():
+        present = [stage for stage in stages if stage in stage_totals]
+        seconds = sum(stage_totals[stage]["wall_seconds"] for stage in present)
+        records = sum(stage_totals[stage]["records"] for stage in present)
+        byte_count = sum(stage_totals[stage]["bytes"] for stage in present)
+        categories[category] = {
+            "status": "present" if present else "missing",
+            "seconds": seconds if present else None,
+            "records": records if present else None,
+            "bytes": byte_count if present else None,
+            "stages": present,
+        }
+        if not present:
+            missing.append(category)
+    if "contraction" in categories and categories["contraction"]["status"] == "present":
+        categories["density_evaluation"]["note"] = "diagonal CSF density terms are separate from MCP contraction"
+        categories["contraction"]["note"] = "includes contraction density evaluation and accumulation"
+    skipped = stage_totals.get("potential_skipped", {"bytes": 0, "records": 0, "wall_seconds": 0.0})
+    skipped_blocks = stage_totals.get("skipped_block_read", {"bytes": 0, "records": 0, "wall_seconds": 0.0})
+    payload_bytes = categories["payload"]["bytes"] or 0
+    sparse_bytes = categories["sparse_structure"]["bytes"] or 0
+    return {
+        "files": [str(path.resolve()) for path in files],
+        "stage_totals": stage_totals,
+        "categories": categories,
+        "io": {
+            "effective_bytes": payload_bytes + sparse_bytes,
+            "skipped_bytes": skipped["bytes"] + skipped_blocks["bytes"],
+            "skipped_block_contributions": skipped_blocks["records"],
+            "skipped_groups": skipped["records"],
+            "skip_seconds": skipped["wall_seconds"] + skipped_blocks["wall_seconds"],
+        },
+        "missing_categories": missing,
+    }
+
+
+def trace_report(paths: list[Path]) -> dict[str, Any]:
+    files = expand_files(paths, ".csv")
+    stage_totals: dict[str, float] = defaultdict(float)
+    detail: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    channel_io: dict[str, dict[str, Any]] = {}
+    sparse = {"rows": 0, "bytes": 0, "wall_seconds": 0.0, "records": 0}
+    rows_total = 0
+    ranks: set[int] = set()
+    for path in files:
+        with path.open(newline="", encoding="utf-8") as stream:
+            reader = csv.DictReader(stream)
+            require(reader.fieldnames is not None and TRACE_REQUIRED <= set(reader.fieldnames),
+                    f"{path}: unexpected solver trace header")
+            for line, row in enumerate(reader, 2):
+                context = f"{path.name}:{line}"
+                rows_total += 1
+                phase = row["phase"].strip()
+                source = row["source"].strip()
+                require(bool(phase), f"{context}: empty phase")
+                integer(row["epoch"], f"{context} epoch", nonnegative=False)
+                rank = integer(row["rank"], f"{context} rank", nonnegative=False)
+                integer(row["orbital"], f"{context} orbital", nonnegative=False)
+                integer(row["block"], f"{context} block", nonnegative=False)
+                integer(row["channel"], f"{context} channel", nonnegative=False)
+                integer(row["groups_read"], f"{context} groups_read")
+                integer(row["groups_skipped"], f"{context} groups_skipped")
+                integer(row["contributions"], f"{context} contributions")
+                integer(row["skipped_contributions"], f"{context} skipped_contributions")
+                integer(row["bytes_read"], f"{context} bytes_read")
+                integer(row["bytes_skipped"], f"{context} bytes_skipped")
+                integer(row["max_group"], f"{context} max_group")
+                wall = number(row["wall_seconds"], f"{context} wall_seconds")
+                ranks.add(rank)
+                if phase == "channel":
+                    entry = channel_io.setdefault(source, {
+                        "rows": 0, "groups_read": 0, "groups_skipped": 0,
+                        "contributions": 0, "skipped_contributions": 0,
+                        "bytes_read": 0, "bytes_skipped": 0, "max_group": 0,
+                        "payload_reads": 0, "wall_seconds": 0.0,
+                    })
+                    entry["rows"] += 1
+                    entry["groups_read"] += integer(row["groups_read"], context)
+                    entry["groups_skipped"] += integer(row["groups_skipped"], context)
+                    entry["contributions"] += integer(row["contributions"], context)
+                    entry["skipped_contributions"] += integer(row["skipped_contributions"], context)
+                    entry["bytes_read"] += integer(row["bytes_read"], context)
+                    entry["bytes_skipped"] += integer(row["bytes_skipped"], context)
+                    entry["max_group"] = max(entry["max_group"], integer(row["max_group"], context))
+                    entry["wall_seconds"] += wall
+                    match = re.search(r"payload_reads=([0-9]+)", row["reason"])
+                    if match:
+                        entry["payload_reads"] += int(match[1])
+                elif phase == "sparse":
+                    sparse["rows"] += 1
+                    sparse["bytes"] += integer(row["bytes_read"], context)
+                    sparse["wall_seconds"] += wall
+                    sparse["records"] += integer(row["contributions"], context)
+                elif phase in ("directory", "decode", "payload", "accumulate", "radial_integral"):
+                    base_source = source.removesuffix("_detail")
+                    detail[phase][base_source] += wall
+                elif phase == "cache":
+                    stage_totals["cache_events"] += wall
+                else:
+                    stage_totals[phase] += wall
+    potential_stages = [
+        name for name in ("potential_coefficients", "radial_potential", "radial_reduction")
+        if name in stage_totals
+    ]
+    multiplier_stages = [
+        name for name in ("multiplier_radial", "multiplier_reduction") if name in stage_totals
+    ]
+    reduce_stages = [
+        name for name in ("matrix_reduction", "radial_reduction", "multiplier_reduction")
+        if name in stage_totals
+    ]
+    matrix_accumulate = detail.get("accumulate", {}).get("matrix", 0.0)
+    contraction_accumulate = detail.get("accumulate", {}).get("contraction", 0.0)
+    # GMCPIDX1 channel totals include the directory, even for filtered groups.
+    payload_bytes = sum(16 * entry["contributions"] for entry in channel_io.values())
+    total_bytes = sum(entry["bytes_read"] for entry in channel_io.values())
+    require(total_bytes >= payload_bytes, "channel bytes smaller than contribution payload")
+    category_values: dict[str, Any] = {
+        "directory": {
+            "status": "present" if detail.get("directory") else "missing",
+            "seconds": sum(detail.get("directory", {}).values()),
+            "bytes_read": total_bytes - payload_bytes,
+        },
+        "sparse_structure": {
+            "status": "present" if sparse["rows"] else "missing",
+            "seconds": sparse["wall_seconds"], "bytes": sparse["bytes"], "rows": sparse["records"],
+        },
+        "payload": {
+            "status": "present" if detail.get("payload") else "missing",
+            "seconds": sum(detail.get("payload", {}).values()),
+            "bytes_read": payload_bytes,
+            "application_payload_reads": sum(entry["payload_reads"] for entry in channel_io.values()),
+        },
+        "decode": {
+            "status": "present" if detail.get("decode") else "missing",
+            "seconds": sum(detail.get("decode", {}).values()),
+        },
+        "matrix_accumulation": {
+            "status": "present" if "matrix" in detail.get("accumulate", {}) else "missing",
+            "seconds": matrix_accumulate,
+        },
+        "density_evaluation": {
+            "status": "present_combined_with_contraction"
+            if "contraction" in detail.get("accumulate", {}) else "missing",
+            "seconds": contraction_accumulate,
+            "combined_with": "contraction" if contraction_accumulate or
+            "contraction" in detail.get("accumulate", {}) else None,
+            "note": "MPI contraction loop evaluates CSF density and accumulates in one pass",
+        },
+        "contraction": {
+            "status": "present_combined_with_density_evaluation"
+            if "contraction" in detail.get("accumulate", {}) else "missing",
+            "seconds": contraction_accumulate,
+            "stage_seconds": stage_totals.get("contraction_scan"),
+            "combined_with": "density_evaluation" if contraction_accumulate or
+            "contraction" in detail.get("accumulate", {}) else None,
+        },
+        "potential": {
+            "status": "present" if potential_stages else "missing",
+            "seconds": sum(stage_totals[name] for name in potential_stages),
+            "stages": potential_stages,
+        },
+        "multipliers": {
+            "status": "present" if multiplier_stages else "missing",
+            "seconds": sum(stage_totals[name] for name in multiplier_stages),
+            "stages": multiplier_stages,
+        },
+        "wait": {
+            "status": "present" if "matrix_barrier" in stage_totals else "missing",
+            "seconds": stage_totals.get("matrix_barrier", 0.0),
+        },
+        "reduction": {
+            "status": "present" if reduce_stages else "missing",
+            "seconds": sum(stage_totals[name] for name in reduce_stages),
+            "stages": reduce_stages,
+        },
+    }
+    missing = [name for name, value in category_values.items() if str(value["status"]).startswith("missing")]
+    return {
+        "files": [str(path.resolve()) for path in files],
+        "ranks": sorted(ranks),
+        "row_count": rows_total,
+        "stage_totals": dict(sorted(stage_totals.items())),
+        "detail_timings": {phase: dict(sorted(values.items())) for phase, values in sorted(detail.items())},
+        "channel_io": channel_io,
+        "sparse_io": sparse,
+        "categories": category_values,
+        "missing_categories": missing,
+    }
+
+
+def parse_io_text(record: dict[str, Any]) -> dict[str, int] | None:
+    if "text" not in record:
+        return None
+    values: dict[str, int] = {}
+    for line in record["text"].splitlines():
+        key, separator, raw = line.partition(":")
+        if not separator:
+            continue
+        try:
+            values[key.strip()] = int(raw.strip())
+        except ValueError:
+            return None
+    return values
+
+
+def parse_meminfo(text: str) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for line in text.splitlines():
+        key, separator, raw = line.partition(":")
+        if not separator:
+            continue
+        fields = raw.split()
+        if not fields:
+            continue
+        try:
+            result[key.strip()] = int(fields[0])
+        except ValueError:
+            continue
+    return result
+
+
+def parse_pressure(text: str) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for scope in ("some", "full"):
+        match = re.search(rf"^{scope}\s+.*?\btotal=(\d+)", text, re.M)
+        if match:
+            result[scope] = int(match[1])
+    return result
+
+
+def parse_diskstats(text: str, device: str) -> dict[str, int] | None:
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 14 or f"{fields[0]}:{fields[1]}" != device:
+            continue
+        values = list(map(int, fields[3:14]))
+        return {
+            "reads": values[0], "sectors_read": values[2],
+            "writes": values[4], "sectors_written": values[6],
+            "io_ms": values[9], "weighted_ms": values[10],
+        }
+    return None
+
+
+def load_samples(path: Path) -> list[dict[str, Any]]:
+    if path.is_dir():
+        candidates = [path / "samples.jsonl", path / "samples" / "samples.jsonl"]
+        sample_file = next((item for item in candidates if item.is_file()), None)
+        require(sample_file is not None, f"{path}: samples.jsonl not found")
+    else:
+        sample_file = path
+    snapshots = []
+    with sample_file.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                snapshot = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ProfileError(f"{sample_file}:{line_number}: invalid JSON") from error
+            require(isinstance(snapshot, dict), f"{sample_file}:{line_number}: snapshot must be an object")
+            snapshots.append(snapshot)
+    require(bool(snapshots), f"{sample_file}: no snapshots")
+    return snapshots
+
+
+def snapshot_seconds(snapshots: list[dict[str, Any]]) -> float | None:
+    first, last = snapshots[0], snapshots[-1]
+    if isinstance(first.get("elapsed_seconds"), (int, float)) and isinstance(
+        last.get("elapsed_seconds"), (int, float)
+    ):
+        return float(last["elapsed_seconds"]) - float(first["elapsed_seconds"])
+    if isinstance(first.get("utc"), str) and isinstance(last.get("utc"), str):
+        try:
+            start = datetime.fromisoformat(first["utc"])
+            finish = datetime.fromisoformat(last["utc"])
+        except ValueError:
+            return None
+        return (finish - start).total_seconds()
+    return None
+
+
+def io_sample_report(paths: list[Path], device: str | None) -> dict[str, Any]:
+    files: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            if (path / "samples.jsonl").is_file() or (path / "samples" / "samples.jsonl").is_file():
+                files.append(path)
+            else:
+                discovered = sorted(item for item in path.glob("*.jsonl") if item.is_file())
+                require(bool(discovered), f"{path}: no *.jsonl files found")
+                files.extend(discovered)
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise ProfileError(f"{path}: no such sample file or directory")
+    reports = []
+    for path in files:
+        snapshots = load_samples(path)
+        first, last = snapshots[0], snapshots[-1]
+        process_values: dict[tuple[int, int], dict[int, dict[str, int]]] = defaultdict(dict)
+        for index, snapshot in enumerate(snapshots):
+            for process in snapshot.get("processes", []):
+                pid = process.get("pid")
+                start = process.get("starttime_ticks")
+                if not isinstance(pid, int) or not isinstance(start, int):
+                    continue
+                counters = parse_io_text(process.get("io", {}))
+                if counters is None:
+                    continue
+                process_values[(pid, start)][index] = counters
+        all_totals: dict[str, int] = defaultdict(int)
+        complete_totals: dict[str, int] = defaultdict(int)
+        complete_count = partial_count = invalid_count = 0
+        for key, observations in sorted(process_values.items()):
+            ordered = [observations[index] for index in sorted(observations)]
+            if len(ordered) < 2:
+                partial_count += 1
+                continue
+            deltas = {}
+            valid = True
+            for name in PROCESS_COUNTERS:
+                if name not in ordered[0] or name not in ordered[-1]:
+                    continue
+                values = [item.get(name) for item in ordered]
+                if any(value is None for value in values) or any(
+                    values[i] < values[i - 1] for i in range(1, len(values))
+                ):
+                    valid = False
+                    break
+                deltas[name] = values[-1] - values[0]
+            if not valid:
+                invalid_count += 1
+                continue
+            for name, value in deltas.items():
+                all_totals[name] += value
+            if len(observations) == len(snapshots):
+                complete_count += 1
+                for name, value in deltas.items():
+                    complete_totals[name] += value
+            else:
+                partial_count += 1
+        page_cache: dict[str, dict[str, int]] = {name: {} for name in ("Cached", "MemAvailable", "Dirty", "Writeback")}
+        pressure_values: dict[str, tuple[int | None, int | None]] = {}
+        for snapshot in snapshots:
+            system = snapshot.get("system", {})
+            meminfo = parse_meminfo(system.get("meminfo", {}).get("text", ""))
+            for name in page_cache:
+                if name in meminfo:
+                    current = page_cache[name]
+                    current["first"] = meminfo[name] if "first" not in current else current["first"]
+                    current["last"] = meminfo[name]
+                    current["min"] = min(current.get("min", meminfo[name]), meminfo[name])
+                    current["max"] = max(current.get("max", meminfo[name]), meminfo[name])
+            pressure = parse_pressure(system.get("pressure/io", {}).get("text", ""))
+            for scope, total in pressure.items():
+                old_first, _ = pressure_values.get(scope, (None, None))
+                pressure_values[scope] = (total if old_first is None else old_first, total)
+        device_result: dict[str, Any] = {"status": "not_requested", "device": device}
+        if device is not None:
+            first_stats = parse_diskstats(first.get("system", {}).get("diskstats", {}).get("text", ""), device)
+            last_stats = parse_diskstats(last.get("system", {}).get("diskstats", {}).get("text", ""), device)
+            if first_stats is None or last_stats is None:
+                device_result = {"status": "missing", "device": device}
+            else:
+                sectors_read = last_stats["sectors_read"] - first_stats["sectors_read"]
+                sectors_written = last_stats["sectors_written"] - first_stats["sectors_written"]
+                requests_read = last_stats["reads"] - first_stats["reads"]
+                requests_written = last_stats["writes"] - first_stats["writes"]
+                io_ms = last_stats["io_ms"] - first_stats["io_ms"]
+                weighted_ms = last_stats["weighted_ms"] - first_stats["weighted_ms"]
+                device_result = {
+                    "status": "present",
+                    "device": device,
+                    "read_bytes": sectors_read * 512,
+                    "write_bytes": sectors_written * 512,
+                    "read_requests": requests_read,
+                    "write_requests": requests_written,
+                    "io_ms": io_ms,
+                    "weighted_ms": weighted_ms,
+                    "mean_queue_depth": weighted_ms / io_ms if io_ms else None,
+                }
+        pressure_result = {
+            scope: {"start_us": start, "end_us": finish,
+                    "delta_us": finish - start if start is not None and finish is not None else None}
+            for scope, (start, finish) in pressure_values.items()
+        }
+        interval = snapshot_seconds(snapshots)
+        reports.append({
+            "file": str(path.resolve()),
+            "snapshots": len(snapshots),
+            "interval_seconds": interval,
+            "processes_observed": len(process_values),
+            "complete_processes": complete_count,
+            "partial_processes": partial_count,
+            "invalid_processes": invalid_count,
+            "process_counters_all": {name: all_totals.get(name) for name in PROCESS_COUNTERS},
+            "process_counters_complete": {name: complete_totals.get(name) for name in PROCESS_COUNTERS},
+            "device": device_result,
+            "page_cache_kib": {
+                name: values for name, values in page_cache.items() if values
+            },
+            "pressure_io": pressure_result,
+            "pressure_note": "PSI totals are cumulative microseconds; Delta is end-start",
+        })
+    return {"files": reports}
+
+
+def analyze(
+    generation: list[Path] | None,
+    solver_traces: list[Path] | None,
+    solver_profiles: list[Path] | None,
+    samples: list[Path] | None,
+    device: str | None,
+) -> dict[str, Any]:
+    require(any((generation, solver_traces, solver_profiles, samples)),
+            "provide at least one generation, solver or sample input")
+    result: dict[str, Any] = {"tool": "analyze_angular_profile.py", "version": 1}
+    if generation:
+        result["generation"] = generation_report(generation)
+    if solver_profiles:
+        result["solver_profile"] = solver_profile_report(solver_profiles)
+    if solver_traces:
+        result["solver_trace"] = trace_report(solver_traces)
+    if samples:
+        result["io_samples"] = io_sample_report(samples, device)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--generation", type=Path, nargs="+", help="generator --timings CSV files/directories")
+    parser.add_argument("--solver-trace", type=Path, nargs="+", help="mcdhf_mpi .io.csv trace files/directories")
+    parser.add_argument("--solver-profile", type=Path, nargs="+", help="serial mcdhf --timings CSV files")
+    parser.add_argument("--samples", type=Path, nargs="+", help="sample_rmcdhf_mpi samples.jsonl files/directories")
+    parser.add_argument("--device", help="numeric major:minor for /proc/diskstats device bytes")
+    parser.add_argument("--json", type=Path, help="also save the JSON report")
+    args = parser.parse_args(argv)
+    if args.device is not None and not re.fullmatch(r"[0-9]+:[0-9]+", args.device):
+        parser.error("--device requires numeric major:minor")
+    try:
+        report = analyze(
+            args.generation, args.solver_trace, args.solver_profile, args.samples, args.device
+        )
+        emit_report(report, args.json)
+    except (ProfileError, OSError, json.JSONDecodeError, ValueError) as error:
+        parser.exit(2, f"error: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

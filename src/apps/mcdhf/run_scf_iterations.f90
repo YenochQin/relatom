@@ -38,6 +38,7 @@ contains
         use scf_iteration_state, only: orbital_self_consistency_errors, direct_coefficient_capacity, &
             exchange_coefficient_capacity, y_potential_coefficient_capacity
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
+        use solver_profile, only: solver_now, record_solver_stage, solver_profile_enabled
 
         ! Procedure interfaces
         use solve_hamiltonian_blocks_interface, only: solve_hamiltonian_blocks
@@ -67,6 +68,7 @@ contains
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
         integer :: energy_status, extra_updates, streak, action
+        real(real64) :: iteration_started, call_started
         logical :: frozen
         logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
 
@@ -137,20 +139,30 @@ contains
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (extended_optimal_level) then
+            call_started = solver_now()
             call solve_hamiltonian_blocks (first_davidson_solve,options,0)
+            if (solver_profile_enabled()) call record_solver_stage("solve_hamiltonian_blocks", 0, 0, 0, &
+                solver_now()-call_started, source="initial")
+            call_started = solver_now()
             call update_scf_mixing (weighted_average_energy)
+            if (solver_profile_enabled()) call record_solver_stage("update_scf_mixing", 0, 0, 0, &
+                solver_now()-call_started, source="initial")
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
             if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
         end if
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
+            iteration_started = solver_now()
             if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
             ! Update the Lagrange multipliers using the current orbital occupations.
 
+            call_started = solver_now()
             call calculate_lagrange_multipliers (extended_optimal_level)
+            if (solver_profile_enabled()) call record_solver_stage("lagrange_multipliers", 0, 0, 0, &
+                solver_now()-call_started, source="iteration")
 
             ! Improve all orbitals in turn
 
@@ -159,8 +171,11 @@ contains
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle
+                call_started = solver_now()
                 call improve_orbital (extended_optimal_level, orbital_update_index, sort_by_self_consistency, &
                     & maximum_orbital_damping,trace)
+                if (solver_profile_enabled()) call record_solver_stage("orbital_update", 0, orbital_update_index, 0, &
+                    solver_now()-call_started, source="iteration")
             end do
             ! An improvement may reduce the next sweep's budget. Keep this sweep's bound fixed.
             extra_updates = max(0,orbital_updates_per_scf_iteration)
@@ -173,21 +188,40 @@ contains
                 if (least_consistent_orbital < 0) error stop "SCF stop reason=invalid-orbital"
                 orbital_passed = least_consistent_orbital == 0
                 if (orbital_passed .or. extra_orbital_update == extra_updates) exit
+                call_started = solver_now()
                 call improve_orbital (extended_optimal_level, least_consistent_orbital, sort_by_self_consistency, &
                     & maximum_orbital_damping,trace)
+                if (solver_profile_enabled()) call record_solver_stage("extra_orbital_update", 0, &
+                    least_consistent_orbital, 0, solver_now()-call_started, source="iteration")
             end do
             if (rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
 
             ! Orthogonalize after the orbital sweep when per-orbital orthogonality enforcement is disabled.
-            if (.not.enforce_orbital_orthogonality) call orthogonalize_radial_orbitals
+            if (.not.enforce_orbital_orthogonality) then
+                call_started = solver_now()
+                call orthogonalize_radial_orbitals
+                if (solver_profile_enabled()) call record_solver_stage("orthogonalize_radials", 0, 0, 0, &
+                    solver_now()-call_started, source="iteration")
+            end if
 
             ! Write this iteration's radial wavefunctions to the selected output path.
 
-            if (mpi_rank == 0) call write_scf_radial_wavefunctions (output_wavefunction_path)
+            if (mpi_rank == 0) then
+                call_started = solver_now()
+                call write_scf_radial_wavefunctions (output_wavefunction_path)
+                if (solver_profile_enabled()) call record_solver_stage("write_wavefunctions", 0, 0, 0, &
+                    solver_now()-call_started, source="iteration")
+            end if
 
             if (extended_optimal_level) then
+                call_started = solver_now()
                 call solve_hamiltonian_blocks(first_davidson_solve,options,scf_iteration)
+                if (solver_profile_enabled()) call record_solver_stage("solve_hamiltonian_blocks", 0, 0, 0, &
+                    solver_now()-call_started, source="iteration")
+                call_started = solver_now()
                 call update_scf_mixing (weighted_average_energy)
+                if (solver_profile_enabled()) call record_solver_stage("update_scf_mixing", 0, 0, 0, &
+                    solver_now()-call_started, source="iteration")
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
                     previous_weighted_average_energy, working_tolerance)
                 if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
@@ -198,6 +232,8 @@ contains
                 maximum_scf_iterations,streak,action)
             if (action < 0) error stop "SCF stop reason=invalid-decision"
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
+            if (solver_profile_enabled()) call record_solver_stage("scf_iteration", 0, 0, 0, &
+                solver_now()-iteration_started, source="iteration")
             if (action==scf_continue) cycle
             if (mpi_rank==0) call write_scf_stop(scf_iteration,is_orbital_fixed(:orbital_count), &
                 orbital_self_consistency_errors(:orbital_count),working_tolerance,orbital_passed,energy_status,action)

@@ -20,7 +20,17 @@
 
 角系数文件的解析、统计和原版/候选程序对比见
 [自旋角系数解析与比较工具](../docs/implemented/design-0024-mcp-compare.md)，入口为
-[spin_angular_compare.py](spin_angular_compare.py)。支持普通串行与 MPI 输出，不运行原子计算。
+[spin_angular_compare.py](spin_angular_compare.py)。支持普通串行、旧 MPI 分片、版本 1
+`.spin-angular` 主文件与平铺 MPI 分片，以及 JSON 全局 rank 路径映射；不运行原子计算。
+`export` 输出原序贡献与结构/通道标记，`compare` 分别报告逐片原序和全局物理比较。
+- [verify_angular_records.py](verify_angular_records.py) 读取 `spin-angular`/`spin-angular_mpi` 的
+  `--presort-records` 发射记录，独立重建标签和稀疏位置，与旧文件核对内容、原始位、重复键计数和发射顺序。
+- [capture_angular_baseline.py](capture_angular_baseline.py) 按 JSON 规范收集基准提交、构建/二进制摘要、
+  输入和串行 MC2/MPI 单 rank/多 rank 协议样本，写出带 SHA256SUMS 的新归档目录；不运行计算。
+- [analyze_angular_profile.py](analyze_angular_profile.py) 归一化生成器阶段计时、求解器 trace/串行 profile
+  和 `sample_rmcdhf_mpi.py` 的 `/proc` 样本，分开报告应用字节、进程 I/O 计数、设备字节和页缓存。
+  记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
+  [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
 ## 跨基组 LBL 角系数复用
 

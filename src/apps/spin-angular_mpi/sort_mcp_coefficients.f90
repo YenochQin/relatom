@@ -17,9 +17,10 @@ contains
         use mpi_indexed_mcp, only: indexed_mcp, start_indexed_channel, write_indexed_group
         use mcp_generation_options, only: mcp_temporary_units
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
         use grasp_parameters,   only: orbital_index_radix
         use orbital_csf_basis,           only: orbital_principal_n, orbital_symmetry_labels
+        use rangular_profile, only: stage_clock, record_stage
         implicit none (type, external)
 
         ! Local declarations
@@ -52,8 +53,10 @@ contains
                 & multipole_rank, orbital_d, orbital_c
         real(real64) :: saved_coefficient
         character :: mcp_record_signature*3
+        integer(int64) :: read_start_count, sort_start_count, write_start_count
 
         call start_indexed_channel(indexed_output,mcp_channel_index-30)
+        read_start_count = stage_clock()
         read(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) mcp_record_signature, &
             stored_symmetry_block_index
         if (record_status /= 0) &
@@ -82,6 +85,9 @@ contains
                     call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
             end do
         end if
+        call record_stage("sort_scratch_readback", symmetry_block_index, read_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
+        sort_start_count = stage_clock()
         ! Heapsort after Press et al. Move the column, position and coefficient with each label.
         if (coefficient_count > 1) then
             heap_root_index = coefficient_count/2 + 1
@@ -137,6 +143,9 @@ contains
             end do
 
         end if
+        call record_stage("sort_heap_order", symmetry_block_index, sort_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
+        write_start_count = stage_clock()
         ! A change of label ends the current group in the shard's channel directory.
         first_group_index = 1
         call next_group(cursor,reuse,mcp_channel_index-30,.true.)
@@ -150,6 +159,8 @@ contains
         do while (cursor%label > 0)
             call write_retained_group()
         end do
+        call record_stage("sort_group_and_write", symmetry_block_index, write_start_count, &
+            int(coefficient_count,int64), mcp_channel_index, "disk")
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,"From sort_mcp_coefficients:")')

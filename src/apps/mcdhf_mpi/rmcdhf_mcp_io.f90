@@ -35,6 +35,7 @@ module rmcdhf_mcp_io
         type(mcp_group) :: group, directory_batch(directory_batch_size)
         integer(int64) :: payload_reads
         integer :: directory_batch_index, directory_batch_group_count
+        real(real64) :: directory_seconds, decode_seconds, payload_seconds, accumulate_seconds, radial_seconds
     end type
     type :: mcp_buffer
         integer, allocatable :: columns(:), positions(:)
@@ -142,6 +143,20 @@ contains
             cursor%contributions,cursor%skipped_contributions,cursor%bytes_read,cursor%bytes_skipped, &
                 & cursor%largest_group_contribution_count, &
             0.0_real64,0_int64,0_int64,0_int64,0_int64,trim(detail))
+        call profile("directory",trim(source)//"_detail",orbital,cursor%block,cursor%channel,0,0_int64,0_int64, &
+            0_int64,0_int64,cursor%bytes_read-contribution_bytes*cursor%contributions,0_int64,0_int64, &
+            cursor%directory_seconds,0_int64,0_int64,0_int64,0_int64,"")
+        call profile("decode",trim(source)//"_detail",orbital,cursor%block,cursor%channel,0,cursor%groups_read, &
+            0_int64,0_int64,0_int64,0_int64,0_int64,0_int64,cursor%decode_seconds,0_int64,0_int64,0_int64,0_int64,"")
+        call profile("payload",trim(source)//"_detail",orbital,cursor%block,cursor%channel,0,0_int64,0_int64, &
+            cursor%contributions,0_int64,contribution_bytes*cursor%contributions,0_int64,0_int64, &
+            cursor%payload_seconds,0_int64,0_int64, &
+            0_int64,0_int64,"")
+        call profile("accumulate",trim(source)//"_detail",orbital,cursor%block,cursor%channel,0,0_int64,0_int64, &
+            cursor%contributions,0_int64,0_int64,0_int64,0_int64,cursor%accumulate_seconds,0_int64,0_int64,0_int64, &
+            0_int64,"")
+        call profile("radial_integral",trim(source)//"_detail",orbital,cursor%block,cursor%channel,0,0_int64,0_int64, &
+            0_int64,0_int64,0_int64,0_int64,0_int64,cursor%radial_seconds,0_int64,0_int64,0_int64,0_int64,"")
     end subroutine profile_channel
 
     subroutine profile_indexed_matrix_skip(symmetry_block_index)
@@ -163,13 +178,17 @@ contains
         end do
     end subroutine profile_indexed_matrix_skip
 
-    subroutine profile_sparse(source, orbital, block, bytes, columns, rows)
+    subroutine profile_sparse(source, orbital, block, bytes, columns, rows, elapsed)
         character(*), intent(in) :: source
         integer, intent(in) :: orbital, block
         integer(int64), intent(in) :: bytes, columns, rows
+        real(real64), intent(in), optional :: elapsed
+        real(real64) :: reported_elapsed
         if (.not. logging_enabled) return
+        reported_elapsed = 0.0_real64
+        if (present(elapsed)) reported_elapsed = elapsed
         call profile("sparse",source,orbital,block,30,1,0_int64,0_int64,rows,0_int64,bytes,0_int64,0_int64, &
-            0.0_real64,4*(columns+rows),0_int64,0_int64,0_int64,"")
+            reported_elapsed,4*(columns+rows),0_int64,0_int64,0_int64,"")
     end subroutine profile_sparse
 
     subroutine log_bits(phase, orbital, block, channel, label, value)
@@ -199,11 +218,13 @@ contains
         integer, intent(out) :: sparse_column_ends(:), sparse_row_indices(:)
         character(*), intent(in) :: source
         integer(int64) :: sparse_column_count, sparse_entry_count
+        real(real64) :: timing_start
         sparse_column_count = size(sparse_column_ends,kind=int64)
         sparse_entry_count = size(sparse_row_indices,kind=int64)
+        timing_start = mcp_now()
         call read_indexed_sparse(indexed_input,symmetry_block_index,sparse_column_ends,sparse_row_indices)
         call profile_sparse(source,0,symmetry_block_index,4*(sparse_column_count+sparse_entry_count), &
-            & sparse_column_count,sparse_entry_count)
+            & sparse_column_count,sparse_entry_count,mcp_now()-timing_start)
     end subroutine read_sparse
 
     subroutine start_channel(cursor, block, channel)
@@ -228,10 +249,16 @@ contains
         cursor%remaining_channel_contribution_count = indexed_input%channel_counts(channel-30,block)
         cursor%next_group_payload_position = indexed_input%sparse_positions(block) + 4*(indexed_input%column_counts(block) + &
             indexed_input%row_counts(block)) + contribution_bytes*sum(indexed_input%channel_counts(:channel-31,block))
+        cursor%directory_seconds = 0.0_real64
+        cursor%decode_seconds = 0.0_real64
+        cursor%payload_seconds = 0.0_real64
+        cursor%accumulate_seconds = 0.0_real64
+        cursor%radial_seconds = 0.0_real64
     end subroutine start_channel
 
     logical function next_group(cursor) result(found)
         type(mcp_cursor), intent(inout) :: cursor
+        real(real64) :: timing_start
         found = cursor%remaining_group_count > 0
         if (.not. found) then
             if (cursor%remaining_channel_contribution_count /= 0) &
@@ -240,17 +267,21 @@ contains
         end if
         if (cursor%directory_batch_index > cursor%directory_batch_group_count) then
             cursor%directory_batch_group_count = int(min(int(directory_batch_size,int64),cursor%remaining_group_count))
+            timing_start = mcp_now()
             call read_indexed_directory(indexed_input,cursor%next_directory_group_index, &
                 & cursor%directory_batch(:cursor%directory_batch_group_count))
+            cursor%directory_seconds = cursor%directory_seconds + (mcp_now() - timing_start)
             cursor%directory_batch_index = 1
             cursor%next_directory_group_index = cursor%next_directory_group_index + cursor%directory_batch_group_count
             cursor%bytes_read = cursor%bytes_read + mcp_group_directory_bytes*cursor%directory_batch_group_count
         end if
         cursor%group = cursor%directory_batch(cursor%directory_batch_index)
         cursor%directory_batch_index = cursor%directory_batch_index + 1
+        timing_start = mcp_now()
         call validate_indexed_group(indexed_input,cursor%next_group_payload_position, &
             & cursor%remaining_channel_contribution_count,cursor%previous_label, &
             cursor%group,cursor%channel==31)
+        cursor%decode_seconds = cursor%decode_seconds + (mcp_now() - timing_start)
         cursor%remaining_group_count = cursor%remaining_group_count - 1
         cursor%next_group_payload_position = cursor%next_group_payload_position + cursor%group%bytes
         cursor%remaining_channel_contribution_count = cursor%remaining_channel_contribution_count - cursor%group%count
@@ -285,12 +316,15 @@ contains
         integer, intent(in) :: segment_contribution_count, column_ends(0:)
         integer :: allocation_status, block_csf_count, contribution_index, csf_column_index, rank_local_column_index, &
             & sparse_matrix_entry_index
+        real(real64) :: timing_start
         call ensure_buffer(buffer,segment_contribution_count,allocation_status)
         if (allocation_status /= 0) call fail_input_io_mpi(allocation_status,cursor%unit,io_context// &
             & " allocate contribution buffer")
+        timing_start = mcp_now()
         call read_indexed_contributions(indexed_input,cursor%group,first_contribution_index, &
             & buffer%columns(:segment_contribution_count), &
             buffer%positions(:segment_contribution_count),buffer%values(:segment_contribution_count))
+        cursor%payload_seconds = cursor%payload_seconds + (mcp_now() - timing_start)
         block_csf_count = csf_counts_by_block(cursor%block)
         do contribution_index = 1, segment_contribution_count
             csf_column_index = buffer%columns(contribution_index)

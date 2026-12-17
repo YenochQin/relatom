@@ -19,6 +19,10 @@
 
 第 1 节给出 Ni 基线，第 4 节列出首批对照，第 5 节规定临时通道契约，第 9 节定义验收和回退。
 
+[Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plan-0023-1-spin-angular-mcdhf-sparse-storage.md)
+细化生成器与求解器的联合改造。先在现行 MC2 和 GMCPIDX1 下分离读写与排序成本。
+新格式及组内次序变化由子计划单独对照和验收，本计划第 5 节的临时 I/O 对照仍保持最终格式与顺序不变。
+
 **边界。** 本计划补充 [Plan 0021 的容量、文件和缓存审计](plan-0021-runtime-correctness-and-scaling.md)，
 沿用 [Plan 0003 的读盘与等待诊断](plan-0003-rmcdhf-mpi-stall-diagnostics.md)、
 [Plan 0020 的 MPI 求解一致性](plan-0020-mpi-davidson-consistency.md)和

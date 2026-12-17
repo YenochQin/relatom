@@ -17,7 +17,9 @@ program rangular_mpi_main
     use mpi_shared_csf_descriptors, only: allocate_shared_csf
     use iso_fortran_env, only: int64
     use rangular_mpi_input, only: mpi_angular_input_options, parse_mpi_angular_options, &
-        open_mpi_angular_profile, load_mpi_angular_header, load_mpi_angular_block, close_mpi_angular_input
+        open_mpi_angular_profile, open_mpi_angular_record_trace, load_mpi_angular_header, load_mpi_angular_block, &
+        close_mpi_angular_input
+    use angular_record_trace, only: close_angular_record_trace
     use lbl_angular_reuse, only: lbl_prefix_block, open_lbl_block, finish_lbl_block, save_lbl_source
     use rangular_profile, only: stage_clock, record_stage, close_stage_profile
     use mpi_state, only: mpi_process_count, mpi_rank, processor_name, processor_name_length
@@ -97,6 +99,7 @@ program rangular_mpi_main
         write(angular_log_unit,"(A)") trim(state_name)
     end if
     call open_mpi_angular_profile(input_options)
+    call open_mpi_angular_record_trace(input_options)
     input_format_name = "descriptors"
     program_start_count = stage_clock()
     ! Log whether to take the zero-first partition from the descriptor header.
@@ -162,8 +165,11 @@ program rangular_mpi_main
     end do
     ! Complete all staging shards collectively before promoting them to their final paths.
     if (allocated(reuse%blocks)) call close_indexed_mcp(reuse%shard)
+    stage_start_count = stage_clock()
     call finish_indexed_mcp(indexed_output)
+    call record_stage("directory_and_publish", 0, stage_start_count, indexed_output%group_count, storage="disk")
     if (input_options%save_lbl) call save_lbl_source(indexed_output%output_path, indexed_output%basis_id, .true.)
+    call close_angular_record_trace()
     call close_mpi_angular_input(input_options)
     if (summary_output_unit /= -1) close(summary_output_unit)
     if (mpi_rank == 0) call close_output(angular_log_unit, calculation_files%angular_log)

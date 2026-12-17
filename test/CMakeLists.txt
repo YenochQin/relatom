@@ -165,6 +165,27 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_patch_grasp_grid.py")
     set_tests_properties(grasp_grid_patcher PROPERTIES ENVIRONMENT "FC=${CMAKE_Fortran_COMPILER}")
+    if(TARGET rangular_support)
+        add_executable(test.angular_diagnostics rangular/angular_diagnostics_probe.f90)
+        target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core grasp_shared)
+        add_test(NAME angular_diagnostics COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_diagnostics.py" $<TARGET_FILE:test.angular_diagnostics>)
+        set_tests_properties(angular_diagnostics PROPERTIES ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    endif()
+    add_executable(test.angular_io_fixture rangular/angular_io_fixture.f90)
+    add_test(NAME angular_io_fixture COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_io_fixture.py"
+        --fixture $<TARGET_FILE:test.angular_io_fixture>)
+    set_tests_properties(angular_io_fixture PROPERTIES TIMEOUT 120)
+    add_test(NAME angular_record_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_record_check.py")
+    set_tests_properties(angular_record_check PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    add_test(NAME angular_baseline_capture COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_baseline.py")
+    set_tests_properties(angular_baseline_capture PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    add_test(NAME angular_profile_analysis COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_profile.py")
+    set_tests_properties(angular_profile_analysis PROPERTIES TIMEOUT 60)
     add_test(NAME mcp_compare
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_mcp_compare.py")
@@ -244,6 +265,15 @@ if(Python3_Interpreter_FOUND)
             $<TARGET_FILE_DIR:ci-solver> --mpiexec "${MPIEXEC_EXECUTABLE}" --numproc-flag=${MPIEXEC_NUMPROC_FLAG})
         set_tests_properties(ci-solver_matrix_reuse PROPERTIES TIMEOUT 240 PROCESSORS 4 LABELS "f2018_io;f2018_mpi")
     endif()
+    if(TARGET spin-angular AND NOT (TARGET spin-angular_mpi AND MPIEXEC_EXECUTABLE))
+        foreach(kind IN ITEMS records lbl)
+            add_test(NAME spin-angular_presort_${kind}_serial
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_presort_${kind}.py"
+                --serial $<TARGET_FILE:spin-angular>)
+            set_tests_properties(spin-angular_presort_${kind}_serial PROPERTIES
+                TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "f2018_io;f2018_serial")
+        endforeach()
+    endif()
     if(TARGET spin-angular_mpi AND MPIEXEC_EXECUTABLE)
         add_test(NAME spin-angular_mpi_descriptors
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_mpi_descriptors.py"
@@ -265,6 +295,18 @@ if(Python3_Interpreter_FOUND)
                 --mpiexec "${MPIEXEC_EXECUTABLE}" --numproc-flag=${MPIEXEC_NUMPROC_FLAG})
             set_tests_properties(spin-angular_pair_coefficients PROPERTIES TIMEOUT 180 PROCESSORS 4
                 LABELS "f2018_io;f2018_mpi")
+            add_test(NAME spin-angular_presort_records
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_presort_records.py"
+                --serial $<TARGET_FILE:spin-angular> --mpi $<TARGET_FILE:spin-angular_mpi>
+                --mpiexec "${MPIEXEC_EXECUTABLE}" --numproc-flag=${MPIEXEC_NUMPROC_FLAG})
+            set_tests_properties(spin-angular_presort_records PROPERTIES TIMEOUT 180 PROCESSORS 4
+                LABELS "f2018_io;f2018_mpi")
+            add_test(NAME spin-angular_presort_lbl
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_presort_lbl.py"
+                --serial $<TARGET_FILE:spin-angular> --mpi $<TARGET_FILE:spin-angular_mpi>
+                --mpiexec "${MPIEXEC_EXECUTABLE}" --numproc-flag=${MPIEXEC_NUMPROC_FLAG})
+            set_tests_properties(spin-angular_presort_lbl PROPERTIES TIMEOUT 240 PROCESSORS 4
+                SKIP_RETURN_CODE 77 LABELS "f2018_io;f2018_mpi")
         endif()
     endif()
     if(TARGET ci-solver_mpi AND MPIEXEC_EXECUTABLE)

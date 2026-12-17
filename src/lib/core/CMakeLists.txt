@@ -71,6 +71,7 @@ add_library(core STATIC
     program_banners.f90
     terminal_output.f90
     run_timer.f90
+    solver_profile.f90
     csf_progress.f90
 )
 # Keep the complete UTF-8 artwork rows together, including rows over 132 bytes.

@@ -12,7 +12,8 @@ contains
         & mpi_process_count,output_file_prefix)
         ! Module dependencies
         use mcp_generation_options, only: mcp_temporary_units
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use rangular_profile, only: stage_clock, record_stage
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, error_unit
         use orbital_csf_basis, only: csf_count
 
         ! Procedure interfaces
@@ -34,10 +35,12 @@ contains
         integer :: stored_symmetry_block_index, previous_column_end, previous_column_index, sparse_entry_index, &
             & column_index, cumulative_nonzero_count, &
             & csf_column_index
+        integer(int64) :: read_start_count, write_start_count
         integer, pointer :: column_end_positions(:)
         integer, pointer :: row_indices(:)
         character :: mcp_record_signature*3
 
+        read_start_count = stage_clock()
         if (mpi_rank == 0) write (output_unit, "(/,a)") &
             "Analysing sparse matrix array definition file"
 
@@ -71,6 +74,9 @@ contains
             previous_column_end = cumulative_nonzero_count
         end do
         column_end_positions(previous_column_index) = previous_column_end
+        call record_stage("sparsity_scratch_readback", symmetry_block_index, read_start_count, &
+            int(nonzero_element_count,int64), storage="disk")
+        write_start_count = stage_clock()
         ! Append this block after the .30 header and interaction settings.
         call open_required_file(mcp_append_unit, output_file_prefix//".30", action="write", &
             status="old", form="unformatted", position="append")
@@ -99,6 +105,8 @@ contains
             write(error_unit,'(a)') "write_mcp_sparsity: row_indices is not allocated"
         end if
         call write_sparsity_summary(print_details, nonzero_element_count, csf_count, symmetry_block_index)
+        call record_stage("sparsity_final_write", symmetry_block_index, write_start_count, &
+            int(nonzero_element_count,int64), storage="disk")
         return
     end subroutine write_mcp_sparsity
 end module write_mcp_sparsity_interface

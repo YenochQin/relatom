@@ -15,20 +15,23 @@ module rangular_mpi_input
     use atomic_calculation_state, only: electron_count
     use csf_descriptor_reader, only: descriptor_source, open_descriptor_source, install_descriptor_header, &
         read_descriptor_block, close_descriptor_source
+    use angular_record_trace, only: open_angular_record_trace
     use rangular_profile, only: open_stage_profile
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: mpi_angular_input_options, parse_mpi_angular_options, open_mpi_angular_profile
+    public :: mpi_angular_input_options, parse_mpi_angular_options, open_mpi_angular_profile, &
+        open_mpi_angular_record_trace
     public :: load_mpi_angular_header, load_mpi_angular_block, close_mpi_angular_input
 
     ! Derived types
     type :: mpi_angular_input_options
         ! Components
-        character(len=:), allocatable :: input_filename, timings_filename, header_filename
+        character(len=:), allocatable :: input_filename, timings_filename, header_filename, records_filename
         character(:), allocatable :: lbl_directory
         logical :: save_lbl = .false.
+        logical :: timing_detail = .false.
         type(descriptor_source) :: descriptors
     end type mpi_angular_input_options
 contains
@@ -69,14 +72,17 @@ contains
 
         ! Local declarations
         integer :: argument_index
-        logical :: input_selected, timings_selected
+        logical :: input_selected, timings_selected, records_selected, timing_detail_selected
         character(len=:), allocatable :: option_name
         options%lbl_directory = ""
         options%input_filename = ""
         options%timings_filename = ""
         options%header_filename = ""
+        options%records_filename = ""
         input_selected = .false.
         timings_selected = .false.
+        records_selected = .false.
+        timing_detail_selected = .false.
         argument_index = 1
         do while (argument_index <= command_argument_count())
             call read_argument_text(argument_index,option_name)
@@ -100,10 +106,18 @@ contains
                 if (timings_selected) error stop "Duplicate --timings option"
                 call read_argument_text(argument_index+1,options%timings_filename)
                 timings_selected = .true.
+            case ("--presort-records")
+                if (records_selected) error stop "Duplicate --presort-records option"
+                call read_argument_text(argument_index+1, options%records_filename)
+                records_selected = .true.
+            case ("--timing-detail")
+                if (timing_detail_selected) error stop "Duplicate --timing-detail option"
+                timing_detail_selected = .true.
+                argument_index = argument_index - 1
             case ("--help")
                 call show_mpi_help_and_stop([character(terminal_columns) :: &
                     "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml]", &
-                    "    [--timings NEW_FILE.csv]", &
+                    "    [--timings NEW_FILE.csv] [--timing-detail] [--presort-records NEW_FILE.csv]", &
                     "--save-lbl-source seals completed outputs.", &
                     "--lbl-reuse DIR reads prepared LBL prefix columns.", &
                     "Enter a state to read NAME_desc.parquet in the MPI serial I/O directory.", &
@@ -117,6 +131,16 @@ contains
         call reject_reserved_filename(options%header_filename)
         call reject_reserved_filename(options%input_filename)
         call reject_reserved_filename(options%timings_filename)
+        call reject_reserved_filename(options%records_filename)
+        options%timing_detail = timing_detail_selected
+        if (timing_detail_selected .and. len(options%timings_filename) == 0) &
+            error stop "--timing-detail requires --timings"
+        if (len(options%records_filename) > 0) then
+            if (options%records_filename == options%input_filename .or. &
+                & options%records_filename == options%header_filename .or. &
+                & options%records_filename == options%timings_filename) &
+                error stop "Presort records must use a separate filename"
+        end if
     end subroutine parse_mpi_angular_options
 
     subroutine open_mpi_angular_profile(options)
@@ -132,8 +156,24 @@ contains
         if (prefix_length >= 4) then
             if (profile_prefix(prefix_length-3:) == ".csv") profile_prefix = profile_prefix(:prefix_length-4)
         end if
-        call open_stage_profile(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv")
+        call open_stage_profile(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv", options%timing_detail)
     end subroutine open_mpi_angular_profile
+
+    subroutine open_mpi_angular_record_trace(options)
+        ! Arguments
+        type(mpi_angular_input_options), intent(in) :: options
+
+        ! Local declarations
+        character(len=:), allocatable :: profile_prefix
+        integer :: prefix_length
+        if (len(options%records_filename) == 0) return
+        profile_prefix = options%records_filename
+        prefix_length = len(profile_prefix)
+        if (prefix_length >= 4) then
+            if (profile_prefix(prefix_length-3:) == ".csv") profile_prefix = profile_prefix(:prefix_length-4)
+        end if
+        call open_angular_record_trace(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv")
+    end subroutine open_mpi_angular_record_trace
 
     subroutine load_mpi_angular_header(options, permanent_io_directory, core_subshell_count, maximum_symmetry_blocks, block_labels)
         ! Arguments

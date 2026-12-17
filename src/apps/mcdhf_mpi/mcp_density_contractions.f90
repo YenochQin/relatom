@@ -81,12 +81,13 @@ contains
         logical, intent(in) :: extended_optimal_level
         integer :: segment_contribution_count, contribution_index, csf_row_index, csf_column_index, symmetry_block_index
         integer(int64) :: first_contribution_index
-        real(real64) :: weighted_coefficient_contribution
+        real(real64) :: weighted_coefficient_contribution, timing_start
         symmetry_block_index = cursor%block
         contracted_group_value = 0.0_real64
         do first_contribution_index = 1, cursor%group%count, read_batch_records
             segment_contribution_count = int(min(int(read_batch_records,int64),cursor%group%count-first_contribution_index+1))
             call read_segment(cursor,buffer,first_contribution_index,segment_contribution_count,sparse_column_ends)
+            timing_start = mcp_now()
             do contribution_index = 1, segment_contribution_count
                 csf_row_index = sparse_row_indices(buffer%positions(contribution_index))
                 csf_column_index = buffer%columns(contribution_index)
@@ -98,6 +99,7 @@ contains
                     & weighted_coefficient_contribution + weighted_coefficient_contribution
                 contracted_group_value = contracted_group_value + weighted_coefficient_contribution
             end do
+            cursor%accumulate_seconds = cursor%accumulate_seconds + (mcp_now() - timing_start)
         end do
     end function contract_group
 

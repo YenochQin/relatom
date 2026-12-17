@@ -13,6 +13,14 @@
 
 [格式、预算与诊断选项](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
+## 诊断与基准选项
+
+`--timings`、`--timing-detail` 和 `--presort-records` 与串行版本含义相同；MPI 计时和发射记录按 rank 追加
+`.rankRRR.csv` 后缀并写到各 rank 当前目录（绝对路径可集中到一个目录）。`--presort-records` 在原生 LBL
+复用中只记录新增配对循环列，元数据携带 `retained_columns`、`initial_position`；检查器核对新列并单独统计
+父层保留记录。详见[排序前记录说明](../../../docs/implemented/design-0037-angular-presort-record-check.md)
+和[基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
+
 ## 全相互作用 LBL 复用
 
 使用 RelAtom CSF 4.3.4 起同一次 `rcsfs csfs-split` 输出的相邻层。每层 header 内含 `[lbl]`。请在当前 header 所在目录保留上一层的原名 Parquet 和 TOML。相邻层使用同一组 MPI 临时目录及相同进程数。普通交互先输入状态名，再对 zero-first 问题回答 `n`。第三个问题是 `Reuse spin-angular coefficients from the previous layer?`。

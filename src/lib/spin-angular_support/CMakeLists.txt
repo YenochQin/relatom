@@ -1,5 +1,7 @@
 add_library(rangular_support STATIC
     angular_coefficient_channels.f90
+    angular_record_trace.f90
+    angular_scratch.f90
     lbl_angular_reuse.f90
     mcp_generation_options.f90
     rangular_input_summary.f90

@@ -14,7 +14,8 @@ contains
         use native_lbl_reuse, only: reuse_source
         use mpi_indexed_mcp, only: indexed_mcp, write_indexed_sparse, read_indexed_sparse
         use mcp_generation_options, only: mcp_temporary_units
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use rangular_profile, only: stage_clock, record_stage
+        use, intrinsic :: iso_fortran_env, only: int64, output_unit, error_unit
         use orbital_csf_basis, only: csf_count
 
         ! Procedure interfaces
@@ -36,10 +37,12 @@ contains
         logical  :: print_details
         integer :: stored_symmetry_block_index, previous_column_end, previous_column_index, sparse_entry_index, &
             & column_index, cumulative_nonzero_count
+        integer(int64) :: read_start_count, write_start_count
         integer, pointer :: column_end_positions(:)
         integer, pointer :: row_indices(:)
         character :: mcp_record_signature*3
 
+        read_start_count = stage_clock()
         if (mpi_rank == 0) write (output_unit, "(/,a)") &
             "Analysing sparse matrix array definition file"
 
@@ -78,6 +81,9 @@ contains
         end do
         ! An empty rank leaves the previous column at zero and contributes empty slices.
         column_end_positions(previous_column_index) = previous_column_end
+        call record_stage("sparsity_scratch_readback", symmetry_block_index, read_start_count, &
+            int(nonzero_element_count,int64), storage="disk")
+        write_start_count = stage_clock()
         ! Serialize cumulative ends only for this rank's cyclically owned columns.
         call write_indexed_sparse(indexed_output,symmetry_block_index, &
             column_end_positions(mpi_rank+1:csf_count:mpi_process_count),row_indices)
@@ -92,6 +98,8 @@ contains
             write(error_unit,'(a)') "write_mcp_sparsity: row_indices is not allocated"
         end if
         call write_sparsity_summary(print_details, nonzero_element_count, csf_count, symmetry_block_index)
+        call record_stage("sparsity_final_write", symmetry_block_index, write_start_count, &
+            int(nonzero_element_count,int64), storage="disk")
         return
     end subroutine write_mcp_sparsity
 end module write_mcp_sparsity_interface

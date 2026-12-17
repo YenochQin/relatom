@@ -19,6 +19,15 @@ MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿�
 2. 每块按 bra 列遍历从 1 到该列号的 ket 行。对角元总是占用一个稀疏位置，非对角元在首条保留贡献出现时取得位置。T 表示非对角的一电子标量贡献，$V^{(k)}$ 表示多极阶 $k$ 的二电子 Coulomb 贡献。直接单极项由 MCDHF 另行装配。[角系数主循环](../spin-angular/compute_mcp_angular_coefficients.f90) · [MCDHF 矩阵装配](../mcdhf/assemble_hamiltonian_block.f90)
 3. T 用排序后的轨道对 $a,b$ 标记积分。V 先分别排序密度对 $(a,c)$ 和 $(b,d)$，再按两对的标签顺序打包。各通道按打包标签堆排序。可选的块内缓存按完整的 CSF 对状态匹配，以原顺序恢复系数并映回当前轨道编号。[通道排序](../spin-angular/sort_mcp_coefficients.f90) · [CSF 对复用](../spin-angular/rangular_reuse.f90)
 
+## 诊断与基准选项
+
+- `--timings NEW_FILE.csv` 写出阶段计时；计时文件必须不存在。加 `--timing-detail` 时在阶段文件中另写
+  `storage=detail` 的独占配对内核、暂存和缓存复用片段，仅在诊断构建/运行中使用。
+- `--presort-records NEW_FILE.csv` 在排序前直接写出配对循环的原始字段（块、CSF 列/行、通道、原始轨道组合、
+  对内序号、系数 64 位位模式），供[独立检查器](../../../scripts/verify_angular_records.py)重建标签和位置并
+  核对原序、重复键和位模式。文件必须不存在，默认关闭；格式和约定见
+  [排序前发射记录说明](../../../docs/implemented/design-0037-angular-presort-record-check.md)。
+
 ## 串行 MCP 格式
 
 各通道使用 Fortran 顺序无格式记录，写入共同的 `MC2` 基组头和交互设置记录。`.30` 在共同头之前另写闭核数、对称块数、最大多极阶、各块大小和标签。共同头包含基组尺寸、通道号、rank 布局和已验证的 V3 描述符 SHA-256。

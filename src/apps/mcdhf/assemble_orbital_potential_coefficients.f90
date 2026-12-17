@@ -31,6 +31,7 @@ contains
         use csf_density_matrix_element_interface, only: csf_density_matrix_element
         use direct_angular_coefficient_interface, only: direct_angular_coefficient
         use exchange_angular_coefficient_interface, only: exchange_angular_coefficient
+        use solver_profile, only: solver_now, record_solver_stage, solver_profile_enabled
         implicit none (type, external)
 
         ! Arguments
@@ -49,15 +50,17 @@ contains
             & packed_orbital_label_stride, partner_orbital_index, multipole_rank, symmetry_block_index, csf_index, &
             & partner_orbital_two_j, maximum_multipole_rank, &
             minimum_multipole_rank, mcp_channel, coefficient_index, coefficient_symmetry_block_index, &
-                & stored_symmetry_block_index, discarded_column_end, stored_channel_coefficient_count, io_status, &
+                & stored_symmetry_block_index, stored_channel_coefficient_count, io_status, &
                 & packed_integral_label, contribution_count, &
             first_scalar_orbital_index, csf_column_index, packed_potential_label, current_orbital_occurrence_count, &
                 & integral_orbital_slot, partner_integral_slot, exchange_source_orbital_index, &
                 & first_potential_orbital_index, second_potential_orbital_index, matched_orbital_count, &
                 & first_matching_slot, second_matching_slot, &
-            packed_exchange_label, selected_integral_orbital_index, channel_record_count
+            packed_exchange_label, selected_integral_orbital_index
         real(real64) :: current_orbital_weight, diagonal_density_sum, direct_potential_coefficient, &
             & exchange_potential_coefficient, contracted_coefficient,  weighted_coefficient_contribution
+        real(real64) :: stage_started, payload_seconds, contraction_seconds, decode_seconds, skip_seconds
+        integer(int64) :: payload_records, payload_bytes, contraction_records, decode_records, skipped_groups, skipped_bytes
         character :: mcp_record_signature*3
         real(real64), pointer :: channel_coefficients(:)
         integer, pointer :: channel_csf_columns(:), channel_matrix_positions(:)
@@ -82,6 +85,7 @@ contains
 
         ! Accumulate direct potential coefficients from the diagonal density.
 
+        stage_started = solver_now()
         packed_orbital_label_offset = 0
         packed_orbital_label_stride = orbital_index_radix*(orbital_index_radix + 1)
         do partner_orbital_index = 1, orbital_count
@@ -163,6 +167,19 @@ contains
             end do
         end do
 
+        if (solver_profile_enabled()) call record_solver_stage("density_evaluation", 0, orbital_index, 0, &
+            solver_now()-stage_started, source="potential")
+        payload_seconds = 0.0_real64
+        contraction_seconds = 0.0_real64
+        decode_seconds = 0.0_real64
+        skip_seconds = 0.0_real64
+        payload_records = 0_int64
+        payload_bytes = 0_int64
+        contraction_records = 0_int64
+        decode_records = 0_int64
+        skipped_groups = 0_int64
+        skipped_bytes = 0_int64
+
         ! Rewind the MCP channels for the orbital-equation contractions.
 
         do mcp_channel = 30, 32 + max_mcp_file_multipole_rank
@@ -192,25 +209,7 @@ contains
 
         do coefficient_symmetry_block_index = 1, symmetry_block_count
 
-            ! Read the sparse row structure from MCP channel 30.
-            read (mcp_input_units(30), iostat=io_status) mcp_record_signature, stored_symmetry_block_index, csf_count
-            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                "spin-angular orbital potential block or channel header")
-            if (stored_symmetry_block_index /= coefficient_symmetry_block_index) then
-                write (error_unit, *) routine_name, " branch 1: block index mismatch"
-                call fail_input_io(0, mcp_input_units(30), "spin-angular orbital potential inconsistent block header")
-            end if
-            read (mcp_input_units(30), iostat=io_status) channel_record_count
-            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                "spin-angular orbital potential sparse element count")
-            stored_matrix_element_count = int(channel_record_count,kind=int64)
-            allocate(matrix_partner_indices(stored_matrix_element_count))
-            read (mcp_input_units(30), iostat=io_status) (discarded_column_end,coefficient_index=mpi_rank + 1, &
-                & csf_count,mpi_process_count), &
-                (matrix_partner_indices(coefficient_index),coefficient_index=1, &
-                & stored_matrix_element_count)
-            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                "spin-angular orbital potential sparse indices")
+            call read_potential_structure(coefficient_symmetry_block_index)
 
             ! Read the corresponding one-electron block header from MCP channel 31.
             read (mcp_input_units(31), iostat=io_status) mcp_record_signature, stored_symmetry_block_index, csf_count, &
@@ -238,15 +237,26 @@ contains
                 end if
 
                 ! Decode the labels of I(ab) ***
+                if (solver_profile_enabled()) stage_started = solver_now()
                 first_scalar_orbital_index = mod(packed_integral_label,orbital_index_radix)
                 partner_orbital_index = packed_integral_label/orbital_index_radix
+                if (solver_profile_enabled()) then
+                    decode_seconds = decode_seconds + solver_now() - stage_started
+                    decode_records = decode_records + 1_int64
+                end if
 
                 ! Skip one-electron integrals that do not contain the current orbital.
 
                 if (first_scalar_orbital_index/=orbital_index .and. partner_orbital_index/=orbital_index) then
+                    if (solver_profile_enabled()) stage_started = solver_now()
                     read (mcp_input_units(31), iostat=io_status)                         ! No contributions from this integral; skip
                     if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(31), &
                         "spin-angular orbital potential skip header or payload")
+                    if (solver_profile_enabled()) then
+                        skip_seconds = skip_seconds + solver_now() - stage_started
+                        skipped_groups = skipped_groups + 1_int64
+                        skipped_bytes = skipped_bytes + 16_int64*int(contribution_count,int64)
+                    end if
                     cycle                             ! to next label
                 end if
 
@@ -280,15 +290,22 @@ contains
 
                 ! Read the column index, the sparse matrix index, and the
 
+                if (solver_profile_enabled()) stage_started = solver_now()
                 read (mcp_input_units(31), iostat=io_status) (channel_csf_columns(coefficient_index), &
                     & channel_matrix_positions(coefficient_index), &
                     & channel_coefficients(coefficient_index),coefficient_index=1,contribution_count)
                 if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(31), &
                     "spin-angular orbital potential coefficient payload")
+                if (solver_profile_enabled()) then
+                    payload_seconds = payload_seconds + solver_now() - stage_started
+                    payload_records = payload_records + int(contribution_count,int64)
+                    payload_bytes = payload_bytes + 16_int64*int(contribution_count,int64)
+                end if
 
                 ! Add up all the contributions from this integral;
                 ! off-diagonal contributions have double the weight
 
+                if (solver_profile_enabled()) stage_started = solver_now()
                 contracted_coefficient = 0.0_real64
                 do coefficient_index = 1, contribution_count
                     csf_index = matrix_partner_indices(channel_matrix_positions(coefficient_index))
@@ -301,6 +318,10 @@ contains
                         & weighted_coefficient_contribution + weighted_coefficient_contribution
                     contracted_coefficient = contracted_coefficient + weighted_coefficient_contribution
                 end do
+                if (solver_profile_enabled()) then
+                    contraction_seconds = contraction_seconds + solver_now() - stage_started
+                    contraction_records = contraction_records + int(contribution_count,int64)
+                end if
                 contracted_coefficient = 0.5_real64*contracted_coefficient/current_orbital_weight
 
                 ! Merge contributions for the same partner orbital across blocks.
@@ -349,26 +370,7 @@ contains
             ! Loop over blocks again, this time, for V-coefficients
 
             do coefficient_symmetry_block_index = 1, symmetry_block_count
-                ! ...Read in IROW from file mcp.30
-                read (mcp_input_units(30), iostat=io_status) mcp_record_signature, stored_symmetry_block_index, csf_count
-                if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                    "spin-angular orbital potential block or channel header")
-                if (stored_symmetry_block_index /= coefficient_symmetry_block_index) then
-                    write (error_unit, *) routine_name, " branch 3: block index mismatch"
-                    call fail_input_io(0, mcp_input_units(30), &
-                        "spin-angular orbital potential inconsistent block header")
-                end if
-                read (mcp_input_units(30), iostat=io_status) channel_record_count
-                if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                    "spin-angular orbital potential sparse element count")
-                stored_matrix_element_count = int(channel_record_count,kind=int64)
-                allocate(matrix_partner_indices(stored_matrix_element_count))
-                read (mcp_input_units(30), iostat=io_status) (discarded_column_end,coefficient_index=mpi_rank + 1, &
-                    & csf_count,mpi_process_count), &
-                    (matrix_partner_indices(coefficient_index),coefficient_index=1, &
-                    & stored_matrix_element_count)
-                if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
-                    "spin-angular orbital potential sparse indices")
+                call read_potential_structure(coefficient_symmetry_block_index)
 
                 read (mcp_input_units(mcp_channel), iostat=io_status) mcp_record_signature, &
                     & stored_symmetry_block_index, csf_count, stored_channel_coefficient_count
@@ -392,6 +394,7 @@ contains
                         exit
                     end if
                     ! Unpack the orbital indices of R^k(abcd).
+                    if (solver_profile_enabled()) stage_started = solver_now()
                     decoded_integral_orbital_indices(4) = mod(packed_integral_label,orbital_index_radix)
                     packed_integral_label = packed_integral_label/orbital_index_radix
                     decoded_integral_orbital_indices(2) = mod(packed_integral_label,orbital_index_radix)
@@ -403,11 +406,21 @@ contains
                     current_orbital_occurrence_count = 0
                     current_orbital_occurrence_count = current_orbital_occurrence_count + &
                         & count(decoded_integral_orbital_indices==orbital_index)
+                    if (solver_profile_enabled()) then
+                        decode_seconds = decode_seconds + solver_now() - stage_started
+                        decode_records = decode_records + 1_int64
+                    end if
 
                     if (current_orbital_occurrence_count == 0) then
+                        if (solver_profile_enabled()) stage_started = solver_now()
                         read (mcp_input_units(mcp_channel), iostat=io_status)
                         if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(mcp_channel), &
                             & "spin-angular orbital potential skip header or payload")
+                        if (solver_profile_enabled()) then
+                            skip_seconds = skip_seconds + solver_now() - stage_started
+                            skipped_groups = skipped_groups + 1_int64
+                            skipped_bytes = skipped_bytes + 16_int64*int(contribution_count,int64)
+                        end if
                         cycle
                     end if
 
@@ -443,14 +456,21 @@ contains
                     end if
 
                     ! Read the column, sparse matrix index, and coefficient for each contribution to this integral.
+                    if (solver_profile_enabled()) stage_started = solver_now()
                     read (mcp_input_units(mcp_channel), iostat=io_status) (channel_csf_columns(coefficient_index), &
                         & channel_matrix_positions(coefficient_index), &
                         & channel_coefficients(coefficient_index),coefficient_index=1,contribution_count)
                     if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(mcp_channel), &
                         "spin-angular orbital potential coefficient payload")
+                    if (solver_profile_enabled()) then
+                        payload_seconds = payload_seconds + solver_now() - stage_started
+                        payload_records = payload_records + int(contribution_count,int64)
+                        payload_bytes = payload_bytes + 16_int64*int(contribution_count,int64)
+                    end if
 
                     ! Add up all the contributions from this integral;
                     ! off-diagonal contributions have double the weight
+                    if (solver_profile_enabled()) stage_started = solver_now()
                     contracted_coefficient = 0.0_real64
                     do coefficient_index = 1, contribution_count
                         csf_index = matrix_partner_indices(channel_matrix_positions(coefficient_index))
@@ -461,6 +481,10 @@ contains
                             & weighted_coefficient_contribution + weighted_coefficient_contribution
                         contracted_coefficient = contracted_coefficient + weighted_coefficient_contribution
                     end do
+                    if (solver_profile_enabled()) then
+                        contraction_seconds = contraction_seconds + solver_now() - stage_started
+                        contraction_records = contraction_records + int(contribution_count,int64)
+                    end if
                     contracted_coefficient = 0.5_real64*contracted_coefficient/current_orbital_weight
 
                     select case (current_orbital_occurrence_count)
@@ -694,6 +718,17 @@ contains
             end do                                  ! loop for V-Coefficients
         end do
 
+        if (solver_profile_enabled()) then
+            call record_solver_stage("potential_decode", 0, orbital_index, 0, decode_seconds, decode_records, &
+                0_int64, source="potential")
+            call record_solver_stage("potential_payload_read", 0, orbital_index, 0, payload_seconds, payload_records, &
+                payload_bytes, source="potential")
+            call record_solver_stage("contraction", 0, orbital_index, 0, contraction_seconds, contraction_records, &
+                0_int64, source="potential")
+            call record_solver_stage("potential_skipped", 0, orbital_index, 0, skip_seconds, skipped_groups, &
+                skipped_bytes, source="potential")
+        end if
+
         ! Deallocate storage for arrays local to this routine
         if (associated(channel_coefficients)) then
             deallocate(channel_coefficients)
@@ -711,6 +746,35 @@ contains
             write(error_unit,'(a)') "assemble_orbital_potential_coefficients: channel_matrix_positions is not allocated"
         end if
 
-        return
+    contains
+        ! Both T and V scans consume one channel-30 structure per block.
+        subroutine read_potential_structure(block_index)
+            integer, intent(in) :: block_index
+            integer :: entry, discarded_column_end, channel_record_count
+            real(real64) :: started
+
+            if (solver_profile_enabled()) started = solver_now()
+            read (mcp_input_units(30), iostat=io_status) mcp_record_signature, stored_symmetry_block_index, csf_count
+            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
+                "spin-angular orbital potential block or channel header")
+            if (stored_symmetry_block_index /= block_index) then
+                write (error_unit, *) routine_name, " sparse block index mismatch"
+                call fail_input_io(0, mcp_input_units(30), "spin-angular orbital potential inconsistent block header")
+            end if
+            read (mcp_input_units(30), iostat=io_status) channel_record_count
+            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
+                "spin-angular orbital potential sparse element count")
+            stored_matrix_element_count = int(channel_record_count,kind=int64)
+            allocate(matrix_partner_indices(stored_matrix_element_count))
+            read (mcp_input_units(30), iostat=io_status) (discarded_column_end,entry=mpi_rank + 1, &
+                & csf_count,mpi_process_count), &
+                (matrix_partner_indices(entry),entry=1, &
+                & stored_matrix_element_count)
+            if (io_status /= 0) call fail_input_io(io_status, mcp_input_units(30), &
+                "spin-angular orbital potential sparse indices")
+            if (solver_profile_enabled()) call record_solver_stage("sparse_structure_read", &
+                block_index, orbital_index, 30, solver_now()-started, &
+                stored_matrix_element_count, 4_int64*(csf_count+stored_matrix_element_count), source="potential")
+        end subroutine read_potential_structure
     end subroutine assemble_orbital_potential_coefficients
 end module orbital_potential_coefficients

@@ -20,6 +20,13 @@
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
 
+## 阶段计时
+
+可选 `mcdhf --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
+势系数、径向势和轨道势收缩等阶段墙钟与字节计数；默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。串行 MC2 的目录/MPI 等待和归约
+在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
+[基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
+
 ## 计算流程
 
 1. 核对自旋角系数元数据和描述符基组，生成径向网格、核势与初猜轨道，设置优化状态、权重和轨道更新方式。[SCF 设置](../mcdhf/read_scf_options.f90)

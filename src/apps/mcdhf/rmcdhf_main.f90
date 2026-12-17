@@ -19,6 +19,7 @@ program rmcdhf_main
     use calculation_state_files, only: state_files, state_name_length, files_for_state, read_state_name
     use program_banners, only: mcdhf_banner, mcdhf_startup
     use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use solver_profile, only: open_solver_profile, close_solver_profile
 
     ! Procedure interfaces
     use configure_debug_output_interface, only: configure_debug_output
@@ -44,6 +45,8 @@ program rmcdhf_main
     ! Module dependencies
     implicit none (type, external)
     type(davidson_options) :: options
+    integer :: argument_index, argument_status, basename_start
+    character(len=512) :: argument_text, timings_filename
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count
     integer(int64) :: start_clock_count
@@ -52,6 +55,24 @@ program rmcdhf_main
     logical :: extended_optimal_level, use_default_settings
     character(choice_length) :: choices(size(policy_defaults))
     character :: block_labels(maximum_input_symmetry_blocks)*8
+    timings_filename = ""
+    argument_index = 1
+    do while (argument_index <= command_argument_count())
+        call get_command_argument(argument_index, argument_text)
+        select case (trim(argument_text))
+        case ("--timings")
+            if (len_trim(timings_filename) > 0) error stop "Duplicate --timings option"
+            if (argument_index + 1 > command_argument_count()) error stop "Missing --timings filename"
+            call get_command_argument(argument_index + 1, timings_filename, status=argument_status)
+            if (argument_status /= 0 .or. len_trim(timings_filename) == 0) error stop "Invalid --timings filename"
+            argument_index = argument_index + 2
+        case ("--help")
+            write (output_unit, "(A)") "mcdhf [--timings NEW_FILE.csv]"
+            stop
+        case default
+            error stop "Unknown mcdhf option; use --help"
+        end select
+    end do
     call begin_run_timer (start_clock_count, "RMCDHF", banner=mcdhf_banner, startup=mcdhf_startup)
     ! Use a single-process context for the serial kernels.
     mpi_rank = 0
@@ -61,6 +82,15 @@ program rmcdhf_main
     call read_state_name(state_name)
     call read_scf_settings(use_default_settings,choices)
     calculation_files = files_for_state(state_name)
+    if (len_trim(timings_filename) > 0) then
+        basename_start = scan(timings_filename, "/"//achar(92), back=.true.) + 1
+        associate(name => timings_filename(basename_start:))
+            if (name == calculation_files%mixing .or. name == calculation_files%orbitals .or. &
+                name == calculation_files%scf_log .or. name == calculation_files%scf_summary .or. &
+                name == calculation_files%scf_debug) error stop "Timings conflict with state output"
+        end associate
+        call open_solver_profile(timings_filename)
+    end if
     call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     call write_run_stage("Input")
     call write_line(output_unit, "  State             "//state_name)
@@ -121,6 +151,7 @@ program rmcdhf_main
 
     ! Report elapsed time.
 
+    call close_solver_profile()
     call finish_run_timer (start_clock_count)
 
     stop

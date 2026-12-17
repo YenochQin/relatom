@@ -4,6 +4,7 @@ module rangular_input
     use calculation_state_files, only: named_angular_output
     use csf_descriptor_reader, only: descriptor_source, open_descriptor_source, close_descriptor_source, &
         install_descriptor_header, read_descriptor_block
+    use angular_record_trace, only: open_angular_record_trace
     use rangular_profile, only: open_stage_profile
     use rangular_reuse, only: configure_angular_reuse
     implicit none (type, external)
@@ -15,7 +16,7 @@ module rangular_input
     ! Derived types
     type :: angular_input_options
         ! Components
-        character(len=:), allocatable :: input_filename, timings_filename, header_filename
+        character(len=:), allocatable :: input_filename, timings_filename, header_filename, records_filename
         character(:), allocatable :: lbl_directory
         logical :: save_lbl = .false.
         type(descriptor_source) :: descriptors
@@ -58,16 +59,20 @@ contains
         integer :: argument_index
         integer :: memory_limit_read_status, parsed_memory_limit_mib
         integer :: reuse_memory_mib
-        logical :: input_selected, timings_selected, reuse_selected, reuse_stats_selected
+        logical :: input_selected, timings_selected, reuse_selected, reuse_stats_selected, records_selected, &
+            & timing_detail_selected
         character(len=:), allocatable :: option_name, reuse_statistics_path
         options%lbl_directory = ""
         options%input_filename = ""
         options%timings_filename = ""
         options%header_filename = ""
+        options%records_filename = ""
         input_selected = .false.
         timings_selected = .false.
         reuse_selected = .false.
         reuse_stats_selected = .false.
+        records_selected = .false.
+        timing_detail_selected = .false.
         reuse_memory_mib = 0
         reuse_statistics_path = ""
         argument_index = 1
@@ -93,6 +98,14 @@ contains
                 if (timings_selected) error stop "Duplicate --timings option"
                 call read_argument_text(argument_index+1, options%timings_filename)
                 timings_selected = .true.
+            case ("--presort-records")
+                if (records_selected) error stop "Duplicate --presort-records option"
+                call read_argument_text(argument_index+1, options%records_filename)
+                records_selected = .true.
+            case ("--timing-detail")
+                if (timing_detail_selected) error stop "Duplicate --timing-detail option"
+                timing_detail_selected = .true.
+                argument_index = argument_index - 1
             case ("--reuse-stats")
                 if (reuse_stats_selected) error stop "Duplicate --reuse-stats option"
                 call read_argument_text(argument_index+1, reuse_statistics_path)
@@ -112,7 +125,7 @@ contains
                 reuse_selected = .true.
             case ("--help")
                 write (output_unit, "(A)")  "spin-angular [--csf-descriptors FILE] [--header FILE.toml]", &
-                    "    [--timings NEW_FILE.csv]"
+                    "    [--timings NEW_FILE.csv] [--timing-detail] [--presort-records NEW_FILE.csv]"
                 write (output_unit, "(A)") &
                     "--save-lbl-source seals completed outputs.", &
                     "--lbl-reuse DIR reads prepared LBL prefix columns."
@@ -127,13 +140,24 @@ contains
         call reject_output_filename(options%header_filename)
         call reject_output_filename(options%input_filename)
         call reject_output_filename(options%timings_filename)
+        call reject_output_filename(options%records_filename)
         call reject_output_filename(reuse_statistics_path)
         if (len(reuse_statistics_path) > 0) then
             if (reuse_statistics_path == options%input_filename .or. reuse_statistics_path == options%timings_filename) &
                 error stop "Reuse statistics must use a separate filename"
         end if
+        if (len(options%records_filename) > 0) then
+            if (options%records_filename == options%input_filename .or. &
+                & options%records_filename == options%header_filename .or. &
+                & options%records_filename == options%timings_filename .or. &
+                & options%records_filename == reuse_statistics_path) &
+                error stop "Presort records must use a separate filename"
+        end if
+        if (timing_detail_selected .and. len(options%timings_filename) == 0) &
+            error stop "--timing-detail requires --timings"
         call configure_angular_reuse(reuse_memory_mib,reuse_statistics_path)
-        call open_stage_profile(options%timings_filename)
+        call open_stage_profile(options%timings_filename, timing_detail_selected)
+        call open_angular_record_trace(options%records_filename)
     end subroutine parse_angular_options
 
     subroutine load_angular_header(options, core_subshell_count, maximum_symmetry_blocks, block_labels)

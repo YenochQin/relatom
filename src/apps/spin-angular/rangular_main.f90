@@ -12,6 +12,7 @@ program rangular_main
     use rangular_input, only: angular_input_options, parse_angular_options, load_angular_header, &
         load_angular_block, close_angular_input
     use lbl_angular_reuse, only: lbl_prefix_block, open_lbl_block, finish_lbl_block, save_lbl_source
+    use angular_record_trace, only: close_angular_record_trace
     use rangular_profile, only: stage_clock, record_stage, close_stage_profile
     use calculation_input_defaults, only: nondefault_options_flag
     use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
@@ -122,6 +123,7 @@ program rangular_main
     end do
     if (input_options%save_lbl) call save_lbl_source(spin_angular_prefix, input_options%descriptors%basis_id, .false.)
     call close_angular_input(input_options)
+    call close_angular_record_trace()
     call record_stage("program_total_including_interaction_input", 0, program_start_count)
     call close_stage_profile()
     if (summary_output_unit /= -1) close(summary_output_unit)

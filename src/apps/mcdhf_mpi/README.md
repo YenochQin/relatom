@@ -11,6 +11,10 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 势系数复用当前密度权重下的收缩结果。[格式与诊断选项](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
 
+`--spin-angular-trace` 的逐 rank `.io.csv` 保留原有阶段/通道行，并增加 `source=<source>_detail` 的目录、解码、
+有效载荷、累加和径向积分微阶段行；`--spin-angular-trace` 关闭时不计时。收缩循环的微阶段合并密度求值和累加并
+明确标注。分析入口见[基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
+
 [统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
 直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。

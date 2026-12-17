@@ -22,7 +22,8 @@ contains
         use calculation_file_units, only: summary_output_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
-        use rangular_profile, only: stage_clock, record_stage
+        use rangular_profile, only: stage_clock, record_stage, pair_loop_profile, detailed_stage_timing
+        use angular_scratch, only: write_sparse_position
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
         use mpi_state,           only:  mpi_rank, mpi_process_count
         use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
@@ -31,6 +32,8 @@ contains
         use write_mcp_sparsity_summary_mpi_interface, only: write_mcp_sparsity_summary_mpi
 
         ! Module dependencies
+        use angular_record_trace, only: angular_record_trace_active, write_angular_record_block, &
+            write_angular_record, write_angular_record_from_label
         use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
         use two_electron_angular_coefficients, only: calculate_two_electron_angular_coefficients
 
@@ -44,7 +47,7 @@ contains
         use calculation_input_defaults, only: nondefault_options_flag
         use csf_block_cutoffs,    only: active_csf_cutoffs
         use mcp_generation_options,     only: max_coulomb_multipole_rank, diagonal_only, use_first_order_restriction
-        use orbital_csf_basis, only: csf_count
+        use orbital_csf_basis, only: csf_count, orbital_count
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
         use closed_shell_mcp, only: calculate_closed_shell_mcp
@@ -66,6 +69,8 @@ contains
         ! Local declarations
         integer :: record_status
         character(512) :: record_message
+        integer(int64) :: detail_start
+        type(pair_loop_profile) :: timing
         integer :: storage_status
         integer, pointer :: two_electron_counts_by_rank(:)
         integer :: first_bra_csf_column_index,first_ket_csf_row_index, matrix_element_position, one_electron_coefficient_count, &
@@ -90,6 +95,7 @@ contains
         matrix_element_position = 0
         one_electron_coefficient_count = 0
         two_electron_counts_by_rank = 0
+        retained_columns = 0_int64
         if (reuse%block > 0) then
             matrix_element_position = int(reuse%shard%row_counts(reuse%block))
             ! The prefix's local sparse positions remain valid at the start of the new block.
@@ -99,6 +105,9 @@ contains
             first_bra_csf_column_index = first_bra_csf_column_index + int(retained_columns*mpi_process_count)
         end if
         call manage_angular_coefficient_buffer (1)
+        if (angular_record_trace_active) call write_angular_record_block(symmetry_block_index, csf_count, &
+            & mpi_rank, mpi_process_count, orbital_count, orbital_index_radix, retained_columns, &
+            & int(matrix_element_position, int64))
         if (angular_debug_flags(2) .or. angular_debug_flags(3)) then
             call ensure_debug_output()
             write (angular_debug_unit,'(/"From compute_spin_angular_coefficients_mpi:")')
@@ -116,12 +125,16 @@ contains
                         if (retained_column_records(retained_record_index)%channel == 30) then
                             if (matrix_element_position >= huge(0)-1) error stop "LBL sparse position exceeds integer capacity"
                             matrix_element_position = matrix_element_position + 1
-                            write(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) bra_csf_column_index, &
-                                & retained_column_records(retained_record_index)%row, matrix_element_position
-                            if (record_status /= 0) &
-                                call fail_file_io("Writing temporary MCP channel", record_status, record_message, &
-                                    symmetry_block_index)
+                            call write_sparse_position(symmetry_block_index, bra_csf_column_index, &
+                                retained_column_records(retained_record_index)%row, &
+                                matrix_element_position, timing%staging)
                         else
+                            if (angular_record_trace_active) call write_angular_record_from_label( &
+                                & symmetry_block_index, bra_csf_column_index, &
+                                & retained_column_records(retained_record_index)%row, &
+                                & retained_column_records(retained_record_index)%channel, &
+                                & int(retained_column_records(retained_record_index)%label, int64), &
+                                & retained_column_records(retained_record_index)%coefficient)
                             call store_contribution(retained_column_records(retained_record_index)%channel, &
                                 & retained_column_records(retained_record_index)%label, &
                                 & retained_column_records(retained_record_index)%coefficient)
@@ -148,8 +161,10 @@ contains
                 end if
                 if (ket_csf_row_index /= bra_csf_column_index) then
                     ! Compute T coefficients
+                    if (detailed_stage_timing) detail_start = stage_clock()
                     call calculate_one_electron_scalar_coefficients(bra_csf_column_index,ket_csf_row_index,orbital_a,orbital_b, &
                         & one_electron_shell_coefficients)
+                    if (detailed_stage_timing) call timing%one_electron%add(detail_start)
                     ! A rejected pair defines only orbital_a. Do not inspect the other outputs.
                     if (orbital_a /= 0) then
                         if (orbital_a /= orbital_b .and. &
@@ -157,14 +172,19 @@ contains
                             call increment_count(matrix_element_position,30)
                             increment_matrix_position = .false.
                             packed_orbital_label = min(orbital_a,orbital_b) * orbital_index_radix + max(orbital_a,orbital_b)
+                            if (angular_record_trace_active) call write_angular_record(symmetry_block_index, &
+                                bra_csf_column_index, ket_csf_row_index, 31, orbital_a, orbital_b, 0, 0, 0, &
+                                one_electron_shell_coefficients(1))
                             call store_contribution(31, packed_orbital_label, one_electron_shell_coefficients(1))
                         end if
                     end if
                 end if
                 ! The Coulomb kernel groups the orbital indices into density pairs (a,c) and (b,d).
                 angular_coefficient_count = 0
+                if (detailed_stage_timing) detail_start = stage_clock()
                 call calculate_two_electron_angular_coefficients (bra_csf_column_index, ket_csf_row_index, &
                     & calculate_closed_shell_mcp, 0, 1)
+                if (detailed_stage_timing) call timing%two_electron%add(detail_start)
                 do angular_coefficient_index = 1, angular_coefficient_count
                     two_electron_angular_coefficient = angular_coefficients(angular_coefficient_index)
                     if (abs (two_electron_angular_coefficient) > angular_coefficient_cutoff) then
@@ -176,6 +196,10 @@ contains
                         ! MCDHF assembles direct monopole terms separately from the MCP groups.
                         is_direct_monopole_integral=(multipole_rank==0).and.(orbital_a==orbital_c).and.(orbital_b==orbital_d)
                         if (.not. is_direct_monopole_integral) then
+                            if (angular_record_trace_active) call write_angular_record(symmetry_block_index, &
+                                bra_csf_column_index, ket_csf_row_index, 32+multipole_rank, orbital_a, orbital_b, &
+                                orbital_c, orbital_d, multipole_rank, &
+                                two_electron_angular_coefficient)
                             ! Order each density pair and pack the two pair labels in ascending order.
                             orbital_swap_count = 0
                             if (orbital_a > orbital_c) then
@@ -210,15 +234,15 @@ contains
                 end do
                 ! Scratch channel 30 records the column, row and cumulative sparse position.
                 if ((ket_csf_row_index == bra_csf_column_index) .or. (.not. increment_matrix_position)) then
-                    write(mcp_temporary_units(30), iostat=record_status, iomsg=record_message) bra_csf_column_index, &
-                        ket_csf_row_index, matrix_element_position
-                    if (record_status /= 0) &
-                        call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
+                    call write_sparse_position(symmetry_block_index, bra_csf_column_index, &
+                        ket_csf_row_index, &
+                        matrix_element_position, timing%staging)
                 end if
             end do
         end do
         call record_stage("pair_generation_and_buffering",symmetry_block_index,stage_start_count, &
             int(one_electron_coefficient_count,int64)+sum(int(two_electron_counts_by_rank,int64)),storage="disk")
+        call timing%report(symmetry_block_index, include_cache=.false.)
         stage_start_count = stage_clock()
         call release_shared_csf()
         call manage_angular_coefficient_buffer (3)
@@ -300,6 +324,7 @@ contains
         subroutine store_contribution(mcp_channel_index, packed_integral_label, angular_coefficient)
             integer, intent(in) :: mcp_channel_index, packed_integral_label
             real(real64), intent(in) :: angular_coefficient
+            if (detailed_stage_timing) detail_start = stage_clock()
             if (mcp_channel_index == 31) then
                 call increment_count(one_electron_coefficient_count, mcp_channel_index)
             else
@@ -310,6 +335,7 @@ contains
                 & packed_integral_label, angular_coefficient
             if (record_status /= 0) &
                 call fail_file_io("Writing temporary MCP channel", record_status, record_message, symmetry_block_index)
+            if (detailed_stage_timing) call timing%staging%add(detail_start)
         end subroutine
 
         subroutine increment_count(rank_local_count, mcp_channel_index)

@@ -35,6 +35,7 @@ contains
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
             eigenvalue_offsets_by_block, mixing_offsets_by_block
         use block_mean_energies, only: mean_energy_by_block
+        use solver_profile, only: solver_now, record_solver_stage, solver_profile_enabled
 
         ! Procedure interfaces
         use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
@@ -56,7 +57,8 @@ contains
                 & discarded_sparse_index, csf_index, &
             rank_local_matrix_element_count
         real(real64), pointer :: mixing_vector_workspace(:)
-        real(real64) :: discarded_angular_coefficient
+        real(real64) :: discarded_angular_coefficient, stage_started
+        integer(int64) :: stage_bytes, skipped_records
         character :: mcp_record_signature*3
 
         if (mpi_rank == 0) write (output_unit, *)
@@ -90,6 +92,7 @@ contains
 
             ! Read the lower-triangular row offsets and partner indices from MCP channel 30.
 
+            stage_started = solver_now()
             read (mcp_input_units(30)) mcp_record_signature, file_block_index, csf_count
             if (file_block_index/=symmetry_block_index .or. csf_count/=csf_counts_by_block(symmetry_block_index)) error stop &
                 "solve_hamiltonian_blocks: block index or CSF count mismatch"
@@ -106,6 +109,12 @@ contains
                 read (mcp_input_units(30)) mcp_column_ends, matrix_partner_indices
                 stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count) = int(mcp_column_ends, int64)
             end block
+            if (solver_profile_enabled()) then
+                stage_bytes = 4_int64*(stored_matrix_element_count + &
+                    int(size(stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count)),int64))
+                call record_solver_stage("sparse_structure_read", symmetry_block_index, 0, 30, &
+                    solver_now()-stage_started, stored_matrix_element_count, stage_bytes, source="matrix")
+            end if
 
             block_csf_offset = csf_offsets_by_block(symmetry_block_index)
             block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
@@ -114,9 +123,12 @@ contains
             ! Skip diagonalization for blocks with no requested eigenvalues.
 
             if (eigenvector_counts_by_block(symmetry_block_index) == 0) then
+                stage_started = solver_now()
+                skipped_records = 0_int64
                 do mcp_channel = 31, 32 + max_mcp_file_multipole_rank
                     read (mcp_input_units(mcp_channel)) mcp_record_signature, file_block_index, file_csf_count, &
                         & file_coefficient_count
+                    skipped_records = skipped_records + int(file_coefficient_count,int64)
                     if (file_block_index /= symmetry_block_index) error stop "solve_hamiltonian_blocks: block index mismatch"
                     if (file_csf_count /= csf_count) error stop "solve_hamiltonian_blocks: CSF count mismatch"
 
@@ -128,6 +140,8 @@ contains
                     end do
                 end do
 
+                if (solver_profile_enabled()) call record_solver_stage("skipped_block_read", symmetry_block_index, 0, &
+                    0, solver_now()-stage_started, skipped_records, 16*skipped_records, source="matrix")
                 deallocate(stored_segment_end_offsets, matrix_partner_indices)
 
                 cycle
@@ -138,7 +152,10 @@ contains
             allocate(hamiltonian_values(stored_matrix_element_count))
             hamiltonian_values = 0.0_real64
 
+            stage_started = solver_now()
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count)
+            if (solver_profile_enabled()) call record_solver_stage("matrix_assembly", symmetry_block_index, 0, 0, &
+                solver_now()-stage_started, source="matrix")
             ! Determine average energy
             hamiltonian_energy_shift = 0.0_real64
             do csf_index = mpi_rank + 1, csf_count, mpi_process_count
@@ -161,8 +178,11 @@ contains
 
             ! Compute and store eigenpairs
 
+            stage_started = solver_now()
             call diagonalize_hamiltonian_block (first_davidson_solve, general_debug_flags(3),                      &
                 symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options)
+            if (solver_profile_enabled()) call record_solver_stage("diagonalization", symmetry_block_index, 0, 0, &
+                solver_now()-stage_started, source="matrix")
 
             if (.not.first_hamiltonian_solve) then
                 call damp_ci_roots(csf_count, symmetry_block_index, &

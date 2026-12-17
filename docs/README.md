@@ -21,6 +21,9 @@
 | 文档 | 范围与状态 |
 | --- | --- |
 | [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 角缓存、RCI 重启和串行/MPI 自旋角系数的现行路径、复用条件及归档文件迁移。 |
+| [design-0036-angular-io-migration-inventory.md](implemented/design-0036-angular-io-migration-inventory.md) | Plan 0023-1 A 的迁移清单：生成器、求解器、LBL/对照脚本和状态工作流的旧文件名、路径发现、暂存、权限与失败恢复。 |
+| [design-0037-angular-presort-record-check.md](implemented/design-0037-angular-presort-record-check.md) | Plan 0023-1 A：排序前配对循环发射记录格式、独立标签/位置检查器、重复键与位模式比较及回归。 |
+| [design-0038-angular-baseline-and-timing.md](implemented/design-0038-angular-baseline-and-timing.md) | Plan 0023-1 A：可重放基线清单、生成/求解阶段计时、I/O 报告分析和独立 B3 I/O 回放夹具。 |
 | [design-0016-inline-output-formats.md](implemented/design-0016-inline-output-formats.md) | 数字标签 `FORMAT` 内联，覆盖共享库和应用的 903 处 `WRITE`、2 处 `PRINT`；源码、预处理和字节对照已验证。 |
 | [design-0006-shared-library-naming.md](implemented/design-0006-shared-library-naming.md) | 共享状态与基础接口库的命名约定、Fortran 调用方迁移和完整模块对照。 |
 | [design-0007-shared-library-procedure-names.md](implemented/design-0007-shared-library-procedure-names.md) | 共享库过程名称迁移表与现行 Fortran 调用入口。 |
@@ -59,6 +62,7 @@
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
+| [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | 实施中。A 阶段的比较器、迁移清单、发射记录检查、基线工具、计时/IO 分析和 B3 夹具已实现；B–H 待办。 |
 | [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。同轮重建与三项检查由 Plan 0019 评价器实现。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
