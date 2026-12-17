@@ -58,10 +58,11 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。 |
+| [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
+| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。同轮重建与三项检查由 Plan 0019 评价器实现。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 草案。设计只读评价器、同轮快照、无阻尼试解及轨道和 ASF 残差。用同一后端的固定预算、联合收敛和交叉重启对照两种阻尼规则。 |
+| [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 实施中。只读评价器从 P0–P1 开始，后续实现同轮快照、无阻尼试解及轨道和 ASF 残差。阻尼选择与停止模式已由共享 SCF 策略实现，MPI 默认阻尼先于 P6 改变，待决定追认或恢复。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
