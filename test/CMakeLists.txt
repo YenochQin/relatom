@@ -165,7 +165,34 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_patch_grasp_grid.py")
     set_tests_properties(grasp_grid_patcher PROPERTIES ENVIRONMENT "FC=${CMAKE_Fortran_COMPILER}")
+    add_executable(test.angular_sparse_storage angular_sparse_storage_probe.f90)
+    target_link_libraries_Fortran(test.angular_sparse_storage PRIVATE core grasp_shared)
+    add_executable(test.angular_sparse_c_reader angular_sparse_c_reader.c)
+    add_test(NAME angular_sparse_storage COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_sparse_storage.py"
+        $<TARGET_FILE:test.angular_sparse_storage> $<TARGET_FILE:test.angular_sparse_c_reader>)
+    set_tests_properties(angular_sparse_storage PROPERTIES TIMEOUT 120
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
+        file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
+        if(TARGET spin-angular)
+            set(angular_serial_dir "${PROJECT_SOURCE_DIR}/src/apps/spin-angular")
+            add_executable(test.angular_serial_sort rangular/angular_serial_sort_probe.f90
+                "${angular_serial_dir}/sort_mcp_coefficients.f90"
+                "${angular_serial_dir}/sort_mcp_coefficients_in_memory.f90"
+                "${angular_serial_dir}/write_mcp_sparsity.f90"
+                "${angular_serial_dir}/write_mcp_sparsity_summary.f90")
+            setup_fortran_modules(test.angular_serial_sort)
+            target_link_libraries_Fortran(test.angular_serial_sort PRIVATE rangular_support core grasp_shared)
+            add_test(NAME angular_staging_serial COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_serial_sort.py" $<TARGET_FILE:test.angular_serial_sort>)
+            set_tests_properties(angular_staging_serial PROPERTIES TIMEOUT 60)
+        endif()
+        add_executable(test.angular_staging rangular/angular_staging_probe.f90)
+        target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core grasp_shared)
+        add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_staging.py" $<TARGET_FILE:test.angular_staging>)
+        set_tests_properties(angular_staging PROPERTIES TIMEOUT 120)
         add_executable(test.angular_diagnostics rangular/angular_diagnostics_probe.f90)
         target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core grasp_shared)
         add_test(NAME angular_diagnostics COMMAND "${Python3_EXECUTABLE}"
@@ -228,9 +255,15 @@ if(Python3_Interpreter_FOUND)
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular_mpi AND TARGET mcdhf_mpi AND MPIEXEC_EXECUTABLE)
         add_executable(test.indexed_mcp f2018/indexed_mcp_roundtrip.f90
+            "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/native_lbl_reuse.f90"
+            "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90"
             "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/write_mcp_sparsity_summary_mpi.f90")
         setup_fortran_modules(test.indexed_mcp)
-        target_link_libraries_Fortran(test.indexed_mcp PRIVATE mpi_module core grasp_shared)
+        target_link_libraries_Fortran(test.indexed_mcp PRIVATE rangular_support mpi_module core grasp_shared)
+        add_test(NAME angular_staging_indexed COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_indexed.py"
+            "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" $<TARGET_FILE:test.indexed_mcp>)
+        set_tests_properties(angular_staging_indexed PROPERTIES TIMEOUT 90 PROCESSORS 2 LABELS "f2018_io;f2018_mpi")
         add_test(NAME mcdhf_mcp_paths COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_rmcdhf_mcp_paths.py" $<TARGET_FILE_DIR:wfn-estimator>
             --mpiexec "${MPIEXEC_EXECUTABLE}" --probe $<TARGET_FILE:test.indexed_mcp>)

@@ -1,6 +1,9 @@
 add_library(core STATIC
     biorthogonal_state_files.f90
     state_file_services.f90
+    angular_sparse_storage.f90
+    angular_reader.f90
+    angular_solver_input.f90
     calculation_state_files.f90
     csf_descriptor_c_bindings.f90
     rmcdhf_csf_input.f90

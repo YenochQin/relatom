@@ -9,12 +9,12 @@ module mcp_density_contractions
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels
     use fixed_orbital_flags, only: is_orbital_fixed
     use debug_output_settings, only: rmcdhf_debug_flags
-    use mpi_indexed_mcp, only: decode_mcp_label, contribution_bytes
+    use angular_reader, only: decode_mcp_label, column_map_limit
     use mpi_io_errors, only: fail_input_io_mpi
     use csf_density_matrix_element_interface, only: csf_density_matrix_element
-    use mpi_mcp_calculation_input, only: indexed_input
+    use angular_solver_input, only: angular_input
     use rmcdhf_mcp_io, only: mcp_epoch, mcp_cursor, mcp_buffer, read_sparse, start_channel, next_group, skip_group, read_segment, &
-        profile_channel, profile_cache, mcp_now, profile_stage, ensure_buffer, directory_buffer_bytes, read_batch_records
+        profile_channel, profile_cache, mcp_now, profile_stage, ensure_buffer, read_batch_records
     implicit none (type, external)
     private
 
@@ -117,21 +117,25 @@ contains
 
         if (cache_ready) return
         contraction_scan_start_time = mcp_now()
-        sparse_row_capacity = maxval(indexed_input%row_counts)
-        sparse_column_capacity = maxval(indexed_input%column_counts)
-        buffer_capacity = int(min(int(read_batch_records,int64),maxval(indexed_input%channel_counts)))
+        sparse_row_capacity = maxval(angular_input%file%blocks%sparse_positions)
+        sparse_column_capacity = maxval(angular_input%file%blocks%local_columns)
+        buffer_capacity = int(min(int(read_batch_records,int64),maxval(angular_input%file%blocks%contribution_count)))
         allocate(sparse_rows(sparse_row_capacity),column_ends(0:sparse_column_capacity), &
-            & contracted_labels(indexed_input%group_count), &
-            contracted_values(indexed_input%group_count),group_bounds(2,31:32+max_mcp_file_multipole_rank,symmetry_block_count), &
+            & contracted_labels(sum(angular_input%file%blocks%group_count)), &
+            contracted_values(sum(angular_input%file%blocks%group_count)), &
+            group_bounds(2,31:32+max_mcp_file_multipole_rank,symmetry_block_count), &
             stat=allocation_status)
         if (allocation_status == 0) call ensure_buffer(buffer,buffer_capacity,allocation_status)
-        if (allocation_status /= 0) call fail_input_io_mpi(allocation_status,indexed_input%unit, &
+        if (allocation_status /= 0) call fail_input_io_mpi(allocation_status,angular_input%file%unit, &
             & "spin-angular allocate density contraction workspace")
         column_ends(0) = 0
         structure_bytes = 4*(sparse_row_capacity+sparse_column_capacity+1)
-        table_bytes = 12*indexed_input%group_count + 16_int64*(max_mcp_file_multipole_rank+2)*symmetry_block_count
+        table_bytes = 12*sum(angular_input%file%blocks%group_count) + &
+            16_int64*(max_mcp_file_multipole_rank+2)*symmetry_block_count
         peak_workspace_bytes = max(solver_workspace_reserve_bytes,structure_bytes + table_bytes + &
-            & contribution_bytes*buffer_capacity + directory_buffer_bytes)
+            & 16_int64*buffer_capacity + &
+            maxval(angular_input%file%blocks%data_offset-angular_input%file%blocks%sparse_offset) + &
+            12_int64*angular_input%file%header%segment_capacity + 4*min(sparse_row_capacity,column_map_limit))
 
         ! Each multiplier formula uses only the varied sides. Frozen orbitals may still
         ! occur in a group with a varied orbital and contribute to its potential.
@@ -147,8 +151,8 @@ contains
         stored_group_count = 0
         peak_sparse_structure_bytes_used = 0
         do symmetry_block_index = 1, symmetry_block_count
-            sparse_row_count = int(indexed_input%row_counts(symmetry_block_index))
-            sparse_column_count = int(indexed_input%column_counts(symmetry_block_index))
+            sparse_row_count = int(angular_input%file%blocks(symmetry_block_index)%sparse_positions)
+            sparse_column_count = int(angular_input%file%blocks(symmetry_block_index)%local_columns)
             sparse_loaded = .false.
             do mcp_channel = 31, 32+max_mcp_file_multipole_rank
                 group_bounds(1,mcp_channel,symmetry_block_index) = stored_group_count+1

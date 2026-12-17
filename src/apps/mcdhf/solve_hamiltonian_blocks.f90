@@ -16,7 +16,7 @@ contains
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
-        use mcp_file_metadata, only: mcp_input_units
+        use angular_solver_input, only: angular_input
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -29,7 +29,6 @@ contains
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, symmetry_block_count
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
             matrix_partner_indices
-        use mcp_file_metadata, only: max_mcp_file_multipole_rank
         use serial_mpi_context, only: mpi_process_count, mpi_rank
         use orbital_csf_basis, only: csf_count
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -51,15 +50,12 @@ contains
         ! Local declarations
         integer :: storage_status
         integer(int64) :: diagonal_element_index
-        integer :: mcp_channel, symmetry_block_index, file_block_index, mixing_component_index, &
-            & block_csf_offset, block_eigenvalue_offset, &
-            block_mixing_offset, file_csf_count, file_coefficient_count, packed_integral_label, contribution_count, &
-                & discarded_sparse_index, csf_index, &
-            rank_local_matrix_element_count
+        integer :: symmetry_block_index, mixing_component_index, block_csf_offset, block_eigenvalue_offset, &
+            block_mixing_offset, csf_index
         real(real64), pointer :: mixing_vector_workspace(:)
-        real(real64) :: discarded_angular_coefficient, stage_started
+        real(real64) :: stage_started
         integer(int64) :: stage_bytes, skipped_records
-        character :: mcp_record_signature*3
+        logical :: load_block
 
         if (mpi_rank == 0) write (output_unit, *)
 
@@ -72,46 +68,24 @@ contains
             call dcopy (mixing_coefficient_storage_size, csf_mixing_coefficients, 1, mixing_vector_workspace, 1)
         end if
 
-        ! Rewind the MCP channels before starting the block solve.
-
-        do mcp_channel = 30, 32 + max_mcp_file_multipole_rank
-            rewind (mcp_input_units(mcp_channel))
-            if (mcp_channel == 30) then
-                read (mcp_input_units(mcp_channel))
-                read (mcp_input_units(mcp_channel))
-                read (mcp_input_units(mcp_channel))
-            end if
-            read (mcp_input_units(mcp_channel))
-            read (mcp_input_units(mcp_channel))
-            read (mcp_input_units(mcp_channel))
-        end do
-
-        ! Do the job block by block
-
         do symmetry_block_index = 1, symmetry_block_count
-
-            ! Read the lower-triangular row offsets and partner indices from MCP channel 30.
-
             stage_started = solver_now()
-            read (mcp_input_units(30)) mcp_record_signature, file_block_index, csf_count
-            if (file_block_index/=symmetry_block_index .or. csf_count/=csf_counts_by_block(symmetry_block_index)) error stop &
-                "solve_hamiltonian_blocks: block index or CSF count mismatch"
-            read (mcp_input_units(30)) rank_local_matrix_element_count
-            stored_matrix_element_count = int(rank_local_matrix_element_count,kind=int64)
-            allocate(matrix_partner_indices(stored_matrix_element_count))
-            allocate(stored_segment_end_offsets(0:csf_count))
-
-            stored_segment_end_offsets = 0_int64
-            block
-                ! The sequential MCP record stores default-integer offsets and partner indices.
-                integer, allocatable :: mcp_column_ends(:)
-                allocate(mcp_column_ends(size(stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count))))
-                read (mcp_input_units(30)) mcp_column_ends, matrix_partner_indices
-                stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count) = int(mcp_column_ends, int64)
-            end block
+            csf_count = csf_counts_by_block(symmetry_block_index)
+            if (eigenvector_counts_by_block(symmetry_block_index) == 0) then
+                skipped_records = angular_input%file%blocks(symmetry_block_index)%contribution_count
+                if (solver_profile_enabled()) call record_solver_stage("skipped_block_read", symmetry_block_index, 0, &
+                    0, solver_now()-stage_started, skipped_records, 12*skipped_records, source="matrix")
+                cycle
+            end if
+            load_block = angular_input%block /= symmetry_block_index
+            call angular_input%select_block(symmetry_block_index)
+            stored_matrix_element_count = angular_input%current%sparse_positions
+            allocate(matrix_partner_indices(stored_matrix_element_count),stored_segment_end_offsets(0:csf_count))
+            matrix_partner_indices = angular_input%current%row_indices
+            stored_segment_end_offsets = int(angular_input%current%column_ends,int64)
             if (solver_profile_enabled()) then
-                stage_bytes = 4_int64*(stored_matrix_element_count + &
-                    int(size(stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count)),int64))
+                stage_bytes = merge(angular_input%current%data_offset-angular_input%current%sparse_offset, &
+                    0_int64,load_block)
                 call record_solver_stage("sparse_structure_read", symmetry_block_index, 0, 30, &
                     solver_now()-stage_started, stored_matrix_element_count, stage_bytes, source="matrix")
             end if
@@ -119,34 +93,6 @@ contains
             block_csf_offset = csf_offsets_by_block(symmetry_block_index)
             block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
             block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
-
-            ! Skip diagonalization for blocks with no requested eigenvalues.
-
-            if (eigenvector_counts_by_block(symmetry_block_index) == 0) then
-                stage_started = solver_now()
-                skipped_records = 0_int64
-                do mcp_channel = 31, 32 + max_mcp_file_multipole_rank
-                    read (mcp_input_units(mcp_channel)) mcp_record_signature, file_block_index, file_csf_count, &
-                        & file_coefficient_count
-                    skipped_records = skipped_records + int(file_coefficient_count,int64)
-                    if (file_block_index /= symmetry_block_index) error stop "solve_hamiltonian_blocks: block index mismatch"
-                    if (file_csf_count /= csf_count) error stop "solve_hamiltonian_blocks: CSF count mismatch"
-
-                    read (mcp_input_units(mcp_channel)) packed_integral_label, contribution_count
-                    do while(packed_integral_label/=0 .or. contribution_count/=0)
-                        read (mcp_input_units(mcp_channel)) (discarded_sparse_index,discarded_sparse_index, &
-                            & discarded_angular_coefficient,mixing_component_index=1,contribution_count)
-                        read (mcp_input_units(mcp_channel)) packed_integral_label, contribution_count
-                    end do
-                end do
-
-                if (solver_profile_enabled()) call record_solver_stage("skipped_block_read", symmetry_block_index, 0, &
-                    0, solver_now()-stage_started, skipped_records, 16*skipped_records, source="matrix")
-                deallocate(stored_segment_end_offsets, matrix_partner_indices)
-
-                cycle
-
-            end if
 
             ! Assemble the Hamiltonian before computing the diagonal shift.
             allocate(hamiltonian_values(stored_matrix_element_count))

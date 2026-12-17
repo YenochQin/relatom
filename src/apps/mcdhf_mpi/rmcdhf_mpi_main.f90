@@ -13,7 +13,7 @@ program rmcdhf_mpi_main
     use hamiltonian_symmetry_blocks, only: symmetry_block_count
     use orbital_csf_basis, only: csf_count
     use rmcdhf_mcp_io, only: read_mcp_options, start_mcp_logs, close_mcp_input
-    use mpi_indexed_mcp, only: mpi_spin_angular_input_prefix
+    use mpi_mcp_calculation_input, only: angular_shard_path
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings, configure_scf_policy
@@ -64,7 +64,7 @@ program rmcdhf_mpi_main
     character :: block_labels(maximum_input_symmetry_blocks)*8
     character(max_path_length) :: startup_directory, serial_io_directory, rank_scratch_root
     character(:), allocatable :: csf_descriptor_path, nucleus_file_path, initial_radial_file_path
-    character(:), allocatable :: mixing_output_path, radial_output_path, angular_input_prefix
+    character(:), allocatable :: mixing_output_path, radial_output_path, angular_path
 
     ! Initialize MPI and set up the I/O and scratch directories.
     startup_directory = "  "
@@ -116,13 +116,13 @@ program rmcdhf_mpi_main
 
     if (mpi_rank == 0) call open_summary_file (trim(serial_io_directory)//"/"//calculation_files%scf_summary)
 
-    angular_input_prefix = mpi_spin_angular_input_prefix(startup_directory, rank_scratch_root)
+    angular_path = angular_shard_path(startup_directory, rank_scratch_root)
     if (mpi_rank == 0) then
         call write_run_stage("Spin-angular coefficients")
-        call write_line(output_unit, "Angular data      "//angular_input_prefix//".spin-angular-index")
+        call write_line(output_unit, "Angular data      "//angular_path)
     end if
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
-        angular_input_prefix)
+        angular_path)
     if(mpi_rank == 0) csf_descriptor_path = trim(serial_io_directory)//"/"//calculation_files%descriptors
     call load_csf_basis_data_mpi (csf_descriptor_path, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "rmcdhf_mpi_main: closed-core subshell count mismatch"

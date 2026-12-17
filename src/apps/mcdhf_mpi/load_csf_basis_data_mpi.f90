@@ -10,7 +10,7 @@ contains
     subroutine load_csf_basis_data_mpi(descriptor_path, core_subshell_count, block_labels)
         ! Module dependencies
         use mpi_rmcdhf_csf_input, only: load_rmcdhf_descriptors_mpi
-        use mpi_mcp_calculation_input, only: indexed_input
+        use angular_solver_input, only: angular_input
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         implicit none (type, external)
 
@@ -19,6 +19,6 @@ contains
         integer :: core_subshell_count
         character(len=8) :: block_labels(*)
         call load_rmcdhf_descriptors_mpi(descriptor_path,core_subshell_count,block_labels(:symmetry_block_count), &
-            & indexed_input%basis_id)
+            & angular_input%basis_id)
     end subroutine load_csf_basis_data_mpi
 end module load_csf_basis_data_mpi_interface

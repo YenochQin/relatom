@@ -10,7 +10,7 @@ contains
     subroutine load_csf_basis_data(descriptor_path, core_subshell_count, block_labels)
         ! Module dependencies
         use rmcdhf_csf_input, only: load_rmcdhf_descriptors
-        use serial_mcp_header, only: serial_mcp_basis_id
+        use angular_solver_input, only: angular_input
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         implicit none (type, external)
 
@@ -22,7 +22,7 @@ contains
         ! Local declarations
         integer :: descriptor_status
         call load_rmcdhf_descriptors(descriptor_path,core_subshell_count,block_labels(:symmetry_block_count), &
-            & descriptor_status,serial_mcp_basis_id)
+            & descriptor_status,angular_input%basis_id)
         if (descriptor_status /= 0) error stop "RMCDHF descriptor input failed"
     end subroutine load_csf_basis_data
 end module load_csf_basis_data_interface

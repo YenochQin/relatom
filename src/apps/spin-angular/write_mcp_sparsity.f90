@@ -4,7 +4,7 @@ module write_mcp_sparsity_interface
 
     ! Module interface
     private
-    public :: write_mcp_sparsity
+    public :: write_mcp_sparsity, append_mc2_structure
 contains
 
     ! Convert scratch triples (column, row, cumulative position) to column ends and row indices.
@@ -24,7 +24,6 @@ contains
         ! Arguments and local declarations
         integer :: record_status
         character(512) :: record_message
-        integer :: mcp_append_unit
         procedure(write_mcp_sparsity_summary) :: write_sparsity_summary
         integer, intent(in) :: nonzero_element_count
         integer, intent(in) :: symmetry_block_index
@@ -33,8 +32,7 @@ contains
         logical  :: print_details
         character, intent(in) :: output_file_prefix*(*)
         integer :: stored_symmetry_block_index, previous_column_end, previous_column_index, sparse_entry_index, &
-            & column_index, cumulative_nonzero_count, &
-            & csf_column_index
+            & column_index, cumulative_nonzero_count
         integer(int64) :: read_start_count, write_start_count
         integer, pointer :: column_end_positions(:)
         integer, pointer :: row_indices(:)
@@ -77,23 +75,8 @@ contains
         call record_stage("sparsity_scratch_readback", symmetry_block_index, read_start_count, &
             int(nonzero_element_count,int64), storage="disk")
         write_start_count = stage_clock()
-        ! Append this block after the .30 header and interaction settings.
-        call open_required_file(mcp_append_unit, output_file_prefix//".30", action="write", &
-            status="old", form="unformatted", position="append")
-
-        write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
-        write(mcp_append_unit, iostat=record_status, iomsg=record_message) nonzero_element_count
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
-        write(mcp_append_unit, iostat=record_status, iomsg=record_message) (column_end_positions(csf_column_index), &
-            csf_column_index=mpi_rank + 1,csf_count, &
-            & mpi_process_count), &
-            & (row_indices(sparse_entry_index),sparse_entry_index=1,nonzero_element_count)
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
-        call close_output(mcp_append_unit, output_file_prefix//".30")
+        call append_mc2_structure(output_file_prefix, symmetry_block_index, &
+            column_end_positions(mpi_rank+1:csf_count:mpi_process_count), row_indices)
         if (associated(column_end_positions)) then
             deallocate(column_end_positions)
         else
@@ -109,4 +92,28 @@ contains
             int(nonzero_element_count,int64), storage="disk")
         return
     end subroutine write_mcp_sparsity
+
+    subroutine append_mc2_structure(output_file_prefix, symmetry_block_index, ends, rows)
+        use orbital_csf_basis, only: csf_count
+        character(*), intent(in) :: output_file_prefix
+        integer, intent(in) :: symmetry_block_index, ends(:), rows(:)
+        integer :: record_status, mcp_append_unit, nonzero_element_count
+        character(512) :: record_message
+
+        nonzero_element_count = size(rows)
+        ! Append this block after the .30 header and interaction settings.
+        call open_required_file(mcp_append_unit, output_file_prefix//".30", action="write", &
+            status="old", form="unformatted", position="append")
+
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) nonzero_element_count
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        write(mcp_append_unit, iostat=record_status, iomsg=record_message) ends, rows
+        if (record_status /= 0) &
+            call fail_file_io("Writing "//output_file_prefix//".30", record_status, record_message, symmetry_block_index)
+        call close_output(mcp_append_unit, output_file_prefix//".30")
+    end subroutine append_mc2_structure
 end module write_mcp_sparsity_interface

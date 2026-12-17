@@ -1,7 +1,8 @@
 # mcdhf_mpi：并行 MCDHF
 
 `mcdhf_mpi` 将 MCDHF 哈密顿量和轨道方程的计算分配给多个 MPI 进程。
-每个 rank 在迭代中从磁盘读取自己的自旋角系数通道。
+每个 rank 只读当前临时根目录中的 `mpi_RRR.spin-angular`。核对共同代次和基组，禁止混用分片。
+`--spin-angular-read-batch=N` 控制消费窗口，物理段容量从文件头取得。
 
 使用与 `spin-angular_mpi` 相同的基组、进程数和临时目录布局，并在永久 I/O 目录提供
 `nucleus.nml`、状态的描述符文件对及 `name.initial.wfn`。程序将 `name.wfn`、SCF 摘要和
@@ -9,7 +10,7 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 [角系数程序](../spin-angular_mpi/README.md) · [MPI 诊断](../../../docs/implemented/design-0021-rmcdhf-mpi-diagnostics.md)
 
-势系数复用当前密度权重下的收缩结果。[格式与诊断选项](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
+势系数复用当前密度权重下的收缩结果。[共享读取器](../../lib/core/angular_reader.f90)
 
 `--spin-angular-trace` 的逐 rank `.io.csv` 保留原有阶段/通道行，并增加 `source=<source>_detail` 的目录、解码、
 有效载荷、累加和径向积分微阶段行；`--spin-angular-trace` 关闭时不计时。收缩循环的微阶段合并密度求值和累加并
@@ -73,7 +74,7 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | --- | --- |
 | [`configure_debug_output.f90`](../mcdhf_mpi/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
 | [`configure_debug_output_mpi.f90`](../mcdhf_mpi/configure_debug_output_mpi.f90) | 在 rank 0 处理调试选项并广播诊断位，使各 rank 采用相同的临时诊断设置。 |
-| [`connect_mcp_files.f90`](../mcdhf_mpi/connect_mcp_files.f90) | 打开临时根目录下的 `RRR/mpi_RRR.spin-angular-index`，校验分片身份及布局并安装基组和相互作用元数据。 |
+| [`connect_mcp_files.f90`](../mcdhf_mpi/connect_mcp_files.f90) | 打开临时根目录下的 `mpi_RRR.spin-angular`，校验分片身份及布局并安装基组和相互作用元数据。 |
 | [`load_csf_basis_data_mpi.f90`](../mcdhf_mpi/load_csf_basis_data_mpi.f90) | 调用 MPI 适配器，由 rank 0 验证并读取描述符，各 rank 对照自己的自旋角系数元数据并取得广播的占据和块信息。 |
 | [`read_eol_average_options_mpi.f90`](../mcdhf_mpi/read_eol_average_options_mpi.f90) | rank 0 读取目标根和轨道优化控制，广播各块最高根、请求根列表、权重与更新顺序，为共享波函数更新分配状态。 |
 | [`read_eol_level_weights.f90`](../mcdhf_mpi/read_eol_level_weights.f90) | 等权与统计权用标记保留到根求出后确定。自定义输入要求正权重，立即除以权重总和。 |

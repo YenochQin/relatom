@@ -488,7 +488,7 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
             entry = SPARSE_BLOCK_ENTRY.unpack_from(table, block_index * 88)
             block = dict(zip(SPARSE_BLOCK_FIELDS, entry))
             two_j, parity = block["two_j"], block["parity"]
-            if two_j < 0 or two_j % 2 != 0 or parity not in (1, -1):
+            if two_j < 0 or two_j % 2 != header["electron_count"] % 2 or parity not in (1, -1):
                 fail(f"block {block_index + 1}: invalid symmetry label")
             if not (block["csf_count"] > 0 and 0 <= block["cutoff"] <= block["csf_count"]):
                 fail(f"block {block_index + 1}: invalid CSF count or cutoff")

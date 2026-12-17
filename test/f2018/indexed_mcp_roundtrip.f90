@@ -1,6 +1,12 @@
 ! Exercise bounded group reads, exact bits, empty ranks and 64-bit positions without a large matrix.
 program indexed_mcp_roundtrip
     use iso_fortran_env, only: int64, real64
+    use angular_columns, only: sparse_columns
+    use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
+    use mcp_generation_options, only: mcp_temporary_units
+    use native_lbl_reuse, only: reuse_source
+    use sort_mcp_coefficients_interface, only: sort_mcp_coefficients
+    use mpi_indexed_mcp, only: finish_indexed_columns
     use grasp_parameters, only: orbital_index_radix
     use mpi_state, only: mpi_init, mpi_finalize, mpi_rank, mpi_process_count, mpi_comm_rank, mpi_comm_size, mpi_comm_world
     use mpi_indexed_mcp, only: indexed_mcp, mcp_group, mcp_segment_size, open_indexed_mcp_writer, finish_indexed_mcp, &
@@ -18,6 +24,11 @@ program indexed_mcp_roundtrip
     integer(int64) :: position
     character(len=32) :: scenario, prefix
     type(indexed_mcp) :: file
+    type(sparse_columns) :: structure
+    type(coefficient_channel) :: buffers(31:32)
+    type(reuse_source) :: reuse
+    integer :: channel, groups, count, packed, scratch
+    real(real64) :: value
     type(mcp_group) :: group(1)
 
     call mpi_init(status)
@@ -26,7 +37,41 @@ program indexed_mcp_roundtrip
     call get_command_argument(1,scenario)
     write(prefix,'(A,I0)') "probe-",mpi_rank
     select case (trim(scenario))
-    case ("roundtrip")
+    case ("legacy-sort", "batch-sort", "memory-sort")
+        call open_indexed_mcp_writer(file,prefix,0,0,2,2,[1],["   0+   "],[0],0,repeat("a",64))
+        columns = merge(1,0,mpi_rank==0)
+        call structure%initialize(1,mpi_rank,mpi_process_count,1,1,file%unit,file%next_position)
+        if (columns == 1) call structure%append(1,1,1)
+        call structure%finish(columns)
+        call finish_indexed_columns(file,1,structure%ends,structure%count)
+        allocate(mcp_temporary_units(31:32))
+        call initialize_channels(buffers,prefix,mpi_rank,1,merge(3,32,scenario=="batch-sort"))
+        do channel = 31, 32
+            open(newunit=scratch,status="scratch",form="unformatted")
+            mcp_temporary_units(channel) = scratch
+            write(scratch) "MCP",1
+            do i = 1, 17*columns
+                packed = label + mod(i,2)
+                if (channel == 32) packed = label*orbital_index_radix**2 + packed
+                value = merge(-0.0_real64,real(i,real64),mod(i,3)==0)
+                write(scratch) 1,1,packed,value
+                call buffers(channel)%append(1,1,packed,value)
+            end do
+            rewind(scratch)
+        end do
+        call seal_channels(buffers)
+        do channel = 31, 32
+            count = 17*columns
+            if (scenario == "legacy-sort") then
+                call sort_mcp_coefficients(channel,count,groups,.false.,1,file,reuse)
+            else
+                call sort_mcp_coefficients(channel,count,groups,.false.,1,file,reuse,buffers(channel))
+            end if
+            close(mcp_temporary_units(channel))
+            if (groups /= 2*columns) error stop "sorted group count"
+        end do
+        call finish_indexed_mcp(file)
+    case ("roundtrip","direct")
         call open_indexed_mcp_writer(file,prefix,0,0,2,2,[1],["   0+   "],[0],0,repeat("a",64))
         columns = merge(1,0,mpi_rank==0)
         allocate(ends(columns),rows(columns))
@@ -34,7 +79,14 @@ program indexed_mcp_roundtrip
             ends = 1
             rows = 1
         end if
-        call write_indexed_sparse(file,1,ends,rows)
+        if (scenario == "direct") then
+            call structure%initialize(1,mpi_rank,mpi_process_count,1,1,file%unit,file%next_position)
+            if (columns == 1) call structure%append(1,1,1)
+            call structure%finish(columns)
+            call finish_indexed_columns(file,1,structure%ends,structure%count)
+        else
+            call write_indexed_sparse(file,1,ends,rows)
+        end if
         call start_indexed_channel(file,1)
         if (mpi_rank == 0) then
             allocate(indices(entries),weights(entries))

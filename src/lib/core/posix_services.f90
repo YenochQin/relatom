@@ -6,7 +6,7 @@ module posix_services
 
     ! Module interface
     private
-    public :: read_random_identity, open_receipt, publish_receipt
+    public :: read_random_identity, open_receipt, publish_receipt, rename_file
     public :: run_shell, change_directory, working_directory, make_directory
 
     ! Procedure interfaces

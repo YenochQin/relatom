@@ -13,7 +13,7 @@ module calculation_state_files
     public :: state_files, state_name_length, read_state_name, read_state_settings, files_for_state
     public :: read_state_entry, read_state_pair, property_state_arguments, resolve_mixing_file
     public :: state_pair_output_path
-    public :: mpi_rank_label, named_angular_output
+    public :: mpi_rank_label, named_angular_output, serial_angular_path
     public :: orbital_input_path, mixing_input_path, ci_mixing_suffix, ci_solver_log_suffix
     public :: natural_orbital_path, isotope_shift_report_path
     public :: lsj_output_stem, lsj_label_path, transition_csv_path
@@ -76,6 +76,18 @@ contains
         files%scf_log          = trim(name)//".rmcdhf.log"
         files%scf_summary      = trim(name)//".rmcdhf.summary"
         files%scf_debug        = trim(name)//".rmcdhf.dbg"
+    end function
+
+    function serial_angular_path(state) result(path)
+        character(*), intent(in) :: state
+        character(:), allocatable :: path
+        integer :: first
+        first = scan(trim(state),"/"//achar(92),back=.true.)+1
+        if (len_trim(state)-first+1 >= 7) then
+            if (state(first:first+3) == "mpi_" .and. verify(trim(state(first+4:)),"0123456789") == 0) &
+                error stop "State name conflicts with a reserved MPI angular shard"
+        end if
+        path = trim(state)//".spin-angular"
     end function
 
     pure function mpi_rank_label(rank) result(label)
@@ -299,14 +311,14 @@ contains
         stem = basename(:suffix_separator_index-1)
         channel = stem(index(stem, ".", back=.true.)+1:)
         select case (basename(suffix_separator_index+1:))
-        case ("spin-angular-index")
+        case ("spin-angular-index","spin-angular")
             named_angular_output = .true.
         case ("lbl-source")
             named_angular_output = channel == "spin-angular" .or. channel == "spin-angular-index"
         case ("log", "dbg")
             named_angular_output = channel == "rangular"
         case default
-            if (channel == "spin-angular-index" .and. index(basename(suffix_separator_index+1:), "part-") == 1) then
+            if (index(basename,".spin-angular.part-") > 0 .or. index(basename,".spin-angular-index.part-") > 0) then
                 named_angular_output = .true.
                 return
             end if

@@ -4,6 +4,7 @@ module mpi_indexed_mcp
     use iso_fortran_env, only: int32, int64, real64, file_storage_size
     use ieee_arithmetic, only: ieee_support_datatype
     use grasp_parameters, only: orbital_index_radix
+    use angular_reader, only: decode_mcp_label
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_bcast, mpi_comm_world, mpi_integer8, mpi_error_code, &
         mpi_barrier, mpi_character
     use mpi_work_paths, only: mpi_scratch_directory
@@ -13,7 +14,7 @@ module mpi_indexed_mcp
     private
 
     public :: indexed_mcp, open_indexed_mcp_writer, finish_indexed_mcp, open_indexed_mcp_reader, close_indexed_mcp
-    public :: write_indexed_sparse, write_indexed_group, start_indexed_channel, read_indexed_sparse
+    public :: finish_indexed_columns, write_indexed_sparse, write_indexed_group, start_indexed_channel, read_indexed_sparse
     public :: read_indexed_contributions, indexed_column_count, decode_mcp_label
     public :: mcp_segment_size, mcp_group, contribution_bytes, mcp_group_directory_bytes
     public :: read_indexed_directory, validate_indexed_group, check_sparse_structure
@@ -185,25 +186,42 @@ contains
         if (csf_count > rank) columns = 1 + (csf_count-1-rank)/ranks
     end function indexed_column_count
 
-    subroutine write_indexed_sparse(file, block, ends, rows)
+    subroutine register_sparse_block(file, block, ends, row_count)
         type(indexed_mcp), intent(inout) :: file
-        integer, intent(in) :: block, ends(:), rows(:)
-        integer :: write_status
+        integer, intent(in) :: block, ends(:), row_count
         call verify(block == file%block+1 .and. block <= file%block_count, file, "out-of-order sparse block")
         if (file%block > 0) call verify(file%channel == file%max_rank+2, file, "incomplete previous block")
         call verify(size(ends) == indexed_column_count(int(file%block_sizes(block)),mpi_rank,mpi_process_count), &
             file, "invalid compact column count")
-        call verify(size(rows,kind=int64) < huge(0), file, "sparse positions exceed 32-bit capacity")
-        call check_sparse_structure(ends,rows,file%unit,"spin-angular index write")
+        call verify(row_count >= 0 .and. row_count < huge(0), file, "invalid sparse row count")
         file%block = block
         file%channel = 0
         file%sparse_positions(block) = file%next_position
         file%column_counts(block) = size(ends,kind=int64)
-        file%row_counts(block) = size(rows,kind=int64)
-        ! Write compact local-column ends followed by the associated block-local row indices.
-        write(file%unit, pos=file%next_position, iostat=write_status) ends, rows
-        call verify(write_status == 0, file, "write sparse structure", write_status)
+        file%row_counts(block) = int(row_count,int64)
         file%next_position = file%next_position + 4*(file%column_counts(block)+file%row_counts(block))
+    end subroutine register_sparse_block
+
+    ! The column builder has already written validated row segments after this table.
+    subroutine finish_indexed_columns(file, block, ends, row_count)
+        type(indexed_mcp), intent(inout) :: file
+        integer, intent(in) :: block, ends(:), row_count
+        integer :: status
+        call register_sparse_block(file, block, ends, row_count)
+        if (size(ends) == 0) return
+        write(file%unit,pos=file%sparse_positions(block),iostat=status) ends
+        call verify(status == 0,file,"write compact column ends",status)
+    end subroutine finish_indexed_columns
+
+    subroutine write_indexed_sparse(file, block, ends, rows)
+        type(indexed_mcp), intent(inout) :: file
+        integer, intent(in) :: block, ends(:), rows(:)
+        integer :: write_status
+        call verify(size(rows,kind=int64) < huge(0), file, "sparse positions exceed 32-bit capacity")
+        call check_sparse_structure(ends,rows,file%unit,"spin-angular index write")
+        call register_sparse_block(file, block, ends, size(rows))
+        write(file%unit, pos=file%sparse_positions(block), iostat=write_status) ends, rows
+        call verify(write_status == 0, file, "write sparse structure", write_status)
     end subroutine write_indexed_sparse
 
     subroutine start_indexed_channel(file, channel)
@@ -488,21 +506,4 @@ contains
         call verify(read_status == 0, file, "read contribution segment", read_status)
     end subroutine read_indexed_contributions
 
-    pure subroutine decode_mcp_label(label, one_electron, orbitals)
-        integer, intent(in) :: label
-        logical, intent(in) :: one_electron
-        integer, intent(out) :: orbitals(4)
-        integer :: remaining_label_digits
-        if (one_electron) then
-            orbitals(1:2) = [mod(label,orbital_index_radix),label/orbital_index_radix]
-            orbitals(3:4) = orbitals(1:2)
-        else
-            remaining_label_digits = label/orbital_index_radix
-            orbitals(4) = mod(label,orbital_index_radix)
-            orbitals(2) = mod(remaining_label_digits,orbital_index_radix)
-            remaining_label_digits = remaining_label_digits/orbital_index_radix
-            orbitals(3) = mod(remaining_label_digits,orbital_index_radix)
-            orbitals(1) = remaining_label_digits/orbital_index_radix
-        end if
-    end subroutine decode_mcp_label
 end module mpi_indexed_mcp

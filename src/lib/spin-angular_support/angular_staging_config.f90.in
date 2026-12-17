@@ -1,0 +1,5 @@
+module angular_staging_config
+    implicit none (type, external)
+    integer, parameter :: batch_capacity = @GRASP_ANGULAR_BATCH@
+    integer, parameter :: segment_capacity = @GRASP_ANGULAR_SEGMENT@
+end module angular_staging_config

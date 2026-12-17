@@ -11,6 +11,8 @@ contains
         use, intrinsic :: iso_fortran_env, only: output_unit, int64, error_unit
         use terminal_output, only: report_block_sparsity
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
+        use mpi_io_errors, only: fail_input_io_mpi
+        use mpi_f08, only: mpi_success
         use mpi_state, only: mpi_comm_world, mpi_error_code, mpi_integer8, mpi_rank, mpi_reduce, mpi_sum
         implicit none (type, external)
 
@@ -28,7 +30,10 @@ contains
         rank_nonzero_count = int(nonzero_element_count,int64)
         call mpi_reduce (rank_nonzero_count, global_nonzero_count, 1, mpi_integer8, mpi_sum, 0,  &
             mpi_comm_world, mpi_error_code)
+        if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"Reduce sparse count")
         if (mpi_rank == 0) then
+            if (global_nonzero_count < csf_count .or. global_nonzero_count > csf_count*(csf_count+1_int64)/2) &
+                call fail_input_io_mpi(0,-1,"Invalid global sparse count")
             call report_block_sparsity(block, global_nonzero_count, csf_count)
             flush (output_unit)
         end if

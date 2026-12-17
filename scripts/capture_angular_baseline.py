@@ -43,7 +43,7 @@ CMAKE_KEYS = (
     "CMAKE_Fortran_FLAGS_DEBUG", "CMAKE_C_COMPILER", "CMAKE_C_FLAGS",
     "BLA_VENDOR", "BLAS_LIBRARIES", "BLAS_LINKER_FLAGS", "LAPACK_LIBRARIES",
     "LAPACK_LINKER_FLAGS", "MPI_Fortran_COMPILER", "MPIEXEC_EXECUTABLE",
-    "MPI_Fortran_LIBRARIES", "GRASP_ENABLE_MPI", "GRASP_BUILD_SERIAL_APPS",
+    "MPI_Fortran_LIBRARIES", "GRASP_ENABLE_MPI", "GRASP_BUILD_SERIAL_APPS", "GRASP_ANGULAR_BATCH", "GRASP_ANGULAR_SEGMENT",
     "GRASP_OPENMPI_OSC_SM",
 )
 
@@ -116,7 +116,7 @@ def git_metadata(repository: Path, output: Path) -> dict[str, Any]:
         if path.is_file():
             size = path.stat().st_size
             record: dict[str, Any] = {"path": name, "bytes": size}
-            if path.suffix.lower() in {".f", ".f90", ".inc", ".c", ".h", ".rs", ".py", ".cmake", ".sh", ".md"} or (
+            if path.name.endswith(".f90.in") or path.suffix.lower() in {".f", ".f90", ".inc", ".c", ".h", ".rs", ".py", ".cmake", ".sh", ".md"} or (
                 path.name in {"CMakeLists.txt", "Cargo.toml", "Cargo.lock"}
             ):
                 destination = output / "untracked" / name

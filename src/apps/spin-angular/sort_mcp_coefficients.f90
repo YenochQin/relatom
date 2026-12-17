@@ -11,9 +11,9 @@ contains
     ! and append its equal-label groups to the sequential channel file.
     subroutine sort_mcp_coefficients(mcp_channel_index, coefficient_count, distinct_integral_count, print_details, &
         & symmetry_block_index, &
-        & output_file_prefix)
+        & output_file_prefix, buffer)
         ! Module dependencies
-        use mcp_generation_options, only: mcp_temporary_units
+        use coefficient_staging, only: coefficient_channel, load_sort_input
         use, intrinsic :: iso_fortran_env, only: int64, output_unit, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -24,13 +24,14 @@ contains
         implicit none (type, external)
 
         ! Local declarations
-        integer :: storage_status
         integer :: record_status
         character(512) :: record_message
         integer :: mcp_append_unit
         integer :: heap_parent_index, heap_child_index
+        character(6) :: source
 
         ! Arguments
+        type(coefficient_channel), optional, intent(inout) :: buffer
         integer, intent(in) :: mcp_channel_index
         integer, intent(in) :: coefficient_count
         integer, intent(out)  :: distinct_integral_count
@@ -41,7 +42,7 @@ contains
         ! Local declarations
         integer, allocatable :: csf_column_indices(:), matrix_element_positions(:), packed_orbital_labels(:)
         real(real64), allocatable :: angular_coefficients(:)
-        integer :: channel_number_text_length, stored_symmetry_block_index, coefficient_index, &
+        integer :: channel_number_text_length, coefficient_index, &
             & heap_root_index, heap_end_index, &
             & saved_csf_column, &
             & saved_matrix_position, saved_orbital_label, &
@@ -49,9 +50,9 @@ contains
             group_orbital_label, first_group_index, last_group_index, group_contribution_count, orbital_a, orbital_b, &
                 & multipole_rank, orbital_d, orbital_c
         real(real64) :: saved_coefficient
-        character :: mcp_record_signature*3, channel_number_text*2
+        character :: channel_number_text*2
         character (len = len (output_file_prefix) + 3):: file_path
-        integer(int64) :: read_start_count, sort_start_count, write_start_count
+        integer(int64) :: sort_start_count, write_start_count
         call format_integer (mcp_channel_index, channel_number_text, channel_number_text_length)
         if (channel_number_text_length > 2) then
             write (error_unit, *) "sort_mcp_coefficients: mcp_channel_index exceeds the two-digit filename limit"
@@ -63,39 +64,10 @@ contains
         call open_required_file(mcp_append_unit, file_path, action="write", &
             status="old", form="unformatted", position="append")
 
-        read_start_count = stage_clock()
-        read(mcp_temporary_units(mcp_channel_index), iostat=record_status, iomsg=record_message) mcp_record_signature, &
-            stored_symmetry_block_index
-        if (record_status /= 0) &
-            call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
-        if (symmetry_block_index /= stored_symmetry_block_index) then
-            write (error_unit, *) "sort_mcp_coefficients: symmetry_block_index = ", symmetry_block_index, &
-                " differs from stored_symmetry_block_index = ", stored_symmetry_block_index
-            error stop 1
-        end if
-        if (coefficient_count > 0) then
-            allocate(angular_coefficients(coefficient_count), stat=storage_status)
-            if (storage_status /= 0) error stop "sort_mcp_coefficients: cannot allocate angular_coefficients"
-            allocate(csf_column_indices(coefficient_count), stat=storage_status)
-            if (storage_status /= 0) error stop "sort_mcp_coefficients: cannot allocate csf_column_indices"
-            allocate(matrix_element_positions(coefficient_count), stat=storage_status)
-            if (storage_status /= 0) error stop "sort_mcp_coefficients: cannot allocate matrix_element_positions"
-            allocate(packed_orbital_labels(coefficient_count), stat=storage_status)
-            if (storage_status /= 0) error stop "sort_mcp_coefficients: cannot allocate packed_orbital_labels"
-
-            ! Scratch records store (column, sparse position, packed label, coefficient).
-            do coefficient_index = 1, coefficient_count
-                read(mcp_temporary_units(mcp_channel_index), iostat=record_status, &
-                    iomsg=record_message) csf_column_indices(coefficient_index), &
-                    & matrix_element_positions(coefficient_index), &
-                    & packed_orbital_labels(coefficient_index), angular_coefficients(coefficient_index)
-                if (record_status /= 0) &
-                    call fail_file_io("Reading temporary MCP channel", record_status, record_message, symmetry_block_index)
-            end do
-
-        end if
-        call record_stage("sort_scratch_readback", symmetry_block_index, read_start_count, &
-            int(coefficient_count,int64), mcp_channel_index, "disk")
+        source = "disk"
+        if (present(buffer)) source = buffer%storage()
+        call load_sort_input(mcp_channel_index, symmetry_block_index, coefficient_count, csf_column_indices, &
+            matrix_element_positions, packed_orbital_labels, angular_coefficients, buffer)
         sort_start_count = stage_clock()
         ! Heapsort after Press et al. Move the column, position and coefficient with each label.
         if (coefficient_count > 1) then
@@ -151,7 +123,7 @@ contains
             end do
         end if
         call record_stage("sort_heap_order", symmetry_block_index, sort_start_count, &
-            int(coefficient_count,int64), mcp_channel_index, "disk")
+            int(coefficient_count,int64), mcp_channel_index, source)
         write_start_count = stage_clock()
         ! Append the block header after the channel-wide header written at startup.
         write(mcp_append_unit, iostat=record_status, iomsg=record_message) "MCP", symmetry_block_index, csf_count, coefficient_count
@@ -208,7 +180,7 @@ contains
             call fail_file_io("Writing "//file_path, record_status, record_message, symmetry_block_index)
         call close_output(mcp_append_unit, file_path)
         call record_stage("sort_group_and_write", symmetry_block_index, write_start_count, &
-            int(coefficient_count,int64), mcp_channel_index, "disk")
+            int(coefficient_count,int64), mcp_channel_index, source)
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,"From sort_mcp_coefficients:")')

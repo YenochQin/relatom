@@ -9,11 +9,11 @@ contains
 
     subroutine assemble_hamiltonian_block(symmetry_block_index, mpi_rank, mpi_process_count)
         ! Module dependencies
-        use mcp_file_metadata, only: mcp_input_units
+        use angular_solver_input, only: angular_input, angular_group
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use grasp_parameters,    only: orbital_index_radix
-        use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets
+        use sparse_hamiltonian_storage, only: hamiltonian_values, stored_segment_end_offsets
         use mcp_file_metadata, only: max_mcp_file_multipole_rank
         use orbital_csf_basis, only: csf_count, orbital_count, orbital_kappa, orbital_two_j
         use symmetry_block_offsets, only: csf_offsets_by_block
@@ -36,7 +36,6 @@ contains
         integer, intent(in) :: mpi_rank, mpi_process_count
 
         ! Local constants
-        character(len=*), parameter :: routine_name = "assemble_hamiltonian_block"
 
         ! Local declarations
         integer :: storage_status
@@ -44,20 +43,18 @@ contains
         integer :: block_csf_offset, orbital_index, csf_index, csf_orbital_occupation, highest_relevant_multipole_rank, &
             & multipole_rank, same_orbital_rank_limit, partner_orbital_index, &
             & first_orbital_two_j, second_orbital_two_j, minimum_exchange_rank&
-            , maximum_exchange_rank, contribution_buffer_capacity, file_block_index, file_csf_count, &
-                & file_coefficient_count, io_status, packed_orbital_label, &
-                & contribution_count, &
-                & file_csf_column, contribution_index, &
-            sparse_matrix_entry_index, mcp_channel, orbital_d, orbital_c
-        integer(int64) :: wide_sparse_matrix_entry_index
+            , maximum_exchange_rank, window, &
+                & packed_orbital_label, &
+            mcp_channel, orbital_d, orbital_c
         real(real64) :: diagonal_one_electron_integral, angular_coefficient, same_orbital_monopole_integral, &
             & same_orbital_direct_integral, distinct_orbital_monopole_integral, exchange_radial_integral, radial_integral_value
         logical :: radial_integral_evaluated
         real(real64) :: stage_started, payload_seconds, radial_seconds, accumulate_seconds, decode_seconds
         integer(int64) :: payload_records, payload_bytes, radial_records, accumulate_records, decode_records
-        character :: mcp_record_signature*3
-        real(real64), pointer :: buffered_angular_coefficients(:)
-        integer, pointer :: buffered_matrix_positions(:)
+        type(angular_group) :: group
+        integer(int64) :: group_index
+        real(real64), allocatable :: buffered_angular_coefficients(:)
+        integer, allocatable :: buffered_matrix_positions(:)
         !
         !
         block_csf_offset = csf_offsets_by_block(symmetry_block_index)
@@ -193,27 +190,11 @@ contains
         if (solver_profile_enabled()) call record_solver_stage("matrix_diagonal_terms", symmetry_block_index, 0, 0, &
             solver_now()-stage_started, source="matrix")
 
-        ! Local storage for reading mcpXXX files
-
-        contribution_buffer_capacity = 1
-        allocate(buffered_angular_coefficients(contribution_buffer_capacity), stat=storage_status)
-        if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_angular_coefficients"
-        allocate(buffered_matrix_positions(contribution_buffer_capacity), stat=storage_status)
-        if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_matrix_positions"
+        window = angular_input%file%header%segment_capacity
+        allocate(buffered_matrix_positions(window),buffered_angular_coefficients(window),stat=storage_status)
+        if (storage_status /= 0) error stop "Cannot allocate angular matrix window"
 
         ! Accumulate one-electron terms that require MCP coefficients
-
-        read (mcp_input_units(31)) mcp_record_signature, file_block_index, file_csf_count, file_coefficient_count
-
-        if (file_block_index /= symmetry_block_index) then
-            write (error_unit, *) routine_name, ": file_block_index=", file_block_index, &
-                " symmetry_block_index=", symmetry_block_index
-            error stop
-        end if
-        if (file_csf_count /= csf_count) then
-            write (error_unit, *) routine_name, ": file_csf_count=", file_csf_count, " csf_count=", csf_count
-            error stop
-        end if
 
         ! Loop over non-zero labels which have non-zero elements
 
@@ -226,9 +207,9 @@ contains
         radial_records = 0_int64
         accumulate_records = 0_int64
         decode_records = 0_int64
-        read (mcp_input_units(31), iostat=io_status) packed_orbital_label, contribution_count
-        if (io_status /= 0) error stop "Cannot read packed_orbital_label and contribution_count for a one-electron integral"
-        do while(packed_orbital_label/=0 .or. contribution_count/=0)
+        group_index = 0
+        do while (angular_input%get_group(31,group_index,group))
+            packed_orbital_label = group%label
 
             ! decode the label of I(ab)
             if (solver_profile_enabled()) stage_started = solver_now()
@@ -247,56 +228,8 @@ contains
                 radial_records = radial_records + 1_int64
             end if
 
-            ! Read column index, sparse matrix index, and coefficient
-            ! for all contributions from this integral.
-            if (contribution_count > contribution_buffer_capacity) then
-                if (associated(buffered_angular_coefficients)) then
-                    deallocate(buffered_angular_coefficients)
-                else
-                    write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
-                end if
-                if (associated(buffered_matrix_positions)) then
-                    deallocate(buffered_matrix_positions)
-                else
-                    write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
-                end if
-                contribution_buffer_capacity = contribution_count
-                allocate(buffered_angular_coefficients(contribution_buffer_capacity), stat=storage_status)
-                if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_angular_coefficients"
-                allocate(buffered_matrix_positions(contribution_buffer_capacity), stat=storage_status)
-                if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_matrix_positions"
-            end if
-            if (solver_profile_enabled()) stage_started = solver_now()
-            read (mcp_input_units(31)) (file_csf_column,buffered_matrix_positions(contribution_index), &
-                & buffered_angular_coefficients(contribution_index),contribution_index=1,contribution_count)
-            if (solver_profile_enabled()) then
-                payload_seconds = payload_seconds + solver_now() - stage_started
-                payload_records = payload_records + int(contribution_count,int64)
-                payload_bytes = payload_bytes + 16_int64*int(contribution_count,int64)
-            end if
+            call accumulate_group()
 
-            ! Store all the contributions from this integral
-            if (solver_profile_enabled()) stage_started = solver_now()
-            do contribution_index = 1, contribution_count
-                sparse_matrix_entry_index = buffered_matrix_positions(contribution_index)
-                wide_sparse_matrix_entry_index = sparse_matrix_entry_index
-                if (wide_sparse_matrix_entry_index > stored_matrix_element_count) then
-                    write (error_unit, *) "  Invalid matrix position for the one-electron contribution"
-                    write (error_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
-                        "  stored_matrix_element_count = ", stored_matrix_element_count
-                    error stop
-                end if
-                hamiltonian_values(sparse_matrix_entry_index) = hamiltonian_values(sparse_matrix_entry_index) + &
-                    & radial_integral_value*buffered_angular_coefficients(contribution_index)
-            end do
-            if (solver_profile_enabled()) then
-                accumulate_seconds = accumulate_seconds + solver_now() - stage_started
-                accumulate_records = accumulate_records + int(contribution_count,int64)
-            end if
-
-            read (mcp_input_units(31), iostat=io_status) packed_orbital_label, contribution_count
-            if (io_status == 0) cycle
-            error stop "Cannot read packed_orbital_label and contribution_count for a one-electron integral"
         end do
         if (solver_profile_enabled()) then
             call record_solver_stage("matrix_decode", symmetry_block_index, 0, 31, decode_seconds, decode_records, &
@@ -323,23 +256,11 @@ contains
             accumulate_records = 0_int64
             decode_records = 0_int64
 
-            read (mcp_input_units(mcp_channel)) mcp_record_signature, file_block_index, file_csf_count, file_coefficient_count
-
-            if (file_block_index /= symmetry_block_index) then
-                write (error_unit, *) routine_name, ": file_block_index=", file_block_index, &
-                    " symmetry_block_index=", symmetry_block_index
-                error stop
-            end if
-            if (file_csf_count /= csf_count) then
-                write (error_unit, *) routine_name, ": file_csf_count=", file_csf_count, " csf_count=", csf_count
-                error stop
-            end if
-
             ! Loop over non-zero labels which have non-zero elements
 
-            read (mcp_input_units(mcp_channel), iostat=io_status) packed_orbital_label, contribution_count
-            if (io_status /= 0) error stop "Cannot read packed_orbital_label and contribution_count for a two-electron integral"
-            do while(packed_orbital_label/=0 .or. contribution_count/=0)
+            group_index = 0
+            do while (angular_input%get_group(mcp_channel,group_index,group))
+                packed_orbital_label = group%label
 
                 ! Unpack the orbital indices of R^k(abcd).
                 if (solver_profile_enabled()) stage_started = solver_now()
@@ -363,56 +284,8 @@ contains
                     radial_records = radial_records + 1_int64
                 end if
 
-                ! Read column index, sparse matrix index, and coefficient
-                ! for all contributions from this integral.
-                if (contribution_count > contribution_buffer_capacity) then
-                    if (associated(buffered_angular_coefficients)) then
-                        deallocate(buffered_angular_coefficients)
-                    else
-                        write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
-                    end if
-                    if (associated(buffered_matrix_positions)) then
-                        deallocate(buffered_matrix_positions)
-                    else
-                        write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
-                    end if
-                    contribution_buffer_capacity = contribution_count
-                    allocate(buffered_angular_coefficients(contribution_buffer_capacity), stat=storage_status)
-                    if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_angular_coefficients"
-                    allocate(buffered_matrix_positions(contribution_buffer_capacity), stat=storage_status)
-                    if (storage_status /= 0) error stop "assemble_hamiltonian_block: cannot allocate buffered_matrix_positions"
-                end if
-                if (solver_profile_enabled()) stage_started = solver_now()
-                read (mcp_input_units(mcp_channel)) (file_csf_column,buffered_matrix_positions(contribution_index), &
-                    & buffered_angular_coefficients(contribution_index),contribution_index=1,contribution_count)
-                if (solver_profile_enabled()) then
-                    payload_seconds = payload_seconds + solver_now() - stage_started
-                    payload_records = payload_records + int(contribution_count,int64)
-                    payload_bytes = payload_bytes + 16_int64*int(contribution_count,int64)
-                end if
+                call accumulate_group()
 
-                ! Store all the contributions from this integral
-                if (solver_profile_enabled()) stage_started = solver_now()
-                do contribution_index = 1, contribution_count
-                    sparse_matrix_entry_index = buffered_matrix_positions(contribution_index)
-                    wide_sparse_matrix_entry_index = sparse_matrix_entry_index
-                    if (wide_sparse_matrix_entry_index > stored_matrix_element_count) then
-                        write (error_unit, *) "  Invalid matrix position for the two-electron contribution"
-                        write (error_unit, *) "  sparse_matrix_entry_index = ", sparse_matrix_entry_index, &
-                            "  stored_matrix_element_count = ", stored_matrix_element_count
-                        error stop
-                    end if
-                    hamiltonian_values(sparse_matrix_entry_index) = hamiltonian_values(sparse_matrix_entry_index) + &
-                        & radial_integral_value*buffered_angular_coefficients(contribution_index)
-                end do
-                if (solver_profile_enabled()) then
-                    accumulate_seconds = accumulate_seconds + solver_now() - stage_started
-                    accumulate_records = accumulate_records + int(contribution_count,int64)
-                end if
-
-                read (mcp_input_units(mcp_channel), iostat=io_status) packed_orbital_label, contribution_count
-                if (io_status == 0) cycle
-                error stop "Cannot read packed_orbital_label and contribution_count for a two-electron integral"
             end do
             if (solver_profile_enabled()) then
                 call record_solver_stage("matrix_decode", symmetry_block_index, 0, mcp_channel, decode_seconds, &
@@ -426,19 +299,34 @@ contains
             end if
         end do
 
-        ! Deallocate local storage
-
-        if (associated(buffered_angular_coefficients)) then
-            deallocate(buffered_angular_coefficients)
-        else
-            write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_angular_coefficients is not allocated"
-        end if
-        if (associated(buffered_matrix_positions)) then
-            deallocate(buffered_matrix_positions)
-        else
-            write(error_unit,'(a)') "assemble_hamiltonian_block: buffered_matrix_positions is not allocated"
-        end if
-
-        return
+    contains
+        ! Evaluate the radial integral once outside this loop, even across segments.
+        subroutine accumulate_group()
+            integer(int64) :: done, previous_bytes
+            integer :: n, item, position
+            done = 0
+            do while (done < group%count)
+                n = int(min(int(window,int64),group%count-done))
+                previous_bytes = angular_input%payload_bytes
+                if (solver_profile_enabled()) stage_started = solver_now()
+                call angular_input%read_values(group%offset+done,buffered_matrix_positions(:n),buffered_angular_coefficients(:n))
+                if (solver_profile_enabled()) then
+                    payload_seconds = payload_seconds + solver_now() - stage_started
+                    payload_records = payload_records+n
+                    payload_bytes = payload_bytes+(angular_input%payload_bytes-previous_bytes)
+                    stage_started = solver_now()
+                end if
+                do item = 1, n
+                    position = buffered_matrix_positions(item)
+                    hamiltonian_values(position) = hamiltonian_values(position) + &
+                        radial_integral_value*buffered_angular_coefficients(item)
+                end do
+                if (solver_profile_enabled()) then
+                    accumulate_seconds = accumulate_seconds + solver_now() - stage_started
+                    accumulate_records = accumulate_records+n
+                end if
+                done = done+n
+            end do
+        end subroutine
     end subroutine assemble_hamiltonian_block
 end module assemble_hamiltonian_block_interface

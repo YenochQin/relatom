@@ -163,9 +163,11 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
     for name in ("pair_loop_one_electron_kernel", "pair_loop_two_electron_kernel", "pair_loop_staging"):
         if name not in stage_totals:
             missing.append(name)
-    for name in ("sparsity_scratch_readback", "sparsity_final_write"):
-        if name not in stage_totals:
-            missing.append(name)
+    direct = storage_by_stage.get("sparsity_final_write") == {"direct"}
+    if not direct and "sparsity_scratch_readback" not in stage_totals:
+        missing.append("sparsity_scratch_readback")
+    if "sparsity_final_write" not in stage_totals:
+        missing.append("sparsity_final_write")
     for name in ("sort_heap_order", "sort_group_and_write"):
         if name not in stage_totals:
             missing.append(name)
@@ -180,7 +182,8 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
         "sparsity_scratch_readback": stage_totals.get("sparsity_scratch_readback", {}).get("wall_seconds"),
         "sort_scratch_readback": stage_totals.get("sort_scratch_readback", {}).get("wall_seconds"),
         "disk_sort_observed": disk_sort,
-        "status": "present" if "sparsity_scratch_readback" in stage_totals
+        "direct_columns": direct,
+        "status": "present" if (direct or "sparsity_scratch_readback" in stage_totals)
         and (not disk_sort or "sort_scratch_readback" in stage_totals) else "missing",
     }
     return {
@@ -254,8 +257,8 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
         "multipliers": ["lagrange_multipliers"],
     }
     categories: dict[str, Any] = {
-        "directory": {"status": "not_applicable", "seconds": None,
-                      "reason": "serial MC2 files have sequential group records and no directory"},
+        "directory": {"status": "included_in_sparse_structure", "seconds": None,
+                      "reason": "CSF--ANG loads the column structure and directory together"},
         "wait": {"status": "not_applicable", "seconds": None, "reason": "serial solver has no MPI wait"},
         "reduction": {"status": "not_applicable", "seconds": None,
                       "reason": "serial solver has no MPI reduction"},
@@ -305,6 +308,8 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
     sparse = {"rows": 0, "bytes": 0, "wall_seconds": 0.0, "records": 0}
     rows_total = 0
     ranks: set[int] = set()
+    segmented = False
+    segment_bytes = directory_bytes = 0
     for path in files:
         with path.open(newline="", encoding="utf-8") as stream:
             reader = csv.DictReader(stream)
@@ -331,6 +336,7 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
                 wall = number(row["wall_seconds"], f"{context} wall_seconds")
                 ranks.add(rank)
                 if phase == "channel":
+                    segmented |= row["reason"].startswith("CSF--ANG")
                     entry = channel_io.setdefault(source, {
                         "rows": 0, "groups_read": 0, "groups_skipped": 0,
                         "contributions": 0, "skipped_contributions": 0,
@@ -355,6 +361,10 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
                     sparse["wall_seconds"] += wall
                     sparse["records"] += integer(row["contributions"], context)
                 elif phase in ("directory", "decode", "payload", "accumulate", "radial_integral"):
+                    if phase == "directory":
+                        directory_bytes += integer(row["bytes_read"], context)
+                    if phase == "payload":
+                        segment_bytes += integer(row["bytes_read"], context)
                     base_source = source.removesuffix("_detail")
                     detail[phase][base_source] += wall
                 elif phase == "cache":
@@ -375,14 +385,14 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
     matrix_accumulate = detail.get("accumulate", {}).get("matrix", 0.0)
     contraction_accumulate = detail.get("accumulate", {}).get("contraction", 0.0)
     # GMCPIDX1 channel totals include the directory, even for filtered groups.
-    payload_bytes = sum(16 * entry["contributions"] for entry in channel_io.values())
+    payload_bytes = segment_bytes if segmented else sum(16 * entry["contributions"] for entry in channel_io.values())
     total_bytes = sum(entry["bytes_read"] for entry in channel_io.values())
     require(total_bytes >= payload_bytes, "channel bytes smaller than contribution payload")
     category_values: dict[str, Any] = {
         "directory": {
             "status": "present" if detail.get("directory") else "missing",
             "seconds": sum(detail.get("directory", {}).values()),
-            "bytes_read": total_bytes - payload_bytes,
+            "bytes_read": directory_bytes if segmented else total_bytes - payload_bytes,
         },
         "sparse_structure": {
             "status": "present" if sparse["rows"] else "missing",

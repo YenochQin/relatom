@@ -15,8 +15,9 @@ program rmcdhf_main
     use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings
     use closed_core_subshells, only: closed_core_subshell_count
     use serial_mpi_context, only: mpi_process_count, mpi_rank
-    use calculation_state_files, only: check_orbital_output, spin_angular_prefix
+    use calculation_state_files, only: check_orbital_output, named_angular_output
     use calculation_state_files, only: state_files, state_name_length, files_for_state, read_state_name
+    use calculation_state_files, only: serial_angular_path
     use program_banners, only: mcdhf_banner, mcdhf_startup
     use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
     use solver_profile, only: open_solver_profile, close_solver_profile
@@ -30,6 +31,7 @@ program rmcdhf_main
 
     ! Procedure interfaces
     use rmcdhf_summary_file, only: open_summary_file
+    use angular_solver_input, only: angular_input
     use connect_mcp_files_interface, only: connect_mcp_files
     use load_csf_basis_data_interface, only: load_csf_basis_data
     use read_scf_options_interface, only: read_scf_options
@@ -85,7 +87,8 @@ program rmcdhf_main
     if (len_trim(timings_filename) > 0) then
         basename_start = scan(timings_filename, "/"//achar(92), back=.true.) + 1
         associate(name => timings_filename(basename_start:))
-            if (name == calculation_files%mixing .or. name == calculation_files%orbitals .or. &
+            if (named_angular_output(trim(name)) .or. name == calculation_files%mixing .or. &
+                name == calculation_files%orbitals .or. &
                 name == calculation_files%scf_log .or. name == calculation_files%scf_summary .or. &
                 name == calculation_files%scf_debug) error stop "Timings conflict with state output"
         end associate
@@ -116,9 +119,9 @@ program rmcdhf_main
     call open_summary_file (calculation_files%scf_summary)
 
     call write_run_stage("Spin-angular coefficients")
-    call write_line(output_unit, "Angular data      "//spin_angular_prefix//".NN")
+    call write_line(output_unit, "Angular data      "//serial_angular_path(state_name))
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
-        spin_angular_prefix)
+        serial_angular_path(state_name))
     call load_csf_basis_data (calculation_files%descriptors, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "RMCDHF: closed-core subshell count mismatch"
 
@@ -151,6 +154,7 @@ program rmcdhf_main
 
     ! Report elapsed time.
 
+    call angular_input%close()
     call close_solver_profile()
     call finish_run_timer (start_clock_count)
 

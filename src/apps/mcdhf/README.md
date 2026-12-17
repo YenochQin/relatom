@@ -4,7 +4,8 @@
 在组装哈密顿量和构造轨道方程时，程序按需从磁盘读取自旋角系数数据。
 
 输入包括 `nucleus.nml`、`name_desc.parquet`、`name_header.toml`、`wfn-estimator` 生成的
-`name.initial.wfn`，以及 `rangular` 生成的 `spin-angular.NN` 通道。
+`name.initial.wfn`，以及 `spin-angular` 生成的 `name.spin-angular`。
+程序只读取当前状态的 CSF--ANG 文件，缺失时须用新 `spin-angular` 重新生成。
 
 程序写出 `name.wfn`、`name.rmcdhf.summary` 和 `name.rmcdhf.log`。OL/EOL 计算还写出
 `name.mix`。优化后的轨道可用于 RCI 和原子性质计算。
@@ -23,7 +24,7 @@
 ## 阶段计时
 
 可选 `mcdhf --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
-势系数、径向势和轨道势收缩等阶段墙钟与字节计数；默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。串行 MC2 的目录/MPI 等待和归约
+势系数、径向势和轨道势收缩等阶段墙钟与字节计数；默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。结构与目录在选块时共同读取。串行 MPI 等待和归约
 在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
 [基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
@@ -160,7 +161,7 @@ $\sqrt{\int(\Delta P^2+\Delta Q^2)\,dr}$，`peak` 为 $\max_j(|\Delta P_j|+|\Del
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`configure_debug_output.f90`](../mcdhf/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
-| [`connect_mcp_files.f90`](../mcdhf/connect_mcp_files.f90) | 从 `spin-angular.30` 读闭核数、块长度、标签和最大多极阶。逐通道核对编号、rank 布局、基组尺寸和描述符 SHA-256。缺少基组摘要的旧通道需由 `spin-angular` 重新生成。 |
+| [`connect_mcp_files.f90`](../mcdhf/connect_mcp_files.f90) | 从 `name.spin-angular` 载入块表、基组身份与相互作用设置。 |
 | [`load_csf_basis_data.f90`](../mcdhf/load_csf_basis_data.f90) | 以已经读出的自旋角系数元数据调用 RMCDHF 描述符适配器，核查轨道、CSF 和对称性块，随后装入占据及块量子数，供 SCF 用统一的全基组下标访问。 |
 | [`read_eol_average_options.f90`](../mcdhf/read_eol_average_options.f90) | 逐块读取需优化的能级并登记块偏移。设置固定和关联轨道、更新次序、能级权重及混合／轨道阻尼。 |
 | [`read_eol_level_weights.f90`](../mcdhf/read_eol_level_weights.f90) | 等权与统计权用标记保留到根求出后确定。自定义输入要求正权重，立即除以权重总和。 |

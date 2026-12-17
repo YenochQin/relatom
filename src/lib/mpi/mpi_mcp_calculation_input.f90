@@ -1,41 +1,52 @@
-! Install the indexed MCP metadata shared by the MPI MCDHF solvers.
 module mpi_mcp_calculation_input
-    use mpi_indexed_mcp, only: indexed_mcp, open_indexed_mcp_reader
-    use atomic_calculation_state, only: electron_count
-    use first_order_csf_cutoffs, only: first_order_csf_cutoff
-    use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
-    use mcp_file_metadata, only: max_mcp_file_multipole_rank
-    use orbital_csf_basis, only: csf_count, orbital_count
-    use rmcdhf_mcp_options, only: mcp_diagonal_only, mcp_first_order_perturbation
+    use iso_fortran_env, only: int64
+    use mpi_state, only: mpi_rank, mpi_process_count, mpi_comm_world
+    use mpi_f08, only: mpi_bcast, mpi_integer8, mpi_success
+    use mpi_io_errors, only: fail_input_io_mpi
+    use mpi_work_paths, only: mpi_scratch_directory
+    use calculation_state_files, only: mpi_rank_label
+    use angular_reader, only: angular_dataset
+    use angular_solver_input, only: angular_input, install_angular_metadata
     implicit none (type, external)
-    integer :: storage_status
     private
-    public :: indexed_input, open_calculation_mcp
-
-    type(indexed_mcp) :: indexed_input
+    public :: open_calculation_mcp, open_angular_shards, angular_shard_path
 contains
-    subroutine open_calculation_mcp(core_subshell_count, maximum_blocks, block_labels, prefix)
-        integer, intent(out) :: core_subshell_count
-        integer, intent(in) :: maximum_blocks
-        character(len=8), intent(out) :: block_labels(maximum_blocks)
-        character(*), intent(in) :: prefix
+    function angular_shard_path(startup,root) result(path)
+        character(*), intent(in) :: startup,root
+        character(:), allocatable :: path
+        path = mpi_scratch_directory(startup,root)//"/mpi_"//mpi_rank_label(mpi_rank)//".spin-angular"
+    end function
 
-        ! Validate the shared shard identity before installing dimensions and block metadata in solver state.
-        call open_indexed_mcp_reader(indexed_input, prefix, maximum_blocks)
-        core_subshell_count = indexed_input%core_count
-        symmetry_block_count = indexed_input%block_count
-        max_mcp_file_multipole_rank = indexed_input%max_rank
-        electron_count = indexed_input%electron_count
-        csf_count = indexed_input%csf_count
-        orbital_count = indexed_input%orbital_count
-        mcp_diagonal_only = btest(indexed_input%interaction_flags,0)
-        mcp_first_order_perturbation = btest(indexed_input%interaction_flags,1)
-        first_order_csf_cutoff = int(indexed_input%cutoffs(1))
-        allocate(csf_counts_by_block(0:symmetry_block_count), stat=storage_status)
-        if (storage_status /= 0) error stop "open_calculation_mcp: cannot allocate csf_counts_by_block"
-        csf_counts_by_block(0) = 0
-        csf_counts_by_block(1:symmetry_block_count) = int(indexed_input%block_sizes)
-        block_labels = ""
-        block_labels(1:symmetry_block_count) = indexed_input%block_labels
-    end subroutine open_calculation_mcp
+    subroutine open_angular_shards(dataset,path,maximum_blocks)
+        type(angular_dataset), intent(inout) :: dataset
+        character(*), intent(in) :: path
+        integer, intent(in) :: maximum_blocks
+        integer(int64) :: identity(14+4*maximum_blocks), reference(14+4*maximum_blocks)
+        integer :: status, i, j
+        call dataset%open(path,mpi_rank,mpi_process_count,maximum_blocks)
+        identity = 0
+        associate(h=>dataset%file%header,b=>dataset%file%blocks)
+            identity(:10) = [h%generation,h%block_count,h%csf_count,h%orbital_count,h%electron_count, &
+                h%core_subshell_count,int(h%max_multipole_rank,int64),int(h%interaction_flags,int64), &
+                int(h%segment_capacity,int64),transfer(h%cutoff,0_int64)]
+            identity(11:14) = transfer(h%basis_sha256,[0_int64],4)
+            do i = 1, size(b)
+                j = 14+4*(i-1)
+                identity(j+1:j+4) = [int(b(i)%two_j,int64),int(b(i)%parity,int64),b(i)%csf_count,b(i)%cutoff]
+            end do
+        end associate
+        reference = identity
+        call mpi_bcast(reference,size(reference),mpi_integer8,0,mpi_comm_world,status)
+        if (status /= mpi_success .or. any(reference /= identity)) &
+            call fail_input_io_mpi(status,dataset%file%unit,"inconsistent spin-angular shard generation or basis")
+    end subroutine
+
+    subroutine open_calculation_mcp(core,maximum_blocks,labels,path)
+        integer, intent(out) :: core
+        integer, intent(in) :: maximum_blocks
+        character(8), intent(out) :: labels(maximum_blocks)
+        character(*), intent(in) :: path
+        call open_angular_shards(angular_input,path,maximum_blocks)
+        call install_angular_metadata(core,labels)
+    end subroutine
 end module mpi_mcp_calculation_input

@@ -11,7 +11,7 @@ program ci_damping
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block, eigenvector_counts_by_block, &
         highest_selected_level_by_block
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
-    use mcp_file_metadata, only: max_mcp_file_multipole_rank, mcp_input_units
+    use mcp_file_metadata, only: max_mcp_file_multipole_rank
     use calculation_file_units, only: mixing_output_unit
     use orbital_csf_basis, only: csf_count, orbital_count
     use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -27,12 +27,10 @@ program ci_damping
     use serial_mpi_context, only: mpi_rank, mpi_process_count
     use solve_hamiltonian_blocks_interface, only: solve_hamiltonian_blocks
 #endif
-#ifdef CI_INDEXED
-    use mpi_mcp_calculation_input, only: indexed_input
-#endif
+    use angular_solver_input, only: angular_input
     use, intrinsic :: iso_fortran_env, only: real64
     implicit none (type, external)
-    integer :: channel_suffix, i, records, local_size, output_status
+    integer :: i, local_size, output_status
     real(real64) :: probe(2)
     real(real64), parameter :: tol = 1e-12_real64
     call get_command_argument(1, fixture_mode)
@@ -79,32 +77,14 @@ program ci_damping
     if (fixture_mode == "crossing") mixing_damping_factors(2) = 1.0_real64
     if (fixture_mode == "damping") mixing_damping_factors(1) = 2.0_real64**54
     local_size = count([(mod(i-1,mpi_process_count)==mpi_rank, i=1,2)])
-#ifdef CI_INDEXED
-    allocate(indexed_input%sparse_positions(1),indexed_input%row_counts(1),indexed_input%column_counts(1))
-    indexed_input%sparse_positions = 1
-    indexed_input%row_counts = local_size
-    indexed_input%column_counts = local_size
-    open(newunit=indexed_input%unit,status="scratch",access="stream",form="unformatted")
-    write(indexed_input%unit) [(i,i=1,local_size)],[(mpi_rank+1+(i-1)*mpi_process_count,i=1,local_size)]
-#else
-    allocate(mcp_input_units(30:33))
-    do channel_suffix=30,33
-        open(newunit=mcp_input_units(channel_suffix),status="scratch",form="unformatted")
-        records=3
-        if(channel_suffix==30) records=6
-        do i=1,records
-            write(mcp_input_units(channel_suffix)) 0
-        end do
-        if(channel_suffix==30) then
-            write(mcp_input_units(channel_suffix)) "MCP",1,2
-            write(mcp_input_units(channel_suffix)) local_size
-            write(mcp_input_units(channel_suffix)) [(i,i=1,local_size)], [(mpi_rank+1+(i-1)*mpi_process_count,i=1,local_size)]
-        else
-            write(mcp_input_units(channel_suffix)) "MCP",1,2,0
-            write(mcp_input_units(channel_suffix)) 0,0
-        end if
-    end do
-#endif
+    ! The damping double needs a diagonal block but does not evaluate angular groups.
+    allocate(angular_input%file%blocks(1))
+    angular_input%block = 1
+    angular_input%file%blocks(1)%local_columns = local_size
+    angular_input%file%blocks(1)%sparse_positions = local_size
+    angular_input%current = angular_input%file%blocks(1)
+    angular_input%current%column_ends = [(i,i=0,local_size)]
+    angular_input%current%row_indices = [(mpi_rank+1+(i-1)*mpi_process_count,i=1,local_size)]
     if(mpi_rank==0) then
         electron_count = 2
         loaded_csf_basis_id = repeat("0", 64)
@@ -151,13 +131,6 @@ program ci_damping
         close(mixing_output_unit,status="delete")
         print *, "PASS: production FIRST / nonzero multi-root DDOT / zero damping"
     end if
-#if defined(CI_INDEXED)
-    close(indexed_input%unit)
-#else
-    do channel_suffix=30,33
-        close(mcp_input_units(channel_suffix))
-    end do
-#endif
 #ifdef CI_MPI
     call MPI_Finalize(mpi_error_code)
 #endif

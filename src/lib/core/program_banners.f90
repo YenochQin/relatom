@@ -41,10 +41,10 @@ module program_banners
         "Optimize radial orbitals and configuration state function"//new_line("a")// &
         "    mixing coefficients.", &
         [character(128) :: nuclear_input, descriptor_input, &
-        header_input, initial_orbitals, "Angular data      spin-angular.NN", "", "", "", "", ""])
+        header_input, initial_orbitals, "Angular data      <state>.spin-angular", "", "", "", "", ""])
     type(startup_description), parameter, public :: mcdhf_mpi_startup = startup_description( &
         mcdhf_startup%title, [character(128) :: nuclear_input, descriptor_input, header_input, &
-        initial_orbitals, "Angular data      <scratch>/<rank>/mpi_<rank>.spin-angular-index", "", "", "", "", ""])
+        initial_orbitals, "Angular data      <scratch>/mpi_<rank>.spin-angular", "", "", "", "", ""])
     type(startup_description), parameter, public :: ci_solver_startup = startup_description( &
         "Compute relativistic configuration interaction energies"//new_line("a")// &
         "    and mixing coefficients.", &

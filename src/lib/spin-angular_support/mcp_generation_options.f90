@@ -1,9 +1,9 @@
 module mcp_generation_options
-    use iso_fortran_env, only: real64
+    use angular_reader, only: angular_coefficient_cutoff => angular_threshold
     implicit none (type, external)
 
     ! T and Coulomb V contributions must exceed this magnitude to be written.
-    real(real64), parameter :: angular_coefficient_cutoff = 1.0e-10_real64
+    public :: angular_coefficient_cutoff
     integer :: max_coulomb_multipole_rank
     logical :: diagonal_only, use_first_order_restriction
     ! Logical channels index the output and temporary unit arrays. Use 30 for the sparsity

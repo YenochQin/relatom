@@ -1,4 +1,17 @@
+set(GRASP_ANGULAR_BATCH "4096" CACHE STRING "Contributions per private generation buffer")
+set(GRASP_ANGULAR_SEGMENT "65536" CACHE STRING "Contributions per CSF--ANG segment")
+foreach(setting IN ITEMS GRASP_ANGULAR_BATCH GRASP_ANGULAR_SEGMENT)
+    if(NOT "${${setting}}" MATCHES "^[1-9][0-9]*$" OR ${setting} GREATER 65536)
+        message(FATAL_ERROR "${setting} must be in 1..65536")
+    endif()
+endforeach()
+configure_file(angular_staging_config.f90.in angular_staging_config.f90 @ONLY)
 add_library(rangular_support STATIC
+    "${CMAKE_CURRENT_BINARY_DIR}/angular_staging_config.f90"
+    angular_columns.f90
+    angular_output.f90
+    angular_group_sort.f90
+    coefficient_staging.f90
     angular_coefficient_channels.f90
     angular_record_trace.f90
     angular_scratch.f90

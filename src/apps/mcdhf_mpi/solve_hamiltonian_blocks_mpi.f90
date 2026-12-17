@@ -16,7 +16,7 @@ contains
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
-        use mpi_mcp_calculation_input, only: indexed_input
+        use angular_solver_input, only: angular_input
         use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage, verification_enabled, log_bits
         use mcp_density_contractions, only: record_solver_workspace
         use, intrinsic :: iso_fortran_env, only: output_unit
@@ -87,9 +87,9 @@ contains
                 cycle
             end if
 
-            stored_matrix_element_count = indexed_input%row_counts(symmetry_block_index)
+            stored_matrix_element_count = angular_input%file%blocks(symmetry_block_index)%sparse_positions
             allocate(matrix_partner_indices(stored_matrix_element_count),stored_segment_end_offsets(0:csf_count), &
-                mcp_column_ends(0:indexed_input%column_counts(symmetry_block_index)),stat=storage_status)
+                mcp_column_ends(0:angular_input%file%blocks(symmetry_block_index)%local_columns),stat=storage_status)
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF sparse offsets")
             stored_segment_end_offsets = 0_int64
             mcp_column_ends(0) = 0

@@ -8,7 +8,7 @@ module assemble_hamiltonian_block_interface
 contains
 
     subroutine assemble_hamiltonian_block(symmetry_block_index, mpi_rank, mpi_process_count, column_ends)
-        use mpi_indexed_mcp, only: decode_mcp_label
+        use angular_reader, only: decode_mcp_label
         use rmcdhf_mcp_io, only: mcp_cursor, mcp_buffer, start_channel, next_group, read_segment, &
             profile_channel, read_batch_records, mcp_now
         use, intrinsic :: iso_fortran_env, only: real64, int64
