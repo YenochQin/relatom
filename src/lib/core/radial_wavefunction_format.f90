@@ -6,7 +6,8 @@ module radial_wavefunction_format
     implicit none (type, external)
     private
     public :: wavefunction_layout, write_radial_orbitals, open_wavefunction_input, read_wavefunction_header, &
-        read_orbital_metadata, read_orbital_payload, write_radial_orbital_set
+        read_orbital_metadata, read_orbital_payload, write_radial_orbital_set, wavefunction_orbital_count, &
+        wavefunction_row_count
 
     character(8), parameter :: stream_signature = "RAD--WFN"
     integer, parameter :: header_bytes = 16, orbital_bytes = 32
@@ -80,10 +81,23 @@ contains
         open(newunit=unit, file=path, status="old", action="read", form="unformatted", access="stream", iostat=status)
     end subroutine
 
-    subroutine read_wavefunction_header(unit, layout, status)
+    ! A nonzero status rejects the stream. The optional message names the failed check.
+    subroutine read_wavefunction_header(unit, layout, status, message)
         integer, intent(in) :: unit
         type(wavefunction_layout), intent(out) :: layout
         integer, intent(out) :: status
+        character(:), allocatable, intent(out), optional :: message
+        character(:), allocatable :: failure
+
+        call scan_wavefunction_stream(unit, layout, status, failure)
+        if (present(message) .and. allocated(failure)) message = failure
+    end subroutine
+
+    subroutine scan_wavefunction_stream(unit, layout, status, failure)
+        integer, intent(in) :: unit
+        type(wavefunction_layout), intent(inout) :: layout
+        integer, intent(out) :: status
+        character(:), allocatable, intent(out) :: failure
         character(8) :: file_signature
         integer(int8) :: packed_dimensions(8)
         integer(int32) :: dimensions(2)
@@ -92,32 +106,72 @@ contains
         integer(int8), allocatable :: packed_radial_bytes(:)
 
         status = 1
-        if (.not. supports_stream_encoding()) return
+        if (.not. supports_stream_encoding()) then
+            failure = "Wavefunction stream requires little-endian IEEE binary64"
+            return
+        end if
         read(unit, iostat=status) file_signature, packed_dimensions
-        if (status /= 0) return
+        if (status /= 0) then
+            failure = "Cannot read the RAD--WFN header"
+            return
+        end if
         dimensions = transfer(packed_dimensions, dimensions)
         file_orbital_count = dimensions(1)
         row_point_count = dimensions(2)
         status = 1
-        if (file_signature /= stream_signature) return
-        if (min(file_orbital_count,row_point_count) < 1 .or. file_orbital_count > (huge(0)-1)/2) return
+        if (file_signature /= stream_signature) then
+            failure = "Expected RAD--WFN signature"
+            return
+        end if
+        if (min(file_orbital_count,row_point_count) < 1 .or. file_orbital_count > (huge(0)-1)/2) then
+            failure = "Invalid RAD--WFN orbital or grid point count"
+            return
+        end if
 
         inquire(unit=unit, size=file_bytes, iostat=status)
-        if (status /= 0) return
+        if (status /= 0) then
+            failure = "Cannot determine the RAD--WFN stream size"
+            return
+        end if
         radial_column_count = 2*file_orbital_count+1
         radial_bytes = file_bytes - header_bytes - int(orbital_bytes,int64)*file_orbital_count
         channel_row_bytes = 8_int64*radial_column_count
         status = 1
         if (radial_bytes < 0 .or. radial_bytes/channel_row_bytes /= row_point_count .or. &
-            mod(radial_bytes,channel_row_bytes) /= 0) return
+            mod(radial_bytes,channel_row_bytes) /= 0) then
+            failure = "RAD--WFN stream length disagrees with its header"
+            return
+        end if
 
         allocate(layout%orbital_metadata_bytes(orbital_bytes,file_orbital_count), layout%radial_columns(row_point_count, &
             radial_column_count), packed_radial_bytes(radial_bytes), stat=status)
-        if (status /= 0) return
+        if (status /= 0) then
+            failure = "Cannot allocate the RAD--WFN payload"
+            return
+        end if
         read(unit, iostat=status) layout%orbital_metadata_bytes, packed_radial_bytes
-        if (status /= 0) return
+        if (status /= 0) then
+            failure = "Cannot read the RAD--WFN payload"
+            return
+        end if
         layout%radial_columns = reshape(transfer(packed_radial_bytes, [0.0_real64]), [row_point_count,radial_column_count])
-    end subroutine
+    end subroutine scan_wavefunction_stream
+
+    ! Report the stored orbital count after a successful header read.
+    pure integer function wavefunction_orbital_count(layout)
+        type(wavefunction_layout), intent(in) :: layout
+
+        wavefunction_orbital_count = 0
+        if (allocated(layout%orbital_metadata_bytes)) wavefunction_orbital_count = size(layout%orbital_metadata_bytes,2)
+    end function
+
+    ! Report the stored grid rows, including the zero padding after shorter orbitals.
+    pure integer function wavefunction_row_count(layout)
+        type(wavefunction_layout), intent(in) :: layout
+
+        wavefunction_row_count = 0
+        if (allocated(layout%radial_columns)) wavefunction_row_count = size(layout%radial_columns,1)
+    end function
 
     subroutine read_orbital_metadata(layout, n, kappa, energy, points, status)
         type(wavefunction_layout), intent(inout) :: layout

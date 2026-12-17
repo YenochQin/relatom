@@ -237,50 +237,115 @@ contains
         error stop 1
     end subroutine fail_mixing_output
 
-    subroutine open_mixing_input(file, path, basis_id)
+    ! Without status, a rejected stream stops the program. With status, the unit is closed,
+    ! status is nonzero and message holds the same diagnostic text.
+    subroutine open_mixing_input(file, path, basis_id, status, message)
         type(mixing_file), intent(out) :: file
         character(*), intent(in) :: path
         character(*), intent(in), optional :: basis_id
+        integer, intent(out), optional :: status
+        character(:), allocatable, intent(out), optional :: message
+        integer :: failure_status, failure_unit, close_status
+        character(:), allocatable :: failure
+
+        call scan_mixing_input(file, path, basis_id, failure_status, failure_unit, failure)
+        if (.not. allocated(failure)) then
+            if (present(status)) status = 0
+            return
+        end if
+        if (.not. present(status)) call fail_input_io(failure_status, failure_unit, failure)
+        status = merge(failure_status, 1, failure_status /= 0)
+        if (present(message)) message = failure
+        if (file%unit /= -1) close(file%unit, iostat=close_status)
+        file%unit = -1
+    end subroutine
+
+    ! Validate the header, block directory and stream length. A zero io_status with
+    ! an allocated failure identifies a validation failure.
+    subroutine scan_mixing_input(file, path, basis_id, io_status, failure_unit, failure)
+        type(mixing_file), intent(inout) :: file
+        character(*), intent(in) :: path
+        character(*), intent(in), optional :: basis_id
+        integer, intent(out) :: io_status, failure_unit
+        character(:), allocatable, intent(out) :: failure
         character(8) :: file_signature
-        integer :: status, block_index
+        integer :: block_index
         integer(int64) :: header_counts(5), file_size_bytes, expected_coefficient_offset, preceding_level_count, &
             preceding_csf_count, block_coefficient_count
         integer(int8) :: packed_header_counts(40)
         integer(int8), allocatable :: packed_block_directory(:)
 
-        open(newunit=file%unit,file=path,status="old",action="read",access="stream",form="unformatted",iostat=status)
-        if (status /= 0) call fail_input_io(status,-1,"cannot open mixing file: "//trim(path))
-        read(file%unit,iostat=status) file_signature
-        if (status /= 0) call fail_input_io(status,file%unit,"Cannot read mixing stream signature: "//trim(path))
-        if (file_signature == incomplete_signature) call fail_input_io(0,file%unit,"Incomplete mixing stream")
-        if (file_signature /= stream_signature) &
-            call fail_input_io(0,file%unit,"Expected CSF--MIX signature: "//trim(path))
-        if (.not. supports_stream_encoding()) call fail_input_io(0,file%unit,"Mixing stream requires little-endian IEEE binary64")
-        read(file%unit,iostat=status) packed_header_counts, file%basis_id
-        if (status /= 0) call fail_input_io(status,file%unit,"Cannot read mixing stream header")
+        failure_unit = -1
+        open(newunit=file%unit,file=path,status="old",action="read",access="stream",form="unformatted",iostat=io_status)
+        if (io_status /= 0) then
+            file%unit = -1
+            failure = "cannot open mixing file: "//trim(path)
+            return
+        end if
+        failure_unit = file%unit
+        read(file%unit,iostat=io_status) file_signature
+        if (io_status /= 0) then
+            failure = "Cannot read mixing stream signature: "//trim(path)
+            return
+        end if
+        if (file_signature == incomplete_signature) then
+            failure = "Incomplete mixing stream"
+            return
+        end if
+        if (file_signature /= stream_signature) then
+            failure = "Expected CSF--MIX signature: "//trim(path)
+            return
+        end if
+        if (.not. supports_stream_encoding()) then
+            failure = "Mixing stream requires little-endian IEEE binary64"
+            return
+        end if
+        read(file%unit,iostat=io_status) packed_header_counts, file%basis_id
+        if (io_status /= 0) then
+            failure = "Cannot read mixing stream header"
+            return
+        end if
         header_counts = transfer(packed_header_counts, header_counts)
         if (minval(header_counts) < 1 .or. maxval(header_counts) > huge(0) .or. header_counts(5) > header_counts(4) .or. &
-            header_counts(3) > header_counts(5)) &
-            call fail_input_io(0,file%unit,"Invalid mixing stream counts")
-        if (verify(file%basis_id,"0123456789abcdef") /= 0) call fail_input_io(0,file%unit,"Invalid mixing basis digest")
+            header_counts(3) > header_counts(5)) then
+            failure = "Invalid mixing stream counts"
+            return
+        end if
+        if (verify(file%basis_id,"0123456789abcdef") /= 0) then
+            failure = "Invalid mixing basis digest"
+            return
+        end if
         if (present(basis_id)) then
-            if (basis_id /= "" .and. basis_id /= file%basis_id) &
-                call fail_input_io(0,file%unit,"Mixing file does not match the CSF descriptor SHA-256")
+            if (basis_id /= "" .and. basis_id /= file%basis_id) then
+                failure = "Mixing file does not match the CSF descriptor SHA-256"
+                return
+            end if
         end if
         file%electron_count = int(header_counts(1))
         file%orbital_count = int(header_counts(2))
         file%block_count = int(header_counts(3))
         file%csf_count = int(header_counts(4))
         file%level_count = int(header_counts(5))
-        inquire(unit=file%unit,size=file_size_bytes,iostat=status)
-        if (status /= 0) call fail_input_io(status,file%unit,"Cannot determine mixing stream size")
+        inquire(unit=file%unit,size=file_size_bytes,iostat=io_status)
+        if (io_status /= 0) then
+            failure = "Cannot determine mixing stream size"
+            return
+        end if
         expected_coefficient_offset = header_bytes + block_bytes*header_counts(3) + level_bytes*header_counts(5)
-        if (expected_coefficient_offset > file_size_bytes) call fail_input_io(0,file%unit, &
-            "Truncated mixing block directory or level table")
-        allocate(packed_block_directory(block_bytes*header_counts(3)),file%block_directory(6,file%block_count),stat=status)
-        if (status /= 0) call fail_input_io(status,file%unit,"Cannot allocate the mixing block directory")
-        read(file%unit,iostat=status) packed_block_directory
-        if (status /= 0) call fail_input_io(status,file%unit,"Cannot read mixing block directory")
+        if (expected_coefficient_offset > file_size_bytes) then
+            failure = "Truncated mixing block directory or level table"
+            return
+        end if
+        allocate(packed_block_directory(block_bytes*header_counts(3)),file%block_directory(6,file%block_count),stat=io_status)
+        if (io_status /= 0) then
+            failure = "Cannot allocate the mixing block directory"
+            return
+        end if
+        read(file%unit,iostat=io_status) packed_block_directory
+        if (io_status /= 0) then
+            failure = "Cannot read mixing block directory"
+            return
+        end if
         file%block_directory = reshape(transfer(packed_block_directory,[0_int64]),[6,file%block_count])
         preceding_level_count = 0
         preceding_csf_count = 0
@@ -292,11 +357,15 @@ contains
                     block_directory_entry(4) < 1 .or. block_directory_entry(4) > min(block_directory_entry(3), &
                         file%level_count-preceding_level_count) .or. &
                     block_directory_entry(5) /= preceding_level_count .or. &
-                        block_directory_entry(6) /= expected_coefficient_offset) &
-                    call fail_input_io(0,file%unit,"Invalid mixing block directory entry")
+                        block_directory_entry(6) /= expected_coefficient_offset) then
+                    failure = "Invalid mixing block directory entry"
+                    return
+                end if
                 block_coefficient_count = block_directory_entry(3)*block_directory_entry(4)
-                if (block_coefficient_count > (file_size_bytes-expected_coefficient_offset)/8) call fail_input_io(0,file%unit, &
-                    "Truncated mixing coefficient matrix")
+                if (block_coefficient_count > (file_size_bytes-expected_coefficient_offset)/8) then
+                    failure = "Truncated mixing coefficient matrix"
+                    return
+                end if
                 preceding_csf_count = preceding_csf_count + block_directory_entry(3)
                 preceding_level_count = preceding_level_count + block_directory_entry(4)
                 expected_coefficient_offset = expected_coefficient_offset + 8*block_coefficient_count
@@ -304,9 +373,24 @@ contains
             end associate
         end do
         if (expected_coefficient_offset /= file_size_bytes .or. preceding_level_count /= file%level_count .or. &
-            preceding_csf_count /= file%csf_count) &
-            call fail_input_io(0,file%unit,"Mixing stream totals disagree with the directory")
-    end subroutine
+            preceding_csf_count /= file%csf_count) then
+            failure = "Mixing stream totals disagree with the directory"
+            return
+        end if
+    end subroutine scan_mixing_input
+
+    ! Stop through the original handler when the caller supplied no status.
+    subroutine reject_mixing_read(file, io_status, context, status, message)
+        type(mixing_file), intent(in) :: file
+        integer, intent(in) :: io_status
+        character(*), intent(in) :: context
+        integer, intent(out), optional :: status
+        character(:), allocatable, intent(out), optional :: message
+
+        if (.not. present(status)) call fail_input_io(io_status, file%unit, context)
+        status = merge(io_status, 1, io_status /= 0)
+        if (present(message)) message = context
+    end subroutine reject_mixing_read
 
     subroutine validate_mixing_basis(file, abort_handler)
         ! The descriptor digest identifies the input basis. Also check the mixing block layout and symmetries.
@@ -362,28 +446,37 @@ contains
         end if
     end subroutine
 
-    subroutine read_mixing_levels(file, roots, shift, energies)
+    ! The optional status and message follow open_mixing_input. The unit stays open.
+    subroutine read_mixing_levels(file, roots, shift, energies, status, message)
         type(mixing_file), intent(in) :: file
         integer, intent(out) :: roots(:)
         real(real64), intent(out) :: shift, energies(:)
+        integer, intent(out), optional :: status
+        character(:), allocatable, intent(out), optional :: message
         integer :: level_index, level_read_status
         integer(int64) :: level_table_position, stored_root_index
         integer(int8) :: packed_level_records(16,size(roots))
 
+        if (present(status)) status = 0
         level_table_position = header_bytes + block_bytes*file%block_count + level_bytes*file%block_directory(5, &
             file%current_block_index)+1
         read(file%unit,pos=level_table_position,iostat=level_read_status) packed_level_records
-        if (level_read_status /= 0) call fail_input_io(level_read_status,file%unit,"Cannot read mixing stream levels")
+        if (level_read_status /= 0) then
+            call reject_mixing_read(file, level_read_status, "Cannot read mixing stream levels", status, message)
+            return
+        end if
         shift = 0.0_real64
         do level_index = 1, size(roots)
             stored_root_index = transfer(packed_level_records(:8,level_index),stored_root_index)
-            if (stored_root_index < 1 .or. stored_root_index > file%current_block_csf_count) call fail_input_io(0,file%unit, &
-                "Invalid ASF root index")
+            if (stored_root_index < 1 .or. stored_root_index > file%current_block_csf_count) then
+                call reject_mixing_read(file, 0, "Invalid ASF root index", status, message)
+                return
+            end if
             roots(level_index) = int(stored_root_index)
             energies(level_index) = transfer(packed_level_records(9:,level_index),shift)
         end do
         if (.not. ieee_is_finite(shift) .or. .not. all(ieee_is_finite(energies))) &
-            call fail_input_io(0,file%unit,"Nonfinite ASF energy")
+            call reject_mixing_read(file, 0, "Nonfinite ASF energy", status, message)
     end subroutine
 
     ! Assemble the active block after the caller has validated its level metadata.
@@ -405,14 +498,18 @@ contains
     end subroutine assemble_mixing_block
 
     ! stride permits a block to be read into an existing global-CSF matrix.
-    subroutine read_mixing_vectors(file, coefficients, stride)
+    ! The optional status and message follow read_mixing_levels.
+    subroutine read_mixing_vectors(file, coefficients, stride, status, message)
         type(mixing_file), intent(in) :: file
         real(real64), intent(inout) :: coefficients(:)
         integer, intent(in) :: stride
+        integer, intent(out), optional :: status
+        character(:), allocatable, intent(out), optional :: message
         integer :: coefficient_read_status, level_index, buffered_coefficient_count
         integer(int64) :: destination_level_offset, coefficient_stream_position, first_coefficient_index, last_coefficient_index
         integer(int8), allocatable :: packed_coefficient_bytes(:)
 
+        if (present(status)) status = 0
         allocate(packed_coefficient_bytes(8*min(coefficient_buffer_capacity,file%current_block_csf_count)))
         coefficient_stream_position = file%block_directory(6,file%current_block_index)+1
         do level_index = 1, file%current_block_level_count
@@ -423,8 +520,11 @@ contains
                 buffered_coefficient_count = int(last_coefficient_index-first_coefficient_index+1)
                 read(file%unit,pos=coefficient_stream_position,iostat=coefficient_read_status) packed_coefficient_bytes &
                     (:8*buffered_coefficient_count)
-                if (coefficient_read_status /= 0) call fail_input_io(coefficient_read_status,file%unit, &
-                    "Cannot read mixing coefficient matrix")
+                if (coefficient_read_status /= 0) then
+                    call reject_mixing_read(file, coefficient_read_status, "Cannot read mixing coefficient matrix", &
+                        status, message)
+                    return
+                end if
                 coefficients(destination_level_offset+first_coefficient_index:destination_level_offset+last_coefficient_index) &
                     = transfer(packed_coefficient_bytes(:8*buffered_coefficient_count),[0.0_real64])
                 coefficient_stream_position = coefficient_stream_position + 8_int64*buffered_coefficient_count

@@ -224,6 +224,7 @@ add_subdirectory("src/apps/radial-density")
 add_subdirectory("src/apps/isotope")
 add_subdirectory("src/apps/jj2lsj")
 add_subdirectory("src/apps/energy-levels")
+add_subdirectory("src/apps/wavefunction-quality")
 # add_subdirectory("src/apps/rhfszeeman95")
 
 if(GRASP_BUILD_SERIAL_APPS)

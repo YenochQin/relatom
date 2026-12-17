@@ -98,7 +98,8 @@
         "biorthtransform",
         "transition",
         "transition_phase",
-        "mcdhf"
+        "mcdhf",
+        "wavefunction-quality"
       ],
       "tests": [
         "biorthogonal_states_serial",
@@ -126,7 +127,8 @@
         "serial_mcp_identity",
         "f2018_scf_stopping_serial",
         "csf_descriptor_input",
-        "spin-angular_version_comparison"
+        "spin-angular_version_comparison",
+        "wavefunction_quality_inspect"
       ]
     },
     {

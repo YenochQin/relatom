@@ -154,6 +154,13 @@ if(Python3_Interpreter_FOUND)
             endforeach()
         endif()
     endif()
+    # Plan 0019 read-only evaluator: analytic, corrupted and read-only fixtures.
+    if(TARGET wavefunction-quality)
+        add_test(NAME wavefunction_quality_inspect
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/wavefunction_quality/test_inspect.py"
+            $<TARGET_FILE:wavefunction-quality>)
+        set_tests_properties(wavefunction_quality_inspect PROPERTIES TIMEOUT 120 LABELS "f2018_io;f2018_serial")
+    endif()
     add_test(NAME grasp_grid_patcher
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_patch_grasp_grid.py")
