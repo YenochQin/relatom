@@ -29,6 +29,25 @@ target_link_libraries_Fortran(test.transition_rate_cutoff PRIVATE transition_com
 add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
+    if(MPIEXEC_EXECUTABLE)
+        add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90)
+        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module core grasp_shared)
+        set(memory_test_dir "${CMAKE_CURRENT_BINARY_DIR}/memory")
+        file(MAKE_DIRECTORY "${memory_test_dir}/fixture/job/task1" "${memory_test_dir}/fixture/job/task10")
+        file(WRITE "${memory_test_dir}/fixture/memory.max" "max\n")
+        file(WRITE "${memory_test_dir}/fixture/job/memory.max" "2000\n")
+        file(WRITE "${memory_test_dir}/fixture/job/memory.current" "400\n")
+        file(WRITE "${memory_test_dir}/fixture/job/task1/memory.max" "300\n")
+        file(WRITE "${memory_test_dir}/fixture/job/task1/memory.current" "100\n")
+        file(WRITE "${memory_test_dir}/fixture/job/task10/memory.max" "max\n")
+        foreach(ranks IN ITEMS 1 2 4)
+            add_test(NAME mpi_memory_budget_${ranks} COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} ${ranks}
+                ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
+            set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
+                WORKING_DIRECTORY "${memory_test_dir}"
+                ENVIRONMENT "RELATOM_MEMORY_REPORT=detail;OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir}")
+        endforeach()
+    endif()
     # Calls the production sparse kernels with rank-local column buffers.
     # The test supplies a checked reduction seam, so no MPI job is launched.
     add_executable(test.mpi_module_local_sparse mpi_module_local_sparse.f90)

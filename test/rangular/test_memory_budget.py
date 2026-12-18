@@ -72,10 +72,10 @@ def compatibility() -> None:
         settings.update(RELATOM_MEMORY_REPORT="detail", SLURM_MEM_PER_NODE="128")
         report = subprocess.run([BINARY], env=settings, text=True, capture_output=True, check=True)
         assert baseline.stdout == report.stdout
-        assert "suggested=memory_first" in report.stderr and "memory detail rank=" in report.stderr
-        assert "slurm_quota_B=134217728" in report.stderr
+        assert "suggested=memory_first" in report.stderr
+        assert "slurm_quota_B=" not in report.stderr
         assert "memory stage=" not in baseline.stderr and "/sys/" not in report.stderr
-        if report.stderr.count("applied_source=rank_limit") == 2:
+        if "applied_source=rank_limit" in report.stderr:
             expected = 3744 if cap else 239674
             assert report.stdout.split() == [str(expected)] * 2
 

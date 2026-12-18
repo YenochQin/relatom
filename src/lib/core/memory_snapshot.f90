@@ -6,6 +6,13 @@ module memory_snapshot
     private
     public :: sample_memory, parse_size, slurm_quota, legacy_sort_headroom, observation
 
+    public :: group_headroom
+    ! Internal membership is exchanged only inside a shared domain, never logged.
+    type, public :: group_identity
+        character(4096) :: mount = '', member = '', hierarchy = ''
+        logical :: root_visible = .false.
+    end type
+
     type, public :: snapshot
         integer(int64) :: ticks = unknown, total = unknown, available = unknown
         integer(int64) :: address_limit = unknown, virtual_size = unknown, rss = unknown, peak_rss = unknown, pss = unknown
@@ -151,11 +158,12 @@ contains
             index(path//'/','/./') == 0 .and. index(path,'//') == 0 .and. index(path,achar(92)) == 0
     end function
 
-    subroutine locate_cgroup(proc,mount,suffix,state,root_visible)
+    subroutine locate_cgroup(proc,mount,suffix,state,root_visible,hierarchy)
         character(*), intent(in) :: proc
         character(:), allocatable, intent(out) :: mount,suffix
         integer(int64), intent(out) :: state
         logical, intent(out) :: root_visible
+        character(:), allocatable, optional, intent(out) :: hierarchy
         character(:), allocatable :: member,root,point
         character(8192) :: line
         integer :: unit,status,best
@@ -186,6 +194,7 @@ contains
             best = len(root)
             root_visible = best == 0
             mount = point
+            if (present(hierarchy)) hierarchy = word(line,3)//":"//root
             suffix = member(len(root)+1:)
             if (suffix == '/') suffix = ''
             state = 0
@@ -251,11 +260,33 @@ contains
         if (issue < 0 .and. (legacy .or. data%cgroup /= 0)) data%cgroup = issue
     end subroutine
 
-    subroutine sample_memory(data,prefix,detail)
+    ! Read one level on behalf of all ranks sharing that scope.
+    integer(int64) function group_headroom(path,root_visible) result(bytes)
+        character(*), intent(in) :: path
+        logical, intent(in) :: root_visible
+        integer(int64) :: limit
+        logical :: exists
+        bytes = read_failed
+        if (root_visible) then
+            inquire(file=path//'/memory.max',exist=exists)
+            if (.not. exists) then
+                inquire(file=path//'/cgroup.controllers',exist=exists)
+                if (exists) bytes = unlimited
+                return
+            end if
+        end if
+        limit = read_size(path//'/memory.max','',allow_max=.true.)
+        bytes = limit
+        if (limit >= 0) bytes = remaining(limit,read_size(path//'/memory.current',''))
+    end function
+
+    subroutine sample_memory(data,prefix,detail,identity)
         type(snapshot), intent(out) :: data
         character(*), optional, intent(in) :: prefix
         logical, optional, intent(in) :: detail
-        character(:), allocatable :: base,proc,file,line
+        type(group_identity), optional, intent(out) :: identity
+        character(:), allocatable :: base,proc,file,line,mount,suffix,hierarchy
+        integer(int64) :: state
         character(64) :: node,cpu,cpus
         base = ''
         if (present(prefix)) base = prefix
@@ -276,7 +307,22 @@ contains
             if (word(line,1) == 'unlimited') data%address_limit = unlimited
             if (word(line,3) /= 'bytes') data%address_limit = invalid
         end if
-        call sample_cgroup(base,data)
+        if (present(identity)) then
+            call locate_cgroup(proc,mount,suffix,state,identity%root_visible,hierarchy)
+            if (state == 0) then
+                if (len(base//mount) <= len(identity%mount) .and. len(suffix) <= len(identity%member) .and. &
+                    len(hierarchy) <= len(identity%hierarchy)) then
+                    identity%hierarchy = hierarchy
+                    identity%mount = base//mount
+                    identity%member = suffix
+                end if
+            end if
+            if (present(detail)) then
+                if (detail) call sample_cgroup(base,data)
+            end if
+        else
+            call sample_cgroup(base,data)
+        end if
         node = environment('SLURM_MEM_PER_NODE')
         cpu = environment('SLURM_MEM_PER_CPU')
         cpus = environment('SLURM_CPUS_ON_NODE')

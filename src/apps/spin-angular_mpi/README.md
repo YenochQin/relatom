@@ -23,12 +23,14 @@ Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收�
 `sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
 原序父层按组重排，发现同组重复位置时拒绝复用，请用 `n` 重算父层。
 
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 I1 诊断默认关闭。
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 I2 诊断默认关闭。
 设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可在标准错误中查看每块建议，单位为字节。
-每个 rank 报告 Linux 可见余量、现行预算 `applied_B` 和建议上限 `suggested_ceiling_B`。
-建议先留出一半共享余量，再按节点内进程数均分，另受进程地址空间余量的一半和显式上限约束。
-SLURM 配额仅供参考。未验证作业余量或数据缺失时建议可能为 `unknown`。
-详细模式追加 RSS、PSS 和 cgroup 压力信息。建议未扣除后续工作集，不可直接用于分配。
+所有 rank 应设置相同报告模式。每个共享域的组长（`owner`，全局 rank）按主机和各级 cgroup 的实际成员分别核算。
+每级保留一半余量，再扣除未兑现承诺和必需增量。每个 rank 的建议受各级均分值、私有地址空间和显式上限共同限制。
+`resident_csf_B` 是同一共享域的 CSF 数据量，不可按 rank 累加。`shared_reserve_B` 仅表示主机层的预留。
+SLURM 配额仅供诊断。缺测或出现缺口时全作业报告 `ready=F`，`job_max_deficit_B` 是已知的最大单项缺口。
+详细模式追加 RSS、PSS 和 cgroup 压力信息。当前 `suggested_ceiling_B` 未扣除后续阶段工作集。
+实际排序继续采用 `applied_B`，报告不会改变外排策略。
 
 CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。

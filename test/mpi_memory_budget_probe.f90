@@ -1,0 +1,126 @@
+program mpi_memory_budget_probe
+    use iso_fortran_env, only: int64
+    use mpi_f08
+    use mpi_runtime, only: initialize_mpi_runtime
+    use mpi_memory_budget
+    use mpi_shared_csf_descriptors, only: allocate_shared_csf, release_shared_csf, resident_csf_bytes
+    use memory_budget, only: unlimited, unknown
+    use memory_snapshot, only: snapshot, group_identity, sample_memory
+    implicit none (type, external)
+    type(mpi_comm) :: domain,partition
+    type(memory_request) :: request
+    type(memory_grant) :: result
+    type(snapshot) :: data
+    type(group_identity) :: identity
+    integer :: rank,n,status,mode,processor_length,local_size
+    integer(int64) :: expected
+    character(mpi_max_processor_name) :: processor
+
+    call initialize_mpi_runtime(rank,n,processor,processor_length)
+    call open_memory_domain(domain,mode)
+    call require(mode == 2,'report mode')
+    call mpi_comm_size(domain,local_size)
+    call require(local_size == n,'fixture requires one physical node')
+
+    ! Exercise the production sampler and an actual shared window across release.
+    call allocate_shared_csf(1)
+    call require(resident_csf_bytes() > 0,'resident descriptor size')
+    call sample_memory(data,detail=.true.,identity=identity)
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(result%members == n .and. result%owner == 0,'shared owner')
+    call release_shared_csf()
+    call require(resident_csf_bytes() == 0,'released descriptor')
+    data = snapshot(available=2000,address_limit=unlimited)
+    identity = group_identity(mount='fixture',member='/job')
+    request = memory_request(mandatory=10,pending=2,demand=1000,shared=40,shared_pending=4)
+    if (rank == 0) request%mandatory = 50
+    call coordinate_memory(domain,data,identity,request,result)
+    expected = (800-44-40-12*n)/n
+    call require(result%job_ready .and. result%elastic == expected,'shared once and root overhead')
+    call require(result%shared_free == 1600 .and. result%source == 'cgroup','visible ancestor')
+
+    ! task1 must not include task10. Both share the /job ceiling.
+    request = memory_request(demand=1000)
+    identity%member = merge('/job/task1 ','/job/task10',mod(rank,2) == 0)
+    call coordinate_memory(domain,data,identity,request,result)
+    expected = 800/n
+    if (mod(rank,2) == 0) expected = 100/((n+1)/2)
+    call require(result%elastic == expected,'overlapping groups')
+    data%address_limit = 60
+    data%virtual_size = 10
+    request%shared = 5
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(result%elastic == 20 .and. result%source == 'address_space','private mapping')
+    if (rank == n-1) request%demand = 0
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(result%elastic == merge(0,20,rank == n-1),'rank without columns')
+
+    request = memory_request(demand=1000)
+    if (rank == 0) request%mandatory = 26
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%deficit == 1 .and. result%elastic == 0,'one byte short')
+    if (rank == 0) call require(result%source == 'reserve_shortfall','reserve diagnosis')
+    request%mandatory = 0
+    data%address_limit = unlimited
+    if (rank == n-1) data%address_limit = unknown
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%elastic <= 0,'missing observation')
+    data%address_limit = unlimited
+    request%shared = 1
+    if (rank == 0) request%mandatory = huge(0_int64)
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready,'overflow')
+
+    request = memory_request(demand=3)
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(result%elastic == 3 .and. result%source == 'rank_limit','explicit local cap')
+    identity%member = ''
+    data%scheduled = .true.
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%elastic <= 0,'unverified quota')
+    data%scheduled = .false.
+    identity%member = '/missing'
+    data%address_limit = 10
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%elastic == 0,'known zero with missing group')
+    data%address_limit = unlimited
+    if (n > 1) then
+        identity%member = '/job'
+        if (rank == 1) identity%hierarchy = 'different'
+        call coordinate_memory(domain,data,identity,request,result)
+        call require(.not. result%job_ready,'incompatible mount identities')
+        identity%hierarchy = ''
+        if (rank == 1) request%shared = 1
+        call coordinate_memory(domain,data,identity,request,result)
+        call require(.not. result%job_ready,'inconsistent shared requirements')
+    end if
+
+    ! Split one host into two logical domains (1+3 for the four-rank test).
+    call mpi_comm_split(mpi_comm_world,merge(0,1,rank == 0),rank,partition)
+    data%available = merge(120,600,rank == 0)
+    request = memory_request(demand=1000)
+    identity%member = '/job'
+    call coordinate_memory(partition,data,identity,request,result)
+    expected = 60
+    if (rank /= 0) expected = 300/(n-1)
+    call require(result%job_ready .and. result%elastic == expected,'heterogeneous domains')
+    if (rank == n-1) then
+        data%address_limit = 10
+        request%mandatory = 7
+    end if
+    call coordinate_memory(partition,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%deficit == 7 .and. result%elastic == 0,'job-wide rejection')
+    call mpi_comm_free(partition)
+    call close_memory_domain(domain)
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(.not. result%job_ready .and. result%source == 'inactive_domain','released domain')
+    call mpi_finalize(status)
+contains
+    subroutine require(condition,message)
+        logical, intent(in) :: condition
+        character(*), intent(in) :: message
+        if (condition) return
+        print *,rank,message,result%elastic,result%deficit,result%source
+        call mpi_abort(mpi_comm_world,1)
+    end subroutine
+end program

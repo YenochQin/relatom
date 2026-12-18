@@ -5,7 +5,7 @@ module memory_budget
     private
     integer(int64), parameter, public :: unknown = -1, unlimited = -2, read_failed = -3, invalid = -4
     integer(int64), parameter, public :: mib = 1048576_int64
-    public :: checked_add, checked_product, aligned_size, remaining, fits_count, scope_budget, sort_advice
+    public :: checked_add, checked_product, aligned_size, remaining, fits_count, scope_budget
 
     type, public :: memory_decision
         integer(int64) :: available = unknown, reserve = unknown, elastic = unknown, deficit = unknown
@@ -62,42 +62,4 @@ contains
         end if
     end function
 
-    ! I1 only: prospective sort ceiling before other objects' requirements are
-    ! registered. Never divide a private address-space limit among local ranks.
-    pure function sort_advice(host,cgroup,address,ranks,cap,scheduled) result(decision)
-        integer(int64), intent(in) :: host,cgroup,address,cap
-        integer, intent(in) :: ranks
-        logical, optional, intent(in) :: scheduled
-        type(memory_decision) :: decision
-        integer(int64) :: shared
-        if (ranks < 1) return
-        if (.not. any([host,cgroup,address,cap] == 0)) then
-            if (host < 0 .or. (cap < 0 .and. cap /= unlimited)) return
-            if (cgroup < 0 .and. cgroup /= unlimited) return
-            if (address < 0 .and. address /= unlimited) return
-        end if
-        shared = host
-        if (cgroup >= 0 .and. (shared < 0 .or. cgroup <= shared)) shared = cgroup
-        if (shared >= 0) then
-            decision = scope_budget(shared,0_int64,0_int64)
-            decision%elastic = decision%elastic/ranks
-            decision%source = merge('cgroup','host  ',cgroup == shared)
-        else
-            ! A known zero still wins if other observations are missing.
-            decision%elastic = huge(shared)
-        end if
-        if (address >= 0 .and. address/2 < decision%elastic) then
-            decision%elastic = address/2
-            decision%source = 'address_space'
-        end if
-        if (cap >= 0 .and. cap < decision%elastic) then
-            decision%elastic = cap
-            decision%source = 'rank_limit'
-        end if
-        ! An unenforced job quota cannot be inferred from free host memory.
-        if (present(scheduled)) then
-            if (scheduled .and. cgroup == unlimited .and. decision%elastic > 0) &
-                decision = memory_decision(source="unverified_quota")
-        end if
-    end function
 end module memory_budget

@@ -2,11 +2,12 @@ program memory_probe
     use iso_fortran_env, only: int64
     use memory_budget
     use memory_snapshot
-    use angular_sort_budget, only: channel_capacity
+    use angular_sort_budget, only: channel_capacity, sort_limits
     implicit none (type, external)
     integer(int64), parameter :: maximum = huge(0_int64), gib = 1024*mib
     type(memory_decision) :: result
     type(snapshot) :: data
+    type(sort_limits) :: limits
     character(4096) :: prefix
     integer :: serial,parallel
 
@@ -27,23 +28,11 @@ program memory_probe
     if (result%deficit /= 1 .or. result%source /= 'reserve_shortfall') error stop 12
     result = scope_budget(7_int64,2_int64,9_int64)
     if (result%source /= 'mandatory_shortfall') error stop 13
-    result = sort_advice(48*gib,24*gib,gib,4,unlimited)
-    if (result%elastic /= 512*mib .or. result%source /= 'address_space') error stop 14
-    result = sort_advice(48*gib,24*gib,unlimited,4,unlimited)
-    if (result%elastic /= 3*gib .or. result%source /= 'cgroup') error stop 15
-    result = sort_advice(unknown,0_int64,read_failed,4,unlimited)
-    if (result%elastic /= 0) error stop 16
-    result = sort_advice(48*gib,unknown,unlimited,4,mib)
-    if (result%elastic /= unknown) error stop 17
-    result = sort_advice(48*gib,unlimited,unlimited,1,mib)
-    if (result%elastic /= mib .or. result%source /= 'rank_limit') error stop 18
-    result = sort_advice(48*gib,unlimited,unlimited,4,unlimited,.true.)
-    if (result%elastic /= unknown .or. result%source /= "unverified_quota") error stop 19
-
     call get_command_argument(1,prefix)
     if (prefix == '') then
-        serial = channel_capacity(9,1,0,1,.false.)
-        parallel = channel_capacity(9,1,0,1,.true.)
+        serial = channel_capacity(9,1,0,1)
+        parallel = channel_capacity(9,1,0,1,limits)
+        if (limits%applied/280 < parallel) error stop 14
         write(*,'(i0,1x,i0)') serial,parallel
     else
         call sample_memory(data,trim(prefix),.true.)

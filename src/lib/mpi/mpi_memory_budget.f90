@@ -1,0 +1,228 @@
+! Collectives are confined to job-wide safe points. No rank borrows from another node.
+module mpi_memory_budget
+    use iso_fortran_env, only: int64
+    use mpi_f08
+    use mpi_io_errors, only: fail_input_io_mpi
+    use memory_budget, only: checked_add, remaining, scope_budget, memory_decision, unknown, unlimited
+    use memory_snapshot, only: snapshot, group_identity, group_headroom
+    implicit none (type, external)
+    private
+    public :: coordinate_memory, open_memory_domain, close_memory_domain
+
+    type, public :: memory_request
+        integer(int64) :: mandatory = 0, pending = 0, demand = 0
+        ! One shared allocation, charged to the domain leader's group.
+        ! Each attaching rank includes the mapping in its own address demand.
+        integer(int64) :: shared = 0, shared_pending = 0
+    end type
+    type, public :: memory_grant
+        integer(int64) :: elastic = unknown, deficit = 0, shared_free = unknown
+        integer(int64) :: host_free = unknown, host_reserve = unknown
+        integer :: owner = -1, members = 0
+        logical :: job_ready = .false.
+        character(32) :: source = 'unknown_headroom'
+    end type
+
+    ! Portable integer wire layout; do not transmit Fortran derived-type padding.
+    integer, parameter :: required=1, pending=2, demand=3, shared=4, shared_pending=5, address=6, &
+        scheduled=7, root_visible=8, fields=8
+    integer, parameter :: grant=1, deficit=2, reason=3, group_free=4, replies=4
+    integer, parameter :: by_demand=1, by_host=2, by_group=3, by_address=4, missing=5, overflow=6, shortfall=7, reserve=8
+    character(24), parameter :: names(*) = [character(24) :: 'rank_limit','host','cgroup','address_space', &
+        'unknown_headroom','invalid_requirements','mandatory_shortfall','reserve_shortfall']
+contains
+    subroutine check(status)
+        integer, intent(in) :: status
+        if (status /= mpi_success) call fail_input_io_mpi(status,-1,'MPI memory coordination')
+    end subroutine
+
+    subroutine open_memory_domain(domain,mode)
+        type(mpi_comm), intent(out) :: domain
+        integer, intent(out) :: mode
+        integer :: status,rank,limits(2)
+        character(16) :: setting
+        call get_environment_variable('RELATOM_MEMORY_REPORT',setting,status=status)
+        mode = 0
+        if (status == 0 .and. setting == 'summary') mode = 1
+        if (status == 0 .and. setting == 'detail') mode = 2
+        call mpi_allreduce([mode,-mode],limits,2,mpi_integer,mpi_max,mpi_comm_world,status)
+        call check(status)
+        if (limits(1) /= -limits(2)) call fail_input_io_mpi(0,-1,'Inconsistent RELATOM_MEMORY_REPORT across ranks')
+        domain = mpi_comm_null
+        if (mode == 0) return
+        call mpi_comm_rank(mpi_comm_world,rank,status)
+        call check(status)
+        call mpi_comm_split_type(mpi_comm_world,mpi_comm_type_shared,rank,mpi_info_null,domain,status)
+        call check(status)
+    end subroutine
+
+    subroutine close_memory_domain(domain)
+        type(mpi_comm), intent(inout) :: domain
+        integer :: status
+        if (domain == mpi_comm_null) return
+        call mpi_comm_free(domain,status)
+        call check(status)
+    end subroutine
+
+    subroutine coordinate_memory(domain,data,identity,request,result)
+        type(mpi_comm), intent(in) :: domain
+        type(snapshot), intent(in) :: data
+        type(group_identity), intent(in) :: identity
+        type(memory_request), intent(in) :: request
+        type(memory_grant), intent(out) :: result
+        integer :: status,rank,local,n,slots
+        integer(int64) :: packet(fields),reply(replies),global_deficit
+        integer(int64), allocatable :: requests(:,:),answers(:,:)
+        character(len(identity%member)), allocatable :: paths(:)
+        character(len(identity%mount)) :: mount,hierarchy
+        logical :: ready
+
+        call mpi_allreduce(domain /= mpi_comm_null,ready,1,mpi_logical,mpi_land,mpi_comm_world,status)
+        call check(status)
+        if (.not. ready) then
+            result%source = 'inactive_domain'
+            return
+        end if
+        call mpi_comm_rank(mpi_comm_world,rank,status)
+        call check(status)
+        call mpi_comm_rank(domain,local,status)
+        call check(status)
+        call mpi_comm_size(domain,n,status)
+        call check(status)
+        result%members = n
+        result%owner = rank
+        call mpi_bcast(result%owner,1,mpi_integer,0,domain,status)
+        call check(status)
+        result%host_free = data%available
+        call mpi_bcast(result%host_free,1,mpi_integer8,0,domain,status)
+        call check(status)
+        if (result%host_free >= 0) result%host_reserve = result%host_free-result%host_free/2
+        hierarchy = identity%hierarchy
+        call mpi_bcast(hierarchy,len(hierarchy),mpi_character,0,domain,status)
+        call check(status)
+        mount = identity%mount
+        call mpi_bcast(mount,len(mount),mpi_character,0,domain,status)
+        call check(status)
+        slots = merge(n,1,local == 0)
+        allocate(paths(slots),requests(fields,slots),answers(replies,slots),stat=status)
+        if (status /= 0) call fail_input_io_mpi(status,-1,'Allocate node memory requests')
+        packet = [request%mandatory,request%pending,request%demand,request%shared,request%shared_pending, &
+            remaining(data%address_limit,data%virtual_size),merge(1_int64,0_int64,data%scheduled), &
+            merge(1_int64,0_int64,identity%root_visible)]
+        if (mount /= identity%mount .or. mount == '' .or. identity%hierarchy /= hierarchy) packet(root_visible) = unknown
+        call mpi_gather(packet,fields,mpi_integer8,requests,fields,mpi_integer8,0,domain,status)
+        call check(status)
+        call mpi_gather(identity%member,len(paths),mpi_character,paths,len(paths),mpi_character,0,domain,status)
+        call check(status)
+        if (local == 0) call plan_domain(data%available,trim(mount),paths,requests,answers)
+        call mpi_scatter(answers,replies,mpi_integer8,reply,replies,mpi_integer8,0,domain,status)
+        call check(status)
+        result%elastic = reply(grant)
+        result%source = names(reply(reason))
+        result%shared_free = reply(group_free)
+        ready = result%elastic >= 0 .and. reply(deficit) == 0
+        if (result%shared_free == 0 .or. result%host_free == 0 .or. packet(address) == 0) result%elastic = 0
+        call mpi_allreduce(ready,result%job_ready,1,mpi_logical,mpi_land,mpi_comm_world,status)
+        call check(status)
+        call mpi_allreduce(reply(deficit),global_deficit,1,mpi_integer8,mpi_max,mpi_comm_world,status)
+        call check(status)
+        result%deficit = global_deficit
+        if (.not. result%job_ready .and. ready) then
+            result%elastic = 0
+            result%source = 'peer_not_ready'
+        end if
+    end subroutine
+
+    subroutine plan_domain(host,mount,paths,requests,answers)
+        integer(int64), intent(in) :: host,requests(:,:)
+        character(*), intent(in) :: mount,paths(:)
+        integer(int64), intent(out) :: answers(:,:)
+        logical :: members(size(paths))
+        integer(int64) :: free
+        integer :: i,j
+        character(:), allocatable :: suffix
+        answers(grant,:) = requests(demand,:)
+        answers(deficit,:) = 0
+        answers(reason,:) = by_demand
+        answers(group_free,:) = unlimited
+        if (any(requests(required:shared_pending,:) < 0) .or. any(requests(shared,:) /= requests(shared,1)) .or. &
+            any(requests(shared_pending,:) /= requests(shared_pending,1))) then
+            answers(grant,:) = unknown
+            answers(reason,:) = overflow
+            return
+        end if
+        members = .true.
+        call constrain(host,by_host,members,requests,answers)
+        if (any(requests(root_visible,:) < 0) .or. any(requests(root_visible,:) /= requests(root_visible,1))) then
+            call constrain(unknown,by_group,members,requests,answers)
+        else
+            ! Each prefix is evaluated by its first member. Delimit path components
+            ! so that sibling subgroups such as task1 and task10 never overlap.
+            do i = 1,size(paths)
+                suffix = trim(paths(i))
+                do
+                    do j = 1,size(paths)
+                        members(j) = index(trim(paths(j))//'/',suffix//'/') == 1
+                    end do
+                    if (any(members(:i-1))) exit
+                    free = group_headroom(mount//suffix,suffix == '' .and. requests(root_visible,1) == 1)
+                    call constrain(free,by_group,members,requests,answers)
+                    if (suffix == '') exit
+                    suffix = suffix(:scan(suffix,'/',back=.true.)-1)
+                end do
+            end do
+        end if
+        do i = 1,size(paths)
+            members = .false.
+            members(i) = .true.
+            if (requests(scheduled,i) == 1 .and. answers(group_free,i) == unlimited) &
+                call constrain(unknown,by_group,members,requests,answers)
+            call constrain(requests(address,i),by_address,members,requests,answers)
+        end do
+    end subroutine
+
+    pure subroutine constrain(free,kind,members,requests,answers)
+        integer(int64), intent(in) :: free,requests(:,:)
+        integer, intent(in) :: kind
+        logical, intent(in) :: members(:)
+        integer(int64), intent(inout) :: answers(:,:)
+        type(memory_decision) :: budget
+        integer(int64) :: needed,committed,share
+        integer :: i
+        if (free == unlimited .and. kind /= by_host) return
+        needed = 0
+        committed = 0
+        if (members(1) .or. kind == by_address) then
+            needed = requests(shared,1)
+            committed = requests(shared_pending,1)
+        end if
+        do i = 1,size(members)
+            if (.not. members(i)) cycle
+            needed = checked_add(needed,requests(required,i))
+            committed = checked_add(committed,requests(pending,i))
+        end do
+        budget = scope_budget(free,committed,needed)
+        share = budget%elastic
+        if (share >= 0) share = share/count(members)
+        do i = 1,size(members)
+            if (.not. members(i)) cycle
+            if (kind == by_group) then
+                if (answers(group_free,i) == unlimited .or. free == 0 .or. &
+                    (answers(group_free,i) > 0 .and. free < answers(group_free,i))) answers(group_free,i) = free
+            end if
+            if (budget%deficit > answers(deficit,i)) then
+                answers(deficit,i) = budget%deficit
+                answers(grant,i) = 0
+                answers(reason,i) = merge(shortfall,reserve,budget%source == 'mandatory_shortfall')
+            else if (answers(deficit,i) == 0) then
+                if (share < 0) then
+                    answers(grant,i) = unknown
+                    answers(reason,i) = merge(overflow,missing,min(needed,committed) < 0)
+                else if (share < answers(grant,i)) then
+                    answers(grant,i) = share
+                    answers(reason,i) = kind
+                end if
+            end if
+        end do
+    end subroutine
+end module mpi_memory_budget

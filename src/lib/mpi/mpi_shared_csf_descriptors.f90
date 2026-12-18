@@ -1,7 +1,7 @@
 ! Own the active CSF descriptor arrays, with one copy per MPI shared-memory domain.
 module mpi_shared_csf_descriptors
     use iso_c_binding, only: c_f_pointer, c_loc, c_ptr
-    use iso_fortran_env, only: int8
+    use iso_fortran_env, only: int8, int64
     use mpi_f08
     use mpi_element_counts, only: max_mpi_count
     use mpi_io_errors, only: fail_input_io_mpi
@@ -11,6 +11,7 @@ module mpi_shared_csf_descriptors
 
     private
     public :: allocate_shared_csf, publish_shared_csf, release_shared_csf
+    public :: resident_csf_bytes
 
     type, public :: shared_csf_pool
         integer :: csf_count = 0
@@ -32,6 +33,11 @@ module mpi_shared_csf_descriptors
     integer, public, protected :: local_csf_ranks = 1
     type(shared_csf_pool), asynchronous :: default_pool
 contains
+
+    integer(int64) function resident_csf_bytes() result(bytes)
+        bytes = 0
+        if (associated(default_pool%descriptor_bytes)) bytes = size(default_pool%descriptor_bytes,kind=int64)
+    end function
 
     subroutine allocate_shared_csf(csf_count, occupation_only)
         integer, intent(in) :: csf_count
