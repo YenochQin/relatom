@@ -1,4 +1,6 @@
-set(GRASP_ANGULAR_BATCH "4096" CACHE STRING "Contributions per private generation buffer")
+# Retire stale experimental order selectors in existing build trees.
+unset(GRASP_ANGULAR_ORDER CACHE)
+set(GRASP_ANGULAR_BATCH "4096" CACHE STRING "Initial contributions per generation buffer")
 set(GRASP_ANGULAR_SEGMENT "65536" CACHE STRING "Contributions per CSF--ANG segment")
 foreach(setting IN ITEMS GRASP_ANGULAR_BATCH GRASP_ANGULAR_SEGMENT)
     if(NOT "${${setting}}" MATCHES "^[1-9][0-9]*$" OR ${setting} GREATER 65536)
@@ -10,6 +12,8 @@ add_library(rangular_support STATIC
     "${CMAKE_CURRENT_BINARY_DIR}/angular_staging_config.f90"
     angular_columns.f90
     angular_output.f90
+    angular_runs.f90
+    angular_sort_budget.f90
     angular_group_sort.f90
     coefficient_staging.f90
     angular_coefficient_channels.f90

@@ -2,6 +2,7 @@
 module coefficient_staging
     use iso_fortran_env, only: int64, real64, file_storage_size
     use input_error_handling, only: fail_file_io
+    use angular_runs, only: sorted_runs
     use rangular_profile, only: stage_clock, record_stage
     implicit none (type, external)
     private
@@ -12,7 +13,10 @@ module coefficient_staging
 
     type :: coefficient_channel
         integer :: unit = -1, rank, block_index, channel, capacity, state = collecting
-        integer :: pending = 0
+        type(sorted_runs) :: runs
+        logical :: canonical = .false.
+        integer :: limit = 0
+        integer :: pending = 0, previous_position = 0
         integer(int64) :: appended = 0, written = 0, batches = 0
         character(:), allocatable :: path
         integer, allocatable :: columns(:), positions(:), labels(:)
@@ -20,13 +24,14 @@ module coefficient_staging
     contains
         procedure :: append
         procedure :: restore
+        procedure :: merge_runs
         procedure :: storage
         procedure, private :: spill
         procedure, private :: seal
         procedure, private :: fail
     end type
 contains
-    ! Restore the exact input permutation before either legacy heap sort.
+    ! Restore the resident batch or a raw stream from a historical format probe.
     subroutine load_sort_input(channel, block_index, total, columns, positions, labels, values, buffer)
         use mcp_generation_options, only: mcp_temporary_units
         integer, intent(in) :: channel, block_index, total
@@ -62,10 +67,12 @@ contains
         call record_stage("sort_scratch_readback",block_index,started,int(total,int64),channel,source)
     end subroutine
 
-    subroutine initialize_channels(channels, prefix, rank, block_index, capacity)
+    subroutine initialize_channels(channels, prefix, rank, block_index, capacity, canonical, limit)
         type(coefficient_channel), intent(out) :: channels(31:)
         character(*), intent(in) :: prefix
         integer, intent(in) :: rank, block_index, capacity
+        logical, optional, intent(in) :: canonical
+        integer, optional, intent(in) :: limit
         integer :: channel
         character(2) :: suffix
 
@@ -75,10 +82,16 @@ contains
         do channel = 31, ubound(channels,1)
             write(suffix,"(i2.2)") channel
             associate(buffer => channels(channel))
+                if (present(canonical)) buffer%canonical = canonical
                 buffer%rank = rank
                 buffer%block_index = block_index
                 buffer%channel = channel
                 buffer%capacity = capacity
+                buffer%limit = capacity
+                if (present(limit)) then
+                    if (limit < capacity .or. .not. buffer%canonical) call buffer%fail("Initialize",0,"Invalid sort limit")
+                    buffer%limit = limit
+                end if
                 buffer%path = trim(prefix)//".batch."//suffix
             end associate
         end do
@@ -104,17 +117,22 @@ contains
         class(coefficient_channel), intent(inout) :: self
         integer, intent(in) :: column, position, label
         real(real64), intent(in) :: value
-        integer :: status, n
-        character(256) :: message
-        if (self%state /= collecting .or. self%appended >= huge(0)-1_int64) &
+        integer :: n
+        ! Keep block sums and stream offsets representable even at capacity one.
+        if (self%state /= collecting .or. self%appended >= shiftr(huge(0_int64),7) .or. &
+            (.not. self%canonical .and. self%appended >= huge(0)-1_int64)) &
             call self%fail("Append",0,"Invalid state or channel overflow")
-        if (.not. allocated(self%columns)) then
-            n = self%capacity
-            allocate(self%columns(n), self%positions(n), self%labels(n), self%values(n), stat=status, errmsg=message)
-            if (status /= 0) call self%fail("Allocate",status,message)
+        if (self%canonical) then
+            if (position < self%previous_position) call self%fail("Append",0,"Decreasing CSF pair position")
+            self%previous_position = position
         end if
-        ! Delay the first spill until capacity is exceeded. Exact fits stay resident.
-        if (self%pending == self%capacity) call self%spill()
+        if (.not. allocated(self%columns)) call resize_batch(self,self%capacity)
+        if (self%pending == self%capacity) then
+            ! Once the first run is written its frame width must stay fixed.
+            if (self%batches == 0 .and. self%capacity < self%limit) &
+                call resize_batch(self,min(self%limit,2*self%capacity))
+            if (self%pending == self%capacity) call self%spill()
+        end if
         n = self%pending + 1
         self%columns(n) = column
         self%positions(n) = position
@@ -124,12 +142,65 @@ contains
         self%appended = self%appended + 1
     end subroutine
 
+    subroutine resize_batch(self,requested)
+        class(coefficient_channel), intent(inout) :: self
+        integer, intent(in) :: requested
+        integer :: n,status,used
+        integer, allocatable :: columns(:),positions(:),labels(:)
+        real(real64), allocatable :: values(:)
+        character(256) :: message
+
+        n = requested
+        used = self%pending
+        do
+            allocate(columns(n),positions(n),labels(n),values(n),stat=status,errmsg=message)
+            if (status == 0) exit
+            if (.not. self%canonical .or. n == 1) call self%fail("Allocate",status,message)
+            if (allocated(columns)) deallocate(columns)
+            if (allocated(positions)) deallocate(positions)
+            if (allocated(labels)) deallocate(labels)
+            if (allocated(values)) deallocate(values)
+            if (used > 0) then
+                self%limit = used
+                return
+            end if
+            n = n/2
+            self%limit = n
+        end do
+        if (used > 0) then
+            columns(:used) = self%columns
+            positions(:used) = self%positions
+            labels(:used) = self%labels
+            values(:used) = self%values
+        end if
+        call move_alloc(columns,self%columns)
+        call move_alloc(positions,self%positions)
+        call move_alloc(labels,self%labels)
+        call move_alloc(values,self%values)
+        self%capacity = n
+    end subroutine
+
     subroutine spill(self)
         class(coefficient_channel), intent(inout) :: self
-        integer :: n, status
-        character(256) :: message
+        integer :: n
         n = self%pending
         if (n < 1 .or. self%written+n /= self%appended) call self%fail("Spill",0,"Invalid pending count")
+        if (self%canonical) then
+            if (self%batches == 0) call self%runs%start(self%path,self%block_index,self%channel,self%capacity)
+            call self%runs%append(self%columns(:n),self%positions(:n),self%labels(:n),self%values(:n))
+        else
+            call write_raw_batch(self,n)
+        end if
+        self%batches = self%batches + 1
+        self%written = self%written + n
+        self%pending = 0
+    end subroutine
+
+    subroutine write_raw_batch(self,n)
+        class(coefficient_channel), intent(inout) :: self
+        integer, intent(in) :: n
+        integer :: status
+        character(256) :: message
         if (self%batches == 0) then
             open(newunit=self%unit, file=self%path, status="new", form="unformatted", access="stream", &
                 action="readwrite", iostat=status, iomsg=message)
@@ -140,9 +211,6 @@ contains
         write(self%unit,iostat=status,iomsg=message) self%batches+1,n,self%columns(:n),self%positions(:n), &
             self%labels(:n),self%values(:n)
         if (status /= 0) call self%fail("Write batch",status,message)
-        self%batches = self%batches + 1
-        self%written = self%written + n
-        self%pending = 0
     end subroutine
 
     subroutine seal_channels(channels)
@@ -163,13 +231,25 @@ contains
         if (self%state /= collecting) call self%fail("Seal",0,"Invalid state")
         if (self%batches > 0) then
             if (self%pending > 0) call self%spill()
-            write(self%unit,iostat=status,iomsg=message) terminator,self%written,self%batches
-            if (status /= 0) call self%fail("Write footer",status,message)
-            flush(self%unit,iostat=status,iomsg=message)
-            if (status /= 0) call self%fail("Flush",status,message)
+            if (.not. self%canonical) then
+                write(self%unit,iostat=status,iomsg=message) terminator,self%written,self%batches
+                if (status /= 0) call self%fail("Write footer",status,message)
+                flush(self%unit,iostat=status,iomsg=message)
+                if (status /= 0) call self%fail("Flush",status,message)
+            end if
             deallocate(self%columns,self%positions,self%labels,self%values)
         end if
         self%state = sealed
+    end subroutine
+
+    subroutine merge_runs(self,block,channel)
+        class(coefficient_channel), intent(inout) :: self
+        integer, intent(in) :: block,channel
+        if (self%state /= sealed .or. self%appended /= self%written .or. self%channel /= channel .or. &
+            self%block_index /= block .or. .not. self%canonical .or. self%batches < 1) &
+            call self%fail("Merge",0,"Invalid sorted channel")
+        call self%runs%finish(self%appended)
+        self%state = consumed
     end subroutine
 
     subroutine restore(self, columns, positions, labels, values)
@@ -180,6 +260,7 @@ contains
         integer(int64) :: batch, sequence, count, batches, length, next_byte
         character(8) :: tag
         character(256) :: message
+        if (self%canonical .and. self%batches > 0) call self%fail("Restore",0,"Expected sorted merge")
         total = size(columns)
         if (self%state /= sealed .or. total /= self%appended .or. &
             any([size(positions),size(labels),size(values)] /= total)) call self%fail("Restore",0,"Count mismatch")

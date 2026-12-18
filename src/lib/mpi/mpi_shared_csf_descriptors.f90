@@ -29,6 +29,7 @@ module mpi_shared_csf_descriptors
         procedure :: release => release_pool
     end type shared_csf_pool
 
+    integer, public, protected :: local_csf_ranks = 1
     type(shared_csf_pool), asynchronous :: default_pool
 contains
 
@@ -38,6 +39,11 @@ contains
 
         call default_pool%allocate(csf_count, occupation_only)
         call default_pool%bind()
+        block
+            integer :: status
+            call mpi_comm_size(default_pool%shared_comm,local_csf_ranks,status)
+            call check_status(status,"count local CSF ranks")
+        end block
     end subroutine allocate_shared_csf
 
     subroutine publish_shared_csf()

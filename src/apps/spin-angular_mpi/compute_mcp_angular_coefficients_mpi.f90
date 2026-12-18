@@ -24,6 +24,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
         use rangular_profile, only: stage_clock, record_stage, pair_loop_profile, detailed_stage_timing
         use angular_scratch, only: reserve_position
+        use angular_sort_budget, only: channel_capacity
         use angular_staging_config, only: batch_capacity
         use angular_columns, only: sparse_columns
         use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
@@ -46,7 +47,7 @@ contains
         use csf_block_cutoffs,    only: active_csf_cutoffs
         use mcp_generation_options,     only: max_coulomb_multipole_rank, diagonal_only, use_first_order_restriction
         use orbital_csf_basis, only: csf_count, orbital_count
-        use mpi_shared_csf_descriptors, only: release_shared_csf
+        use mpi_shared_csf_descriptors, only: release_shared_csf, local_csf_ranks
         use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
         use closed_shell_mcp, only: calculate_closed_shell_mcp
         implicit none (type, external)
@@ -66,11 +67,10 @@ contains
         type(pair_loop_profile) :: timing
         type(sparse_columns) :: structure
         type(coefficient_channel), allocatable :: channels(:)
-        integer :: channel, total
+        integer :: channel
         character(6) :: storage
         integer :: storage_status
-        integer, allocatable :: two_electron_counts_by_rank(:)
-        integer :: first_bra_csf_column_index,first_ket_csf_row_index, matrix_element_position, one_electron_coefficient_count, &
+        integer :: first_bra_csf_column_index,first_ket_csf_row_index, matrix_element_position, &
             multipole_rank, bra_csf_column_index, ket_csf_row_index, orbital_a, &
             & orbital_b,packed_orbital_label,angular_coefficient_index,orbital_c, &
             orbital_d, orbital_swap_count, orbital_swap_temporary, first_orbital_pair_label, second_orbital_pair_label, &
@@ -84,14 +84,10 @@ contains
         type(csf_progress_reporter) :: progress
         ! Track this rank's contribution count separately for each V channel.
         stage_start_count = stage_clock()
-        allocate(two_electron_counts_by_rank(0:max_coulomb_multipole_rank), stat=storage_status)
-        if (storage_status /= 0) error stop "compute_spin_angular_coefficients_mpi: cannot allocate two_electron_counts_by_rank"
         if (csf_count >= huge(0)-mpi_process_count) &
             call fail_input_io_mpi(0,output%unit, "spin-angular CSF column loop exceeds integer range")
         first_bra_csf_column_index = 1 + mpi_rank
         matrix_element_position = 0
-        one_electron_coefficient_count = 0
-        two_electron_counts_by_rank = 0
         retained_columns = 0_int64
         reused_pairs = 0
         generated_pairs = 0
@@ -99,7 +95,9 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
-        call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index,batch_capacity)
+        output%sort_capacity = channel_capacity(size(channels),local_csf_ranks,mpi_rank,symmetry_block_index)
+        call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
+            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
             batch_capacity,output%unit,output%next_position+4_int64)
@@ -225,7 +223,7 @@ contains
             end do
         end do
         call record_stage("pair_generation_and_buffering",symmetry_block_index,stage_start_count, &
-            int(one_electron_coefficient_count,int64)+sum(int(two_electron_counts_by_rank,int64)), &
+            channels(31)%appended+sum(channels(32:)%appended), &
             storage="batch")
         call seal_channels(channels)
         call timing%report(symmetry_block_index, include_cache=.false.)
@@ -235,9 +233,9 @@ contains
         call record_stage("csf_and_pair_buffer_release",symmetry_block_index,stage_start_count)
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             write (summary_output_unit,*)
-            write (summary_output_unit,*) one_electron_coefficient_count, " T coefficients generated;"
+            write (summary_output_unit,*) channels(31)%appended, " T coefficients generated;"
             do multipole_rank = 0, max_coulomb_multipole_rank
-                write (summary_output_unit,*) two_electron_counts_by_rank(multipole_rank)," V(k=",multipole_rank, &
+                write (summary_output_unit,*) channels(32+multipole_rank)%appended," V(k=",multipole_rank, &
                     & ") coefficients generated;"
             end do
         end if
@@ -250,14 +248,10 @@ contains
             int(matrix_element_position,int64),storage="direct")
         do channel = 31, 32+max_coulomb_multipole_rank
             stage_start_count = stage_clock()
-            if (channel == 31) then
-                total = one_electron_coefficient_count
-            else
-                total = two_electron_counts_by_rank(channel-32)
-            end if
             storage = channels(channel)%storage()
-            call sort_angular_channel(output,reuse,channels(channel),total,distinct_radial_integral_count)
-            call record_stage("sort_and_output",symmetry_block_index,stage_start_count,int(total,int64),channel, storage)
+            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count)
+            call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
+                channel,storage)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
                 if (channel == 31) then
                     write(summary_output_unit,*) distinct_radial_integral_count," I(ab) integrals;"
@@ -273,7 +267,7 @@ contains
         if (allocated(reuse%blocks)) call report_pair_counts("LBL",symmetry_block_index,mpi_rank,reused_pairs, &
             "regular_pair_visits",generated_pairs)
         ! Reduce the T and V counts only after all local channels have been sorted and written.
-        local_sorted_counts = [int(one_electron_coefficient_count,int64), sum(int(two_electron_counts_by_rank,int64))]
+        local_sorted_counts = [channels(31)%appended, sum(channels(32:)%appended)]
         call mpi_reduce(local_sorted_counts, block_sorted_counts, size(local_sorted_counts), mpi_integer8, mpi_sum, &
             0, mpi_comm_world, reduction_status)
         if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, output%unit, &
@@ -287,11 +281,6 @@ contains
             real(real64), intent(in) :: coefficient
             if (detailed_stage_timing) detail_start = stage_clock()
             call channels(channel_index)%append(bra_csf_column_index,matrix_element_position,label,coefficient)
-            if (channel_index == 31) then
-                one_electron_coefficient_count = one_electron_coefficient_count+1
-            else
-                two_electron_counts_by_rank(channel_index-32) = two_electron_counts_by_rank(channel_index-32)+1
-            end if
             if (detailed_stage_timing) call timing%staging%add(detail_start)
         end subroutine
     end subroutine compute_spin_angular_coefficients_mpi

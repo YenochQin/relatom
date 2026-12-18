@@ -8,7 +8,8 @@ module angular_output
     use posix_services, only: rename_file
     use angular_sparse_storage
     use angular_reader, only: angular_dataset, angular_group, angular_threshold
-    use angular_staging_config, only: segment_capacity
+    use angular_staging_config, only: segment_capacity, batch_capacity
+    use angular_runs, only: sorted_runs, stable_group
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix
     implicit none (type, external)
@@ -24,6 +25,7 @@ module angular_output
     type :: angular_writer
         type(angular_sparse_header) :: header
         type(angular_sparse_block) :: current
+        integer :: last_position = 0, sort_capacity = batch_capacity
         integer :: unit = -1, scratch = -1, block = 0, pending = 0, channel = 0
         integer(int64) :: next_position, group_count = 0, total_csf = 0
         character(:), allocatable :: path, staging_path
@@ -62,6 +64,7 @@ contains
         if (file_storage_size /= 8 .or. storage_size(0) /= 32) call self%check(1,"Unsupported angular byte layout")
         if (kmax > 67) call self%check(1,"Unsupported multipole rank")
         associate(h=>self%header)
+            h%order_kind = 1
             h%rank = rank
             h%rank_count = ranks
             h%generation = generation
@@ -167,25 +170,45 @@ contains
         integer(int64), allocatable :: offsets(:)
         integer(int64) :: remaining,first
         integer :: capacity,status,i,local,n,start
+        logical :: continuation
         associate(b=>self%current,h=>self%header)
             if (size(columns) /= size(values) .or. size(positions) /= size(values)) &
                 call self%check(1,"Angular group dimensions differ")
+            continuation = .false.
+            if (b%group_count > b%channel_offsets(self%channel-30)) then
+                if (label < b%labels(b%group_count)) call self%check(1,"Decreasing angular group label")
+                continuation = label == b%labels(b%group_count)
+            end if
+            if (continuation .and. present(retained)) &
+                call self%check(1,"Unexpected repeated group")
+            if (.not. continuation) self%last_position = 0
             if (present(retained)) then
                 if (.not. present(parent)) call self%check(1,"Missing parent dataset")
-                first = retained%offset
-                remaining = retained%count
-                do while (remaining > 0)
-                    n = int(min(remaining,int(segment_capacity-self%pending,int64)))
-                    start = self%pending+1
-                    call parent%read_values(first,b%positions(start:start+n-1),b%coefficients(start:start+n-1))
-                    self%pending = self%pending+n
-                    if (self%pending == segment_capacity) call self%flush_segment()
-                    first = first+n
-                    remaining = remaining-n
-                end do
+                if (parent%file%header%order_kind == 0) then
+                    call convert_parent_group(self,parent,retained)
+                else
+                    first = retained%offset
+                    remaining = retained%count
+                    do while (remaining > 0)
+                        n = int(min(remaining,int(segment_capacity-self%pending,int64)))
+                        start = self%pending+1
+                        call parent%read_values(first,b%positions(start:start+n-1),b%coefficients(start:start+n-1))
+                        self%last_position = b%positions(start+n-1)
+                        self%pending = self%pending+n
+                        if (self%pending == segment_capacity) call self%flush_segment()
+                        first = first+n
+                        remaining = remaining-n
+                    end do
+                end if
+                if (size(positions) > 0) then
+                    if (positions(1) <= parent%current%sparse_positions) call self%check(1,"Overlapping LBL positions")
+                end if
                 b%contribution_count = b%contribution_count+retained%count
             end if
             do i = 1, size(values)
+                if (positions(i) < self%last_position) &
+                    call self%check(1,"Decreasing canonical angular position")
+                self%last_position = positions(i)
                 if (columns(i) <= h%rank .or. columns(i) > b%csf_count .or. &
                     mod(columns(i)-1,h%rank_count) /= h%rank) call self%check(1,"Invalid angular column")
                 local = (columns(i)-1)/h%rank_count+1
@@ -198,6 +221,10 @@ contains
                 if (self%pending == segment_capacity) call self%flush_segment()
             end do
             b%contribution_count = b%contribution_count+size(values,kind=int64)
+            if (continuation) then
+                b%group_offsets(b%group_count+1) = b%contribution_count
+                return
+            end if
             capacity = size(b%labels)
             if (b%group_count == capacity) then
                 if (capacity >= huge(0)/2) call self%check(1,"Angular directory overflow")
@@ -212,6 +239,62 @@ contains
             b%labels(b%group_count) = label
             b%group_offsets(b%group_count+1) = b%contribution_count
         end associate
+    end subroutine
+
+    ! A heap parent has no emission ordinals. For each mapped label, stable
+    ! position order is sufficient only if every position occurs exactly once.
+    subroutine convert_parent_group(self,parent,group)
+        class(angular_writer), intent(inout) :: self
+        type(angular_dataset), intent(inout) :: parent
+        type(angular_group), intent(in) :: group
+        type(sorted_runs) :: runs
+        integer, allocatable :: columns(:),positions(:),keys(:)
+        real(real64), allocatable :: values(:)
+        integer :: capacity,status,n
+        integer(int64) :: consumed
+
+        capacity = int(min(group%count,int(self%sort_capacity,int64)))
+        allocate(columns(capacity),positions(capacity),keys(capacity),values(capacity),stat=status)
+        call self%check(status,"Allocate LBL conversion batch")
+        if (group%count > capacity) &
+            call runs%start(self%staging_path//".parent",self%block,self%channel,capacity)
+        consumed = 0
+        do while (consumed < group%count)
+            n = int(min(group%count-consumed,int(capacity,int64)))
+            call parent%read_values(group%offset+consumed,positions(:n),values(:n))
+            ! The validated parent structure is copied as a prefix. No column lookup is needed.
+            columns(:n) = 0
+            keys(:n) = positions(:n)
+            if (group%count > capacity) then
+                call runs%append(columns(:n),positions(:n),keys(:n),values(:n))
+            else
+                call stable_group(columns,positions,keys,values)
+                call emit_unique(n)
+            end if
+            consumed = consumed+n
+        end do
+        if (group%count <= capacity) return
+        call runs%finish(group%count)
+        do while (runs%offset < group%count)
+            call runs%next(columns,positions,keys,values,n)
+            call emit_unique(n)
+        end do
+    contains
+        subroutine emit_unique(length)
+            integer, intent(in) :: length
+            integer :: i
+            do i = 1,length
+                if (positions(i) == self%last_position) &
+                    call self%check(1,"Duplicate heap parent key. Rebuild parent with n")
+                if (positions(i) < self%last_position .or. positions(i) /= keys(i) .or. &
+                    positions(i) > parent%current%sparse_positions) call self%check(1,"Invalid LBL position order")
+                self%last_position = positions(i)
+                self%pending = self%pending+1
+                self%current%positions(self%pending) = positions(i)
+                self%current%coefficients(self%pending) = values(i)
+                if (self%pending == segment_capacity) call self%flush_segment()
+            end do
+        end subroutine
     end subroutine
 
     subroutine end_channel(self,channel)

@@ -21,7 +21,7 @@ contains
         type(angular_dataset), intent(inout) :: dataset
         character(*), intent(in) :: path
         integer, intent(in) :: maximum_blocks
-        integer(int64) :: identity(14+4*maximum_blocks), reference(14+4*maximum_blocks)
+        integer(int64) :: identity(15+4*maximum_blocks), reference(15+4*maximum_blocks)
         integer :: status, i, j
         call dataset%open(path,mpi_rank,mpi_process_count,maximum_blocks)
         identity = 0
@@ -29,16 +29,17 @@ contains
             identity(:10) = [h%generation,h%block_count,h%csf_count,h%orbital_count,h%electron_count, &
                 h%core_subshell_count,int(h%max_multipole_rank,int64),int(h%interaction_flags,int64), &
                 int(h%segment_capacity,int64),transfer(h%cutoff,0_int64)]
+            identity(15) = h%order_kind
             identity(11:14) = transfer(h%basis_sha256,[0_int64],4)
             do i = 1, size(b)
-                j = 14+4*(i-1)
+                j = 15+4*(i-1)
                 identity(j+1:j+4) = [int(b(i)%two_j,int64),int(b(i)%parity,int64),b(i)%csf_count,b(i)%cutoff]
             end do
         end associate
         reference = identity
         call mpi_bcast(reference,size(reference),mpi_integer8,0,mpi_comm_world,status)
         if (status /= mpi_success .or. any(reference /= identity)) &
-            call fail_input_io_mpi(status,dataset%file%unit,"inconsistent spin-angular shard generation or basis")
+            call fail_input_io_mpi(status,dataset%file%unit,"inconsistent spin-angular shard generation, order or basis")
     end subroutine
 
     subroutine open_calculation_mcp(core,maximum_blocks,labels,path)

@@ -63,6 +63,9 @@ contains
             if (status /= mpi_success) call fail_input_io_mpi(status,unit,"Broadcast LBL blocks")
             call mpi_bcast(parent%orbitals,size(parent%orbitals),mpi_integer,0,mpi_comm_world,status)
             if (status /= mpi_success) call fail_input_io_mpi(status,unit,"Broadcast LBL orbitals")
+            if (any(parent%orbitals < 1) .or. any(parent%orbitals > orbital_count) .or. &
+                any(parent%orbitals(2:) <= parent%orbitals(:size(parent%orbitals)-1))) &
+                call fail_input_io_mpi(0,unit,"LBL orbital map must be strictly increasing")
             do block = 1, symmetry_block_count
                 source = parent%blocks(block)
                 if (source == 0) cycle

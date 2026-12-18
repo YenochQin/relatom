@@ -6,6 +6,7 @@ module rangular_profile
 
     ! Module interface
     private
+    public :: record_stage_seconds
     public :: open_stage_profile, close_stage_profile, stage_clock, record_stage, detailed_stage_timing
 
     type, public :: stage_total

@@ -16,14 +16,19 @@
 [版本 1 格式](../../../docs/plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#52-版本-1-字节协议)以
 `CSF--ANG` 开头，以 `ANG-DONE` 结束。每块包含列末端、行号、按通道排列的积分组目录和分段位置、系数数组。
 写者核对稀疏位置所属列，最终贡献只保存位置与系数。重复项和系数原始位保留。
-[共享排序](../../lib/spin-angular_support/angular_group_sort.f90)沿用原有堆排序，最大通道仍需在内存中排序。
+[共享排序](../../lib/spin-angular_support/angular_group_sort.f90)固定写规范序，按标签稳定分组，
+保留同位置的发射次序。通道缓冲按需增长，达到上限后将有序批写盘，按相邻源区间两路归并。
+`RELATOM_ANGULAR_SORT_MIB` 设置每进程排序数组的预算上限（正整数，默认 64 MiB）。
+Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收紧预算。目录、物理段、CSF 和运行库另计。
+`sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
+原序父层按组重排，发现同组重复位置时拒绝复用，请用 `n` 重算父层。
 
-CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的暂存容量，默认 4096。
+CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。
 使用新构建目录或更新以往设为 0 的缓存项。生成和求解程序应配套更新。
 
 [写者](../../lib/spin-angular_support/angular_output.f90)先独占创建目标旁的 `.part-<generation>`，
-超出暂存容量的通道写入私有 `.batch.NN`。每块排序后的段先写入 `.segments`，
+超出暂存容量的通道写入私有 `.batch.NN`。规范序归并交替使用该文件及其 `.merge` 文件。每块排序后的段先写入 `.segments`，
 组目录确定后再复制到主文件。成功后删除私有流，关闭并改名发布。失败后保留现场，不能从半成品续写。
 
 ## 诊断与基准选项

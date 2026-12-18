@@ -2,6 +2,7 @@
 ! with synthetic data. No angular kernels or radial solvers are used.
 program angular_staging_probe
     use iso_fortran_env, only: int64, real64
+    use angular_runs, only: stable_group
     use angular_columns, only: sparse_columns, serial_fits
     use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels, load_sort_input
     implicit none (type, external)
@@ -16,6 +17,11 @@ program angular_staging_probe
 
     call get_command_argument(1,scenario)
     read(*,*) capacity,n
+    if (index(scenario,"canonical") == 1) then
+        call verify_canonical()
+        print *, "verified"
+        stop
+    end if
     call initialize_channels(buffers,"fixture",0,2,capacity)
     do i = 1, n
         call buffers(31)%append(i,2*i,217,coefficient(i))
@@ -92,6 +98,52 @@ program angular_staging_probe
     close(unit)
     print *, "verified"
 contains
+    subroutine verify_canonical()
+        integer :: item,used,key,expected,offset
+        integer, parameter :: keys(5) = [65537,1,65537,16777217,257]
+        integer, parameter :: ascending(4) = [1,257,65537,16777217]
+        if (scenario == "canonical-grow") then
+            call initialize_channels(buffers,"fixture",0,2,1,canonical=.true.,limit=capacity)
+        else
+            call initialize_channels(buffers,"fixture",0,2,capacity,canonical=.true.)
+        end if
+        do item = 1,n
+            call buffers(31)%append(item,1+(item-1)/8,keys(1+mod(item-1,5)),coefficient(item))
+        end do
+        call seal_channels(buffers)
+        if ((n > capacity) .neqv. (buffers(31)%batches > 0)) error stop "unexpected spill decision"
+        if (n > capacity) then
+            if (scenario == "canonical-header") write(buffers(31)%runs%unit,pos=1) -1_int64
+            if (scenario == "canonical-extra") write(buffers(31)%runs%unit) "!"
+            call buffers(31)%merge_runs(2,31)
+            allocate(columns(capacity),positions(capacity),labels(capacity),values(capacity))
+        else
+            call load_sort_input(31,2,n,columns,positions,labels,values,buffers(31))
+            call stable_group(columns,positions,labels,values)
+        end if
+        used = n
+        if (n > capacity) used = 0
+        offset = 0
+        expected = 0
+        do key = 1,size(ascending)
+            do item = 1,n
+                if (keys(1+mod(item-1,5)) /= ascending(key)) cycle
+                if (offset == used) then
+                    call buffers(31)%runs%next(columns,positions,labels,values,used)
+                    offset = 0
+                end if
+                offset = offset+1
+                expected = expected+1
+                if (columns(offset) /= item .or. positions(offset) /= 1+(item-1)/8 .or. &
+                    labels(offset) /= ascending(key)) error stop "canonical emission order"
+                if (transfer(values(offset),0_int64) /= transfer(coefficient(item),0_int64)) &
+                    error stop "canonical coefficient bits"
+            end do
+        end do
+        if (expected /= n .or. offset /= used) error stop "canonical length"
+        if (n > capacity .and. buffers(31)%runs%offset /= n) error stop "canonical tail"
+    end subroutine
+
     real(real64) function coefficient(index)
         integer, intent(in) :: index
         coefficient = merge(-0.0_real64,real(index,real64),mod(index,2)==0)

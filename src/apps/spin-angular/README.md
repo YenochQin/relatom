@@ -18,21 +18,25 @@ MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿�
 [版本 1 格式](../../../docs/plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#52-版本-1-字节协议)以
 `CSF--ANG` 开头，以 `ANG-DONE` 结束。每块包含列末端、行号、按通道排列的积分组目录和分段位置、系数数组。
 写者核对稀疏位置所属列，最终贡献只保存位置与系数。重复项和系数原始位保留。
-[共享排序](../../lib/spin-angular_support/angular_group_sort.f90)沿用原有堆排序，最大通道仍需在内存中排序。
+[共享排序](../../lib/spin-angular_support/angular_group_sort.f90)固定写规范序，按标签稳定分组，
+保留同位置的发射次序。通道缓冲按需增长，达到上限后将有序批写盘，按相邻源区间两路归并。
+`RELATOM_ANGULAR_SORT_MIB` 设置每进程排序数组的预算上限（正整数，默认 64 MiB）。
+Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收紧预算。目录、物理段、CSF 和运行库另计。
+`sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
 
-CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的暂存容量，默认 4096。
+CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。
 使用新构建目录或更新以往设为 0 的缓存项。生成和求解程序应配套更新。
 
 [写者](../../lib/spin-angular_support/angular_output.f90)先独占创建目标旁的 `.part-<generation>`，
-超出暂存容量的通道写入私有 `.batch.NN`。每块排序后的段先写入 `.segments`，
+超出暂存容量的通道写入私有 `.batch.NN`。规范序归并交替使用该文件及其 `.merge` 文件。每块排序后的段先写入 `.segments`，
 组目录确定后再复制到主文件。成功后删除私有流，关闭并改名发布。失败后保留现场，不能从半成品续写。
 
 ## 计算流程
 
 1. 读 V3 描述符头和交互设置，保留原对称性块及块内 CSF 顺序。按块安装占据、单壳层态与累计耦合编码。[程序入口](../spin-angular/rangular_main.f90) · [描述符与选项](../spin-angular/rangular_input.f90)
 2. 每块按 bra 列遍历从 1 到该列号的 ket 行。对角元总是占用一个稀疏位置，非对角元在首条保留贡献出现时取得位置。T 表示非对角的一电子标量贡献，$V^{(k)}$ 表示多极阶 $k$ 的二电子 Coulomb 贡献。直接单极项由 MCDHF 另行装配。[角系数主循环](../spin-angular/compute_mcp_angular_coefficients.f90) · [MCDHF 矩阵装配](../mcdhf/assemble_hamiltonian_block.f90)
-3. T 用排序后的轨道对 $a,b$ 标记积分。V 先分别排序密度对 $(a,c)$ 和 $(b,d)$，再按两对的标签顺序打包。各通道按打包标签堆排序。可选的块内缓存按完整的 CSF 对状态匹配，以原顺序恢复系数并映回当前轨道编号。[通道排序](../../lib/spin-angular_support/angular_group_sort.f90) · [CSF 对复用](../spin-angular/rangular_reuse.f90)
+3. T 用排序后的轨道对 $a,b$ 标记积分。V 先分别排序密度对 $(a,c)$ 和 $(b,d)$，再按两对的标签顺序打包。各通道按打包标签分组。可选的块内缓存按完整的 CSF 对状态匹配，以原顺序恢复系数并映回当前轨道编号。[通道排序](../../lib/spin-angular_support/angular_group_sort.f90) · [CSF 对复用](../spin-angular/rangular_reuse.f90)
 
 ## 诊断与基准选项
 

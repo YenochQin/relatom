@@ -168,7 +168,12 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
         missing.append("sparsity_scratch_readback")
     if "sparsity_final_write" not in stage_totals:
         missing.append("sparsity_final_write")
-    for name in ("sort_heap_order", "sort_group_and_write"):
+    run_order = stage_totals.get("sort_run_order", {})
+    run_seconds = run_order.get("wall_seconds", 0.0)
+    run_records = run_order.get("records", 0)
+    merge_passes = stage_totals.get("sort_merge_pass", {})
+    order_stage = "sort_stable_order" if "sort_stable_order" in stage_totals else "sort_heap_order"
+    for name in (order_stage, "sort_group_and_write"):
         if name not in stage_totals:
             missing.append(name)
     if disk_sort and "sort_scratch_readback" not in stage_totals:
@@ -204,10 +209,20 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
             },
             "readback": readback,
             "grouping_and_final_write": {
+                "initial_run_frames": records_by_stage.get("sort_run_frames", 0),
+                "initial_run_records": run_records,
+                "initial_run_order_seconds": run_seconds,
+                "initial_run_payload_mib_per_second": (
+                    20 * run_records / (1024**2 * run_seconds) if run_seconds else None
+                ),
+                "merge_passes_across_channels": merge_passes.get("rows", 0),
+                "merge_records_across_passes": merge_passes.get("records", 0),
+                "merge_seconds": merge_passes.get("wall_seconds", 0.0),
+                "sort_stable_order_seconds": stage_totals.get("sort_stable_order", {}).get("wall_seconds"),
                 "sort_heap_order_seconds": stage_totals.get("sort_heap_order", {}).get("wall_seconds"),
                 "sort_group_and_write_seconds": stage_totals.get("sort_group_and_write", {}).get("wall_seconds"),
                 "sparsity_final_write_seconds": stage_totals.get("sparsity_final_write", {}).get("wall_seconds"),
-                "status": "present" if {"sort_heap_order", "sort_group_and_write",
+                "status": "present" if {order_stage, "sort_group_and_write",
                                          "sparsity_final_write"} <= set(stage_totals) else "missing",
             },
             "directory_and_publish": {

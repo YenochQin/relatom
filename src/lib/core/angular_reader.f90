@@ -18,6 +18,7 @@ module angular_reader
     type :: angular_dataset
         type(angular_sparse_file) :: file
         type(angular_sparse_block) :: current
+        type(angular_sparse_order_state) :: order
         character(64) :: basis_id
         integer :: block = 0
         integer(int64) :: segment = -1, reads = 0, payload_bytes = 0, unreported_directory_bytes = 0
@@ -42,10 +43,10 @@ contains
         if (status /= 0) call fail_file_io("Open "//path,status,message)
         associate(h=>self%file%header)
             if (h%rank /= rank .or. h%rank_count /= ranks .or. h%orbital_radix /= orbital_index_radix .or. &
-                h%order_kind /= 0 .or. h%block_count > maximum_blocks .or. h%orbital_count > max_orbitals .or. &
+                h%block_count > maximum_blocks .or. h%orbital_count > max_orbitals .or. &
                 h%csf_count >= huge(0) .or. h%electron_count > huge(0) .or. h%max_multipole_rank > 67 .or. &
                 transfer(h%cutoff,0_int64) /= transfer(angular_threshold,0_int64)) &
-                call fail_file_io("Open "//path,0,"Incompatible rank, dimensions, order, radix or cutoff")
+                call fail_file_io("Open "//path,0,"Incompatible rank, dimensions, radix or cutoff")
             write(self%basis_id,'(32(z2.2))') h%basis_sha256
         end associate
         do i = 1, 64
@@ -77,6 +78,7 @@ contains
         end associate
         self%unreported_directory_bytes = self%current%data_offset-self%current%directory_offset
         self%block = block
+        call reset_sparse_order_state(self%order)
         self%segment = -1
     end subroutine
 
@@ -109,7 +111,6 @@ contains
         integer(int64) :: capacity, segment, local, done, n, start, i
         integer :: status
         character(512) :: message
-        type(angular_sparse_order_state) :: state
 
         if (offset < 0 .or. offset > self%current%contribution_count-size(values) .or. &
             size(positions) /= size(values)) call fail_file_io("Read angular window",0,"Invalid range",self%block)
@@ -121,8 +122,11 @@ contains
         do while (done < size(values))
             segment = (offset+done)/capacity
             if (self%segment /= segment) then
+                ! A seek starts a new validation interval. Adjacent physical segments
+                ! share order state even when read in separate consumer windows.
+                if (segment /= self%segment+1) call reset_sparse_order_state(self%order)
                 call read_angular_sparse_segment(self%file,int(self%block,int64),segment,self%positions,self%values, &
-                    status,message,state,self%current)
+                    status,message,self%order,self%current)
                 if (status /= 0) call fail_file_io("Read angular segment",status,message,self%block)
                 self%segment = segment
                 self%reads = self%reads+1

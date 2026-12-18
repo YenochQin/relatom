@@ -1,5 +1,6 @@
 module sort_mcp_coefficients_in_memory_interface
     use input_error_handling, only: fail_file_io, close_output, open_required_file
+    use angular_runs, only: stable_group
     implicit none (type, external)
 
     ! Module interface
@@ -28,7 +29,6 @@ contains
         integer :: record_status
         character(512) :: record_message
         integer :: mcp_append_unit
-        integer :: heap_parent_index, heap_child_index
 
         ! Arguments
         integer, intent(in) :: mcp_channel_index
@@ -39,15 +39,14 @@ contains
         character, intent(in) :: output_file_prefix*(*)
 
         ! Local declarations
-        integer :: channel_number_text_length, coefficient_index, heap_root_index, &
-            & heap_end_index, saved_csf_column, saved_matrix_position, &
-            & saved_orbital_label, group_coefficient_index, group_orbital_label, first_group_index, &
+        integer :: channel_number_text_length, coefficient_index, &
+            & group_coefficient_index, group_orbital_label, first_group_index, &
                 & last_group_index, &
             & group_contribution_count, orbital_a, orbital_b, multipole_rank, orbital_d, orbital_c, &
             channel_array_index
-        real(real64) :: saved_angular_coefficient
         character :: channel_number_text*2
         character (len = len (output_file_prefix) + 3):: file_path
+        integer :: saved_orbital_label
         integer(int64) :: sort_start_count, write_start_count
 
         if(mcp_channel_index == 31) then
@@ -65,67 +64,12 @@ contains
 
         call open_required_file(mcp_append_unit, file_path, action="write", &
             status="old", form="unformatted", position="append")
-        ! Heapsort after Press et al. Move the column, position and coefficient with each label.
         sort_start_count = stage_clock()
-        if (coefficient_count > 1) then
-            heap_root_index = coefficient_count/2 + 1
-            heap_end_index = coefficient_count
-            do
-                if (heap_root_index > 1) then
-                    heap_root_index = heap_root_index - 1
-                    saved_angular_coefficient = channel_coefficients(heap_root_index,channel_array_index)
-                    saved_csf_column = channel_csf_columns(heap_root_index,channel_array_index)
-                    saved_matrix_position = channel_matrix_positions(heap_root_index,channel_array_index)
-                    saved_orbital_label = channel_packed_orbital_labels(heap_root_index,channel_array_index)
-                else
-                    saved_angular_coefficient = channel_coefficients(heap_end_index,channel_array_index)
-                    saved_csf_column = channel_csf_columns(heap_end_index,channel_array_index)
-                    saved_matrix_position = channel_matrix_positions(heap_end_index,channel_array_index)
-                    saved_orbital_label = channel_packed_orbital_labels(heap_end_index,channel_array_index)
-                    channel_coefficients(heap_end_index,channel_array_index) = channel_coefficients(1,channel_array_index)
-                    channel_csf_columns(heap_end_index,channel_array_index) = channel_csf_columns(1,channel_array_index)
-                    channel_matrix_positions(heap_end_index,channel_array_index) = channel_matrix_positions(1,channel_array_index)
-                    channel_packed_orbital_labels(heap_end_index,channel_array_index) = channel_packed_orbital_labels(1, &
-                        & channel_array_index)
-                    heap_end_index = heap_end_index - 1
-                    if (heap_end_index == 1) then
-                        channel_coefficients(1,channel_array_index) = saved_angular_coefficient
-                        channel_csf_columns(1,channel_array_index) = saved_csf_column
-                        channel_matrix_positions(1,channel_array_index) = saved_matrix_position
-                        channel_packed_orbital_labels(1,channel_array_index) = saved_orbital_label
-                        exit
-                    end if
-                end if
-                heap_parent_index = heap_root_index
-                heap_child_index = heap_root_index + heap_root_index
-                do while (heap_child_index <= heap_end_index)
-                    if (heap_child_index < heap_end_index) then
-                        if (channel_packed_orbital_labels(heap_child_index,channel_array_index) < &
-                            & channel_packed_orbital_labels(heap_child_index+1,channel_array_index)) heap_child_index = &
-                                & heap_child_index + 1
-                    end if
-                    if (saved_orbital_label < channel_packed_orbital_labels(heap_child_index,channel_array_index)) then
-                        channel_coefficients(heap_parent_index,channel_array_index) = channel_coefficients(heap_child_index, &
-                            & channel_array_index)
-                        channel_csf_columns(heap_parent_index,channel_array_index) = channel_csf_columns(heap_child_index, &
-                            & channel_array_index)
-                        channel_matrix_positions(heap_parent_index,channel_array_index) = &
-                            & channel_matrix_positions(heap_child_index,channel_array_index)
-                        channel_packed_orbital_labels(heap_parent_index,channel_array_index) = &
-                            & channel_packed_orbital_labels(heap_child_index,channel_array_index)
-                        heap_parent_index = heap_child_index
-                        heap_child_index = heap_child_index + heap_child_index
-                    else
-                        heap_child_index = heap_end_index + 1
-                    end if
-                end do
-                channel_coefficients(heap_parent_index,channel_array_index) = saved_angular_coefficient
-                channel_csf_columns(heap_parent_index,channel_array_index) = saved_csf_column
-                channel_matrix_positions(heap_parent_index,channel_array_index) = saved_matrix_position
-                channel_packed_orbital_labels(heap_parent_index,channel_array_index) = saved_orbital_label
-            end do
-        end if
-        call record_stage("sort_heap_order", symmetry_block_index, sort_start_count, &
+        call stable_group(channel_csf_columns(:coefficient_count,channel_array_index), &
+            channel_matrix_positions(:coefficient_count,channel_array_index), &
+            channel_packed_orbital_labels(:coefficient_count,channel_array_index), &
+            channel_coefficients(:coefficient_count,channel_array_index))
+        call record_stage("sort_stable_order", symmetry_block_index, sort_start_count, &
             int(coefficient_count,int64), mcp_channel_index, "memory")
         write_start_count = stage_clock()
         ! Append the block header after the channel-wide header written at startup.
