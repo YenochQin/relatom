@@ -380,9 +380,9 @@ Ni/Zn 高角动量、调试和摘要输出，以及复估屏蔽常数。24 份�
 | 位置 | 已处理的命名内容 |
 | --- | --- |
 | [串行角系数生成](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) · [MPI 角系数生成](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90) | 区分 bra 列、ket 行、稀疏矩阵位置、积分标签、贡献索引和各多极秩的角系数计数。 |
-| [串行内存排序](../../src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90) · [MPI 分片排序](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90) | 区分排序记录位置、同一径向积分的分组边界、轨道标签和诊断报告使用的多极秩。 |
+| [串行内存排序](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90) · [MPI 分片排序](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90) | 区分排序记录位置、同一径向积分的分组边界、轨道标签和诊断报告使用的多极秩。 |
 | [串行角系数缓存](../../src/apps/spin-angular/rangular_reuse.f90) | 区分哈希桶、缓存项、键字偏移、贡献偏移、轨道映射和命中统计。 |
-| [串行临时文件](../../src/apps/spin-angular/open_temporary_mcp_channels.f90) · [MPI 稀疏结构](../../src/apps/spin-angular_mpi/write_mcp_sparsity.f90) | 区分 MCP 通道号、输出前缀、对称块编号和稀疏项索引。 |
+| [串行临时文件](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/open_temporary_mcp_channels.f90) · [MPI 稀疏结构](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90) | 区分 MCP 通道号、输出前缀、对称块编号和稀疏项索引。 |
 
 GNU Fortran 16.2.1 的 Check 和 Release 各通过 9 项定向 CTest。两种配置分别完成 11 组改名前后对照，覆盖串行和 MPI 1、2、4 ranks、
 全相互作用、一阶限制、串行缓存与 LBL 复用。串行 MCP 及缓存统计文件逐字节一致。MPI 分片先通过结构和批次一致性校验，

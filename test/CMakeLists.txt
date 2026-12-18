@@ -175,19 +175,6 @@ if(Python3_Interpreter_FOUND)
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
         file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
-        if(TARGET spin-angular)
-            set(angular_serial_dir "${PROJECT_SOURCE_DIR}/src/apps/spin-angular")
-            add_executable(test.angular_serial_sort rangular/angular_serial_sort_probe.f90
-                "${angular_serial_dir}/sort_mcp_coefficients.f90"
-                "${angular_serial_dir}/sort_mcp_coefficients_in_memory.f90"
-                "${angular_serial_dir}/write_mcp_sparsity.f90"
-                "${angular_serial_dir}/write_mcp_sparsity_summary.f90")
-            setup_fortran_modules(test.angular_serial_sort)
-            target_link_libraries_Fortran(test.angular_serial_sort PRIVATE rangular_support core grasp_shared)
-            add_test(NAME angular_staging_serial COMMAND "${Python3_EXECUTABLE}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_serial_sort.py" $<TARGET_FILE:test.angular_serial_sort>)
-            set_tests_properties(angular_staging_serial PROPERTIES TIMEOUT 60)
-        endif()
         add_executable(test.angular_staging rangular/angular_staging_probe.f90)
         target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core grasp_shared)
         add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
@@ -240,8 +227,15 @@ if(Python3_Interpreter_FOUND)
         endif()
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular AND TARGET mcdhf)
+        add_executable(test.angular_cache angular_cache_probe.F90)
+        target_link_libraries_Fortran(test.angular_cache PRIVATE rmcdhf_common core grasp_shared)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+            target_sources(test.angular_cache PRIVATE angular_cache_allocation.c)
+            target_compile_definitions(test.angular_cache PRIVATE CACHE_WRAP_MALLOC)
+            target_link_options(test.angular_cache PRIVATE "LINKER:--wrap=malloc")
+        endif()
         add_test(NAME serial_mcp_identity COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test_serial_mcp_identity.py" $<TARGET_FILE_DIR:mcdhf>)
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_serial_mcp_identity.py" $<TARGET_FILE_DIR:mcdhf> --probe $<TARGET_FILE:test.angular_cache>)
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular AND TARGET mcdhf AND TARGET ci-solver)
         add_test(NAME state_workflow_serial COMMAND "${Python3_EXECUTABLE}"
@@ -254,19 +248,9 @@ if(Python3_Interpreter_FOUND)
         endif()
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular_mpi AND TARGET mcdhf_mpi AND MPIEXEC_EXECUTABLE)
-        add_executable(test.indexed_mcp f2018/indexed_mcp_roundtrip.f90
-            "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/native_lbl_reuse.f90"
-            "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90"
-            "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi/write_mcp_sparsity_summary_mpi.f90")
-        setup_fortran_modules(test.indexed_mcp)
-        target_link_libraries_Fortran(test.indexed_mcp PRIVATE rangular_support mpi_module core grasp_shared)
-        add_test(NAME angular_staging_indexed COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_indexed.py"
-            "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" $<TARGET_FILE:test.indexed_mcp>)
-        set_tests_properties(angular_staging_indexed PROPERTIES TIMEOUT 90 PROCESSORS 2 LABELS "f2018_io;f2018_mpi")
         add_test(NAME mcdhf_mcp_paths COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_rmcdhf_mcp_paths.py" $<TARGET_FILE_DIR:wfn-estimator>
-            --mpiexec "${MPIEXEC_EXECUTABLE}" --probe $<TARGET_FILE:test.indexed_mcp>)
+            --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(mcdhf_mcp_paths PROPERTIES PROCESSORS 2 TIMEOUT 180)
     endif()
     if(TARGET wfn-estimator AND TARGET ci-solver)

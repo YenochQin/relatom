@@ -10,7 +10,7 @@
 | 工作目录与输入错误 | [mpi_work_paths.f90](mpi_work_paths.f90)、[mpi_change_directory.f90](mpi_change_directory.f90)、[mpi_current_directory.f90](mpi_current_directory.f90)、[mpi_make_directory.f90](mpi_make_directory.f90)、[mpi_io_errors.f90](mpi_io_errors.f90) |
 | 组态状态函数（CSF）完整基组、RCI 分块读取和 RMCDHF 输入 | [mpi_csf_basis_input.f90](mpi_csf_basis_input.f90)、[mpi_csf_block_input.f90](mpi_csf_block_input.f90)、[mpi_rmcdhf_csf_input.f90](mpi_rmcdhf_csf_input.f90)、[mpi_csf_collectives.f90](mpi_csf_collectives.f90) |
 | 核参数与径向波函数输入 | [mpi_nucleus_input.f90](mpi_nucleus_input.f90)、[mpi_radial_wavefunction_file.f90](mpi_radial_wavefunction_file.f90)、[mpi_radial_wavefunction_reader.f90](mpi_radial_wavefunction_reader.f90) |
-| 角系数分片与 RCI 复用校验 | [mpi_indexed_mcp.f90](mpi_indexed_mcp.f90)、[mpi_mcp_calculation_input.f90](mpi_mcp_calculation_input.f90)、[mpi_reuse_checksum.f90](mpi_reuse_checksum.f90) |
+| 角系数分片与 RCI 复用校验 | [mpi_mcp_calculation_input.f90](mpi_mcp_calculation_input.f90)、[mpi_reuse_checksum.f90](mpi_reuse_checksum.f90) |
 | 稀疏矩阵乘法和 Davidson 初始向量 | [mpi_sparse_matrix_product.f90](mpi_sparse_matrix_product.f90)、[mpi_initial_eigenvectors.f90](mpi_initial_eigenvectors.f90) |
 
 ## MPI 运行日志

@@ -786,56 +786,62 @@ def check_metadata_limits(probe: Path, folder: Path) -> None:
     limit_path = write_mutation(folder, "position-limit", bytes(mutated))
     run_probe(probe, "--verify-metadata", str(limit_path), expect_ok=False)
 
-    # A 2+ GiB sparse file exercises int64 offsets and metadata-only open without payload allocation.
-    channels = 3
+    # Cross the signed and unsigned 32-bit boundaries without allocating the intervening payload.
     capacity = 65536
-    contribution_count = 200_000_000
-    local_columns, sparse_positions = 2, 3
-    sparse_len = align8(4 * (local_columns + 1 + sparse_positions))
-    directory_len = align8(8 * (channels + 1) + 8 * 2 + 4)
-    data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len + directory_len
-    full, remainder = divmod(contribution_count, capacity)
-    data_len = full * segment_length(capacity) + (segment_length(remainder) if remainder else 0)
-    block_end = data_off + data_len
-    footer_start = block_end
-    file_size = footer_start + FOOTER_BYTES
-    assert file_size > 2**31
-    header_values = list(parsed["header"].values())
-    header_values[HEADER_FIELDS.index("capacity")] = capacity
-    header_values[HEADER_FIELDS.index("footer_start")] = footer_start
-    header_bytes = HEADER.pack(*header_values)
-    block_values = list(parsed["blocks"][0][name] for name in BLOCK_FIELDS)
-    block_values[BLOCK_FIELDS.index("group_count")] = 1
-    block_values[BLOCK_FIELDS.index("contribution_count")] = contribution_count
-    block_values[BLOCK_FIELDS.index("sparse_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES
-    block_values[BLOCK_FIELDS.index("directory_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len
-    block_values[BLOCK_FIELDS.index("data_offset")] = data_off
-    block_values[BLOCK_FIELDS.index("block_end")] = block_end
-    block_bytes = BLOCK.pack(*block_values)
-    directory = (
-        struct.pack("<4q", 0, 1, 1, 1)
-        + struct.pack("<2q", 0, contribution_count)
-        + struct.pack("<i", 217)
-        + b"\x00" * (directory_len - 8 * 4 - 8 * 2 - 4)
-    )
-    sparse = original[block["sparse_off"]:block["sparse_off"] + sparse_len]
-    footer = FOOTER.pack(file_size, 42, FOOTER_MAGIC)
-    huge_path = folder / "metadata-large.spin-angular"
-    with huge_path.open("wb") as stream:
-        stream.write(header_bytes)
-        stream.write(block_bytes)
-        stream.write(sparse)
-        stream.write(directory)
-        stream.seek(footer_start)
-        stream.write(footer)
-    assert huge_path.stat().st_size == file_size
-    run_probe(probe, "--verify-metadata", str(huge_path))
-    # A wrong length in the far-away footer is still detected.
-    with huge_path.open("r+b") as stream:
-        stream.seek(footer_start)
-        stream.write(FOOTER.pack(file_size - 8, 42, FOOTER_MAGIC))
-    run_probe(probe, "--verify-metadata", str(huge_path), expect_ok=False)
-    huge_path.unlink()
+    channels = 3
+    for contribution_count in (2**31 - 1, 2**31, 2**31 + 1, 2**32 + 1):
+        local_columns, sparse_positions = 2, 3
+        sparse_len = align8(4 * (local_columns + 1 + sparse_positions))
+        directory_len = align8(8 * (channels + 1) + 8 * 2 + 4)
+        data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len + directory_len
+        full, remainder = divmod(contribution_count, capacity)
+        data_len = full * segment_length(capacity) + (segment_length(remainder) if remainder else 0)
+        block_end = data_off + data_len
+        footer_start = block_end
+        file_size = footer_start + FOOTER_BYTES
+        assert file_size > 2**31
+        header_values = list(parsed["header"].values())
+        header_values[HEADER_FIELDS.index("capacity")] = capacity
+        header_values[HEADER_FIELDS.index("footer_start")] = footer_start
+        header_bytes = HEADER.pack(*header_values)
+        block_values = list(parsed["blocks"][0][name] for name in BLOCK_FIELDS)
+        block_values[BLOCK_FIELDS.index("group_count")] = 1
+        block_values[BLOCK_FIELDS.index("contribution_count")] = contribution_count
+        block_values[BLOCK_FIELDS.index("sparse_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES
+        block_values[BLOCK_FIELDS.index("directory_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len
+        block_values[BLOCK_FIELDS.index("data_offset")] = data_off
+        block_values[BLOCK_FIELDS.index("block_end")] = block_end
+        block_bytes = BLOCK.pack(*block_values)
+        directory = (
+            struct.pack("<4q", 0, 1, 1, 1)
+            + struct.pack("<2q", 0, contribution_count)
+            + struct.pack("<i", 217)
+            + b"\x00" * (directory_len - 8 * 4 - 8 * 2 - 4)
+        )
+        sparse = original[block["sparse_off"]:block["sparse_off"] + sparse_len]
+        footer = FOOTER.pack(file_size, 42, FOOTER_MAGIC)
+        huge_path = folder / "metadata-large.spin-angular"
+        with huge_path.open("wb") as stream:
+            stream.write(header_bytes)
+            stream.write(block_bytes)
+            stream.write(sparse)
+            stream.write(directory)
+            # Materialize just the last physical segment of the logical file.
+            count = remainder or capacity
+            stream.seek(footer_start - segment_length(count))
+            stream.write(struct.pack("<i", 2) * count)
+            stream.write(bytes(align8(4*count) - 4*count))
+            stream.write(struct.pack("<d", -1.5) * count)
+            stream.write(footer)
+        assert huge_path.stat().st_size == file_size
+        run_probe(probe, "--verify-metadata", str(huge_path))
+        run_probe(probe, "--verify-last", str(huge_path))
+        # A wrong length in the far-away footer is still detected.
+        with huge_path.open("r+b") as stream:
+            stream.seek(footer_start)
+            stream.write(FOOTER.pack(file_size - 8, 42, FOOTER_MAGIC))
+        run_probe(probe, "--verify-metadata", str(huge_path), expect_ok=False)
+        huge_path.unlink()
 
     # A maximum-size local position count accepted as metadata without payload allocation.
     max_positions = MAX_LOCAL_POSITION

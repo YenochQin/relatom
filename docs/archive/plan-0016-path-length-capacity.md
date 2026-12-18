@@ -50,7 +50,7 @@
 | 批次 | 覆盖范围 | 检查与修改 |
 | --- | --- | --- |
 | 一 | 共享常量、POSIX 接口、MPI 初始化与日志 | 统一容量。核对 `getcwd`、目录创建和切换、`disks`、`MPI_TMP`、`/scratch/$USER`。发送、接收和[日志汇集](../../src/lib/mpi/mpi_run_logging.f90)均按实际约定的缓冲区长度传递。任一 rank 失败时确保整体退出，无进程阻塞。 |
-| 二 | `spin-angular`、`mcdhf`、`ci-solver` 及各自 MPI 版 | 追踪启动目录、永久 I/O 目录和临时根目录，检查角系数分片、LBL 复用、矩阵缓存、重启文件及输出。保留[按 rank 分目录及旧平铺布局读取规则](../../src/lib/mpi/mpi_indexed_mcp.f90)。 |
+| 二 | `spin-angular`、`mcdhf`、`ci-solver` 及各自 MPI 版 | 追踪启动目录、永久 I/O 目录和临时根目录，检查角系数分片、LBL 复用、矩阵缓存、重启文件及输出。保留[按 rank 分目录及旧平铺布局读取规则](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)。 |
 | 三 | `biorthtransform`、`transition` 及各自 MPI 版、`transition_phase` | 检查双态路径、临时文件和报告。同步处理双正交 MCP [读端](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90)和[写端](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90)的固定 128 字符形参。 |
 | 四 | `wfn-estimator`、`nucleus`、`jj2lsj_omp`、`energy-levels` | 检查交互输入、文件选项、导出、摘要和调试文件。同步检查[波函数输入路径](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90)及[来源记录](../../src/lib/grasp_shared/initial_orbital_source.f90)，保证多文件同名时仍能完整区分路径。 |
 | 五 | `gj`、`hyperfine`、`isotope`、`radial-density` 及各自 MPI 版、`isotope-line-shift` | 逐项核对混合文件、属性报告、共享调试输出和失败诊断，清除下游仍会截短路径的局部变量。 |

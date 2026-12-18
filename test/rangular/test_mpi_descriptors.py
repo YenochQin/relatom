@@ -72,7 +72,7 @@ class MpiDescriptorTests(unittest.TestCase):
 
     @staticmethod
     def outputs(directory: Path) -> dict[str, bytes]:
-        return {str(path.relative_to(directory)): path.read_bytes() for path in directory.glob("*/mpi_*.spin-angular-index")}
+        return {str(path.relative_to(directory)): path.read_bytes() for path in directory.glob("mpi_*.spin-angular")}
 
     def dataset(self, directory: Path) -> spin_angular_compare.Dataset:
         return spin_angular_compare.Dataset(directory)
@@ -233,7 +233,7 @@ class MpiDescriptorTests(unittest.TestCase):
     def test_command_line_validation_and_help(self) -> None:
         for options in (["--csf-descriptors"], ["--unknown"],
                         ["--csf-text", "input.c", "--csf-descriptors", "input.bin"],
-                        ["--csf-descriptors", "mpi_000.spin-angular-index"]):
+                        ["--csf-descriptors", "mpi_000.spin-angular"]):
             result = subprocess.run([str(ARGUMENTS.rangular), *options], cwd=self.root,
                                     text=True, capture_output=True, timeout=10, check=False)
             self.assertNotEqual(result.returncode, 0)
@@ -246,7 +246,7 @@ class MpiDescriptorTests(unittest.TestCase):
     def test_help_before_work_directory_setup(self) -> None:
         directory = self.root / "help"
         directory.mkdir()
-        programs = [(ARGUMENTS.rangular, "--csf-descriptors", 7)]
+        programs = [(ARGUMENTS.rangular, "--csf-descriptors", 5)]
         if ARGUMENTS.rci:
             programs.append((ARGUMENTS.rci, "--reuse-matrix", 1))
         for binary, option, line_count in programs:

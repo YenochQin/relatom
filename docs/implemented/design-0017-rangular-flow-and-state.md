@@ -96,15 +96,15 @@ graph TD
 | 例程 | 计算职责、输入与产物 | 关键调用或依赖 |
 | --- | --- | --- |
 | [GENMCP](../../src/apps/spin-angular/rangular_main.f90) | 设置串行上下文，读 CSF 头部，逐 block 调度、分配和清理。 | `CSLH → SETMCP2 → FACTT → LODCSH2 → MCP`。 |
-| [SETMCP2](../../src/apps/spin-angular/open_mcp_outputs.f90)、[SETMCP](../../src/apps/spin-angular/connect_mcp_files.f90)、[GETINF](../../src/apps/spin-angular/read_calculation_options.f90) | 建立自旋角系数文件，确定 `KMAX`、交互筛选设置和文件头。 | `mcp_generation_options`、`csf_block_cutoffs`、轨道及 block 元数据。 |
+| [SETMCP2](../../src/apps/spin-angular/open_mcp_outputs.f90)、[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/connect_mcp_files.f90)、[GETINF](../../src/apps/spin-angular/read_calculation_options.f90) | 建立自旋角系数文件，确定 `KMAX`、交互筛选设置和文件头。 | `mcp_generation_options`、`csf_block_cutoffs`、轨道及 block 元数据。 |
 | [自旋角系数](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) | CSF 对 → T/V 系数、积分标签、稀疏位置及计数；管理缓冲和磁盘回退。 | `ONESCALAR`、`RKCO_GG`、`ALCBUF`、`ALLOCCHECK`、`SETSDA`、排序。 |
 | [ONESCALAR](../../src/lib/spin_angular/one_electron_scalar_coefficients.f90) | 对称性与选择定则筛选；输出一电子轨道标签和 `VSHELL` 系数。 | `SETQNA`、`ONESCALAR1/2`；读取 CSF，改写角动量工作区。 |
 | [RKCO_GG](../../src/lib/spin_angular/two_electron_angular_coefficients.f90) | 两电子角系数生成入口；按占据结构和耦合情况进入不同分支。 | `SETQNA`、`EL1…EL5`、`CORD` 回调；不能只搜 `CALL CORD` 来确定调用图。 |
 | [SETQNA](../../src/lib/core/csf_pair_quantum_numbers.f90) | 从两个 CSF 提取占据数、壳层和耦合链，写入当前对的共享工作区。 | `csf_pair_angular_state` 中 `NQ1/2`、`JJQ1/2`、`JLIST/KLIST`、`JJC1/2` 等。 |
 | [CORD](../../src/lib/core/closed_shell_mcp.f90)、[SPEAK](../../src/lib/core/mcp_coefficient_output.f90) | 组织生成的角系数及标签；`SPEAK` 追加到当前对的缓冲。 | `NVCOEF` 增长，必要时 `ALCBUF(2)` 扩容。 |
 | [ALCBUF](../../src/lib/core/angular_coefficient_buffer.f90) | 当前对缓冲的分配、扩容、释放。 | `angular_coefficient_buffer_state` 的指针和容量；与 block 累积缓冲不同。 |
-| [SETSDA](../../src/apps/spin-angular/write_mcp_sparsity.f90)、[OUTSDA](../../src/apps/spin-angular/write_mcp_sparsity_summary.f90) | 临时 CSF 对记录 → 稀疏结构和统计；将结构追加到 `spin-angular.30`。 | 局部 `IENDC/IROW`、顺序文件读取、统计回调。 |
-| [SORTMEM](../../src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90)、[SORT](../../src/apps/spin-angular/sort_mcp_coefficients.f90) | 将 block 的系数按积分标签整理，追加到最终自旋角系数文件。 | 分别使用 `angular_coefficient_channels` 内存缓冲或磁盘记录；固定输出单元。 |
+| [SETSDA](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/write_mcp_sparsity.f90)、[OUTSDA](../../src/apps/spin-angular/write_mcp_sparsity_summary.f90) | 临时 CSF 对记录 → 稀疏结构和统计；将结构追加到 `spin-angular.30`。 | 局部 `IENDC/IROW`、顺序文件读取、统计回调。 |
+| [SORTMEM](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients.f90) | 将 block 的系数按积分标签整理，追加到最终自旋角系数文件。 | 分别使用 `angular_coefficient_channels` 内存缓冲或磁盘记录；固定输出单元。 |
 | [FACTT](../../src/lib/core/log_factorial_table.f90)、[SIXJ](../../src/lib/spin_angular/wigner_6j.f90) | 提供角动量计算所需的表及 6-j 符号。 | 初始化表与按需更新的缓存应区别处理。 |
 
 ## 4. 共享状态及生命周期
@@ -119,7 +119,7 @@ graph TD
 | [csf_pair_angular_state](../../src/lib/grasp_shared/csf_pair_angular_state.f90)：占据、壳层列表、耦合链、`NCORE/NPEEL` | `SETQNA` 等改写；`ONESCALAR/RKCO_GG` 及下游读取。 | 随 CSF 对变化的工作区；多个对不能共用同一实例。这里的 `NCORE` 不能仅凭同名就视为入口头部变量。 |
 | [angular_recoupling_backup](../../src/lib/grasp_shared/angular_recoupling_backup.f90)：`JLIS/JC1S/JC2S` | 角动量调用链读写。 | 与当前对的耦合计算绑定，不能只私有化 `JA/JB` 就消除竞争。 |
 | [angular_coefficient_buffer_state](../../src/lib/grasp_shared/angular_coefficient_buffer_state.f90)：`NBDIM/NVCOEF/LABEL/COEFF` | `ALCBUF` 管理存储，`SPEAK` 追加，`MCP` 消费。 | 容量、指针及其目标数组都属可变状态；每个并发计算上下文需要独立拥有。 |
-| [angular_coefficient_channels](../../src/lib/spin-angular_support/angular_coefficient_channels.f90)：`TCOEFF/IICLMN/IINDEX/ILABEL` | `MCP` 累积/扩容，`SORTMEM` 读取并重排，最后释放。 | 整个 block 的可变输出区；复制每个线程的完整 block 缓冲会放大内存需求。 |
+| [angular_coefficient_channels](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/angular_coefficient_channels.f90)：`TCOEFF/IICLMN/IINDEX/ILABEL` | `MCP` 累积/扩容，`SORTMEM` 读取并重排，最后释放。 | 整个 block 的可变输出区；复制每个线程的完整 block 缓冲会放大内存需求。 |
 | `MCP` 局部的 `npos/LLISTT/LLISTV/MARKT/MARK` | 每个 CSF 对及缓冲回退路径更新。 | 虽不是模块变量，仍承载跨循环迭代的计数、索引和存储模式依赖。 |
 | `SIXJ` 局部缓存 `RACA` | 6-j 计算按需填充并复用。 | 已有 `!$OMP THREADPRIVATE(RACA)`；只有该源文件以 OpenMP 编译时才生效，且不能覆盖调用链其他状态。 |
 | 文件连接及当前位置 | `CSLH/LODCSH2`、`MCP`、`SETSDA`、排序及日志例程读写。 | 单元 21 读 CSF，30 读写临时结构，31 及以上用于回退列表，29 追加最终文件；739/99 分别用于日志/调试。不能让多个任务任意共享同一文件位置。 |

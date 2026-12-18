@@ -735,7 +735,9 @@ contains
         integer(int64) :: channels, channel_index, group_index, group_start, group_end, first_offset, next_offset
         character(len=128) :: label_text
         text = ""
-        if (block%group_count > int(huge(0), int64) .or. block%contribution_count > int(huge(0), int64)) then
+        ! Only group_count+1 indexes this directory. Contribution offsets stay
+        ! int64 even when the payload cannot fit in a single in-memory array.
+        if (block%group_count >= int(huge(0), int64)) then
             text = "block directory counts exceed integer index capacity"
             return
         end if

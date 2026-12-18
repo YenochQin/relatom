@@ -24,12 +24,12 @@ Suite `0f35673` 已接入带目录 MPI MCP 和势系数收缩。以下旧布局�
 | MPI 临时结构通道 | 每个位置单写一条记录，含列号、行号、局部位置 | `20E`，含记录标记 |
 | MPI 临时系数通道 | 每条贡献单写一条记录，含列号、局部位置、轨道标签、系数 | `28C`，含记录标记 |
 
-MPI 按列号循环分工。每个 rank 写 `Kmax+3` 个最终文件，`Kmax` 为基组中最大的单电子 `2j`。所有块追加到这些文件。排序前要读回临时记录，并将一个 rank、一个块、一个通道的系数同时装入内存。串行版的 T/V 通道优先使用内存，缓冲不足才溢写，稀疏结构仍经临时文件。下文的临时读写量按 MPI 路径计算。[通道头](../../src/apps/spin-angular_mpi/connect_mcp_files.f90#L42) · [结构写出](../../src/apps/spin-angular_mpi/write_mcp_sparsity.f90#L85) · [整通道读回与排序](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L92) · [串行缓冲](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90#L186)
+MPI 按列号循环分工。每个 rank 写 `Kmax+3` 个最终文件，`Kmax` 为基组中最大的单电子 `2j`。所有块追加到这些文件。排序前要读回临时记录，并将一个 rank、一个块、一个通道的系数同时装入内存。串行版的 T/V 通道优先使用内存，缓冲不足才溢写，稀疏结构仍经临时文件。下文的临时读写量按 MPI 路径计算。[通道头](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90) · [结构写出](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90#L85) · [整通道读回与排序](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L92) · [串行缓冲](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90#L186)
 
 可以进一步核对单个文件。设 `B` 为块数，`n,e` 为该 rank 跨块的列数和稀疏位置数，`c,g` 为该 rank、该系数通道跨块的贡献数和非空积分组数。同一标签出现在不同块或 rank 时分别计组。在上述类型宽度下，且每个逻辑记录只用一个子记录时，可以直接计算文件长度。
 
 - 稀疏结构文件占 `99 + 51B + 4(n+e)` 字节。
-- 每个系数文件占 `63 + 39B + 24g + 16c` 字节。空通道仍保存全局头、每块的头及结束记录。超大逻辑记录分成多个子记录时，还须计入附加标记。[公共头](../../src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90#L46) · [标签分组及结束记录](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L223)
+- 每个系数文件占 `63 + 39B + 24g + 16c` 字节。空通道仍保存全局头、每块的头及结束记录。超大逻辑记录分成多个子记录时，还须计入附加标记。[公共头](../../src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90#L46) · [标签分组及结束记录](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L223)
 
 ## 当前版本的文件实测
 
@@ -72,7 +72,7 @@ MPI 按列号循环分工。每个 rank 写 `Kmax+3` 个最终文件，`Kmax` �
 
 ### rangular 写出什么
 
-1. **按 rank 写出带目录的文件，块内保持积分分组。** 建议每个 rank 一个可按字节偏移访问的流文件。按 `块 → T、V(0)…V(Kmax) → 积分标签` 写出，块结构区保存列终点及行号。各组的目录项记录块号、通道、标签、所含轨道、偏移、长度和贡献数。生成端在现有按标签排序的写出点顺带记下目录项，每组贡献只写一份。轨道到积分组的查询可由目录生成，重复出现的同一轨道只需一条查询引用，收缩结果分配时仍按标签内的出现次数和位置处理。[现有分组写出位置](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L223)
+1. **按 rank 写出带目录的文件，块内保持积分分组。** 建议每个 rank 一个可按字节偏移访问的流文件。按 `块 → T、V(0)…V(Kmax) → 积分标签` 写出，块结构区保存列终点及行号。各组的目录项记录块号、通道、标签、所含轨道、偏移、长度和贡献数。生成端在现有按标签排序的写出点顺带记下目录项，每组贡献只写一份。轨道到积分组的查询可由目录生成，重复出现的同一轨道只需一条查询引用，收缩结果分配时仍按标签内的出现次数和位置处理。[现有分组写出位置](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L223)
 2. **允许矩阵装配顺读，势系数按需流读。** 求解端根据目标根寻找块位置。进入一轮势系数构造时，以全部可优化轨道和当前乘子路径涉及的轨道作为候选集合，覆盖随后才确定的追加轨道更新。按磁盘顺序读取相关积分组的并集。读入一个块的稀疏结构即可处理该块的所有通道。整块、整通道或相邻积分组可批量读，单组很大时分段读取。保留 `S_g` 或依现有运算顺序生成的 DA、YA、XA 表，下一次对角化和权重更新后使其失效。对少数目标轨道直接跳过无关数据，广泛命中时连续读可减少小请求。首版测量读取粒度和实际磁盘流量后，再决定是否做分块压缩或预读。
 3. **保留可验证的数据契约。** 头部记录版本、端序、整数和浮点宽度、标签基数、基组与秩分配身份、相互作用分区。块及组的偏移、长度和计数用显式 64 位。首版可保留原贡献字段与组内次序。若按块顺读，势系数生成时仍应按原一电子块顺序及二电子的 `k → 块 → 标签` 顺序使用 `S_g`，保持浮点累加、归一化和 MPI 归约位置。对分段贡献延续同一组内累加器。通过目录跳过未选根块时，仍须处理求解器和混合系数输出所需的块状态。用普通 MPI 路径对照既有格式。[无选根块分支](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90#L136) · [现有 rank 布局验证](../../src/apps/mcdhf_mpi/connect_mcp_files.f90#L102)
 
@@ -98,7 +98,7 @@ MPI 按列号循环分工。每个 rank 写 `Kmax+3` 个最终文件，`Kmax` �
 
 ### 2. 减少生成端的临时记录
 
-按列直接累积列终点及行号，若当前块能留在内存，可省去本例约 242.39 GB 的结构临时写入和读回总量（`40E`）。把多条系数装入有界缓冲并成批写出，临时系数的标记开销可减少接近 287.89 GB 的双向流量（上限 `16C`）。批量读写应保留原排序与最终文件顺序。当前排序数组每条贡献至少占 20 字节，`k=1` 另有一个整数数组。本例单个 rank、块、通道的最大计数是 33,636,293。若最重通道超过单 rank 内存预算，还需采用分段排序和归并。[临时记录](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L141) · [排序与删除](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L220) · [排序数组](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L92)
+按列直接累积列终点及行号，若当前块能留在内存，可省去本例约 242.39 GB 的结构临时写入和读回总量（`40E`）。把多条系数装入有界缓冲并成批写出，临时系数的标记开销可减少接近 287.89 GB 的双向流量（上限 `16C`）。批量读写应保留原排序与最终文件顺序。当前排序数组每条贡献至少占 20 字节，`k=1` 另有一个整数数组。本例单个 rank、块、通道的最大计数是 33,636,293。若最重通道超过单 rank 内存预算，还需采用分段排序和归并。[临时记录](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L141) · [排序与删除](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L220) · [排序数组](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L92)
 
 ### 3. 为永久存储缩减系数文件
 
@@ -106,6 +106,6 @@ MPI 按列号循环分工。每个 rank 写 `Kmax+3` 个最终文件，`Kmax` �
 
 ## 千万级任务的整数边界与验证
 
-在扩大块规模前应先修正计数宽度。当前密度摘要先以默认整数计算 `N_b*(N_b+1)`，默认 32 位时从 `N_b=46,341` 即可溢出。历史块 3 的正确分母是 91,367,224,075，日志打印为 −974,572,789。全块非零数的 MPI 求和也使用默认整数。已确认的溢出发生在摘要分母。写出文件还需检查每个 rank 的块内位置、每个通道的贡献计数及排序下标，这些仍有默认整数运算。应先扩大统计乘法与归约，再检查生成计数、堆子节点下标翻倍、磁盘字段和读取端，制定一致的宽度或分段策略。[密度摘要](../../src/apps/spin-angular_mpi/write_mcp_sparsity_summary_mpi.f90#L25) · [生成计数](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L73) · [堆排序下标](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L154)
+在扩大块规模前应先修正计数宽度。当前密度摘要先以默认整数计算 `N_b*(N_b+1)`，默认 32 位时从 `N_b=46,341` 即可溢出。历史块 3 的正确分母是 91,367,224,075，日志打印为 −974,572,789。全块非零数的 MPI 求和也使用默认整数。已确认的溢出发生在摘要分母。写出文件还需检查每个 rank 的块内位置、每个通道的贡献计数及排序下标，这些仍有默认整数运算。应先扩大统计乘法与归约，再检查生成计数、堆子节点下标翻倍、磁盘字段和读取端，制定一致的宽度或分段策略。[密度摘要](../../src/apps/spin-angular_mpi/write_mcp_sparsity_summary_mpi.f90#L25) · [生成计数](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L73) · [堆排序下标](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90#L154)
 
 **目标存储上的验收**可先选生产基组中贡献较大的多个块，固定输入、交互分区、rank 数、初始轨道与 SCF 设置。用分别选择全部块或部分块本征根的作业验证定位读取。用包含冻结轨道、乘子和同一轨道重复求解的算例核对组收缩值、DA/YA/XA、网格势、哈密顿量、收敛轨迹和输出轨道。生成阶段用 `--timings timing.csv` 记录 `sparse_structure_and_output`、`sort_and_output` 及峰值内存与磁盘占用。消费端分别计量矩阵装配、势系数读取和收缩、径向计算、MPI 归约的墙钟及读取量，比较最慢 rank 和全部 rank 的分布。结合冷／热缓存、进程等待状态与文件系统计数，确认 CPU 停滞与读盘相符，并识别其他 rank 是否在等待归约。保留旧格式的写出逐文件比对，编码改动核对解码后的贡献顺序和位模式。本报告已有文件布局实测及历史日志核算，本节方案和生产端停滞改善幅度仍待验证。[分 rank 计时](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90#L105) · [RMCDHF 的 I/O 采样说明](../implemented/design-0021-rmcdhf-mpi-diagnostics.md)

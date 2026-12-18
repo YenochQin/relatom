@@ -78,7 +78,7 @@ class AngularReuseTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads((output / "summary.json").read_text())
         self.assertEqual(report["status"], "equal")
-        self.assertTrue(all(item.get("byte_identical", True) for item in report["comparisons"]))
+        self.assertTrue(all(item["identical_except_generation"] for item in report["comparisons"]))
         return report
 
     def test_default_and_explicit_descriptor_reuse_with_overlap_and_coupling_changes(self) -> None:
@@ -114,14 +114,14 @@ class AngularReuseTests(unittest.TestCase):
         for options in (
             ["--reuse-cache-mib", "-1"], ["--reuse-cache-mib", "4097"],
             ["--reuse-stats", "stats.csv"],
-            ["--reuse-cache-mib", "1", "--reuse-stats", "spin-angular.30"],
+            ["--reuse-cache-mib", "1", "--reuse-stats", "case.spin-angular"],
             ["--reuse-cache-mib", "1", "--timings", "same.csv", "--reuse-stats", "same.csv"],
         ):
             with self.subTest(options=options):
                 result = subprocess.run([str(ARGUMENTS.rangular), *options], cwd=self.root,
                                         input="case\ny\n", capture_output=True, text=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(list(self.root.glob("spin-angular.*")))
+                self.assertFalse(list(self.root.glob("case.spin-angular*")))
         existing = self.root / "stats.csv"
         existing.write_text("preserve me\n")
         result = subprocess.run([str(ARGUMENTS.rangular), "--reuse-cache-mib", "1", "--reuse-stats", str(existing)],

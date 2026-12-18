@@ -38,7 +38,7 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 | `mcprrr.31` | 显式一电子 T 角系数，按轨道对标签分组 | 径向积分 I(a,b) 的数值 |
 | `mcprrr.(32+k)` | 显式二电子 V(k) 角系数，按四轨道标签分组，`k=0…KMAX` | Slater 径向积分数值 |
 
-依据：[SETMCP](../../src/apps/spin-angular_mpi/connect_mcp_files.f90)，
+依据：[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)，
 [MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)，
 [SETHAM](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)。
 
@@ -55,7 +55,7 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 `KMAX=max(NKJ)`，其中 `NKJ=2j`；实际创建 `.30…(32+KMAX)`，故每 rank 有 `KMAX+3` 个文件。
 例如 `KMAX=9` 时，8/64/128 ranks 分别有 96/768/1536 个最终文件。
 无贡献的 k 也写合法空 block；不能直接删除。最高 k 是否为空取决于实际轨道集合，不能一律减掉 KMAX。
-源码依据：[SETMCP](../../src/apps/spin-angular_mpi/connect_mcp_files.f90)、
+源码依据：[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)、
 [轨道量子数解析](https://github.com/YenochQin/relatom/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/prsrsl.f90)、
 [block 主循环](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)。
 
@@ -88,7 +88,7 @@ DIAG, ICCUT(1), LFORDR
 
 注意公共头只记录第一个 block 的 `ICCUT`；它不是全部交互设置的完整 provenance。
 `KEYORB` 也未写入文件；当前标签基数为 215。源码：
-[SETMCP](../../src/apps/spin-angular_mpi/connect_mcp_files.f90)、
+[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)、
 [SETMCPMPI](../../src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90)。
 
 `.30` 随后为每个 block 追加：
@@ -101,7 +101,7 @@ IENDC(本 rank 的列), IROW(1:NNONZ_local)
 
 `IENDC` 是累计终点，不是每列长度；列编号由 rank 和 P 隐含给出。
 `IROW(index)` 给出另一 CSF 编号。默认 4 字节整数下，主要大小为
-`4 × (local_columns + NNONZ_local)`。源码：[SETSDA](../../src/apps/spin-angular_mpi/write_mcp_sparsity.f90)。
+`4 × (local_columns + NNONZ_local)`。源码：[SETSDA](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90)。
 
 `.31` 和 `.32+k` 为每个 block 追加：
 
@@ -117,7 +117,7 @@ LABEL, NCONTR
 V 的标签把规范化后的四轨道号以 KEYORB 为基数打包。k 在文件编号中，不再逐项保存。
 排序仅保证 LABEL 递增，**不保证同一 LABEL 中 INDEX 有序**。
 源码：[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)、
-[SORT](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
+[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
 
 以 4 字节整数/标记为例，n 个贡献的 payload 是 `16n` 字节；
 每个非空积分组另有 24 字节（标签/计数记录 16，贡献记录两端标记 8）。
@@ -139,8 +139,8 @@ V 的标签把规范化后的四轨道号以 KEYORB 为基数打包。k 在文�
 批量写临时记录可将主数据从 28 降到接近 20 字节/贡献，约少 28.6%，还减少 I/O 调用；
 但这是修改临时读写接口后的理论收益，尚未实现或测量。
 大模型可考虑有界缓冲与分段外排序；只改最终输出容器不会消除此瓶颈。
-依据：[SETTMP](../../src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)、
-[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)、[SORT](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
+依据：[SETTMP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)、
+[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
 
 ## 4. 本轮已有文件测量
 

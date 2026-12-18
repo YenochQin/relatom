@@ -47,7 +47,7 @@ Suite 的源码根目录为单数 `src/lib/`。新程序有独立的功能或状
 | 普通 SCF 过程与共享状态 | `rmcdhf_common`、现有 `grasp_shared` | 该库承接普通串行/MPI 的 31 组候选。`scf_damping_factors`、`orbital_lagrange_multipliers`、`scf_orbital_order` 等状态继续由 `grasp_shared` 提供同一实例。普通 MPI 的 MCP 收缩与读盘逻辑仍归其调用方。 |
 | RANGULAR 摘要与 MCP 生成状态 | `rangular_support` | 两版共用摘要、`rangular_profile`、`locate_mcp_restart_position`、`mcp_generation_options` 和 `angular_coefficient_channels`。 |
 | 同位素角缓存 | 现有 `src/apps/isotope/` | `open_isotope_shift_angular_cache` 已由两个目标从一份源码编译，继续由 isotope 维护一体、二体算符缓存。迁入 `core` 的是 Vinti 计算，isotope 的局部积分数组与 RCI 的查询表各自保留。[同位素缓存](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) |
-| 跨应用基础状态与 MPI 分片 | 现有 `grasp_shared`、`grasp_mpi` | 共享基组、径向网格、波函数、容量和 BLAS/LAPACK 接口留在基础层。`mpi_indexed_mcp` 由生成和读取分片的程序共用，批次号广播、身份校验、完成屏障留在 MPI 层。若以后有串行读者，可单独提取记录布局与标签解码，保留现有 MPI 接口。[MPI 分片实现](../../src/lib/mpi/mpi_indexed_mcp.f90) |
+| 跨应用基础状态与 MPI 分片 | 现有 `grasp_shared`、`grasp_mpi` | 共享基组、径向网格、波函数、容量和 BLAS/LAPACK 接口留在基础层。`mpi_indexed_mcp` 由生成和读取分片的程序共用，批次号广播、身份校验、完成屏障留在 MPI 层。若以后有串行读者，可单独提取记录布局与标签解码，保留现有 MPI 接口。[MPI 分片实现](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90) |
 
 下表的 16 个状态模块原位于 `grasp_shared`，生产调用方只有 `rci` 与 `rci_mpi`。它们已随 RCI 消费过程迁往 `rci_common`，每个可执行文件只保留一份可变状态。
 

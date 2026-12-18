@@ -137,7 +137,7 @@ GNU Fortran 15.3 构建通过。Release 启用串行、MPI 和 jj2lsj OpenMP，1
 | `ribojj11_C.f90` | `ribojj11_c` | [`jj_reduced_coefficients_11`](../../src/lib/grasp_shared/jj_reduced_coefficients_11.f90) | Reduced-coefficient tables for twice-j equal to 11 |
 | `ribojj9_C.f90` | `ribojj9_c` | [`jj_reduced_coefficients_9`](../../src/lib/grasp_shared/jj_reduced_coefficients_9.f90) | Reduced-coefficient tables for twice-j equal to 9 |
 | `ribojj_C.f90` | `ribojj_c` | [`jj_reduced_coefficients`](../../src/lib/grasp_shared/jj_reduced_coefficients.f90) | Reduced-coefficient tables for jj-coupled subshells |
-| `sacoef_C.f90` | `sacoef_c` | [`angular_coefficient_channels`](../../src/lib/spin-angular_support/angular_coefficient_channels.f90) | Angular coefficients and CSF and orbital labels by channel |
+| `sacoef_C.f90` | `sacoef_c` | [`angular_coefficient_channels`](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/angular_coefficient_channels.f90) | Angular coefficients and CSF and orbital labels by channel |
 | `sbc_C.f90` | `sbc_c` | [`radial_stepping_coefficients`](../../src/lib/grasp_shared/radial_stepping_coefficients.f90) | Coefficients for radial integration steps |
 | `sbdat1_C.f90` | `sbdat1_c` | [`biorthogonal_subshell_mapping`](../../src/lib/biorthogonal_common/biorthogonal_subshell_mapping.f90) | Subshell lookup arrays for the biorthogonal transformation |
 | `sbdat_C.f90` | `sbdat_c` | [`biorthogonal_subshell_layout`](../../src/lib/grasp_shared/biorthogonal_subshell_layout.f90) | Initial and final subshell indices grouped by symmetry |

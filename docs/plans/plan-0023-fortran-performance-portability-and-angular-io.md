@@ -178,14 +178,14 @@
 | --- | --- |
 | 输入与布局 | [主流程](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)逐块分配和加载 CSF。[工作目录](../../src/lib/mpi/mpi_work_paths.f90)先读 `disks`，缺失再查 `MPI_TMP` 和默认位置。每个 rank 进入独立子目录。记录实际进入的位置，不能只看配置文件。 |
 | 共享描述符 | [mpi_shared_csf_descriptors](../../src/lib/mpi/mpi_shared_csf_descriptors.f90)在单进程域分配本地数组，多进程域由域内 rank 0 提供共享窗口。核对域、发布同步与释放点，内存物理归属须另测。 |
-| 通道初始化 | [open_temporary_mcp_channels](../../src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)按块打开 30 至 32+最大多极阶的顺序非格式化文件，头为 `"MCP", block`，当前无显式跨记录合并。 |
+| 通道初始化 | [open_temporary_mcp_channels](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)按块打开 30 至 32+最大多极阶的顺序非格式化文件，头为 `"MCP", block`，当前无显式跨记录合并。 |
 | 常规生成 | [配对循环](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L109)保留对角位置，非对角首次保留贡献才分配位置。非对角调用单电子标量核，通过限制的对调用双电子核。保留阈值、径向标签规范化、基数、乘法扩宽及溢出检查。 |
 | 稀疏位置 | 同一文件第 119、213 行分别写旧列重放和新生成的 30 通道。三元组为全局块内列、行、rank 局部累计位置。每个保留的矩阵元只写一次，可有多个贡献。 |
 | 角系数 | [store_contribution](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L300)为 T 和各 V(k) 分别计数，写列、位置、打包标签及 real64 系数。每对内部的角系数工作区与磁盘通道缓冲分开计量。 |
-| 稀疏回读 | [write_mcp_sparsity](../../src/apps/spin-angular_mpi/write_mcp_sparsity.f90)读头和记录，构造本地拥有列的累计末端和行号。原生前缀先取旧行，再读新增行，空 rank 保留空切片。 |
-| 系数回读 | [sort_mcp_coefficients](../../src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)逐通道分配四个数组，读头和记录，按积分标签堆排序，伴随移动列、位置和系数，随后按组输出。不得无意改变等标签排列。 |
-| 两条复用路径 | [原生 LBL](../../src/apps/spin-angular_mpi/native_lbl_reuse.f90)按同布局校验前缀并合并旧组。[旧版列重放](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L112)从 offsets 重建位置并经过临时通道。两者分别统计，不可双计或跳过新增列。 |
-| 最终分片 | [mpi_indexed_mcp](../../src/lib/mpi/mpi_indexed_mcp.f90)负责稀疏区、分组、目录、头、刷新、完成尾标、关闭、屏障和重命名。各 rank 的发布不是一个跨文件原子事务，读者仍须检查同一代次及分片完整性。 |
+| 稀疏回读 | [write_mcp_sparsity](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90)读头和记录，构造本地拥有列的累计末端和行号。原生前缀先取旧行，再读新增行，空 rank 保留空切片。 |
+| 系数回读 | [sort_mcp_coefficients](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)逐通道分配四个数组，读头和记录，按积分标签堆排序，伴随移动列、位置和系数，随后按组输出。不得无意改变等标签排列。 |
+| 两条复用路径 | [原生 LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/native_lbl_reuse.f90)按同布局校验前缀并合并旧组。[旧版列重放](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L112)从 offsets 重建位置并经过临时通道。两者分别统计，不可双计或跳过新增列。 |
+| 最终分片 | [mpi_indexed_mcp](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)负责稀疏区、分组、目录、头、刷新、完成尾标、关闭、屏障和重命名。各 rank 的发布不是一个跨文件原子事务，读者仍须检查同一代次及分片完整性。 |
 | 下游读取 | [计算入口](../../src/lib/mpi/mpi_mcp_calculation_input.f90)及 [MCDHF MCP 契约](../implemented/design-0020-rmcdhf-mcp-io.md)定义完整布局。禁止改变基组身份、旧布局回退规则、`.lbl-source` 校验及续算语义。 |
 
 串行 [compute_mcp_angular_coefficients](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90#L351)

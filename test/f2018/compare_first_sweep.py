@@ -21,7 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rmcdhf"))
 from mixing_stream import read_stream
 from native_fixture import descriptors
-from compare_rwfn import read_radial_stream, read_record
+from compare_rwfn import read_radial_stream
+from test_angular_sparse_storage import parse_file
 
 NUCLEUS = (
     "&isodata\n    nuclear_charge = 10\n    nuclear_mass_number = 20\n"
@@ -30,15 +31,9 @@ NUCLEUS = (
     "    nuclear_magnetic_dipole_moment = 0\n    nuclear_electric_quadrupole_moment = 0\n/\n"
 )
 CSF = "Core subshells:\n\nPeel subshells:\n  1s\nCSF(s):\n  1s ( 2)\n\n         0+\n"
-BINARY_FILES = {"sweep.initial.wfn", "sweep.wfn", "sweep.mix", "spin-angular.30", "spin-angular.31", "spin-angular.32", "spin-angular.33"}
+BINARY_FILES = {"sweep.initial.wfn", "sweep.wfn", "sweep.mix", "sweep.spin-angular"}
 NATIVE_TEXT_FILES = {"sweep.rangular.log", "sweep.rmcdhf.log", "sweep.rmcdhf.summary"}
 INPUT_FILES = ("nucleus.nml", "sweep_header.toml", "sweep_desc.parquet")
-MCP_RECORD_SIZES = {
-    "spin-angular.30": [12, 4, 8, 15, 80, 12, 11, 4, 8],
-    "spin-angular.31": [15, 80, 12, 15, 8],
-    "spin-angular.32": [15, 80, 12, 15, 8],
-    "spin-angular.33": [15, 80, 12, 15, 8],
-}
 THREADS = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_DYNAMIC": "FALSE"}
 # Only these anchored, complete metadata records may differ. Scientific lines,
 # warnings, stopping messages, iteration counts and runtime diagnostics stay.
@@ -124,22 +119,16 @@ def run(binary: Path, program: str, stdin: str, work: Path) -> dict[str, object]
 
 def check_binary_files(work: Path) -> dict[str, Path]:
     paths = {name: work / name for name in BINARY_FILES}
-    basis_id = sha256((work / "sweep_desc.parquet").read_bytes()).encode("ascii")
+    basis_id = sha256((work / "sweep_desc.parquet").read_bytes())
     for name in BINARY_FILES:
         path = paths[name]
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Missing/empty required output: {name}")
-        if name in MCP_RECORD_SIZES:
-            records = []
-            with path.open("rb") as stream:
-                while (record := read_record(stream, "<")) is not None:
-                    records.append(record)
-            if [len(record) for record in records] != MCP_RECORD_SIZES[name]:
-                raise ValueError(f"Incomplete/unexpected MCP records for the frozen single-CSF fixture: {name}")
-            channel = int(name.removeprefix("spin-angular."))
-            identity_record = records[4 if channel == 30 else 1]
-            if struct.unpack("<4i64s", identity_record) != (2, 1, 1, channel, basis_id):
-                raise ValueError(f"Incorrect MCP basis identity for the frozen single-CSF fixture: {name}")
+        if name == "sweep.spin-angular":
+            shard = parse_file(path)
+            header = shard["header"]
+            if header["basis"].hex() != basis_id or (header["csf_count"], header["rank_count"]) != (1, 1):
+                raise ValueError(f"Incorrect angular basis identity: {name}")
         if path.suffix == ".wfn":
             orbitals = read_radial_stream(path)
             if set(orbitals) != {(1, -1)}:
@@ -190,8 +179,14 @@ def exercise(bindir: Path, solver: str, work: Path, inputs: Path, input_hashes: 
     actual = {p.name for p in work.iterdir()}
     if actual != expected:
         raise ValueError(f"Unexpected output inventory: missing={expected-actual}, extra={actual-expected}")
-    return {"binaries": {name: sha256(binaries[name].read_bytes()) for name in sorted(BINARY_FILES)},
-            "runs": runs, "scientific_text": texts}
+    hashes = {}
+    for name, path in binaries.items():
+        data = path.read_bytes()
+        if name == "sweep.spin-angular":
+            # parse_file already validated the matching header and footer generations.
+            data = data[:48] + data[56:-16] + data[-8:]
+        hashes[name] = sha256(data)
+    return {"hashes_excluding_generation": hashes, "runs": runs, "scientific_text": texts}
 
 
 def main() -> int:
@@ -224,7 +219,7 @@ def main() -> int:
             report["results"][solver] = {"reference": old, "candidate": new, "equal": old == new}
             if old != new:
                 raise ValueError(f"Scientific output/diagnostic difference for {solver}")
-            print(f"{solver}: seven binary outputs and all scientific text/diagnostics match")
+            print(f"{solver}: four binary outputs (excluding angular generation) and all scientific text/diagnostics match")
         report["status"] = "passed"
         return 0
     except (OSError, RuntimeError, ValueError, struct.error) as error:

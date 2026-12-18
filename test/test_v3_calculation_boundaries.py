@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from mixing_stream import read_stream
-from radial_density.regression import records
+import struct
 from native_fixture import descriptors
 from test_csf_descriptors import Record, Shell, text_record
 
@@ -78,21 +78,21 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         ]:
             output = run(program, work, answers, failure=error)
             assert "block 1, CSF 1" in output
-        assert not list(work.glob("spin-angular.*"))
-        assert not list(work.rglob("mpi_*.spin-angular-index"))
+        assert not list(work.glob("case.spin-angular*"))
+        assert not list(work.rglob("mpi_*.spin-angular"))
         assert not (work / "case.gj").exists()
 
-    def check_mcp(work: Path, label: str) -> None:
+    def check_mcp(work: Path, two_j: int, parity: int) -> None:
         run("spin-angular", work, angular_answers)
-        files = sorted(work.rglob("mpi_*.spin-angular-index" if mpiexec else "spin-angular.30"))
+        files = sorted(work.glob("mpi_*.spin-angular" if mpiexec else "case.spin-angular"))
         assert len(files) == (2 if mpiexec else 1), files
-        labels = [path.read_bytes()[200:208] if mpiexec else records(path)[2] for path in files]
-        assert all(value == label.encode().ljust(8) for value in labels), files
+        for path in files:
+            assert struct.unpack_from("<ii", path.read_bytes(), 160) == (two_j, parity)
 
     # A full high-j peel shell follows the closed-shell path in the angular kernel.
     work = root / "full-6h"
     basis(work, ["6h"], [Record((Shell("6h", 12, 0, 0),), 0)])
-    check_mcp(work, "   0+")
+    check_mcp(work, 0, 1)
 
     # Couple five h^2 shells, g^2 and s^1 to J=115/2. The missing first
     # digit in the old MCP record made this indistinguishable from J=15/2.
@@ -128,7 +128,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         basis(work, peel, rows)
         j_text = f"{two_j}/2" if two_j % 2 else str(two_j // 2)
         sign = "+" if parity == 1 else "-"
-        check_mcp(work, f"{j_text:>4}{sign}")
+        check_mcp(work, two_j, parity)
         run("wfn-estimator", work, "case\ny\n2\n*\n")
         shutil.copyfile(work / "case.initial.wfn", work / "case.wfn")
         transverse = "y\ny\n1e-6\n" if name == "n-pair" else "n\nn\n"

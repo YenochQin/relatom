@@ -201,7 +201,7 @@ Open MPI 支持 [同节点共享内存通信](https://docs.open-mpi.org/en/v5.0.
 2. **让 worker 完成更多结果处理。** 在 worker 内过滤并生成紧凑贡献，设计确定性的列计数/前缀位置编号，
    减少原始结果双重复制和主线程逐对重放。需要明确最终 MCP 的顺序、位置号和重复贡献契约。
 3. **并行化排序及输出阶段。** 可按系数通道或分片安排独立任务，再完成确定性输出。
-   现有 [sortmem.f90](../../src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90) 使用固定文件 unit 29 和共享数组接口，
+   现有 [sortmem.f90](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90) 使用固定文件 unit 29 和共享数组接口，
    不能直接在外层添加 OpenMP directive；先显式传入独立数据和文件上下文。
 4. **再优化运行参数和内核。** PASSIVE 可作为减少忙等的候选，但不是解决串行尾部的方法。
    TLS、缓存未命中、false sharing、NUMA 等要有新的针对性证据后再处理。

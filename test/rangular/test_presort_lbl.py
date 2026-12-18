@@ -1,4 +1,4 @@
-"""Check presort witnesses for old LBL column replay and native MPI adjacent-layer reuse."""
+"""Check presort witnesses for serial full generation and native MPI adjacent-layer reuse."""
 
 from __future__ import annotations
 
@@ -38,20 +38,6 @@ def execute(command: list[str], work: Path, answers: str, name: str) -> str:
     return output
 
 
-def prepare_command(rcsfs: str, root: Path, source: Path, output: Path) -> list[str]:
-    return [
-        sys.executable,
-        str(SUITE / "scripts" / "prepare_lbl_angular.py"),
-        "--rcsfs", rcsfs,
-        "--source", str(root / "lblold_desc.parquet"),
-        "--source-header", str(root / "lblold_header.toml"),
-        "--target", str(root / "lblnew_desc.parquet"),
-        "--target-header", str(root / "lblnew_header.toml"),
-        "--source-output", str(source),
-        "--output", str(output),
-    ]
-
-
 def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
     blocks = basic_blocks()
     blocks[0].insert(1, blocks[0].pop(3))
@@ -65,7 +51,6 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
          "--space", "old=3s,2p", "--space", "new=3s,3p,3d"],
         cwd=root, check=True,
     )
-    old = root / "lblold_desc.parquet"
     new = root / "lblnew_desc.parquet"
 
     def angular(work: Path, ranks: int, target: Path, answers: str, records_name: str,
@@ -86,25 +71,9 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
         assert report["status"] == "equal", report
         return work
 
-    # Serial full source, old LBL column replay on the target, and serial cache reuse.
-    source = angular(root / "source-serial", 0, old, "case\ny\n", "source.csv", "--save-lbl-source")
-    package = root / "prefix-serial"
-    subprocess.run(prepare_command(rcsfs, root, source, package), check=True)
-    replay = angular(
-        root / "replay-serial", 0, new, "case\ny\n", "records.csv", "--lbl-reuse", str(package)
-    )
-    assert (replay / "records.csv").is_file()
-
+    angular(root / "full-serial", 0, new, "case\ny\n", "records.csv")
     if args.mpi is None:
         return
-    # MPI source (two ranks), old LBL column replay and native adjacent-layer reuse.
-    source_mpi = angular(
-        root / "source-mpi", 2, old, "case\nn\ns\n", "source.csv", "--save-lbl-source"
-    )
-    package_mpi = root / "prefix-mpi"
-    subprocess.run(prepare_command(rcsfs, root, source_mpi, package_mpi), check=True)
-    angular(root / "replay-mpi", 2, new, "case\nn\nn\n", "records.csv", "--lbl-reuse", str(package_mpi))
-
     full = angular(root / "full-mpi", 2, new, "case\nn\nn\n", "records.csv")
     native = root / "native"
     native.mkdir()
@@ -143,4 +112,4 @@ if __name__ == "__main__":
         arguments.mpiexec = arguments.mpiexec.resolve()
     with tempfile.TemporaryDirectory(prefix="presort-lbl-") as folder:
         run(Path(folder), arguments, str(Path(rcsfs).resolve()))
-    print("Presort witnesses match LBL column replay and native adjacent-layer reuse")
+    print("Presort witnesses match serial generation and native adjacent-layer reuse")

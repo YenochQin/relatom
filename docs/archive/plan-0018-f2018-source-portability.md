@@ -86,7 +86,7 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 1. 按必需输入、正式输出、可重建缓存和临时文件列出打开、读写、定位、关闭及发布路径。
    结合后续读写确定 `action`，保留追加、回绕、覆盖和续算语义。先处理
    [CI 摘要](../../src/apps/ci-solver/open_summary_file.f90)和
-   [串行稀疏结构追加](../../src/apps/spin-angular/write_mcp_sparsity.f90)。
+   [串行稀疏结构追加](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/write_mcp_sparsity.f90)。
 2. 补齐需要捕获的 `iostat`、`iomsg` 和即时状态检查。仅失败时使用错误消息，报告操作、路径、
    块或通道以及适用的 rank。检查延迟到关闭时才暴露的写入失败，避免发布不完整文件。
 3. 复用[输入错误处理](../../src/lib/grasp_shared/input_error_handling.f90)和
@@ -137,7 +137,7 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 | --- | --- |
 | [Mixing](../../src/lib/core/mixing_file_format.f90) 和[波函数](../../src/lib/core/radial_wavefunction_format.f90) | 已使用 Stream。分别核对宽度、字节序、长度和截断检测，保留现有布局。 |
 | [串行自旋角通道](../../src/apps/mcdhf/connect_mcp_files.f90) | 顺序无格式记录。若需要跨环境传递，设计版本化布局，协调 `spin-angular` 写入、`mcdhf` 读取和比较工具。保留通道号及基组摘要。 |
-| [MPI 自旋角索引](../../src/lib/mpi/mpi_indexed_mcp.f90) | 已使用 `GMCPIDX1` Stream。保留分片目录、偏移、批次、rank 布局和完成标记，排序临时文件单独评估。 |
+| [MPI 自旋角索引](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90) | 已使用 `GMCPIDX1` Stream。保留分片目录、偏移、批次、rank 布局和完成标记，排序临时文件单独评估。 |
 | [CI 续算](../../src/lib/ci-solver_common/rci_restart_records.f90) | 串行和 MPI 仍依赖顺序记录 ABI。明确跨环境恢复需求，保留签名、基组、运行标识、核模型、轨道、矩阵及分片一致性检查。 |
 | 角向缓存和临时文件 | 可重建缓存明确拒绝或重算条件。同次运行内部的临时文件可保留现有顺序布局。 |
 

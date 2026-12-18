@@ -109,7 +109,7 @@ if '--timings' in sys.argv:
         self.assertNotIn("preparation", report)
         self.assertTrue(
             all(
-                comparison.get("byte_identical", True)
+                comparison["identical_except_generation"]
                 for comparison in report["comparisons"]
             )
         )

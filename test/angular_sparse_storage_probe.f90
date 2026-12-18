@@ -27,6 +27,7 @@ program angular_sparse_storage_probe
     case ("--write-boundary")
         if (argument_count /= 2) error stop "usage: probe --write-boundary DIR"
         call get_command_argument(2, path)
+        call check_wide_counts()
         call write_boundary_fixtures(trim(path))
     case ("--verify")
         if (argument_count /= 2) error stop "usage: probe --verify FILE"
@@ -40,6 +41,9 @@ program angular_sparse_storage_probe
         if (argument_count /= 2) error stop "usage: probe --verify-metadata FILE"
         call get_command_argument(2, path)
         call verify_file(trim(path), .false., .false.)
+    case ("--verify-last")
+        call get_command_argument(2,path)
+        call verify_last(trim(path))
     case ("--verify-stream")
         if (argument_count /= 2) error stop "usage: probe --verify-stream FILE"
         call get_command_argument(2, path)
@@ -51,6 +55,38 @@ program angular_sparse_storage_probe
     end select
 
 contains
+
+    subroutine verify_last(path)
+        use angular_reader, only: angular_dataset
+        character(*), intent(in) :: path
+        type(angular_dataset) :: dataset
+        integer :: position(1)
+        real(real64) :: coefficient(1)
+        integer(int64) :: total
+
+        call dataset%open(path,0,1,1)
+        call dataset%select_block(1)
+        total = dataset%current%contribution_count
+        if (dataset%current%group_offsets(2) /= total) error stop "wide directory"
+        call dataset%read_values(total-1,position,coefficient)
+        if (position(1) /= 2 .or. coefficient(1) /= -1.5_real64) error stop "wide last contribution"
+        call dataset%close()
+    end subroutine
+
+    subroutine check_wide_counts()
+        type(angular_sparse_header) :: header
+        type(angular_sparse_block) :: block
+        integer(int64), parameter :: boundary = 2_int64**32
+
+        header%segment_capacity = 65536
+        block%data_offset = 512
+        block%contribution_count = boundary + 1
+        if (sparse_segment_count(1, boundary+1) /= boundary+1) error stop "wide segment count"
+        if (sparse_segment_count(65536, boundary) /= 65536) error stop "exact segment count"
+        if (sparse_segment_start(header,block,65536_int64) /= 512+12*boundary) error stop "wide last offset"
+        if (sparse_segment_start(header,block,65537_int64) /= -1) error stop "past final segment"
+        if (sparse_segment_length(huge(boundary)) /= -1) error stop "segment length overflow"
+    end subroutine
 
     subroutine write_all_fixtures(directory)
         character(*), intent(in) :: directory

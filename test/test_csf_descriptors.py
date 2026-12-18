@@ -467,7 +467,7 @@ class DescriptorTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("spin-angular term table", result.stderr)
-        self.assertFalse(list(self.root.glob("spin-angular.*")))
+        self.assertFalse(list(self.root.glob("case.spin-angular*")))
 
     def test_corrupt_parquet_rejected(self) -> None:
         original = self.parquet_path.read_bytes()
@@ -520,11 +520,11 @@ class DescriptorTests(unittest.TestCase):
                     # Supply provenance for the independent comparator only after the binary-only run.
                     self.assertFalse((run_directory / "rcsf.inp").exists())
                     shutil.copyfile(self.text_path, run_directory / "rcsf.inp")
-                    outputs = {
-                        path.name: path.read_bytes()
-                        for path in run_directory.glob("spin-angular.*")
-                    }
-                    self.assertEqual(len(outputs), 6)
+                    shard = run_directory / "case.spin-angular"
+                    self.assertEqual(list(run_directory.glob("*.spin-angular*")), [shard])
+                    data = shard.read_bytes()
+                    self.assertEqual(data[48:56], data[-16:-8])
+                    outputs = data[:48] + data[56:-16] + data[-8:]
                     if generated_directories:
                         self.assertEqual(outputs, generated_directories[0][1])
                     generated_directories.append((run_directory, outputs))

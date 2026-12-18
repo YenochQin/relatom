@@ -451,15 +451,11 @@ if(TARGET mpi_module AND Python3_Interpreter_FOUND)
             ${MPI_Fortran_COMPILER} ${MPIEXEC_EXECUTABLE})
         set_tests_properties(f2018_worker_output PROPERTIES TIMEOUT 90 PROCESSORS 2)
     endif()
-    set(angular_app "${PROJECT_SOURCE_DIR}/src/apps/spin-angular_mpi")
-    add_executable(test.f2018_sparse_empty_rank sparse_empty_rank.f90
-        "${angular_app}/native_lbl_reuse.f90"
-        "${angular_app}/write_mcp_sparsity.f90" "${angular_app}/write_mcp_sparsity_summary_mpi.f90")
+    add_executable(test.f2018_sparse_empty_rank sparse_empty_rank.f90)
     set_property(TARGET test.f2018_sparse_empty_rank PROPERTY Fortran_MODULE_DIRECTORY
         "${Fortran_MODULE_DIRECTORY_root}/test.f2018_sparse_empty_rank")
     target_link_libraries_Fortran(test.f2018_sparse_empty_rank PRIVATE rangular_support core grasp_shared mpi_module)
     # Poison uninitialized local integers only in this diagnostic fixture.
-    # A zero default would hide SETSDA's former empty-rank IC access.
     gnu_test_compile_options(test.f2018_sparse_empty_rank PRIVATE -finit-integer=-999999 -fcheck=all)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sparse-empty-rank")
     add_test(NAME f2018_sparse_empty_rank COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2

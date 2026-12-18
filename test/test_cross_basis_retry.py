@@ -1,4 +1,4 @@
-"""Interrupt real LBL and corrected RCI writes, then retry and consume the result."""
+"""Interrupt real sparse angular and corrected RCI writes, then retry and consume the result."""
 
 from __future__ import annotations
 
@@ -49,20 +49,7 @@ runpy.run_path(str(script), run_name="__main__")
 """
 
 
-def partial_file_limit(control: Path, angular: bool, ranks: int) -> tuple[int, str]:
-    if angular and ranks:
-        # The group directory follows the (column, position, binary64) contributions.
-        shards = Dataset(control).shards
-        shard_name = f"mpi_{ranks - 1:03d}.spin-angular-index"
-        shard = next(shard for shard in shards if shard.prefix.name == shard_name)
-        return shard.directory_position - 1 - 4, shard_name + ".part-*"
-    if angular:
-        pattern = "spin-angular.[0-9][0-9]"
-        # The final record is an 8-byte terminator. Tear the preceding coefficient payload.
-        channel = max(control.glob(pattern), key=lambda path: path.stat().st_size)
-        end = records(channel)[-1]
-        assert end == bytes(8)
-        return channel.stat().st_size - (8 + len(end)) - 4 - 4, pattern
+def partial_file_limit(control: Path, ranks: int) -> tuple[int, str]:
     pattern = f"case.rci.rank{ranks - 1:03d}.restart" if ranks else "case.rci*.restart"
     shard_path = max(control.rglob(pattern), key=lambda path: path.stat().st_size)
     # Cut inside the last sparse row, leaving earlier complete records in place.
@@ -112,13 +99,45 @@ def make_layers(root: Path, rcsfs: str) -> dict[str, Path]:
     return layers
 
 
+def check_publication(root: Path, binaries: Path, launcher: list[str], layers: dict[str, Path], ranks: int) -> dict:
+    """Interrupt the last shard before its footer and retry over the same published set."""
+    program = binaries / ("spin-angular_mpi" if ranks else "spin-angular")
+    prefix = launcher if ranks else []
+    answers = "case\nn\nn\n" if ranks else "case\ny\n"
+    def generate(folder: Path, layer: str, command: list[str], log: str) -> subprocess.CompletedProcess[str]:
+        folder.mkdir(exist_ok=True)
+        return execute([*command, "--csf-descriptors", str(layers[layer] / "case_desc.parquet")],
+                       folder, log, answers)
+
+    control, work = root / "control", root / "retry"
+    full = [*prefix, str(program)]
+    assert generate(control, "middle", full, "control").returncode == 0
+    assert generate(work, "first", full, "first").returncode == 0
+    original = {path: path.read_bytes() for path in Dataset(work).paths}
+    name = f"mpi_{ranks-1:03}.spin-angular" if ranks else "case.spin-angular"
+    limit = (control / name).stat().st_size - 12
+    limited = [sys.executable, "-c", LIMIT_WORKER, str(limit), str(program)]
+    # Keep the leader free to allocate its shared window and limit only the final worker.
+    if ranks:
+        options = ["--csf-descriptors", str(layers["middle"] / "case_desc.parquet")]
+        limited = [*launcher[:2], str(ranks-1), str(program), *options, ":", launcher[1], "1", *limited]
+    failed = generate(work, "middle", limited, "interrupted")
+    assert failed.returncode and "Calculation Completed :" not in failed.stdout, failed.stdout
+    partial = list(work.glob("*.spin-angular.part-*"))
+    assert any(path.stat().st_size == limit for path in partial), partial
+    assert all(path.read_bytes() == data for path, data in original.items())
+    assert generate(work, "middle", full, "retry").returncode == 0
+    report = compare(Dataset(control), Dataset(work), atol=0, rtol=0)
+    assert report["status"] == "equal", report
+    return {"limit": limit, "partial": [path.name for path in partial], "retry": report["status"]}
+
+
 def exercise(
     root: Path,
     binaries: Path,
     launcher: list[str],
     rcsfs: str,
     layers: dict[str, Path],
-    angular: bool,
     ranks: int,
 ) -> dict:
     def run(
@@ -132,24 +151,15 @@ def exercise(
         expect_seal_error: bool = False,
     ) -> str:
         work.mkdir(exist_ok=True)
-        if angular:
-            program = "spin-angular"
-            options = ["--csf-descriptors", str(layers[basis] / "case_desc.parquet")]
-            if package:
-                options += ["--lbl-reuse", str(package)]
-            if seal:
-                options.append("--save-lbl-source")
-            answers = "case\n" + ("n\n" if ranks else "y\n")
-        else:
-            program = "ci-solver"
-            for filename in ("case_desc.parquet", "case_header.toml"):
-                shutil.copyfile(layers[basis] / filename, work / filename)
-            shutil.copyfile(SUITE / "data/test.wfn", work / "case.wfn")
-            shutil.copyfile(SUITE / "data/nucleus.nml", work / "nucleus.nml")
-            options = ["--reuse-matrix", str(package)] if package else []
-            if seal:
-                options.append("--save-matrix-source")
-            answers = "y\ncase\n" + ("n\n" if ranks else "") + "y\nn\ny\nn\nn\ny\n5\n1-2\n"
+        program = "ci-solver"
+        for filename in ("case_desc.parquet", "case_header.toml"):
+            shutil.copyfile(layers[basis] / filename, work / filename)
+        shutil.copyfile(SUITE / "data/test.wfn", work / "case.wfn")
+        shutil.copyfile(SUITE / "data/nucleus.nml", work / "nucleus.nml")
+        options = ["--reuse-matrix", str(package)] if package else []
+        if seal:
+            options.append("--save-matrix-source")
+        answers = "y\ncase\n" + ("n\n" if ranks else "") + "y\nn\ny\nn\nn\ny\n5\n1-2\n"
         worker = [str(binaries / (program + ("_mpi" if ranks else ""))), *options]
         command = [*(launcher if ranks else []), *worker]
         if limit is not None:
@@ -171,7 +181,7 @@ def exercise(
     def prepare(
         work: Path, source: str, target: str, output: Path, *, interrupt: bool = False, reject: str = ""
     ) -> str:
-        script = "prepare_lbl_angular.py" if angular else "prepare_rci_matrix.py"
+        script = "prepare_rci_matrix.py"
         command = [
             sys.executable,
             *(["-c", INTERRUPT_PREPARE] if interrupt else []),
@@ -188,12 +198,9 @@ def exercise(
                 f"--{side}-header",
                 str(layers[basis] / "case_header.toml"),
             ]
-        if angular:
-            command += ["--source-output", str(work)]
-        else:
-            shards = sorted(work.rglob("case.rci*.restart"))
-            assert len(shards) == (ranks or 1), shards
-            command += ["--source-restart", *map(str, shards)]
+        shards = sorted(work.rglob("case.rci*.restart"))
+        assert len(shards) == (ranks or 1), shards
+        command += ["--source-restart", *map(str, shards)]
         result = execute(command, root, f"{output.name}-" + ("interrupt" if interrupt else reject or "prepare"))
         if interrupt:
             assert (
@@ -209,17 +216,10 @@ def exercise(
         return result.stdout
 
     def check(reference: Path, candidate: Path) -> dict:
-        if angular:
-            report = compare(Dataset(reference), Dataset(candidate), atol=0, rtol=0)
-            assert report["status"] == "equal", report
-            return {
-                "signed_contributions": sum(c["compared"] for c in report["channels"]),
-                "max_abs_error": max(c["max_abs_error"] for c in report["channels"]),
-            }
         return compare_runs(reference, candidate)
 
     def counts(log: str, expected: tuple[int, int]) -> None:
-        rows = pair_counts(log, "LBL" if angular else "RCI")
+        rows = pair_counts(log, "RCI")
         assert len(rows) == (ranks or 1) and tuple(sum(map(int, col)) for col in zip(*rows)) == expected, log
 
     first, middle, middle_control = (root / name for name in ("first-source", "retry", "middle-control"))
@@ -227,7 +227,7 @@ def exercise(
     run(first, "first", "source")
     prepare(first, "first", "middle", first_package)
     run(middle_control, "middle", "independent-full")
-    limit, partial_pattern = partial_file_limit(middle_control, angular, ranks)
+    limit, partial_pattern = partial_file_limit(middle_control, ranks)
     run(middle, "middle", "interrupted", package=first_package, limit=limit)
 
     def partial_files() -> list[str]:
@@ -243,74 +243,58 @@ def exercise(
         saved = root / "interrupted" / name
         saved.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(middle / name, saved)
-    if angular and ranks:
-        for name in partial:
-            path = Path(name)
-            assert path.name.startswith(f"mpi_{path.parent.name}.spin-angular-index.part-"), name
     prepare(middle, "middle", "last", next_package, reject="reject-fresh")
 
-    # Repeat over a previously sealed, same-basis generation. In-place files now have stale
-    # receipts; MPI angular output keeps its last complete generation until shard rename.
     shutil.copytree(middle_control, middle, dirs_exist_ok=True)
-    earlier_parts = set(middle.rglob("*.part-*"))
     run(middle, "middle", "interrupted-over-sealed", package=first_package, limit=limit)
-    if angular and ranks:
-        assert any(middle / name not in earlier_parts for name in partial_files())
-        for shard in Dataset(middle_control).paths:
-            assert (middle / shard.relative_to(middle_control)).read_bytes() == shard.read_bytes()
-        prepare(middle, "middle", "last", root / "previous-generation")
-        retained_source = "previous complete MPI generation"
-    else:
-        partial_files()
-        prepare(middle, "middle", "last", next_package, reject="reject-stale")
-        retained_source = "partial files rejected"
-    counts(run(middle, "middle", "retry", package=first_package), (6 if angular else 5, 9 if angular else 10))
+    partial_files()
+    prepare(middle, "middle", "last", next_package, reject="reject-stale")
+    retained_source = "partial files rejected"
+    counts(run(middle, "middle", "retry", package=first_package), (5, 10))
     mid_result = check(middle_control, middle)
 
-    if not angular:
-        # Fail the receipt open after the real mixing stream has been finalized.
-        late = root / "late"
-        blocked_receipt = (
-            late / "000/case.rci.rank000.restart.source" if ranks else late / "case.rci.restart.source"
-        )
-        blocked_receipt.mkdir(parents=True)
-        run(late, "middle", "seal-error", package=first_package, expect_seal_error=True)
-        assert (late / "case.cimix").read_bytes() == (middle_control / "case.cimix").read_bytes()
-        verify = [
-            sys.executable,
-            str(SUITE / "scripts/prepare_rci_matrix.py"),
-            "verify-source",
-            "--source",
-            str(late / "case_desc.parquet"),
-            "--mixing",
-            str(late / "case.cimix"),
-            "--source-restart",
-            *map(str, sorted(late.rglob("case.rci*.restart"))),
-        ]
-        failed = execute(verify, late, "verify-incomplete")
-        assert failed.returncode and "Cannot verify sealed RCI source" in failed.stdout, failed.stdout
-        blocked_receipt.rmdir()
-        counts(run(late, "middle", "retry-seal", package=first_package), (5, 10))
-        finished = execute(verify, late, "verify-complete")
-        assert finished.returncode == 0, finished.stdout
-        check(middle_control, late)
-        # Resuming must reject a damaged shard even when both the old receipt and mixing stream remain.
-        damaged_mix = late / "short.cimix"
-        damaged_mix.write_bytes((late / "case.cimix").read_bytes()[:-1])
-        check_mix = verify.copy()
-        check_mix[check_mix.index("--mixing") + 1] = str(damaged_mix)
-        result = execute(check_mix, late, "verify-short-mixing")
-        assert result.returncode and "incomplete source mixing payload" in result.stdout, result.stdout
-        good = Path(verify[-1])
-        copy = root / "bad-shard" / good.name
-        copy.parent.mkdir()
-        for suffix in ("", ".source", ".settings"):
-            shutil.copyfile(str(good) + suffix, str(copy) + suffix)
-        with copy.open("r+b") as file:
-            file.truncate(copy.stat().st_size - 1)
-        damaged = execute([*verify[:-1], str(copy)], late, "verify-damaged")
-        assert damaged.returncode and "checksum mismatch" in damaged.stdout, damaged.stdout
-
+    # Fail the receipt open after the real mixing stream has been finalized.
+    late = root / "late"
+    blocked_receipt = (
+        late / "000/case.rci.rank000.restart.source" if ranks else late / "case.rci.restart.source"
+    )
+    blocked_receipt.mkdir(parents=True)
+    run(late, "middle", "seal-error", package=first_package, expect_seal_error=True)
+    assert (late / "case.cimix").read_bytes() == (middle_control / "case.cimix").read_bytes()
+    verify = [
+        sys.executable,
+        str(SUITE / "scripts/prepare_rci_matrix.py"),
+        "verify-source",
+        "--source",
+        str(late / "case_desc.parquet"),
+        "--mixing",
+        str(late / "case.cimix"),
+        "--source-restart",
+        *map(str, sorted(late.rglob("case.rci*.restart"))),
+    ]
+    failed = execute(verify, late, "verify-incomplete")
+    assert failed.returncode and "Cannot verify sealed RCI source" in failed.stdout, failed.stdout
+    blocked_receipt.rmdir()
+    counts(run(late, "middle", "retry-seal", package=first_package), (5, 10))
+    finished = execute(verify, late, "verify-complete")
+    assert finished.returncode == 0, finished.stdout
+    check(middle_control, late)
+    # Resuming must reject a damaged shard even when both the old receipt and mixing stream remain.
+    damaged_mix = late / "short.cimix"
+    damaged_mix.write_bytes((late / "case.cimix").read_bytes()[:-1])
+    check_mix = verify.copy()
+    check_mix[check_mix.index("--mixing") + 1] = str(damaged_mix)
+    result = execute(check_mix, late, "verify-short-mixing")
+    assert result.returncode and "incomplete source mixing payload" in result.stdout, result.stdout
+    good = Path(verify[-1])
+    copy = root / "bad-shard" / good.name
+    copy.parent.mkdir()
+    for suffix in ("", ".source", ".settings"):
+        shutil.copyfile(str(good) + suffix, str(copy) + suffix)
+    with copy.open("r+b") as file:
+        file.truncate(copy.stat().st_size - 1)
+    damaged = execute([*verify[:-1], str(copy)], late, "verify-damaged")
+    assert damaged.returncode and "checksum mismatch" in damaged.stdout, damaged.stdout
     # Killing the transposition leaves private staging data and no public output.
     prepare(middle, "middle", "last", next_package, interrupt=True)
     unpublished = list(root.glob(".*-*/output/block-1.bin"))
@@ -328,10 +312,10 @@ def exercise(
     last = root / "next-round"
     counts(
         run(last, "last", "after-retry", package=next_package, seal=False),
-        (15 if angular else 14, 13 if angular else 14),
+        (14, 14),
     )
     final_result = check(last_control, last)
-    if ranks and not angular:
+    if ranks:
         # Tools writes a short relative symlink to an external scratch base in disks.
         work = root / "relative-retry"
         work.mkdir()
@@ -371,20 +355,16 @@ def main() -> None:
     def run_all(path: Path) -> None:
         layers = make_layers(path, rcsfs)
         report = {}
-        for angular in (True, False):
-            for ranks in (0, 2):
-                label = ("lbl" if angular else "rci") + ("-mpi" if ranks else "-serial")
+        for ranks in (0, 2):
+            launcher = [args.mpiexec, args.numproc_flag, str(ranks)]
+            for kind in ("angular", "rci"):
+                label = kind + ("-mpi" if ranks else "-serial")
                 folder = path / label
                 folder.mkdir()
-                report[label] = exercise(
-                    folder,
-                    args.binaries.resolve(),
-                    [args.mpiexec, args.numproc_flag, str(ranks)],
-                    rcsfs,
-                    layers,
-                    angular,
-                    ranks,
-                )
+                if kind == "angular":
+                    report[label] = check_publication(folder, args.binaries.resolve(), launcher, layers, ranks)
+                else:
+                    report[label] = exercise(folder, args.binaries.resolve(), launcher, rcsfs, layers, ranks)
                 print(label, report[label], flush=True)
         (path / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 

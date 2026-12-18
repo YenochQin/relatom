@@ -198,6 +198,24 @@ def stage_timings(path: Path) -> dict[str, float]:
     return totals
 
 
+def generation_independent_hash(path: Path) -> str:
+    """Hash a validated sparse shard except for the two generation fields."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        digest.update(stream.read(48))
+        stream.seek(56)
+        remaining = path.stat().st_size - 72
+        while remaining > 0:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError(f"Truncated angular file {path}")
+            digest.update(chunk)
+            remaining -= len(chunk)
+        stream.seek(8, 1)
+        digest.update(stream.read(8))
+    return digest.hexdigest()
+
+
 def compare_outputs(
     reference: Path, candidate: Path, arguments: argparse.Namespace
 ) -> dict[str, Any]:
@@ -220,6 +238,12 @@ def compare_outputs(
         path.name: file_identity(path)["sha256"] for path in candidate_data.paths
     }
     comparison["byte_identical"] = reference_files == candidate_files
+    comparison["identical_except_generation"] = comparison["byte_identical"] or (
+        all(isinstance(shard, spin_angular_compare.SparseMasterShard)
+            for dataset in (reference_data, candidate_data) for shard in dataset.shards)
+        and [generation_independent_hash(path) for path in reference_data.paths]
+        == [generation_independent_hash(path) for path in candidate_data.paths]
+    )
     comparison["reference_mcp_sha256"] = reference_files
     comparison["candidate_mcp_sha256"] = candidate_files
     return comparison
@@ -397,6 +421,7 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
                         "trial": trial_index + 1,
                         "mode": mode,
                         "status": comparison["status"],
+                        "identical_except_generation": comparison["identical_except_generation"],
                         "byte_identical": comparison["byte_identical"],
                         "report": str(report_path),
                     }
@@ -417,6 +442,7 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
                         "trial": trial_index + 1,
                         "mode": "reference_repeatability",
                         "status": comparison["status"],
+                        "identical_except_generation": comparison["identical_except_generation"],
                         "report": str(report_path),
                     }
                 )

@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -120,7 +119,7 @@ class AngularProfileTests(unittest.TestCase):
         ])
         report = analyze.solver_profile_report([profile])
         categories = report["categories"]
-        self.assertEqual(categories["directory"]["status"], "not_applicable")
+        self.assertEqual(categories["directory"]["status"], "included_in_sparse_structure")
         self.assertEqual(categories["wait"]["status"], "not_applicable")
         self.assertEqual(categories["sparse_structure"]["seconds"], 0.5)
         self.assertEqual(categories["sparse_structure"]["bytes"], 80)

@@ -129,7 +129,7 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 角动量与 Breit 共享库批次
 
-- **范围。** Suite `00661c0b`，三个库目录起始干净。核对 CSF 的 `2J+1`／`2K+1` 编码、Wigner 例程的两倍角动量、准自旋项码、轨道和费米置换相位、Breit 直接与交换配对、径向阶数与分支槽位。明确 MCP 通道 30 的稀疏定位、通道 31 的单电子 T、通道 `32+k` 的 Coulomb V，以及 LBL 列校验。说明 Breit 收集器用有符号的径向积分类型标识闭壳层贡献。 [角动量与 T/V](../../src/lib/spin_angular/readme.md) · [Breit 角核](../../src/lib/breit_angular_support/readme.md) · [LBL 复用](../../src/lib/spin-angular_support/lbl_angular_reuse.f90)
+- **范围。** Suite `00661c0b`，三个库目录起始干净。核对 CSF 的 `2J+1`／`2K+1` 编码、Wigner 例程的两倍角动量、准自旋项码、轨道和费米置换相位、Breit 直接与交换配对、径向阶数与分支槽位。明确 MCP 通道 30 的稀疏定位、通道 31 的单电子 T、通道 `32+k` 的 Coulomb V，以及 LBL 列校验。说明 Breit 收集器用有符号的径向积分类型标识闭壳层贡献。 [角动量与 T/V](../../src/lib/spin_angular/readme.md) · [Breit 角核](../../src/lib/breit_angular_support/readme.md) · [LBL 复用](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/lbl_angular_reuse.f90)
 - **有效源码。** 逐文件比对 `breit_angular_support` 的 3 份、`spin_angular` 的 89 份和 `spin-angular_support` 的 7 份 Fortran 源码，分别有 3、19 和 5 份只改注释。有效语句、字符串、续行和 OpenMP 指令一致，三个 CMake 文件和 `legacy-rangular.mk` 逐字节一致。限定路径的 `git diff --check` 通过。
 - **诊断。** GNU Fortran 16.2.0 的 Check 和 Audit 各比对 111 条前后编译记录，含 JJ2LSJ OpenMP 目标复用的 12 份源码。73 条 Check 和 81 条 Audit 既有警告的消息、位置和次数一致，其中改动文件分别涉及 2 和 8 条。同步 26 份已登记源码摘要，包含三份清理前就与登记值不同的源码。`lbl_angular_reuse.f90` 两种配置均无诊断，基线覆盖留待完整配置矩阵复核。警告基线工具的 10 项测试通过。 [警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 21 项 CTest，其中各有 7 项 MPI 用例。覆盖单壳层张量、`nmtejj` 项选择、Breit 回调和截止、串行及双进程 Breit 径向契约、MPI CI Breit、MCP 身份和缓存、LBL 复用、Landé 因子、跃迁及 JJ2LSJ OpenMP。全相互作用与一阶限制下，串行和 1、2、4 进程 MPI 的有符号 T/V 贡献均精确一致，解析相位检查通过。

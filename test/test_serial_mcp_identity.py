@@ -2,21 +2,24 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 from pathlib import Path
 import re
 import shutil
 import tempfile
 
 from mixing_stream import read_stream
-from test_rmcdhf_mcp_paths import ANSWERS, check_energy_resets, execute, make_basis
+from test_rmcdhf_mcp_paths import ANSWERS, check_energy_resets, density_environment, execute, make_basis
 
 
-def run(root: Path, binaries: Path) -> None:
+def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     original, reordered = root / "original", root / "reordered"
     for folder in (original, reordered):
         make_basis(folder, reversed_order=(folder == reordered))
         execute([str(binaries / "spin-angular")], folder, "case\ny\n", name="angular")
     execute([str(binaries / "wfn-estimator")], original, "case\ny\n2\n*\n", name="orbitals")
+    if probe:
+        subprocess.run([probe], cwd=original, env=density_environment(), check=True, timeout=30)
     command = [str(binaries / "mcdhf")]
     check_energy_resets(original, command)
     custom = shutil.copytree(original, root / "custom")
@@ -51,6 +54,19 @@ def run(root: Path, binaries: Path) -> None:
     assert "Orthonormalization order?" in options
     assert all((custom / name).read_bytes() == data for name, data in saved.items())
 
+    # Re-enter the same basis in each policy with a fresh trace file.
+    baseline = None
+    for name, mode, budget in (("default", None, None), ("direct", "direct", "64"), ("replay", "block", "0")):
+        work = shutil.copytree(original, root / name)
+        log = execute([*command, "--spin-angular-verify"], work, ANSWERS, name="verify",
+                      environment=density_environment(mode, budget))
+        assert ("group table to on-demand replay" in log) == (budget == "0")
+        assert all((work / filename).read_bytes() == data for filename, data in saved.items())
+        trace = (work / "case.spin-angular.bits").read_bytes()
+        if baseline is None:
+            baseline = trace
+        assert trace and trace == baseline
+
     def reject(folder: Path, message: str, location: str) -> None:
         log = execute(command, folder, ANSWERS, name="rejected", failure=message)
         assert location in log and "Iteration number" not in log and "Enter the atomic state function indices" not in log, log
@@ -61,29 +77,22 @@ def run(root: Path, binaries: Path) -> None:
         shutil.copyfile(reordered / f"case{suffix}", work / f"case{suffix}")
     reject(work, "basis identifier does not match", "case_desc.parquet")
 
-    channels = sorted(original.glob("spin-angular.*"))
-    assert [p.suffix for p in channels] == [".30", ".31", ".32", ".33"]
-    for prefix in ("case.spin-angular", "case.mcp"):
+    shard = original / "case.spin-angular"
+    assert list(original.glob("*.spin-angular*")) == [shard]
+    for prefix in ("other.spin-angular", "spin-angular.30", "case.mcp"):
         work = shutil.copytree(original, root / prefix)
-        for channel in channels:
-            (work / channel.name).rename(work / (prefix + channel.suffix))
-        reject(work, "spin-angular input open", "spin-angular.30")
+        (work / shard.name).rename(work / prefix)
+        reject(work, "Open case.spin-angular", "case.spin-angular")
 
-    for channel in channels:
-        work = shutil.copytree(original, root / f"foreign-{channel.name}")
-        shutil.copyfile(reordered / channel.name, work / channel.name)
-        # A foreign structure header disagrees with the first coefficient channel.
-        conflict = "spin-angular.31" if channel.suffix == ".30" else channel.name
-        reject(work, "basis identifier differs from .30", f"Input file: {conflict}")
-
-    work = shutil.copytree(original, root / "misnamed")
-    shutil.copyfile(original / "spin-angular.32", work / "spin-angular.33")
-    reject(work, "incorrect channel number", "Input file: spin-angular.33")
+    work = shutil.copytree(original, root / "foreign")
+    shutil.copyfile(reordered / shard.name, work / shard.name)
+    reject(work, "basis identifier does not match", "case_desc.parquet")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binaries", type=Path)
+    parser.add_argument("--probe", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="serial-mcp-") as directory:
-        run(Path(directory), args.binaries.resolve())
+        run(Path(directory), args.binaries.resolve(), args.probe)

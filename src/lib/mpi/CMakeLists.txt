@@ -6,7 +6,6 @@ add_library(mpi_module STATIC
     mpi_rmcdhf_csf_input.f90
     mpi_io_errors.f90
     mpi_element_counts.f90
-    mpi_indexed_mcp.f90
     mpi_mcp_calculation_input.f90
     mpi_state.f90
     mpi_runtime.f90
@@ -58,4 +57,5 @@ if(GRASP_OPENMPI_OSC_SM)
     set_property(SOURCE mpi_runtime.f90 APPEND PROPERTY COMPILE_DEFINITIONS GRASP_OPENMPI_OSC_SM)
 endif()
 
+retire_fortran_modules("mpi_module" mpi_indexed_mcp)
 install(TARGETS mpi_module DESTINATION lib/)

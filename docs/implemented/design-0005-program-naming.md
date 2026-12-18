@@ -13,7 +13,7 @@
 | --- | --- |
 | `jj2lsj/ls_jj_coefficients_table_2.f90` | [jj2lsj/ls_jj_coefficients_f6.f90](../../src/apps/jj2lsj/ls_jj_coefficients_f6.f90) |
 | `jj2lsj/ls_jj_coefficients_table_3.f90` | [jj2lsj/ls_jj_coefficients_f7.f90](../../src/apps/jj2lsj/ls_jj_coefficients_f7.f90) |
-| `rangular_mpi/open_temporary_mcp_channel.f90` | [spin-angular_mpi/open_temporary_mcp_channels.f90](../../src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90) |
+| `rangular_mpi/open_temporary_mcp_channel.f90` | [spin-angular_mpi/open_temporary_mcp_channels.f90](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90) |
 | `ris4/fical.f90` | [isotope/isotope_line_shift_main.f90](../../src/apps/isotope/isotope_line_shift_main.f90) |
 | `rtransition_phase/rtransition_main.f90` | [transition_phase/rtransition_phase_main.f90](../../src/apps/transition_phase/rtransition_phase_main.f90) |
 

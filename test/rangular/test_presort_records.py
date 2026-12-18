@@ -12,7 +12,7 @@ from pathlib import Path
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
+from test_csf_descriptors import basic_blocks, write_fixture
 import analyze_angular_profile
 import verify_angular_records
 
@@ -168,7 +168,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
     assert result.returncode != 0
     assert original == existing.read_bytes()
     result = run_command(
-        [str(args.serial), "--csf-descriptors", str(descriptor), "--presort-records", "spin-angular.30"],
+        [str(args.serial), "--csf-descriptors", str(descriptor), "--presort-records", "case.spin-angular"],
         directory, "case\ny\n",
     )
     assert result.returncode != 0

@@ -31,15 +31,13 @@ module coefficient_staging
         procedure, private :: fail
     end type
 contains
-    ! Restore the resident batch or a raw stream from a historical format probe.
+    ! Restore the staged records for a single channel.
     subroutine load_sort_input(channel, block_index, total, columns, positions, labels, values, buffer)
-        use mcp_generation_options, only: mcp_temporary_units
         integer, intent(in) :: channel, block_index, total
         integer, allocatable, intent(out) :: columns(:), positions(:), labels(:)
         real(real64), allocatable, intent(out) :: values(:)
-        type(coefficient_channel), optional, intent(inout) :: buffer
-        integer :: status, i, stored_block, unit
-        character(3) :: tag
+        type(coefficient_channel), intent(inout) :: buffer
+        integer :: status
         character(256) :: message
         character(6) :: source
         integer(int64) :: started
@@ -47,23 +45,10 @@ contains
         started = stage_clock()
         allocate(columns(total), positions(total), labels(total), values(total), stat=status, errmsg=message)
         if (status /= 0) call fail_file_io("Allocate MCP sort arrays",status,message,block_index)
-        if (present(buffer)) then
-            if (buffer%block_index /= block_index .or. buffer%channel /= channel) &
-                call buffer%fail("Restore",0,"Mismatched block or channel")
-            source = buffer%storage()
-            call buffer%restore(columns,positions,labels,values)
-        else
-            source = "disk"
-            unit = mcp_temporary_units(channel)
-            read(unit,iostat=status,iomsg=message) tag,stored_block
-            if (status /= 0) call fail_file_io("Read temporary MCP header",status,message,block_index)
-            if (tag /= "MCP" .or. stored_block /= block_index) &
-                call fail_file_io("Read temporary MCP header",0,"Block mismatch",block_index)
-            do i = 1, total
-                read(unit,iostat=status,iomsg=message) columns(i),positions(i),labels(i),values(i)
-                if (status /= 0) call fail_file_io("Read temporary MCP channel",status,message,block_index)
-            end do
-        end if
+        if (buffer%block_index /= block_index .or. buffer%channel /= channel) &
+            call buffer%fail("Restore",0,"Mismatched block or channel")
+        source = buffer%storage()
+        call buffer%restore(columns,positions,labels,values)
         call record_stage("sort_scratch_readback",block_index,started,int(total,int64),channel,source)
     end subroutine
 

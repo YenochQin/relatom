@@ -98,6 +98,7 @@ def rank_trace(work: Path, state: str, rank: int, iterations: int, expected_call
     times = Counter()
     counts = Counter()
     channels = {}
+    segmented = False
     with paths[0].open(newline="") as stream:
         for row in csv.DictReader(stream):
             if int(row["rank"]) != rank:
@@ -121,6 +122,7 @@ def rank_trace(work: Path, state: str, rank: int, iterations: int, expected_call
                     if value < 0:
                         raise ValueError(f"{folder}: negative {field}")
                     counts[f"{source}_{field}"] += value
+                segmented |= row.get("reason", "").startswith("CSF--ANG ")
                 key = epoch, phase, source, int(row["block"]), int(row["channel"])
                 if key in channels:
                     raise ValueError(f"{folder}: duplicate trace record {key}")
@@ -134,14 +136,15 @@ def rank_trace(work: Path, state: str, rank: int, iterations: int, expected_call
     for source, epochs in (("matrix", range(iterations + 1)), ("contraction", range(1, iterations + 1))):
         if {key[0] for key in channels if key[1:3] == ("channel", source)} != set(epochs):
             raise ValueError(f"{folder}: incomplete {source} channel epochs")
-    # A skipped payload still has a directory entry. Changed contraction selection
-    # must preserve each channel's total group, contribution and byte counts.
+    # CSF--ANG charges a physical segment once, even if some of its groups are
+    # skipped. Logical skipped bytes cannot be added to physical bytes read.
     layout = {}
     for key, values in channels.items():
         if key[2] == "matrix":
             layout[key] = values
         elif key[1] == "channel":
-            layout[key] = tuple(a + b for a, b in zip(values[::2], values[1::2]))
+            totals = tuple(a + b for a, b in zip(values[::2], values[1::2]))
+            layout[key] = totals[:2] if segmented else totals
     intervals = folder / "d0-phases.csv"
     if intervals.is_file():
         with intervals.open(newline="") as stream:
@@ -202,8 +205,9 @@ def compare(before: Path, after: Path, state: str, ranks: int, iterations: int |
         field: result["baseline"]["counts"][f"contraction_{field}"] - result["candidate"]["counts"][f"contraction_{field}"]
         for field in ("groups_read", "bytes_read")
     }
-    if min(result["contraction_savings"].values()) <= 0:
-        raise ValueError("candidate did not reduce density-contraction groups and logical bytes")
+    savings = result["contraction_savings"]
+    if savings["groups_read"] <= 0 or savings["bytes_read"] < 0:
+        raise ValueError("expected fewer contraction groups without increased reads")
     return result
 
 

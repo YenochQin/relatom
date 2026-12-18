@@ -11,7 +11,6 @@ from pathlib import Path
 
 from mixing_stream import read_stream
 from native_fixture import descriptors
-from radial_density.regression import records, write_records
 from test_csf_descriptors import Record, Shell, text_record
 
 CSF = """Core subshells:
@@ -81,7 +80,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 for number, start in enumerate(blocks, 1):
                     assert lines[start-2] and not lines[start-1], output
                     assert lines[start].startswith(f"Block = {number} , csf_count = "), output
-                    analysis = lines.index("Analysing sparse matrix array definition file", start)
+                    analysis = next(i for i in range(start, len(lines)) if f"Block {number} completed" in lines[i]) - 1
                     title = f" Block {number} completed "
                     left = (80 - len(title)) // 2
                     assert lines[analysis + 1] == ("-" * left + title).ljust(80, "-"), output
@@ -89,7 +88,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                     assert re.fullmatch(r"\d+ / \d+", lines[analysis + 4]), output
                 assert "\nAngular coefficients block 1 sorted\none-electron coefficients = " in output, output
                 assert "\ntwo-electron coefficients = " in output, output
-        assert all(len(line) <= 80 for line in result.stdout.splitlines()), output
+        assert all(len(line) <= 80 or line.startswith("Davidson profile=") for line in result.stdout.splitlines()), output
         if mpi:
             assert result.stdout.index("Work Dir (Parallel I/O):") < result.stdout.index("=" * 80), output
         assert result.stdout.splitlines().count("Input files") == 1, output
@@ -197,12 +196,13 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             if launcher:
                 scratch = scratch_roots[rank]
                 channel_dir = scratch / f"{rank:03d}"
-                assert set(scratch.iterdir()) == {channel_dir}
-                shard = channel_dir / f"mpi_{rank:03d}.spin-angular-index"
-                assert shard.stat().st_size > 0
+                shard = scratch / f"mpi_{rank:03d}.spin-angular"
+                assert set(scratch.iterdir()) == {channel_dir, shard}
             else:
-                channels = list(permanent.glob("spin-angular.[0-9][0-9]"))
-                assert len(channels) == 4, channels
+                shard = permanent / f"{name}.spin-angular"
+                previous_files[shard] = shard.read_bytes()
+            payload = shard.read_bytes()
+            assert payload[:8] == b"CSF--ANG" and payload[-8:] == b"ANG-DONE"
             restart_name = f"{name}.rci.rank{rank:03d}.restart" if launcher else f"{name}.rci.restart"
             restart = channel_dir / restart_name
             assert restart.stat().st_size > 0
@@ -390,20 +390,13 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     assert summary.count("Energy of each level relative to immediately lower level:") == 1, summary
     assert summary.count("Energy of each level relative to lowest level:") == 1, summary
 
-    # Mark the disposable MCP headers as diagonal-only to exercise the legacy EAL rejection.
-    if launcher:
-        for rank, scratch in enumerate(scratch_roots):
-            shard = scratch / f"{rank:03d}/mpi_{rank:03d}.spin-angular-index"
-            data = bytearray(shard.read_bytes())
-            flags_offset = struct.calcsize("=8s8i8q")
-            struct.pack_into("=q", data, flags_offset, 1)
-            shard.write_bytes(data)
-    else:
-        for channel in permanent.glob("spin-angular.[0-9][0-9]"):
-            data = records(channel)
-            flags_index = 5 if channel.name == "spin-angular.30" else 2
-            data[flags_index] = struct.pack("=i", 1) + data[flags_index][4:]
-            write_records(channel, data)
+    # Interaction flag bit zero marks diagonal-only angular data.
+    shards = ([scratch / f"mpi_{rank:03d}.spin-angular" for rank, scratch in enumerate(scratch_roots)]
+              if launcher else [permanent / "blocks.spin-angular"])
+    for shard in shards:
+        data = bytearray(shard.read_bytes())
+        struct.pack_into("<i", data, 152, 1)
+        shard.write_bytes(data)
     run(solver, "blocks\ny\n1\n1\n1\n1s\n\n1\n",
         failure="Regenerate the angular data with spin-angular")
 

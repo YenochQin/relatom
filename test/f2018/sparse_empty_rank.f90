@@ -1,58 +1,52 @@
-module sparse_rank_callback
-    use orbital_csf_basis, only: csf_count
-    implicit none (type, external)
-    integer :: local_size
-contains
-    subroutine check_callback(lprint,nnonz,n,block)
-        logical, intent(in) :: lprint
-        integer, intent(in) :: nnonz,n,block
-        if (lprint .or. nnonz /= local_size .or. n /= csf_count .or. block /= 1) error stop "Sparse callback"
-    end subroutine check_callback
-end module sparse_rank_callback
-
-! Exercise the production sparse writer on an occupied and an empty MPI rank.
+! One global column, with all ranks participating in collective metadata validation.
 program sparse_empty_rank
-    use sparse_rank_callback, only: local_size, check_callback
     use iso_fortran_env, only: int64
-    use orbital_csf_basis, only: csf_count
+    use angular_sparse_storage, only: angular_sparse_header, angular_sparse_block, write_angular_sparse_file
+    use angular_reader, only: angular_dataset, angular_threshold
+    use mpi_mcp_calculation_input, only: open_angular_shards, angular_shard_path
+    use grasp_parameters, only: orbital_index_radix
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_comm_world, mpi_init, mpi_comm_rank, mpi_comm_size, mpi_finalize
-    use mpi_indexed_mcp, only: indexed_mcp, open_indexed_mcp_writer, start_indexed_channel, finish_indexed_mcp, &
-        open_indexed_mcp_reader, read_indexed_sparse
-    use write_mcp_sparsity_interface, only: write_mcp_sparsity
-    use native_lbl_reuse, only: reuse_source
-    use mcp_generation_options, only: mcp_temporary_units
     implicit none (type, external)
-    type(indexed_mcp) :: shard
-    type(reuse_source) :: reuse
-    integer :: status
-    integer, allocatable :: ends(:), rows(:)
-    character(16) :: prefix
-    logical :: printing
+    type(angular_sparse_header) :: header
+    type(angular_sparse_block) :: block
+    type(angular_dataset) :: shard
+    integer :: status, owned
+    character(512) :: message
+    character(:), allocatable :: path
 
     call mpi_init(status)
     call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
-    write(prefix,'(A,I0)') "sparse-rank-",mpi_rank
-    allocate(mcp_temporary_units(30:30))
-    csf_count = 1
-    local_size = merge(1, 0, mpi_rank == 0)
-    printing = .false.
-    open(newunit=mcp_temporary_units(30),status="scratch",form="unformatted")
-    write(mcp_temporary_units(30)) "MCP",1
-    if (local_size == 1) write(mcp_temporary_units(30)) 1,1,1
-    rewind(mcp_temporary_units(30))
-    call open_indexed_mcp_writer(shard,prefix,0,0,2,1,[1],["   0+   "],[0],0,repeat("a",64))
-    call write_mcp_sparsity(check_callback,local_size,printing,1,mpi_rank,mpi_process_count,shard,reuse)
-    close(mcp_temporary_units(30))
-    call start_indexed_channel(shard,1)
-    call start_indexed_channel(shard,2)
-    call finish_indexed_mcp(shard)
-    call open_indexed_mcp_reader(shard,prefix,1)
-    if (shard%row_counts(1) /= int(local_size,int64)) error stop "Sparse count"
-    allocate(ends(local_size),rows(local_size))
-    call read_indexed_sparse(shard,1,ends,rows)
-    if (any(ends /= 1) .or. any(rows /= 1)) error stop "Sparse owned column"
-    close(shard%unit,status="delete")
+    path = angular_shard_path(".",".")
+    owned = merge(1,0,mpi_rank == 0)
+    header%rank = mpi_rank
+    header%rank_count = mpi_process_count
+    header%orbital_radix = orbital_index_radix
+    header%orbital_count = 1
+    header%electron_count = 2
+    header%csf_count = 1
+    header%block_count = 1
+    header%segment_capacity = 1
+    header%order_kind = 1
+    header%max_multipole_rank = 1
+    header%angular_convention = 1
+    header%cutoff = angular_threshold
+    block%parity = 1
+    block%csf_count = 1
+    block%local_columns = owned
+    block%sparse_positions = owned
+    allocate(block%column_ends(owned+1),block%row_indices(owned),block%labels(0),block%positions(0),block%coefficients(0))
+    block%column_ends = 0
+    block%column_ends(owned+1) = owned
+    block%row_indices = 1
+    block%channel_offsets = [0_int64,0_int64,0_int64,0_int64]
+    block%group_offsets = [0_int64]
+    call write_angular_sparse_file(path,header,[block],status,message)
+    if (status /= 0) error stop trim(message)
+    call open_angular_shards(shard,path,1)
+    call shard%select_block(1)
+    if (shard%current%sparse_positions /= owned .or. any(shard%current%column_ends /= block%column_ends) .or. &
+        any(shard%current%row_indices /= 1)) error stop "sparse ownership"
+    call shard%close()
     call mpi_finalize(status)
-    print *, "PASS indexed sparse occupied and empty ranks"
-end program sparse_empty_rank
+end program
