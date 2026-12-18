@@ -13,6 +13,7 @@ program rangular_mpi_main
     use angular_output, only: angular_writer, angular_parent
     use mpi_mcp_calculation_input, only: angular_shard_path, open_angular_shards
     use angular_parent_input, only: open_parent, read_reuse_choice
+    use angular_sort_budget, only: read_sort_policy, sort_policy
     use mpi_memory_budget, only: open_memory_domain, close_memory_domain
     use mpi_f08, only: mpi_comm, mpi_barrier, mpi_comm_world, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
@@ -59,6 +60,7 @@ program rangular_mpi_main
     character(max_path_length) :: startup_directory, permanent_directory, scratch_directory
     character(len=8):: block_labels(maximum_input_symmetry_blocks)
     type(mpi_angular_input_options) :: input_options
+    type(sort_policy) :: policy
     type(mpi_comm) :: memory_domain
     integer :: barrier_status, report_mode
     character(:), allocatable :: path
@@ -77,7 +79,8 @@ program rangular_mpi_main
         startup_directory, permanent_directory, scratch_directory, "RANGULAR_MPI", banner=spin_angular_banner, &
             startup=spin_angular_startup, &
         input_files=angular_startup_files(""))
-    call open_memory_domain(memory_domain,report_mode)
+    policy = read_sort_policy(.true.)
+    call open_memory_domain(memory_domain,report_mode,policy%mode,policy%cap)
     call read_mpi_state_name(state_name)
     call read_mpi_state_settings("Use zero-first partition from CSF header? (y/n)", use_zero_first_partition)
     reuse_previous_layer = .false.
@@ -136,7 +139,7 @@ program rangular_mpi_main
         call record_stage("csf_load_and_broadcast",symmetry_block_index,stage_start_count,int(csf_count,int64), &
             & storage=input_format_name)
         if (allocated(reuse%blocks)) reuse%block = reuse%blocks(symmetry_block_index)
-        call compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode)
+        call compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy)
     end do
     call close_memory_domain(memory_domain)
     if (allocated(reuse%blocks)) call reuse%dataset%close()

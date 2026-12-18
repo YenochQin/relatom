@@ -9,7 +9,9 @@ module angular_output
     use angular_sparse_storage
     use angular_reader, only: angular_dataset, angular_group, angular_threshold
     use angular_staging_config, only: segment_capacity, batch_capacity
-    use angular_runs, only: sorted_runs, stable_group
+    use angular_runs, only: sorted_runs, stable_group, check_storage
+    use angular_sort_budget, only: growth_room
+    use rangular_profile, only: record_stage,stage_clock
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix
     implicit none (type, external)
@@ -25,6 +27,7 @@ module angular_output
     type :: angular_writer
         type(angular_sparse_header) :: header
         type(angular_sparse_block) :: current
+        logical :: adaptive = .false.
         integer :: last_position = 0, sort_capacity = batch_capacity
         integer :: unit = -1, scratch = -1, block = 0, pending = 0, channel = 0
         integer(int64) :: next_position, group_count = 0, total_csf = 0
@@ -197,7 +200,7 @@ contains
         type(angular_group), optional, intent(in) :: retained
         integer, allocatable :: labels(:)
         integer(int64), allocatable :: offsets(:)
-        integer(int64) :: remaining,first
+        integer(int64) :: remaining,first,room
         integer :: capacity,status,i,local,n,start
         logical :: continuation
         associate(b=>self%current,h=>self%header)
@@ -256,7 +259,13 @@ contains
             end if
             capacity = size(b%labels)
             if (b%group_count == capacity) then
-                if (capacity >= huge(0)/2) call self%check(1,"Angular directory overflow")
+                if (capacity >= shiftr(huge(0),1)) call self%check(1,"Angular directory overflow")
+                ! Both directory generations coexist until move_alloc.
+                call record_stage("sort_directory_peak_bytes",self%block,stage_clock(),36_int64*capacity+16,storage="directory")
+                if (self%adaptive) then
+                    room = growth_room()
+                    if (room >= 0 .and. room < 24_int64*capacity+8) call self%check(1,"Angular directory memory shortfall")
+                end if
                 allocate(labels(2*capacity),offsets(2*capacity+1),stat=status)
                 call self%check(status,"Grow angular directory")
                 labels(:capacity) = b%labels
@@ -280,10 +289,27 @@ contains
         integer, allocatable :: columns(:),positions(:),keys(:)
         real(real64), allocatable :: values(:)
         integer :: capacity,status,n
-        integer(int64) :: consumed
+        integer(int64) :: consumed,room
 
         capacity = int(min(group%count,int(self%sort_capacity,int64)))
-        allocate(columns(capacity),positions(capacity),keys(capacity),values(capacity),stat=status)
+        if (self%adaptive .and. capacity > batch_capacity) then
+            room = growth_room()
+            if (room < 0) then
+                capacity = batch_capacity
+            else
+                capacity = int(min(int(capacity,int64),room/80))
+            end if
+            if (capacity < 1) call self%check(1,"Insufficient parent merge workspace")
+        end if
+        do
+            allocate(columns(capacity),positions(capacity),keys(capacity),values(capacity),stat=status)
+            if (status == 0 .or. capacity == 1) exit
+            if (allocated(columns)) deallocate(columns)
+            if (allocated(positions)) deallocate(positions)
+            if (allocated(keys)) deallocate(keys)
+            if (allocated(values)) deallocate(values)
+            capacity = capacity/2
+        end do
         call self%check(status,"Allocate LBL conversion batch")
         if (group%count > capacity) &
             call runs%start(self%staging_path//".parent",self%block,self%channel,capacity)
@@ -362,6 +388,7 @@ contains
                 expected_length = expected_length + sparse_segment_length(mod(b%contribution_count,int(segment_capacity,int64)))
             end if
             if (length /= expected_length) call self%check(1,"Angular segment length mismatch")
+            call check_storage(self%staging_path,length+sparse_footer_bytes,0,self%block)
             deallocate(bytes)
             allocate(character(1048576) :: bytes)
             offset = 0

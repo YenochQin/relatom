@@ -65,14 +65,14 @@ def fixtures(root: Path) -> None:
 
 def compatibility() -> None:
     for cap in ("", "1"):
-        settings = ENV.copy()
+        settings = {**ENV, "RELATOM_MEMORY_POLICY": "report"}
         if cap:
             settings["RELATOM_ANGULAR_SORT_MIB"] = cap
         baseline = subprocess.run([BINARY], env=settings, text=True, capture_output=True, check=True)
         settings.update(RELATOM_MEMORY_REPORT="detail", SLURM_MEM_PER_NODE="128")
         report = subprocess.run([BINARY], env=settings, text=True, capture_output=True, check=True)
         assert baseline.stdout == report.stdout
-        assert "suggested=memory_first" in report.stderr
+        assert "serial block=1" in report.stderr
         assert "slurm_quota_B=" not in report.stderr
         assert "memory stage=" not in baseline.stderr and "/sys/" not in report.stderr
         if "applied_source=rank_limit" in report.stderr:
@@ -80,7 +80,21 @@ def compatibility() -> None:
             assert report.stdout.split() == [str(expected)] * 2
 
 
+def policies() -> None:
+    for policy, cap, expected in (("auto", "", 479349), ("auto", "64", 239674), ("auto", "1", 3744)):
+        settings = {**ENV, "RELATOM_MEMORY_POLICY": policy}
+        if cap:
+            settings["RELATOM_ANGULAR_SORT_MIB"] = cap
+        result = subprocess.run([BINARY], env=settings, capture_output=True, text=True, check=True)
+        assert int(result.stdout.split()[1]) == expected
+    for key, value in (("RELATOM_MEMORY_POLICY", "bad"), ("RELATOM_ANGULAR_SORT_MIB", "0"),
+                       ("RELATOM_ANGULAR_SORT_MIB", "8796093022208")):
+        result = subprocess.run([BINARY], env={**ENV, key: value}, capture_output=True, text=True)
+        assert result.returncode != 0 and key in result.stderr + result.stdout
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         fixtures(Path(directory))
     compatibility()
+    policies()

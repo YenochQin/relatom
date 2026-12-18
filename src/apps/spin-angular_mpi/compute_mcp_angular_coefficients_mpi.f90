@@ -1,7 +1,8 @@
 ! Generate this rank's angular contributions to one spin-angular symmetry block.
 module mcp_angular_coefficients_mpi
     use mpi_f08, only: mpi_comm
-    use angular_sort_budget, only: sort_limits
+    use angular_sort_budget, only: sort_policy, report_policy
+    use angular_sort_budget_mpi, only: plan_sort_budget
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
@@ -12,9 +13,9 @@ contains
 
     ! For each retained CSF pair, generate scalar T(ab) and Coulomb V^k(abcd) contributions.
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
-    subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode)
+    subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy)
         use angular_output, only: angular_writer, angular_parent
-        use angular_group_sort, only: sort_angular_channel
+        use angular_group_sort, only: sort_angular_channel, check_sort_storage
         use level_symmetry_metadata, only: packed_block_symmetries
         ! Module dependencies
         use terminal_output, only: report_sorted_coefficients, report_pair_counts
@@ -26,7 +27,6 @@ contains
         use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
         use rangular_profile, only: stage_clock, record_stage, pair_loop_profile, detailed_stage_timing
         use angular_scratch, only: reserve_position
-        use angular_sort_budget, only: channel_capacity
         use angular_staging_config, only: batch_capacity
         use angular_columns, only: sparse_columns
         use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
@@ -56,7 +56,7 @@ contains
 
         ! Arguments
         type(mpi_comm), intent(in) :: memory_domain
-        type(sort_limits) :: limits
+        type(sort_policy), intent(in) :: policy
         integer, intent(in) :: symmetry_block_index,report_mode
         type(angular_writer), intent(inout) :: output
         type(angular_parent), intent(inout) :: reuse
@@ -99,12 +99,11 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
-        output%sort_capacity = channel_capacity(size(channels),local_csf_ranks,mpi_rank,symmetry_block_index, &
-            limits=limits)
-        if (report_mode > 0) call report_sort_budget(memory_domain,report_mode,symmetry_block_index,limits, &
-            mpi_rank,csf_count > mpi_rank)
+        call plan_sort_budget(memory_domain,report_mode,policy,symmetry_block_index,size(channels), &
+            mpi_rank,mpi_process_count,csf_count,local_csf_ranks,output%sort_capacity)
+        output%adaptive = policy%mode /= report_policy
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
-            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity)
+            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity,adaptive=output%adaptive)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
             batch_capacity,output%unit,output%next_position+4_int64)
@@ -250,6 +249,7 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
+        call check_sort_storage(output,reuse,channels)
         call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
             int(matrix_element_position,int64),storage="direct")
@@ -292,41 +292,4 @@ contains
         end subroutine
     end subroutine compute_spin_angular_coefficients_mpi
 
-    subroutine report_sort_budget(domain,mode,block_index,limits,rank,has_columns)
-        use iso_fortran_env, only: int64, error_unit
-        use memory_budget, only: remaining, unlimited
-        use memory_snapshot, only: snapshot, group_identity, sample_memory, observation
-        use mpi_memory_budget, only: memory_request, memory_grant, coordinate_memory
-        use mpi_shared_csf_descriptors, only: resident_csf_bytes
-        type(mpi_comm), intent(in) :: domain
-        type(sort_limits), intent(in) :: limits
-        integer, intent(in) :: mode,block_index,rank
-        logical, intent(in) :: has_columns
-        type(snapshot) :: data
-        type(group_identity) :: identity
-        type(memory_request) :: request
-        type(memory_grant) :: advice
-        integer(int64) :: address
-
-        ! I2 estimates only a ceiling. I3 will supply live growth requirements.
-        call sample_memory(data,detail=mode == 2,identity=identity)
-        address = remaining(data%address_limit,data%virtual_size)
-        if (has_columns) request%demand = merge(huge(0_int64),limits%cap,limits%cap == unlimited)
-        call coordinate_memory(domain,data,identity,request,advice)
-        write(error_unit,'(*(g0))') 'memory stage=sort rank=',rank,' block=',block_index,' local_ranks=',advice%members, &
-            ' owner=',advice%owner,' resident_csf_B=',resident_csf_bytes(),' ready=',advice%job_ready, &
-            ' legacy_headroom_B=',trim(observation(limits%legacy)),' applied_B=',limits%applied, &
-            ' applied_source=',trim(limits%source),' host_B=',trim(observation(advice%host_free)), &
-            ' shared_reserve_B=',trim(observation(advice%host_reserve)), &
-            ' cgroup_B=',trim(observation(advice%shared_free)),' address_B=',trim(observation(address)), &
-            ' slurm_quota_B=',trim(observation(data%quota)),' slurm_scope=',trim(data%quota_scope), &
-            ' quota_usage=unknown cap_B=',trim(observation(limits%cap)),' job_max_deficit_B=',advice%deficit, &
-            ' suggested_ceiling_B=',trim(observation(advice%elastic)),' source=',trim(advice%source)
-        if (mode == 2) write(error_unit,'(*(g0))') 'memory detail rank=',rank,' block=',block_index, &
-            ' ticks=',data%ticks,' total_B=',trim(observation(data%total)),' VmSize_B=',trim(observation(data%virtual_size)), &
-            ' limit_B=',trim(observation(data%address_limit)),' RSS_B=',trim(observation(data%rss)), &
-            ' peak_RSS_B=',trim(observation(data%peak_rss)),' PSS_B=',trim(observation(data%pss)), &
-            ' high_remaining_B=',trim(observation(data%high)),' high_events=',trim(observation(data%high_events)), &
-            ' oom_events=',trim(observation(data%oom_events))
-    end subroutine
 end module mcp_angular_coefficients_mpi

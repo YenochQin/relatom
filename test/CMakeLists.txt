@@ -30,8 +30,10 @@ add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
-        add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90)
-        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module core grasp_shared)
+        add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90
+            ../src/apps/spin-angular_mpi/angular_sort_budget_mpi.f90)
+        setup_fortran_modules(test.mpi_memory_budget)
+        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module rangular_support core grasp_shared)
         set(memory_test_dir "${CMAKE_CURRENT_BINARY_DIR}/memory")
         file(MAKE_DIRECTORY "${memory_test_dir}/fixture/job/task1" "${memory_test_dir}/fixture/job/task10")
         file(WRITE "${memory_test_dir}/fixture/memory.max" "max\n")
@@ -41,11 +43,15 @@ if(TARGET mpi_module)
         file(WRITE "${memory_test_dir}/fixture/job/task1/memory.current" "100\n")
         file(WRITE "${memory_test_dir}/fixture/job/task10/memory.max" "max\n")
         foreach(ranks IN ITEMS 1 2 4)
+            set(memory_report detail)
+            if(ranks EQUAL 2)
+                set(memory_report off)
+            endif()
             add_test(NAME mpi_memory_budget_${ranks} COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} ${ranks}
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
             set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
                 WORKING_DIRECTORY "${memory_test_dir}"
-                ENVIRONMENT "RELATOM_MEMORY_REPORT=detail;OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir}")
+                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir}")
         endforeach()
     endif()
     # Calls the production sparse kernels with rank-local column buffers.
@@ -199,11 +205,20 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
         set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")
+        set_source_files_properties(rangular/angular_budget_probe.f90 PROPERTIES Fortran_PREPROCESS ON)
+        add_executable(test.angular_budget rangular/angular_budget_probe.f90)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+            target_sources(test.angular_budget PRIVATE angular_cache_allocation.c)
+            target_compile_definitions(test.angular_budget PRIVATE CACHE_WRAP_MALLOC)
+            target_link_options(test.angular_budget PRIVATE "LINKER:--wrap=malloc")
+        endif()
+        target_link_libraries_Fortran(test.angular_budget PRIVATE rangular_support core grasp_shared)
         add_executable(test.angular_staging rangular/angular_staging_probe.f90)
         target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core grasp_shared)
         add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_staging.py" $<TARGET_FILE:test.angular_staging>)
-        set_tests_properties(angular_staging PROPERTIES TIMEOUT 120)
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_staging.py" $<TARGET_FILE:test.angular_staging>
+            $<TARGET_FILE:test.angular_budget>)
+        set_tests_properties(angular_staging PROPERTIES TIMEOUT 120 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_executable(test.angular_diagnostics rangular/angular_diagnostics_probe.f90)
         target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core grasp_shared)
         add_test(NAME angular_diagnostics COMMAND "${Python3_EXECUTABLE}"

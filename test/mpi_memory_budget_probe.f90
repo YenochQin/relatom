@@ -2,6 +2,8 @@ program mpi_memory_budget_probe
     use iso_fortran_env, only: int64
     use mpi_f08
     use mpi_runtime, only: initialize_mpi_runtime
+    use angular_sort_budget_mpi, only: plan_sort_budget
+    use angular_sort_budget, only: sort_policy,auto_policy
     use mpi_memory_budget
     use mpi_shared_csf_descriptors, only: allocate_shared_csf, release_shared_csf, resident_csf_bytes
     use memory_budget, only: unlimited, unknown
@@ -12,13 +14,13 @@ program mpi_memory_budget_probe
     type(memory_grant) :: result
     type(snapshot) :: data
     type(group_identity) :: identity
-    integer :: rank,n,status,mode,processor_length,local_size
+    integer :: capacity,rank,n,status,mode,processor_length,local_size
     integer(int64) :: expected
     character(mpi_max_processor_name) :: processor
 
     call initialize_mpi_runtime(rank,n,processor,processor_length)
-    call open_memory_domain(domain,mode)
-    call require(mode == 2,'report mode')
+    call open_memory_domain(domain,mode,auto_policy,1048576_int64)
+    call require(mode == merge(0,2,n == 2),'report mode')
     call mpi_comm_size(domain,local_size)
     call require(local_size == n,'fixture requires one physical node')
 
@@ -28,6 +30,9 @@ program mpi_memory_budget_probe
     call sample_memory(data,detail=.true.,identity=identity)
     call coordinate_memory(domain,data,identity,request,result)
     call require(result%members == n .and. result%owner == 0,'shared owner')
+    call plan_sort_budget(domain,mode,sort_policy(auto_policy,1048576_int64),1,9,rank,n,1,n,capacity)
+    call require(capacity >= 1 .and. capacity <= 3744,'automatic cap')
+    if (rank > 0) call require(capacity == 1,'empty rank minimum')
     call release_shared_csf()
     call require(resident_csf_bytes() == 0,'released descriptor')
     data = snapshot(available=2000,address_limit=unlimited)

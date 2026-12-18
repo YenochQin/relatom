@@ -61,7 +61,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | I2 已接入 MPI 节点预算报告，自动策略待验。统一节点与作业内存采样、MPI 预算、角系数外排、MCDHF 收缩缓存和 Hamiltonian/Davidson 分配前预检。 |
+| [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | I3 已接入自适应角系数排序，MPI 默认切换待验。统一节点与作业内存采样、MPI 预算、角系数外排、MCDHF 收缩缓存和 Hamiltonian/Davidson 分配前预检。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。跨节点和大规模验收待完成。 |
 | [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。同轮重建与三项检查由 Plan 0019 评价器实现。 |

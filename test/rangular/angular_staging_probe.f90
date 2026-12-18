@@ -2,7 +2,9 @@
 ! with synthetic data. No angular kernels or radial solvers are used.
 program angular_staging_probe
     use iso_fortran_env, only: int64, real64
-    use angular_runs, only: stable_group
+    use angular_runs, only: stable_group,run_bytes,check_storage
+    use angular_sort_budget, only: capacity_for_bytes
+    use memory_budget, only: mib
     use angular_columns, only: sparse_columns, serial_fits
     use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels, load_sort_input
     implicit none (type, external)
@@ -17,6 +19,19 @@ program angular_staging_probe
 
     call get_command_argument(1,scenario)
     read(*,*) capacity,n
+    if (scenario == "storage-shortfall") then
+        call check_storage("fixture",huge(0_int64),0,2)
+        error stop "disk limit ignored"
+    end if
+    if (scenario == "storage-descriptors") then
+        call check_storage("fixture",0_int64,huge(0),2)
+        error stop "descriptor limit ignored"
+    end if
+    if (scenario == "multi-growth") then
+        call verify_multi_growth()
+        print *, "verified"
+        stop
+    end if
     if (index(scenario,"canonical") == 1) then
         call verify_canonical()
         print *, "verified"
@@ -98,11 +113,36 @@ program angular_staging_probe
     close(unit)
     print *, "verified"
 contains
+    subroutine verify_multi_growth()
+        type(coefficient_channel) :: active(31:39)
+        integer :: item,j,limit
+        integer(int64) :: bytes
+        limit = capacity_for_bytes(9,128*mib)
+        call initialize_channels(active,"fixture",0,2,4096,canonical=.true.,limit=limit)
+        do item = 1,300000
+            do j = 31,39
+                call active(j)%append(item,item,217,coefficient(item))
+            end do
+        end do
+        bytes = 0
+        do j = 31,39
+            bytes = bytes+4_int64*(size(active(j)%columns)+size(active(j)%positions)+size(active(j)%labels)) &
+                +8_int64*size(active(j)%values)
+        end do
+        if (bytes <= 64*mib .or. bytes+100_int64*limit > 128*mib) error stop "live array budget"
+        if (any(active%batches /= 0)) error stop "unexpected multi-channel spill"
+        print *, "live bytes",bytes
+    end subroutine
+
     subroutine verify_canonical()
         integer :: item,used,key,expected,offset
         integer, parameter :: keys(5) = [65537,1,65537,16777217,257]
         integer, parameter :: ascending(4) = [1,257,65537,16777217]
-        if (scenario == "canonical-grow") then
+        if (scenario == "canonical-budget") then
+            capacity = capacity_for_bytes(9,int(capacity,int64)*mib)
+            if (run_bytes(300000_int64,239674) /= 6000144) error stop "run length"
+            call initialize_channels(buffers,"fixture",0,2,4096,canonical=.true.,limit=capacity)
+        else if (scenario == "canonical-grow") then
             call initialize_channels(buffers,"fixture",0,2,1,canonical=.true.,limit=capacity)
         else
             call initialize_channels(buffers,"fixture",0,2,capacity,canonical=.true.)

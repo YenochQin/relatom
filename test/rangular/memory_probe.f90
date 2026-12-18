@@ -2,12 +2,14 @@ program memory_probe
     use iso_fortran_env, only: int64
     use memory_budget
     use memory_snapshot
-    use angular_sort_budget, only: channel_capacity, sort_limits
+    use angular_sort_budget, only: channel_capacity, sort_limits, read_sort_policy, sort_policy, &
+        capacity_for_bytes, auto_policy
     implicit none (type, external)
     integer(int64), parameter :: maximum = huge(0_int64), gib = 1024*mib
     type(memory_decision) :: result
     type(snapshot) :: data
     type(sort_limits) :: limits
+    type(sort_policy) :: policy
     character(4096) :: prefix
     integer :: serial,parallel
 
@@ -30,8 +32,12 @@ program memory_probe
     if (result%source /= 'mandatory_shortfall') error stop 13
     call get_command_argument(1,prefix)
     if (prefix == '') then
-        serial = channel_capacity(9,1,0,1)
-        parallel = channel_capacity(9,1,0,1,limits)
+        policy = read_sort_policy(.false.)
+        serial = channel_capacity(9,1,0,1,policy,limits)
+        policy = read_sort_policy(.true.)
+        parallel = channel_capacity(9,1,0,1,policy,limits,128*mib,'host')
+        if (capacity_for_bytes(9,279_int64) /= 0 .or. capacity_for_bytes(9,280_int64) /= 1) error stop 15
+        if (policy%mode == auto_policy .and. policy%cap == unlimited .and. parallel /= 479349) error stop 16
         if (limits%applied/280 < parallel) error stop 14
         write(*,'(i0,1x,i0)') serial,parallel
     else

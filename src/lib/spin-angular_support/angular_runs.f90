@@ -2,12 +2,21 @@
 ! Equal keys always take the left (earlier) run, including across frame boundaries.
 module angular_runs
     use iso_fortran_env, only: int64,real64
+    use iso_c_binding, only: c_char, c_int64_t, c_null_char
+    use memory_budget, only: checked_product, checked_add
     use ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: fail_file_io
     use rangular_profile, only: record_stage,record_stage_seconds,stage_clock,stage_total
     implicit none (type, external)
     private
-    public :: sorted_runs,stable_group
+    public :: sorted_runs,stable_group,run_bytes,check_storage
+    interface
+        subroutine storage_available(path,bytes,descriptors) bind(c,name="angular_storage_available")
+            import c_char,c_int64_t
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int64_t), intent(out) :: bytes,descriptors
+        end subroutine
+    end interface
 
     integer(int64), parameter :: trailer = 73124109_int64, overhead = 72_int64
 
@@ -35,6 +44,34 @@ module angular_runs
         integer(int64) :: cursor = 0
     end type
 contains
+    pure integer(int64) function run_bytes(records,capacity) result(bytes)
+        integer(int64), intent(in) :: records
+        integer, intent(in) :: capacity
+        bytes = -1
+        if (capacity < 1 .or. records < 0) return
+        bytes = 0
+        if (records > 0) bytes = checked_add(checked_product(20_int64,records), &
+            checked_product(overhead,1+(records-1)/capacity))
+    end function
+
+    subroutine check_storage(path,needed,files,block)
+        character(*), intent(in) :: path
+        integer(int64), intent(in) :: needed
+        integer, intent(in) :: files,block
+        character(128) :: message
+        integer(int64) :: free,descriptors
+        integer :: slash
+        if (needed < 0) call fail_file_io("Angular runs",0,"Disk size overflow",block)
+        slash = scan(path,"/",back=.true.)
+        call storage_available(path(:slash)//"."//c_null_char,free,descriptors)
+        if (free >= 0 .and. needed > free) then
+            write(message,'(a,i0,a,i0)') "Disk bytes needed=",needed," available=",free
+            call fail_file_io("Angular runs",0,trim(message),block)
+        end if
+        if (descriptors >= 0 .and. files > descriptors) &
+            call fail_file_io("Angular runs",0,"Insufficient file descriptors",block)
+    end subroutine
+
     subroutine check(self,status,operation)
         class(sorted_runs), intent(in) :: self
         integer, intent(in) :: status
@@ -69,6 +106,7 @@ contains
         self%channel = channel
         self%capacity = capacity
         if (capacity < 1 .or. capacity >= huge(0)) call self%check(1,"Invalid frame capacity")
+        call check_storage(path,run_bytes(int(capacity,int64),capacity),1,block)
         call self%create(path,unit)
         self%unit = unit
     end subroutine
@@ -151,9 +189,10 @@ contains
             call self%check(status,"Flush sorted runs")
             inquire(unit=self%unit,size=length,iostat=status)
             call self%check(status,"Measure sorted runs")
-            if (length /= 20*expected+overhead*((expected-1)/capacity+1)) call self%check(1,"Wrong run length")
+            if (length /= run_bytes(expected,capacity)) call self%check(1,"Wrong run length")
             if (width >= expected) exit
             started = stage_clock()
+            call check_storage(self%path,length,1,self%block)
             pass = pass+1
             if (mod(pass,2) == 1) then
                 call self%create(self%path//".merge",unit)

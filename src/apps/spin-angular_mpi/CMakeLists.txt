@@ -1,4 +1,5 @@
 add_executable(spin-angular_mpi
+    angular_sort_budget_mpi.f90
     angular_parent_input.f90
     rangular_mpi_input.f90
     read_calculation_options.f90

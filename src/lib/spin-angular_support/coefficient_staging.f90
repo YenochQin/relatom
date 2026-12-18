@@ -2,6 +2,7 @@
 module coefficient_staging
     use iso_fortran_env, only: int64, real64, file_storage_size
     use input_error_handling, only: fail_file_io
+    use angular_sort_budget, only: growth_room
     use angular_runs, only: sorted_runs
     use rangular_profile, only: stage_clock, record_stage
     implicit none (type, external)
@@ -14,7 +15,8 @@ module coefficient_staging
     type :: coefficient_channel
         integer :: unit = -1, rank, block_index, channel, capacity, state = collecting
         type(sorted_runs) :: runs
-        logical :: canonical = .false.
+        procedure(growth_room), nopass, pointer :: sample_room => growth_room
+        logical :: canonical = .false., adaptive = .false.
         integer :: limit = 0
         integer :: pending = 0, previous_position = 0
         integer(int64) :: appended = 0, written = 0, batches = 0
@@ -52,11 +54,11 @@ contains
         call record_stage("sort_scratch_readback",block_index,started,int(total,int64),channel,source)
     end subroutine
 
-    subroutine initialize_channels(channels, prefix, rank, block_index, capacity, canonical, limit)
+    subroutine initialize_channels(channels, prefix, rank, block_index, capacity, canonical, limit, adaptive)
         type(coefficient_channel), intent(out) :: channels(31:)
         character(*), intent(in) :: prefix
         integer, intent(in) :: rank, block_index, capacity
-        logical, optional, intent(in) :: canonical
+        logical, optional, intent(in) :: canonical, adaptive
         integer, optional, intent(in) :: limit
         integer :: channel
         character(2) :: suffix
@@ -68,6 +70,7 @@ contains
             write(suffix,"(i2.2)") channel
             associate(buffer => channels(channel))
                 if (present(canonical)) buffer%canonical = canonical
+                if (present(adaptive)) buffer%adaptive = adaptive
                 buffer%rank = rank
                 buffer%block_index = block_index
                 buffer%channel = channel
@@ -135,8 +138,20 @@ contains
         real(real64), allocatable :: values(:)
         character(256) :: message
 
+        integer(int64) :: room
+
         n = requested
         used = self%pending
+        ! The old arrays are still live. Allow for the new arrays and three
+        ! future merge frames. Never renegotiate the grant inside a pair loop.
+        if (self%adaptive .and. used > 0) then
+            room = self%sample_room(pressure=.true.)
+            if (room < 80_int64*n) then
+                self%limit = used
+                call record_stage("sort_growth_stop",self%block_index,stage_clock(),int(used,int64),self%channel,"pressure")
+                return
+            end if
+        end if
         do
             allocate(columns(n),positions(n),labels(n),values(n),stat=status,errmsg=message)
             if (status == 0) exit
@@ -147,6 +162,8 @@ contains
             if (allocated(values)) deallocate(values)
             if (used > 0) then
                 self%limit = used
+                call record_stage("sort_growth_stop",self%block_index,stage_clock(),int(used,int64), &
+                    self%channel,"allocation_failed")
                 return
             end if
             n = n/2
@@ -201,11 +218,20 @@ contains
     subroutine seal_channels(channels)
         type(coefficient_channel), intent(inout) :: channels(31:)
         integer :: channel
-        integer(int64) :: started
+        integer(int64) :: started,bytes,largest_old
         started = stage_clock()
+        bytes = 0
+        largest_old = 0
         do channel = 31, ubound(channels,1)
+            if (allocated(channels(channel)%labels)) then
+                bytes = bytes+20_int64*size(channels(channel)%labels,kind=int64)
+                largest_old = max(largest_old,20_int64*channels(channel)%capacity)
+            end if
             call channels(channel)%seal()
         end do
+        call record_stage("sort_live_bytes",channels(31)%block_index,stage_clock(),bytes,storage="capacity")
+        call record_stage("sort_resize_bound_bytes",channels(31)%block_index,stage_clock(), &
+            bytes+largest_old,storage="old_plus_new")
         call record_stage("batch_seal",channels(31)%block_index,started,sum(channels%batches),storage="batches")
     end subroutine
 

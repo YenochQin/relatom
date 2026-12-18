@@ -12,17 +12,23 @@ def probe(binary: Path, capacity: int, count: int, mode: str = "valid") -> None:
             [binary, mode], cwd=directory, input=f"{capacity} {count}\n",
             capture_output=True, text=True, timeout=20,
         )
-        if mode in {"valid", "canonical", "canonical-grow"}:
+        if mode in {"valid", "canonical", "canonical-grow", "canonical-budget", "multi-growth"}:
             assert result.returncode == 0 and "verified" in result.stdout, result
             assert not list(Path(directory).glob("*.batch.*"))
         else:
             assert result.returncode != 0 and "verified" not in result.stdout, result
-            marker = "Angular runs" if mode.startswith("canonical") else "channel="
+            marker = "Angular runs" if mode.startswith(("canonical", "storage-")) else "channel="
             assert marker in result.stderr + result.stdout, result
 
 
 if __name__ == "__main__":
     executable = Path(sys.argv[1]).resolve()
+    for budget in (64, 128):
+        probe(executable, budget, 300000, "canonical-budget")
+    probe(executable, 128, 300000, "multi-growth")
+    if sys.platform == "linux":
+        probe(executable, 1, 1, "storage-shortfall")
+        probe(executable, 1, 1, "storage-descriptors")
     for size in (1, 3, 256, 1024, 4096, 16384, 65536):
         for records in sorted({0, 1, size-1, size, size+1, 2*size-1, 2*size, 2*size+1}):
             probe(executable, size, records)
@@ -33,3 +39,12 @@ if __name__ == "__main__":
     for fault in ("canonical-header", "canonical-extra", "header", "length", "sequence", "footer", "trailing", "short",
                   "state", "count", "row", "diagonal", "prefix"):
         probe(executable, 3, 7, fault)
+    if len(sys.argv) > 2:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run([Path(sys.argv[2]).resolve()], cwd=root, check=True, timeout=30)
+            outputs = sorted(root.iterdir())
+            assert len(outputs) in (3, 4)
+            assert [p.name for p in outputs] == [f"case{i}.spin-angular" for i in range(1, len(outputs) + 1)]
+            reference = outputs[0].read_bytes()
+            assert all(path.read_bytes() == reference for path in outputs[1:])

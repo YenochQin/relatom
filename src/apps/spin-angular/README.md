@@ -20,13 +20,17 @@ MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿�
 写者核对稀疏位置所属列，最终贡献只保存位置与系数。重复项和系数原始位保留。
 [共享排序](../../lib/spin-angular_support/angular_group_sort.f90)固定写规范序，按标签稳定分组，
 保留同位置的发射次序。通道缓冲按需增长，达到上限后将有序批写盘，按相邻源区间两路归并。
-`RELATOM_ANGULAR_SORT_MIB` 设置每进程排序数组的预算上限（正整数，默认 64 MiB）。
-Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收紧预算。目录、物理段、CSF 和运行库另计。
-`sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
+串行默认使用 `RELATOM_MEMORY_POLICY=auto`。AS0 的小块按需在内存中排序，保留正式文件供 MCDHF 读取。
 
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 I1 诊断默认关闭。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可在标准错误中查看每块建议，单位为字节。
-串行仅报告全内存优先建议 `memory_first`，实际排序仍保留原有上限和外排回退。
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的排序策略支持以下设置。
+
+- `auto` 根据可用余量按需增长，允许超过 64 MiB。扩容前复核本地压力，扩容失败或压力上升时封批外排。
+- `fixed` 默认上限为 64 MiB，仍执行安全检查。`report` 沿用旧的 64 MiB 默认值和原有余量算法。
+- `RELATOM_ANGULAR_SORT_MIB` 可指定每进程排序数组上限（正整数 MiB），不含目录、物理段、CSF 或运行库。
+  余量未知时最多使用初始批长。`GRASP_ANGULAR_BATCH` 仍决定初始容量。
+- `RELATOM_MEMORY_REPORT` 默认关闭，`summary` 或 `detail` 向标准错误输出每块预算。`applied_B` 表示额度，
+  实际数组按需分配。计时文件中 `sort_live_bytes` 记录封批前的通道数组容量，`sort_disk_bound_bytes`
+  是本进程输出及临时文件的保守上界。文件系统余量和描述符检查无法保证后续写入成功。
 
 CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。

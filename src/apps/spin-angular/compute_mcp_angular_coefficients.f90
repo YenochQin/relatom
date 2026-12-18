@@ -12,7 +12,7 @@ contains
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
     subroutine compute_spin_angular_coefficients(symmetry_block_index,output,reuse)
         use angular_output, only: angular_writer, angular_parent
-        use angular_group_sort, only: sort_angular_channel
+        use angular_group_sort, only: sort_angular_channel, check_sort_storage
         use level_symmetry_metadata, only: packed_block_symmetries
         ! Module dependencies
         use terminal_output, only: report_sorted_coefficients
@@ -24,7 +24,7 @@ contains
         use iso_fortran_env, only: int64
         use rangular_profile, only: stage_clock, record_stage, pair_loop_profile, detailed_stage_timing
         use angular_scratch, only: reserve_position
-        use angular_sort_budget, only: channel_capacity
+        use angular_sort_budget, only: channel_capacity, read_sort_policy, sort_limits, sort_policy, report_policy
         use angular_staging_config, only: batch_capacity
         use angular_columns, only: sparse_columns
         use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
@@ -67,6 +67,8 @@ contains
         integer(int64) :: detail_start
         type(pair_loop_profile) :: timing
         type(sparse_columns) :: structure
+        type(sort_policy) :: policy
+        type(sort_limits) :: limits
         type(coefficient_channel), allocatable :: channels(:)
         integer :: channel
         character(6) :: storage
@@ -87,9 +89,12 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
-        output%sort_capacity = channel_capacity(size(channels),1,mpi_rank,symmetry_block_index)
+        policy = read_sort_policy(.false.)
+        output%adaptive = policy%mode /= report_policy
+        output%sort_capacity = channel_capacity(size(channels),1,mpi_rank,symmetry_block_index,policy,limits, &
+            columns=csf_count)
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
-            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity)
+            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity,adaptive=output%adaptive)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
             batch_capacity,output%unit,output%next_position+4_int64)
@@ -232,6 +237,7 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
+        call check_sort_storage(output,reuse,channels)
         call write_mcp_sparsity_summary(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
             int(matrix_element_position,int64),storage="direct")

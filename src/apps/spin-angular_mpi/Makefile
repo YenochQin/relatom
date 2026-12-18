@@ -6,6 +6,7 @@ APP_FFLAGS = $(FC_MPIFLAGS)
 APP_LDFLAGS = $(FC_MPILD)
 
 OBJS = \
+	angular_sort_budget_mpi.o \
 	angular_parent_input.o \
 	rangular_mpi_input.o \
 	read_calculation_options.o \

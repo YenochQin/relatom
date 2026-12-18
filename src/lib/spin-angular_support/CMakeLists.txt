@@ -13,6 +13,7 @@ add_library(rangular_support STATIC
     angular_columns.f90
     angular_output.f90
     angular_runs.f90
+    angular_storage.c
     angular_sort_budget.f90
     angular_group_sort.f90
     coefficient_staging.f90

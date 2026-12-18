@@ -18,19 +18,25 @@
 写者核对稀疏位置所属列，最终贡献只保存位置与系数。重复项和系数原始位保留。
 [共享排序](../../lib/spin-angular_support/angular_group_sort.f90)固定写规范序，按标签稳定分组，
 保留同位置的发射次序。通道缓冲按需增长，达到上限后将有序批写盘，按相邻源区间两路归并。
-`RELATOM_ANGULAR_SORT_MIB` 设置每进程排序数组的预算上限（正整数，默认 64 MiB）。
-Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收紧预算。目录、物理段、CSF 和运行库另计。
-`sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
+MPI 默认使用 `RELATOM_MEMORY_POLICY=report`，沿用原有容量规则。设置 `auto` 可启用节点协调后的自适应排序。
+同一作业的策略、显式上限和报告级别应一致。单 rank MPI 也走共享域协调。
+每个域的组长（`owner`，全局 rank）按主机和各级 cgroup 的实际成员分别核算，先扣除预留和必需增量，
+再按成员数均分弹性空间。每个进程另受自身地址空间约束。SLURM 配额只供诊断。
+无本地列的进程也参加协调。已知必需增量不足时，`auto` 和 `fixed` 在生成前统一失败并报告最大单项缺口。
 原序父层按组重排，发现同组重复位置时拒绝复用，请用 `n` 重算父层。
 
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 I2 诊断默认关闭。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可在标准错误中查看每块建议，单位为字节。
-所有 rank 应设置相同报告模式。每个共享域的组长（`owner`，全局 rank）按主机和各级 cgroup 的实际成员分别核算。
-每级保留一半余量，再扣除未兑现承诺和必需增量。每个 rank 的建议受各级均分值、私有地址空间和显式上限共同限制。
-`resident_csf_B` 是同一共享域的 CSF 数据量，不可按 rank 累加。`shared_reserve_B` 仅表示主机层的预留。
-SLURM 配额仅供诊断。缺测或出现缺口时全作业报告 `ready=F`，`job_max_deficit_B` 是已知的最大单项缺口。
-详细模式追加 RSS、PSS 和 cgroup 压力信息。当前 `suggested_ceiling_B` 未扣除后续阶段工作集。
-实际排序继续采用 `applied_B`，报告不会改变外排策略。
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的排序策略支持以下设置。
+
+- `auto` 根据可用余量按需增长，允许超过 64 MiB。扩容前复核本地压力，扩容失败或压力上升时封批外排。
+- `fixed` 默认上限为 64 MiB，仍执行安全检查。`report` 沿用旧的 64 MiB 默认值和原有余量算法。
+- `RELATOM_ANGULAR_SORT_MIB` 可指定每进程排序数组上限（正整数 MiB），不含目录、物理段、CSF 或运行库。
+  余量未知时最多使用初始批长。`GRASP_ANGULAR_BATCH` 仍决定初始容量。
+- `RELATOM_MEMORY_REPORT` 默认关闭，`summary` 或 `detail` 向标准错误输出每块预算。`applied_B` 表示额度，
+  实际数组按需分配。计时文件中 `sort_live_bytes` 记录封批前的通道数组容量，`sort_disk_bound_bytes`
+  是本进程输出及临时文件的保守上界。文件系统余量和描述符检查无法保证后续写入成功。
+
+MPI 详细报告还包含 RSS、PSS 和 cgroup 压力信息。`resident_csf_B` 是域内一份 CSF 的大小，
+不可按 rank 累加。`ready=F` 表示协调未能发放正常额度。`job_max_deficit_B` 只统计已知缺口。
 
 CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。
