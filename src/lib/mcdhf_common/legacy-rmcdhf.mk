@@ -10,7 +10,7 @@ include ../../lib/legacy-application.mk
 POTENTIAL_OBJECTS = assemble_orbital_potential_coefficients.o build_direct_radial_potential.o build_exchange_radial_potential.o
 ifeq ($(APP_NAME),mcdhf_mpi)
 mcp_density_contractions.o assemble_hamiltonian_block.o: rmcdhf_mcp_io.o
-assemble_orbital_potential_coefficients.o update_scf_mixing_mpi.o: mcp_density_contractions.o
+assemble_orbital_potential_coefficients.o: mcp_density_contractions.o
 build_orbital_potential_mpi.o calculate_lagrange_multipliers_mpi.o: $(POTENTIAL_OBJECTS) rmcdhf_mcp_io.o
 read_eol_average_options_mpi.o: read_eol_level_weights.o
 read_scf_options_mpi.o: read_eol_average_options_mpi.o

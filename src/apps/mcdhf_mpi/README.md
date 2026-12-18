@@ -21,6 +21,17 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
 
+## 角系数组收缩
+
+[本地遍历](../../lib/mcdhf_common/angular_group_operations.f90)按原始顺序装配矩阵和收缩角系数。
+[组表](../../lib/mcdhf_common/angular_contractions.f90)只保留当前密度周期需要的未归一化组值。
+[轨道势回放](../../lib/mcdhf_common/angular_potential_replay.f90)使用当前占据权重，同一密度周期内的追加轨道更新可以复用组表。
+计时中的 `contraction_scan` 覆盖建表，`potential_coefficients` 不含建表时间。
+
+可选 `--spin-angular-verify` 在每个 rank 工作目录写入 `name.spin-angular.bits`，沿用覆盖模式。
+其中 `H` 和 `H_shifted` 分别记录平移前和送入求解器前的本地矩阵，`group` 和 `normalized` 分别为原始及归一化组值，
+另记录直接、交换、Y 势系数、径向势和乘子。逐项输出量大，性能测量时关闭。
+
 ## 计算流程
 
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)
@@ -86,7 +97,7 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`assemble_hamiltonian_block.f90`](../mcdhf_mpi/assemble_hamiltonian_block.f90) | 先按各 CSF 的子壳层占据累加对角直接项。循自旋角系数的 T 和各阶 V 标签计算一体／二体径向积分，以 `角系数 × 积分` 散加到记录指定的稀疏矩阵位置。 |
-| [`assemble_orbital_potential_coefficients.f90`](../mcdhf_mpi/assemble_orbital_potential_coefficients.f90) | 读一体和各多极二体自旋角系数条目，利用当前 CSF 密度矩阵将贡献收缩。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
+| [`assemble_orbital_potential_coefficients.f90`](../mcdhf_mpi/assemble_orbital_potential_coefficients.f90) | 在需要时建立收缩表，按当前轨道回放归一化组值。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
 | [`csf_density_matrix_element.f90`](../../lib/mcdhf_common/csf_density_matrix_element.f90) | 用块偏移把局部 CSF 序号映射到混合数组。EOL 返回 $D_{ij}=\sum_s w_sc_{is}c_{js}$。平均层路径仅返回加权对角元。 |
 | [`diagonalize_hamiltonian_block_mpi.f90`](../mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) | 从本地矩阵各取对角并归约，由 rank 0 选择冷热初猜并推进求解。各 rank 合并稀疏乘积。 |
 | [`direct_angular_coefficient.f90`](../../lib/mcdhf_common/direct_angular_coefficient.f90) | 零阶直接项按同壳电子对数 $q(q-1)/2$ 或两壳占据乘积计算。同壳的非零阶闭壳项按相对论 3j 系数计算。 |

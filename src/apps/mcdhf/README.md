@@ -28,6 +28,17 @@
 在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
 [基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
+## 角系数组收缩
+
+[本地遍历](../../lib/mcdhf_common/angular_group_operations.f90)按原始顺序装配矩阵和收缩角系数。
+[组表](../../lib/mcdhf_common/angular_contractions.f90)只保留当前密度周期需要的未归一化组值。
+[轨道势回放](../../lib/mcdhf_common/angular_potential_replay.f90)使用当前占据权重，同一密度周期内的追加轨道更新可以复用组表。
+计时中的 `contraction_scan` 覆盖建表，`potential_coefficients` 不含建表时间。
+
+可选 `--spin-angular-verify` 在启动目录新建 `name.spin-angular.bits`，已有同名文件时拒绝覆盖。
+其中 `H` 和 `H_shifted` 分别记录平移前和送入求解器前的本地矩阵，`group` 和 `normalized` 分别为原始及归一化组值，
+另记录直接、交换、Y 势系数、径向势和乘子。逐项输出量大，性能测量时关闭。
+
 ## 计算流程
 
 1. 核对自旋角系数元数据和描述符基组，生成径向网格、核势与初猜轨道，设置优化状态、权重和轨道更新方式。[SCF 设置](../mcdhf/read_scf_options.f90)
@@ -173,7 +184,7 @@ $\sqrt{\int(\Delta P^2+\Delta Q^2)\,dr}$，`peak` 为 $\max_j(|\Delta P_j|+|\Del
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`assemble_hamiltonian_block.f90`](../mcdhf/assemble_hamiltonian_block.f90) | 先按各 CSF 的子壳层占据累加对角直接项。循自旋角系数的 T 和各阶 V 标签计算一体／二体径向积分，以 `角系数 × 积分` 散加到记录指定的稀疏矩阵位置。 |
-| [`assemble_orbital_potential_coefficients.f90`](../mcdhf/assemble_orbital_potential_coefficients.f90) | 读一体和各多极二体自旋角系数条目，利用当前 CSF 密度矩阵将贡献收缩。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
+| [`assemble_orbital_potential_coefficients.f90`](../mcdhf/assemble_orbital_potential_coefficients.f90) | 在需要时建立收缩表，按当前轨道回放归一化组值。按被优化轨道及积分标签分类，形成直接势、交换源和非对角项的系数列表。 |
 | [`csf_density_matrix_element.f90`](../../lib/mcdhf_common/csf_density_matrix_element.f90) | 用块偏移把局部 CSF 序号映射到混合数组。EOL 返回 $D_{ij}=\sum_s w_sc_{is}c_{js}$。平均层路径仅返回加权对角元。 |
 | [`diagonalize_hamiltonian_block.f90`](../mcdhf/diagonalize_hamiltonian_block.f90) | 2000 个 CSF 以内直接使用前导子矩阵解。更大块首次构造冷初猜，后续按[串行和 MPI 共用的检查](../../lib/mcdhf_common/mcdhf_initial_basis.f90)复用完整、有限、正交归一的向量。跳号或缺列时重建冷初猜。Davidson 返回非零状态时停止，避免把未收敛的根带入下一轮 SCF。 |
 | [`direct_angular_coefficient.f90`](../../lib/mcdhf_common/direct_angular_coefficient.f90) | 零阶直接项按同壳电子对数 $q(q-1)/2$ 或两壳占据乘积计算。同壳的非零阶闭壳项按相对论 3j 系数计算。 |

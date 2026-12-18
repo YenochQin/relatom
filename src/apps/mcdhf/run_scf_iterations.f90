@@ -27,7 +27,7 @@ contains
         use fixed_orbital_flags, only: is_orbital_fixed
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             symmetry_block_count
-        use mcp_file_metadata, only: max_mcp_file_multipole_rank
+        use angular_contractions, only: release_contractions, begin_density_epoch, reset_density_epochs
         use serial_mpi_context, only: mpi_rank
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
             eigenvalue_offsets_by_block, mixing_offsets_by_block
@@ -63,7 +63,7 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: orbital_index, invalid_block, mcp_unit, scf_iteration, orbital_update_index, extra_orbital_update, &
+        integer :: orbital_index, invalid_block, scf_iteration, orbital_update_index, extra_orbital_update, &
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
@@ -73,6 +73,7 @@ contains
         logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
 
         if (.not. valid_scf_tolerance(working_tolerance)) error stop "SCF stop reason=invalid-tolerance"
+        call reset_density_epochs()
         call reset_scf_history()
         frozen = all(is_orbital_fixed(:orbital_count))
         streak = 0
@@ -150,6 +151,8 @@ contains
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
             if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
+        else
+            call begin_density_epoch()
         end if
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
@@ -215,6 +218,7 @@ contains
 
             if (extended_optimal_level) then
                 call_started = solver_now()
+                call release_contractions()
                 call solve_hamiltonian_blocks(first_davidson_solve,options,scf_iteration)
                 if (solver_profile_enabled()) call record_solver_stage("solve_hamiltonian_blocks", 0, 0, 0, &
                     solver_now()-call_started, source="iteration")
@@ -246,10 +250,7 @@ contains
         if (mpi_rank==0) call write_scf_status(action,maximum_scf_iterations,scf_iteration, &
             frozen,orbital_passed,energy_status)
 
-        do mcp_unit = 31, 32 + max_mcp_file_multipole_rank
-            close(mcp_unit)                                ! The MCP coefficient files
-        end do
-
+        call release_contractions()
         if (mpi_rank == 0) then
             call close_mixing_stream(mixing_output_unit)
             call finish_summary

@@ -10,7 +10,7 @@ contains
     ! Recompute the EOL weights, generalized occupations, and weighted energy.
     subroutine update_scf_mixing_mpi(weighted_average_energy)
         ! Module dependencies
-        use mcp_density_contractions, only: begin_density_epoch
+        use angular_contractions, only: begin_density_epoch
         use mpi_davidson_checks, only: diagnostics_enabled, compare_batch
         use mpi_io_errors, only: fail_input_io_mpi
         use, intrinsic :: iso_fortran_env, only: output_unit

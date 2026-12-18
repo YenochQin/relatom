@@ -11,6 +11,8 @@ contains
 
     ! Build the constrained orbital pairs on the first call and update their multipliers on every call.
     subroutine calculate_lagrange_multipliers(extended_optimal_level)
+        use angular_verification, only: log_bits, log_radial_grid, verification_enabled
+        use iso_fortran_env, only: int64
         use scf_iteration_state, only: first_multiplier_call
         use orbital_multiplier, only: varied_pair_multiplier
         ! Module dependencies
@@ -148,6 +150,7 @@ contains
                 call build_direct_radial_potential (first_constrained_orbital_index)
                 call build_exchange_radial_potential (first_constrained_orbital_index)
                 call apply_off_diagonal_integrals
+                call log_radial_grid("multiplier_radial",first_constrained_orbital_index,radial_point_count)
                 first_orbital_direct_potential(:radial_point_count) = orbital_y_potential(:radial_point_count)
                 first_orbital_large_exchange_source(:radial_point_count) = large_exchange_source(:radial_point_count)
                 first_orbital_small_exchange_source(:radial_point_count) = small_exchange_source(:radial_point_count)
@@ -159,6 +162,7 @@ contains
                 call build_direct_radial_potential (second_constrained_orbital_index)
                 call build_exchange_radial_potential (second_constrained_orbital_index)
                 call apply_off_diagonal_integrals
+                call log_radial_grid("multiplier_radial",second_constrained_orbital_index,radial_point_count)
                 second_orbital_direct_potential(:radial_point_count) = orbital_y_potential(:radial_point_count)
                 second_orbital_large_exchange_source(:radial_point_count) = large_exchange_source(:radial_point_count)
                 second_orbital_small_exchange_source(:radial_point_count) = small_exchange_source(:radial_point_count)
@@ -223,6 +227,8 @@ contains
                     first_orbital_small_exchange_source, second_orbital_small_exchange_source, 1)
             end if
 
+            if (verification_enabled) call log_bits("multiplier",first_constrained_orbital_index,0, &
+                second_constrained_orbital_index,int(multiplier_index,int64),lagrange_multiplier_values(multiplier_index))
             write (output_unit, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
                 orbital_principal_n(first_constrained_orbital_index), &
                     & orbital_symmetry_labels(first_constrained_orbital_index), &

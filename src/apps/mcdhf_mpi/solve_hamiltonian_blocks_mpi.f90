@@ -17,7 +17,8 @@ contains
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use angular_solver_input, only: angular_input
-        use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage, verification_enabled, log_bits
+        use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage
+        use angular_verification, only: log_matrix
         use mcp_density_contractions, only: record_solver_workspace
         use, intrinsic :: iso_fortran_env, only: output_unit
         use calculation_file_units, only: mixing_output_unit
@@ -57,7 +58,6 @@ contains
         integer(int64) :: diagonal_element_index
         integer :: symmetry_block_index, mixing_component_index, &
             block_csf_offset, block_eigenvalue_offset, block_mixing_offset, csf_index
-        integer(int64) :: matrix_entry
         integer, allocatable :: mcp_column_ends(:)
         real(real64), pointer :: mixing_vector_workspace(:)
         real(real64) :: global_diagonal_sum, hamiltonian_stage_start_time
@@ -107,11 +107,7 @@ contains
                 highest_selected_level_by_block(symmetry_block_index),mixing_coefficient_storage_size,options)
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count, mcp_column_ends)
             deallocate(mcp_column_ends)
-            if (verification_enabled) then
-                do matrix_entry = 1, stored_matrix_element_count
-                    call log_bits("H",0,symmetry_block_index,0,matrix_entry,hamiltonian_values(matrix_entry))
-                end do
-            end if
+            call log_matrix("H",symmetry_block_index,hamiltonian_values)
             call profile_stage("matrix_assembly",0,symmetry_block_index,hamiltonian_stage_start_time)
             ! Determine average energy
             hamiltonian_energy_shift = 0.0_real64
@@ -140,6 +136,8 @@ contains
                 diagonal_element_index = stored_segment_end_offsets(mixing_component_index)
                 hamiltonian_values(diagonal_element_index) = hamiltonian_values(diagonal_element_index) - hamiltonian_energy_shift
             end do
+
+            call log_matrix("H_shifted",symmetry_block_index,hamiltonian_values)
 
             ! Compute and store eigenpairs
             call diagonalize_hamiltonian_block_mpi (first_davidson_solve, general_debug_flags(3),                      &

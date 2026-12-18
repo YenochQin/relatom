@@ -17,6 +17,7 @@ contains
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use angular_solver_input, only: angular_input
+        use angular_verification, only: log_matrix
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -102,6 +103,7 @@ contains
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count)
             if (solver_profile_enabled()) call record_solver_stage("matrix_assembly", symmetry_block_index, 0, 0, &
                 solver_now()-stage_started, source="matrix")
+            call log_matrix("H",symmetry_block_index,hamiltonian_values)
             ! Determine average energy
             hamiltonian_energy_shift = 0.0_real64
             do csf_index = mpi_rank + 1, csf_count, mpi_process_count
@@ -121,6 +123,8 @@ contains
                 diagonal_element_index = stored_segment_end_offsets(mixing_component_index)
                 hamiltonian_values(diagonal_element_index) = hamiltonian_values(diagonal_element_index) - hamiltonian_energy_shift
             end do
+
+            call log_matrix("H_shifted",symmetry_block_index,hamiltonian_values)
 
             ! Compute and store eigenpairs
 

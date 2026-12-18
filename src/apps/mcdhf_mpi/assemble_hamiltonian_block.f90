@@ -8,12 +8,11 @@ module assemble_hamiltonian_block_interface
 contains
 
     subroutine assemble_hamiltonian_block(symmetry_block_index, mpi_rank, mpi_process_count, column_ends)
-        use angular_reader, only: decode_mcp_label
-        use rmcdhf_mcp_io, only: mcp_cursor, mcp_buffer, start_channel, next_group, read_segment, &
-            profile_channel, read_batch_records, mcp_now
+        use angular_group_operations, only: add_angular_matrix
+        use mpi_io_errors, only: fail_input_io_mpi
+        use rmcdhf_mcp_io, only: profile_channel, read_batch_records, mcp_now
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use sparse_hamiltonian_storage, only: hamiltonian_values, stored_segment_end_offsets
-        use mcp_file_metadata, only: max_mcp_file_multipole_rank
         use orbital_csf_basis, only: csf_count, orbital_count, orbital_kappa, orbital_two_j
         use symmetry_block_offsets, only: csf_offsets_by_block
         use csf_quantum_queries, only: csf_occupation
@@ -38,17 +37,12 @@ contains
         integer(int64) :: diagonal_element_index
         integer :: block_csf_offset, orbital_index, csf_index, csf_orbital_occupation, highest_relevant_multipole_rank, &
             & multipole_rank, same_orbital_rank_limit, partner_orbital_index, &
-            first_orbital_two_j, second_orbital_two_j, minimum_exchange_rank, maximum_exchange_rank, &
-                & contribution_index, sparse_matrix_entry_index, mcp_channel, segment_contribution_count, &
-                & decoded_integral_orbital_indices(4)
-        integer(int64) :: first_contribution_index
+            first_orbital_two_j, second_orbital_two_j, minimum_exchange_rank, maximum_exchange_rank
         real(real64) :: diagonal_one_electron_integral, angular_coefficient, same_orbital_monopole_integral, &
-            & same_orbital_direct_integral, distinct_orbital_monopole_integral, exchange_radial_integral, radial_integral_value
+            & same_orbital_direct_integral, distinct_orbital_monopole_integral, exchange_radial_integral
         logical :: radial_integral_evaluated
-        real(real64) :: timing_start
-        type(mcp_cursor) :: cursor
-        type(mcp_buffer) :: buffer
-
+        if (column_ends(ubound(column_ends,1)) /= size(hamiltonian_values)) &
+            call fail_input_io_mpi(0,-1,"Local Hamiltonian extent differs from column ends")
         block_csf_offset = csf_offsets_by_block(symmetry_block_index)
         ! Accumulate diagonal terms that do not require MCP coefficients
 
@@ -179,37 +173,6 @@ contains
             if (multipole_rank >= highest_relevant_multipole_rank) exit
         end do
 
-        ! Read the groups in their original order and use the current radial integrals.
-        do mcp_channel = 31, 32 + max_mcp_file_multipole_rank
-            call start_channel(cursor,symmetry_block_index,mcp_channel)
-            do while (next_group(cursor))
-                timing_start = mcp_now()
-                call decode_mcp_label(int(cursor%group%label),mcp_channel==31,decoded_integral_orbital_indices)
-                cursor%decode_seconds = cursor%decode_seconds + (mcp_now() - timing_start)
-                timing_start = mcp_now()
-                if (mcp_channel == 31) then
-                    radial_integral_value = integrate_one_electron_radial(decoded_integral_orbital_indices(1), &
-                        & decoded_integral_orbital_indices(2),0)
-                else
-                    radial_integral_value = calculate_slater_radial_integral(decoded_integral_orbital_indices(1), &
-                        & decoded_integral_orbital_indices(2),decoded_integral_orbital_indices(3), &
-                        decoded_integral_orbital_indices(4),mcp_channel-32)
-                end if
-                cursor%radial_seconds = cursor%radial_seconds + (mcp_now() - timing_start)
-                do first_contribution_index = 1, cursor%group%count, read_batch_records
-                    segment_contribution_count = int(min(int(read_batch_records,int64),cursor%group%count- &
-                        & first_contribution_index+1))
-                    call read_segment(cursor,buffer,first_contribution_index,segment_contribution_count,column_ends)
-                    timing_start = mcp_now()
-                    do contribution_index = 1, segment_contribution_count
-                        sparse_matrix_entry_index = buffer%positions(contribution_index)
-                        hamiltonian_values(sparse_matrix_entry_index) = hamiltonian_values(sparse_matrix_entry_index) + &
-                            & radial_integral_value*buffer%values(contribution_index)
-                    end do
-                    cursor%accumulate_seconds = cursor%accumulate_seconds + (mcp_now() - timing_start)
-                end do
-            end do
-            call profile_channel("matrix",0,cursor)
-        end do
+        call add_angular_matrix(symmetry_block_index,hamiltonian_values,read_batch_records,mcp_now,profile_channel)
     end subroutine assemble_hamiltonian_block
 end module assemble_hamiltonian_block_interface

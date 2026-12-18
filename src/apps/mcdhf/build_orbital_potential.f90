@@ -11,6 +11,7 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use serial_mpi_context, only: mpi_process_count
+        use angular_verification, only: log_radial_grid
         use solver_profile, only: solver_now, record_solver_stage, solver_profile_enabled
 
         ! Procedure interfaces
@@ -27,10 +28,7 @@ contains
         logical  :: extended_optimal_level
         real(real64) :: stage_started
 
-        stage_started = solver_now()
         call assemble_orbital_potential_coefficients (extended_optimal_level, orbital_index)
-        if (solver_profile_enabled()) call record_solver_stage("potential_coefficients", 0, orbital_index, 0, &
-            solver_now()-stage_started, source="orbital")
         stage_started = solver_now()
         call build_direct_radial_potential (orbital_index)
         if (solver_profile_enabled()) call record_solver_stage("radial_direct_potential", 0, orbital_index, 0, &
@@ -42,6 +40,7 @@ contains
         stage_started = solver_now()
         call apply_lagrange_constraints (orbital_index, mpi_process_count)
         call apply_off_diagonal_integrals
+        call log_radial_grid("radial",orbital_index,radial_point_count)
         if (solver_profile_enabled()) call record_solver_stage("potential_constraints", 0, orbital_index, 0, &
             solver_now()-stage_started, source="orbital")
 

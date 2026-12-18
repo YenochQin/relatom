@@ -520,7 +520,7 @@ if(Python3_Interpreter_FOUND)
             "${app}/connect_mcp_files.f90" "${app}/serial_mpi_context.f90"
             "${app}/assemble_orbital_potential_coefficients.f90")
         set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
-        target_link_libraries_Fortran(${target} PRIVATE grasp_shared core)
+        target_link_libraries_Fortran(${target} PRIVATE rmcdhf_common core grasp_shared)
         gnu_test_compile_options(${target} PRIVATE -fcheck=all -fbacktrace -finit-integer=0)
         add_test(NAME f2018_mcp_io_mcdhf
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_mcp_io.py $<TARGET_FILE:${target}>)

@@ -10,6 +10,7 @@ contains
     ! Recompute the EOL weights, generalized occupations, and weighted energy.
     subroutine update_scf_mixing(weighted_average_energy)
         ! Module dependencies
+        use angular_contractions, only: begin_density_epoch
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use debug_output_settings, only: general_debug_flags
@@ -107,6 +108,6 @@ contains
         write (output_unit, '(/,"Generalised occupation numbers:"/)')
         write (output_unit, '(1x,6es13.4e3)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
 
-        return
+        call begin_density_epoch()
     end subroutine update_scf_mixing
 end module update_scf_mixing_interface

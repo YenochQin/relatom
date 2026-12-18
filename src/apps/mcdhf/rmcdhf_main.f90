@@ -32,6 +32,7 @@ program rmcdhf_main
     ! Procedure interfaces
     use rmcdhf_summary_file, only: open_summary_file
     use angular_solver_input, only: angular_input
+    use angular_verification, only: open_verification, close_verification
     use connect_mcp_files_interface, only: connect_mcp_files
     use load_csf_basis_data_interface, only: load_csf_basis_data
     use read_scf_options_interface, only: read_scf_options
@@ -57,6 +58,8 @@ program rmcdhf_main
     logical :: extended_optimal_level, use_default_settings
     character(choice_length) :: choices(size(policy_defaults))
     character :: block_labels(maximum_input_symmetry_blocks)*8
+    logical :: verify_requested
+    verify_requested = .false.
     timings_filename = ""
     argument_index = 1
     do while (argument_index <= command_argument_count())
@@ -68,8 +71,12 @@ program rmcdhf_main
             call get_command_argument(argument_index + 1, timings_filename, status=argument_status)
             if (argument_status /= 0 .or. len_trim(timings_filename) == 0) error stop "Invalid --timings filename"
             argument_index = argument_index + 2
+        case ("--spin-angular-verify")
+            if (verify_requested) error stop "Duplicate --spin-angular-verify"
+            verify_requested = .true.
+            argument_index = argument_index+1
         case ("--help")
-            write (output_unit, "(A)") "mcdhf [--timings NEW_FILE.csv]"
+            write (output_unit, "(A)") "mcdhf [--timings NEW_FILE.csv] [--spin-angular-verify]"
             stop
         case default
             error stop "Unknown mcdhf option; use --help"
@@ -92,6 +99,8 @@ program rmcdhf_main
                 name == calculation_files%scf_log .or. name == calculation_files%scf_summary .or. &
                 name == calculation_files%scf_debug) error stop "Timings conflict with state output"
         end associate
+        if (verify_requested .and. timings_filename(basename_start:) == trim(state_name)//".spin-angular.bits") &
+            error stop "Timings conflict with verification output"
         call open_solver_profile(timings_filename)
     end if
     call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
@@ -146,6 +155,7 @@ program rmcdhf_main
     ! Iterate the SCF solution and save the optimized orbitals.
 
     call write_run_stage("Self-consistent field iterations")
+    if (verify_requested) call open_verification(trim(state_name)//".spin-angular.bits","new")
     call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options)
     call close_output(calculation_log_unit, calculation_files%scf_log)
     call write_run_stage("Output")
@@ -154,6 +164,7 @@ program rmcdhf_main
 
     ! Report elapsed time.
 
+    call close_verification()
     call angular_input%close()
     call close_solver_profile()
     call finish_run_timer (start_clock_count)

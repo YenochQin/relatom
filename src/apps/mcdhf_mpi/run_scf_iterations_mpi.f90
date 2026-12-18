@@ -28,7 +28,7 @@ contains
         use fixed_orbital_flags, only: is_orbital_fixed
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             symmetry_block_count
-        use mcp_density_contractions, only: release_contractions, begin_density_epoch
+        use angular_contractions, only: release_contractions, begin_density_epoch, reset_density_epochs
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_logical, mpi_rank
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -77,6 +77,7 @@ contains
         logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
         ! Use a fresh Davidson starting basis for the first solve.
         call agree_scf_action(merge(0,-1,valid_scf_tolerance(working_tolerance)), 0, "tolerance")
+        call reset_density_epochs()
         call reset_scf_history()
         frozen = all(is_orbital_fixed(:orbital_count))
         streak = 0
