@@ -9,11 +9,15 @@ module angular_potential_replay
 contains
 
     ! Form direct, exchange, and off-diagonal one-electron coefficients for the current orbital.
-    subroutine replay_potential(extended_optimal_level, orbital_index, mpi_rank, mpi_process_count)
+    subroutine replay_potential(extended_optimal_level, orbital_index, mpi_rank, mpi_process_count, clock, report)
         ! Module dependencies
         use angular_verification, only: log_bits, verification_enabled
         use angular_reader, only: decode_mcp_label
-        use angular_contractions, only: contraction_bounds, contracted_labels, contracted_values
+        use angular_contractions, only: contraction_bounds, contracted_labels, contracted_values, on_demand, demand_capacity
+        use angular_group_operations, only: group_window, channel_scan, wall_clock, channel_report, &
+            start_channel, next_group, skip_group, contract_group
+        use sparse_density, only: block_density
+        use input_error_handling, only: fail_file_io
         use solver_profile, only: solver_now, solver_profile_enabled, record_solver_stage
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use grasp_parameters,    only: orbital_index_radix
@@ -36,6 +40,12 @@ contains
         ! Arguments
         integer, intent(in) :: orbital_index, mpi_rank, mpi_process_count
         logical, intent(in) :: extended_optimal_level
+        procedure(wall_clock) :: clock
+        procedure(channel_report) :: report
+        type(channel_scan) :: scan
+        type(group_window) :: window
+        type(block_density) :: direct_density
+        integer :: status
 
         integer :: one_electron_partner_orbital_index
         integer :: decoded_integral_orbital_indices(4)
@@ -51,6 +61,11 @@ contains
         real(real64) :: current_orbital_weight, diagonal_density_sum, direct_potential_coefficient, &
             & exchange_potential_coefficient, contracted_coefficient, potential_setup_start_time
 
+        if (on_demand) then
+            allocate(window%positions(demand_capacity),window%values(demand_capacity),stat=status)
+            if (status /= 0) call fail_file_io("Replay group",status,"Cannot allocate minimum window")
+            direct_density%eol = extended_optimal_level
+        end if
         potential_setup_start_time = solver_now()
         direct_coefficient_count = 0
         exchange_coefficient_count = 0
@@ -445,11 +460,31 @@ contains
         subroutine begin_groups(block_index, mcp_channel_index)
             integer, intent(in) :: block_index, mcp_channel_index
             csf_count = csf_counts_by_block(block_index)
+            if (on_demand) then
+                direct_density%block = block_index
+                call start_channel(scan,block_index,mcp_channel_index,clock)
+                scan%density_mode = "demand"
+                return
+            end if
             call contraction_bounds(block_index,mcp_channel_index,first_group_index,last_group_index)
             group_index = first_group_index-1
         end subroutine begin_groups
 
         logical function advance_group() result(has_next_group)
+            integer :: orbitals(4)
+            if (on_demand) then
+                do while (next_group(scan,orbitals,clock))
+                    if (any(orbitals == orbital_index)) then
+                        packed_integral_label = scan%group%label
+                        has_next_group = .true.
+                        return
+                    end if
+                    call skip_group(scan,clock)
+                end do
+                call report("contraction",orbital_index,scan)
+                has_next_group = .false.
+                return
+            end if
             group_index = group_index + 1
             has_next_group = group_index <= last_group_index
             if (has_next_group) packed_integral_label = contracted_labels(group_index)
@@ -457,7 +492,11 @@ contains
 
         real(real64) function normalized_sum(block_index, mcp_channel_index) result(normalized_group_coefficient)
             integer, intent(in) :: block_index, mcp_channel_index
-            normalized_group_coefficient = contracted_values(group_index)
+            if (on_demand) then
+                call contract_group(scan,window,direct_density,clock,normalized_group_coefficient)
+            else
+                normalized_group_coefficient = contracted_values(group_index)
+            end if
             if (verification_enabled) call log_bits("group",orbital_index,block_index,mcp_channel_index, &
                 & int(packed_integral_label,int64),normalized_group_coefficient)
             normalized_group_coefficient = 0.5_real64*normalized_group_coefficient/current_orbital_weight

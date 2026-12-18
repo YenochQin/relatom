@@ -6,12 +6,17 @@ module angular_group_operations
     use input_error_handling, only: fail_file_io
     use one_electron_radial_integral, only: integrate_one_electron_radial
     use slater_radial_integral, only: calculate_slater_radial_integral
-    use csf_density_matrix_element_interface, only: csf_density_matrix_element
+    use sparse_density, only: block_density
     implicit none (type, external)
     private
     public :: group_window, channel_scan, channel_report, wall_clock, add_angular_matrix, contract_channel
 
+    public :: start_channel, next_group, contract_group, skip_group
+
     type :: channel_scan
+        character(8) :: density_mode = ""
+        integer(int64) :: evaluations = 0, hits = 0, density_bytes = 0
+        real(real64) :: precompute_seconds = 0
         integer :: block, channel
         integer(int64) :: group_index = 0, consumed = 0
         type(angular_group) :: group
@@ -148,49 +153,90 @@ contains
         end do
     end subroutine
 
-    subroutine contract_channel(block,channel,eol,required,labels,values,stored,window,clock,report)
+    subroutine skip_group(scan,clock)
+        type(channel_scan), intent(inout) :: scan
+        procedure(wall_clock) :: clock
+        real(real64) :: started
+
+        started = clock()
+        scan%groups_skipped = scan%groups_skipped+1
+        scan%skipped_contributions = scan%skipped_contributions+scan%group%count
+        scan%bytes_skipped = scan%bytes_skipped+12*scan%group%count
+        scan%consumed = scan%group%count
+        scan%skip_seconds = scan%skip_seconds+(clock()-started)
+    end subroutine
+
+    subroutine contract_group(scan,window,density,clock,total)
+        type(channel_scan), intent(inout) :: scan
+        type(group_window), intent(inout) :: window
+        type(block_density), intent(inout) :: density
+        procedure(wall_clock) :: clock
+        real(real64), intent(out) :: total
+        integer :: i
+        logical :: diagonal
+        real(real64) :: element,term,started
+        integer(int64) :: evaluations,hits
+
+        if (density%block /= scan%block .or. scan%block /= angular_input%block) &
+            call fail_file_io("Contract angular group",0,"Stale block density",scan%block)
+        evaluations = density%evaluations
+        hits = density%hits
+        total = 0.0_real64
+        do
+            call next_window(scan,window,clock)
+            started = clock()
+            do i = 1,window%count
+                if (allocated(window%columns)) then
+                    call density%lookup(window%positions(i),element,diagonal,window%columns(i))
+                else
+                    call density%lookup(window%positions(i),element,diagonal)
+                end if
+                term = element*window%values(i)
+                if (.not. diagonal) term = term+term
+                total = total+term
+            end do
+            scan%accumulate_seconds = scan%accumulate_seconds+(clock()-started)
+            if (window%last) exit
+        end do
+        scan%evaluations = scan%evaluations+(density%evaluations-evaluations)
+        scan%hits = scan%hits+(density%hits-hits)
+    end subroutine
+
+    subroutine contract_channel(block,channel,eol,required,labels,values,stored,window,density,available,clock,report)
         integer, intent(in) :: block,channel
         logical, intent(in) :: eol,required(:)
         integer, intent(inout) :: labels(:)
         real(real64), intent(inout) :: values(:)
         integer(int64), intent(inout) :: stored
         type(group_window), intent(inout) :: window
+        type(block_density), intent(inout) :: density
+        integer(int64), intent(in) :: available
         procedure(wall_clock) :: clock
         procedure(channel_report) :: report
         type(channel_scan) :: scan
-        integer :: orbitals(4),i,row,column,block_index
-        real(real64) :: term,total,started
+        integer :: orbitals(4)
+        real(real64) :: started
 
-        block_index = block
         call start_channel(scan,block,channel,clock)
+        if (channel == 31) then
+            started = clock()
+            call density%prepare(block,eol,available)
+            scan%precompute_seconds = clock()-started
+            scan%evaluations = density%evaluations
+        end if
+        scan%density_mode = density%mode
+        scan%density_bytes = density%bytes
         do while (next_group(scan,orbitals,clock))
             if (.not. any(required(orbitals))) then
-                started = clock()
-                scan%groups_skipped = scan%groups_skipped+1
-                scan%skipped_contributions = scan%skipped_contributions+scan%group%count
-                scan%bytes_skipped = scan%bytes_skipped+12*scan%group%count
-                scan%consumed = scan%group%count
-                scan%skip_seconds = scan%skip_seconds+(clock()-started)
+                call skip_group(scan,clock)
                 cycle
             end if
-            total = 0.0_real64
-            do
-                call next_window(scan,window,clock)
-                started = clock()
-                do i = 1,window%count
-                    row = angular_input%current%row_indices(window%positions(i))
-                    column = window%columns(i)
-                    term = csf_density_matrix_element(eol,row,column,block_index)*window%values(i)
-                    if (row /= column) term = term+term
-                    total = total+term
-                end do
-                scan%accumulate_seconds = scan%accumulate_seconds+(clock()-started)
-                if (window%last) exit
-            end do
             stored = stored+1
             labels(stored) = scan%group%label
-            values(stored) = total
+            call contract_group(scan,window,density,clock,values(stored))
         end do
+        if (allocated(angular_input%column_by_position)) &
+            scan%density_bytes = 4*size(angular_input%column_by_position,kind=int64)
         call report("contraction",0,scan)
     end subroutine
 end module angular_group_operations

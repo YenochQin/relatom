@@ -112,6 +112,12 @@ contains
         type(channel_scan), intent(in) :: cursor
         character(len=80) :: detail
         if (.not. logging_enabled) return
+        if (source == "contraction") then
+            write(detail,'("evaluations=",i0," hits=",i0)') cursor%evaluations,cursor%hits
+            call profile("density",trim(cursor%density_mode),orbital,cursor%block,cursor%channel,0, &
+                0_int64,0_int64,cursor%contributions,0_int64,0_int64,0_int64,0_int64, &
+                cursor%precompute_seconds,0_int64,cursor%density_bytes,0_int64,0_int64,trim(detail))
+        end if
         if (cursor%sparse_bytes > 0) call profile_sparse(source,orbital,cursor%block,cursor%sparse_bytes, &
             angular_input%current%local_columns,angular_input%current%sparse_positions)
         write(detail,'("CSF--ANG batch_records=",I0," payload_reads=",I0)') read_batch_records,cursor%payload_reads

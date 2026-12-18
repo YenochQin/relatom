@@ -32,6 +32,15 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 其中 `H` 和 `H_shifted` 分别记录平移前和送入求解器前的本地矩阵，`group` 和 `normalized` 分别为原始及归一化组值，
 另记录直接、交换、Y 势系数、径向势和乘子。逐项输出量大，性能测量时关闭。
 
+## 稀疏密度策略
+
+`RELATOM_DENSITY_MODE` 默认用 `block` 按当前块的稀疏位置预计算。预算不足或分配失败时，
+该块自动回退到逐贡献求值的 `direct`，也可显式指定 `direct`。
+`RELATOM_CONTRACTION_MIB` 默认 64，按进程限制收缩表及位置缓存的总字节额度，
+不限制整个求解器内存。表放不下时按轨道重算。设为 0 强制按需重算，此时没有 `contraction_scan` 建表行。
+所有进程应使用相同环境。回退记录见标准错误，实际模式和求值次数见
+[阶段 F 说明](../../../docs/plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#63-f--稀疏密度预计算)。
+
 ## 计算流程
 
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)

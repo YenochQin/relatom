@@ -23,7 +23,7 @@ contains
         if (solver_profile_enabled() .and. rebuilt) call record_solver_stage("contraction_scan",0,orbital_index,0, &
             solver_now()-started,stored,source="density")
         started = solver_now()
-        call replay_potential(extended_optimal_level,orbital_index,0,1)
+        call replay_potential(extended_optimal_level,orbital_index,0,1,solver_now,profile_channel)
         if (solver_profile_enabled()) call record_solver_stage("potential_coefficients",0,orbital_index,0, &
             solver_now()-started,source="orbital")
     end subroutine

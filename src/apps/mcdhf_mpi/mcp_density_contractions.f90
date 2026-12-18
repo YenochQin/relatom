@@ -3,9 +3,8 @@ module mcp_density_contractions
     use iso_fortran_env, only: int64, real64
     use solver_dimensions, only: davidson_options, davidson_workspace_size
     use debug_output_settings, only: rmcdhf_debug_flags
-    use angular_reader, only: column_map_limit
     use angular_solver_input, only: angular_input
-    use angular_contractions, only: prepare_group_table
+    use angular_contractions, only: prepare_group_table, table_bytes, density_peak_bytes
     use mpi_io_errors, only: fail_input_io_mpi
     use rmcdhf_mcp_io, only: profile_channel, profile_cache, mcp_now, profile_stage, read_batch_records, logging_enabled
     implicit none (type, external)
@@ -41,7 +40,7 @@ contains
     subroutine prepare_contractions(extended_optimal_level,orbital)
         logical, intent(in) :: extended_optimal_level
         integer, intent(in) :: orbital
-        integer(int64) :: structure_bytes,table_bytes,peak_bytes,stored,bounds_bytes,window_size
+        integer(int64) :: structure_bytes,peak_bytes,stored,bounds_bytes,window_size
         real(real64) :: started
         logical :: rebuilt
 
@@ -51,11 +50,10 @@ contains
         if (.not. rebuilt .or. .not. logging_enabled) return
         associate(b=>angular_input%file%blocks,h=>angular_input%file%header)
             bounds_bytes = 16_int64*(h%max_multipole_rank+2)*h%block_count
-            table_bytes = 12*sum(b%group_count)+bounds_bytes
             window_size = min(read_batch_records,h%segment_capacity)
             structure_bytes = maxval(b%data_offset-b%sparse_offset)
             peak_bytes = max(solver_workspace_reserve_bytes,structure_bytes+table_bytes+16*window_size+ &
-                12_int64*h%segment_capacity+4*min(maxval(b%sparse_positions),column_map_limit))
+                12_int64*h%segment_capacity+density_peak_bytes)
         end associate
         call profile_cache(structure_bytes,table_bytes,solver_workspace_reserve_bytes,peak_bytes,"allocated peak bounds")
         call profile_cache(structure_bytes,12*stored+bounds_bytes,solver_workspace_reserve_bytes,peak_bytes,"used")

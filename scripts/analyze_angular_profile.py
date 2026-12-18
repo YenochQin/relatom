@@ -219,7 +219,12 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
     }
 
 
+def density_counters() -> dict[str, int | float]:
+    return {"evaluations": 0, "hits": 0, "prepare_seconds": 0.0, "peak_bytes_per_rank": 0}
+
+
 def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
+    density: dict[str, dict[str, int | float]] = defaultdict(density_counters)
     files = expand_files(paths, ".csv")
     stage_totals: dict[str, dict[str, Any]] = {}
     for path in files:
@@ -234,6 +239,11 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
             wall = number(row["wall_seconds"], f"{context} wall_seconds")
             records = integer(row["records"], f"{context} records", nonnegative=False)
             byte_count = integer(row["bytes"], f"{context} bytes", nonnegative=False)
+            if stage in ("density_prepare", "density_hits"):
+                counters = density[row["source"].strip()]
+                counters["evaluations" if stage == "density_prepare" else "hits"] += records
+                counters["prepare_seconds"] += wall
+                counters["peak_bytes_per_rank"] = max(counters["peak_bytes_per_rank"], byte_count)
             entry = stage_totals.setdefault(stage, {
                 "rows": 0, "wall_seconds": 0.0, "records": 0, "bytes": 0,
             })
@@ -281,12 +291,18 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
     if "contraction" in categories and categories["contraction"]["status"] == "present":
         categories["density_evaluation"]["note"] = "diagonal CSF density terms are separate from MCP contraction"
         categories["contraction"]["note"] = "includes contraction density evaluation and accumulation"
+    if density:
+        categories["contraction"]["note"] = (
+            "Window accumulation includes direct evaluation. "
+            "See density_by_mode for separate block preparation and counters."
+        )
     skipped = stage_totals.get("potential_skipped", {"bytes": 0, "records": 0, "wall_seconds": 0.0})
     skipped_blocks = stage_totals.get("skipped_block_read", {"bytes": 0, "records": 0, "wall_seconds": 0.0})
     payload_bytes = categories["payload"]["bytes"] or 0
     sparse_bytes = categories["sparse_structure"]["bytes"] or 0
     return {
         "files": [str(path.resolve()) for path in files],
+        "density_by_mode": dict(density),
         "stage_totals": stage_totals,
         "categories": categories,
         "io": {
@@ -310,6 +326,7 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
     ranks: set[int] = set()
     segmented = False
     segment_bytes = directory_bytes = 0
+    density: dict[str, dict[str, int | float]] = defaultdict(density_counters)
     for path in files:
         with path.open(newline="", encoding="utf-8") as stream:
             reader = csv.DictReader(stream)
@@ -367,6 +384,17 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
                         segment_bytes += integer(row["bytes_read"], context)
                     base_source = source.removesuffix("_detail")
                     detail[phase][base_source] += wall
+                elif phase == "density":
+                    counts = re.fullmatch(r"evaluations=([0-9]+) hits=([0-9]+)", row["reason"].strip())
+                    require(counts is not None, f"{context}: invalid density counters")
+                    if counts is not None:
+                        counters = density[source]
+                        counters["evaluations"] += int(counts[1])
+                        counters["hits"] += int(counts[2])
+                        counters["prepare_seconds"] += wall
+                        counters["peak_bytes_per_rank"] = max(
+                            counters["peak_bytes_per_rank"], integer(row["table_bytes"], context)
+                        )
                 elif phase == "cache":
                     stage_totals["cache_events"] += wall
                 else:
@@ -448,6 +476,19 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
             "stages": reduce_stages,
         },
     }
+    if density:
+        modes = set(density) - {"empty"}
+        if modes == {"block"}:
+            category_values["density_evaluation"] = {
+                "status": "present", "seconds": density["block"]["prepare_seconds"],
+                "note": "Column sweep and diagonal bitmap construction",
+            }
+            category_values["contraction"].update(status="present", combined_with=None)
+        else:
+            category_values["density_evaluation"]["note"] = (
+                "Direct evaluations are included in the contraction loop. "
+                "Block preparation is reported separately in density_by_mode."
+            )
     missing = [name for name, value in category_values.items() if str(value["status"]).startswith("missing")]
     return {
         "files": [str(path.resolve()) for path in files],
@@ -456,6 +497,7 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
         "stage_totals": dict(sorted(stage_totals.items())),
         "detail_timings": {phase: dict(sorted(values.items())) for phase, values in sorted(detail.items())},
         "channel_io": channel_io,
+        "density_by_mode": dict(density),
         "sparse_io": sparse,
         "categories": category_values,
         "missing_categories": missing,

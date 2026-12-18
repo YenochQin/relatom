@@ -1,6 +1,7 @@
 add_library(rmcdhf_common STATIC
     angular_group_operations.f90
     angular_contractions.f90
+    sparse_density.f90
     angular_verification.f90
     angular_potential_replay.f90
     serial_angular_profile.f90
