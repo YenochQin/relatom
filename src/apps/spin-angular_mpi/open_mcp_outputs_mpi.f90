@@ -1,4 +1,4 @@
-! Open this rank's indexed MCP staging shard with the shared basis and interaction metadata.
+! Open this rank's CSF--ANG staging shard with the shared basis and interaction metadata.
 module open_mcp_outputs_mpi_interface
     implicit none (type, external)
 
@@ -9,9 +9,10 @@ contains
 
     subroutine open_mcp_outputs_mpi(core_subshell_count, path, descriptors, output)
         ! Module dependencies
-        use angular_output, only: angular_writer
+        use angular_output, only: angular_writer, generation_busy
         use iso_fortran_env, only: int64
-        use mpi_f08, only: mpi_integer8
+        use mpi_f08, only: mpi_integer8, mpi_allreduce, mpi_lor, mpi_success
+        use mpi_io_errors, only: fail_input_io_mpi
         use mpi_state, only: mpi_process_count
         use level_symmetry_metadata, only: packed_block_symmetries
         use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
@@ -35,6 +36,7 @@ contains
         type(angular_writer), intent(out) :: output
 
         !  Local declarations
+        logical :: busy,any_busy
         integer :: interaction_input_status
         character(len=64) :: basis_id
 
@@ -52,6 +54,16 @@ contains
             call system_clock(generation)
         end if
         call mpi_bcast(generation,1,mpi_integer8,0,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"Broadcast angular generation")
+        if (generation < 0) call fail_input_io_mpi(0,-1,"Angular generation clock unavailable")
+        do
+            busy = generation_busy(path,generation)
+            call mpi_allreduce(busy,any_busy,1,mpi_logical,mpi_lor,mpi_comm_world,mpi_error_code)
+            if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"Check angular generation")
+            if (.not. any_busy) exit
+            if (generation == huge(generation)) call fail_input_io_mpi(0,-1,"Angular generation overflow")
+            generation = generation+1
+        end do
         call mpi_bcast(packed_block_symmetries,symmetry_block_count,mpi_integer,0,mpi_comm_world,mpi_error_code)
         call mpi_bcast(basis_id,len(basis_id),mpi_character,0,mpi_comm_world,mpi_error_code)
         call output%open(path,mpi_rank,mpi_process_count,generation,core_subshell_count,max_coulomb_multipole_rank, &

@@ -103,6 +103,8 @@ contains
                 if (timing_detail_selected) error stop "Duplicate --timing-detail option"
                 timing_detail_selected = .true.
                 argument_index = argument_index - 1
+            case ("--save-lbl-source","--lbl-reuse")
+                error stop "Removed LBL option. Use the previous-layer y/n prompt for full MPI calculations."
             case ("--help")
                 call show_mpi_help_and_stop([character(terminal_columns) :: &
                     "spin-angular_mpi [--csf-descriptors FILE] [--header FILE.toml]", &

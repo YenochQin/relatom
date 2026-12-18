@@ -14,7 +14,7 @@ module angular_output
     use grasp_parameters, only: orbital_index_radix
     implicit none (type, external)
     private
-    public :: angular_writer, angular_parent
+    public :: angular_writer, angular_parent, generation_busy
 
     type :: angular_parent
         type(angular_dataset) :: dataset
@@ -36,7 +36,9 @@ module angular_output
         procedure :: add_group
         procedure :: end_channel
         procedure :: end_block
+        procedure :: prepare_completion
         procedure :: finish
+        procedure :: verify_publication
         procedure :: publish
         procedure, private :: flush_segment
         procedure, private :: check
@@ -48,6 +50,33 @@ contains
         character(*), intent(in) :: operation
         if (status /= 0) call fail_file_io(operation,status,self%staging_path,self%block)
     end subroutine
+
+    ! Read only the old generation field. A missing or truncated file does
+    ! not prevent a fresh full calculation. Never reopen a connected parent.
+    logical function generation_busy(path,generation) result(busy)
+        character(*), intent(in) :: path
+        integer(int64), intent(in) :: generation
+        character(32) :: suffix
+        character(8) :: previous
+        logical :: connected,exists
+        integer :: unit,status,close_status
+
+        write(suffix,'(i0)') generation
+        inquire(file=path//".part-"//trim(suffix),exist=busy)
+        if (busy) return
+        inquire(file=path,exist=exists,opened=connected,number=unit)
+        if (.not. exists) return
+        if (.not. connected) then
+            open(newunit=unit,file=path,status="old",form="unformatted",access="stream",action="read",iostat=status)
+            if (status /= 0) return
+        end if
+        read(unit,pos=49,iostat=status) previous
+        if (status == 0) busy = previous == put_i64(generation)
+        if (.not. connected) then
+            close(unit,iostat=close_status)
+            if (close_status /= 0) call fail_file_io("Close angular generation probe",close_status,path)
+        end if
+    end function
 
     subroutine open_output(self,path,rank,ranks,generation,core,kmax,electrons,orbitals,sizes,flags,basis)
         class(angular_writer), intent(out) :: self
@@ -356,7 +385,7 @@ contains
         self%current = angular_sparse_block()
     end subroutine
 
-    subroutine finish(self)
+    subroutine prepare_completion(self)
         class(angular_writer), intent(inout) :: self
         character(:), allocatable :: bytes
         integer :: status
@@ -367,6 +396,19 @@ contains
         call build_header_bytes(self%header,bytes)
         write(self%unit,pos=1,iostat=status) bytes
         call self%check(status,"Write angular header")
+        flush(self%unit,iostat=status)
+        call self%check(status,"Flush angular payload before completion")
+        inquire(unit=self%unit,size=length,iostat=status)
+        call self%check(status,"Measure angular payload before completion")
+        if (length /= self%header%footer_start) call self%check(1,"Incomplete angular payload")
+    end subroutine
+
+    subroutine finish(self)
+        class(angular_writer), intent(inout) :: self
+        integer :: status
+        integer(int64) :: length
+        if (self%header%footer_start /= self%next_position-1 .or. &
+            self%header%footer_start > huge(length)-sparse_footer_bytes) call self%check(1,"Invalid angular footer offset")
         length = self%header%footer_start+sparse_footer_bytes
         write(self%unit,pos=self%next_position,iostat=status) put_i64(length), &
             put_i64(self%header%generation),sparse_footer_magic
@@ -381,5 +423,18 @@ contains
     subroutine publish(self)
         class(angular_writer), intent(in) :: self
         call self%check(rename_file(self%staging_path//c_null_char,self%path//c_null_char),"Publish angular output")
+    end subroutine
+
+    ! The normal reader has already checked the block table, length and
+    ! repeated generation in the footer. Bind it to this writer as well.
+    subroutine verify_publication(self,dataset)
+        class(angular_writer), intent(in) :: self
+        type(angular_dataset), intent(inout) :: dataset
+        character(:), allocatable :: expected,actual
+        call build_header_bytes(self%header,expected)
+        call build_header_bytes(dataset%file%header,actual)
+        if (actual /= expected .or. sum(dataset%file%blocks%group_count) /= self%group_count) &
+            call fail_file_io("Published angular metadata differs from writer",0,self%path)
+        call dataset%close()
     end subroutine
 end module angular_output

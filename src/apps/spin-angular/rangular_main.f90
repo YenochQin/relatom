@@ -98,8 +98,15 @@ program rangular_main
         call record_stage("csf_load", symmetry_block_index, stage_start_count, int(csf_count,int64), storage=input_format_name)
         call compute_spin_angular_coefficients(symmetry_block_index,output,no_parent)
     end do
+    call output%prepare_completion()
     call output%finish()
     call output%publish()
+    block
+        use angular_reader, only: angular_dataset
+        type(angular_dataset) :: published
+        call published%open(output%path,0,1,symmetry_block_count)
+        call output%verify_publication(published)
+    end block
     call close_angular_input(input_options)
     call close_angular_record_trace()
     call record_stage("program_total_including_interaction_input", 0, program_start_count)

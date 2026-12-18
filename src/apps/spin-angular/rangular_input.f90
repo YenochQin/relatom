@@ -112,6 +112,8 @@ contains
                     & parsed_memory_limit_mib > 4096) error stop "--reuse-cache-mib must be in 0..4096"
                 reuse_memory_mib = parsed_memory_limit_mib
                 reuse_selected = .true.
+            case ("--save-lbl-source","--lbl-reuse")
+                error stop "Removed LBL option. Serial spin-angular generates the current layer only."
             case ("--help")
                 write (output_unit, "(A)")  "spin-angular [--csf-descriptors FILE] [--header FILE.toml]", &
                     "    [--timings NEW_FILE.csv] [--timing-detail] [--presort-records NEW_FILE.csv]"

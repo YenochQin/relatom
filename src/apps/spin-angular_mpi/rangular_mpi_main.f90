@@ -1,4 +1,4 @@
-! Generate indexed rank-local angular-coefficient shards for MPI MCDHF.
+! Generate CSF--ANG rank-local angular-coefficient shards for MPI MCDHF.
 program rangular_mpi_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
@@ -11,7 +11,7 @@ program rangular_mpi_main
     use calculation_file_units, only: angular_log_unit, summary_output_unit
     use debug_output_settings, only: angular_debug_unit
     use angular_output, only: angular_writer, angular_parent
-    use mpi_mcp_calculation_input, only: angular_shard_path
+    use mpi_mcp_calculation_input, only: angular_shard_path, open_angular_shards
     use angular_parent_input, only: open_parent, read_reuse_choice
     use mpi_f08, only: mpi_barrier, mpi_comm_world, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
@@ -137,12 +137,23 @@ program rangular_mpi_main
     end do
     if (allocated(reuse%blocks)) call reuse%dataset%close()
     stage_start_count = stage_clock()
+    call output%prepare_completion()
+    call mpi_barrier(mpi_comm_world,barrier_status)
+    if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Prepare angular shards")
     call output%finish()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Complete angular shards")
     call output%publish()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Publish angular shards")
+    block
+        use angular_reader, only: angular_dataset
+        type(angular_dataset) :: published
+        call open_angular_shards(published,output%path,symmetry_block_count)
+        call output%verify_publication(published)
+    end block
+    call mpi_barrier(mpi_comm_world,barrier_status)
+    if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Verify published angular shards")
     call record_stage("directory_and_publish",0,stage_start_count,output%group_count,storage="CSF--ANG")
     call close_angular_record_trace()
     call close_mpi_angular_input(input_options)
