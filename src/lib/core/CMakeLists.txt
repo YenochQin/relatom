@@ -1,4 +1,6 @@
 add_library(core STATIC
+    memory_budget.f90
+    memory_snapshot.f90
     biorthogonal_state_files.f90
     state_file_services.f90
     angular_sparse_storage.f90

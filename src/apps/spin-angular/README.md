@@ -24,6 +24,10 @@ MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿�
 Linux 上还按当前可用内存、cgroup v2 余量和共享域内进程数收紧预算。目录、物理段、CSF 和运行库另计。
 `sort_channel_capacity` 记录每块每通道的预算条数。无法确定余量时最多使用初始批长。
 
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 I1 诊断默认关闭。
+设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可在标准错误中查看每块建议，单位为字节。
+串行仅报告全内存优先建议 `memory_first`，实际排序仍保留原有上限和外排回退。
+
 CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。
 使用新构建目录或更新以往设为 0 的缓存项。生成和求解程序应配套更新。

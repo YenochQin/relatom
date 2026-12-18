@@ -95,7 +95,8 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
-        output%sort_capacity = channel_capacity(size(channels),local_csf_ranks,mpi_rank,symmetry_block_index)
+        output%sort_capacity = channel_capacity(size(channels),local_csf_ranks,mpi_rank,symmetry_block_index, &
+            parallel=.true.)
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
             min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity)
         ! The zero sentinel occupies four bytes before the local column ends.

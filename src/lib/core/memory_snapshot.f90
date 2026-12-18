@@ -1,0 +1,307 @@
+! Linux observations. An optional filesystem prefix allows isolated procfs fixtures.
+module memory_snapshot
+    use iso_fortran_env, only: int64, iostat_end, iostat_eor
+    use memory_budget, only: unknown, unlimited, read_failed, invalid, mib, checked_product, checked_add, remaining
+    implicit none (type, external)
+    private
+    public :: sample_memory, parse_size, slurm_quota, legacy_sort_headroom, observation
+
+    type, public :: snapshot
+        integer(int64) :: ticks = unknown, total = unknown, available = unknown
+        integer(int64) :: address_limit = unknown, virtual_size = unknown, rss = unknown, peak_rss = unknown, pss = unknown
+        integer(int64) :: cgroup = unknown, high = unknown, high_events = unknown, oom_events = unknown
+        integer(int64) :: quota = unknown
+        logical :: scheduled = .false.
+        character(16) :: quota_scope = 'unknown'
+    end type
+contains
+    function observation(bytes) result(value)
+        integer(int64), intent(in) :: bytes
+        character(32) :: value
+        select case (bytes)
+        case (unknown)
+            value = 'unknown'
+        case (unlimited)
+            value = 'unlimited'
+        case (read_failed)
+            value = 'read_failed'
+        case (invalid)
+            value = 'invalid'
+        case default
+            write(value,'(i0)') bytes
+        end select
+    end function
+
+    pure integer(int64) function parse_size(input,kib) result(bytes)
+        character(*), intent(in) :: input
+        logical, optional, intent(in) :: kib
+        character(:), allocatable :: token
+        integer :: i
+        logical :: scaled
+        scaled = .false.
+        if (present(kib)) scaled = kib
+        bytes = invalid
+        token = trim(adjustl(input))
+        do i = 1,len(token)
+            if (token(i:i) == achar(9)) token(i:i) = " "
+        end do
+        token = trim(adjustl(token))
+        if (scaled) then
+            i = len(token)
+            if (i < 4) return
+            if (token(i-2:) /= ' kB') return
+            token = trim(token(:i-3))
+        end if
+        if (len(token) == 0 .or. verify(token,'0123456789') /= 0) return
+        bytes = 0
+        do i = 1,len(token)
+            bytes = checked_add(checked_product(bytes,10_int64),int(iachar(token(i:i))-iachar('0'),int64))
+            if (bytes < 0) return
+        end do
+        if (scaled) bytes = checked_product(bytes,1024_int64)
+    end function
+
+    pure integer(int64) function slurm_quota(node,cpu,cpus) result(bytes)
+        character(*), intent(in) :: node,cpu,cpus
+        bytes = unknown
+        if (node /= '' .and. cpu /= '') then
+            bytes = invalid
+        else if (node /= '') then
+            bytes = checked_product(parse_size(node),mib)
+        else if (cpu /= '') then
+            if (cpus == '') return
+            bytes = checked_product(checked_product(parse_size(cpu),mib),parse_size(cpus))
+        end if
+        ! A zero request can mean all memory on the node.
+        if (bytes == 0) bytes = unknown
+    end function
+
+    function environment(name) result(value)
+        character(*), intent(in) :: name
+        character(64) :: value
+        integer :: status
+        call get_environment_variable(name,value,status=status)
+        if (status == 1) value = ''
+        if (status /= 0 .and. status /= 1) value = '?'
+        if (status == 0 .and. value == '') value = '?'
+    end function
+
+    ! Reject truncated records. Missing keys and failed reads are distinct.
+    function field(file,key,state) result(value)
+        character(*), intent(in) :: file,key
+        integer(int64), intent(out) :: state
+        character(:), allocatable :: value
+        character(8192) :: line
+        integer :: unit,status
+        value = ''
+        state = read_failed
+        open(newunit=unit,file=file,status='old',action='read',iostat=status)
+        if (status /= 0) return
+        do
+            read(unit,'(a)',advance='no',iostat=status) line
+            if (status == iostat_end) state = unknown
+            if (status == 0) state = invalid
+            if (status /= iostat_eor) exit
+            if (index(line,key) /= 1) cycle
+            value = trim(adjustl(line(len(key)+1:)))
+            state = 0
+            if (value == '') state = invalid
+            exit
+        end do
+        close(unit)
+    end function
+
+    integer(int64) function read_size(file,key,kib,allow_max) result(bytes)
+        character(*), intent(in) :: file,key
+        logical, optional, intent(in) :: kib,allow_max
+        character(:), allocatable :: value
+        value = field(file,key,bytes)
+        if (bytes /= 0) return
+        bytes = parse_size(value,kib)
+        if (present(allow_max)) then
+            if (allow_max .and. value == 'max') bytes = unlimited
+        end if
+    end function
+
+    pure function word(line,number) result(token)
+        character(*), intent(in) :: line
+        integer, intent(in) :: number
+        character(:), allocatable :: token
+        integer :: i,start,finish
+        start = 1
+        do i = 1,number
+            do while (start <= len(line))
+                if (line(start:start) /= ' ') exit
+                start = start+1
+            end do
+            finish = index(line(start:),' ')+start-1
+            if (finish == start-1) finish = len(line)+1
+            token = line(start:finish-1)
+            if (finish > len(line)) then
+                if (i /= number) token = ''
+                return
+            end if
+            start = finish+1
+        end do
+    end function
+
+    pure logical function safe_path(path)
+        character(*), intent(in) :: path
+        safe_path = index(path,'/') == 1 .and. index(path//'/','/../') == 0 .and. &
+            index(path//'/','/./') == 0 .and. index(path,'//') == 0 .and. index(path,achar(92)) == 0
+    end function
+
+    subroutine locate_cgroup(proc,mount,suffix,state,root_visible)
+        character(*), intent(in) :: proc
+        character(:), allocatable, intent(out) :: mount,suffix
+        integer(int64), intent(out) :: state
+        logical, intent(out) :: root_visible
+        character(:), allocatable :: member,root,point
+        character(8192) :: line
+        integer :: unit,status,best
+        root_visible = .false.
+        member = field(proc//'/self/cgroup','0::',state)
+        if (state /= 0) return
+        state = invalid
+        if (.not. safe_path(member)) return
+        state = read_failed
+        open(newunit=unit,file=proc//'/self/mountinfo',action='read',status='old',iostat=status)
+        if (status /= 0) return
+        best = huge(0)
+        state = unknown
+        do
+            read(unit,'(a)',iostat=status) line
+            if (status == iostat_end) exit
+            if (status /= 0) then
+                state = read_failed
+                exit
+            end if
+            if (index(line,' - cgroup2 ') == 0) cycle
+            root = word(line,4)
+            point = word(line,5)
+            if (.not. safe_path(root) .or. .not. safe_path(point)) cycle
+            if (root == '/') root = ''
+            if (index(member// '/',root//'/') /= 1 .or. len(root) >= best) cycle
+            ! Prefer the widest visible hierarchy, counting each ancestor once.
+            best = len(root)
+            root_visible = best == 0
+            mount = point
+            suffix = member(len(root)+1:)
+            if (suffix == '/') suffix = ''
+            state = 0
+        end do
+        close(unit)
+    end subroutine
+
+    subroutine sample_cgroup(prefix,data)
+        character(*), intent(in) :: prefix
+        type(snapshot), intent(inout) :: data
+        character(:), allocatable :: mount,suffix
+        logical :: root_visible
+        call locate_cgroup(prefix//'/proc',mount,suffix,data%cgroup,root_visible)
+        if (data%cgroup /= 0) return
+        call walk_limits(prefix//mount,suffix,root_visible,data,.false.)
+    end subroutine
+
+    subroutine walk_limits(mount,member,root_visible,data,legacy)
+        character(*), intent(in) :: mount,member
+        logical, intent(in) :: root_visible,legacy
+        type(snapshot), intent(inout) :: data
+        character(:), allocatable :: suffix,path
+        integer(int64) :: limit,current,free,issue,high
+        logical :: exists
+        data%cgroup = unlimited
+        issue = 0
+        suffix = member
+        path = mount//suffix
+        if (.not. legacy) then
+            data%high_events = read_size(path//'/memory.events','high ')
+            data%oom_events = read_size(path//'/memory.events','oom ')
+        end if
+        do
+            path = mount//suffix
+            if (suffix == '' .and. root_visible) then
+                inquire(file=path//'/memory.max',exist=exists)
+                if (.not. exists) then
+                    inquire(file=path//'/cgroup.controllers',exist=exists)
+                    if (.not. exists .and. .not. legacy) issue = read_failed
+                    exit
+                end if
+            end if
+            limit = read_size(path//'/memory.max','',allow_max=.true.)
+            current = unknown
+            if (limit >= 0 .or. .not. legacy) current = read_size(path//'/memory.current','')
+            free = remaining(limit,current)
+            if (free >= 0) then
+                if (data%cgroup < 0 .or. free < data%cgroup) data%cgroup = free
+            else if (free /= unlimited) then
+                issue = free
+            end if
+            if (.not. legacy) then
+                high = remaining(read_size(path//'/memory.high','',allow_max=.true.),current)
+                if (high >= 0) then
+                    if (data%high < 0 .or. high < data%high) data%high = high
+                else if (data%high == unknown) then
+                    data%high = high
+                end if
+            end if
+            if (suffix == '') exit
+            suffix = suffix(:scan(suffix,'/',back=.true.)-1)
+        end do
+        if (issue < 0 .and. (legacy .or. data%cgroup /= 0)) data%cgroup = issue
+    end subroutine
+
+    subroutine sample_memory(data,prefix,detail)
+        type(snapshot), intent(out) :: data
+        character(*), optional, intent(in) :: prefix
+        logical, optional, intent(in) :: detail
+        character(:), allocatable :: base,proc,file,line
+        character(64) :: node,cpu,cpus
+        base = ''
+        if (present(prefix)) base = prefix
+        proc = base//'/proc'
+        call system_clock(data%ticks)
+        data%total = read_size(proc//'/meminfo','MemTotal:',.true.)
+        data%available = read_size(proc//'/meminfo','MemAvailable:',.true.)
+        file = proc//'/self/status'
+        data%virtual_size = read_size(file,'VmSize:',.true.)
+        data%rss = read_size(file,'VmRSS:',.true.)
+        data%peak_rss = read_size(file,'VmHWM:',.true.)
+        if (present(detail)) then
+            if (detail) data%pss = read_size(proc//'/self/smaps_rollup','Pss:',.true.)
+        end if
+        line = field(proc//'/self/limits','Max address space ',data%address_limit)
+        if (data%address_limit == 0) then
+            data%address_limit = parse_size(word(line,1))
+            if (word(line,1) == 'unlimited') data%address_limit = unlimited
+            if (word(line,3) /= 'bytes') data%address_limit = invalid
+        end if
+        call sample_cgroup(base,data)
+        node = environment('SLURM_MEM_PER_NODE')
+        cpu = environment('SLURM_MEM_PER_CPU')
+        cpus = environment('SLURM_CPUS_ON_NODE')
+        data%scheduled = environment('SLURM_JOB_ID') /= '' .or. node /= '' .or. cpu /= ''
+        if (data%scheduled) then
+            data%quota_scope = 'job_unverified'
+            if (environment('SLURM_STEP_ID') /= '') data%quota_scope = 'step_unverified'
+            data%quota = slurm_quota(node,cpu,cpus)
+        end if
+    end subroutine
+
+    ! Keep the original G/H mount assumption and unknown-data fallback for
+    ! applied capacity. Only the advisory path resolves mountinfo during I1.
+    integer(int64) function legacy_sort_headroom() result(available)
+        type(snapshot) :: data
+        character(:), allocatable :: member
+        integer(int64) :: state
+        available = unknown
+        data%available = read_size('/proc/meminfo','MemAvailable:',.true.)
+        if (data%available < 0) return
+        member = field('/proc/self/cgroup','0::',state)
+        if (state /= 0 .or. .not. safe_path(member)) return
+        if (member == '/') member = ''
+        call walk_limits('/sys/fs/cgroup',member,.true.,data,.true.)
+        if (data%cgroup == unlimited) available = data%available
+        if (data%cgroup >= 0) available = min(data%available,data%cgroup)
+    end function
+end module memory_snapshot

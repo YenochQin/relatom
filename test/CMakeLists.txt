@@ -175,6 +175,11 @@ if(Python3_Interpreter_FOUND)
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
         file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
+        add_executable(test.memory_probe rangular/memory_probe.f90)
+        target_link_libraries_Fortran(test.memory_probe PRIVATE rangular_support core grasp_shared)
+        add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
+        set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")
         add_executable(test.angular_staging rangular/angular_staging_probe.f90)
         target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core grasp_shared)
         add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
