@@ -40,9 +40,16 @@ def main(binary: Path) -> None:
             valid = case in ("valid", "empty")
             if valid:
                 parse_file(path)
+            if case == "valid":
+                env = os.environ | {"RELATOM_MEMORY_POLICY": "auto", "RELATOM_DENSITY_MODE": "block",
+                                    "RELATOM_MEMORY_REPORT": "detail"}
+                env.pop("RELATOM_CONTRACTION_MIB", None)
+                paths = subprocess.run([binary, "paths"], cwd=root, capture_output=True, text=True, timeout=15, env=env)
+                assert paths.returncode == 0, paths.stderr + paths.stdout
+                assert "mode=direct mapped=T" in paths.stderr and "mode=direct mapped=F" in paths.stderr
             for budget in ("64", "0") if valid else ("64",):
                 result = subprocess.run([binary, case], cwd=root, capture_output=True, text=True, timeout=15,
-                                        env=os.environ | {"RELATOM_CONTRACTION_MIB": budget})
+                                        env=os.environ | {"RELATOM_CONTRACTION_MIB": budget, "RELATOM_MEMORY_POLICY": "auto"})
                 log = result.stdout + result.stderr
                 if valid:
                     assert result.returncode == 0 and "PASS sparse reader" in log, log

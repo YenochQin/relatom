@@ -31,9 +31,11 @@ add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
         add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90
-            ../src/apps/spin-angular_mpi/angular_sort_budget_mpi.f90)
+            ../src/apps/spin-angular_mpi/angular_sort_budget_mpi.f90
+            ../src/apps/mcdhf_mpi/rmcdhf_mcp_io.f90
+            ../src/apps/mcdhf_mpi/mcp_density_contractions.f90)
         setup_fortran_modules(test.mpi_memory_budget)
-        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module rangular_support core grasp_shared)
+        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module rangular_support rmcdhf_common core grasp_shared)
         set(memory_test_dir "${CMAKE_CURRENT_BINARY_DIR}/memory")
         file(MAKE_DIRECTORY "${memory_test_dir}/fixture/job/task1" "${memory_test_dir}/fixture/job/task10")
         file(WRITE "${memory_test_dir}/fixture/memory.max" "max\n")
@@ -51,7 +53,7 @@ if(TARGET mpi_module)
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
             set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
                 WORKING_DIRECTORY "${memory_test_dir}"
-                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir}")
+                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_MEMORY_POLICY=auto;RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
         endforeach()
     endif()
     # Calls the production sparse kernels with rank-local column buffers.
@@ -273,6 +275,9 @@ if(Python3_Interpreter_FOUND)
             target_compile_definitions(test.angular_cache PRIVATE CACHE_WRAP_MALLOC)
             target_link_options(test.angular_cache PRIVATE "LINKER:--wrap=malloc")
         endif()
+        add_test(NAME contraction_budget COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_contraction_budget.py" $<TARGET_FILE:test.angular_cache>)
+        set_tests_properties(contraction_budget PROPERTIES TIMEOUT 60 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_test(NAME serial_mcp_identity COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_serial_mcp_identity.py" $<TARGET_FILE_DIR:mcdhf> --probe $<TARGET_FILE:test.angular_cache>)
     endif()

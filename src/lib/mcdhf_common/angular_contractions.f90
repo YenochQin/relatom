@@ -4,8 +4,11 @@ module angular_contractions
     use iso_fortran_env, only: int64, real64
     use angular_solver_input, only: angular_input
     use angular_group_operations, only: group_window, contract_channel, channel_report, wall_clock
-    use sparse_density, only: block_density, density_policy, cache_budget, configure_density, report_fallback
-    use angular_reader, only: column_map_limit
+    use sparse_density, only: block_density, cache_budget, configure_density, report_fallback
+    use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
+        report_cache, policy, allocate_group_storage
+    use memory_settings, only: report_policy, growth_room
+    use memory_budget, only: mib
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix
     use orbital_csf_basis, only: orbital_count
@@ -15,7 +18,7 @@ module angular_contractions
     private
     public :: release_contractions, prepare_group_table, density_epoch, begin_density_epoch, reset_density_epochs
     public :: contraction_bounds, contracted_labels, contracted_values, on_demand, demand_capacity
-    public :: table_bytes, density_peak_bytes
+    public :: table_bytes, density_peak_bytes, workspace_peak_bytes
 
     integer, allocatable, protected :: contracted_labels(:)
     real(real64), allocatable, protected :: contracted_values(:)
@@ -25,6 +28,7 @@ module angular_contractions
     logical :: cached_eol
     logical, protected :: on_demand = .false.
     integer, protected :: demand_capacity = 0
+    integer(int64), protected :: workspace_peak_bytes = 0
     integer(int64), protected :: table_bytes = 0, density_peak_bytes = 0
 contains
     subroutine release_contractions()
@@ -37,11 +41,13 @@ contains
         on_demand = .false.
         table_bytes = 0
         density_peak_bytes = 0
+        workspace_peak_bytes = 0
     end subroutine
 
-    subroutine reset_density_epochs()
+    subroutine reset_density_epochs(parallel)
+        logical, optional, intent(in) :: parallel
         call release_contractions()
-        call configure_density()
+        call configure_density(parallel)
         density_epoch = 0
     end subroutine
 
@@ -65,9 +71,10 @@ contains
         logical, intent(out) :: rebuilt
         integer(int64), intent(out) :: stored
         type(group_window) :: window
-        logical :: required(orbital_count)
+        logical :: required(orbital_count),success
         integer :: i,pair,channel,block,status,n,last_channel,blocks
-        integer(int64) :: groups,available,requested,map_bytes
+        integer(int64) :: available,room
+        type(cache_requirements) :: needs
 
         ! Serial multipliers always evaluate both sides. MPI requests a
         ! frozen side only for the direct/exchange debug listings.
@@ -92,41 +99,37 @@ contains
         end if
 
         blocks = size(angular_input%file%blocks)
-        groups = sum(angular_input%file%blocks%group_count)
+        call measure_cache(read_capacity,needs)
+        if (.not. parallel_cache) call plan_serial_cache(needs)
         last_channel = 32+angular_input%file%header%max_multipole_rank
         n = min(read_capacity,angular_input%file%header%segment_capacity)
         demand_capacity = n
-        requested = 12*groups+16_int64*(last_channel-30)*blocks
-        status = 0
-        if (requested <= cache_budget) then
-            allocate(contracted_labels(groups),contracted_values(groups),group_bounds(2,31:last_channel,blocks),stat=status)
+        success = .false.
+        if (needs%table <= cache_budget) then
+            ! The decoding window is mandatory and takes precedence over the table.
+            allocate(window%positions(n),window%values(n),stat=status)
+            if (status /= 0) call fail_file_io("Prepare angular contractions",status,"Cannot allocate minimum window")
+            call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
         end if
-        if (status /= 0 .or. requested > cache_budget) then
+        if (.not. success) then
             call release_contractions()
-            call report_fallback(0,"group table to on-demand replay",requested,cache_budget)
+            call report_fallback(0,"group table to on-demand replay",needs%table,cache_budget)
             on_demand = .true.
             covered = required
             cached_eol = eol
             return
         end if
-        table_bytes = requested
-        available = cache_budget-table_bytes
-        allocate(window%positions(n),window%values(n),stat=status)
-        if (status /= 0) call fail_file_io("Prepare angular contractions",status,"Cannot allocate minimum window")
+        workspace_peak_bytes = needs%peak
+        table_bytes = needs%table
 
-        ! Keep E's reverse map for direct evaluation only when it fits.
-        ! No two blocks' optional density arrays overlap.
+        ! Each block returns its entire optional allowance at the end of the scan.
         do block = 1,blocks
             block
                 type(block_density) :: density
-                map_bytes = 4*angular_input%file%blocks(block)%sparse_positions
-                if (density_policy == "direct" .and. map_bytes > 0) then
-                    if (map_bytes <= min(available,4*column_map_limit)) then
-                        allocate(window%columns(n),stat=status)
-                        if (status /= 0) call report_fallback(block,"column window to lookup",4_int64*n,available)
-                    else
-                        call report_fallback(block,"column map to lookup",map_bytes,min(available,4*column_map_limit))
-                    end if
+                available = cache_budget-table_bytes
+                if (policy%mode /= report_policy .and. available > mib) then
+                    room = growth_room(pressure=.true.)
+                    available = max(0_int64,min(available,room))
                 end if
                 do channel = 31,last_channel
                     group_bounds(1,channel,block) = stored+1
@@ -135,12 +138,8 @@ contains
                     group_bounds(2,channel,block) = stored
                 end do
                 density_peak_bytes = max(density_peak_bytes,density%bytes)
-                if (allocated(angular_input%column_by_position)) then
-                    density_peak_bytes = max(density_peak_bytes,map_bytes)
-                    deallocate(angular_input%column_by_position)
-                else if (angular_input%column_map_attempted) then
-                    call report_fallback(block,"column map allocation failed, using lookup",map_bytes,available)
-                end if
+                if (report_cache) call report_block(block,density,allocated(window%columns))
+                if (allocated(angular_input%column_by_position)) deallocate(angular_input%column_by_position)
                 angular_input%column_map_attempted = .false.
                 if (allocated(window%columns)) deallocate(window%columns)
             end block
@@ -148,5 +147,15 @@ contains
         covered = required
         cached_eol = eol
         rebuilt = .true.
+    end subroutine
+
+    subroutine report_block(block,density,mapped)
+        use iso_fortran_env, only: error_unit
+        integer, intent(in) :: block
+        type(block_density), intent(in) :: density
+        logical, intent(in) :: mapped
+        write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
+            ' epoch=',density_epoch,' block=',block,' mode=',trim(density%mode),' mapped=',mapped, &
+            ' table_B=',table_bytes,' optional_B=',density%bytes,' evaluations=',density%evaluations,' hits=',density%hits
     end subroutine
 end module angular_contractions

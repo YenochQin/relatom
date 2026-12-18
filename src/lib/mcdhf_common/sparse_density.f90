@@ -2,6 +2,7 @@
 ! coefficient or the off-diagonal factor.
 module sparse_density
     use iso_fortran_env, only: int64, real64, error_unit
+    use contraction_budget, only: density_policy, configure_density, cache_budget, density_bytes
     use angular_solver_input, only: angular_input
     use angular_sparse_storage, only: sparse_position_column
     use csf_density_matrix_element_interface, only: csf_density_matrix_element
@@ -9,10 +10,6 @@ module sparse_density
     implicit none (type, external)
     private
     public :: block_density, configure_density, cache_budget, density_policy, report_fallback
-
-    integer(int64), parameter :: mib = 1048576_int64
-    integer(int64), protected :: cache_budget = 64*mib
-    character(8), protected :: density_policy = "block"
 
     type :: block_density
         character(8) :: mode = "direct"
@@ -26,31 +23,6 @@ module sparse_density
         procedure :: lookup
     end type
 contains
-    subroutine configure_density()
-        character(32) :: value
-        integer :: status
-        integer(int64) :: amount
-
-        call get_environment_variable("RELATOM_DENSITY_MODE",value,status=status)
-        if (status == 1) value = "block"
-        if (status /= 0 .and. status /= 1) call fail_file_io("RELATOM_DENSITY_MODE",status,"Invalid setting")
-        select case (value)
-        case ("direct","block")
-            density_policy = value
-        case default
-            call fail_file_io("RELATOM_DENSITY_MODE",0,"Expected block or direct")
-        end select
-        call get_environment_variable("RELATOM_CONTRACTION_MIB",value,status=status)
-        if (status == 1) value = "64"
-        if (status /= 0 .and. status /= 1) call fail_file_io("RELATOM_CONTRACTION_MIB",status,"Invalid setting")
-        if (len_trim(value) == 0 .or. verify(trim(value),"0123456789") /= 0) &
-            call fail_file_io("RELATOM_CONTRACTION_MIB",0,"Expected nonnegative integer MiB per rank")
-        read(value,*,iostat=status) amount
-        if (status /= 0) call fail_file_io("RELATOM_CONTRACTION_MIB",status,"Invalid integer")
-        if (amount > shiftr(huge(amount),20)) call fail_file_io("RELATOM_CONTRACTION_MIB",0,"Byte count overflow")
-        cache_budget = amount*mib
-    end subroutine
-
     subroutine report_fallback(block,reason,needed,available)
         integer, intent(in) :: block
         character(*), intent(in) :: reason
@@ -77,8 +49,8 @@ contains
         end if
         if (density_policy == "direct") return
         words = (count+63)/64
-        needed = 8*(count+words)
-        if (needed <= available) then
+        needed = density_bytes(count)
+        if (needed >= 0 .and. needed <= available) then
             allocate(self%values(count),self%diagonal(words),stat=status)
             if (status == 0) then
                 self%mode = "block"

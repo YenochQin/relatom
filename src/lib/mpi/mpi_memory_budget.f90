@@ -36,24 +36,25 @@ contains
         if (status /= mpi_success) call fail_input_io_mpi(status,-1,'MPI memory coordination')
     end subroutine
 
-    subroutine open_memory_domain(domain,mode,policy,cap)
+    subroutine open_memory_domain(domain,mode,policy,cap,variant)
         type(mpi_comm), intent(out) :: domain
         integer, intent(out) :: mode
-        integer, optional, intent(in) :: policy
+        integer, optional, intent(in) :: policy,variant
         integer(int64), optional, intent(in) :: cap
         integer :: status,rank
-        integer(int64) :: settings(3),limits(6)
+        integer(int64) :: settings(4),limits(8)
         character(16) :: setting
         call get_environment_variable('RELATOM_MEMORY_REPORT',setting,status=status)
         mode = 0
         if (status == 0 .and. setting == 'summary') mode = 1
         if (status == 0 .and. setting == 'detail') mode = 2
-        settings = [int(mode,int64),0_int64,unlimited]
+        settings = [int(mode,int64),0_int64,unlimited,0_int64]
         if (present(policy)) settings(2) = policy
         if (present(cap)) settings(3) = cap
-        call mpi_allreduce([settings,-settings],limits,6,mpi_integer8,mpi_max,mpi_comm_world,status)
+        if (present(variant)) settings(4) = variant
+        call mpi_allreduce([settings,-settings],limits,8,mpi_integer8,mpi_max,mpi_comm_world,status)
         call check(status)
-        if (any(limits(:3) /= -limits(4:))) call fail_input_io_mpi(0,-1,'Inconsistent memory settings across ranks')
+        if (any(limits(:4) /= -limits(5:))) call fail_input_io_mpi(0,-1,'Inconsistent memory settings across ranks')
         domain = mpi_comm_null
         if (mode == 0 .and. settings(2) == 0) return
         call mpi_comm_rank(mpi_comm_world,rank,status)

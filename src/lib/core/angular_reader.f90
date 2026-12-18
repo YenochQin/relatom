@@ -30,6 +30,7 @@ module angular_reader
         procedure :: select_block
         procedure :: get_group
         procedure :: read_values
+        procedure :: prepare_column_map
         procedure :: close => close_dataset
     end type
 contains
@@ -102,6 +103,26 @@ contains
         end associate
     end function
 
+    ! Callers with a coordinated budget may fund a larger map. Other readers
+    ! keep the historical cap and the same lookup fallback.
+    subroutine prepare_column_map(self,limit)
+        class(angular_dataset), intent(inout) :: self
+        integer(int64), intent(in) :: limit
+        integer(int64) :: local
+        integer :: status
+        if (self%column_map_attempted) return
+        self%column_map_attempted = .true.
+        associate(b=>self%current,h=>self%file%header)
+            if (b%sparse_positions > limit) return
+            allocate(self%column_by_position(b%sparse_positions),stat=status)
+            if (status /= 0) return
+            do local = 1,b%local_columns
+                self%column_by_position(b%column_ends(local)+1:b%column_ends(local+1)) = &
+                    int(h%rank+1+(local-1)*h%rank_count)
+            end do
+        end associate
+    end subroutine
+
     subroutine read_values(self,offset,positions,values,columns)
         class(angular_dataset), intent(inout) :: self
         integer(int64), intent(in) :: offset
@@ -139,22 +160,7 @@ contains
             done = done+n
         end do
         if (present(columns)) then
-            ! Only consumers needing columns pay for a reverse lookup table.
-            ! Bound optional storage at 64 MiB per rank and fall back to the ends.
-            if (.not. self%column_map_attempted) then
-                self%column_map_attempted = .true.
-                associate(b=>self%current,h=>self%file%header)
-                    if (b%sparse_positions <= column_map_limit) then
-                        allocate(self%column_by_position(b%sparse_positions),stat=status)
-                        if (status == 0) then
-                            do local = 1, b%local_columns
-                                self%column_by_position(b%column_ends(local)+1:b%column_ends(local+1)) = &
-                                    int(h%rank+1+(local-1)*h%rank_count)
-                            end do
-                        end if
-                    end if
-                end associate
-            end if
+            call self%prepare_column_map(column_map_limit)
             if (allocated(self%column_by_position)) then
                 columns = self%column_by_position(positions)
                 return

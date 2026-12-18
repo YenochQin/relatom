@@ -33,6 +33,7 @@ program mpi_memory_budget_probe
     call plan_sort_budget(domain,mode,sort_policy(auto_policy,1048576_int64),1,9,rank,n,1,n,capacity)
     call require(capacity >= 1 .and. capacity <= 3744,'automatic cap')
     if (rank > 0) call require(capacity == 1,'empty rank minimum')
+    call check_contractions()
     call release_shared_csf()
     call require(resident_csf_bytes() == 0,'released descriptor')
     data = snapshot(available=2000,address_limit=unlimited)
@@ -121,6 +122,37 @@ program mpi_memory_budget_probe
     call require(.not. result%job_ready .and. result%source == 'inactive_domain','released domain')
     call mpi_finalize(status)
 contains
+    subroutine check_contractions()
+        use angular_solver_input, only: angular_input
+        use angular_contractions, only: reset_density_epochs, begin_density_epoch
+        use contraction_budget, only: cache_budget,policy,density_policy
+        use mcp_density_contractions, only: plan_density_epoch
+        type(mpi_comm) :: cache_domain
+        integer :: report_mode
+        allocate(angular_input%file%blocks(1))
+        angular_input%file%header%rank = rank
+        angular_input%file%header%rank_count = n
+        angular_input%file%header%segment_capacity = 1
+        associate(b=>angular_input%file%blocks(1))
+            b%directory_offset = 8
+            b%data_offset = 48
+            if (rank == 0) then
+                b%group_count = 1
+                b%contribution_count = 1
+                b%sparse_positions = 3
+                b%directory_offset = 24
+                b%data_offset = 80
+            end if
+        end associate
+        call reset_density_epochs(parallel=.true.)
+        call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == 'direct'))
+        call begin_density_epoch()
+        call plan_density_epoch(cache_domain)
+        call require(cache_budget == merge(92,48,rank == 0) .or. cache_budget == 0,'per-rank density budget')
+        call close_memory_domain(cache_domain)
+        deallocate(angular_input%file%blocks)
+    end subroutine
+
     subroutine require(condition,message)
         logical, intent(in) :: condition
         character(*), intent(in) :: message

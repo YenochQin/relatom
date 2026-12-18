@@ -41,12 +41,16 @@
 
 ## 稀疏密度策略
 
-`RELATOM_DENSITY_MODE` 默认用 `block` 按当前块的稀疏位置预计算。预算不足或分配失败时，
-该块自动回退到逐贡献求值的 `direct`，也可显式指定 `direct`。
-`RELATOM_CONTRACTION_MIB` 默认 64，按进程限制收缩表及位置缓存的总字节额度，
-不限制整个求解器内存。表放不下时按轨道重算。设为 0 强制按需重算，此时没有 `contraction_scan` 建表行。
-所有进程应使用相同环境。回退记录见标准错误，实际模式和求值次数见
-[阶段 F 说明](../../../docs/plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#63-f--稀疏密度预计算)。
+串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求保留收缩表和单块密度。
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 `auto` 允许超过旧上限。
+`fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。
+
+- `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及块缓存，不含必要的解码工作区。
+  设为 0 强制逐轨道回放，此时没有 `contraction_scan` 建表行。表放不下或分配失败时也回放。
+- `RELATOM_DENSITY_MODE=block` 默认按稀疏位置预计算密度和对角位图。`auto` 或 `fixed` 下，
+  整块放不下时先尝试列映射和列号窗口，再按列末端查找。显式 `direct` 跳过整块预计算，仍可使用映射。
+- `RELATOM_MEMORY_REPORT=summary` 或 `detail` 在标准错误中记录工作区增量、表需求、授予额度和实际块路径。
+  `mapped=T` 表示直接求值使用列映射。块结束释放映射与密度，进入 Hamiltonian 求解前释放组表。
 
 ## 计算流程
 

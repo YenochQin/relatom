@@ -6,7 +6,10 @@ module angular_group_operations
     use input_error_handling, only: fail_file_io
     use one_electron_radial_integral, only: integrate_one_electron_radial
     use slater_radial_integral, only: calculate_slater_radial_integral
-    use sparse_density, only: block_density
+    use sparse_density, only: block_density, report_fallback
+    use contraction_budget, only: policy, density_policy, map_bytes
+    use memory_settings, only: report_policy
+    use angular_reader, only: column_map_limit
     implicit none (type, external)
     private
     public :: group_window, channel_scan, channel_report, wall_clock, add_angular_matrix, contract_channel
@@ -202,6 +205,35 @@ contains
         scan%hits = scan%hits+(density%hits-hits)
     end subroutine
 
+    subroutine prepare_direct_map(block,window,density,available)
+        integer, intent(in) :: block
+        type(group_window), intent(inout) :: window
+        type(block_density), intent(inout) :: density
+        integer(int64), intent(in) :: available
+        integer(int64) :: positions,n,needed
+        integer :: status
+
+        if (density%mode /= 'direct') return
+        positions = angular_input%current%sparse_positions
+        if (policy%mode == report_policy) then
+            if (density_policy /= 'direct' .or. positions > column_map_limit) return
+        end if
+        n = min(size(window%values,kind=int64),angular_input%current%contribution_count)
+        needed = map_bytes(positions,n)
+        if (needed > available .or. needed < 0) then
+            call report_fallback(block,'column map to lookup',needed,available)
+            return
+        end if
+        allocate(window%columns(n),stat=status)
+        if (status == 0) call angular_input%prepare_column_map(positions)
+        if (status /= 0 .or. .not. allocated(angular_input%column_by_position)) then
+            if (allocated(window%columns)) deallocate(window%columns)
+            call report_fallback(block,'column map allocation failed, using lookup',needed,available)
+            return
+        end if
+        density%bytes = needed
+    end subroutine
+
     subroutine contract_channel(block,channel,eol,required,labels,values,stored,window,density,available,clock,report)
         integer, intent(in) :: block,channel
         logical, intent(in) :: eol,required(:)
@@ -221,6 +253,7 @@ contains
         if (channel == 31) then
             started = clock()
             call density%prepare(block,eol,available)
+            call prepare_direct_map(block,window,density,available)
             scan%precompute_seconds = clock()-started
             scan%evaluations = density%evaluations
         end if
@@ -235,8 +268,6 @@ contains
             labels(stored) = scan%group%label
             call contract_group(scan,window,density,clock,values(stored))
         end do
-        if (allocated(angular_input%column_by_position)) &
-            scan%density_bytes = 4*size(angular_input%column_by_position,kind=int64)
         call report("contraction",0,scan)
     end subroutine
 end module angular_group_operations

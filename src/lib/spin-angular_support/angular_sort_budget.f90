@@ -1,19 +1,17 @@
 ! Budget private T/V arrays independently of the mandatory block structure.
 module angular_sort_budget
     use iso_fortran_env, only: int64, error_unit
-    use memory_snapshot, only: snapshot, sample_memory, legacy_sort_headroom, observation, parse_size
-    use memory_budget, only: unlimited, unknown, mib, checked_product, remaining
+    use memory_snapshot, only: legacy_sort_headroom, observation
+    use memory_settings, only: sort_policy => memory_policy, read_memory_policy, growth_room, &
+        report_policy, fixed_policy, auto_policy
+    use memory_budget, only: unlimited, unknown, mib, remaining
     use input_error_handling, only: fail_file_io
     use angular_staging_config, only: batch_capacity, segment_capacity
     use rangular_profile, only: record_stage,stage_clock
     implicit none (type, external)
     private
     public :: read_sort_policy, channel_capacity, slot_bytes, capacity_for_bytes, growth_room, block_workspace
-    integer, parameter, public :: report_policy=0, fixed_policy=1, auto_policy=2
-    type, public :: sort_policy
-        integer :: mode = report_policy
-        integer(int64) :: cap = unlimited
-    end type
+    public :: sort_policy,auto_policy,fixed_policy,report_policy
     type, public :: sort_limits
         integer(int64) :: applied = unknown, legacy = unknown
         character(24) :: source = 'unknown_headroom'
@@ -22,26 +20,7 @@ contains
     function read_sort_policy(parallel) result(policy)
         logical, intent(in) :: parallel
         type(sort_policy) :: policy
-        integer :: status
-        character(32) :: value
-        call get_environment_variable('RELATOM_MEMORY_POLICY',value,status=status)
-        if (status == 1) value = merge('report','auto  ',parallel)
-        if (status /= 0 .and. status /= 1) call fail_file_io('RELATOM_MEMORY_POLICY',status,'Invalid policy')
-        select case(value)
-        case('auto')
-            policy%mode = auto_policy
-        case('fixed')
-            policy%mode = fixed_policy
-        case('report')
-            policy%mode = report_policy
-        case default
-            call fail_file_io('RELATOM_MEMORY_POLICY',0,'Expected report, fixed or auto')
-        end select
-        call get_environment_variable('RELATOM_ANGULAR_SORT_MIB',value,status=status)
-        if (status == 1) return
-        policy%cap = checked_product(parse_size(value),mib)
-        if (status /= 0 .or. policy%cap <= 0 .or. verify(trim(value),'0123456789') /= 0) &
-            call fail_file_io('RELATOM_ANGULAR_SORT_MIB',status,'Expected positive integer MiB per rank')
+        policy = read_memory_policy(parallel,'RELATOM_ANGULAR_SORT_MIB',.false.)
     end function
 
     pure integer(int64) function slot_bytes(channels)
@@ -68,27 +47,6 @@ contains
         ends = 4_int64*batch_capacity+12_int64*(columns+1_int64)
         output = 4_int64*(columns+1_int64)+max(12_int64*segment_capacity+4,mib)
         bytes = 12_int64*segment_capacity+max(rows,ends,output)
-    end function
-
-    ! A fresh local sample can only reduce a grant, never enlarge it.
-    integer(int64) function growth_room(pressure) result(bytes)
-        logical, optional, intent(in) :: pressure
-        type(snapshot) :: data
-        integer(int64) :: address
-        call sample_memory(data)
-        address = remaining(data%address_limit,data%virtual_size)
-        bytes = data%available
-        if (data%cgroup >= 0) bytes = min(bytes,data%cgroup)
-        if (address >= 0) bytes = min(bytes,address)
-        if (any([data%available,data%cgroup,address] == 0)) bytes = 0
-        if (present(pressure)) then
-            if (pressure .and. data%high >= 0) bytes = min(bytes,data%high)
-        end if
-        if (bytes > 0) then
-            if ((data%cgroup < 0 .and. data%cgroup /= unlimited) .or. &
-                (address < 0 .and. address /= unlimited)) bytes = unknown
-        end if
-        if (bytes > 0) bytes = bytes/2
     end function
 
     integer function channel_capacity(channels,local_ranks,rank,block_index,policy,limits,grant,source,columns) &

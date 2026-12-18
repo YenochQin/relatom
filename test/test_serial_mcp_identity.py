@@ -19,7 +19,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
         execute([str(binaries / "spin-angular")], folder, "case\ny\n", name="angular")
     execute([str(binaries / "wfn-estimator")], original, "case\ny\n2\n*\n", name="orbitals")
     if probe:
-        subprocess.run([probe], cwd=original, env=density_environment(), check=True, timeout=30)
+        subprocess.run([probe], cwd=original, env=density_environment(budget="64"), check=True, timeout=30)
     command = [str(binaries / "mcdhf")]
     check_energy_resets(original, command)
     custom = shutil.copytree(original, root / "custom")

@@ -29,6 +29,10 @@ contains
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             symmetry_block_count
         use angular_contractions, only: release_contractions, begin_density_epoch, reset_density_epochs
+        use mpi_f08, only: mpi_comm
+        use mpi_memory_budget, only: open_memory_domain, close_memory_domain
+        use contraction_budget, only: policy, density_policy
+        use mcp_density_contractions, only: plan_density_epoch
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_logical, mpi_rank
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -66,7 +70,8 @@ contains
         character  :: output_wavefunction_path*(*)
 
         ! Local declarations
-        integer :: storage_status
+        type(mpi_comm) :: cache_domain
+        integer :: storage_status, report_mode
         integer :: orbital_index, invalid_block, scf_iteration, orbital_update_index, extra_orbital_update, &
             & least_consistent_orbital
         real(real64) :: iteration_started, orbital_started
@@ -77,7 +82,8 @@ contains
         logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
         ! Use a fresh Davidson starting basis for the first solve.
         call agree_scf_action(merge(0,-1,valid_scf_tolerance(working_tolerance)), 0, "tolerance")
-        call reset_density_epochs()
+        call reset_density_epochs(parallel=.true.)
+        call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == "direct"))
         call reset_scf_history()
         frozen = all(is_orbital_fixed(:orbital_count))
         streak = 0
@@ -174,6 +180,8 @@ contains
         end if
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
+            ! EAL retains one density epoch. EOL updates the mixing after every solve.
+            if (scf_iteration == 1 .or. extended_optimal_level) call plan_density_epoch(cache_domain)
             iteration_started = mcp_now()
             if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
@@ -247,6 +255,7 @@ contains
         end do
 
         call release_contractions()
+        call close_memory_domain(cache_domain)
         if (mpi_rank==0) call write_scf_status(action,maximum_scf_iterations,scf_iteration, &
             frozen,orbital_passed,energy_status)
 
