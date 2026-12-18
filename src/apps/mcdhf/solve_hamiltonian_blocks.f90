@@ -13,6 +13,9 @@ contains
         use scf_policy, only: detailed_scf
         use scf_diagnostics, only: report_block_residuals
         use sparse_symmetric_matvec, only: multiply_sparse_symmetric_matrix
+        use solver_memory, only: solver_requirements, check_serial_solver
+        use mcdhf_solver_memory, only: mcdhf_block_plan
+        use mcdhf_initial_basis, only: valid_previous_basis
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
@@ -27,7 +30,8 @@ contains
         use mixing_file_format, only: write_mixing_block
         use debug_output_settings, only: general_debug_flags
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, symmetry_block_count
+        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
+            symmetry_block_count, highest_selected_level_by_block
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
             matrix_partner_indices
         use serial_mpi_context, only: mpi_process_count, mpi_rank
@@ -49,6 +53,9 @@ contains
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
+        type(solver_requirements) :: plan
+        logical :: warm
+        integer :: roots,levels
         integer :: storage_status
         integer(int64) :: diagonal_element_index
         integer :: symmetry_block_index, mixing_component_index, block_csf_offset, block_eigenvalue_offset, &
@@ -60,6 +67,11 @@ contains
 
         if (mpi_rank == 0) write (output_unit, *)
 
+        if (.not. first_hamiltonian_solve) then
+            plan = solver_requirements(stage='previous_mixing')
+            if (mpi_rank == 0) plan%assembly = 8_int64*mixing_coefficient_storage_size
+            call check_serial_solver(plan,0)
+        end if
         ! Keep one workspace for the previous eigenvector estimates.
         ! Save previous estimate of eigenvectors
 
@@ -78,6 +90,19 @@ contains
                     0, solver_now()-stage_started, skipped_records, 12*skipped_records, source="matrix")
                 cycle
             end if
+            block_csf_offset = csf_offsets_by_block(symmetry_block_index)
+            block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
+            block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
+            roots = highest_selected_level_by_block(symmetry_block_index)
+            levels = eigenvector_counts_by_block(symmetry_block_index)
+            warm = .false.
+            if (mpi_rank == 0 .and. .not. first_davidson_solve .and. csf_count > options%direct_diagonalization_limit) &
+                warm = valid_previous_basis(requested_level_indices(block_eigenvalue_offset+1:block_eigenvalue_offset+levels), &
+                    roots,csf_count,block_mixing_offset)
+            plan = mcdhf_block_plan(symmetry_block_index,roots,levels,options, &
+                angular_input%file%header%segment_capacity,.false.,mpi_rank == 0,warm,.false., &
+                .false.,detailed_scf)
+            call check_serial_solver(plan,symmetry_block_index)
             load_block = angular_input%block /= symmetry_block_index
             call angular_input%select_block(symmetry_block_index)
             stored_matrix_element_count = angular_input%current%sparse_positions
@@ -90,10 +115,6 @@ contains
                 call record_solver_stage("sparse_structure_read", symmetry_block_index, 0, 30, &
                     solver_now()-stage_started, stored_matrix_element_count, stage_bytes, source="matrix")
             end if
-
-            block_csf_offset = csf_offsets_by_block(symmetry_block_index)
-            block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
-            block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
 
             ! Assemble the Hamiltonian before computing the diagonal shift.
             allocate(hamiltonian_values(stored_matrix_element_count))
@@ -130,7 +151,7 @@ contains
 
             stage_started = solver_now()
             call diagonalize_hamiltonian_block (first_davidson_solve, general_debug_flags(3),                      &
-                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options)
+                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options,warm)
             if (solver_profile_enabled()) call record_solver_stage("diagonalization", symmetry_block_index, 0, 0, &
                 solver_now()-stage_started, source="matrix")
 

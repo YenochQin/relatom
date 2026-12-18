@@ -17,6 +17,18 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
 
+## 求解器内存预检
+
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
+设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
+`report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
+先核算 CSF、装配和重启行缓冲。确定当前块的实际存储方式后，再检查矩阵和求解工作区。
+直接求解覆盖最低至最高请求根，Davidson 覆盖第一根至最高请求根。程序保持现有存储分支和重启文件语义。
+各 rank 的策略和报告级别须一致。根进程承担完整 Davidson 子空间，工作进程保留结果工作区。
+`private_peak_B` 是本进程各阶段新增量的最大值。`shared_B` 在共享域内只计一次。
+`deficit_B` 为全作业已知的最大单项缺口，不可跨 rank 相加。
+
 ## 计算流程
 
 1. MPI 初始化后，集体打开描述符块和各 rank 的本地 `.rci.rankNNN.restart`。rank 0 读取目标根和物理选项。零阶优先选项从描述符头取各块截止位置。[入口](../ci-solver_mpi/rci_mpi_main.f90) · [分区选项](../ci-solver_mpi/read_ci_options.f90)

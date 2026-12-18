@@ -4,6 +4,8 @@ program mpi_memory_budget_probe
     use mpi_runtime, only: initialize_mpi_runtime
     use angular_sort_budget_mpi, only: plan_sort_budget
     use angular_sort_budget, only: sort_policy,auto_policy
+    use solver_memory, only: solver_requirements
+    use mpi_solver_memory, only: check_mpi_solver
     use mpi_memory_budget
     use mpi_shared_csf_descriptors, only: allocate_shared_csf, release_shared_csf, resident_csf_bytes
     use memory_budget, only: unlimited, unknown
@@ -19,6 +21,17 @@ program mpi_memory_budget_probe
     character(mpi_max_processor_name) :: processor
 
     call initialize_mpi_runtime(rank,n,processor,processor_length)
+    if (command_argument_count() == 1) then
+        block
+            character(4096) :: prefix
+            call get_command_argument(1,prefix)
+            call check_mpi_solver(solver_requirements(stage='fixture',assembly=merge(50_int64,100_int64,rank==0)), &
+                7,trim(prefix))
+            print *, 'reached allocation boundary'
+            call mpi_finalize(status)
+            stop
+        end block
+    end if
     call open_memory_domain(domain,mode,auto_policy,1048576_int64)
     call require(mode == merge(0,2,n == 2),'report mode')
     call mpi_comm_size(domain,local_size)

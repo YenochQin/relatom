@@ -27,6 +27,7 @@ add_library(rmcdhf_common STATIC
     integrate_radial_inward.f90
     integrate_radial_outward.f90
     mcdhf_initial_basis.f90
+    mcdhf_solver_memory.f90
     orthogonalize_same_kappa_orbitals.f90
     print_radial_wavefunction.f90
     print_scf_results.f90

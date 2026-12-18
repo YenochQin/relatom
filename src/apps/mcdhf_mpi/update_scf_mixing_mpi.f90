@@ -10,6 +10,9 @@ contains
     ! Recompute the EOL weights, generalized occupations, and weighted energy.
     subroutine update_scf_mixing_mpi(weighted_average_energy)
         ! Module dependencies
+        use solver_memory, only: solver_requirements
+        use mpi_solver_memory, only: check_mpi_solver
+        use iso_fortran_env, only: int64
         use angular_contractions, only: begin_density_epoch
         use mpi_davidson_checks, only: diagnostics_enabled, compare_batch
         use mpi_io_errors, only: fail_input_io_mpi
@@ -55,6 +58,8 @@ contains
                 real(real64) :: difference
                 integer :: count, status
                 count = size(csf_mixing_coefficients)
+                call check_mpi_solver(solver_requirements(stage='mixing_check', &
+                    assembly=8_int64*max(count,selected_level_count)),0)
                 allocate(reference(max(count,selected_level_count)),stat=status)
                 if (status /= 0) call fail_input_io_mpi(status,-1,"SCF mixing comparison")
                 if (mpi_rank == 0) reference(:count) = csf_mixing_coefficients

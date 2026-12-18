@@ -21,12 +21,13 @@ module mpi_memory_budget
         integer :: owner = -1, members = 0
         logical :: job_ready = .false.
         character(32) :: source = 'unknown_headroom'
+        character(24) :: scope = 'unknown'
     end type
 
     ! Portable integer wire layout; do not transmit Fortran derived-type padding.
     integer, parameter :: required=1, pending=2, demand=3, shared=4, shared_pending=5, address=6, &
         scheduled=7, root_visible=8, fields=8
-    integer, parameter :: grant=1, deficit=2, reason=3, group_free=4, replies=4
+    integer, parameter :: grant=1, deficit=2, reason=3, group_free=4, scope=5, replies=5
     integer, parameter :: by_demand=1, by_host=2, by_group=3, by_address=4, missing=5, overflow=6, shortfall=7, reserve=8
     character(24), parameter :: names(*) = [character(24) :: 'rank_limit','host','cgroup','address_space', &
         'unknown_headroom','invalid_requirements','mandatory_shortfall','reserve_shortfall']
@@ -126,6 +127,7 @@ contains
         call check(status)
         result%elastic = reply(grant)
         result%source = names(reply(reason))
+        result%scope = names(reply(scope))
         result%shared_free = reply(group_free)
         ready = result%elastic >= 0 .and. reply(deficit) == 0
         if (result%shared_free == 0 .or. result%host_free == 0 .or. packet(address) == 0) result%elastic = 0
@@ -151,6 +153,7 @@ contains
         answers(grant,:) = requests(demand,:)
         answers(deficit,:) = 0
         answers(reason,:) = by_demand
+        answers(scope,:) = by_demand
         answers(group_free,:) = unlimited
         if (any(requests(required:shared_pending,:) < 0) .or. any(requests(shared,:) /= requests(shared,1)) .or. &
             any(requests(shared_pending,:) /= requests(shared_pending,1))) then
@@ -221,13 +224,16 @@ contains
                 answers(deficit,i) = budget%deficit
                 answers(grant,i) = 0
                 answers(reason,i) = merge(shortfall,reserve,budget%source == 'mandatory_shortfall')
+                answers(scope,i) = kind
             else if (answers(deficit,i) == 0) then
                 if (share < 0) then
                     answers(grant,i) = unknown
                     answers(reason,i) = merge(overflow,missing,min(needed,committed) < 0)
+                    answers(scope,i) = kind
                 else if (share < answers(grant,i)) then
                     answers(grant,i) = share
                     answers(reason,i) = kind
+                    answers(scope,i) = kind
                 end if
             end if
         end do

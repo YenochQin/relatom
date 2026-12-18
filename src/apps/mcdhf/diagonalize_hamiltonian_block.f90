@@ -9,7 +9,7 @@ contains
 
     ! Solve small blocks in the packed leading submatrix. Larger blocks use sparse Davidson iterations.
     subroutine diagonalize_hamiltonian_block(first_davidson_solve, print_details, symmetry_block_index, &
-        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options)
+        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options, validated_warm)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use solver_dimensions, only: davidson_options, davidson_workspace_size
@@ -31,6 +31,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        logical, optional, intent(in) :: validated_warm
         type(davidson_options), intent(in) :: options
         logical, intent(in) ::  first_davidson_solve
         integer, intent(in) :: symmetry_block_index
@@ -80,7 +81,7 @@ contains
             if (.not. first_davidson_solve .and. subspace_limit > 0) then
                 levels = eigenvector_counts_by_block(symmetry_block_index)
                 warm = reuse_complete_basis(requested_level_indices(block_eigenvalue_offset+1:block_eigenvalue_offset+levels), &
-                    initial_vector_count, csf_count, block_mixing_offset, real_workspace)
+                    initial_vector_count, csf_count, block_mixing_offset, real_workspace,validated_warm)
             end if
             if (.not. warm) then
                 call estimate_sparse_initial_basis(submatrix_order_limit, csf_count, initial_vector_count, real_workspace, &

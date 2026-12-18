@@ -15,10 +15,11 @@ contains
             decide_scf_action, write_scf_status, scf_continue, scf_converged, scf_limit
         use scf_policy, only: detailed_scf, stopping_mode
         use scf_diagnostics, only: sweep_trace
+        use solver_memory, only: solver_requirements, check_serial_solver
         use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, input_unit, output_unit
         use calculation_input_defaults, only: nondefault_options_flag
         use atomic_calculation_state, only: working_tolerance, selected_level_count, &
             maximum_scf_iterations, orbital_updates_per_scf_iteration
@@ -123,6 +124,8 @@ contains
         if (invalid_block > 0) error stop "Invalid MCDHF mixing offsets"
 
         if (extended_optimal_level) then
+            call check_serial_solver(solver_requirements(stage='mixing', &
+                assembly=8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count),0)
             allocate(shifted_eigenvalues(selected_level_count))
             allocate(csf_mixing_coefficients(mixing_coefficient_storage_size))
 

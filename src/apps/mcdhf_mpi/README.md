@@ -47,6 +47,18 @@ EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分�
 - `RELATOM_MEMORY_REPORT=summary` 或 `detail` 在标准错误中记录工作区增量、表需求、授予额度和实际块路径。
   `mapped=T` 表示直接求值使用列映射。块结束释放映射与密度，进入 Hamiltonian 求解前释放组表。
 
+## 求解器内存预检
+
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
+设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
+`report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
+装配前核算本地稀疏行、值、列偏移、角系数读取器及解码窗口。迭代初猜先检查上一轮向量的覆盖、
+有限性和正交归一性。跳号、缺列或检查失败时预算包含冷启动的打包初猜和 LAPACK 工作区。
+各 rank 的策略和报告级别须一致。根进程承担完整 Davidson 子空间，工作进程保留结果工作区。
+`private_peak_B` 是本进程各阶段新增量的最大值。`shared_B` 在共享域内只计一次。
+`deficit_B` 为全作业已知的最大单项缺口，不可跨 rank 相加。
+
 ## 计算流程
 
 1. 同步状态与网格设置，各 rank 读取并核对自己的自旋角系数文件。集体加载基组与初猜，建立相同的核势和 SCF 权重数据。[MPI 输入](../mcdhf_mpi/rmcdhf_mpi_main.f90) · [径向与 SCF 设置](../mcdhf_mpi/read_scf_options_mpi.f90)

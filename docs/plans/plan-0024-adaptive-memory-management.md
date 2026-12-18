@@ -1,6 +1,6 @@
 # Plan 0024 · RelAtom 统一自适应内存管理
 
-2026-12-18 制定。状态为**实施中，I4 已接入 MCDHF 密度与收缩缓存**。源码基线为 `relatom` 的 `a9fa2b1`，包含 G 自适应排序与 H 发布流程。下文的接口、自动策略和阶段编号均为本计划提案。既有行为及实测数据单列于第 1 节。
+2026-12-18 制定。状态为**实施中，I5 已接入求解器预检**。源码基线为 `relatom` 的 `a9fa2b1`，包含 G 自适应排序与 H 发布流程。下文的接口、自动策略和阶段编号均为本计划提案。既有行为及实测数据单列于第 1 节。
 
 **目标是让同一套程序根据当前作业实际还能使用的内存安排计算。** 先为正确完成本阶段所需的对象留足空间，再把剩余额度用于减少外排、重复查列和密度重算。内存再多也只按需求增长。低内存时保留计算模型、目标根和数值次序，无法容纳最低工作集就提前报告缺口。
 
@@ -179,12 +179,32 @@ MPI 在公共 SCF 边界协调，EAL 复用同一周期，EOL 更新混合后重
 
 ### I5 · Hamiltonian 与 Davidson 分配前预检
 
-- [ ] 统一[串行 MCDHF](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)、[MPI MCDHF](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) 和 [CI 串行](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)、MPI 对应分支的需求描述。先算矩阵装配峰值，再算求解峰值，二者以存活对象为准。
-- [ ] 对当前 MPI 稀疏矩阵，`n` 为当前块 CSF 数，`P` 为本地位置数，`L` 为本地列数。值和行号为 `12P`，全块偏移 `8(n+1)`，装配时另有本地列末端 `4(L+1)`。检查读取器自身缓存是否同时存在。不能把局部矩阵大小再除以 rank 数。
-- [ ] 直接调用 [davidson_workspace_size](../../src/lib/core/solver_dimensions.f90)，与实际分配共用参数，不复制近似公式。返回零时沿用尺寸非法或溢出的失败语义。根数以实际求解范围为准，保留占位根，不能只数最终输出的能级。
-- [ ] 对照 [mpi_davidson](../../src/lib/mpi/mpi_davidson.f90) 的根进程完整子空间和工作 rank 的 `limit=0` 工作区。两者均计输入、乘积及诊断副本，根进程另计选择和整数工作数组。覆盖单 CSF、直接求解、冷启动、热启动、打包初猜和 LAPACK 临时工作区。
-- [ ] CI 分别评估稀疏、打包稠密和磁盘分支的矩阵、重启读取和向量空间。首版只作预检，不自动改变已有存储分支。若需新增切换另列数值验收。
-- [ ] 在建立大数组及写出有效结果之前检查最低需求。禁止通过减少 CSF、改变活性空间、选根、Davidson 上限、阈值或 SCF 步数来迁就内存。
+- [x] 统一[串行 MCDHF](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)、[MPI MCDHF](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) 和 [CI 串行](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)、MPI 对应分支的需求描述。先算矩阵装配峰值，再算求解峰值，二者以存活对象为准。
+- [x] 对当前 MPI 稀疏矩阵，`n` 为当前块 CSF 数，`P` 为本地位置数，`L` 为本地列数。值和行号为 `12P`，全块偏移 `8(n+1)`，装配时另有本地列末端 `4(L+1)`。检查读取器自身缓存是否同时存在。不能把局部矩阵大小再除以 rank 数。
+- [x] 直接调用 [davidson_workspace_size](../../src/lib/core/solver_dimensions.f90)，与实际分配共用参数，不复制近似公式。返回零时沿用尺寸非法或溢出的失败语义。根数以实际求解范围为准，保留占位根，不能只数最终输出的能级。
+- [x] 对照 [mpi_davidson](../../src/lib/mpi/mpi_davidson.f90) 的根进程完整子空间和工作 rank 的 `limit=0` 工作区。两者均计输入、乘积及诊断副本，根进程另计选择和整数工作数组。覆盖单 CSF、直接求解、冷启动、热启动、打包初猜和 LAPACK 临时工作区。
+- [x] CI 分别评估稀疏、打包稠密和磁盘分支的矩阵、重启读取和向量空间。首版只作预检，不自动改变已有存储分支。若需新增切换另列数值验收。
+- [x] 在建立大数组及写出有效结果之前检查最低需求。禁止通过减少 CSF、改变活性空间、选根、Davidson 上限、阈值或 SCF 步数来迁就内存。
+
+**I5 实施记录（工作树基于 `2a3ea35`）。** [通用需求计算](../../src/lib/core/solver_memory.f90)
+和 [MPI 预检](../../src/lib/mpi/mpi_solver_memory.f90)按分配边界检查新增工作集。
+求解器默认保留原执行策略，报告开关默认关闭。显式 `auto`、`fixed` 才对已知安全余量缺口实施提前拒绝。
+估算后资源仍会变化，未知余量时记录缺测并保留原分配检查。矩阵分支、CSF、根范围和收敛参数不随余量改变。
+
+- [MCDHF 块预检](../../src/lib/mcdhf_common/mcdhf_solver_memory.f90)先检查混合数组及后续轮次的上一轮副本，
+  每块在装配前核算独立的读取器、稀疏矩阵、物理段和解码窗口。热启动使用已验证的完整向量集合，
+  否则保留完整的冷初猜。单 CSF 跳过 Davidson。MPI 的诊断比较副本在更新混合系数前另行检查。
+- CI 在装配前检查描述符和行缓冲，取得实际存储量后在对角化前复核当前分支。串行迭代沿用稀疏或磁盘选择。
+  [MPI CI](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90)的打包分支按本地循环列长度求和，
+  直接解的完整三角矩阵每个 rank 各持一份。预运行副本在求解完成后、写出结果前检查。
+- `assembly_B`、`initial_B`、`iteration_B`、`results_B` 取最大值作为 `private_peak_B`。
+  显式数组按元素和类型估算，包含 DSPEVX 数组、MPI 输入与乘积、可选参考副本、重启检查差矩阵和 Gram 工作区。
+  诊断临时数组按可达上界估算。运行库内部空间、动态积分表增长和文件缓冲仍依赖安全预留。
+  估算不代表实测 RSS，也不保证文件系统或后续分配成功。
+- [尺寸探针](../../test/solver_memory_probe.f90)对照手算、跳号根、冷热启动、已驻留读取器及大尺寸拒绝。
+  [边界测试](../../test/test_solver_memory.py)通过合成的 procfs 和 cgroup v2 文件验证恰好够用和少 1 B。
+  串行与双 rank 下，`auto`、`fixed` 在分配标记前拒绝缺口，`report` 继续执行。
+  GNU Fortran 16.2.1 与 Open MPI 5.0.11 本机验证使用合成矩阵。真实原子计算、跨节点压力和峰值标定仍待 I6 验收。
 
 ### I6 · 诊断、回归与默认切换
 

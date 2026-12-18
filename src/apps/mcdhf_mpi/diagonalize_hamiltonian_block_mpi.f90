@@ -22,7 +22,8 @@ module diagonalize_hamiltonian_block_mpi_interface
     public :: diagonalize_hamiltonian_block_mpi
 contains
     subroutine diagonalize_hamiltonian_block_mpi(first_davidson_solve, print_details, symmetry_block_index, &
-        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options)
+        block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options, validated_warm)
+        logical, optional, intent(in) :: validated_warm
         type(davidson_options), intent(in) :: options
         logical, intent(in) :: first_davidson_solve, print_details
         integer, intent(in) :: symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count
@@ -57,9 +58,13 @@ contains
             call allocate_davidson_workspace(n,roots,limit,workspace)
             warm = .false.
             if (mpi_rank == 0 .and. limit > 0 .and. .not. first_davidson_solve) &
-                warm = reuse_complete_basis(indices,roots,n,block_mixing_offset,workspace)
-            call mpi_bcast(warm,1,mpi_logical,0,mpi_comm_world,status)
-            call check_mpi(status,"MCDHF initial basis selection")
+                warm = reuse_complete_basis(indices,roots,n,block_mixing_offset,workspace,validated_warm)
+            if (present(validated_warm)) then
+                warm = validated_warm
+            else
+                call mpi_bcast(warm,1,mpi_logical,0,mpi_comm_world,status)
+                call check_mpi(status,"MCDHF initial basis selection")
+            end if
             if (.not. warm) call estimate_mpi_initial_eigenvectors(leading_order,n,roots,workspace,hamiltonian_values, &
                 stored_segment_end_offsets,matrix_partner_indices,symmetry_block_index)
 

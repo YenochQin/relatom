@@ -10,9 +10,11 @@ contains
     ! Use the stored energy shift directly for a one-CSF block. Use LAPACK for small blocks.
     ! Larger blocks use Davidson with a storage mode chosen from the matrix size.
     subroutine diagonalize_hamiltonian_block(block_two_j_plus_one, block_parity_sign, options, &
-        & in_memory_storage_word_limit)
+        & in_memory_storage_word_limit,block_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use solver_memory, only: eigensolver_plan, check_serial_solver, ci_direct, ci_disk, ci_sparse, local_packed_count
+        use memory_budget, only: checked_add
         use solver_dimensions, only: davidson_options, davidson_workspace_size
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -56,9 +58,10 @@ contains
 
         type(davidson_options), intent(in) :: options
         integer, intent(in) :: in_memory_storage_word_limit
+        integer, optional, intent(in) :: block_index
 
         ! Local declarations
-        integer :: storage_status, initial_order
+        integer :: storage_status, initial_order, block_number
         integer(int64) :: matrix_offset, local_packed_element_count
         integer(int64) :: estimated_sparse_storage_words
         integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, file_csf_count, &
@@ -88,11 +91,25 @@ contains
         initial_order = options%initial_order(csf_count)
         if (highest_active_level_index < 1 .or. highest_active_level_index > initial_order) &
             error stop "Invalid CI initial root interval"
-        if (csf_count > options%direct_diagonalization_limit) then
-            subspace_limit = options%subspace_limit(csf_count,highest_active_level_index)
-            real_workspace_size = davidson_workspace_size(csf_count,highest_active_level_index,subspace_limit)
-            if (real_workspace_size == 0) error stop "CI Davidson workspace offsets overflow"
+        block_number = 1
+        if (present(block_index)) block_number = block_index
+        first_requested_root_index = 1
+        matrix_storage_mode = ci_direct
+        if (csf_count <= options%direct_diagonalization_limit) then
+            first_requested_root_index = minval(active_level_indices(:active_level_count))
+        else
+            ! The serial iterative branch has always chosen sparse or disk.
+            estimated_sparse_storage_words = checked_add(stored_matrix_element_count, &
+                stored_matrix_element_count/2+mod(stored_matrix_element_count,2_int64)+csf_count+1_int64)
+            if (estimated_sparse_storage_words < 0) error stop "CI sparse size overflow"
+            matrix_storage_mode = merge(ci_disk,ci_sparse,estimated_sparse_storage_words > in_memory_storage_word_limit)
         end if
+        computed_root_count = highest_active_level_index-first_requested_root_index+1
+        subspace_limit = options%subspace_limit(csf_count,computed_root_count)
+        real_workspace_size = davidson_workspace_size(csf_count,computed_root_count,subspace_limit)
+        if (real_workspace_size == 0) error stop "CI Davidson workspace offsets overflow"
+        call check_serial_solver(eigensolver_plan(csf_count,computed_root_count,active_level_count,matrix_storage_mode, &
+            stored_matrix_element_count,options,.false.,.true.,.false.,.false.,.true.),block_number)
         if (csf_count == 1) then
             write (summary_output_unit, *) "Trivial eigenvalue problem."
 
@@ -106,7 +123,7 @@ contains
         else
             call revisit_rci_block(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
             if (csf_count <= options%direct_diagonalization_limit) then
-                packed_element_count = (csf_count*(csf_count + 1))/2
+                packed_element_count = int(local_packed_count(csf_count,0,1))
                 if (mpi_rank == 0) then
                     write (output_unit, *) &
                         "LAPACK routine DSPEVX selected for eigenvalue problem."
@@ -152,27 +169,22 @@ contains
 
                 ! Solve for the interval from the lowest to the highest requested eigenpair.
 
-                first_requested_root_index = minval(active_level_indices(:active_level_count))
-                computed_root_count = highest_active_level_index-first_requested_root_index+1
-                allocate(real_workspace((csf_count+1)*computed_root_count),stat=storage_status)
+                allocate(real_workspace(real_workspace_size),stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate direct results"
                 call solve_serial_packed(hamiltonian_values,csf_count,csf_count,first_requested_root_index, &
                     computed_root_count,absolute_eigenvalue_tolerance,real_workspace)
                 deallocate(hamiltonian_values)
             else
-                first_requested_root_index = 1
                 write (summary_output_unit,*)"solve_davidson_eigenpairs routine selected for eigenvalue problem;"
 
 
                 ! Estimate the space needed to keep the sparse matrix in memory.
                 use_sparse_storage = .true.
-                estimated_sparse_storage_words = stored_matrix_element_count + (stored_matrix_element_count + 1)/2 + &
-                    & int(csf_count,int64) + 1
 
                 allocate(matrix_diagonal(csf_count), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate matrix_diagonal"
 
-                if (estimated_sparse_storage_words > in_memory_storage_word_limit) then
+                if (matrix_storage_mode == ci_disk) then
                     write (summary_output_unit, *) " matrix stored on disc;"
 
                     ! In disk mode retain the diagonal and stream sparse rows from the restart file.
@@ -273,7 +285,6 @@ contains
 
                 ! Compute the eigenpairs in each block
 
-                computed_root_count = highest_active_level_index
                 expansion_block_size = options%expansion_width(computed_root_count,use_restart_storage)
                 call options%report_block(csf_count,computed_root_count,subspace_limit,expansion_block_size,iteration_limit)
 

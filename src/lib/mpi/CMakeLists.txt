@@ -6,6 +6,7 @@ add_library(mpi_module STATIC
     mpi_rmcdhf_csf_input.f90
     mpi_io_errors.f90
     mpi_memory_budget.f90
+    mpi_solver_memory.f90
     mpi_element_counts.f90
     mpi_mcp_calculation_input.f90
     mpi_state.f90

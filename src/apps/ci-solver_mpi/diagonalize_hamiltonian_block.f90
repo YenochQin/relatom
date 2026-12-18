@@ -2,6 +2,10 @@
 module diagonalize_hamiltonian_block_interface
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
     use solver_dimensions, only: davidson_options
+    use solver_memory, only: eigensolver_plan, local_packed_count, direct => ci_direct, disk => ci_disk, &
+        sparse => ci_sparse, dense => ci_dense
+    use mpi_solver_memory, only: check_mpi_solver
+    use mpi_davidson_checks, only: diagnostics_enabled
     use calculation_file_units, only: summary_output_unit
     use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
     use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
@@ -25,7 +29,6 @@ module diagonalize_hamiltonian_block_interface
     implicit none (type, external)
     private
     public :: diagonalize_hamiltonian_block
-    integer, parameter :: direct=0, disk=1, sparse=2, dense=3
 contains
     subroutine diagonalize_hamiltonian_block(block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
         options, per_rank_matrix_element_limit, block_index)
@@ -39,7 +42,8 @@ contains
         procedure(davidson_matrix_vector_operator), pointer :: multiply
         integer :: n, block_number, storage, first, roots, limit, width, budget, iterations, products, status
         integer :: level, source, destination, dominant, initial_order
-        integer(int64) :: dense_estimate
+        integer(int64) :: dense_estimate,entries
+        logical :: checks
         real(real64), allocatable :: workspace(:), diagonal(:)
         character(48) :: description
 
@@ -83,6 +87,12 @@ contains
         end if
         call check_block_parameters([storage])
         roots = highest_active_level_index-first+1
+        entries = stored_matrix_element_count
+        if (storage == dense) entries = local_packed_count(n,mpi_rank,mpi_process_count)
+        checks = .false.
+        if (limit > 0) checks = diagnostics_enabled()
+        call check_mpi_solver(eigensolver_plan(n,roots,active_level_count,storage,entries,options, &
+            .true.,mpi_rank == 0,checks,.false.,.true.),block_number)
         call allocate_davidson_workspace(n, roots, limit, workspace)
         if (storage == disk) then
             ! Form the diagonal and leading estimate in a single full pass.
@@ -165,10 +175,7 @@ contains
             if (status /= 0) call fail_input_io_mpi(status,-1,"CI sparse allocation")
             stored_segment_end_offsets = 0
         case (dense)
-            length = 0
-            do column = mpi_rank+1,n,mpi_process_count
-                length = length+column
-            end do
+            length = local_packed_count(n,mpi_rank,mpi_process_count)
             allocate(hamiltonian_values(length),stat=status)
             if (status /= 0) call fail_input_io_mpi(status,-1,"CI packed allocation")
             hamiltonian_values = 0

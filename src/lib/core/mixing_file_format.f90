@@ -12,7 +12,7 @@ module mixing_file_format
     character(8), parameter :: stream_signature = "CSF--MIX"
     character(8), parameter :: incomplete_signature = "GRMIXTMP"
     integer(int64), parameter :: header_bytes = 112, block_bytes = 48, level_bytes = 16
-    integer, parameter :: coefficient_buffer_capacity = 131072
+    integer, parameter, public :: coefficient_buffer_capacity = 131072
 
     type :: mixing_file
         integer :: unit = -1

@@ -23,6 +23,15 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 两种构建方式都先链接 RCI 专用的 Breit 收集器，再链接共享静态库，保留 `abs(coefficient) > angular_tolerance` 的筛选条件。[串行构建清单](../ci-solver/CMakeLists.txt) · [Makefile 共用规则](../../lib/ci-solver_common/legacy-rci.mk)
 
+## 求解器内存预检
+
+[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
+设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
+`report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
+先核算 CSF、装配和重启行缓冲。确定当前块的实际存储方式后，再检查矩阵和求解工作区。
+直接求解覆盖最低至最高请求根，Davidson 覆盖第一根至最高请求根。程序保持现有存储分支和重启文件语义。
+
 ## 计算流程
 
 1. 装入固定径向轨道与描述符基组。根据用户选择建立 Dirac–Coulomb 积分表与可选的 Breit、质量位移、真空极化和自能数据。[程序入口](../ci-solver/rci_main.f90) · [计算选项](../ci-solver/read_ci_options.f90)

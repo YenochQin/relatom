@@ -10,6 +10,8 @@ contains
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
     subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
         ! Module dependencies
+        use solver_memory, only: ci_assembly_plan, solver_requirements
+        use mpi_solver_memory, only: check_mpi_solver
         use solver_dimensions, only: davidson_options
         use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
@@ -99,6 +101,8 @@ contains
             if (mpi_process_count > csf_count)                                          &
                 call fail_input_io_mpi(0,0,"RCI requires at least one CSF per rank in every block")
 
+            call check_mpi_solver(ci_assembly_plan(csf_count,active_level_count,orbital_count, &
+                .true.),symmetry_block_index)
             ! Collect the requested eigenpair indices for this block.
             if (active_level_count > 0) then
                 allocate(active_level_indices(active_level_count), stat=storage_status)
@@ -159,6 +163,8 @@ contains
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
                     options=options, &
                     per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
+                if (prerun_stage == 1) call check_mpi_solver(solver_requirements(stage='ci_prerun', &
+                    assembly=8_int64*csf_count*active_level_count),symmetry_block_index)
                 if (mpi_rank == 0) then
                     ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
                     if (csf_count > 1) then

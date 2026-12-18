@@ -39,15 +39,16 @@ module diagonalize_hamiltonian_block_interface
 contains
 #ifdef CI_MPI
     subroutine diagonalize_hamiltonian_block_mpi(dvdfirst, print_details, symmetry_block_index, &
-        ncfpat, ncminpat, nevecpat, total_csf_count, options)
+        ncfpat, ncminpat, nevecpat, total_csf_count, options, validated_warm)
 #else
     subroutine diagonalize_hamiltonian_block(dvdfirst, print_details, symmetry_block_index, &
-        ncfpat, ncminpat, nevecpat, total_csf_count, options)
+        ncfpat, ncminpat, nevecpat, total_csf_count, options, validated_warm)
 #endif
         use solver_dimensions, only: davidson_options
         use ci_fixture, only: eigenpairs
         implicit none (type, external)
         type(davidson_options), intent(in) :: options
+        logical, optional, intent(in) :: validated_warm
         logical, intent(in) :: dvdfirst
         logical :: print_details
         integer, intent(in) :: symmetry_block_index, ncfpat, ncminpat, nevecpat

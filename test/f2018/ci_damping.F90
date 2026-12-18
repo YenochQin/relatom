@@ -80,6 +80,7 @@ program ci_damping
     ! The damping double needs a diagonal block but does not evaluate angular groups.
     allocate(angular_input%file%blocks(1))
     angular_input%block = 1
+    angular_input%file%blocks(1)%csf_count = csf_count
     angular_input%file%blocks(1)%local_columns = local_size
     angular_input%file%blocks(1)%sparse_positions = local_size
     angular_input%current = angular_input%file%blocks(1)

@@ -13,11 +13,15 @@ contains
         use scf_policy, only: detailed_scf
         use scf_diagnostics, only: report_block_residuals
         use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
+        use solver_memory, only: solver_requirements
+        use mpi_solver_memory, only: check_mpi_solver
+        use mcdhf_solver_memory, only: mcdhf_block_plan
+        use mcdhf_initial_basis, only: valid_previous_basis
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use angular_solver_input, only: angular_input
-        use rmcdhf_mcp_io, only: read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage
+        use rmcdhf_mcp_io, only: read_batch_records, read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage
         use angular_verification, only: log_matrix
         use mcp_density_contractions, only: record_solver_workspace
         use, intrinsic :: iso_fortran_env, only: output_unit
@@ -28,14 +32,15 @@ contains
         use atomic_calculation_state, only: requested_level_indices
         use mixing_file_format, only: write_mixing_block
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
-        use mpi_davidson_checks, only: broadcast_values, check_mpi
+        use mpi_davidson_checks, only: broadcast_values, check_mpi, diagnostics_enabled
         use debug_output_settings, only: general_debug_flags
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, symmetry_block_count, &
             highest_selected_level_by_block
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
             matrix_partner_indices
-        use mpi_state, only: mpi_allreduce, mpi_barrier, mpi_comm_world, mpi_double_precision, mpi_error_code, &
+        use mpi_state, only: mpi_bcast, mpi_logical, mpi_allreduce, mpi_barrier, mpi_comm_world, &
+            mpi_double_precision, mpi_error_code, &
             mpi_process_count, mpi_rank, mpi_sum
         use orbital_csf_basis, only: csf_count
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -54,6 +59,9 @@ contains
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
+        type(solver_requirements) :: plan
+        logical :: warm,checks
+        integer :: roots,levels
         integer :: storage_status
         integer(int64) :: diagonal_element_index
         integer :: symmetry_block_index, mixing_component_index, &
@@ -64,6 +72,12 @@ contains
 
         if (mpi_rank == 0) write (output_unit, *)
 
+        checks = diagnostics_enabled()
+        if (.not. first_hamiltonian_solve) then
+            plan = solver_requirements(stage='previous_mixing')
+            if (mpi_rank == 0) plan%assembly = 8_int64*mixing_coefficient_storage_size
+            call check_mpi_solver(plan,0)
+        end if
         ! Keep one workspace for the previous eigenvector estimates.
         ! Save previous estimate of eigenvectors
 
@@ -87,6 +101,22 @@ contains
                 cycle
             end if
 
+            block_csf_offset = csf_offsets_by_block(symmetry_block_index)
+            block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
+            block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
+            roots = highest_selected_level_by_block(symmetry_block_index)
+            levels = eigenvector_counts_by_block(symmetry_block_index)
+            warm = .false.
+            if (mpi_rank == 0 .and. .not. first_davidson_solve .and. csf_count > options%direct_diagonalization_limit) &
+                warm = valid_previous_basis(requested_level_indices(block_eigenvalue_offset+1:block_eigenvalue_offset+levels), &
+                    roots,csf_count,block_mixing_offset)
+            call mpi_bcast(warm,1,mpi_logical,0,mpi_comm_world,mpi_error_code)
+            call check_mpi(mpi_error_code,"MCDHF preflight basis selection")
+            plan = mcdhf_block_plan(symmetry_block_index,roots,levels,options, &
+                read_batch_records,.true.,mpi_rank == 0,warm,checks, &
+                general_debug_flags(3),detailed_scf)
+            call check_mpi_solver(plan,symmetry_block_index)
+            call record_solver_workspace(plan%peak())
             stored_matrix_element_count = angular_input%file%blocks(symmetry_block_index)%sparse_positions
             allocate(matrix_partner_indices(stored_matrix_element_count),stored_segment_end_offsets(0:csf_count), &
                 mcp_column_ends(0:angular_input%file%blocks(symmetry_block_index)%local_columns),stat=storage_status)
@@ -96,15 +126,9 @@ contains
             call read_sparse(symmetry_block_index, mcp_column_ends(1:), matrix_partner_indices, "matrix")
             stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count) = int(mcp_column_ends(1:), int64)
 
-            block_csf_offset = csf_offsets_by_block(symmetry_block_index)
-            block_eigenvalue_offset = eigenvalue_offsets_by_block(symmetry_block_index)
-            block_mixing_offset = mixing_offsets_by_block(symmetry_block_index)
-
             allocate(hamiltonian_values(stored_matrix_element_count),stat=storage_status)
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF Hamiltonian allocation")
             hamiltonian_values = 0.0_real64
-            call record_solver_workspace(csf_count,stored_matrix_element_count, &
-                highest_selected_level_by_block(symmetry_block_index),mixing_coefficient_storage_size,options)
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count, mcp_column_ends)
             deallocate(mcp_column_ends)
             call log_matrix("H",symmetry_block_index,hamiltonian_values)
@@ -141,7 +165,7 @@ contains
 
             ! Compute and store eigenpairs
             call diagonalize_hamiltonian_block_mpi (first_davidson_solve, general_debug_flags(3),                      &
-                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options)
+                symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options,warm)
 
             if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
                 call damp_ci_roots(csf_count, symmetry_block_index, &

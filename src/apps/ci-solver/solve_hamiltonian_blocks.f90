@@ -10,6 +10,7 @@ contains
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
     subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, options)
         ! Module dependencies
+        use solver_memory, only: ci_assembly_plan, solver_requirements, check_serial_solver
         use solver_dimensions, only: davidson_options
         use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
@@ -92,6 +93,8 @@ contains
             active_csf_cutoffs(1)  = csf_cutoff_by_block(symmetry_block_index)
             call report_ci_block_start(symmetry_block_index, symmetry_block_count, &
                 block_labels(symmetry_block_index), csf_count, active_level_count)
+            call check_serial_solver(ci_assembly_plan(csf_count,active_level_count,orbital_count, &
+                .false.),symmetry_block_index)
             allocate(csf_self_energies(csf_count), stat=storage_status)
             if (storage_status /= 0) error stop "solve_hamiltonian_blocks: cannot allocate csf_self_energies"
             allocate(orbital_occupation_weights(orbital_count), stat=storage_status)
@@ -163,13 +166,13 @@ contains
                 call assemble_ci_matrix_from_restart (restart_header_status, max_rank_stored_element_count, &
                     & closed_shell_breit_shift)
                 ! Manage the prerun mixing coefficients.
-                if (prerun_stage == 1) &
-                    allocate(previous_csf_mixing_coefficients(int(csf_count,int64)*active_level_count))
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
 
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, &
                     options=options, &
-                    in_memory_storage_word_limit=268435456)
+                    in_memory_storage_word_limit=268435456,block_index=symmetry_block_index)
+                if (prerun_stage == 1) call check_serial_solver(solver_requirements(stage='ci_prerun', &
+                    assembly=8_int64*csf_count*active_level_count),symmetry_block_index)
                 ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
                 if (csf_count > 1) then
                     do level_index = 1, active_level_count
@@ -189,6 +192,7 @@ contains
                     csf_mixing_coefficients(:int(csf_count,int64)*active_level_count))
                 !    Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then
+                    allocate(previous_csf_mixing_coefficients(int(csf_count,int64)*active_level_count))
                     do level_index = 1, active_level_count
                         do coefficient_csf_index = 1, csf_count
                             previous_csf_mixing_coefficients(coefficient_csf_index+(level_index-1)*csf_count) = &

@@ -202,6 +202,18 @@ if(Python3_Interpreter_FOUND)
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
         file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
+        add_executable(test.solver_memory solver_memory_probe.f90)
+        target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core grasp_shared)
+        add_test(NAME solver_memory COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_solver_memory.py" $<TARGET_FILE:test.solver_memory>)
+        set_tests_properties(solver_memory PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+        if(TARGET test.mpi_memory_budget)
+            add_test(NAME mpi_solver_memory COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_solver_memory.py" "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 2
+                ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
+            set_tests_properties(mpi_solver_memory PROPERTIES TIMEOUT 60 PROCESSORS 2
+                ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
+        endif()
         add_executable(test.memory_probe rangular/memory_probe.f90)
         target_link_libraries_Fortran(test.memory_probe PRIVATE rangular_support core grasp_shared)
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
