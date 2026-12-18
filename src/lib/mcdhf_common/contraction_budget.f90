@@ -1,7 +1,8 @@
 ! Private cache demand for a complete density epoch. Only one block is live.
 module contraction_budget
     use iso_fortran_env, only: int64, real64, error_unit
-    use memory_settings, only: memory_policy, read_memory_policy, report_policy, auto_policy, growth_room
+    use memory_settings, only: memory_policy, read_memory_policy, report_policy, auto_policy, observed_room, &
+        memory_report_mode
     use memory_budget, only: checked_add, checked_product, remaining, mib, unlimited
     use memory_snapshot, only: observation
     use angular_solver_input, only: angular_input
@@ -32,8 +33,7 @@ contains
         if ((status /= 0 .and. status /= 1) .or. (value /= 'direct' .and. value /= 'block')) &
             call fail_file_io('RELATOM_DENSITY_MODE',status,'Expected block or direct')
         density_policy = trim(value)
-        call get_environment_variable('RELATOM_MEMORY_REPORT',value,status=status)
-        report_cache = status == 0 .and. (value == 'summary' .or. value == 'detail')
+        report_cache = memory_report_mode() > 0
         cache_budget = policy%cap
         if (cache_budget == unlimited) cache_budget = merge(0_int64,64*mib,policy%mode == auto_policy)
     end subroutine
@@ -133,12 +133,13 @@ contains
     subroutine plan_serial_cache(needs)
         type(cache_requirements), intent(in) :: needs
         integer(int64) :: room
+        character(24) :: source
         if (policy%mode == report_policy .and. .not. report_cache) return
-        room = growth_room()
+        room = observed_room(source=source,operation='contraction',block=0)
         if (room >= 0 .and. room < needs%workspace .and. policy%mode /= report_policy) then
             write(error_unit,'(*(g0))') 'Angular replay workspace deficit_B=',needs%workspace-room
             call fail_file_io('Contraction budget',0,'Insufficient workspace for angular replay')
         end if
-        call apply_cache_grant(needs,remaining(room,needs%workspace),'local')
+        call apply_cache_grant(needs,remaining(room,needs%workspace),source)
     end subroutine
 end module contraction_budget

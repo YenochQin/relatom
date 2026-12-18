@@ -1,6 +1,7 @@
 ! One block-local, rank-private stream per overflowing integral channel.
 module coefficient_staging
-    use iso_fortran_env, only: int64, real64, file_storage_size
+    use iso_fortran_env, only: int64, real64, file_storage_size, error_unit
+    use memory_settings, only: memory_report_mode
     use input_error_handling, only: fail_file_io
     use angular_sort_budget, only: growth_room
     use angular_runs, only: sorted_runs
@@ -17,6 +18,7 @@ module coefficient_staging
         type(sorted_runs) :: runs
         procedure(growth_room), nopass, pointer :: sample_room => growth_room
         logical :: canonical = .false., adaptive = .false.
+        character(20) :: growth_stop = "none"
         integer :: limit = 0
         integer :: pending = 0, previous_position = 0
         integer(int64) :: appended = 0, written = 0, batches = 0
@@ -148,6 +150,7 @@ contains
             room = self%sample_room(pressure=.true.)
             if (room < 80_int64*n) then
                 self%limit = used
+                self%growth_stop = "pressure"
                 call record_stage("sort_growth_stop",self%block_index,stage_clock(),int(used,int64),self%channel,"pressure")
                 return
             end if
@@ -162,6 +165,7 @@ contains
             if (allocated(values)) deallocate(values)
             if (used > 0) then
                 self%limit = used
+                self%growth_stop = "allocation_failed"
                 call record_stage("sort_growth_stop",self%block_index,stage_clock(),int(used,int64), &
                     self%channel,"allocation_failed")
                 return
@@ -229,6 +233,13 @@ contains
             end if
             call channels(channel)%seal()
         end do
+        if (memory_report_mode() == 2) then
+            write(error_unit,'(*(g0))') 'memory stage=sort_usage rank=',channels(31)%rank, &
+                ' block=',channels(31)%block_index,' live_B=',bytes,' resize_bound_B=',bytes+largest_old, &
+                ' spilled_channels=',count(channels%batches > 0),' batches=',sum(channels%batches), &
+                ' pressure_stops=',count(channels%growth_stop == 'pressure'), &
+                ' allocation_failures=',count(channels%growth_stop == 'allocation_failed')
+        end if
         call record_stage("sort_live_bytes",channels(31)%block_index,stage_clock(),bytes,storage="capacity")
         call record_stage("sort_resize_bound_bytes",channels(31)%block_index,stage_clock(), &
             bytes+largest_old,storage="old_plus_new")

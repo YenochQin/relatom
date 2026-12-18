@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize generator timings, solver traces and /proc samples for Plan 0023-1 A2.
+"""Normalize angular timings, solver traces, memory decisions and /proc samples.
 
 The report keeps generator stages, solver/MCP reader phases and external I/O
 counters separate. Missing or combined measurements are reported explicitly
@@ -103,6 +103,9 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
     rank_rows: dict[int, int] = defaultdict(int)
     storage_by_stage: dict[str, set[str]] = defaultdict(set)
     records_by_stage: dict[str, int] = defaultdict(int)
+    resource_rows: list[dict[str, Any]] = []
+    byte_peaks: dict[str, int] = {}
+    growth_stops: dict[str, int] = defaultdict(int)
     pair_outer: dict[tuple[int, int], float] = defaultdict(float)
     pair_segments: dict[str, dict[tuple[int, int], float]] = defaultdict(lambda: defaultdict(float))
     detail_stages = {
@@ -135,6 +138,13 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
             storage_by_stage[stage].add(storage)
             if records >= 0:
                 records_by_stage[stage] += records
+            if stage.startswith("sort_") and stage.endswith("_bytes"):
+                require(records >= 0, f"{context}: negative byte count")
+                byte_peaks[stage] = max(byte_peaks.get(stage, 0), records)
+                resource_rows.append(dict(rank=file_rank, block=block, channel=channel, stage=stage,
+                                          bytes=records, source=storage))
+            if stage == "sort_growth_stop":
+                growth_stops[storage] += 1
             if stage == "pair_generation_and_buffering":
                 pair_outer[(file_rank, block)] += wall
             if stage in detail_stages or stage == "pair_loop_reuse_cache":
@@ -197,6 +207,12 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
         "row_count": total_rows,
         "rank_rows": {str(rank): rank_rows[rank] for rank in ranks},
         "stage_totals": stage_totals,
+        "sort_resources": {
+            "unit": "bytes", "source": "generation CSV records", "rows": resource_rows,
+            "max_single_observation": byte_peaks, "growth_stops": dict(growth_stops),
+            "merge_bytes_each_direction": records_by_stage.get("sort_merge_bytes"),
+            "run_bytes": records_by_stage.get("sort_run_bytes"),
+        },
         "breakdown": {
             "pair_filtering_and_kernels_and_staging": {
                 "outer_total_seconds": outer_total,
@@ -737,16 +753,93 @@ def io_sample_report(paths: list[Path], device: str | None) -> dict[str, Any]:
     return {"files": reports}
 
 
+MISSING = {"unknown", "unlimited", "invalid", "read_failed"}
+TEXT_FIELDS = {"stage", "mode", "source", "applied_source", "operation", "scope", "slurm_scope", "quota_usage"}
+FLAG_FIELDS = {"ready", "mapped", "warm"}
+COUNT_FIELDS = {
+    "block", "rank", "owner", "local_ranks", "epoch", "channel_capacity", "roots", "limit",
+    "ticks", "ticks_per_s", "high_events", "oom_events", "evaluations", "hits", "spilled_channels",
+    "batches", "pressure_stops", "allocation_failures",
+}
+
+
+def memory_report(paths: list[Path]) -> dict[str, Any]:
+    """Read structured stderr records. Never sum rank or stage peaks."""
+    events: list[dict[str, Any]] = []
+    maxima: dict[str, dict[str, int]] = defaultdict(dict)
+    counts: dict[str, int] = defaultdict(int)
+    reasons: dict[str, int] = defaultdict(int)
+    failures: list[int] = []
+    for index, path in enumerate(paths):
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line_no, raw in enumerate(stream, 1):
+                match = re.search(r"(?<!\w)memory (stage=|detail )", raw)
+                if not match:
+                    continue
+                context = f"input {index + 1} line {line_no}"
+                event: dict[str, Any] = {"input": index + 1, "line": line_no}
+                missing: dict[str, str] = {}
+                # The I4 allocation probe used a two-word source label.
+                record = raw[match.start():].rstrip().removesuffix(" source=map failure")
+                if raw.rstrip().endswith(" source=map failure"):
+                    record += " source=map_failure"
+                for token in record.split()[1:]:
+                    if token == "detail":
+                        event["stage"] = "detail"
+                        continue
+                    if token == "serial":
+                        event["rank"] = 0
+                        continue
+                    key, sep, value = token.partition("=")
+                    require(bool(sep) and key not in event, f"{context}: malformed or repeated memory field")
+                    if key in TEXT_FIELDS:
+                        require(bool(re.fullmatch(r"[A-Za-z0-9_-]+", value)), f"{context}: invalid memory label")
+                        event[key] = value
+                    elif key in FLAG_FIELDS:
+                        require(value in {"T", "F"}, f"{context}: invalid flag")
+                        event[key] = value == "T"
+                    elif key in COUNT_FIELDS or re.fullmatch(r"[A-Za-z0-9_]+_B", key):
+                        if value in MISSING:
+                            event[key] = None
+                            missing[key] = value
+                            reasons[f"{key}:{value}"] += 1
+                        else:
+                            require(value.isascii() and value.isdigit(), f"{context}: invalid byte/count value")
+                            event[key] = int(value)
+                    else:
+                        raise ProfileError(f"{context}: unexpected memory field")
+                stage = event.get("stage")
+                require(bool(stage) and ("rank" in event or "owner" in event), f"{context}: incomplete memory row")
+                if missing:
+                    event["missing"] = missing
+                counts[stage] += 1
+                for key, value in event.items():
+                    if key.endswith("_B") and value is not None:
+                        maxima[stage][key] = max(maxima[stage].get(key, 0), value)
+                if any((event.get(key) or 0) > 0 for key in ("deficit_B", "job_max_deficit_B")):
+                    failures.append(len(events))
+                events.append(event)
+    require(bool(events), "no structured memory records in supplied logs")
+    return {
+        "source": "RELATOM_MEMORY_REPORT stderr", "byte_unit": "B", "stage_counts": dict(counts),
+        "max_single_observation": dict(maxima), "missing_counts": dict(reasons),
+        "shortfall_event_indices": failures, "events": events,
+    }
+
+
 def analyze(
     generation: list[Path] | None,
     solver_traces: list[Path] | None,
     solver_profiles: list[Path] | None,
     samples: list[Path] | None,
     device: str | None,
+    memory_logs: list[Path] | None = None,
 ) -> dict[str, Any]:
-    require(any((generation, solver_traces, solver_profiles, samples)),
-            "provide at least one generation, solver or sample input")
+    require(any((generation, solver_traces, solver_profiles, samples, memory_logs)),
+            "provide at least one generation, solver, memory or sample input")
     result: dict[str, Any] = {"tool": "analyze_angular_profile.py", "version": 1}
+    if memory_logs:
+        result["memory"] = memory_report(memory_logs)
     if generation:
         result["generation"] = generation_report(generation)
     if solver_profiles:
@@ -764,6 +857,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--solver-trace", type=Path, nargs="+", help="mcdhf_mpi .io.csv trace files/directories")
     parser.add_argument("--solver-profile", type=Path, nargs="+", help="serial mcdhf --timings CSV files")
     parser.add_argument("--samples", type=Path, nargs="+", help="sample_rmcdhf_mpi samples.jsonl files/directories")
+    parser.add_argument("--memory-log", type=Path, nargs="+", help="memory summary/detail stderr logs")
     parser.add_argument("--device", help="numeric major:minor for /proc/diskstats device bytes")
     parser.add_argument("--json", type=Path, help="also save the JSON report")
     args = parser.parse_args(argv)
@@ -771,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--device requires numeric major:minor")
     try:
         report = analyze(
-            args.generation, args.solver_trace, args.solver_profile, args.samples, args.device
+            args.generation, args.solver_trace, args.solver_profile, args.samples, args.device, args.memory_log
         )
         emit_report(report, args.json)
     except (ProfileError, OSError, json.JSONDecodeError, ValueError) as error:

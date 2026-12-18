@@ -32,6 +32,43 @@
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
   [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
+## 内存诊断与部署
+
+[Plan 0024](../docs/plans/plan-0024-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
+六个程序均接受 `RELATOM_MEMORY_REPORT=off|summary|detail`，未设置时关闭。MPI 各 rank 需使用相同设置。
+建议先对既有作业单独采集诊断，计时和外部内存采样时关闭详细输出。以下命令只设置当前 fish 块中的环境变量。
+
+```fish
+begin
+    set -lx RELATOM_MEMORY_POLICY report
+    set -lx RELATOM_MEMORY_REPORT detail
+    # 在这里调用已有的作业脚本，将标准错误单独保存到 memory.log
+end
+```
+
+在 relatom 根目录用共享 Python 环境离线读取已有的标准错误日志和生成器计时文件。
+两类输入都可单独使用。`--json` 要求目标文件尚不存在。
+
+```fish
+../relatom-workflows/.venv/bin/python scripts/analyze_angular_profile.py \
+    --memory-log memory.log --generation generation*.csv --json report.json
+```
+
+- `memory.events` 按输入编号和行号保存各次决策。`stage=node` 每次协调按共享域记录一行。
+  `owner` 是组长的全局 rank。`mandatory_B` 包含各 rank 私有增量及一份共享新增量。
+  `reserve_B` 是主机层预留，`min_cgroup_B` 取可见成员约束最小值，不能当作可借用的节点配额。
+  求解器的 `elastic_B` 只表示查询到的余量。不同成员限制不同可显示 `mixed`。
+- `detail` 追加带采样时钟的 RSS、PSS、虚拟空间和压力信号。`ticks` 按 `ticks_per_s` 换算，仅适合进程内时间差。
+  `stage=sort_usage` 记录封批前的实际数组容量、外排批数、压力回退和扩容失败次数。
+  `stage=density` 的 `mode=replay` 表示本周期无法保留组表。
+- JSON 中 `_B` 为字节。无上限、未知、无效、读取失败都保留为 `null` 并由 `missing` 说明原因。
+  `shortfall_event_indices` 是已知缺口的记录索引，同一次跨 rank 拒绝可能对应多条记录。
+- `generation.sort_resources` 保留每条记录的 rank、块号和来源。`merge_bytes_each_direction` 是所有归并轮次
+  每个方向的逻辑字节数，包含帧头尾。未采集记为 `null`。`max_single_observation` 是单次最大值。
+  不能把旧 `stage_totals.records` 的跨块和当作峰值，也不能把不同 rank 的峰值相加作为节点实测值。
+- Linux 采样依赖可读的 procfs 和 cgroup v2。SLURM 配额只用于诊断。日志只保存作用域类型，不输出完整 cgroup 路径。
+  多节点部署前需按实际作业系统核对限制可见性，保留原有分支和显式上限作为对照。
+
 ## 跨基组 LBL 角系数复用
 
 同一次 `csfs-split` 拆出的相邻层、全相互作用且 MPI 进程布局相同时，可在 [spin-angular_mpi 交互输入](../src/apps/spin-angular_mpi/README.md#全相互作用-lbl-复用) 中依次选择 `s`、`y` 直接复用分片，无需运行本节的准备脚本。以下流程继续支持串行、进程数变化和没有拆分清单的精确匹配。

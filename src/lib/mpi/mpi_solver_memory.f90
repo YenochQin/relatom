@@ -31,10 +31,10 @@ contains
         policy = solver_policy()
         call open_memory_domain(domain,mode,policy)
         if (domain == mpi_comm_null) return
-        call sample_memory(data,prefix=prefix,identity=identity)
+        call sample_memory(data,prefix=prefix,detail=mode == 2,identity=identity)
         ! Query slack to identify the limiting scope; never allocate the slack.
         request%demand = huge(0_int64)
-        call coordinate_memory(domain,data,identity,request,grant)
+        call coordinate_memory(domain,data,identity,request,grant,plan%stage,block)
         call close_memory_domain(domain)
         deficit = grant%deficit
         available = unknown

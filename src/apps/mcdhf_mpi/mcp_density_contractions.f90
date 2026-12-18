@@ -25,7 +25,7 @@ contains
     subroutine plan_density_epoch(domain)
         use mpi_f08, only: mpi_comm, mpi_comm_null, operator(==)
         use memory_snapshot, only: snapshot, group_identity, sample_memory
-        use memory_settings, only: report_policy
+        use memory_settings, only: report_policy, memory_report_mode
         use mpi_memory_budget, only: memory_request, memory_grant, coordinate_memory
         use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant, policy
         use iso_fortran_env, only: error_unit
@@ -39,8 +39,8 @@ contains
         call measure_cache(read_batch_records,needs)
         request%mandatory = needs%workspace
         request%demand = needs%demand
-        call sample_memory(data,identity=identity)
-        call coordinate_memory(domain,data,identity,request,grant)
+        call sample_memory(data,detail=memory_report_mode() == 2,identity=identity)
+        call coordinate_memory(domain,data,identity,request,grant,'contraction',0)
         if (grant%deficit > 0 .and. policy%mode /= report_policy) then
             write(error_unit,'(*(g0))') 'Angular contraction rank=',angular_input%file%header%rank, &
                 ' job_max_deficit_B=',grant%deficit,' source=',trim(grant%source)

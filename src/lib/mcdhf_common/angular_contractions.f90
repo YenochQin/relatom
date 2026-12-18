@@ -114,6 +114,14 @@ contains
         if (.not. success) then
             call release_contractions()
             call report_fallback(0,"group table to on-demand replay",needs%table,cache_budget)
+            if (report_cache) then
+                block
+                    use iso_fortran_env, only: error_unit
+                    write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
+                        ' epoch=',density_epoch,' block=0 mode=replay mapped=F table_B=0 optional_B=0 source=', &
+                        trim(merge('allocation_failed','rank_limit       ',needs%table <= cache_budget))
+                end block
+            end if
             on_demand = .true.
             covered = required
             cached_eol = eol

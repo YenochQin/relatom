@@ -52,6 +52,9 @@
 - `RELATOM_MEMORY_REPORT=summary` 或 `detail` 在标准错误中记录工作区增量、表需求、授予额度和实际块路径。
   `mapped=T` 表示直接求值使用列映射。块结束释放映射与密度，进入 Hamiltonian 求解前释放组表。
 
+[内存诊断与部署](../../../scripts/README.md#内存诊断与部署)说明如何离线分析标准错误。
+详细报告中的 `operation` 可区分组表预算与求解器采样。
+
 ## 求解器内存预检
 
 [Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。

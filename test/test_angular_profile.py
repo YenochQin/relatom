@@ -29,6 +29,49 @@ class AngularProfileTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
+    def test_memory_decisions_and_unknowns(self) -> None:
+        log = self.root / "rank.log"
+        log.write_text(
+            "ordinary output /private/name\n"
+            "memory stage=sort serial block=1 applied_B=1048576 cap_B=unlimited\n"
+            "memory stage=node operation=sort owner=0 block=1 local_ranks=2 ready=T mandatory_B=100 elastic_B=22 source=map failure\n"
+            "[1,0]<stderr>:memory detail rank=0 block=1 PSS_B=read_failed RSS_B=1024 cgroup_B=0\n"
+            "memory detail rank=1 block=1 PSS_B=unknown RSS_B=2048 cgroup_B=invalid\n"
+            "memory stage=sort_usage rank=1 block=1 live_B=8192 batches=3 pressure_stops=1 allocation_failures=0\n"
+            "memory stage=ci_sparse rank=1 block=1 warm=F deficit_B=1 source=reserve_shortfall scope=cgroup\n"
+        )
+        report = analyze.analyze(None, None, None, None, None, [log])["memory"]
+        self.assertEqual(report["max_single_observation"]["detail"]["RSS_B"], 2048)
+        self.assertEqual(report["shortfall_event_indices"], [5])
+        self.assertEqual(report["events"][2]["cgroup_B"], 0)
+        self.assertIsNone(report["events"][2]["PSS_B"])
+        self.assertEqual(report["events"][2]["missing"]["PSS_B"], "read_failed")
+        self.assertTrue(report["events"][1]["ready"])
+        self.assertEqual(report["events"][1]["source"], "map_failure")
+        self.assertFalse(report["events"][5]["warm"])
+        self.assertNotIn("/private", json.dumps(report))
+        for bad in ("host_B=-1", "scope=/private/path", "rank=1 rank=2", "mapped=maybe"):
+            log.write_text(f"memory stage=node owner=0 {bad}\n")
+            with self.assertRaises(analyze.ProfileError):
+                analyze.memory_report([log])
+
+    def test_byte_bounds_are_not_summed_as_peaks(self) -> None:
+        path = self.root / "generation.rank002.csv"
+        write_csv(path, analyze.GENERATION_HEADER, [
+            dict(stage=name, channel=-1, block=block, wall_seconds=0, records=count, storage=source)
+            for name, block, count, source in (
+                ("sort_live_bytes", 1, 100, "capacity"), ("sort_live_bytes", 2, 80, "capacity"),
+                ("sort_merge_bytes", 1, 250, "per_direction"), ("sort_merge_bytes", 1, 250, "per_direction"),
+                ("sort_growth_stop", 2, 20, "pressure"),
+            )
+        ])
+        data = analyze.generation_report([path])["sort_resources"]
+        self.assertEqual(data["max_single_observation"]["sort_live_bytes"], 100)
+        self.assertEqual(data["merge_bytes_each_direction"], 500)
+        self.assertIsNone(data["run_bytes"])
+        self.assertEqual(data["growth_stops"], {"pressure": 1})
+        self.assertEqual(data["rows"][0]["rank"], 2)
+
     def test_generation_detailed_and_coarse_categories(self) -> None:
         timings = self.root / "timings.csv"
         write_csv(timings, analyze.GENERATION_HEADER, [

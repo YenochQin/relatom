@@ -12,7 +12,7 @@ def probe(binary: Path, capacity: int, count: int, mode: str = "valid") -> None:
             [binary, mode], cwd=directory, input=f"{capacity} {count}\n",
             capture_output=True, text=True, timeout=20,
         )
-        if mode in {"valid", "canonical", "canonical-grow", "canonical-budget", "multi-growth"}:
+        if mode in {"valid", "canonical", "canonical-grow", "canonical-budget", "canonical-large", "multi-growth"}:
             assert result.returncode == 0 and "verified" in result.stdout, result
             assert not list(Path(directory).glob("*.batch.*"))
         else:
@@ -26,6 +26,9 @@ if __name__ == "__main__":
     for budget in (64, 128):
         probe(executable, budget, 300000, "canonical-budget")
     probe(executable, 128, 300000, "multi-growth")
+    for grant in (64, 1024):
+        probe(executable, grant, 3400000, "canonical-large")
+    probe(executable, 0, 70000, "canonical-large")
     if sys.platform == "linux":
         probe(executable, 1, 1, "storage-shortfall")
         probe(executable, 1, 1, "storage-descriptors")

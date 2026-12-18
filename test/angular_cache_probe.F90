@@ -105,7 +105,7 @@ contains
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block
         use symmetry_block_offsets, only: eigenvalue_offsets_by_block, mixing_offsets_by_block
         use eigenstate_expansions, only: csf_mixing_coefficients
-        use memory_budget, only: mib
+        use memory_budget, only: mib, unknown
         type(cache_requirements) :: needs
         integer, parameter :: grants(*) = [152,151,136,135,120,119,0]
         integer :: i
@@ -149,7 +149,7 @@ contains
         ! Force a map allocation failure after creating the one-entry column window.
         call angular_input%select_block(1)
         call begin_density_epoch()
-        call apply_cache_grant(needs,136_int64,"map failure")
+        call apply_cache_grant(needs,136_int64,"map_failure")
         ! Arm after the 2 x 3 x 2 int64 bounds, past the 12-byte demand mask.
         call fail_allocation(96_int64,12_int64)
         call prepare_group_table(.true.,1,.false.,1,clock,report,rebuilt,stored)
@@ -161,6 +161,9 @@ contains
         ! Exercise the production allocator with synthetic counts, without reading dummy groups.
         angular_input%file%blocks(1)%group_count = 5600000
         call measure_cache(1,needs)
+        call apply_cache_grant(needs,unknown,"unknown_headroom")
+        call allocate_group_storage(needs,labels,values,bounds,success)
+        if (success .or. cache_budget /= 0) error stop "unknown table allowance"
         call apply_cache_grant(needs,64*mib,"synthetic")
         call allocate_group_storage(needs,labels,values,bounds,success)
         if (success .or. allocated(labels) .or. allocated(values) .or. allocated(bounds)) error stop "limited table"

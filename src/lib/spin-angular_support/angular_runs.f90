@@ -235,6 +235,7 @@ contains
             self%unit = unit
             width = 2*width
             call record_stage("sort_merge_pass",self%block,started,expected,self%channel,"disk")
+            call record_stage_seconds("sort_merge_bytes",self%block,0.0_real64,length,self%channel,"per_direction")
         end do
     contains
         subroutine allocate_frame(batch)

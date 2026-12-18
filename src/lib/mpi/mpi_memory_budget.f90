@@ -1,10 +1,11 @@
 ! Collectives are confined to job-wide safe points. No rank borrows from another node.
 module mpi_memory_budget
-    use iso_fortran_env, only: int64
+    use iso_fortran_env, only: int64, error_unit
     use mpi_f08
     use mpi_io_errors, only: fail_input_io_mpi
     use memory_budget, only: checked_add, remaining, scope_budget, memory_decision, unknown, unlimited
-    use memory_snapshot, only: snapshot, group_identity, group_headroom
+    use memory_snapshot, only: snapshot, group_identity, group_headroom, observation
+    use memory_settings, only: memory_report_mode, report_snapshot
     implicit none (type, external)
     private
     public :: coordinate_memory, open_memory_domain, close_memory_domain
@@ -44,11 +45,7 @@ contains
         integer(int64), optional, intent(in) :: cap
         integer :: status,rank
         integer(int64) :: settings(4),limits(8)
-        character(16) :: setting
-        call get_environment_variable('RELATOM_MEMORY_REPORT',setting,status=status)
-        mode = 0
-        if (status == 0 .and. setting == 'summary') mode = 1
-        if (status == 0 .and. setting == 'detail') mode = 2
+        mode = memory_report_mode()
         settings = [int(mode,int64),0_int64,unlimited,0_int64]
         if (present(policy)) settings(2) = policy
         if (present(cap)) settings(3) = cap
@@ -72,13 +69,15 @@ contains
         call check(status)
     end subroutine
 
-    subroutine coordinate_memory(domain,data,identity,request,result)
+    subroutine coordinate_memory(domain,data,identity,request,result,operation,block)
         type(mpi_comm), intent(in) :: domain
         type(snapshot), intent(in) :: data
         type(group_identity), intent(in) :: identity
         type(memory_request), intent(in) :: request
         type(memory_grant), intent(out) :: result
-        integer :: status,rank,local,n,slots
+        character(*), optional, intent(in) :: operation
+        integer, optional, intent(in) :: block
+        integer :: status,rank,local,n,slots,mode
         integer(int64) :: packet(fields),reply(replies),global_deficit
         integer(int64), allocatable :: requests(:,:),answers(:,:)
         character(len(identity%member)), allocatable :: paths(:)
@@ -140,6 +139,52 @@ contains
             result%elastic = 0
             result%source = 'peer_not_ready'
         end if
+        if (present(operation) .and. present(block)) then
+            mode = memory_report_mode()
+            if (mode == 2) call report_snapshot(data,operation,rank,block)
+            if (local == 0 .and. mode > 0) call report_domain(operation,block,data,requests,answers,result)
+        end if
+    end subroutine
+
+    ! Use the already gathered member table. No extra collective, and no
+    ! per-rank summation of replicated node headroom or shared mappings.
+    subroutine report_domain(operation,block,data,requests,answers,result)
+        character(*), intent(in) :: operation
+        integer, intent(in) :: block
+        type(snapshot), intent(in) :: data
+        integer(int64), intent(in) :: requests(:,:),answers(:,:)
+        type(memory_grant), intent(in) :: result
+        integer(int64) :: mandatory,elastic,group_min
+        integer :: i,bottleneck
+        character(24) :: source,limiter
+        mandatory = requests(shared,1)
+        elastic = 0
+        group_min = unlimited
+        do i = 1,result%members
+            mandatory = checked_add(mandatory,requests(required,i))
+            elastic = checked_add(elastic,answers(grant,i))
+            if (answers(group_free,i) == unlimited) cycle
+            if (group_min == unlimited .or. answers(group_free,i) == 0 .or. &
+                (group_min > 0 .and. answers(group_free,i) < group_min)) group_min = answers(group_free,i)
+        end do
+        bottleneck = minloc(answers(grant,:),dim=1)
+        if (any(answers(deficit,:) > 0)) bottleneck = maxloc(answers(deficit,:),dim=1)
+        source = names(answers(reason,bottleneck))
+        limiter = names(answers(scope,bottleneck))
+        if (result%job_ready) then
+            if (any(answers(scope,:) /= answers(scope,bottleneck))) limiter = 'mixed'
+            if (any(answers(reason,:) /= answers(reason,bottleneck))) source = 'mixed'
+        else
+            elastic = unknown
+            if (all(answers(grant,:) >= 0) .and. all(answers(deficit,:) == 0)) source = 'peer_not_ready'
+        end if
+        write(error_unit,'(*(g0))') 'memory stage=node operation=',trim(operation),' block=',block, &
+            ' owner=',result%owner,' local_ranks=',result%members,' ready=',result%job_ready, &
+            ' host_B=',trim(observation(result%host_free)),' reserve_B=',trim(observation(result%host_reserve)), &
+            ' min_cgroup_B=',trim(observation(group_min)),' slurm_quota_B=',trim(observation(data%quota)), &
+            ' slurm_scope=',trim(data%quota_scope),' mandatory_B=',trim(observation(mandatory)), &
+            ' elastic_B=',trim(observation(elastic)),' job_max_deficit_B=',result%deficit, &
+            ' source=',trim(source),' scope=',trim(limiter)
     end subroutine
 
     subroutine plan_domain(host,mount,paths,requests,answers)

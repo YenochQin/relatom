@@ -41,7 +41,7 @@ contains
             request%demand = huge(0_int64)-minimum
             if (policy%cap /= unlimited) request%demand = policy%cap-minimum
         end if
-        call coordinate_memory(domain,data,identity,request,advice)
+        call coordinate_memory(domain,data,identity,request,advice,'sort',block_index)
         grant = unknown
         if (advice%job_ready) grant = advice%elastic+minimum
         if (advice%deficit > 0 .and. policy%mode /= report_policy) then
@@ -63,11 +63,5 @@ contains
             ' quota_usage=unknown cap_B=',trim(observation(policy%cap)),' job_max_deficit_B=',advice%deficit, &
             ' mandatory_B=',request%mandatory,' channel_capacity=',capacity, &
             ' suggested_ceiling_B=',trim(observation(grant)),' source=',trim(advice%source)
-        if (mode == 2) write(error_unit,'(*(g0))') 'memory detail rank=',rank,' block=',block_index, &
-            ' ticks=',data%ticks,' total_B=',trim(observation(data%total)),' VmSize_B=',trim(observation(data%virtual_size)), &
-            ' limit_B=',trim(observation(data%address_limit)),' RSS_B=',trim(observation(data%rss)), &
-            ' peak_RSS_B=',trim(observation(data%peak_rss)),' PSS_B=',trim(observation(data%pss)), &
-            ' high_remaining_B=',trim(observation(data%high)),' high_events=',trim(observation(data%high_events)), &
-            ' oom_events=',trim(observation(data%oom_events))
     end subroutine
 end module angular_sort_budget_mpi

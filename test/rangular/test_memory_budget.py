@@ -87,7 +87,7 @@ def policies() -> None:
             settings["RELATOM_ANGULAR_SORT_MIB"] = cap
         result = subprocess.run([BINARY], env=settings, capture_output=True, text=True, check=True)
         assert int(result.stdout.split()[1]) == expected
-    for key, value in (("RELATOM_MEMORY_POLICY", "bad"), ("RELATOM_ANGULAR_SORT_MIB", "0"),
+    for key, value in (("RELATOM_MEMORY_REPORT", "bad"), ("RELATOM_MEMORY_POLICY", "bad"), ("RELATOM_ANGULAR_SORT_MIB", "0"),
                        ("RELATOM_ANGULAR_SORT_MIB", "8796093022208")):
         result = subprocess.run([BINARY], env={**ENV, key: value}, capture_output=True, text=True)
         assert result.returncode != 0 and key in result.stderr + result.stdout

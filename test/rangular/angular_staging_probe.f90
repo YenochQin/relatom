@@ -3,8 +3,9 @@
 program angular_staging_probe
     use iso_fortran_env, only: int64, real64
     use angular_runs, only: stable_group,run_bytes,check_storage
-    use angular_sort_budget, only: capacity_for_bytes
-    use memory_budget, only: mib
+    use angular_sort_budget, only: capacity_for_bytes,sort_policy,sort_limits,channel_capacity,auto_policy,fixed_policy
+    use memory_budget, only: mib, unknown
+    use angular_staging_config, only: batch_capacity
     use angular_columns, only: sparse_columns, serial_fits
     use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels, load_sort_input
     implicit none (type, external)
@@ -136,9 +137,19 @@ contains
 
     subroutine verify_canonical()
         integer :: item,used,key,expected,offset
+        type(sort_limits) :: limits
+        integer(int64) :: grant,live
+        type(sort_policy) :: policy
         integer, parameter :: keys(5) = [65537,1,65537,16777217,257]
         integer, parameter :: ascending(4) = [1,257,65537,16777217]
-        if (scenario == "canonical-budget") then
+        if (scenario == "canonical-large") then
+            ! Use one hot channel. Check each emitted field and each coefficient
+            ! bit against the same oracle on every path, including the tail.
+            grant = merge(unknown,1024*mib,capacity == 0)
+            policy%mode = merge(fixed_policy,auto_policy,capacity == 64)
+            capacity = channel_capacity(9,1,0,2,policy,limits,grant,"fixture")
+            call initialize_channels(buffers,"fixture",0,2,min(4096,capacity),canonical=.true.,limit=capacity)
+        else if (scenario == "canonical-budget") then
             capacity = capacity_for_bytes(9,int(capacity,int64)*mib)
             if (run_bytes(300000_int64,239674) /= 6000144) error stop "run length"
             call initialize_channels(buffers,"fixture",0,2,4096,canonical=.true.,limit=capacity)
@@ -150,6 +161,13 @@ contains
         do item = 1,n
             call buffers(31)%append(item,1+(item-1)/8,keys(1+mod(item-1,5)),coefficient(item))
         end do
+        if (scenario == "canonical-large") then
+            live = 4_int64*(size(buffers(31)%columns)+size(buffers(31)%positions)+size(buffers(31)%labels)) &
+                +8_int64*size(buffers(31)%values)
+            if ((live > 64*mib) .neqv. (limits%applied > 64*mib)) error stop "large resident array"
+            if (grant == unknown .and. capacity /= batch_capacity) error stop "unknown allowance"
+            write(*,'(*(g0))') "live_B=",live," capacity=",capacity
+        end if
         call seal_channels(buffers)
         if ((n > capacity) .neqv. (buffers(31)%batches > 0)) error stop "unexpected spill decision"
         if (n > capacity) then

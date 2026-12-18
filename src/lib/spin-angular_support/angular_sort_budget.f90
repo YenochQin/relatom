@@ -1,8 +1,9 @@
 ! Budget private T/V arrays independently of the mandatory block structure.
 module angular_sort_budget
     use iso_fortran_env, only: int64, error_unit
-    use memory_snapshot, only: legacy_sort_headroom, observation
+    use memory_snapshot, only: legacy_sort_headroom, observation, snapshot, sample_memory
     use memory_settings, only: sort_policy => memory_policy, read_memory_policy, growth_room, &
+        memory_report_mode, report_snapshot, observed_room, &
         report_policy, fixed_policy, auto_policy
     use memory_budget, only: unlimited, unknown, mib, remaining
     use input_error_handling, only: fail_file_io
@@ -58,9 +59,10 @@ contains
         character(*), optional, intent(in) :: source
         integer, optional, intent(in) :: columns
         integer(int64) :: started,available,budget
-        integer :: status
-        character(16) :: mode
+        integer :: mode
+        type(snapshot) :: data
 
+        mode = memory_report_mode()
         started = stage_clock()
         budget = policy%cap
         if (policy%mode == fixed_policy .and. budget == unlimited) budget = 64*mib
@@ -70,7 +72,7 @@ contains
                 available = grant
                 if (present(source)) limits%source = source
             else
-                available = growth_room()
+                available = observed_room(operation='sort',block=block_index)
                 if (present(columns)) available = remaining(available,block_workspace(columns))
                 limits%source = 'memory_first'
             end if
@@ -103,8 +105,11 @@ contains
         end if
         call record_stage('sort_channel_capacity',block_index,started,int(capacity,int64),storage=limits%source)
         if (present(grant)) return
-        call get_environment_variable('RELATOM_MEMORY_REPORT',mode,status=status)
-        if (status == 0 .and. (mode == 'summary' .or. mode == 'detail')) &
+        if (mode == 2 .and. policy%mode == report_policy) then
+            call sample_memory(data,detail=.true.)
+            call report_snapshot(data,'sort',rank,block_index)
+        end if
+        if (mode > 0) &
             write(error_unit,'(*(g0))') 'memory stage=sort serial block=',block_index,' applied_B=',budget, &
                 ' applied_source=',trim(limits%source),' channel_capacity=',capacity,' cap_B=',trim(observation(policy%cap))
     end function

@@ -3,7 +3,7 @@ module solver_memory
     use iso_fortran_env, only: int64, error_unit
     use solver_dimensions, only: davidson_options, davidson_workspace_size
     use memory_budget, only: checked_add, checked_product, remaining, invalid
-    use memory_settings, only: read_policy_mode, report_policy, observed_room
+    use memory_settings, only: read_policy_mode, report_policy, observed_room, memory_report_mode
     use mixing_file_format, only: coefficient_buffer_capacity
     use memory_snapshot, only: observation
     use input_error_handling, only: fail_file_io
@@ -12,7 +12,7 @@ module solver_memory
     private
     integer, parameter, public :: mcdhf_sparse=-1, ci_direct=0, ci_disk=1, ci_sparse=2, ci_dense=3
     public :: eigensolver_plan, ci_assembly_plan, local_packed_count, check_serial_solver, report_solver
-    public :: solver_policy, solver_report, mixing_write_bytes
+    public :: solver_policy, mixing_write_bytes
 
     type, public :: solver_requirements
         character(24) :: stage = 'workspace'
@@ -175,13 +175,6 @@ contains
         solver_policy = read_policy_mode(report_policy)
     end function
 
-    logical function solver_report()
-        character(16) :: value
-        integer :: status
-        call get_environment_variable('RELATOM_MEMORY_REPORT',value,status=status)
-        solver_report = status == 0 .and. (value == 'summary' .or. value == 'detail')
-    end function
-
     subroutine report_solver(plan,block,rank,available,deficit,source)
         type(solver_requirements), intent(in) :: plan
         integer, intent(in) :: block,rank
@@ -201,16 +194,17 @@ contains
         type(solver_requirements), intent(in) :: plan
         integer, intent(in) :: block
         character(*), optional, intent(in) :: prefix
-        integer :: policy
+        integer :: policy,mode
         integer(int64) :: room,needed,deficit
         character(24) :: source
         needed = checked_add(plan%peak(),plan%shared)
         if (needed < 0) call fail_file_io('Solver preflight',0,'Invalid dimensions or workspace overflow',block)
         policy = solver_policy()
-        if (policy == report_policy .and. .not. solver_report()) return
-        room = observed_room(source=source,prefix=prefix)
+        mode = memory_report_mode()
+        if (policy == report_policy .and. mode == 0) return
+        room = observed_room(source=source,prefix=prefix,operation=plan%stage,block=block)
         deficit = remaining(needed,room)
-        if (solver_report() .or. deficit /= 0) call report_solver(plan,block,0,room,deficit,source)
+        if (mode > 0 .or. deficit /= 0) call report_solver(plan,block,0,room,deficit,source)
         if (deficit > 0 .and. policy /= report_policy) &
             call fail_file_io('Solver preflight',0,'Insufficient memory for '//trim(plan%stage),block)
     end subroutine

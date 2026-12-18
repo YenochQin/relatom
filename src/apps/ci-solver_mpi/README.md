@@ -29,6 +29,9 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 `private_peak_B` 是本进程各阶段新增量的最大值。`shared_B` 在共享域内只计一次。
 `deficit_B` 为全作业已知的最大单项缺口，不可跨 rank 相加。
 
+[内存诊断与部署](../../../scripts/README.md#内存诊断与部署)说明如何离线分析标准错误。
+`ci_assembly` 与求解分支分别记录，阶段峰值不可相加。
+
 ## 计算流程
 
 1. MPI 初始化后，集体打开描述符块和各 rank 的本地 `.rci.rankNNN.restart`。rank 0 读取目标根和物理选项。零阶优先选项从描述符头取各块截止位置。[入口](../ci-solver_mpi/rci_mpi_main.f90) · [分区选项](../ci-solver_mpi/read_ci_options.f90)
