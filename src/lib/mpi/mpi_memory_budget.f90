@@ -193,8 +193,7 @@ contains
         integer(int64), intent(out) :: answers(:,:)
         logical :: members(size(paths))
         integer(int64) :: free
-        integer :: i,j
-        character(:), allocatable :: suffix
+        integer :: i,j,path_lengths(size(paths)),width
         answers(grant,:) = requests(demand,:)
         answers(deficit,:) = 0
         answers(reason,:) = by_demand
@@ -213,17 +212,19 @@ contains
         else
             ! Each prefix is evaluated by its first member. Delimit path components
             ! so that sibling subgroups such as task1 and task10 never overlap.
+            path_lengths = len_trim(paths)
             do i = 1,size(paths)
-                suffix = trim(paths(i))
+                width = path_lengths(i)
                 do
                     do j = 1,size(paths)
-                        members(j) = index(trim(paths(j))//'/',suffix//'/') == 1
+                        members(j) = path_lengths(j) >= width .and. paths(j)(:width) == paths(i)(:width)
+                        if (members(j) .and. path_lengths(j) > width) members(j) = paths(j)(width+1:width+1) == '/'
                     end do
                     if (any(members(:i-1))) exit
-                    free = group_headroom(mount//suffix,suffix == '' .and. requests(root_visible,1) == 1)
+                    free = group_headroom(mount//paths(i)(:width),width == 0 .and. requests(root_visible,1) == 1)
                     call constrain(free,by_group,members,requests,answers)
-                    if (suffix == '') exit
-                    suffix = suffix(:scan(suffix,'/',back=.true.)-1)
+                    if (width == 0) exit
+                    width = scan(paths(i)(:width),'/',back=.true.)-1
                 end do
             end do
         end if

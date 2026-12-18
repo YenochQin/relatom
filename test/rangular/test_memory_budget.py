@@ -24,7 +24,7 @@ def fixtures(root: Path) -> None:
     leaf = root / "mount/task"
     proc.mkdir(parents=True)
     leaf.mkdir(parents=True)
-    (root / "proc/meminfo").write_text("MemAvailable:  8 kB\n")
+    (root / "proc/meminfo").write_text("OtherMemAvailable: 99 kB\nMemAvailable:  8 kB\n")
     (proc / "limits").write_text("Max address space    8192   unlimited   bytes\n")
     (proc / "status").write_text("VmSize:\t 4 kB\nVmRSS:\t 3 kB\nVmHWM: 5 kB\n")
     (proc / "smaps_rollup").write_text("Pss: 2 kB\n")
@@ -44,6 +44,13 @@ def fixtures(root: Path) -> None:
     usage = leaf.parent / "memory.current"
     usage.write_text("9000\n")
     assert sample(root) == [8192, 1000, 8192, 4096, 3072, 5120, 2048, 2000, 12, 1, 12 * 1048576]
+    # Consume the entire mount record, including a tail that looks like another mount.
+    valid_mounts = mounts.read_text()
+    for length in (8191, 8192, 8193):
+        mounts.write_text("x" * length + "\n" + valid_mounts)
+        assert sample(root)[1] == 1000
+    mounts.write_text("x" * 8192 + "3 0 0:1 / /missing rw - cgroup2 cgroup2 rw\n" + valid_mounts)
+    assert sample(root)[1] == 1000
     limit.write_text("max\n")
     assert sample(root)[1] == 1000
     limit.write_text("oops\n")

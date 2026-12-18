@@ -58,8 +58,13 @@ program mpi_memory_budget_probe
     call require(result%job_ready .and. result%elastic == expected,'shared once and root overhead')
     call require(result%shared_free == 1600 .and. result%source == 'cgroup','visible ancestor')
 
-    ! task1 must not include task10. Both share the /job ceiling.
     request = memory_request(demand=1000)
+    identity%member = '/job'
+    if (rank == 0) identity%member = ''
+    call coordinate_memory(domain,data,identity,request,result)
+    call require(result%shared_free == merge(unlimited,1600_int64,rank == 0),'root and descendant groups')
+
+    ! task1 must not include task10. Both share the /job ceiling.
     identity%member = merge('/job/task1 ','/job/task10',mod(rank,2) == 0)
     call coordinate_memory(domain,data,identity,request,result)
     expected = 800/n

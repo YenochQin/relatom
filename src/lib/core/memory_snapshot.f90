@@ -109,7 +109,7 @@ contains
             if (status == iostat_end) state = unknown
             if (status == 0) state = invalid
             if (status /= iostat_eor) exit
-            if (index(line,key) /= 1) cycle
+            if (line(:len(key)) /= key) cycle
             value = trim(adjustl(line(len(key)+1:)))
             state = 0
             if (value == '') state = invalid
@@ -166,7 +166,7 @@ contains
         character(:), allocatable, optional, intent(out) :: hierarchy
         character(:), allocatable :: member,root,point
         character(8192) :: line
-        integer :: unit,status,best
+        integer :: unit,status,best,used
         root_visible = .false.
         member = field(proc//'/self/cgroup','0::',state)
         if (state /= 0) return
@@ -178,13 +178,20 @@ contains
         best = huge(0)
         state = unknown
         do
-            read(unit,'(a)',iostat=status) line
+            ! Search only the bytes read, without scanning the blank-padded buffer.
+            read(unit,'(a)',advance='no',size=used,iostat=status) line
+            if (status == iostat_eor) then
+                status = 0
+            else if (status == 0) then
+                ! Preserve the advancing read's truncation of long mount records.
+                read(unit,'(a)',iostat=status)
+            end if
             if (status == iostat_end) exit
             if (status /= 0) then
                 state = read_failed
                 exit
             end if
-            if (index(line,' - cgroup2 ') == 0) cycle
+            if (index(line(:used),' - cgroup2 ') == 0) cycle
             root = word(line,4)
             point = word(line,5)
             if (.not. safe_path(root) .or. .not. safe_path(point)) cycle
