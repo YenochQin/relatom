@@ -2,6 +2,7 @@
 module diagonalize_hamiltonian_block_interface
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
     use solver_dimensions, only: davidson_options
+    use rci_disk_product, only: report_storage_choice
     use solver_memory, only: eigensolver_plan, local_packed_count, direct => ci_direct, disk => ci_disk, &
         sparse => ci_sparse, dense => ci_dense
     use mpi_solver_memory, only: check_mpi_solver
@@ -86,6 +87,8 @@ contains
             end if
         end if
         call check_block_parameters([storage])
+        if (mpi_rank == 0) call report_storage_choice(block_number,n,storage,max_rank_stored_element_count, &
+            per_rank_matrix_element_limit,.true.)
         roots = highest_active_level_index-first+1
         entries = stored_matrix_element_count
         if (storage == dense) entries = local_packed_count(n,mpi_rank,mpi_process_count)

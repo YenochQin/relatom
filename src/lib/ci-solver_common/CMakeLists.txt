@@ -49,6 +49,7 @@ add_library(rci_common STATIC
     radial_density_ratio.f90
     rci_level_energies.f90
     rci_matrix_reuse.f90
+    rci_disk_product.f90
     rci_matrix_file_position.f90
     rci_prerun_settings.f90
     rci_restart_records.f90

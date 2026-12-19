@@ -1,7 +1,7 @@
 program sparse_offset_counts
     use, intrinsic :: iso_fortran_env, only: int64, real64, iostat_end
     use eigenstate_expansions, only: hamiltonian_energy_shift
-    use rci_restart_records, only: scan_rci_matrix_block
+    use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header, write_matrix_row
     use sparse_hamiltonian_storage, only: stored_matrix_element_count
     implicit none (type, external)
 
@@ -12,10 +12,10 @@ program sparse_offset_counts
     ! Seed the running total and scan complete, valid records through production I/O.
     ! Zero, one and two rows leave totals immediately below, at and above the limit.
     do row_count = 0, 2
-        open(newunit=unit, status="scratch", form="unformatted")
-        write(unit) 2, 2, 0, 1
+        open(newunit=unit, status="scratch", access="stream", form="unformatted")
+        call write_matrix_header(unit,2,2,0,1)
         do row_index = 1, row_count
-            write(unit) 1, 0.0_real64, 1.0_real64, row_index
+            call write_matrix_row(unit,1,row_index,1,0.0_real64,[1.0_real64],[row_index])
         end do
         rewind(unit)
         last_shift = 0.0_real64
@@ -27,14 +27,12 @@ program sparse_offset_counts
             error stop "RCI accumulated count must retain all bits"
         ! A scan ending at EOF must leave the unit immediately appendable.
         do row_index = row_count+1, 2
-            write(unit,iostat=status) 1, 0.0_real64, 1.0_real64, row_index
-            if (status /= 0) error stop "cannot append missing row after RCI scan"
+            call write_matrix_row(unit,1,row_index,1,0.0_real64,[1.0_real64],[row_index])
         end do
         call scan_rci_matrix_block(unit, 2, 1, 1, 0, 1, status, block_rows, last_shift)
         if (status /= iostat_end .or. block_rows /= 0) error stop "expected EOF before new block"
-        write(unit,iostat=status) 1, 1, 0, 1
-        if (status /= 0) error stop "cannot append block header after RCI scan"
-        write(unit) 1, 0.0_real64, 2.0_real64, 1
+        call write_matrix_header(unit,1,1,0,1)
+        call write_matrix_row(unit,2,1,1,0.0_real64,[2.0_real64],[1])
         rewind(unit)
         stored_matrix_element_count = 0
         hamiltonian_energy_shift = 0

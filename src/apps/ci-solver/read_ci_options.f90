@@ -180,53 +180,10 @@ contains
     end subroutine read_ci_options
 
     subroutine write_ci_restart_header()
-        use atomic_calculation_state, only: nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
-        use hamiltonian_symmetry_blocks, only: symmetry_block_count
-        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents
-        use radial_wavefunctions, only: orbitals => current_radial_orbitals
-        use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
-        use nuclear_potential_state, only: negative_radius_times_potential, first_grid_index_beyond_fermi_c
-        use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
-            radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use ci_restart_units, only: restart_matrix_unit
-        use csf_block_cutoffs, only: csf_cutoff_by_block
-        use hamiltonian_correction_flags, only: use_first_order_csf_perturbation, include_normal_mass_shift, &
-            include_specific_mass_shift, include_transverse_interaction, include_vacuum_polarization
-        use breit_frequency_scale, only: transverse_photon_frequency_scale
-        use rci_restart_records, only: write_rci_restart_identity
+        use rci_restart_records, only: write_rci_restart_header
 
-        integer :: record_item_index, stored_grid_point_count, orbital_index
 
-        call write_rci_restart_identity(restart_matrix_unit)
-        ! Write the nuclear parameters and the radial nuclear potential to the restart file.
-        write (restart_matrix_unit) nuclear_charge, nuclear_mass_in_electron_masses
-        write (restart_matrix_unit) nuclear_model_parameter_count,(nuclear_model_parameters(record_item_index), &
-            & record_item_index = 1, nuclear_model_parameter_count)
-        write (restart_matrix_unit) radial_point_count, (negative_radius_times_potential(record_item_index), &
-            & record_item_index = 1, radial_point_count), &
-            & first_grid_index_beyond_fermi_c
-        ! Write the Hamiltonian options and per-block CSF cutoffs.
-        write (restart_matrix_unit) speed_of_light_au, use_first_order_csf_perturbation, &
-            (csf_cutoff_by_block(record_item_index), &
-            record_item_index = 1, &
-            & symmetry_block_count),            &
-            include_transverse_interaction, transverse_photon_frequency_scale, include_vacuum_polarization, &
-                include_normal_mass_shift, include_specific_mass_shift
-        ! Write the radial grid and its derivative arrays.
-        stored_grid_point_count = radial_point_count + 10
-        write (restart_matrix_unit) radial_grid_scale, transformed_grid_step, asymptotic_grid_step, &
-            & (radial_grid(record_item_index), record_item_index = 1, stored_grid_point_count), &
-            (radial_grid_derivative(record_item_index), record_item_index = 1, stored_grid_point_count), &
-            & (radial_derivative_over_radius(record_item_index), record_item_index = 1, stored_grid_point_count)
-        ! Write two records per orbital. Prior records form the seven-record restart header.
-        do orbital_index = 1, orbital_count
-            write (restart_matrix_unit) orbital_energy_parameters(orbital_index), orbital_origin_exponents(orbital_index), &
-                & orbitals%origin_parameters(orbital_index), &
-                & orbitals%last_grid_index(orbital_index)
-            write (restart_matrix_unit) (orbitals%large_components(record_item_index,orbital_index), record_item_index = 1, &
-                & orbitals%last_grid_index(orbital_index)), &
-                (orbitals%small_components(record_item_index,orbital_index) &
-                & , record_item_index = 1, orbitals%last_grid_index(orbital_index))
-        end do
+        call write_rci_restart_header(restart_matrix_unit)
     end subroutine write_ci_restart_header
 end module read_ci_options_interface

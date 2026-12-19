@@ -21,8 +21,18 @@ def check(command: list[str]) -> None:
                 "status=-1002" if mpi else "Nonfinite initial Hamiltonian eigenpairs",
             ),
         ]
-        if mpi and storage == "disk":
-            cases.extend((fault, "Invalid CI restart row") for fault in ("badrow", "badvalue"))
+        if storage == "disk":
+            cases.extend(
+                (fault, "Invalid CI restart row")
+                for fault in ("badrow", "badvalue", "badshift", "repeat")
+            )
+            cases.extend(
+                [
+                    ("count", "matrix row entry count"),
+                    ("marker", "row record length"),
+                    ("trunc", "restart matrix row,"),
+                ]
+            )
         for fault, diagnostic in cases:
             result = subprocess.run(
                 [*command, storage, fault],

@@ -17,8 +17,7 @@ contains
         use orbital_csf_basis, only: csf_count
         use ci_restart_units, only: restart_matrix_unit
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, block_stored_element_count, block_assembly_csf_count
-        use rci_restart_records, only: scan_rci_matrix_block
-        use input_error_handling, only: fail_input_io
+        use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header
 
         ! Procedure interfaces
         use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
@@ -34,7 +33,7 @@ contains
         real(real64) :: csf_self_energies(*)
 
         ! Local declarations
-        integer :: restart_rows_read, io_status, local_row_count, first_unrestored_csf_index, write_status
+        integer :: restart_rows_read, io_status, local_row_count, first_unrestored_csf_index
 
         stored_matrix_element_count = 0
         hamiltonian_energy_shift    = 0.0_real64
@@ -55,9 +54,8 @@ contains
 
         ! The scan left us at the first unwritten record, including a clean EOF.
         if (io_status /= 0) then
-            write(restart_matrix_unit, iostat=write_status) csf_count, active_csf_cutoffs(1), mpi_rank, mpi_process_count
-            if (write_status /= 0) call fail_input_io(write_status, restart_matrix_unit, &
-                "RCI writing block header")
+            call write_matrix_header(restart_matrix_unit, csf_count, active_csf_cutoffs(1), mpi_rank, &
+                mpi_process_count)
         end if
 
         if (restart_rows_read < local_row_count) then

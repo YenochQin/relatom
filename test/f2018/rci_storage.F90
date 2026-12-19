@@ -8,6 +8,7 @@ program rci_storage
     use solver_dimensions, only: read_options => read_davidson_options
 #endif
     use calculation_file_units, only: summary_output_unit
+    use rci_restart_records, only: write_matrix_header, write_matrix_row
     use ci_restart_units, only: restart_matrix_unit
     use csf_coupling_data, only: csf_angular_codes
     use diagonalize_hamiltonian_block_interface, only: diagonalize_hamiltonian_block
@@ -114,9 +115,9 @@ program rci_storage
     matrix_norm = norm2(reshape(matrix, [order**2]))
 
     open(newunit=summary_output_unit, status="scratch", form="formatted")
-    open(newunit=restart_matrix_unit, status="scratch", form="unformatted")
+    open(newunit=restart_matrix_unit, status="scratch", access="stream",form="unformatted")
     write(restart_matrix_unit) "preceding block"
-    write(restart_matrix_unit) order, order, mpi_rank, mpi_process_count
+    call write_matrix_header(restart_matrix_unit,order,order,mpi_rank,mpi_process_count)
     stored_matrix_element_count = 0_int64
     do column = mpi_rank + 1, order, mpi_process_count
         first = max(1, column-1)
@@ -125,7 +126,7 @@ program rci_storage
         entries = column - first + 1
         values(:entries) = matrix(first:column,column)
         indices(:entries) = [(row, row=first,column)]
-        write(restart_matrix_unit) entries, 0.0_real64, values(:entries), indices(:entries)
+        call write_matrix_row(restart_matrix_unit,1,column,entries,0.0_real64,values,indices)
         stored_matrix_element_count = stored_matrix_element_count + entries
     end do
 #ifdef CHECK_MPI
@@ -143,8 +144,7 @@ program rci_storage
         previous = csf_mixing_coefficients
         deallocate(shifted_eigenvalues,csf_mixing_coefficients)
         write(restart_matrix_unit) "next block  "
-        ! Like a completed restart scan, enter at the end of the current block.
-        backspace(restart_matrix_unit)
+        ! The absolute read must work even from beyond the current block.
         call diagonalize_hamiltonian_block(j_code, parity, max_rank_entries, options, memory_limit)
         read(restart_matrix_unit) next_record
         if (next_record /= "next block") error stop "CI restart cursor"
@@ -210,8 +210,8 @@ contains
         allocate(hamiltonian_values(length),matrix_partner_indices(length),stored_segment_end_offsets(0:n))
         stored_segment_end_offsets = 0
         hamiltonian_energy_shift = -4
-        open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
-        write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
+        open(newunit=restart_matrix_unit,status="scratch",access="stream",form="unformatted")
+        call write_matrix_header(restart_matrix_unit,n,n,mpi_rank,mpi_process_count)
         finish = 0
         do j = mpi_rank+1,n,mpi_process_count
             start = finish+1
@@ -221,7 +221,7 @@ contains
             matrix_partner_indices(start:finish) = [(k,k=1,j)]
             stored(:j) = operator(:j,j)
             stored(j) = stored(j)+hamiltonian_energy_shift
-            write(restart_matrix_unit) j,0.0_real64,stored(:j),matrix_partner_indices(start:finish)
+            call write_matrix_row(restart_matrix_unit,1,j,j,0.0_real64,stored,matrix_partner_indices(start:finish))
         end do
         write(output_unit,'(3(a,i0))') "shard rank=",mpi_rank," entries=",length," stride=",mpi_process_count
         result = -99
@@ -231,8 +231,10 @@ contains
         call packed_product(n,2,trial,result)
         if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "packed product"
         result = -99
-        call disk_product(n,2,trial,result)
-        if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "disk product"
+        do j = 1,2
+            call disk_product(n,2,trial,result)
+            if (any(transfer(result,[0_int64]) /= expected_bits)) error stop "disk product"
+        end do
         close(restart_matrix_unit)
         deallocate(hamiltonian_values,matrix_partner_indices,stored_segment_end_offsets)
     end subroutine
@@ -269,11 +271,11 @@ contains
         allocate(active_level_indices(active_level_count),source=indices_to_keep)
         hamiltonian_energy_shift = 3
         open(newunit=summary_output_unit,status="scratch",form="formatted")
-        open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
-        write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
+        open(newunit=restart_matrix_unit,status="scratch",access="stream",form="unformatted")
+        call write_matrix_header(restart_matrix_unit,n,n,mpi_rank,mpi_process_count)
         stored_matrix_element_count = 0
         do j = mpi_rank+1,n,mpi_process_count
-            write(restart_matrix_unit) 1,0.0_real64,real(j,real64),j
+            call write_matrix_row(restart_matrix_unit,1,j,1,0.0_real64,[real(j,real64)],[j])
             stored_matrix_element_count = stored_matrix_element_count+1
         end do
 #ifdef CHECK_MPI

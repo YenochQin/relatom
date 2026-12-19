@@ -11,6 +11,7 @@ contains
         initial_vector_count, trial_basis, restart_matrix_unit, hamiltonian_energy_shift, matrix_diagonal)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
+        use rci_restart_records, only: read_matrix_header, read_matrix_row
         use sparse_eigensolver_initial_basis, only: solve_serial_packed
         implicit none (type, external)
 
@@ -25,9 +26,8 @@ contains
         integer :: storage_status
         real(real64), allocatable :: packed_submatrix(:), stored_row_values(:)
         integer, allocatable :: stored_partner_indices(:)
-        integer :: initial_submatrix_order, file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
+        integer :: initial_submatrix_order
         integer :: matrix_row_index, packed_row_offset, stored_entry_count, stored_entry_index
-        real(real64) :: stored_closed_shell_breit_shift
         ! Limit the leading submatrix used to initialize the trial vectors.
         initial_submatrix_order = min (initial_submatrix_limit, csf_count)
 
@@ -39,19 +39,15 @@ contains
         if (storage_status /= 0) error stop "initialize_sparse_eigenvectors: cannot allocate stored_row_values"
         allocate(stored_partner_indices(csf_count), stat=storage_status)
         if (storage_status /= 0) error stop "initialize_sparse_eigenvectors: cannot allocate stored_partner_indices"
-        read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
+        call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
         if (mpi_rank == 0) write (output_unit, "(a)") "Initializing sparse eigenvectors"
-        if (csf_count /= file_csf_count .or.  mpi_rank /= file_mpi_rank                       &
-            .or. file_mpi_process_count /= mpi_process_count)                         &
-            error stop "initialize_sparse_eigenvectors: restart file CSF count mismatch"
 
         ! Store the lower-triangular rows as upper-triangular columns for LAPACK.
 
         ! Consume all rows so the next product starts at the end of this block.
         do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-            read (restart_matrix_unit) stored_entry_count,stored_closed_shell_breit_shift, &
-                & (stored_row_values(stored_entry_index),stored_entry_index=1,stored_entry_count), &
-                (stored_partner_indices(stored_entry_index),stored_entry_index=1,stored_entry_count)
+            call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
+                stored_row_values, stored_partner_indices)
             stored_row_values(stored_entry_count) = stored_row_values(stored_entry_count) - hamiltonian_energy_shift
             matrix_diagonal(matrix_row_index) = stored_row_values(stored_entry_count)
             if (matrix_row_index > initial_submatrix_order) cycle

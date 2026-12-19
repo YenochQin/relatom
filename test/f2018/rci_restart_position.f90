@@ -4,8 +4,9 @@ program rci_restart_position
     use, intrinsic :: iso_fortran_env, only: int64, real64, iostat_end
     use eigenstate_expansions, only: hamiltonian_energy_shift
     use sparse_hamiltonian_storage, only: stored_matrix_element_count
-    use rci_restart_records, only: scan_rci_matrix_block
-    use rci_matrix_file_position, only: revisit_rci_block
+    use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header, write_matrix_row, &
+        read_matrix_header, read_matrix_row
+    use rci_matrix_file_position, only: mark_rci_block
     implicit none (type, external)
 
     integer, parameter :: rank=4, ranks=48, fourth=791144, fifth=810146
@@ -14,8 +15,11 @@ program rci_restart_position
     real(real64) :: shift
     integer(int64) :: previous_size, new_size
 
-    open(newunit=unit, status="scratch", form="unformatted")
-    write(unit) fourth, fourth, rank, ranks
+    call check_header_layout()
+    call check_record_layout()
+    call check_large_position()
+    open(newunit=unit, status="scratch", access="stream", form="unformatted")
+    call write_matrix_header(unit,fourth,fourth,rank,ranks)
     do row = rank+1, prefix_rows*ranks, ranks
         call write_row(4,row)
     end do
@@ -32,7 +36,7 @@ program rci_restart_position
     inquire(unit=unit,size=previous_size)
     call scan_rci_matrix_block(unit,5,fifth,fifth,rank,ranks,status,recovered,shift)
     if (status /= iostat_end .or. recovered /= 0) error stop "missing new block boundary"
-    write(unit) fifth, fifth, rank, ranks
+    call write_matrix_header(unit,fifth,fifth,rank,ranks)
     do row = rank+1, fifth, ranks
         call write_row(5,row)
     end do
@@ -53,13 +57,174 @@ program rci_restart_position
     close(unit)
     print *, "PASS partial restart, long records and block append"
 contains
+    ! Exercise the production stream header with synthetic grid and orbital data.
+    subroutine check_header_layout()
+        use rci_restart_records, only: open_rci_restart_file, write_rci_restart_header, read_rci_restart_header
+        use csf_descriptor_reader, only: loaded_csf_basis_id
+        use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
+        use orbital_csf_basis, only: orbital_count, csf_count, orbital_energy_parameters, orbital_origin_exponents
+        use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
+        use csf_block_cutoffs, only: csf_cutoff_by_block
+        use qed_orbital_cutoffs, only: self_energy_max_principal_n
+        use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
+        use nuclear_potential_state, only: negative_radius_times_potential, first_grid_index_beyond_fermi_c
+        use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
+            radial_grid_scale, transformed_grid_step, asymptotic_grid_step
+        use radial_wavefunctions, only: orbitals => current_radial_orbitals, allocate_radial_orbital_set
+        use hamiltonian_correction_flags, only: use_first_order_csf_perturbation, include_normal_mass_shift, &
+            include_specific_mass_shift, include_transverse_interaction, include_vacuum_polarization
+        use breit_frequency_scale, only: transverse_photon_frequency_scale
+        character(*), parameter :: path = "rci-header.test"
+        integer(int64), parameter :: generation(2) = [7_int64,9_int64]
+        integer(int64) :: restored(2)
+        integer :: file, io, model, count, header_status
+        character(10) :: signature
+        real(real64) :: saved_shift
+
+        loaded_csf_basis_id = repeat("a",64)
+        electron_count = 2
+        csf_count = 1
+        orbital_count = 1
+        symmetry_block_count = 1
+        allocate(csf_counts_by_block(1),csf_cutoff_by_block(1))
+        csf_counts_by_block = 1
+        csf_cutoff_by_block = 1
+        self_energy_max_principal_n = -1
+        nuclear_charge = 2
+        nuclear_mass_in_electron_masses = 0
+        nuclear_model_parameters = [1.0_real64,0.5_real64]
+        radial_point_count = 15
+        negative_radius_times_potential = 2
+        first_grid_index_beyond_fermi_c = 1
+        speed_of_light_au = 137
+        use_first_order_csf_perturbation = .false.
+        include_transverse_interaction = .false.
+        transverse_photon_frequency_scale = 1
+        include_vacuum_polarization = .false.
+        include_normal_mass_shift = .false.
+        include_specific_mass_shift = .false.
+        radial_grid_scale = 1
+        transformed_grid_step = 0.125_real64
+        asymptotic_grid_step = 0
+        radial_grid = 1
+        radial_grid_derivative = 2
+        radial_derivative_over_radius = 3
+        orbital_energy_parameters(1) = 1
+        orbital_origin_exponents(1) = 2
+        call allocate_radial_orbital_set(orbitals,1,io)
+        if (io /= 0) error stop "fixture allocation"
+        orbitals%last_grid_index = 5
+        orbitals%large_components(5,1) = 7
+        orbitals%small_components(5,1) = -2
+        do model = 0,2,2
+            nuclear_model_parameter_count = model
+            open(newunit=file,file=path,status="new",form="unformatted")
+            write(file) repeat("x",4096)
+            close(file)
+            call open_rci_restart_file(file,path,.false.)
+            if (model == 0) then
+                call write_rci_restart_header(file)
+            else
+                call write_rci_restart_header(file,run_id=generation)
+            end if
+            saved_shift = 0
+            call scan_rci_matrix_block(file,1,1,1,0,1,header_status,count,saved_shift)
+            if (header_status /= iostat_end .or. count /= 0) error stop "stale rows after cold header"
+            call write_matrix_header(file,1,1,0,1)
+            call write_matrix_row(file,1,1,1,0.0_real64,[2.0_real64],[1])
+            close(file)
+            open(newunit=file,file=path,status="old",form="unformatted")
+            read(file) signature
+            if (signature /= "ci-restart") error stop "legacy signature"
+            do io = 2,9
+                read(file)
+            end do
+            read(file) count
+            if (count /= 1) error stop "legacy header boundary"
+            close(file)
+            call open_rci_restart_file(file,path,.true.)
+            if (model == 0) then
+                call read_rci_restart_header(file)
+            else
+                call read_rci_restart_header(file,run_id=restored)
+                if (any(restored /= generation)) error stop "shard generation"
+            end if
+            if (nuclear_model_parameter_count /= model .or. orbitals%last_grid_index(1) /= 5 .or. &
+                nint(orbitals%small_components(5,1)) /= -2) error stop "header round trip"
+            stored_matrix_element_count = 0
+            hamiltonian_energy_shift = 0
+            call scan_rci_matrix_block(file,1,1,1,0,1,header_status,count,saved_shift)
+            if (header_status /= 0 .or. count /= 1) error stop "stream header boundary"
+            close(file,status="delete")
+        end do
+        deallocate(csf_counts_by_block,csf_cutoff_by_block,orbitals)
+    end subroutine
+
+    ! Cross-read each writer with the other reader, including nonzero shifts and signed zeros.
+    subroutine check_record_layout()
+        integer :: file, count, indices(3), header(4)
+        real(real64) :: values(3), saved_shift
+        real(real64), parameter :: expected(*) = [-0.0_real64,1.25_real64,-3.5_real64]
+        integer, parameter :: partners(*) = [1,2,4]
+
+        character(*), parameter :: path = "rci-compatibility.test"
+
+        open(newunit=file,file=path,status="new",access="stream",form="unformatted")
+        call write_matrix_header(file,4,3,0,1)
+        call write_matrix_row(file,1,4,3,0.25_real64,expected,partners)
+        close(file)
+        open(newunit=file,file=path,status="old",form="unformatted")
+        read(file) header
+        if (any(header /= [4,3,0,1])) error stop "changed restart header layout"
+        read(file) count,saved_shift,values,indices
+        call check_payload(count,saved_shift,values,indices)
+        write(file) 4,3,0,1
+        write(file) 3,0.25_real64,expected,partners
+        close(file)
+        open(newunit=file,file=path,status="old",access="stream",form="unformatted")
+        call mark_rci_block(file)
+        call read_matrix_header(file,4,0,1,cutoff=3)
+        call read_matrix_row(file,4,count,values,indices,row_shift=saved_shift)
+        call mark_rci_block(file)
+        rewind(file)
+        call read_matrix_header(file,4,0,1,cutoff=3)
+        call read_matrix_row(file,4,count,values,indices,row_shift=saved_shift)
+        call check_payload(count,saved_shift,values,indices)
+        close(file,status="delete")
+    end subroutine
+
+    subroutine check_payload(count,saved_shift,values,indices)
+        integer, intent(in) :: count,indices(3)
+        real(real64), intent(in) :: saved_shift,values(3)
+        real(real64), parameter :: expected(*) = [-0.0_real64,1.25_real64,-3.5_real64]
+        if (count /= 3 .or. any(indices /= [1,2,4])) error stop "changed restart row layout"
+        if (transfer(saved_shift,0_int64) /= transfer(0.25_real64,0_int64)) error stop "changed shift"
+        if (any(transfer(values,[0_int64]) /= transfer(expected,[0_int64]))) error stop "changed values"
+    end subroutine
+
+    subroutine check_large_position()
+        integer(int64), parameter :: start = 2_int64**31+17
+        integer(int64) :: finish
+        integer :: file
+
+        open(newunit=file,status="scratch",access="stream",form="unformatted")
+        write(file,pos=start-1) "x"
+        call write_matrix_header(file,1,1,1,2)
+        rewind(file)
+        call read_matrix_header(file,1,1,2,cutoff=1)
+        inquire(unit=file,pos=finish)
+        if (finish /= start+24) error stop "large-offset empty shard"
+        close(file)
+    end subroutine
+
     subroutine write_row(block,index)
         integer, intent(in) :: block,index
         integer :: entries, j
         entries = 1
         if (block == 4 .and. index == 740645) entries = 13108
         if (block == 4 .and. index == 740693) entries = 10922
-        write(unit) entries, 0.0_real64, (real(j,real64),j=1,entries), (j,j=index-entries+1,index)
+        call write_matrix_row(unit,block,index,entries,0.0_real64, &
+            [(real(j,real64),j=1,entries)],[(j,j=index-entries+1,index)])
     end subroutine
 
     subroutine check_scan(block,order,expected_rows)
@@ -81,7 +246,21 @@ contains
 
     subroutine check_block(block,order,expected_rows)
         integer, intent(in) :: block,order,expected_rows
-        call revisit_rci_block(unit,order,rank,ranks)
-        call check_scan(block,order,expected_rows)
+        integer :: index, entries, seen
+        integer, allocatable :: partners(:)
+        real(real64), allocatable :: values(:)
+        integer(int64) :: expected_end, actual_end
+
+        inquire(unit=unit,pos=expected_end)
+        rewind(unit)
+        call read_matrix_header(unit,order,rank,ranks,cutoff=order,block=block)
+        allocate(partners(order),values(order))
+        seen = 0
+        do index = rank+1,order,ranks
+            call read_matrix_row(unit,index,entries,values,partners)
+            seen = seen+1
+        end do
+        inquire(unit=unit,pos=actual_end)
+        if (seen /= expected_rows .or. actual_end /= expected_end) error stop "absolute block read ended at wrong position"
     end subroutine
 end program

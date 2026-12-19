@@ -22,8 +22,7 @@ contains
         use hamiltonian_correction_flags, only: include_transverse_interaction
         use breit_core_occupations, only: breit_core_orbital_occupations
         use subshell_occupation_class, only: classify_subshell_occupation
-        use rci_restart_records, only: scan_rci_matrix_block
-        use input_error_handling, only: fail_input_io
+        use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header
 
         use mpi_io_errors, only: abort_input_mpi
         use mpi_state, only: mpi_allreduce, mpi_bcast, mpi_comm_world, mpi_logical, mpi_lor
@@ -43,7 +42,7 @@ contains
         real(real64) :: csf_self_energies(*)
 
         ! Local declarations
-        integer :: restart_rows_read, io_status, local_row_count, first_unrestored_csf_index, write_status
+        integer :: restart_rows_read, io_status, local_row_count, first_unrestored_csf_index
         integer :: core_orbital_index
         integer :: occupation_csf_index
         type(reuse_block) :: cache
@@ -76,9 +75,8 @@ contains
 
         ! The scan left us at the first unwritten record, including a clean EOF.
         if (io_status /= 0) then
-            write(restart_matrix_unit, iostat=write_status) csf_count, active_csf_cutoffs(1), mpi_rank, mpi_process_count
-            if (write_status /= 0) call fail_input_io(write_status, restart_matrix_unit, &
-                "RCI writing block header", abort_input_mpi)
+            call write_matrix_header(restart_matrix_unit, csf_count, active_csf_cutoffs(1), mpi_rank, &
+                mpi_process_count, abort_input_mpi)
         end if
 
         if (include_transverse_interaction .and. restart_rows_read < local_row_count) then

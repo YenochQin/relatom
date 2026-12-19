@@ -4,9 +4,10 @@ program ci_initial_failure
     use, intrinsic :: iso_fortran_env, only: real64
     use initialize_dense_eigenvectors_interface, only: initialize_dense_eigenvectors
     use initialize_sparse_eigenvectors_interface, only: initialize_sparse_eigenvectors
+    use rci_restart_records, only: write_matrix_header, write_matrix_row
     use ci_restart_units, only: restart_matrix_unit
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 #ifdef CHECK_MPI
-    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use mpi_state, only: mpi_init, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_rank, mpi_process_count, mpi_finalize
 #endif
     implicit none (type, external)
@@ -14,11 +15,9 @@ program ci_initial_failure
     integer :: column, offset
     real(real64) :: basis((n+1)*roots), packed(leading*(leading+1)/2)
     real(real64), allocatable :: diagonal(:)
-    character(8) :: storage
+    character(8) :: storage, fault
 #ifdef CHECK_MPI
     integer :: status
-    character(8) :: fault
-    call get_command_argument(2,fault)
     call mpi_init(status)
     call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
@@ -27,24 +26,38 @@ program ci_initial_failure
 #endif
 
     call get_command_argument(1,storage)
+    call get_command_argument(2,fault)
     basis = -99
     if (storage == "disk") then
-        open(newunit=restart_matrix_unit,status="scratch",form="unformatted")
-        write(restart_matrix_unit) n,n,mpi_rank,mpi_process_count
+        open(newunit=restart_matrix_unit,status="scratch",access="stream",form="unformatted")
+        call write_matrix_header(restart_matrix_unit,n,n,mpi_rank,mpi_process_count)
         do column = mpi_rank+1,n,mpi_process_count
-#ifdef CHECK_MPI
-            ! Only the worker's last column, outside the leading block, is damaged.
-            if (mpi_rank == 1 .and. column == n) then
+            ! Damage the last row only, outside the leading submatrix (worker 1 with two ranks).
+            if (column == n) then
                 if (fault == "badrow") then
-                    write(restart_matrix_unit) 1,0.0_real64,real(column,real64),column-1
+                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column-1,24
                     cycle
                 else if (fault == "badvalue") then
-                    write(restart_matrix_unit) 1,0.0_real64,ieee_value(0.0_real64,ieee_quiet_nan),column
+                    write(restart_matrix_unit) 24,1,0.0_real64,ieee_value(0.0_real64,ieee_quiet_nan),column,24
+                    cycle
+                else if (fault == "badshift") then
+                    write(restart_matrix_unit) 24,1,ieee_value(0.0_real64,ieee_quiet_nan),real(column,real64),column,24
+                    cycle
+                else if (fault == "repeat") then
+                    write(restart_matrix_unit) 48,3,0.0_real64,[1.0_real64,2.0_real64,3.0_real64],1,1,column,48
+                    cycle
+                else if (fault == "count") then
+                    write(restart_matrix_unit) 108,huge(0),0.0_real64,[(1.0_real64,offset=1,n)],[(offset,offset=1,n)],108
+                    cycle
+                else if (fault == "marker") then
+                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column,23
+                    cycle
+                else if (fault == "trunc") then
+                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column
                     cycle
                 end if
             end if
-#endif
-            write(restart_matrix_unit) 1,0.0_real64,real(column,real64),column
+            call write_matrix_row(restart_matrix_unit,1,column,1,0.0_real64,[real(column,real64)],[column])
         end do
 #ifdef CHECK_MPI
         call initialize_sparse_eigenvectors(leading,n,roots,basis,0.0_real64,1,diagonal)

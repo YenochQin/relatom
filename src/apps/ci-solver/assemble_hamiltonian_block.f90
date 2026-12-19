@@ -39,7 +39,7 @@ contains
         use rci_matrix_reuse, only: rci_element_cutoff, reuse_block, open_reuse_block, load_reuse_row, &
             take_reused_element, finish_reuse_block
         use ci_restart_units, only: restart_matrix_unit
-        use input_error_handling, only: fail_input_io
+        use rci_restart_records, only: write_matrix_row
         use scf_previous_eigenvectors, only: previous_csf_mixing_coefficients
         use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
 
@@ -89,8 +89,6 @@ contains
                 & ket_orbital_index, &
             breit_integral_type, diagonal_integral_orbital_index
         integer :: core_orbital_index
-        integer :: stored_entry_index, write_status
-        character(88) :: write_context
         type(reuse_block) :: cache
         logical :: reuse_row
         real(real64) :: matrix_element, prerun_weight_product, one_body_angular_coefficient, coulomb_angular_coefficient, &
@@ -353,14 +351,8 @@ contains
             if (estimate_self_energy .and. .not. reuse_row) hamiltonian_values(stored_row_element_count) = &
                 & hamiltonian_values(stored_row_element_count) + csf_self_energies(bra_csf_index)
             ! Write the completed sparse row to the restart file.
-            write (restart_matrix_unit, iostat=write_status) stored_row_element_count, closed_shell_breit_shift, &
-                & (hamiltonian_values(stored_entry_index), stored_entry_index = &
-                & 1, stored_row_element_count), &
-                (matrix_partner_indices(stored_entry_index), stored_entry_index = 1, stored_row_element_count)
-            if (write_status /= 0) then
-                write(write_context, "(a,i0,a,i0)") "RCI writing block ", symmetry_block_index, " row ", bra_csf_index
-                call fail_input_io(write_status, restart_matrix_unit, trim(write_context))
-            end if
+            call write_matrix_row(restart_matrix_unit, symmetry_block_index, bra_csf_index, stored_row_element_count, &
+                closed_shell_breit_shift, hamiltonian_values, matrix_partner_indices)
             ! Accumulate the diagonal before adding the closed-shell Breit shift.
             hamiltonian_energy_shift = hamiltonian_energy_shift + hamiltonian_values(stored_row_element_count)
 

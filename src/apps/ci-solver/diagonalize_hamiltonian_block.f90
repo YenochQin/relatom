@@ -13,13 +13,14 @@ contains
         & in_memory_storage_word_limit,block_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use rci_disk_product, only: report_storage_choice
         use solver_memory, only: eigensolver_plan, check_serial_solver, ci_direct, ci_disk, ci_sparse, local_packed_count
         use memory_budget, only: checked_add
         use solver_dimensions, only: davidson_options, davidson_workspace_size
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use rci_matrix_file_position, only: revisit_rci_block
+        use rci_restart_records, only: read_matrix_header, read_matrix_row
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, stored_segment_end_offsets, &
             matrix_partner_indices
         use orbital_csf_basis, only: csf_count
@@ -64,9 +65,8 @@ contains
         integer :: storage_status, initial_order, block_number
         integer(int64) :: matrix_offset, local_packed_element_count
         integer(int64) :: estimated_sparse_storage_words
-        integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, file_csf_count, &
-            & file_first_order_cutoff, file_mpi_rank, &
-            file_mpi_process_count, selected_position, stored_entry_count, stored_entry_index, first_requested_root_index, &
+        integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, &
+            selected_position, stored_entry_count, stored_entry_index, first_requested_root_index, &
                 & computed_root_count, source_position, matrix_storage_mode, &
                 & subspace_limit, &
             real_workspace_size, integer_workspace_size, iteration_limit, expansion_block_size, eigenvalue_offset, &
@@ -75,8 +75,7 @@ contains
                 & level_index, dominant_csf_index
         integer :: selected_level_index
         integer :: component_csf_index
-        real(real64) :: stored_closed_shell_breit_shift, &
-            eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
+        real(real64) :: eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 & dominant_amplitude_magnitude, &
             & amplitude_magnitude, absolute_eigenvalue_tolerance
 
@@ -104,6 +103,8 @@ contains
             if (estimated_sparse_storage_words < 0) error stop "CI sparse size overflow"
             matrix_storage_mode = merge(ci_disk,ci_sparse,estimated_sparse_storage_words > in_memory_storage_word_limit)
         end if
+        call report_storage_choice(block_number,csf_count,matrix_storage_mode,stored_matrix_element_count, &
+            in_memory_storage_word_limit,.false.)
         computed_root_count = highest_active_level_index-first_requested_root_index+1
         subspace_limit = options%subspace_limit(csf_count,computed_root_count)
         real_workspace_size = davidson_workspace_size(csf_count,computed_root_count,subspace_limit)
@@ -121,7 +122,6 @@ contains
             csf_mixing_coefficients(1) = 1.0_real64
 
         else
-            call revisit_rci_block(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
             if (csf_count <= options%direct_diagonalization_limit) then
                 packed_element_count = int(local_packed_count(csf_count,0,1))
                 if (mpi_rank == 0) then
@@ -140,16 +140,12 @@ contains
                 allocate(real_workspace(csf_count), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
                 allocate(matrix_partner_indices(csf_count))
-                read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
-                if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) stop &
-                    "diagonalize_hamiltonian_block:1"
+                call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
 
                 do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
                     matrix_offset = int(matrix_row_index,int64)*(matrix_row_index - 1)/2
-                    read (restart_matrix_unit) stored_entry_count, stored_closed_shell_breit_shift, &
-                        & (real_workspace(stored_entry_index),stored_entry_index=1,stored_entry_count), &
-                        & (matrix_partner_indices(stored_entry_index),stored_entry_index=1,&
-                        stored_entry_count)
+                    call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
+                        real_workspace, matrix_partner_indices)
                     ! Each stored row ends with its diagonal entry.
                     do stored_entry_index = 1, stored_entry_count - 1
                         hamiltonian_values(matrix_offset+matrix_partner_indices(stored_entry_index)) = &
@@ -210,19 +206,16 @@ contains
                         matrix_offset = 0_int64
                         stored_segment_end_offsets = 0_int64
 
-                        read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
-                        if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) &
-                            stop "diagonalize_hamiltonian_block:3"
+                        call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
                         do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                            read (restart_matrix_unit) stored_entry_count, stored_closed_shell_breit_shift, &
-                                & (hamiltonian_values(stored_entry_index+matrix_offset),stored_entry_index=1,stored_entry_count), (&
-                                matrix_partner_indices(stored_entry_index + matrix_offset),stored_entry_index=1,stored_entry_count)
+                            call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
+                                hamiltonian_values(matrix_offset+1:), matrix_partner_indices(matrix_offset+1:))
                             matrix_offset = matrix_offset + stored_entry_count
                             hamiltonian_values(matrix_offset) = hamiltonian_values(matrix_offset) - hamiltonian_energy_shift
                             matrix_diagonal(matrix_row_index) = hamiltonian_values(matrix_offset)
                             stored_segment_end_offsets(matrix_row_index) = matrix_offset
-
                         end do
+                        if (matrix_offset /= stored_matrix_element_count) error stop "Incomplete CI sparse storage"
                     else
                         ! Read the restart rows into packed dense storage.
                         write (summary_output_unit, *) &
@@ -243,16 +236,12 @@ contains
                         if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
                         allocate(matrix_partner_indices(csf_count))
 
-                        read (restart_matrix_unit) file_csf_count, file_first_order_cutoff, file_mpi_rank, file_mpi_process_count
-                        if (csf_count/=file_csf_count .or. mpi_rank/=file_mpi_rank .or. file_mpi_process_count/=mpi_process_count) &
-                            stop "diagonalize_hamiltonian_block:4"
+                        call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
 
                         matrix_offset = 0_int64
                         do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                            read (restart_matrix_unit) stored_entry_count, stored_closed_shell_breit_shift, &
-                                & (real_workspace(stored_entry_index),stored_entry_index=1,stored_entry_count), &
-                                & (matrix_partner_indices(stored_entry_index),&
-                                stored_entry_index=1,stored_entry_count)
+                            call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
+                                real_workspace, matrix_partner_indices)
                             real_workspace(stored_entry_count) = real_workspace(stored_entry_count) - hamiltonian_energy_shift
                             matrix_diagonal(matrix_row_index) = real_workspace(stored_entry_count)
                             do stored_entry_index = 1, stored_entry_count
