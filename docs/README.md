@@ -61,9 +61,9 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | I6 诊断与合成验证已接入，实算、多节点与默认切换待验。统一节点与作业内存采样、MPI 预算、角系数外排、MCDHF 收缩缓存和 Hamiltonian/Davidson 分配前预检。 |
+| [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
-| [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。跨节点和大规模验收待完成。 |
+| [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。同轮重建与三项检查由 Plan 0019 评价器实现。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
@@ -76,6 +76,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Cd I 角系数与自适应内存联合验收](reviews/evidence-0057-cd-i-angular-memory.md) | Plan 0023-1 与 0024。作业 101 记录旧序位差和 AS3 外排收益。作业 103 定位预算开销，104 的 AS2 复核通过 21 组，修复后配对耗时相对 H 为 +0.253%。 |
 | [Zn I 轨道误差平台与独立径向残差](reviews/evidence-0056-zn-i-as2-radial-defects.md) | Plan 0021 E4 首阶段。分解范数和正交约束的影响，检查离散区间与导数残差，说明临时跳过轨道的风险。 |
 | [Zn I 奇宇称 AS2 联合停止与逐轮诊断](reviews/evidence-0055-zn-i-as2-scf-stopping.md) | Plan 0021 E1–E3。复现第 9 轮能量停止，比较第 18、19 轮联合停止与 100 轮固定轨迹的能量、混合和径向变化。 |
 | [Zn I 奇宇称 AS2 完整 MCDHF](reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md) | Plan 0021 D8/E。分离冷启动、热启动与直接解耗时，比较能量、混合向量和径向 P、Q，记录能量先达标的停止路径。 |

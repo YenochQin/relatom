@@ -3,7 +3,7 @@ program mpi_memory_budget_probe
     use mpi_f08
     use mpi_runtime, only: initialize_mpi_runtime
     use angular_sort_budget_mpi, only: plan_sort_budget
-    use angular_sort_budget, only: sort_policy,auto_policy
+    use angular_sort_budget, only: sort_policy,auto_policy,read_sort_policy
     use solver_memory, only: solver_requirements
     use mpi_solver_memory, only: check_mpi_solver
     use mpi_memory_budget
@@ -12,6 +12,7 @@ program mpi_memory_budget_probe
     use memory_snapshot, only: snapshot, group_identity, sample_memory
     implicit none (type, external)
     type(mpi_comm) :: domain,partition
+    type(sort_policy) :: sorting
     type(memory_request) :: request
     type(memory_grant) :: result
     type(snapshot) :: data
@@ -32,7 +33,10 @@ program mpi_memory_budget_probe
             stop
         end block
     end if
-    call open_memory_domain(domain,mode,auto_policy,1048576_int64)
+    sorting = read_sort_policy()
+    call require(sorting%mode == auto_policy,'default MPI sorting policy')
+    sorting%cap = 1048576_int64
+    call open_memory_domain(domain,mode,sorting%mode,sorting%cap)
     call require(mode == merge(0,2,n == 2),'report mode')
     call mpi_comm_size(domain,local_size)
     call require(local_size == n,'fixture requires one physical node')
@@ -43,7 +47,7 @@ program mpi_memory_budget_probe
     call sample_memory(data,detail=.true.,identity=identity)
     call coordinate_memory(domain,data,identity,request,result)
     call require(result%members == n .and. result%owner == 0,'shared owner')
-    call plan_sort_budget(domain,mode,sort_policy(auto_policy,1048576_int64),1,9,rank,n,1,n,capacity)
+    call plan_sort_budget(domain,mode,sorting,1,9,rank,n,1,n,capacity)
     call require(capacity >= 1 .and. capacity <= 3744,'automatic cap')
     if (rank > 0) call require(capacity == 1,'empty rank minimum')
     call check_contractions()
@@ -163,6 +167,7 @@ contains
             end if
         end associate
         call reset_density_epochs(parallel=.true.)
+        call require(policy%mode == auto_policy,'default MPI contraction policy')
         call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == 'direct'))
         call begin_density_epoch()
         call plan_density_epoch(cache_domain)

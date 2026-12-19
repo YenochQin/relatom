@@ -18,10 +18,9 @@ module angular_sort_budget
         character(24) :: source = 'unknown_headroom'
     end type
 contains
-    function read_sort_policy(parallel) result(policy)
-        logical, intent(in) :: parallel
+    function read_sort_policy() result(policy)
         type(sort_policy) :: policy
-        policy = read_memory_policy(parallel,'RELATOM_ANGULAR_SORT_MIB',.false.)
+        policy = read_memory_policy('RELATOM_ANGULAR_SORT_MIB',.false.)
     end function
 
     pure integer(int64) function slot_bytes(channels)

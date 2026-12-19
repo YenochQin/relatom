@@ -70,13 +70,14 @@ contains
         end select
     end function
 
-    function read_memory_policy(parallel,variable,allow_zero) result(policy)
-        logical, intent(in) :: parallel,allow_zero
+    function read_memory_policy(variable,allow_zero) result(policy)
+        logical, intent(in) :: allow_zero
         character(*), intent(in) :: variable
         type(memory_policy) :: policy
         integer :: status
         character(32) :: value
-        policy%mode = read_policy_mode(merge(report_policy,auto_policy,parallel))
+        ! Sorting and contraction caches share a default. Solver enforcement is opt-in.
+        policy%mode = read_policy_mode(auto_policy)
         call get_environment_variable(variable,value,status=status)
         if (status == 1) return
         policy%cap = checked_product(parse_size(value),mib)

@@ -89,7 +89,7 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
-        policy = read_sort_policy(.false.)
+        policy = read_sort_policy()
         output%adaptive = policy%mode /= report_policy
         output%sort_capacity = channel_capacity(size(channels),1,mpi_rank,symmetry_block_index,policy,limits, &
             columns=csf_count)

@@ -23,12 +23,15 @@ def main(command: list[str]) -> None:
         (group.parent / "cgroup.controllers").write_text("memory\n")
         (group / "memory.max").write_text("1000\n")
         baseline = 700 if mpi else 800
-        for policy, gap in (("auto", 0), ("auto", 1), ("fixed", 1), ("report", 1)):
+        for policy, gap in (("", 1), ("auto", 0), ("auto", 1), ("fixed", 1), ("report", 1)):
             used = baseline + gap
             (group / "memory.current").write_text(f"{used}\n")
-            env = os.environ | {"RELATOM_MEMORY_POLICY": policy, "RELATOM_MEMORY_REPORT": "summary"}
+            env = os.environ | {"RELATOM_MEMORY_REPORT": "summary"}
+            env.pop("RELATOM_MEMORY_POLICY", None)
+            if policy:
+                env["RELATOM_MEMORY_POLICY"] = policy
             result = subprocess.run([*command, root], env=env, capture_output=True, text=True, timeout=10)
-            reject = gap == 1 and policy != "report"
+            reject = gap == 1 and policy in ("auto", "fixed")
             assert (result.returncode != 0) == reject, result
             assert ("reached allocation boundary" in result.stdout) != reject, result
             assert f"deficit_B={gap} " in result.stderr, result

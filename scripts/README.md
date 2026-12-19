@@ -36,11 +36,15 @@
 
 [Plan 0024](../docs/plans/plan-0024-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
 六个程序均接受 `RELATOM_MEMORY_REPORT=off|summary|detail`，未设置时关闭。MPI 各 rank 需使用相同设置。
-建议先对既有作业单独采集诊断，计时和外部内存采样时关闭详细输出。以下命令只设置当前 fish 块中的环境变量。
+Linux 单节点上，未设置 `RELATOM_MEMORY_POLICY` 时，串行和 MPI 的角系数排序与 MCDHF 收缩缓存均按 `auto` 工作。
+求解器默认检查尺寸，开启报告可查看估算。显式指定 `auto` 或 `fixed` 还会让 MCDHF 和 CI 求解器在已知预算不足时提前停止。
+`report` 恢复旧排序与缓存策略。上限可分别用 `RELATOM_ANGULAR_SORT_MIB` 和 `RELATOM_CONTRACTION_MIB` 约束。
+
+以下示例采集默认策略的诊断，计时和外部内存采样时关闭详细输出。
 
 ```fish
 begin
-    set -lx RELATOM_MEMORY_POLICY report
+    # 如已导出 RELATOM_MEMORY_POLICY，请在未设置该变量的环境中采集默认策略。
     set -lx RELATOM_MEMORY_REPORT detail
     # 在这里调用已有的作业脚本，将标准错误单独保存到 memory.log
 end
@@ -67,7 +71,7 @@ end
   每个方向的逻辑字节数，包含帧头尾。未采集记为 `null`。`max_single_observation` 是单次最大值。
   不能把旧 `stage_totals.records` 的跨块和当作峰值，也不能把不同 rank 的峰值相加作为节点实测值。
 - Linux 采样依赖可读的 procfs 和 cgroup v2。SLURM 配额只用于诊断。日志只保存作用域类型，不输出完整 cgroup 路径。
-  多节点部署前需按实际作业系统核对限制可见性，保留原有分支和显式上限作为对照。
+  部署前需按实际作业系统核对单节点内存限制的可见性，保留原有分支和显式上限作为对照。
 
 ## 跨基组 LBL 角系数复用
 

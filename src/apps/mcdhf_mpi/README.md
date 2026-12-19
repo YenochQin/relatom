@@ -34,8 +34,8 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 ## 稀疏密度策略
 
-MPI 默认使用 `RELATOM_MEMORY_POLICY=report`，保留原有默认 64 MiB/rank 上限。显式设置 `auto`
-可启用节点协调。所有 rank 的策略、缓存上限、密度模式和报告级别应相同。EAL 在首次扫描前协调一次，
+未设置 `RELATOM_MEMORY_POLICY` 时，MPI 收缩缓存默认使用 `auto`，按节点协调后的额度增长。
+所有 rank 的策略、缓存上限、密度模式和报告级别应相同。EAL 在首次扫描前协调一次，
 EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分组循环内不发起预算集合通信。
 [Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 `auto` 允许超过旧上限。
 `fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。

@@ -301,7 +301,7 @@
   不得用不同块大小算加速比。对满节点补做紧凑和分散绑定，优先检查 0/24 号核是否受采样器、系统或启动器干扰。
 - [ ] 在一个 NUMA 域内、跨域和跨插槽逐步增加并发，记录页归属、远端访问、内存带宽、缺页及 CPU 计数器。
   独立比较首触布局或每域只读副本，计算总内存成本。先排除共享窗口释放屏障等待。未经证明不改共享拓扑。
-  跨节点若涉及生产部署，单独确认每节点域、领导者广播、每 rank 临时根可见性和汇总规则。
+  本轮按单节点验收，保留节点内 NUMA 域、进程绑定和共享窗口分析。
 
 
 ## 5. C · 临时通道的有界批量读写方案
@@ -494,8 +494,8 @@
 - [ ] GNU 16 Release 和诊断构建先覆盖小夹具；oneAPI ifx、AOCC aof 各用独立 Release 目录。
   逐套核对 [CTest 注册条件](../../test/CMakeLists.txt)、V3 描述符工具、MPI 启动器与 Fortran 模块。
   不把未注册、跳过、仅编译或启动失败写成通过。生产计时不用诊断构建。
-- [ ] 串行参考、MPI 1/2/4 rank、非均匀和空分区必须分开列。随后在同一版本做 48 rank 的真实对照。
-  如有多节点目标，增加跨节点布局和单节点结果的独立比较。跨编译器读写最终文件时不交换临时通道。
+- [ ] 串行参考、MPI 1/2/4 rank、非均匀和空分区必须分开列。已完成[Cd I 单节点 48 rank 联合验收](../reviews/evidence-0057-cd-i-angular-memory.md)。
+  跨编译器读写最终文件时不交换临时通道。
 - [ ] 在已有 `configure_toolchains`、`mcp_compare`、`serial_mcp_identity`、`mcdhf_mcp_paths`、
   `spin-angular_mpi_descriptors`、`spin-angular_lbl_reuse`、`spin-angular_pair_coefficients`、
   `spin-angular_version_comparison`、`spin-angular_reuse`、`descriptor_v3_calculations_serial`
@@ -549,7 +549,7 @@ and $python scripts/spin_angular_compare.py compare "$reference_dir" "$candidate
 2. D/E 每次只改变一个优化，F 按程序独立记录。参考构建、原始输入和已验证的最终分片始终可用。
    回退时撤销该步代码或恢复构建设置，用干净目录重新生成临时通道；禁止用一种编码继续读取另一种编码的半成品。
    若发现最终格式、物理模型、用户输入或容量规则必须变化，另写设计并单独审批。
-3. 完成后分别记录 ifx 和 AOCC 的归因、三套工具链的结构与物理结果、单机与跨节点范围、适用和未适用场景、
+3. 完成后分别记录 ifx 和 AOCC 的归因、三套工具链的结构与物理结果、单节点进程布局、适用和未适用场景、
    资源代价及回退步骤。按[文档索引](../README.md)增补验证证据。每个阶段须有通过、否决或带理由的不适用结论；
    缺失所需对照、未解释的偏差、失败复现未解决及尚未执行的必要验证均保持未完成。
 

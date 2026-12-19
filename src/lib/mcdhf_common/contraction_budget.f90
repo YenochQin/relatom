@@ -27,7 +27,7 @@ contains
 
         parallel_cache = .false.
         if (present(parallel)) parallel_cache = parallel
-        policy = read_memory_policy(parallel_cache,'RELATOM_CONTRACTION_MIB',.true.)
+        policy = read_memory_policy('RELATOM_CONTRACTION_MIB',.true.)
         call get_environment_variable('RELATOM_DENSITY_MODE',value,status=status)
         if (status == 1) value = 'block'
         if ((status /= 0 .and. status /= 1) .or. (value /= 'direct' .and. value /= 'block')) &

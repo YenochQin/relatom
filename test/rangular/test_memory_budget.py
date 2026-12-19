@@ -88,8 +88,13 @@ def compatibility() -> None:
 
 
 def policies() -> None:
-    for policy, cap, expected in (("auto", "", 479349), ("auto", "64", 239674), ("auto", "1", 3744)):
-        settings = {**ENV, "RELATOM_MEMORY_POLICY": policy}
+    for policy, cap, expected in (
+        ("", "", 479349), ("", "1", 3744), ("fixed", "", 239674),
+        ("auto", "", 479349), ("auto", "64", 239674), ("auto", "1", 3744),
+    ):
+        settings = ENV.copy()
+        if policy:
+            settings["RELATOM_MEMORY_POLICY"] = policy
         if cap:
             settings["RELATOM_ANGULAR_SORT_MIB"] = cap
         result = subprocess.run([BINARY], env=settings, capture_output=True, text=True, check=True)

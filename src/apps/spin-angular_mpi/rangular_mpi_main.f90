@@ -79,7 +79,7 @@ program rangular_mpi_main
         startup_directory, permanent_directory, scratch_directory, "RANGULAR_MPI", banner=spin_angular_banner, &
             startup=spin_angular_startup, &
         input_files=angular_startup_files(""))
-    policy = read_sort_policy(.true.)
+    policy = read_sort_policy()
     call open_memory_domain(memory_domain,report_mode,policy%mode,policy%cap)
     call read_mpi_state_name(state_name)
     call read_mpi_state_settings("Use zero-first partition from CSF header? (y/n)", use_zero_first_partition)

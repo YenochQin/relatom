@@ -53,7 +53,8 @@ if(TARGET mpi_module)
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
             set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
                 WORKING_DIRECTORY "${memory_test_dir}"
-                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_MEMORY_POLICY=auto;RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
+                ENVIRONMENT_MODIFICATION "RELATOM_MEMORY_POLICY=unset:"
+                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
         endforeach()
     endif()
     # Calls the production sparse kernels with rank-local column buffers.
