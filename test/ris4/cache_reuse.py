@@ -32,17 +32,6 @@ def main() -> None:
             for path, contents in caches.items():
                 assert path.read_bytes() == contents, f"Cache reuse changed {path.name}"
 
-            legacy_caches = {
-                path.rename(path.with_name(path.name.replace(".isotope.", ".ris4."))): contents
-                for path, contents in caches.items()
-            }
-            report.unlink()
-            output = run(command, work, answers)
-            assert "One-body angular file available" in output, output
-            assert "Two-body angular file available" in output, output
-            assert report.read_bytes() == expected
-            assert all(path.read_bytes() == contents for path, contents in legacy_caches.items())
-
 
 if __name__ == "__main__":
     main()

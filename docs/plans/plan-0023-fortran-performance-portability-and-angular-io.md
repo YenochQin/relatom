@@ -473,14 +473,14 @@
 | [0023-2 · 双正交轨道与 CI 向量补偿变换](plan-0023-2-biorthogonal-angular-storage.md) | biorthtransform、biorthtransform_mpi | 先修 MPI 取整，再分离配对计算和暂存，核对两侧轨道和补偿向量。 |
 | [0023-3 · 跃迁角系数、带符号振幅与跃迁率](plan-0023-3-transition-angular-storage.md) | transition、transition_phase、transition_mpi | 固定双正交产物，先测链尾修复和径向成本。 |
 | [0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](../archive/plan-0023-4-ci-restart-matrix-storage.md) | ci-solver、ci-solver_mpi | 已归档。保留逐行 Stream，暂缓 CSR。跨轮复用由 ML 阶段验证，新签名仅做合成验证。 |
-| [0023-5 · 同位素位移的一体与二体角系数](plan-0023-5-isotope-angular-storage.md) | isotope、isotope_mpi | 先修旧名重开，按实际缓存使用决定后续投入。 |
+| [0023-5 · 同位素位移的一体与二体角系数](plan-0023-5-isotope-angular-storage.md) | isotope、isotope_mpi | 仅读写 `.isotope` 缓存，按实际使用决定后续投入。 |
 | [0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plan-0023-6-jj2lsj-transformation-storage.md) | jj2lsj_omp | 先比缓存读回与 OpenMP 直算，再决定缓存去留。 |
 
 五批独立从冻结输入启动。双正交与跃迁仅在联合验收时组合两个版本。先排查和修复局部问题，再按实测选择是否迁移文件。母计划 A–G 和 0023-1 的历史阶段编号各自保留。0023-2 至 0023-6 统一使用下列阶段名称，引用时写计划号和阶段名。
 
 #### 共同实施步骤
 
-1. **基线与修复**。保存原构建、运行库、输入、分段计时和失败样本。先复现并单独处理双正交 MPI 取整、跃迁链尾搜索与同位素旧名重开。数值修正记录前后差异，再以修正后结果为存储基线。真实计算、采样和作业提交仍需分别授权。
+1. **基线与修复**。保存原构建、运行库、输入、分段计时和失败样本。先复现并单独处理双正交 MPI 取整、跃迁链尾搜索。核对同位素串行与 MPI 使用相同的缓存文件名。数值修正记录前后差异，再以修正后结果为存储基线。真实计算、采样和作业提交仍需分别授权。
 2. **收益判断**。双正交分离完整配对和角计算，跃迁分离径向与排序，CI 核实生产磁盘路径和跨轮来源，同位素先看缓存实际使用率，jj–LSJ 先比较缓存与多线程直算。没有可重复瓶颈时提交负结果并停止相应优化，其他批次照常推进。
 3. **局部改造**。优先在所属程序或现有串行与 MPI 共用模块内验证，允许少量重复。固定旧格式和数值次序，一次只改变一个因素。参考[迁移清单](../implemented/design-0036-angular-io-migration-inventory.md)、[顺序检查](../implemented/design-0037-angular-presort-record-check.md)和[计时基线](../implemented/design-0038-angular-baseline-and-timing.md)。
 4. **可选迁移**。只对证据支持的路径改动格式、访问粒度、排序或并行策略，分别验收。列清读写者、脚本、外部消费者和版本策略。按 [0024](plan-0024-adaptive-memory-management.md) 记录并存工作区和盘量，先核实实际分支。

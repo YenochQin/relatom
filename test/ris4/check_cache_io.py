@@ -41,6 +41,17 @@ def main() -> None:
             expected = b"T" if name in ("end", "normal") else b"F"
             flags = [line.split()[-1] for line in result.stdout.splitlines() if b"AVAILABLE" in line]
             assert flags == [expected, expected], (name, result.stdout)
+            if name == "normal":
+                # A valid cache under the retired name must behave like a missing file.
+                current = work / filename
+                retired = current.rename(work / filename.replace(".isotope.", ".ris4."))
+                original = retired.read_bytes()
+                result = subprocess.run(
+                    [*command, str(whichone), "missing"], cwd=work, capture_output=True, timeout=20, check=True
+                )
+                flags = [line.split()[-1] for line in result.stdout.splitlines() if b"AVAILABLE" in line]
+                assert flags == [b"F", b"F"], (retired.name, result.stdout)
+                assert not current.exists() and retired.read_bytes() == original
     print("RIS4: one/two-body cache cases, each successful probe called twice, passed")
 
 

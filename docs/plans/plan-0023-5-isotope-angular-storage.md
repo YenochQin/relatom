@@ -1,6 +1,6 @@
 # Plan 0023-5 · 同位素位移的一体与二体角系数
 
-2026-12-19，待实施。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+2026-12-19，已移除旧名回退，性能迁移待评估。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 计算目标和实际执行分支
 
@@ -18,16 +18,16 @@
 
 ## 2. 基线与修复
 
-**旧名兼容立即单列小修，缓存性能迁移降为低优先级。** Workflows `684c1eb` 的 `relatom_script_generator/cal_standard.toml` 第 210 行默认 `save_angular_cache = false`。该设置控制保存，已有缓存仍需单独核实是否命中。无缓存且不保存的直算不承担新缓冲分配。按[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)独立推进。
+**缓存性能迁移为低优先级。** Workflows `684c1eb` 的 `relatom_script_generator/cal_standard.toml` 第 210 行默认 `save_angular_cache = false`。该设置控制保存，已有缓存仍需单独核实是否命中。无缓存且不保存的直算不承担新缓冲分配。按[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)独立推进。
 
-- [ ] [探测器](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L60)仅在新名缺失时尝试 `.ris4`。当前 [MPI 广播](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L259)只传状态与模式，随后[根进程](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L279)和[分布式读者](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L327)重新拼新名。改为每个算符返回实际路径、身份与探测结果，由根进程广播，重开后再验身份。本次保留旧名和有效 RISANG01 签名。只改命中路径传递，不改文件内容、保存路径或计算分工。
-- [ ] 用仅旧名、仅新名、两名共存、新名损坏但旧名有效、两算符各用不同名称的样本验证现有优先级。覆盖一个命中另一个需保存的根进程分支和各 rank 分布式重开。对有效命中验证未重算、未覆盖源、结果与同内容新名路径一致。新名存在但无效时按原失效策略处理，禁止绕过验证。
+- [x] 在 `812a363` 工作树上移除旧名回退。[探测器](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L60)、串行保存和 MPI 重开统一使用 `isotope_shift_cache_path`。仅有旧名时按缺失处理，各算符独立判断。保留 RISANG01 身份校验和原计算分工。
+- [x] [缓存探测回归](../../test/ris4/check_cache_io.py)对两种算符分别验证现名有效时命中，移至旧名后连续两次未命中，原文件内容不变且未创建现名文件。MPI 测试覆盖根进程探测与广播。
 - [ ] 普通场位移与 Seltzer 分开保存串行、MPI 根写、MPI 分布式的原序贡献、各级部分和与最终报告。冷算、仅一体命中、仅二体命中、全命中分别建参照。记录每列对数、项数、扫描量、实际消费量、根进程耗时及等待，列出原有乘法结合、零项处理和归约差异。
 - [ ] 单列缓存发射和数值收缩两个位置。[串行 SMS](../../src/apps/isotope/calculate_specific_mass_shift.f90#L83)在径向乘积进入收缩前写出角数据。[MPI SMS](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90#L103)在潜在写入前已跳过两种径向乘积均为零的项。现行根写走串行例程，后续并行生成不能直接打开 MPI 例程的写开关。
 
 ## 3. 收益判断与改造选择
 
-按实际工作流统计无缓存直算、首次保存、重复命中和根等待。若很少保存或复用，或总成本无改善，完成旧名修复和回归后停止。仅在缓存使用和开销有证据时进入后续步骤。
+按实际工作流统计无缓存直算、首次保存、重复命中和根等待。若很少保存或复用，或总成本无改善，完成基线回归后停止。仅在缓存使用和开销有证据时进入后续步骤。
 
 ### 局部改造 · 原序批与目录
 
@@ -59,7 +59,7 @@
 - [ ] 先由各 rank 按列发射，私有暂存后按全局列号有界拼接。逐列核对唯一归属、空列和完整性，由根进程按原序重放。再试分布式收缩和归约，分别对比旧分布式直算与根写。合并盘量、通信和重放全部计入总成本。
 
 ### 验收与回退 · 发布和失败恢复
-- [ ] 保留[身份字段](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L26)中的基组、算符、轨道基数和筛选阈值位。若后续确需新格式，各算符独立检查目录与完成状态后发布。读者按签名分派，两个文件名下的有效 RISANG01 均继续只读，新写入仅用新名和新格式。未知签名拒绝复用并提示重算。缺失或不完整与权限、设备错误分别处理，后者全体报错。验证一个算符失败不破坏另一个有效文件。
+- [ ] 保留[身份字段](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L26)中的基组、算符、轨道基数和筛选阈值位。若后续确需新格式，各算符独立检查目录与完成状态后发布。读者按签名分派，仅在现行 `.isotope` 路径下继续只读有效 RISANG01，新写入仅用新格式。未知签名拒绝复用并提示重算。缺失或不完整与权限、设备错误分别处理，后者全体报错。验证一个算符失败不破坏另一个有效文件。
 
 ## 4. 验收
 

@@ -12,7 +12,8 @@ write `name.mcdhf.isotope-shift` for MCDHF or `name.ci.isotope-shift` for CI.
 These per-state reports are the inputs to [isotope-line-shift](#isotope-line-shift). The optional
 `name.isotope.one-body.angular.cache` and `name.isotope.two-body.angular.cache`
 can be reused across mixing vectors and field models on the same ordered CSF basis.
-The reader checks previous `.ris4.*.angular.cache` files when the corresponding new files are absent.
+Both programs check only these two names. If either cache is missing, the program
+asks whether to save the recomputed coefficients for the missing operator(s).
 
 ### isotope-line-shift
 

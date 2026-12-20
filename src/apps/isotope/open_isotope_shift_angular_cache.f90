@@ -61,11 +61,6 @@ contains
         inquire(file=cache_path, exist=cache_exists, iostat=cache_io_status)
         if (cache_io_status /= 0) return
         if (.not. cache_exists) then
-            cache_path = trim(state_name)//".ris4"//cache_suffixes(operator_kind)
-            inquire(file=cache_path, exist=cache_exists, iostat=cache_io_status)
-            if (cache_io_status /= 0) return
-        end if
-        if (.not.cache_exists) then
             if (operator_kind==1) write (output_unit, *)  " One-body angular file not available"
             if (operator_kind==2) write (output_unit, *)  " Two-body angular file not available"
             cache_available = .false.
