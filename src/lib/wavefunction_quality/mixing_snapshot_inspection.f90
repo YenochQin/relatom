@@ -9,6 +9,9 @@ module mixing_snapshot_inspection
     private
     public :: inspected_mixing_block, inspected_mixing_root, inspected_mixing_snapshot, inspect_mixing_snapshot
 
+    ! Normalized vectors stay far below this. It keeps every Gram product finite.
+    real(real64), parameter :: magnitude_limit = 1.0e50_real64
+
     ! status is ok, invalid_input or unavailable for each block, root and file.
     type :: inspected_mixing_block
         integer :: block_index = 0, two_j = 0, parity = 0, csf_count = 0, level_count = 0, first_level = 0, &
@@ -107,7 +110,8 @@ contains
         real(real64), allocatable :: energies(:), coefficients(:)
         real(real64) :: shift
         character(:), allocatable :: message
-        integer :: io_status, level_index, other_index, nonfinite_csf
+        integer :: io_status, level_index, other_index, unusable_csf
+        logical :: oversized
         integer(int64) :: first_coefficient, csf_count
 
         csf_count = block%csf_count
@@ -144,12 +148,16 @@ contains
         end if
         do level_index = 1, block%level_count
             first_coefficient = (level_index-1)*csf_count
-            nonfinite_csf = first_nonfinite(coefficients(first_coefficient+1:first_coefficient+csf_count))
-            if (nonfinite_csf > 0) then
+            unusable_csf = first_unusable(coefficients(first_coefficient+1:first_coefficient+csf_count), oversized)
+            if (unusable_csf > 0) then
                 roots(level_index)%status = "invalid_input"
-                roots(level_index)%reason = "nonfinite coefficient at CSF "//integer_string(nonfinite_csf)
+                if (oversized) then
+                    roots(level_index)%reason = "coefficient beyond 1e50 at CSF "//integer_string(unusable_csf)
+                else
+                    roots(level_index)%reason = "nonfinite coefficient at CSF "//integer_string(unusable_csf)
+                end if
                 block%status = "invalid_input"
-                block%reason = "nonfinite coefficients"
+                block%reason = "unusable coefficients"
                 cycle
             end if
             associate(vector => coefficients(first_coefficient+1:first_coefficient+csf_count))
@@ -206,18 +214,26 @@ contains
         block%gram_available = .true.
     end subroutine measure_gram_error
 
-    integer function first_nonfinite(values) result(position)
+    ! Return the first nonfinite or oversized value. Finiteness is tested before any comparison.
+    integer function first_unusable(values, oversized) result(position)
         real(real64), intent(in) :: values(:)
+        logical, intent(out) :: oversized
         integer :: value_index
 
         position = 0
+        oversized = .false.
         do value_index = 1, size(values)
             if (.not. ieee_is_finite(values(value_index))) then
                 position = value_index
                 return
             end if
+            if (abs(values(value_index)) > magnitude_limit) then
+                position = value_index
+                oversized = .true.
+                return
+            end if
         end do
-    end function first_nonfinite
+    end function first_unusable
 
     function integer_string(value) result(text)
         integer, intent(in) :: value

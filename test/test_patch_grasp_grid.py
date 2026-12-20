@@ -48,6 +48,16 @@ def fixture(root: Path) -> None:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SCRIPT.parents[1] / relative, path)
+        if relative == grid.SUITE_CONFIG_FILE:
+            # The synthetic fixture starts at 590 even in an expanded build tree.
+            path.write_text(
+                re.sub(
+                    r"\bmax_radial_points\s*=\s*\d+",
+                    "max_radial_points = 590",
+                    path.read_text(),
+                    count=1,
+                )
+            )
     for relative in grid.SUITE_GRID_FILES:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -568,6 +578,29 @@ class PatchGridTests(unittest.TestCase):
         restoration = grid.restore_plan(backup, root)
         grid.write_changes(root, restoration)
         self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+
+    def test_inspection_rebuild_is_not_a_production_grid(self) -> None:
+        root = Path(self.temporary.name) / "suite-fixture"
+        fixture(root)
+        path = root / "src/lib/wavefunction_quality/radial_grid_identification.f90"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(
+            "use radial_grid_state\n"
+            "radial_grid_scale = charge_scale/nuclear_charge\n"
+            "transformed_grid_step = grid_step\n"
+            "asymptotic_grid_step = 0.0_real64\n"
+        )
+        inspection = path.with_name("radial_snapshot_inspection.f90")
+        inspection.write_text(
+            "use atomic_calculation_state\n"
+            "working_tolerance = snapshot%node_working_tolerance\n"
+        )
+        changes = grid.plan(root, grid.Settings(nnnp=737, n=590), capacity_only=True)
+        self.assertNotIn(inspection.relative_to(root).as_posix(), {c.relative for c in changes})
+        self.assertNotIn(path.relative_to(root).as_posix(), {c.relative for c in changes})
+        path.write_text(path.read_text() + "transformed_grid_step = 0.04_real64\n")
+        with self.assertRaisesRegex(ValueError, "unrecognized grid initializer"):
+            grid.plan(root, grid.Settings(nnnp=737, n=590), capacity_only=True)
 
     def test_suite_unknown_initializer_blocks_changes(self) -> None:
         root = Path(self.temporary.name) / "suite-fixture"

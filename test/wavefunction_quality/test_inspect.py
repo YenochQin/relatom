@@ -299,6 +299,12 @@ def check_wavefunction_rejections(harness: Harness) -> None:
     def reserved(path: Path) -> None:
         patch(path, WFN_HEADER + 12, struct.pack("<i", 7))
 
+    def oversized_amplitude(path: Path) -> None:
+        patch(path, wfn_value_offset(4, rows, 1, 20), struct.pack("<d", 1.0e60))
+
+    def oversized_radius(path: Path) -> None:
+        patch(path, wfn_value_offset(4, rows, 0, rows), struct.pack("<d", 1.0e60))
+
     expect_wavefunction_rejection(harness, "wfn_truncated", truncate, "RAD--WFN stream length disagrees with its header")
     expect_wavefunction_rejection(harness, "wfn_signature", signature, "Expected RAD--WFN signature")
     result = expect_wavefunction_rejection(harness, "wfn_nan", nonfinite, "orbitals failed file checks",
@@ -316,7 +322,11 @@ def check_wavefunction_rejections(harness: Harness) -> None:
                                   {2: "effective end outside the stored grid"})
     expect_wavefunction_rejection(harness, "wfn_reserved", reserved, "orbitals failed file checks",
                                   {1: "nonzero reserved metadata field"})
-    print("wavefunction rejections: truncation, signature, NaN, duplicate, padding, grid and metadata")
+    # Finite but absurd values would overflow r^2 P^2 and must not pass as missing metrics.
+    expect_wavefunction_rejection(harness, "wfn_oversized_amplitude", oversized_amplitude, "orbitals failed file checks",
+                                  {1: "P or Q beyond 1e50 at row 20"})
+    expect_wavefunction_rejection(harness, "wfn_oversized_radius", oversized_radius, "stored radius beyond 1e50 bohr")
+    print("wavefunction rejections: truncation, signature, NaN, duplicate, padding, grid, metadata and magnitude")
 
 
 def expect_mixing_rejection(harness: Harness, name: str, mutate, reason: str) -> Result:
@@ -353,6 +363,9 @@ def check_mixing_rejections(harness: Harness) -> None:
     def coefficient(path: Path) -> None:
         patch(path, coefficients + 8 * 4, struct.pack("<d", math.nan))
 
+    def oversized(path: Path) -> None:
+        patch(path, coefficients + 8 * 6, struct.pack("<d", 1.0e60))
+
     expect_mixing_rejection(harness, "mix_incomplete", incomplete, "Incomplete mixing stream")
     expect_mixing_rejection(harness, "mix_truncated", truncate, "Truncated mixing coefficient matrix")
     expect_mixing_rejection(harness, "mix_energy", energy, "Nonfinite ASF energy")
@@ -365,7 +378,9 @@ def check_mixing_rejections(harness: Harness) -> None:
     block = result.tables["blocks.csv"][0]
     assert block["status"] == "invalid_input" and block["gram_max_error"] == "", block
     assert result.tables["blocks.csv"][1]["status"] == "ok"
-    print("mixing rejections: incomplete, truncated, energy, root index, duplicate root and NaN")
+    result = expect_mixing_rejection(harness, "mix_oversized", oversized, "coefficient beyond 1e50 at CSF 1")
+    assert [row["status"] for row in result.tables["blocks.csv"]] == ["ok", "invalid_input"], result.tables
+    print("mixing rejections: incomplete, truncated, energy, root index, duplicate root, NaN and magnitude")
 
 
 def check_identity_and_metrics(harness: Harness) -> None:

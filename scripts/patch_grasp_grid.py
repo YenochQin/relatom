@@ -369,6 +369,18 @@ def plan(
             lines[i] = set_assignment(lines[i], "working_tolerance", expression)
             texts[relative] = "".join(lines)
 
+    # inspect reconstructs historical grids for comparison with stored radii.
+    # These assignments are not production defaults to patch.
+    inspection_assignments = {
+        "src/lib/wavefunction_quality/radial_grid_identification.f90": {
+            "radial_grid_scale = charge_scale/nuclear_charge",
+            "transformed_grid_step = grid_step",
+            "asymptotic_grid_step = 0.0_real64",
+        },
+        "src/lib/wavefunction_quality/radial_snapshot_inspection.f90": {
+            "working_tolerance = snapshot%node_working_tolerance",
+        },
+    }
     # Reject unregistered grid initializers and duplicate capacity definitions.
     for path in sorted((root / "src").rglob("*.f90")):
         relative = path.relative_to(root).as_posix()
@@ -383,6 +395,8 @@ def plan(
             if relative != SUITE_CONFIG_FILE and CAPACITY_RE.search(line):
                 raise ValueError(f"duplicate capacity: {relative}:{number}")
             if relative in SUITE_GRID_FILES:
+                continue
+            if line in inspection_assignments.get(relative, ()):
                 continue
             if (
                 assignment(line, "radial_grid_scale")

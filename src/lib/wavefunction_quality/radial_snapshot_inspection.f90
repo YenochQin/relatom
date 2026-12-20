@@ -14,6 +14,8 @@ module radial_snapshot_inspection
     character(*), parameter, public :: trapezoid_file_radii = "trapezoid_file_radii"
     ! Production default for discarding small segment extrema when counting nodes.
     real(real64), parameter, public :: node_extremum_cutoff = 0.05_real64
+    ! No production radius or radial amplitude comes near this. It keeps r^2 P^2 finite.
+    real(real64), parameter :: magnitude_limit = 1.0e50_real64
 
     type :: inspected_orbital
         integer :: principal_n = 0, kappa = 0, point_count = 0, node_count = 0, hydrogenic_node_count = 0
@@ -121,6 +123,8 @@ contains
         ! Test finiteness before any ordered comparison.
         if (.not. all(ieee_is_finite(radii))) then
             snapshot%grid_reason = "nonfinite stored radius"
+        else if (maxval(abs(radii)) > magnitude_limit) then
+            snapshot%grid_reason = "stored radius beyond 1e50 bohr"
         else if (abs(radii(1)) > 0.0_real64) then
             snapshot%grid_reason = "first stored radius is not zero"
         else if (any(radii(2:) <= radii(:row_count-1))) then
@@ -160,16 +164,18 @@ contains
                     call add_reason(orbital%reason, "nonfinite energy parameter")
                 if (.not. ieee_is_finite(orbital%origin_parameter)) &
                     call add_reason(orbital%reason, "nonfinite origin parameter")
-                first_bad_row = 0
                 do row_index = 1, points
                     if (.not. ieee_is_finite(large_components(row_index,orbital_index)) .or. &
                         .not. ieee_is_finite(small_components(row_index,orbital_index))) then
-                        first_bad_row = row_index
+                        call add_reason(orbital%reason, "nonfinite P or Q at row "//integer_string(row_index))
+                        exit
+                    end if
+                    if (abs(large_components(row_index,orbital_index)) > magnitude_limit .or. &
+                        abs(small_components(row_index,orbital_index)) > magnitude_limit) then
+                        call add_reason(orbital%reason, "P or Q beyond 1e50 at row "//integer_string(row_index))
                         exit
                     end if
                 end do
-                if (first_bad_row > 0) call add_reason(orbital%reason, "nonfinite P or Q at row " &
-                    //integer_string(first_bad_row))
                 first_bad_row = first_padding_row(large_components(:,orbital_index), small_components(:,orbital_index), &
                     points)
                 if (first_bad_row > 0) call add_reason(orbital%reason, "nonzero padding at row " &

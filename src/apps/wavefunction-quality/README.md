@@ -2,7 +2,9 @@
 
 `wavefunction-quality` 独立检查已写出的 `RAD--WFN` 轨道文件和 `CSF--MIX` 混合文件，不调用 SCF，
 不修改输入。当前只提供 [Plan 0019](../../../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md)
-P1 的 `inspect` 模式。`assess`、`compare` 和 MPI 评价器尚未实现。
+P1 的 `inspect` 模式。对完整的 `RELATOM-EOL-1` 快照，串行和 MPI 的
+[同轮保存态评价](../mcdhf/README.md#同轮保存态评价)通过 MCDHF 后端的 `RELATOM_SCF_ASSESS` 入口提供。
+独立 `wavefunction-quality assess` 和 `compare` 子命令尚未实现。
 
 ## 用法
 
@@ -18,7 +20,8 @@ wavefunction-quality inspect --state 017 --input-dir "$snapshot_dir" --output-di
 
 1. **轨道文件。** 由[生产读取器](../../lib/core/radial_wavefunction_format.f90)检查签名、头部计数和文件长度，
    再逐轨道检查元数据、$n>l$、能量和原点参数及有效末端内 P、Q 的有限性、有效末端后的零填充、重复的
-   $(n,\kappa)$。公共半径须有限、首点为零且严格递增。单个轨道不合格时文件判为无效，其余轨道照常给出指标。
+   $(n,\kappa)$。公共半径须有限、首点为零且严格递增。半径、P、Q 的绝对值超过 $10^{50}$ 也判为无效，
+   这类损坏值会让 $r^2P^2$ 溢出。单个轨道不合格时文件判为无效，其余轨道照常给出指标。
 2. **网格识别。** 文件不保存网格参数。程序由 $r_2$ 推断整数核电荷，按生产默认的有限核网格
    （$r_0=2\times10^{-6}/Z$，$h=0.05$，590 点）和点核网格（$r_0=e^{-65/16}/Z$，$h=1/16$，220 点）重建网格，
    全部已存半径逐位一致才算识别成功。非默认网格或改动过一位的半径都只能得到“未验证”。
@@ -29,8 +32,8 @@ wavefunction-quality inspect --state 017 --input-dir "$snapshot_dir" --output-di
 4. **节点与相位。** 用[生产节点判定](../../lib/core/radial_node_count.f90)统计 P 的节点数和首个保留极值的符号，
    相对截止取生产默认的 0.05。类氢节点数 $n-l-1$ 只作参考，关联轨道不应以此判废。
 5. **混合文件。** 由[生产读取器](../../lib/core/mixing_file_format.f90)检查头部、块目录、根号范围和能量有限性，
-   另查块内重复根号与系数有限性。逐块计算 $\max|C^TC-I|$ 及其位置，逐根给出系数范数和绝对值最大的
-   CSF 分量及其符号。一次只读入一个块的系数。
+   另查块内重复根号，以及系数是否有限且绝对值不超过 $10^{50}$。逐块计算 $\max|C^TC-I|$ 及其位置，
+   逐根给出系数范数和绝对值最大的 CSF 分量及其符号。一次只读入一个块的系数。
 6. **两文件配对。** 两文件的轨道数不同属于身份错误。相同时仍标为 `unverified_pair`，
    因为没有快照清单就无法证明两文件来自同一轮 SCF。
 
