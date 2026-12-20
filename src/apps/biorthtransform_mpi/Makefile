@@ -16,7 +16,6 @@ OBJS = \
 	write_biorthogonal_mcp.o \
 	configure_radial_grid.o \
 	apply_subshell_transfer.o \
-	apply_occupation_factor.o \
 	transform_ci_coefficients.o \
 	transform_orbital_sets.o \
 	biorthtransform_mpi_main.o

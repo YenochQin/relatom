@@ -7,27 +7,30 @@ module read_biorthogonal_mcp_interface
 contains
 
     ! Read the sorted angular coefficients and apply the CI counter-transformation.
-    subroutine read_biorthogonal_mcp (state_name,startup_directory,state_side,global_trace_level,mixing_file_kind,output_path)
+    subroutine read_biorthogonal_mcp (state_name,startup_directory,state_side,global_trace_level,mixing_file_kind, &
+        output_path, occupations)
+        use biorthogonal_occupations, only: occupation_table
+        use biorthogonal_profile, only: profile_enabled, profile_start, profile_stop, sorted_read, transform, &
+            report_transform, begin_group
         ! Module dependencies
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use mixing_file_format, only: mixing_file, open_transformed_mixing_stream, write_mixing_block, close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi
         use input_error_handling, only: fail_input_io
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use grasp_parameters,   only: orbital_index_radix, max_orbitals
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use orbital_csf_basis,           only: csf_count
+        use orbital_csf_basis,           only: csf_count, orbital_count
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
-        use mcp_coefficient_storage, only: mcp_coefficient_values, mcp_packed_orbital_pairs, mcp_coefficient_end_offsets, &
-            mcp_bra_csf_indices, mcp_ket_csf_indices, mcp_coefficient_count, mcp_integral_count
+        use mcp_coefficient_storage, only: read_transfer_group, release_transfer_group, mcp_coefficient_count, &
+            mcp_integral_count
         use biorthogonal_subshell_layout,         only: kappa_group_count, initial_orbital_counts_by_group, &
             final_orbital_counts_by_group, initial_orbital_positions_by_group, final_orbital_positions_by_group, &
             initial_core_counts_by_group, final_core_counts_by_group, initial_orbitals_by_group, final_orbitals_by_group, &
-            initial_kappa_group_by_orbital, final_kappa_group_by_orbital, max_biorthogonal_kappa_groups
+            max_biorthogonal_kappa_groups
         use biorthogonal_subshell_mapping,        only: active_orbitals_by_group, active_orbital_positions_by_group
         use biorthogonal_orbital_rotations,         only: initial_orbital_rotation_values, final_orbital_rotation_values
-        use transition_basis_blocks, only: transition_block_count
+        use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
         use mpi_state, only: mpi_rank
 
         ! Procedure interfaces
@@ -36,109 +39,53 @@ contains
         implicit none (type, external)
 
         ! Local declarations
-        integer :: storage_status
+        integer :: storage_status, first_row, block_rows
         type(mixing_file) :: input_file
         integer :: biorthogonal_mixing_output_unit, io_status
 
         ! Arguments
+        type(occupation_table), intent(in) :: occupations
         character(*), intent(in) :: state_name
         character(*), intent(in) :: startup_directory
         character(*), intent(in) :: output_path
         integer, intent(in) :: state_side, global_trace_level, mixing_file_kind
 
-        ! Local constants
-        !   Set the encoding key and its square
-        integer, parameter :: orbital_label_radix_squared = orbital_index_radix*orbital_index_radix, nvmax=100
-        real(real64), parameter :: cutoff = 1.0e-10_real64
-
-        ! Local declarations
-        integer :: kappa_group_by_orbital(max_orbitals)
         integer :: orbital_counts_by_group(max_biorthogonal_kappa_groups), inactive_counts_by_group(max_biorthogonal_kappa_groups)
         real(real64) :: ci_rotation_matrices(20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups)
         real(real64), pointer :: transfer_power_workspace(:), transformed_ci_workspace(:)
-        integer :: trace_level, local_trace_level, kappa_group_index, orbital_position_in_group, symmetry_block_index, &
-            & cached_csf_count, cached_orbital_count, &
-                & cached_kappa_group_count, &
+        integer :: symmetry_block_index, cached_csf_count, cached_orbital_count, cached_kappa_group_count, &
             rotation_group_index, ci_rotation_offset
-        integer :: copied_orbital_index
-        integer :: mapped_orbital_index
-        integer :: rotation_element_index
-        integer :: integral_record_index
-        integer :: coefficient_record_index
-        local_trace_level = 00
-        trace_level = max(global_trace_level,local_trace_level)
-        trace_level = 00
 
-        ! Set up data for the initial and final state case respectively
-        if (state_side==1) then
-            do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                orbital_counts_by_group(kappa_group_index) = initial_orbital_counts_by_group(kappa_group_index)
-                inactive_counts_by_group(kappa_group_index) = initial_core_counts_by_group(kappa_group_index)
-            end do
-
-            do copied_orbital_index = 1,max_orbitals
-                kappa_group_by_orbital(copied_orbital_index) = initial_kappa_group_by_orbital(copied_orbital_index)
-            end do
-
-            do orbital_position_in_group = 1,max_biorthogonal_kappa_groups
-                do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                    active_orbitals_by_group(kappa_group_index,orbital_position_in_group) = &
-                        & initial_orbitals_by_group(kappa_group_index,orbital_position_in_group)
-                end do
-            end do
-
-            do mapped_orbital_index = 1,max_orbitals
-                do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                    active_orbital_positions_by_group(kappa_group_index,mapped_orbital_index) = &
-                        & initial_orbital_positions_by_group(kappa_group_index,mapped_orbital_index)
-                end do
-            end do
-
-            do rotation_element_index = 1,20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups
-                ci_rotation_matrices(rotation_element_index) = initial_orbital_rotation_values(rotation_element_index)
-            end do
-
-        else if (state_side==2) then
-
-            do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                orbital_counts_by_group(kappa_group_index) = final_orbital_counts_by_group(kappa_group_index)
-                inactive_counts_by_group(kappa_group_index) = final_core_counts_by_group(kappa_group_index)
-            end do
-
-            do copied_orbital_index = 1,max_orbitals
-                kappa_group_by_orbital(copied_orbital_index) = final_kappa_group_by_orbital(copied_orbital_index)
-            end do
-
-            do orbital_position_in_group = 1,max_biorthogonal_kappa_groups
-                do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                    active_orbitals_by_group(kappa_group_index,orbital_position_in_group) = &
-                        & final_orbitals_by_group(kappa_group_index,orbital_position_in_group)
-                end do
-            end do
-
-            do mapped_orbital_index = 1,max_orbitals
-                do kappa_group_index = 1,max_biorthogonal_kappa_groups
-                    active_orbital_positions_by_group(kappa_group_index,mapped_orbital_index) = &
-                        & final_orbital_positions_by_group(kappa_group_index,mapped_orbital_index)
-                end do
-            end do
-
-            do rotation_element_index = 1,20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups
-                ci_rotation_matrices(rotation_element_index) = final_orbital_rotation_values(rotation_element_index)
-            end do
+        if (state_side == 1) then
+            orbital_counts_by_group = initial_orbital_counts_by_group
+            inactive_counts_by_group = initial_core_counts_by_group
+            active_orbitals_by_group = initial_orbitals_by_group
+            active_orbital_positions_by_group = initial_orbital_positions_by_group
+            ci_rotation_matrices = initial_orbital_rotation_values
+        else
+            orbital_counts_by_group = final_orbital_counts_by_group
+            inactive_counts_by_group = final_core_counts_by_group
+            active_orbitals_by_group = final_orbitals_by_group
+            active_orbital_positions_by_group = final_orbital_positions_by_group
+            ci_rotation_matrices = final_orbital_rotation_values
         end if
 
+        first_row = 1
         rewind (biorthogonal_angular_unit)
         do symmetry_block_index = 1, transition_block_count
             ! Read the CI vectors
             call read_state_mixing_coefficients(trim(startup_directory)//"/"//state_name, mixing_file_kind, &
-                symmetry_block_index, input_file)
-            allocate(transfer_power_workspace(csf_count*active_level_count), stat=storage_status)
+                symmetry_block_index, input_file, block_rows)
+            if (block_rows /= cumulative_csf_counts(symmetry_block_index)-first_row+1) &
+                error stop "Mixing block row count differs from descriptor"
+            allocate(transfer_power_workspace(block_rows*active_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transfer_power_workspace"
-            allocate(transformed_ci_workspace(csf_count*active_level_count), stat=storage_status)
+            allocate(transformed_ci_workspace(block_rows*active_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transformed_ci_workspace"
             ! Read the angular record for this symmetry block.
             read(biorthogonal_angular_unit) cached_csf_count,cached_orbital_count,cached_kappa_group_count
+            if (cached_csf_count /= csf_count .or. cached_orbital_count /= orbital_count .or. &
+                cached_kappa_group_count /= kappa_group_count) error stop "Invalid transfer block dimensions"
             do rotation_group_index = 1,kappa_group_count
 
                 ! Advance the rotation offset even when this kappa has no orbitals for the current state.
@@ -147,61 +94,24 @@ contains
                 else
                     ci_rotation_offset = ci_rotation_offset + orbital_counts_by_group(rotation_group_index-1)** 2
                 end if
-                read(biorthogonal_angular_unit) mcp_integral_count,mcp_coefficient_count
-                ! Ranks with zero angular coefficients still participate in collective operations.
-                allocate(mcp_bra_csf_indices(mcp_coefficient_count), stat=storage_status)
-                if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate mcp_bra_csf_indices"
-                allocate(mcp_ket_csf_indices(mcp_coefficient_count), stat=storage_status)
-                if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate mcp_ket_csf_indices"
-                allocate(mcp_packed_orbital_pairs(mcp_integral_count), stat=storage_status)
-                if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate mcp_packed_orbital_pairs"
-                allocate(mcp_coefficient_values(mcp_coefficient_count), stat=storage_status)
-                if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate mcp_coefficient_values"
-                allocate(mcp_coefficient_end_offsets(mcp_integral_count), stat=storage_status)
-                if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate mcp_coefficient_end_offsets"
-
-                do integral_record_index = 1,mcp_integral_count
-                    read(biorthogonal_angular_unit) mcp_packed_orbital_pairs(integral_record_index), &
-                        & mcp_coefficient_end_offsets(integral_record_index)
-                end do
-                do coefficient_record_index = 1,mcp_coefficient_count
-                    read(biorthogonal_angular_unit) mcp_coefficient_values(coefficient_record_index), &
-                        & mcp_bra_csf_indices(coefficient_record_index),mcp_ket_csf_indices(coefficient_record_index)
-                end do
+                if (profile_enabled) call begin_group(symmetry_block_index, rotation_group_index)
+                call read_transfer_group(biorthogonal_angular_unit)
+                if (profile_enabled) then
+                    call profile_stop(sorted_read)
+                    call profile_start(transform)
+                end if
                 ! Counter-transform the CI vectors for this kappa.
                 if (orbital_counts_by_group(rotation_group_index) > 0) &
-                    call transform_ci_coefficients(csf_mixing_coefficients(:), csf_count, active_level_count, &
+                    call transform_ci_coefficients(csf_mixing_coefficients(:), block_rows, active_level_count, &
                         & rotation_group_index, &
                         orbital_counts_by_group(rotation_group_index), ci_rotation_matrices(ci_rotation_offset), &
-                & inactive_counts_by_group(rotation_group_index), local_trace_level, transformed_ci_workspace, &
-                    & transfer_power_workspace)
-                ! Deallocate storage for this kappa.
-                if (associated(mcp_bra_csf_indices)) then
-                    deallocate(mcp_bra_csf_indices)
-                else
-                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
+                & inactive_counts_by_group(rotation_group_index), global_trace_level, transformed_ci_workspace, &
+                    & transfer_power_workspace, occupations, symmetry_block_index)
+                if (profile_enabled) then
+                    call profile_stop(transform)
+                    call report_transform(symmetry_block_index, rotation_group_index, mcp_integral_count, mcp_coefficient_count)
                 end if
-                if (associated(mcp_ket_csf_indices)) then
-                    deallocate(mcp_ket_csf_indices)
-                else
-                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
-                end if
-                if (associated(mcp_packed_orbital_pairs)) then
-                    deallocate(mcp_packed_orbital_pairs)
-                else
-                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
-                end if
-                if (associated(mcp_coefficient_values)) then
-                    deallocate(mcp_coefficient_values)
-                else
-                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_coefficient_values is not allocated"
-                end if
-                if (associated(mcp_coefficient_end_offsets)) then
-                    deallocate(mcp_coefficient_end_offsets)
-                else
-                    write(error_unit,'(a)') "read_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
-                end if
-
+                call release_transfer_group()
             end do
 
             if (associated(transfer_power_workspace)) then
@@ -226,6 +136,7 @@ contains
                     hamiltonian_energy_shift + shifted_eigenvalues, csf_mixing_coefficients, abort_input_mpi)
             end if
 
+            first_row = first_row + block_rows
             deallocate(shifted_eigenvalues)
             deallocate(csf_mixing_coefficients)
             if (associated(active_level_indices)) then

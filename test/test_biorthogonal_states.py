@@ -1,4 +1,4 @@
-"""Exercise biorthogonal transforms on one-electron states with a known radial rotation."""
+"""Exercise biorthogonal transforms on one- and two-electron states with a known radial rotation."""
 
 from __future__ import annotations
 
@@ -196,6 +196,7 @@ def execute(
     launcher: list[str],
     answers: str = "y\nn\nleft\nright\ny\n",
     tag: str = "output",
+    profile: str = "",
 ) -> tuple[int, str]:
     run = subprocess.run(
         [*launcher, str(binary)],
@@ -206,6 +207,7 @@ def execute(
         capture_output=True,
         timeout=45,
         env=os.environ
+        | {"RELATOM_BIORTH_PROFILE": profile}
         | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
     )
     log = run.stdout + run.stderr
@@ -313,18 +315,74 @@ def check_rotated_support(root: Path, binary: Path, launcher: list[str]) -> None
         assert any(short[2, -1].p[short_points:]) and any(short[2, -1].q[short_points:]), side
 
 
+def check_scalar_transfers(root: Path, binary: Path, launcher: list[str]) -> None:
+    """Exercise both directions of the singlet transfer and a triplet without transfers."""
+    work = root / "scalar"
+    work.mkdir()
+    (work / "nucleus.nml").write_text(ISOTOPE)
+    for stem in ("left", "right"):
+        shutil.copyfile(root / "forward" / f"{stem}.wfn", work / f"{stem}.wfn")
+        csf = work / f"{stem}.c"
+        csf.write_text(
+            "Core subshells:\n\nPeel subshells:\n  1s   2s\nCSF(s):\n"
+            "  1s ( 2)\n\n         0+\n"
+            "  1s ( 1)  2s ( 1)\n      1/2      1/2\n                  0+\n"
+            "  2s ( 2)\n\n         0+\n *\n"
+            "  1s ( 1)  2s ( 1)\n      1/2      1/2\n                  1+\n"
+        )
+        descriptors(csf)
+        blocks = [
+            Block(0, 1, 3, [1], [-1.0], struct.pack("<3d", 0.48, 0.64, 0.6)),
+            Block(2, 1, 1, [1], [-0.8], struct.pack("<d", 1.0)),
+        ]
+        write_stream(work / f"{stem}.mix", 2, 2, blocks, work / f"{stem}_desc.parquet")
+
+    code, log = execute(work, binary, launcher, profile="trace")
+    assert code == 0, log
+    fields = [line.split() for line in log.splitlines() if line.startswith("BIO_")]
+    records = [row for row in fields if row[0] == "BIO_RECORD"]
+    assert len(records) == 8
+    for side in ("1", "2"):
+        pairs = [row[8] for row in records if row[1] == side]
+        assert len(set(pairs)) == 2 and all(pairs.count(key) == 2 for key in pairs)
+        assert {(row[6], row[7]) for row in records if row[1] == side} == {
+            ("1", "2"), ("2", "1"), ("2", "3"), ("3", "2")
+        }
+    for row in records:
+        assert row[3] == "1" and row[6] != row[7], row
+        weight = struct.unpack(">d", bytes.fromhex(row[-1]))[0]
+        assert math.isclose(weight, math.sqrt(2), rel_tol=2e-15), row
+    # Block two has a single row (global index 4), and no allowed transfer.
+    rows = [r for r in fields if r[0] == "BIO_OCCUPATION" and r[1] == "1" and r[3] == "2"]
+    assert len(rows) == 2 and all(r[6:8] == ["4", "1"] for r in rows), rows
+    factor = next(r[-1] for r in rows if r[5] == "1")
+    assert factor != "3FF0000000000000"
+    occupied = [r for r in fields if r[:3] == ["BIO_VECTOR", "occupied", "1"] and r[4:7] == ["2", "1", "1"]]
+    assert len(occupied) == (2 if launcher else 1) and all(r[-1] == factor for r in occupied)
+    code, warm = execute(work, binary, launcher, tag="reuse", profile="trace")
+    assert code == 0 and "BIO_GENERATE " not in warm, warm
+    assert sorted(line for line in log.splitlines() if line.startswith("BIO_VECTOR ")) == sorted(
+        line for line in warm.splitlines() if line.startswith("BIO_VECTOR ")
+    )
+
+
 def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     work = root / "forward"
 
-    def repeat(tag: str, answers: str = "y\nn\nleft\nright\ny\n") -> str:
-        code, log = execute(work, binary, launcher, answers, tag)
+    def repeat(tag: str, answers: str = "y\nn\nleft\nright\ny\n", profile: str = "") -> str:
+        code, log = execute(work, binary, launcher, answers, tag, profile)
         assert code == 0 and "Calculation Completed :" in log, (tag, log)
         return log
 
     pair = work / "biorth/left/right/mcdhf"
     expected = {p: p.read_bytes() for p in pair.glob("*.biorth.*")}
     ranks = 2 if launcher else 1
-    warm = repeat("warm")
+    warm = repeat("warm", profile="1")
+    assert warm.count("BIO_CACHE ") == warm.count("BIO_TRANSFORM ") == 2 * ranks, warm
+    tables = [line.split() for line in warm.splitlines() if line.startswith("BIO_TABLE ")]
+    assert len(tables) == 2 * ranks
+    assert all(list(map(int, row[3:6])) == [2 // ranks, 2, 4 // ranks] for row in tables)
+    assert "BIO_GENERATE " not in warm and "BIO_REPLAY " not in warm, warm
     assert warm.count("Angular data read from file:") == 2 * ranks, warm
     if launcher:
         for rank in range(ranks):
@@ -340,6 +398,37 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     assert len(caches) == ranks
     # Replace a single shard with angular data for a different CSF row order.
     cache = caches[-1]
+    cache.unlink()
+    missing = repeat("missing-shard", profile="trace")
+    assert missing.count("Angular data read from file:") == 2 * ranks - 1, missing
+    assert missing.count("BIO_GENERATE ") == 1 and cache.is_file(), missing
+    assert missing.count("BIO_RECORD ") == 2 // ranks, missing
+    assert "BIO_OCCUPATION " in missing and "BIO_VECTOR combined " in missing, missing
+    if launcher:
+        assert "BIO_VECTOR local " in missing and "BIO_VECTOR occupied " in missing, missing
+    assert all(path.read_bytes() == data for path, data in expected.items())
+    # Damage a current-format shard without constructing any legacy payload.
+    intact = cache.read_bytes()
+    assert intact.count(b"BIOTR003") == 1
+    cache.write_bytes(intact.replace(b"BIOTR003", b"INVALID!"))
+    assert repeat("wrong-format").count("Rebuilding incompatible") == 1
+    assert cache.read_bytes() == intact
+    # Skip the block header and group counts, then corrupt the first packed orbital pair.
+    offset = 0
+    for _ in range(2):
+        offset += struct.unpack_from("=i", intact, offset)[0] + 8
+    label = struct.unpack_from("=i", intact, offset + 4)[0]
+    # The fixture contains (1,2) or (2,1). Recover the radix from the cache identity.
+    marker = intact.index(b"BIOTR003")
+    radix = struct.unpack_from("=i", intact, marker + 20)[0]
+    assert divmod(label, radix) in {(1, 2), (2, 1)}
+    with cache.open("r+b") as stream:
+        stream.seek(offset + 4)
+        stream.write(struct.pack("=i", radix + 1))
+    assert repeat("illegal-diagonal").count("Rebuilding incompatible") == 1
+    assert cache.read_bytes() == intact
+    assert not list(work.rglob("*.angular.cache.part.*"))
+    assert all(path.read_bytes() == data for path, data in expected.items())
     shutil.copyfile(donor / cache.relative_to(work), cache)
     assert repeat("wrong-basis").count("Rebuilding incompatible") == 1
     assert all(path.read_bytes() == data for path, data in expected.items())
@@ -357,6 +446,20 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
         assert all(
             path.read_bytes() == data for path, data in expected.items()
         )
+        # A valid shard from a different publication must invalidate the whole side.
+        previous = caches[0].read_bytes()[-20:-4]
+        other = bytearray(caches[1].read_bytes())
+        assert other[-20:-4] == previous
+        other[-20] ^= 1
+        caches[1].write_bytes(other)
+        mixed = repeat("mixed-generations", profile="1")
+        assert mixed.count("Rebuilding mixed biorthogonal cache generations") == 1, mixed
+        assert mixed.count("BIO_GENERATE ") == ranks, mixed
+        assert mixed.count("Angular data read from file:") == ranks, mixed
+        current = caches[0].read_bytes()[-20:-4]
+        assert current != previous and caches[1].read_bytes()[-20:-4] == current
+        assert repeat("repaired").count("Angular data read from file:") == 2 * ranks
+        assert all(path.read_bytes() == data for path, data in expected.items())
     # A request for just J=1/2 uses the same block but a different selection key.
     assert (
         repeat("restricted", "y\nn\nleft\nright\nn\n1\n1\n1\n1\n").count(
@@ -378,7 +481,13 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     assert all(path.read_bytes() == data for path, data in expected.items())
     for cache in work.rglob("*.biorth.angular.cache"):
         cache.unlink()
-    repeat("scratch", "n\nn\nn\nn\nn\nleft\nright\ny\n")
+    scratch = repeat("scratch", "n\nn\nn\nn\nn\nleft\nright\ny\n", profile="replay")
+    assert scratch.count("BIO_REPLAY ") == scratch.count("BIO_GROUP ") == 2 * ranks, scratch
+    generation = [line.split() for line in scratch.splitlines() if line.startswith("BIO_GENERATE ")]
+    assert len(generation) == 2 * ranks, scratch
+    for fields in generation:
+        assert list(map(int, fields[4:8])) == [4, 4 // ranks, 2 // ranks, 2 // ranks], fields
+        assert len(fields) == 14 and all(float(value) >= 0 for value in fields[8:]), fields
     assert not list(work.rglob("*.biorth.angular.cache"))
     assert all(path.read_bytes() == data for path, data in expected.items())
     for side, selection in (("initial", "41\n"), ("final", "1\n1\n-1\n")):
@@ -413,6 +522,7 @@ def main() -> None:
         for label in CASES:
             run_case(work, label, args.binary.resolve(), launcher)
         check_rotated_support(work, args.binary.resolve(), launcher)
+        check_scalar_transfers(work, args.binary.resolve(), launcher)
         check_caches(work, args.binary.resolve(), launcher)
 
 

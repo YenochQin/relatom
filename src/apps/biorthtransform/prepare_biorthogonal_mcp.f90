@@ -9,6 +9,9 @@ contains
 
     subroutine prepare_biorthogonal_mcp(state_name, state_side, global_trace_level, mixing_file_kind, output_path)
         ! Module dependencies
+        use biorthogonal_occupations, only: occupation_table, prepare_occupations
+        use orbital_csf_basis, only: csf_subshell_occupations
+        use csf_coupling_data, only: csf_subshell_quantum_codes, csf_angular_codes
         use terminal_output, only: write_line
         use, intrinsic :: iso_fortran_env, only: output_unit
 
@@ -31,6 +34,7 @@ contains
         character(*), intent(in) :: output_path
 
         ! Local declarations
+        type(occupation_table) :: occupations
         integer :: unused_core_subshell_count
 
         write (output_unit, *)
@@ -40,8 +44,10 @@ contains
         ! Set up the table of logarithms of factorials for use by
         ! angular modules
         call initialize_log_factorial_table
-        call write_biorthogonal_mcp (state_name, state_side, global_trace_level, mixing_file_kind)
-        call read_biorthogonal_mcp (state_name, state_side, global_trace_level, mixing_file_kind, output_path)
+        call write_biorthogonal_mcp(state_name, state_side)
+        call prepare_occupations(occupations, state_side, 0, 1)
+        deallocate(csf_subshell_occupations, csf_subshell_quantum_codes, csf_angular_codes)
+        call read_biorthogonal_mcp(state_name, state_side, global_trace_level, mixing_file_kind, output_path, occupations)
 
         write (output_unit, *)
         return

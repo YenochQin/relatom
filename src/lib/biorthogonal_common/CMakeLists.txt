@@ -4,6 +4,9 @@ add_library(biorthogonal_common STATIC
     biorthogonal_initial_wavefunction_input.f90
     biorthogonal_orbital_order.f90
     biorthogonal_orbital_rotations.f90
+    biorthogonal_profile.f90
+    biorthogonal_occupations.f90
+    biorthogonal_transfers.f90
     biorthogonal_subshell_mapping.f90
     build_subshell_transformation_matrix.f90
     combine_upper_lower_factors.f90
@@ -25,7 +28,7 @@ add_library(biorthogonal_common STATIC
     write_transformed_radial_wavefunctions.f90
 )
 setup_fortran_modules(biorthogonal_common)
-target_link_libraries_Fortran(biorthogonal_common PRIVATE core grasp_shared)
+target_link_libraries_Fortran(biorthogonal_common PRIVATE spin_angular core grasp_shared)
 install(TARGETS biorthogonal_common DESTINATION lib/)
 retire_fortran_modules("biorthogonal_common"
     copy_vector_interface fill_vector_interface scale_vector_interface

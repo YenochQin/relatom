@@ -8,25 +8,22 @@ contains
 
     ! Sort one kappa group's contributions by packed orbital pair.
     ! Write each unique pair with its inclusive end offset, then each coefficient with its bra and ket CSF indices.
-    subroutine sort_biorthogonal_mcp(nfile, number, kstart, name, kamax, process_layout)
+    subroutine sort_biorthogonal_mcp(nfile, number, block_index)
+        use biorthogonal_profile, only: profile_enabled, profile_start, profile_stop, scratch_read, heap_sort, &
+            sorted_write, replay_scratch, trace_enabled, trace_records
         ! Module dependencies
         use biorthogonal_subshell_layout, only: kappa_coefficient_units
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use grasp_parameters,   only: orbital_index_radix
-        use orbital_csf_basis, only: csf_count, orbital_count
+        use, intrinsic :: iso_fortran_env, only: real64
         use mcp_coefficient_storage, only: mcp_coefficient_values, mcp_packed_orbital_pairs, mcp_coefficient_end_offsets, &
-            mcp_bra_csf_indices, mcp_ket_csf_indices, mcp_coefficient_count, mcp_integral_count
+            mcp_bra_csf_indices, mcp_ket_csf_indices, mcp_coefficient_count, mcp_integral_count, release_transfer_group
         implicit none (type, external)
 
         ! Arguments
         integer :: heap_slot, integral_index
         integer, intent(in) :: nfile
         integer, intent(in) :: number
-        integer  :: kstart
-        integer, intent(in) :: kamax
-        integer, optional, intent(in) :: process_layout(2)  ! MPI process count and rank
-        character(*), intent(in) :: name
+        integer, intent(in) :: block_index
 
         ! Local declarations
         integer :: storage_status
@@ -35,6 +32,7 @@ contains
             & current_packed_orbital_pair
         real(real64) :: held_coefficient
 
+        if (profile_enabled) call profile_start(scratch_read)
         rewind (kappa_coefficient_units(nfile))
 
         mcp_coefficient_count = number
@@ -53,6 +51,14 @@ contains
             read (kappa_coefficient_units(nfile)) mcp_bra_csf_indices(mcp_record_index), mcp_ket_csf_indices(mcp_record_index), &
                 mcp_packed_orbital_pairs(mcp_record_index), mcp_coefficient_values(mcp_record_index)
         end do
+        if (profile_enabled) then
+            call profile_stop(scratch_read)
+            if (trace_enabled) call trace_records(block_index, nfile, mcp_bra_csf_indices, mcp_ket_csf_indices, &
+                mcp_packed_orbital_pairs, mcp_coefficient_values)
+            call replay_scratch(block_index, nfile, mcp_bra_csf_indices, mcp_ket_csf_indices, &
+                mcp_packed_orbital_pairs, mcp_coefficient_values)
+            call profile_start(heap_sort)
+        end if
         ! Heapsort the packed pair labels, carrying the coefficient and both CSF indices with each label.
         if (mcp_coefficient_count > 1) then
             heap_root = mcp_coefficient_count/2 + 1
@@ -120,13 +126,9 @@ contains
         do integral_index = 1, mcp_integral_count
             mcp_packed_orbital_pairs(integral_index) = mcp_packed_orbital_pairs(mcp_coefficient_end_offsets(integral_index))
         end do
-        ! The first kappa group starts the block record sequence. MPI also records the process count and rank.
-        if (nfile == 1) then
-            if (present(process_layout)) then
-                write (biorthogonal_angular_unit) csf_count, orbital_count, kamax, process_layout
-            else
-                write (biorthogonal_angular_unit) csf_count, orbital_count, kamax
-            end if
+        if (profile_enabled) then
+            call profile_stop(heap_sort)
+            call profile_start(sorted_write)
         end if
         ! Write this group's counts, pair index and coefficient records.
         write (biorthogonal_angular_unit) mcp_integral_count, mcp_coefficient_count
@@ -137,32 +139,7 @@ contains
             write (biorthogonal_angular_unit) mcp_coefficient_values(mcp_record_index), mcp_bra_csf_indices(mcp_record_index), &
                 mcp_ket_csf_indices(mcp_record_index)
         end do
-        if (associated(mcp_bra_csf_indices)) then
-            deallocate(mcp_bra_csf_indices)
-        else
-            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_bra_csf_indices is not allocated"
-        end if
-        if (associated(mcp_ket_csf_indices)) then
-            deallocate(mcp_ket_csf_indices)
-        else
-            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_ket_csf_indices is not allocated"
-        end if
-        if (associated(mcp_packed_orbital_pairs)) then
-            deallocate(mcp_packed_orbital_pairs)
-        else
-            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_packed_orbital_pairs is not allocated"
-        end if
-        if (associated(mcp_coefficient_values)) then
-            deallocate(mcp_coefficient_values)
-        else
-            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_values is not allocated"
-        end if
-        if (associated(mcp_coefficient_end_offsets)) then
-            deallocate(mcp_coefficient_end_offsets)
-        else
-            write(error_unit,'(a)') "sort_biorthogonal_mcp: mcp_coefficient_end_offsets is not allocated"
-        end if
-        return
-        return
+        if (profile_enabled) call profile_stop(sorted_write)
+        call release_transfer_group()
     end subroutine sort_biorthogonal_mcp
 end module sort_biorthogonal_mcp_interface

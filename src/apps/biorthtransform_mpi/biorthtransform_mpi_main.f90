@@ -17,7 +17,8 @@ program biorthtransform_mpi_main
         processor_name, processor_name_length
     use biorthogonal_state_files, only: report_pair_inputs, biorthogonal_pair, files_for_biorthogonal_pair, &
         begin_biorthogonal_output, complete_biorthogonal_output
-    use mpi_io_errors, only: abort_input_mpi
+    use mpi_f08, only: mpi_success
+    use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
     use yes_no_input, only: read_yes_no
     use mpi_io_errors, only: terminal_abort => abort_input_mpi
     use machine_constants, only: initialize_machine_constants
@@ -52,6 +53,7 @@ program biorthtransform_mpi_main
     use log_factorial_table, only: initialize_log_factorial_table
 
     ! Procedure interfaces
+    use biorthogonal_occupations, only: occupation_table, prepare_occupations
     use read_biorthogonal_mcp_interface, only: read_biorthogonal_mcp
 
     ! Module dependencies
@@ -218,19 +220,29 @@ program biorthtransform_mpi_main
     call basis_pool%bind()
     call initialize_log_factorial_table
     if (mpi_rank == 0) call write_run_stage("Biorthogonal transformation")
-    call write_biorthogonal_mcp(state_names(1),startup_directory,1,global_trace_level,mixing_file_kind)
-    call basis_pool%release()
-    call read_biorthogonal_mcp(state_names(1),startup_directory,1,global_trace_level,mixing_file_kind, &
-        state_pair%transition_files(1)%mixing)
+    call write_biorthogonal_mcp(state_names(1), 1)
+    block
+        type(occupation_table) :: occupations
+        call prepare_occupations(occupations, 1, mpi_rank, mpi_process_count)
+        call basis_pool%release()
+        call read_biorthogonal_mcp(state_names(1),startup_directory,1,global_trace_level,mixing_file_kind, &
+            state_pair%transition_files(1)%mixing, occupations)
+    end block
 
     ! Prepare angular coefficients and counter-transform the final state's mixing coefficients.
     call load_csf_basis_mpi(state_path_prefixes(2), unused_core_subshell_count, basis_pool)
     call basis_pool%bind()
-    call write_biorthogonal_mcp(state_names(2),startup_directory,2,global_trace_level,mixing_file_kind)
-    call basis_pool%release()
-    call read_biorthogonal_mcp(state_names(2),startup_directory,2,global_trace_level,mixing_file_kind, &
-        state_pair%transition_files(2)%mixing)
+    call write_biorthogonal_mcp(state_names(2), 2)
+    block
+        type(occupation_table) :: occupations
+        call prepare_occupations(occupations, 2, mpi_rank, mpi_process_count)
+        call basis_pool%release()
+        call read_biorthogonal_mcp(state_names(2),startup_directory,2,global_trace_level,mixing_file_kind, &
+            state_pair%transition_files(2)%mixing, occupations)
+    end block
 
+    call mpi_barrier(mpi_comm_world, mpi_error_code)
+    if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code, -1, "Completing both biorthogonal states")
     if (mpi_rank == 0) call complete_biorthogonal_output(state_pair, state_names, csf_basis_ids, abort_input_mpi)
     call finish_mpi_application (mpi_rank, start_clock_count)
     stop

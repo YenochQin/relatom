@@ -13,7 +13,6 @@ read_biorthogonal_mcp.f90
 write_biorthogonal_mcp.f90
 configure_radial_grid.f90
 apply_subshell_transfer.f90
-apply_occupation_factor.f90
 transform_ci_coefficients.f90
 transform_orbital_sets.f90
 biorthtransform_mpi_main.f90

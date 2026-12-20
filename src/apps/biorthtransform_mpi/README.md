@@ -10,6 +10,9 @@
 
 [串行版本](../biorthtransform/README.md) · [rtransition_mpi](../transition_mpi/README.md)
 
+从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 `BIOTR003` 缓存。
+每个 rank 只保存本地负责的行。有效分片代次冲突时整侧重建。空转移组仍执行占据补偿。缓存身份不符、记录截尾或含对角标签时，程序从本侧输入重新生成。
+
 ## 计算流程
 
 1. 广播运行设置，装入两态的径向轨道及基组，按 $\kappa$ 分组计算重叠。对每组的共同方块，以 $S^{-1}$ 的 UL 因子构造双正交旋转。处理不等维的剩余轨道。[MPI 主程序](biorthtransform_mpi_main.f90) · [轨道变换](transform_orbital_sets.f90)
@@ -60,7 +63,7 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`apply_occupation_factor.f90`](apply_occupation_factor.f90) | 为指定子壳计算依赖该 CSF 占据的对角变换幂，逐能级把这个比例作用到对应的混合系数。 |
+| [`biorthogonal_occupations.f90`](../../lib/biorthogonal_common/biorthogonal_occupations.f90) | 为指定子壳计算依赖该 CSF 占据的对角变换幂，逐能级把这个比例作用到对应的混合系数。 |
 | [`apply_subshell_transfer.f90`](apply_subshell_transfer.f90) | 查找转移的轨道对和匹配的角系数项，用一体激发系数与轨道变换元更新目标 CSF 向量，供反变换的非对角高阶项累加。 |
 | [`read_biorthogonal_mcp.f90`](read_biorthogonal_mcp.f90) | 逐块读取原混合向量和已整理角记录，按 $\kappa$ 组应用反变换，用原根、能量和块维数写出变换后的 `.biorth.mix`／`.biorth.cimix`。MPI 的共享混合输出由 rank 0 写。 |
 | [`transform_ci_coefficients.f90`](transform_ci_coefficients.f90) | 先累乘满占据惰性壳上的对角因子，再逐活跃子壳应用依赖占据的缩放及非对角转移。将逐阶转移按逆阶乘相加，构造补偿轨道旋转后的 CI 向量。 |
