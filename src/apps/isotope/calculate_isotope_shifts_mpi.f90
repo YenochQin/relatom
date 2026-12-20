@@ -8,11 +8,12 @@ module calculate_isotope_shifts_mpi_interface
 contains
 
     ! Reduce the contributions from all CSF columns before rank 0 writes the report.
-    subroutine calculate_isotope_shifts_mpi (state_name)
+    subroutine calculate_isotope_shifts_mpi (state_name, mixing_level_ends)
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use, intrinsic :: ieee_arithmetic, only: ieee_round_type, ieee_get_rounding_mode, ieee_nearest, operator(==)
         use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use atomic_calculation_state, only: electron_mass_u, hartree_to_wavenumber_cm, nuclear_charge, &
@@ -27,6 +28,8 @@ contains
             & leading_sms_by_level, total_sms_by_level
         use angular_symmetry_labels, only: format_j_label, parity_labels
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues
+        use isotope_direct_rows, only: direct_rows
+        use isotope_direct_blocks, only: isotope_direct_block_view
         use mpi_state, only: mpi_barrier, mpi_bcast, mpi_comm_world, mpi_error_code, mpi_integer, mpi_rank
 
         ! Procedure interfaces
@@ -76,9 +79,13 @@ contains
 
         ! Arguments
         character(*), intent(in) :: state_name
+        integer, intent(in) :: mixing_level_ends(:)
 
         ! Local declarations
         integer :: storage_status
+        type(isotope_direct_block_view) :: direct_blocks
+        type(direct_rows) :: rows
+        type(ieee_round_type) :: rounding_mode
         real(real64), pointer :: orbital_density_profiles(:, :, :)
         real(real64), pointer   :: level_electron_density_profiles(:, :)
         real(real64), pointer   :: field_shift_factors_by_level(:, :)
@@ -320,6 +327,20 @@ contains
             end if
             call mpi_barrier(mpi_comm_world, mpi_error_code)
         else
+            if (.not. one_body_cache_available .or. .not. two_body_cache_available) then
+                if (mpi_rank == 0) call direct_blocks%initialize(mixing_level_ends)
+                call mpi_bcast(direct_blocks%block_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
+                if (direct_blocks%block_count > 0) then
+                    call mpi_bcast(direct_blocks%level_ends, direct_blocks%block_count, mpi_integer, 0, &
+                        mpi_comm_world, mpi_error_code)
+                    ! Outputs start at +0. With round-to-nearest, adding a
+                    ! structural zero of either sign preserves each partial sum.
+                    call ieee_get_rounding_mode(rounding_mode)
+                    direct_blocks%limit_levels = rounding_mode == ieee_nearest
+                end if
+                call rows%initialize(.not. one_body_cache_available, .not. two_body_cache_available)
+            end if
+
             if (one_body_cache_available) then
                 call reopen_angular_cache(state_name,1,one_body_cache_unit)
                 if (compute_higher_order_field_shift) then
@@ -334,13 +355,14 @@ contains
                 close(one_body_cache_unit)
             else
                 if(compute_higher_order_field_shift) then
-                    call calculate_seltzer_field_shift_factors_mpi(one_body_cache_mode,contact_density_integrals, &
+                    call calculate_seltzer_field_shift_factors_mpi(direct_blocks,rows, &
+                        one_body_cache_mode,contact_density_integrals, &
                         & total_nms_integrals,radius_integrals,radius_squared_integrals,inverse_radius_integrals, &
                         & inverse_radius_squared_integrals, &
                         leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
                             & nuclear_density_grid_point_count)
                 else
-                    call calculate_field_shift_factors_mpi(one_body_cache_mode,contact_density_integrals, &
+                    call calculate_field_shift_factors_mpi(direct_blocks,rows,one_body_cache_mode,contact_density_integrals, &
                         & total_nms_integrals,radius_integrals,radius_squared_integrals,inverse_radius_integrals, &
                         & inverse_radius_squared_integrals,leading_nms_integrals)
                 end if
@@ -351,9 +373,11 @@ contains
                 call read_specific_mass_shift_mpi(vinti_integrals,recoil_corrected_vinti_integrals)
                 close(two_body_cache_unit)
             else
-                call calculate_specific_mass_shift_mpi(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals)
+                call calculate_specific_mass_shift_mpi(direct_blocks,rows,two_body_cache_mode,vinti_integrals, &
+                    recoil_corrected_vinti_integrals)
             end if
 
+            call rows%release()
             call mpi_barrier(mpi_comm_world, mpi_error_code)
 
             call reduce_mpi_real_sum_to_root(leading_sms_by_level(:), active_level_count)

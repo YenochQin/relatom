@@ -7,7 +7,7 @@ program isotope_mpi_main
     use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
-    use debug_output_settings,         only: matrix_element_screening_cutoff
+    use debug_output_settings,         only: matrix_element_screening_cutoff, angular_coefficient_debug_flag
     use mpi_state, only: mpi_bcast, mpi_character, mpi_comm_world, mpi_error_code, mpi_finalize, mpi_integer, &
         mpi_process_count, mpi_rank, processor_name, processor_name_length
     use calculation_state_files, only: state_name_length, read_state_name, property_state_arguments
@@ -30,6 +30,7 @@ program isotope_mpi_main
 
     ! Procedure interfaces
     use read_mixing_blocks_interface, only: read_mixing_blocks
+    use transition_basis_blocks, only: cumulative_csf_counts
     use prepare_isotope_calculation_interface, only: prepare_isotope_calculation
 
     ! Module dependencies
@@ -47,6 +48,7 @@ program isotope_mpi_main
     implicit none (type, external)
     integer :: command_line_status, mixing_file_kind, unused_core_subshell_count
     integer :: state_name_read_status
+    integer :: mixing_level_ends(size(cumulative_csf_counts))
     integer(int64) :: start_clock_count
     logical :: use_default_settings, use_command_line_arguments
     logical :: read_ci_mixing
@@ -105,6 +107,7 @@ program isotope_mpi_main
     call mpi_bcast(state_name, len(state_name), mpi_character, 0, mpi_comm_world, mpi_error_code)
     call mpi_bcast(mixing_file_kind, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
 
+    angular_coefficient_debug_flag = 0
     call configure_debug_output
     call initialize_machine_constants
     call initialize_physical_constants
@@ -112,11 +115,11 @@ program isotope_mpi_main
     call load_csf_basis_mpi(state_name,unused_core_subshell_count)
     call read_mpi_nucleus_data(nucleus_data_filename)
     call prepare_isotope_calculation(state_name)
-    call read_mixing_blocks(state_name,mixing_file_kind,abort_input_mpi)
+    call read_mixing_blocks(state_name,mixing_file_kind,abort_input_mpi,mixing_level_ends)
     if (mpi_rank == 0) call open_summary_file(state_name,mixing_file_kind)
     call initialize_log_factorial_table
     if (mpi_rank == 0) call write_run_stage("Isotope shifts")
-    call calculate_isotope_shifts_mpi(state_name)
+    call calculate_isotope_shifts_mpi(state_name,mixing_level_ends)
 
     call release_shared_csf()
     if (mpi_rank == 0) then

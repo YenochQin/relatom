@@ -33,9 +33,31 @@ add_executable(test.sms_contraction ris4/sms_contraction_test.f90
 setup_fortran_modules(test.sms_contraction)
 target_link_libraries_Fortran(test.sms_contraction PRIVATE grasp_shared)
 add_test(NAME sms_contraction COMMAND test.sms_contraction)
+
+add_executable(test.sms_cache_contraction ris4/sms_cache_contraction_test.f90
+    ../src/apps/isotope/isotope_shift_options.f90
+    ../src/apps/isotope/sms_contraction.f90
+    ../src/apps/isotope/open_isotope_shift_angular_cache.f90
+    ../src/apps/isotope/calculate_specific_mass_shift.f90
+    ../src/apps/isotope/read_specific_mass_shift.f90)
+target_link_libraries_Fortran(test.sms_cache_contraction PRIVATE spin_angular core grasp_shared)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sms-cache")
+add_test(NAME sms_cache_contraction COMMAND test.sms_cache_contraction
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sms-cache")
+
 add_executable(test.isotope_output_rank ris4/isotope_output_rank_test.f90)
 target_link_libraries_Fortran(test.isotope_output_rank PRIVATE spin_angular core grasp_shared)
 add_test(NAME isotope_output_rank COMMAND test.isotope_output_rank)
+
+add_executable(test.isotope_direct_blocks ris4/isotope_direct_blocks_test.f90
+    ../src/apps/isotope/isotope_direct_blocks.f90)
+target_link_libraries_Fortran(test.isotope_direct_blocks PRIVATE core grasp_shared)
+add_test(NAME isotope_direct_blocks COMMAND test.isotope_direct_blocks)
+
+add_executable(test.isotope_pair_filter ris4/isotope_pair_filter_test.f90
+    ../src/apps/isotope/isotope_pair_filter.f90)
+target_link_libraries_Fortran(test.isotope_pair_filter PRIVATE core grasp_shared)
+add_test(NAME isotope_pair_filter COMMAND test.isotope_pair_filter)
 
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
 target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
@@ -58,6 +80,26 @@ add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
+        add_executable(test.isotope_sum_order ris4/isotope_sum_order.f90)
+        target_link_libraries_Fortran(test.isotope_sum_order PRIVATE mpi_module core grasp_shared)
+        add_test(NAME isotope_sum_order COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 3
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_sum_order> ${MPIEXEC_POSTFLAGS} 2 126)
+        set_tests_properties(isotope_sum_order PROPERTIES PROCESSORS 3 TIMEOUT 60
+            PASS_REGULAR_EXPRESSION "126 [0-2] [0-2] [0-2]" LABELS "f2018_mpi;f2018_properties")
+
+        add_executable(test.isotope_direct_rows ris4/isotope_direct_rows_test.f90
+            ../src/apps/isotope/isotope_pair_filter.f90
+            ../src/apps/isotope/isotope_group_index.f90
+            ../src/apps/isotope/isotope_direct_rows.f90)
+        target_link_libraries_Fortran(test.isotope_direct_rows PRIVATE mpi_module core grasp_shared)
+        foreach(case IN ITEMS isotope_direct_rows isotope_direct_rows_d2 isotope_direct_rows_fallback)
+            add_test(NAME ${case} COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 2
+                ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_direct_rows> ${MPIEXEC_POSTFLAGS})
+            set_tests_properties(${case} PROPERTIES PROCESSORS 2 TIMEOUT 60 LABELS "f2018_mpi;f2018_properties")
+        endforeach()
+        set_tests_properties(isotope_direct_rows_d2 PROPERTIES ENVIRONMENT "RELATOM_ISOTOPE_INDEX=d2")
+        set_tests_properties(isotope_direct_rows_fallback PROPERTIES ENVIRONMENT "RELATOM_ISOTOPE_INDEX_MIB=0")
+
         add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90
             ../src/apps/spin-angular_mpi/angular_sort_budget_mpi.f90
             ../src/apps/mcdhf_mpi/rmcdhf_mcp_io.f90

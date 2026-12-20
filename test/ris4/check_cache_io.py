@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from compare_sms_emissions import compare_bytes, compare_emissions
+
 
 def fixture(op: int, radix: int, empty: bool) -> bytes:
     header = struct.pack(
@@ -72,6 +74,38 @@ def damaged(data: bytes, op: int) -> dict[str, bytes]:
     }
 
 
+def check_rank_traces(work: Path, reference: Path) -> None:
+    # The first pair repeats its orbital labels with distinct coefficients.
+    # The middle rank has no terms. Neither sorting nor deduplication is allowed.
+    first = struct.pack("<6id", 1, 2, 1, 2, 3, 4, 0.125)
+    second = struct.pack("<6id", 1, 2, 1, 2, 3, 4, -0.25)
+    last = struct.pack("<6id", 3, 3, 4, 3, 2, 1, 0.5)
+    paths = [work / f"rank-{rank}.raw" for rank in range(3)]
+    for path, data in zip(paths, (first + second, b"", last), strict=True):
+        path.write_bytes(data)
+    assert compare_emissions(reference, work, 3) == 3
+
+    flipped = bytearray(first)
+    flipped[24] ^= 1
+    for rank, damaged_trace in (
+        (0, second + first),
+        (0, first),
+        (0, flipped + second),
+        (1, last),
+        (2, last[:-1]),
+        (2, last + last),
+    ):
+        old = paths[rank].read_bytes()
+        paths[rank].write_bytes(damaged_trace)
+        try:
+            compare_emissions(reference, work, 3)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted damaged trace on rank {rank}")
+        paths[rank].write_bytes(old)
+
+
 def main() -> None:
     executable, reader = (Path(arg).resolve() for arg in sys.argv[1:3])
     mpi = sys.argv[3:4]
@@ -118,6 +152,7 @@ def main() -> None:
             for mode in ("read", "write"):
                 subprocess.run([serial, mode], cwd=work, check=True, timeout=10)
             run("read")
+        check_rank_traces(work, files[1])
         originals = [fixture(op, radix, False) for op in (1, 2)]
         for path, data in zip(files, originals, strict=True):
             path.write_bytes(data)
@@ -132,9 +167,16 @@ def main() -> None:
                 cases = {"orbital": cases["orbital"], "footer": cases["footer"]}
             for case, data in cases.items():
                 path.write_bytes(data)
+                try:
+                    compare_bytes(retired, path)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError(f"accepted changed cache: {case}")
                 run(case, flags)
                 assert path.read_bytes() == data
             path.write_bytes(originals[op - 1])
+            compare_bytes(retired, path)
         run("read")
         if mpi:
             run("replace", "")

@@ -7,7 +7,7 @@ module read_mixing_blocks_interface
     public :: read_mixing_blocks
 contains
 
-    subroutine read_mixing_blocks(state_name, ci_input_mode, abort_handler)
+    subroutine read_mixing_blocks(state_name, ci_input_mode, abort_handler, mixing_level_ends)
         ! Module dependencies
         use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
@@ -23,6 +23,7 @@ contains
         use orbital_csf_basis, only: csf_count, orbital_count
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
+        use transition_basis_blocks, only: cumulative_csf_counts
         implicit none (type, external)
         integer :: storage_status
 
@@ -30,6 +31,7 @@ contains
         integer, intent(in)           :: ci_input_mode
         character(*), intent(in) :: state_name
         procedure(abort_input), optional :: abort_handler
+        integer, intent(out), optional :: mixing_level_ends(size(cumulative_csf_counts))
         integer :: total_csf_count, total_level_count, block_count, preceding_level_count, &
             preceding_csf_count, preceding_coefficient_count, contributing_csf_count, block_index, stored_block_index, &
                 & block_csf_count, block_level_count, block_two_j_plus_one, block_parity_sign
@@ -68,6 +70,7 @@ contains
         preceding_coefficient_count = 0
         contributing_csf_count = 0
         weighted_energy_shift_sum = 0.0_real64
+        if (present(mixing_level_ends)) mixing_level_ends = 0
 
         call report_mixing_heading(stored=.true.)
         do block_index = 1, block_count
@@ -92,6 +95,7 @@ contains
             end if
 
             preceding_level_count = preceding_level_count + block_level_count
+            if (present(mixing_level_ends)) mixing_level_ends(block_index) = preceding_level_count
             preceding_csf_count = preceding_csf_count + block_csf_count
             preceding_coefficient_count = preceding_coefficient_count + block_level_count*total_csf_count
 

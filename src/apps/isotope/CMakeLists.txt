@@ -36,6 +36,10 @@ endif()
 if(TARGET mpi_module)
     add_executable(isotope_mpi
         isotope_shift_options.f90
+        isotope_direct_blocks.f90
+        isotope_pair_filter.f90
+        isotope_group_index.f90
+        isotope_direct_rows.f90
         sms_contraction.f90
         open_isotope_shift_angular_cache.f90
         read_field_shift_factors.f90
