@@ -10,11 +10,11 @@ contains
     subroutine calculate_specific_mass_shift(angular_cache_write_mode,vinti_integrals,recoil_corrected_vinti_integrals, distributed)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
-        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache
+        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache, write_sms_term
         use calculation_file_units, only: two_body_cache_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,    only: orbital_index_radix, max_orbitals
+        use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff, angular_debug_flags
         use selected_level_indices, only: active_level_count
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_principal_n, orbital_symmetry_labels
@@ -40,7 +40,7 @@ contains
         ! Local declarations
         type(csf_progress_reporter) :: progress
         real(real64) :: total_sms_contribution, leading_sms_contribution, angular_coefficient
-        integer      :: coefficient_index,level_index,tensor_rank,packed_orbital_label,level_coefficient_offset, &
+        integer      :: coefficient_index,level_index,tensor_rank,level_coefficient_offset, &
             & column_csf_index,row_csf_index,column_two_j_plus_one, &
             & orbital_a,orbital_b,orbital_c,orbital_d,include_closed_shell_terms
 
@@ -80,13 +80,9 @@ contains
                                             & orbital_principal_n(orbital_d), &
                                         & orbital_symmetry_labels(orbital_d),angular_coefficient
                                 end if
-                                if(angular_cache_write_mode==1) write(two_body_cache_unit) column_csf_index,row_csf_index
-                                ! Pack the four orbital indices in the order a, c, b, d.
-                                packed_orbital_label  = ((orbital_a*orbital_index_radix + orbital_c)*orbital_index_radix+ &
-                                    & orbital_b)*orbital_index_radix+orbital_d
-                                if(angular_cache_write_mode==1) then
-                                    write(two_body_cache_unit) angular_coefficient,packed_orbital_label
-                                end if
+                                if (angular_cache_write_mode == 1) call write_sms_term(two_body_cache_unit, &
+                                    column_csf_index,row_csf_index,angular_coefficient,orbital_a,orbital_b, &
+                                    orbital_c,orbital_d)
                                 do level_index = 1,active_level_count
                                     level_coefficient_offset = (level_index-1)*csf_count
                                     leading_sms_contribution = - &
@@ -126,7 +122,6 @@ contains
         end do
         if(angular_cache_write_mode==1) call finish_angular_cache(two_body_cache_unit, 2)
         ! Write the cache end record and close the cache when saving.
-        if(angular_cache_write_mode==1) close(two_body_cache_unit)
         ! Release the angular coefficient buffer.
         call manage_angular_coefficient_buffer (3)
         return

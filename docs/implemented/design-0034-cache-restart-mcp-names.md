@@ -18,8 +18,7 @@
 
 在同一目录接着计算另一个基组时，先运行对应的角系数生成器。并行运行的作业各自使用独立的工作目录和 MPI 临时根目录。MPI 编号子目录同时存放索引、排序临时文件、诊断日志和 RCI 续算文件。诊断选项为 `--spin-angular-trace`、`--spin-angular-verify` 和 `--spin-angular-read-batch=`。
 
-旧角缓存缺席时，双正交、跃迁和 RIS4 走原有重算路径。基于相同记录格式、匹配输入和运行条件的缓存，
-也可按表复制到新路径，让现有校验决定能否复用。旧跃迁名中，符号是算符宇称，
+双正交、跃迁和同位素缓存缺失时按原流程重算。同位素旧顺序缓存必须重新生成。旧跃迁名中，符号是算符宇称，
 电多极为 `(-1)^N`，磁多极为 `(-1)^(N+1)`。
 
 续算需要与入口匹配的检查点（串行 `CI-RST-S`，MPI `CI-RST-M`）、原 V3 描述符、相同的字节序及字段宽度和完整的 MPI 分片集合。签名不符时请用原始输入冷启动并重新生成所需的复用包。[RCI 续算记录](../../src/lib/ci-solver_common/rci_restart_records.f90)
@@ -35,6 +34,38 @@ JJ2LSJ 的 `LSJTRN02` 文件先写基组身份和块头，再按计算顺序写�
 
 `mcdhf_mpi --spin-angular-trace` 和 `--spin-angular-verify` 分别写出 `S.spin-angular.io.csv`、`S.spin-angular.bits`。
 [MPI 自旋角系数格式和诊断](design-0020-rmcdhf-mcp-io.md)
+
+<a id="isotope-stream"></a>
+## 同位素角系数流 ISO-ONEB 和 ISO-TWOB
+
+基于 `a6f485e` 后的阶段 G 工作树。串行和 MPI 共用两份独立文件，每份均包含全局编号。MPI 由根进程写入，各进程可按不同于写入时的进程数回读。仅检查下表中的文件名。旧 `RISANG01` 顺序记录按失效处理，不能改名或替换签名复用。
+
+| 文件名 | 头部 8 字节 | 算符号 |
+| --- | --- | ---: |
+| `S.isotope.one-body.angular.cache` | `ISO-ONEB` | 1 |
+| `S.isotope.two-body.angular.cache` | `ISO-TWOB` | 2 |
+
+Fortran 使用 `access="stream", form="unformatted"`。所有字段小端、连续，无记录标记、NUL 或对齐填充。C 读者逐字段解码，不能依赖原生结构体布局。阈值和系数为 IEEE 754 binary64。公共头为 100 字节，下表从 0 计偏移。
+
+| 偏移 | C 类型 | 含义 |
+| ---: | --- | --- |
+| 0 | `char[8]` | 对应文件的 ASCII 签名 |
+| 8 | `int32_t` | 字节序标记，文件字节为 `04 03 02 01` |
+| 12 | `int32_t` | 算符号 |
+| 16 | `int32_t[3]` | 全局 CSF 数 N、保留轨道数 M、构建基数 R |
+| 28 | `uint64_t` | 筛选阈值的原始位型 |
+| 36 | `char[64]` | 当前有序 CSF 描述符 SHA-256 的十六进制 ASCII |
+
+从偏移 100 开始按全局列、行升序读取。列和行满足 `1 ≤ column ≤ row ≤ N`，每个轨道号属于 1 至 M 且小于 R。轨道号直接存储，无需解包。
+
+- 一体流每个 CSF 对先写三个 `int32_t`，依次为列、行、项数 n，每对仅一个头。保留零项头。随后 n 项各写一个 `double` 角系数和两个 `int32_t` 轨道号（bra、ket），n 不超过 M。普通与 Seltzer 读者共用该布局。
+- 二体流逐项写两个 `int32_t`（列、行）、一个 `double` 秩一角系数、四个 `int32_t` 轨道号（**a、c、b、d**）。每项 32 字节。相同 CSF 对和轨道标签的重复项按原发射次序保留。
+
+文件最后 24 字节为三个 `int64_t`，依次是 CSF 对数 P、贡献数 K 和含尾部的总字节数 L。一体 P 为对头数，K 为各 n 之和，`L = 124 + 12*P + 16*K`。二体 P 为连续相同列行组成的组数，K 为记录数，`L = 124 + 32*K`。空流长 124 字节。先按实际长度约束计数，再验证解析终点及尾部。结构检查不能检出所有保留合法数值的位翻转。
+
+每个算符写入同目录独立暂存文件，完成检查并关闭后原子替换目标。仅保存缺失或无效算符时保留另一份有效文件。探测时完整扫描，重开后再验身份、长度和消费边界。无缓存且不保存时直接计算。
+
+[Fortran 读写与探测](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) · [独立 C 夹具读取器](../../test/ris4/isotope_stream.c) · [反向构造与损坏测试](../../test/ris4/check_cache_io.py)
 
 <a id="bio-tran"></a>
 ## 双正交非对角转移流 BIO-TRAN

@@ -1,6 +1,6 @@
 # Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式
 
-**2026-12-20，待实施。** 直算分析基线 `21850d5`，缓存格式参照 `3107063`。[Plan 0023-5](../archive/plan-0023-5-isotope-angular-storage.md) 已归档。优先验证按对称性限制 CSF 行和能级范围的收益。后续根据实测时间决定是否引入组态索引、修改共享角代数或调整 MPI 分工。
+**2026-12-20，A–F 待实施，G 已通过合成 I/O 和 Ni I 同路径逐位验证。** 直算分析基线 `21850d5`，缓存格式参照 `3107063`。[Plan 0023-5](../archive/plan-0023-5-isotope-angular-storage.md) 已归档。优先验证按对称性限制 CSF 行和能级范围的收益。后续根据实测时间决定是否引入组态索引、修改共享角代数或调整 MPI 分工。
 
 [阶段 G](#isotope-stream) 独立交付两个缓存文件的 C 可读格式，不以缓存命中率或 A–F 的加速结果为前提。与直算优化分开变更和验收，不恢复 0023-5 暂缓的索引目录、并行写入或分段预读。
 
@@ -116,16 +116,18 @@
 <a id="isotope-stream"></a>
 ## 9. G · 两份同位素角缓存均可由 C 独立读取
 
-**待实施，以下为拟定的磁盘协议。** 对照 [BIO-TRAN 规范](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)、[Fortran 探测与发布](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L60)和[独立 C 读取器](../../test/biorthogonal_stream.c)。两份文件按算符独立发布，仍由串行和 MPI 共用。保留全局 CSF 编号与发射顺序，不按轨道标签排序，不附加双正交的侧别、κ 分组、rank 布局或分片代次。
+**实施基线 `a6f485e` 后的工作树。** 两份缓存已切换为[定宽流](../implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。GNU Fortran 16.2.1 串行和 MPI 应用构建通过。合成夹具验证了串行、MPI 1/2 rank 互读和独立 C 解码。空文件流为 124 B，非空一体、二体样本分别为 208 B 和 220 B。串行夹具另通过 F2018 运行时检查。Ni I 同路径数值结果见 G4，跨布局复用和性能仍待实测。
 
-| 保留的文件名（S 为状态名） | 拟用 8 字节 ASCII 签名 | 算符号 | 有效载荷 |
+对照 [BIO-TRAN 规范](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)、[Fortran 探测与发布](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L60)和[独立 C 读取器](../../test/biorthogonal_stream.c)。两份文件按算符独立发布，仍由串行和 MPI 共用。保留全局 CSF 编号与发射顺序，不按轨道标签排序，不附加双正交的侧别、κ 分组、rank 布局或分片代次。
+
+| 保留的文件名（S 为状态名） | 8 字节 ASCII 签名 | 算符号 | 有效载荷 |
 | --- | --- | ---: | --- |
 | `S.isotope.one-body.angular.cache` | `ISO-ONEB` | 1 | 普通与 Seltzer 共用的一体标量角系数 |
 | `S.isotope.two-body.angular.cache` | `ISO-TWOB` | 2 | SMS 最终秩一的二体角系数 |
 
 ### G1 · 从顺序记录切换到定宽流
 
-当前[探测器](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L22)依靠 Fortran 顺序记录、短记录 `-1`、文件尾 `RISANG01` 身份及 `backspace` 定位。旧读者把读头失败当作循环结束。新流改用 `access="stream", form="unformatted"`，从头校验身份，按文件长度和尾部计数界定有效载荷。删除旧格式的生产读写分支，不接受旧文件改签名或改名复用，继续忽略 `.ris4`。
+迁移前的探测器依靠 Fortran 顺序记录、短记录 `-1`、文件尾 `RISANG01` 身份及 `backspace` 定位。旧读者把读头失败当作循环结束。[新流](../../src/apps/isotope/open_isotope_shift_angular_cache.f90)改用 `access="stream", form="unformatted"`，从头校验身份，按文件长度和尾部计数界定有效载荷。删除旧格式的生产读写分支，不接受旧文件改签名或改名复用，继续忽略 `.ris4`。
 
 小端、有符号定宽整数、IEEE 754 binary64，字段紧邻，无 Fortran 记录标记、隐式填充或字符串尾 NUL。下表以字节为单位，从 0 计偏移。Fortran 的 `pos=` 使用偏移加 1，位置和长度计算全程 int64。读写前检查存储单元、字段宽度和浮点表示，按原始字节核对字节序标记，避免运行库自动换序掩盖不兼容文件。
 
@@ -159,18 +161,48 @@
 
 ### G2 · 完整切换生产者与消费者
 
-- [ ] 在 [isotope 共用构建](../../src/apps/isotope/CMakeLists.txt)中统一实现探测、创建、写对头、写贡献、完成与发布、打开与校验、逐项读取及放弃。同步核对[独立测试目标](../../test/CMakeLists.txt#L151)。每个算符持有自己的文件单元和计数，明确关闭责任，避免完成后重复关闭。无缓存且不保存时不创建暂存文件。
-- [ ] 切换[串行主流程](../../src/apps/isotope/calculate_isotope_shifts.f90#L204)及 [MPI 探测、根写和各 rank 重开](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L221)。根进程完整验证后再确认命中。重开时重新核对身份、长度和完成信息，消费时核对结构，禁止从头部当作第一对读取。读错不能作为正常结束。避免错误分支使其他 rank 卡在屏障或归约。
-- [ ] 同步改造[普通一体](../../src/apps/isotope/calculate_field_shift_factors.f90#L115)、[高阶一体](../../src/apps/isotope/calculate_seltzer_field_shift_factors.f90#L129)和[串行 SMS](../../src/apps/isotope/calculate_specific_mass_shift.f90#L83)的实际写入。核对三个 MPI 直算例程中残留的写语句及调用者，清除旧顺序写法，禁止开启并行写同一文件。SMS 必须在依赖径向值的跳过条件之前决定发射。
-- [ ] 同步迁移六个读者。普通一体[串行](../../src/apps/isotope/read_field_shift_factors.f90#L55)和 [MPI](../../src/apps/isotope/read_field_shift_factors_mpi.f90#L54)，Seltzer [串行](../../src/apps/isotope/read_seltzer_field_shift_factors.f90#L65)和 [MPI](../../src/apps/isotope/read_seltzer_field_shift_factors_mpi.f90#L61)，SMS [串行](../../src/apps/isotope/read_specific_mass_shift.f90#L45)和 [MPI](../../src/apps/isotope/read_specific_mass_shift_mpi.f90#L48)。保留一体逐对清零、二体逐项收缩以及 MPI 先扫描再按列取用的分工。
-- [ ] 每份文件仅在要求保存时写入同目录唯一暂存路径，写完尾部并检查写入、关闭与长度后原子替换目标。中断或失败不发布残件，不破坏另一算符的有效文件。缺失、不兼容或截断按原可重算策略处理，权限或设备错误明确报错。命中后若更换文件或中途读取失败，全体终止该次消费，禁止用部分和继续重算。
+- [x] 在 [isotope 共用构建](../../src/apps/isotope/CMakeLists.txt)中统一实现探测、创建、写对头、写贡献、完成与发布、打开与校验、逐项读取及放弃。同步核对[独立测试目标](../../test/CMakeLists.txt#L152)。每个算符持有自己的文件单元和计数，明确关闭责任，避免完成后重复关闭。无缓存且不保存时不创建暂存文件。
+- [x] 切换[串行主流程](../../src/apps/isotope/calculate_isotope_shifts.f90#L204)及 [MPI 探测、根写和各 rank 重开](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L222)。根进程完整验证后再确认命中。重开时重新核对身份、长度和完成信息，消费时核对结构，禁止从头部当作第一对读取。读错不能作为正常结束。避免错误分支使其他 rank 卡在屏障或归约。
+- [x] 同步改造[普通一体](../../src/apps/isotope/calculate_field_shift_factors.f90#L115)、[高阶一体](../../src/apps/isotope/calculate_seltzer_field_shift_factors.f90#L129)和[串行 SMS](../../src/apps/isotope/calculate_specific_mass_shift.f90#L83)的实际写入。核对三个 MPI 直算例程中残留的写语句及调用者，清除旧顺序写法，禁止开启并行写同一文件。SMS 必须在依赖径向值的跳过条件之前决定发射。
+- [x] 同步迁移六个读者。普通一体[串行](../../src/apps/isotope/read_field_shift_factors.f90#L55)和 [MPI](../../src/apps/isotope/read_field_shift_factors_mpi.f90#L54)，Seltzer [串行](../../src/apps/isotope/read_seltzer_field_shift_factors.f90#L65)和 [MPI](../../src/apps/isotope/read_seltzer_field_shift_factors_mpi.f90#L61)，SMS [串行](../../src/apps/isotope/read_specific_mass_shift.f90#L43)和 [MPI](../../src/apps/isotope/read_specific_mass_shift_mpi.f90#L46)。保留一体逐对清零、二体逐项收缩以及 MPI 先扫描再按列取用的分工。
+- [x] 每份文件仅在要求保存时写入同目录唯一暂存路径，写完尾部并检查写入、关闭与长度后原子替换目标。中断或失败不发布残件，不破坏另一算符的有效文件。缺失、不兼容或截断按原可重算策略处理，权限或设备错误明确报错。命中后若重开校验失败或中途读取失败，全体终止该次消费，禁止用部分和继续重算。
 
 ### G3 · 独立 C 验收和数值回归
 
-- [ ] 新增独立 C 读取测试并注册 CTest。只依赖 C 标准库，逐字段解码 Fortran 实际写出的两个文件，核对签名、身份、每个索引、系数位型、P、K、L 和 EOF。用已知非对称轨道标签及不同系数检测轨道互换，覆盖空流、零项对、多项对、重复项和边界轨道。用独立构造的定宽夹具反向验证 Fortran 读者。
-- [ ] 更新[探测驱动](../../test/ris4/cache_io.F90)与[二进制夹具](../../test/ris4/check_cache_io.py)。逐一注入旧顺序记录、错误签名或字节序、算符互换、错误摘要或阈值、非法索引、负数和超大计数、头体尾截断、尾部伪长度及额外字节。覆盖一个有效另一个失效、读权限失败、发布中断及旧名拒绝。
-- [ ] 验证串写串读、串写 MPI 读、MPI 根写串读、不同进程数 MPI 读、仅一体或仅二体命中、普通与 Seltzer 交叉复用。保持角基组不变更换合法径向输入，对照新输入下的直算和重放。格式切换前后同路径逐位比较解码后的角序列、各级结果与第 10 节的物理输出。跨路径保留原有运算顺序差异记录。
-- [ ] 两份文件同时通过 C 和 Fortran 验收后，再将实装布局写入 [design-0034](../implemented/design-0034-cache-restart-mcp-names.md)及[应用说明](../../src/apps/isotope/README.md)，明确旧缓存需重新生成。若未通过，保留原版读写实现及失败样本，不交付混合格式。
+- [x] 新增[独立 C 读取测试](../../test/ris4/isotope_stream.c)并注册 CTest。只依赖 C 标准库，逐字段解码 Fortran 实际写出的两个文件，核对签名、身份、每个索引、系数位型、P、K、L 和 EOF。用已知非对称轨道标签及不同系数检测轨道互换，覆盖空流、零项对、多项对、重复项和边界轨道。用独立构造的定宽夹具反向验证 Fortran 读者。
+- [x] 更新[探测驱动](../../test/ris4/cache_io.F90)与[二进制夹具](../../test/ris4/check_cache_io.py)。逐一注入旧顺序记录、错误签名或字节序、算符互换、错误摘要或阈值、非法索引、负数和超大计数、头体尾截断、尾部伪长度及额外字节。覆盖一个有效另一个失效、目录误作文件、非法写入保护原文件、重开时文件被截断及旧名拒绝。
+- [ ] 补测真实权限拒绝、设备写入故障及发布前进程中断。
+- [x] Ni I 串行及 MPI 同布局写出和回读，逐位核对新旧角序列、逐级电子因子与密度剖面。保留跨路径差异记录。
+- [ ] 在实际算例中验证串写 MPI 读、MPI 根写串读、不同进程数 MPI 读、仅一体或仅二体命中、普通与 Seltzer 交叉复用。保持角基组不变更换合法径向输入，对照新输入下的直算和重放。按第 10 节另验谱线位移。
+- [x] 两份文件同时通过 C 和 Fortran 验收后，再将实装布局写入 [design-0034](../implemented/design-0034-cache-restart-mcp-names.md)及[应用说明](../../src/apps/isotope/README.md)，明确旧缓存需重新生成。若未通过，保留原版读写实现及失败样本，不交付混合格式。
+
+### G4 · Ni I 偶宇称 MCDHF 验证（2026-12-20）
+
+**同路径通过。** 对照 `a6f485e` 和阶段 G 工作树。使用仓库 [Ni I 基组](../../data/test_header.toml)及同目录的 `test_desc.parquet`、`test.wfn`、`test.mix`、`nucleus.nml`，Z = 28，A = 58，16 个轨道，1,042 个 CSF，5 个对称性块，9 个根。GNU Fortran 16.2.1，`-O2`，Open MPI 5.0.11，单节点，每进程单线程。
+
+两版分别运行串行、MPI 1/2/4 进程，普通和 Seltzer 两种模式，各做无缓存直算、缺失时保存、同版同布局回读。每次独立准备输入，回读使用对应保存文件的副本。48 次临时观测构建记录未格式化的 binary64，另 48 次未插桩程序的报告均与相应观测构建逐字节相同。96 次全部正常结束，均有 IEEE_UNDERFLOW_FLAG 和 IEEE_DENORMAL 提示，受检值均有限。
+
+- 普通模式每级 12 项，含能量、NMS 和 SMS 各自的领先项、总量及二者之差、接触密度和四个径向矩。Seltzer 每级另含拟合原点密度、残差、6 个场因子、147 个近核采样点和 4 个密度展开系数。
+- 每版普通模式每次 108 个值，Seltzer 每次 1,539 个值。新旧 24 组配对共 19,764 个值，**位差数为 0**，对应报告逐字节一致。换算单位另按打印结果核对。此结论只适用于相同布局、相同模式和相同路径。
+- 独立解码旧顺序记录与新流，核对身份、对边界、轨道次序、重复项和系数位型。各版本内两种场模式、所有布局生成的同类缓存逐字节相同，回读未改写文件。
+
+| 算符 | CSF 对数 | 项数 | 旧字节数 | 新字节数 | 解码后差异 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 一体 | 4,470 | 11,157 | 312,648 | 232,276 | 0 |
+| 二体 | 21,050 | 45,892 | 1,652,220 | 1,468,668 | 0 |
+
+**跨路径基线。** 同布局直算与回读逐位相同，所有 MPI 保存结果均与串行相同。下表为直算相对保存的不同值个数，包含能量、剖面和拟合中间量。两版完全相同。
+
+| 布局 | 普通（共 108） | Seltzer（共 1,539） | 直算与保存的报告 |
+| --- | ---: | ---: | --- |
+| 串行 | 0 | 0 | 均相同 |
+| MPI 1 | 10 | 10 | 均相同 |
+| MPI 2 | 91 | 1,296 | 仅 Seltzer 有一处末位差 |
+| MPI 4 | 91 | 1,343 | 均相同 |
+
+MPI 1 的差异仅在 SMS。领先项 4 根、总量 2 根、由总量减领先项得到的修正项 4 根存在位差，最大绝对差分别为 1.137×10⁻¹³、5.684×10⁻¹⁴、1.137×10⁻¹³ a.u.。MPI 2 的 Seltzer 报告中，4⁺ 第 2 根 F4 在直算和回读为 4.758819299E−3，保存为 4.758819300E−3 GHz/fm⁶。上述差异在旧版已存在。后续优化应分别保留各自基线。
+
+本轮未验证大型模型、CI 混合向量或物理精度，未将合成夹具的跨布局互读外推到真实算例。文件大小变化不代表程序加速。
 
 ## 10. 验收与停止条件
 

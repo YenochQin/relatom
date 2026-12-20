@@ -11,9 +11,10 @@ contains
         & radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
+        use open_isotope_shift_angular_cache_interface, only: next_one_body_pair
         use calculation_file_units, only: one_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,    only: orbital_index_radix, max_orbitals
+        use grasp_parameters,    only: max_orbitals
         use debug_output_settings,          only: matrix_element_screening_cutoff
         use selected_level_indices, only: active_level_count
         use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, radius_by_level, &
@@ -36,6 +37,7 @@ contains
         ! Local declarations
         type(csf_progress_reporter) :: progress
         integer :: previous_reported_column
+        integer :: bra_indices(max_orbitals), ket_indices(max_orbitals)
         real(real64) :: cached_shell_coefficients(max_orbitals)
         real(real64) :: contact_density_element, total_nms_element, radius_element, radius_squared_element, inverse_radius_element
         real(real64) :: inverse_radius_squared_element, leading_nms_element
@@ -43,16 +45,14 @@ contains
             & radius_squared_contribution, inverse_radius_contribution
         real(real64) :: inverse_radius_squared_contribution, leading_nms_contribution
         real(real64) :: weighted_mixing_product, csf_pair_weight
-        integer :: io_status, bra_orbital_index, ket_orbital_index, column_csf_index, row_csf_index, coefficient_index, &
-            & level_index, level_coefficient_offset, packed_orbital_label, &
+        integer :: bra_orbital_index, ket_orbital_index, column_csf_index, row_csf_index, coefficient_index, &
+            & level_index, level_coefficient_offset, &
             & coefficient_count
         logical :: rank_owns_record
 
         previous_reported_column = 0
-        rewind (one_body_cache_unit)
-        do
-            read (one_body_cache_unit,iostat = io_status) column_csf_index,row_csf_index,coefficient_count
-            if (io_status /= 0) exit
+        do while (next_one_body_pair(one_body_cache_unit,column_csf_index,row_csf_index,coefficient_count, &
+            cached_shell_coefficients,bra_indices,ket_indices))
             if (mpi_rank == 0 .and. column_csf_index > previous_reported_column) then
                 previous_reported_column = column_csf_index
                 call progress%report("Isotope one-body factors from cache", csf_index=column_csf_index, &
@@ -68,10 +68,9 @@ contains
             leading_nms_element = 0.0_real64
 
             do coefficient_index= 1,coefficient_count
-                read(one_body_cache_unit) cached_shell_coefficients(coefficient_index),packed_orbital_label
                 if (.not. rank_owns_record) cycle
-                bra_orbital_index = packed_orbital_label/orbital_index_radix
-                ket_orbital_index = mod(packed_orbital_label,orbital_index_radix)
+                bra_orbital_index = bra_indices(coefficient_index)
+                ket_orbital_index = ket_indices(coefficient_index)
                 contact_density_element = contact_density_element + contact_density_integrals(bra_orbital_index, &
                     & ket_orbital_index)*cached_shell_coefficients(coefficient_index)
                 total_nms_element = total_nms_element + total_nms_integrals(bra_orbital_index, &

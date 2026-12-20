@@ -13,9 +13,8 @@ contains
         & radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
-        use calculation_file_units, only: one_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters, only: orbital_index_radix, max_orbitals
+        use grasp_parameters, only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use eigenstate_expansions, only: csf_mixing_coefficients
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, orbital_kappa
@@ -42,7 +41,6 @@ contains
         ! Local declarations
         type(csf_progress_reporter) :: progress
         real(real64) :: shell_coefficients(max_orbitals)
-        real(real64) :: stored_shell_coefficients(max_orbitals)
         real(real64) :: contact_density_element, total_nms_element, radius_element, radius_squared_element, &
             & inverse_radius_element,     &
             inverse_radius_squared_element, leading_nms_element, contact_density_contribution, total_nms_contribution, &
@@ -51,13 +49,12 @@ contains
                 & leading_nms_contribution, weighted_mixing_product,      &
             csf_pair_weight
         logical :: has_contributing_coefficient
-        integer :: contributing_orbitals(max_orbitals)
         integer :: operator_rank, operator_parity, include_closed_shell_terms, column_csf_index, &
             & column_two_j_plus_one, row_csf_index, bra_orbital_index, &
-            & ket_orbital_index, coefficient_index, level_index
+            & ket_orbital_index, level_index
         integer :: occupation_orbital_index
         integer :: diagonal_orbital_index
-        integer :: level_coefficient_offset, coefficient_count, packed_orbital_label, column_orbital_occupation, &
+        integer :: level_coefficient_offset, column_orbital_occupation, &
             & row_orbital_occupation, &
             & differing_subshell_count
 
@@ -65,6 +62,7 @@ contains
         operator_parity = 1
         include_closed_shell_terms = 1
 
+        if (angular_cache_write_mode /= 0) error stop "Only the root serial path can save isotope caches"
         call manage_angular_coefficient_buffer (1)
 
         do column_csf_index = mpi_rank + 1, csf_count, mpi_process_count
@@ -105,12 +103,8 @@ contains
                         & shell_coefficients)
                     if (bra_orbital_index /= 0) then
                         if (bra_orbital_index == ket_orbital_index) then
-                            coefficient_count = 0
                             do diagonal_orbital_index = 1,orbital_count
                                 if (abs (shell_coefficients(diagonal_orbital_index)) > matrix_element_screening_cutoff) then
-                                    coefficient_count = coefficient_count + 1
-                                    stored_shell_coefficients(coefficient_count) = shell_coefficients(diagonal_orbital_index)
-                                    contributing_orbitals(coefficient_count) = diagonal_orbital_index
                                     contact_density_element = contact_density_element + &
                                         & contact_density_integrals(diagonal_orbital_index, &
                                             & diagonal_orbital_index)*shell_coefficients(diagonal_orbital_index)
@@ -133,22 +127,9 @@ contains
                                     has_contributing_coefficient = .true.
                                 end if
                             end do
-                            if (angular_cache_write_mode==1) write(one_body_cache_unit) column_csf_index,row_csf_index, &
-                                & coefficient_count
-                            if (angular_cache_write_mode==1) then
-                                do coefficient_index = 1,coefficient_count
-                                    packed_orbital_label = contributing_orbitals(coefficient_index)*(orbital_index_radix + 1)
-                                    write(one_body_cache_unit) stored_shell_coefficients(coefficient_index),packed_orbital_label
-                                end do
-                            end if
                         else
                             if (abs (shell_coefficients(1)) > matrix_element_screening_cutoff) then
                                 if (orbital_kappa(bra_orbital_index)==orbital_kappa(ket_orbital_index)) then
-                                    if (angular_cache_write_mode==1) write(one_body_cache_unit) column_csf_index,row_csf_index,1
-                                    if (angular_cache_write_mode==1) then
-                                        packed_orbital_label = bra_orbital_index*orbital_index_radix + ket_orbital_index
-                                        write(one_body_cache_unit) shell_coefficients(1),packed_orbital_label
-                                    end if
                                     contact_density_element = contact_density_element + &
                                         & contact_density_integrals(bra_orbital_index,ket_orbital_index)*shell_coefficients(1)
                                     total_nms_element = total_nms_element + total_nms_integrals(bra_orbital_index, &

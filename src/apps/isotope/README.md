@@ -12,8 +12,12 @@ write `name.mcdhf.isotope-shift` for MCDHF or `name.ci.isotope-shift` for CI.
 These per-state reports are the inputs to [isotope-line-shift](#isotope-line-shift). The optional
 `name.isotope.one-body.angular.cache` and `name.isotope.two-body.angular.cache`
 can be reused across mixing vectors and field models on the same ordered CSF basis.
-Both programs check only these two names. If either cache is missing, the program
-asks whether to save the recomputed coefficients for the missing operator(s).
+Both programs check only these two names. The [ISO-ONEB and ISO-TWOB streams](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)
+use fixed-width little-endian fields without Fortran record markers. Serial and MPI
+runs can exchange files across rank counts. Regenerate old RISANG01 caches from
+the original inputs. For missing or incompatible caches the program asks whether
+to save the recomputed coefficients. Each file is replaced independently after
+a successful write.
 
 ### isotope-line-shift
 

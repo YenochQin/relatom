@@ -10,9 +10,10 @@ contains
     subroutine read_specific_mass_shift_mpi(vinti_integrals,recoil_corrected_vinti_integrals)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
+        use open_isotope_shift_angular_cache_interface, only: next_sms_term
         use calculation_file_units, only: two_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,    only: orbital_index_radix, max_orbitals
+        use grasp_parameters,    only: max_orbitals
         use selected_level_indices, only: active_level_count
         use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, radius_by_level, &
             & radius_squared_by_level, inverse_radius_by_level, inverse_radius_squared_by_level, leading_nms_by_level, &
@@ -37,30 +38,20 @@ contains
             & recoil_radial_product,&
             csf_pair_weight, leading_sms_element, total_sms_element
         integer :: column_csf_index, row_csf_index, level_index, orbital_a, orbital_b, orbital_c, orbital_d, &
-            & level_coefficient_offset, &
-            & packed_orbital_label, io_status
+            & level_coefficient_offset
         logical :: rank_owns_record
 
         call manage_angular_coefficient_buffer (1)
         previous_reported_column = 0
-        rewind(two_body_cache_unit)
-        do
-            read (two_body_cache_unit,iostat = io_status) column_csf_index,row_csf_index
-            if (io_status /= 0) exit
+        do while (next_sms_term(two_body_cache_unit,column_csf_index,row_csf_index,angular_coefficient, &
+            orbital_a,orbital_b,orbital_c,orbital_d))
             if (mpi_rank == 0 .and. column_csf_index > previous_reported_column) then
                 previous_reported_column = column_csf_index
                 call progress%report("Isotope specific mass shift from cache", csf_index=column_csf_index, &
                     csf_count=csf_count, distributed=.true.)
             end if
-            read(two_body_cache_unit) angular_coefficient,packed_orbital_label
             rank_owns_record = mod(column_csf_index-1, mpi_process_count) == mpi_rank
             if (rank_owns_record) then
-                orbital_d = mod (packed_orbital_label, orbital_index_radix)
-                packed_orbital_label = packed_orbital_label/orbital_index_radix
-                orbital_b  = mod (packed_orbital_label, orbital_index_radix)
-                packed_orbital_label = packed_orbital_label/orbital_index_radix
-                orbital_c = mod (packed_orbital_label, orbital_index_radix)
-                orbital_a = packed_orbital_label/orbital_index_radix
                 leading_radial_product = vinti_integrals(orbital_a,orbital_c) * vinti_integrals(orbital_b,orbital_d)
                 recoil_radial_product = (recoil_corrected_vinti_integrals(orbital_a,orbital_c) * vinti_integrals(orbital_b, &
                     & orbital_d)                 &

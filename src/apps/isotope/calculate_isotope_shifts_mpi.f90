@@ -9,7 +9,6 @@ contains
 
     ! Reduce the contributions from all CSF columns before rank 0 writes the report.
     subroutine calculate_isotope_shifts_mpi (state_name)
-        use input_error_handling, only: open_required_file
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
@@ -48,7 +47,8 @@ contains
         use vinti_radial_integral_interface, only: vinti_radial_integral
         use specific_mass_shift_radial_integral_2_interface, only: specific_mass_shift_radial_integral_2
         use specific_mass_shift_radial_integral_3_interface, only: specific_mass_shift_radial_integral_3
-        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache, isotope_shift_cache_path
+        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache, &
+            create_angular_cache, reopen_angular_cache, set_cache_abort_handler
 
         ! Module dependencies
         use mpi_io_errors, only: fail_input_io_mpi
@@ -97,6 +97,7 @@ contains
             & nuclear_density_grid_point_count, higher_order_field_shift_flag
         integer :: table_bra_orbital_index
         integer :: one_body_cache_available_flag, two_body_cache_available_flag, write_cache_on_root_flag, cache_status
+        call set_cache_abort_handler(terminal_abort)
         one_body_cache_mode = 0
         two_body_cache_mode = 0
         higher_order_field_shift_flag = 0
@@ -276,8 +277,7 @@ contains
             call mpi_barrier(mpi_comm_world, mpi_error_code)
             if (mpi_rank == 0) then
                 if (one_body_cache_available) then
-                    call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
-                        action="read", status="old", form="unformatted")
+                    call reopen_angular_cache(state_name,1,one_body_cache_unit)
                     if (compute_higher_order_field_shift) then
                         call read_seltzer_field_shift_factors(contact_density_integrals,total_nms_integrals, &
                             & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
@@ -291,8 +291,7 @@ contains
                     close(one_body_cache_unit)
                 else
                     if (one_body_cache_mode == 1) then
-                        call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
-                            action="readwrite", status="replace", form="unformatted")
+                        call create_angular_cache(state_name,1,one_body_cache_unit)
                     end if
                     if (compute_higher_order_field_shift) then
                         call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
@@ -308,14 +307,12 @@ contains
                 end if
 
                 if (two_body_cache_available) then
-                    call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
-                        action="read", status="old", form="unformatted")
+                    call reopen_angular_cache(state_name,2,two_body_cache_unit)
                     call read_specific_mass_shift(vinti_integrals,recoil_corrected_vinti_integrals, distributed=.true.)
                     close(two_body_cache_unit)
                 else
                     if (two_body_cache_mode == 1) then
-                        call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
-                            action="readwrite", status="replace", form="unformatted")
+                        call create_angular_cache(state_name,2,two_body_cache_unit)
                     end if
                     call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals, &
                         distributed=.true.)
@@ -324,8 +321,7 @@ contains
             call mpi_barrier(mpi_comm_world, mpi_error_code)
         else
             if (one_body_cache_available) then
-                call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
-                    action="read", status="old", form="unformatted")
+                call reopen_angular_cache(state_name,1,one_body_cache_unit)
                 if (compute_higher_order_field_shift) then
                     call read_seltzer_field_shift_factors_mpi(contact_density_integrals,total_nms_integrals, &
                         & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
@@ -351,8 +347,7 @@ contains
             end if
 
             if (two_body_cache_available) then
-                call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
-                    action="read", status="old", form="unformatted")
+                call reopen_angular_cache(state_name,2,two_body_cache_unit)
                 call read_specific_mass_shift_mpi(vinti_integrals,recoil_corrected_vinti_integrals)
                 close(two_body_cache_unit)
             else

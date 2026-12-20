@@ -1,58 +1,151 @@
-"""Native sequential-record fixtures for the production RIS4 cache probe."""
-from pathlib import Path
+"""Check the ISO-ONEB/ISO-TWOB streams in both directions without running a solver."""
+
 import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
-def record(payload: bytes) -> bytes:
-    marker = struct.pack("=i", len(payload))
-    return marker + payload + marker
+def fixture(op: int, radix: int, empty: bool) -> bytes:
+    header = struct.pack(
+        "<8s5id64s",
+        b"ISO-ONEB" if op == 1 else b"ISO-TWOB",
+        0x01020304,
+        op,
+        3,
+        4,
+        radix,
+        1e-10,
+        b"a" * 64,
+    )
+    if empty:
+        return header + struct.pack("<3q", 0, 0, 124)
+    if op == 1:
+        body = (
+            struct.pack("<3i", 1, 1, 0)
+            + struct.pack("<3id2i", 1, 3, 1, 0.125, 4, 2)
+            + struct.pack("<3id2id2i", 3, 3, 2, 0.5, 1, 1, -0.25, 3, 3)
+        )
+    else:
+        body = (
+            struct.pack("<2id4i", 1, 2, 0.125, 1, 3, 2, 4)
+            + struct.pack("<2id4i", 1, 2, -0.25, 1, 3, 2, 4)
+            + struct.pack("<2id4i", 3, 3, 0.5, 4, 2, 3, 1)
+        )
+    return header + body + struct.pack("<3q", 3 if op == 1 else 2, 3, 124 + len(body))
+
+
+def damaged(data: bytes, op: int) -> dict[str, bytes]:
+    def change(offset: int, value: int, fmt: str = "i") -> bytes:
+        copy = bytearray(data)
+        struct.pack_into("<" + fmt, copy, offset, value)
+        return bytes(copy)
+
+    return {
+        "empty file": b"",
+        "old sequential": struct.pack("<iii", 4, -1, 4) + b"RISANG01" + bytes(120),
+        "header": data[:90],
+        "payload": data[:110],
+        "footer": data[:-1],
+        "extra": data + b"x",
+        "magic": change(0, 0),
+        "byte order": change(8, 0x04030201),
+        "operator": change(12, 3 - op),
+        "csfs": change(16, 2),
+        "orbitals": change(20, 3),
+        "radix": change(24, 100),
+        "cutoff": change(28, 0, "q"),
+        "basis": change(36, 0),
+        "row": change(104, 4),
+        "backwards": change(140 if op == 1 else 136, 1),
+        "orbital": change(132 if op == 1 else 116, 5),
+        "nan": change(124 if op == 1 else 108, 0x7FF8000000000000, "q"),
+        "pairs": change(-24, -1, "q"),
+        "terms": change(-16, 2**63 - 1, "q"),
+        "length": change(-8, 0, "q"),
+        **(
+            {"oversize": change(108, 2**31 - 1), "negative": change(108, -1)}
+            if op == 1
+            else {}
+        ),
+    }
 
 
 def main() -> None:
-    executable = Path(sys.argv[1]).resolve()
-    command = [str(executable)]
-    if len(sys.argv) > 2:
-        command = [sys.argv[2], "-n", "2", *command]
-    end = record(struct.pack("=i", -1))
-    ordinary = record(struct.pack("=id", 42, 0.125))
-    cases = {"missing": None, "end": b"", "normal": ordinary, "legacy": end, "cutoff": ordinary,
-             "incomplete": ordinary, "empty": b"", "truncated": b"\x04\x00",
-             "short": record(b"\xff\xff"), "unreadable": None}
-    with tempfile.TemporaryDirectory(prefix="ris4-cache-") as temporary:
-        for whichone, name, contents in (
-                (whichone, name, contents) for whichone in (1, 2) for name, contents in cases.items()):
-            work = Path(temporary) / f"{whichone}-{name}"
-            work.mkdir()
-            filename = "cache.isotope.one-body.angular.cache" if whichone == 1 else "cache.isotope.two-body.angular.cache"
-            if contents is not None:
-                (work / filename).write_bytes(contents)
-            if name == "unreadable":
-                # A directory is deterministic even for privileged test users.
-                (work / filename).mkdir()
-            result = subprocess.run([*command, str(whichone), "stamp" if name in ("end", "normal") else name], cwd=work, capture_output=True, timeout=20)
-            if name == "unreadable":
-                assert result.returncode != 0, (name, result.stdout, result.stderr)
-                assert b"ris4: angular cache" in result.stderr
-                continue
-            assert result.returncode == 0, (name, result.stdout, result.stderr)
-            expected = b"T" if name in ("end", "normal") else b"F"
-            flags = [line.split()[-1] for line in result.stdout.splitlines() if b"AVAILABLE" in line]
-            assert flags == [expected, expected], (name, result.stdout)
-            if name == "normal":
-                # A valid cache under the retired name must behave like a missing file.
-                current = work / filename
-                retired = current.rename(work / filename.replace(".isotope.", ".ris4."))
-                original = retired.read_bytes()
-                result = subprocess.run(
-                    [*command, str(whichone), "missing"], cwd=work, capture_output=True, timeout=20, check=True
+    executable, reader = (Path(arg).resolve() for arg in sys.argv[1:3])
+    mpi = sys.argv[3:4]
+    with tempfile.TemporaryDirectory(prefix="isotope-stream-") as temporary:
+        work = Path(temporary)
+        files = [
+            work / f"cache.isotope.{body}-body.angular.cache" for body in ("one", "two")
+        ]
+
+        def run(mode: str, expected: str = "TT", ranks: int = 2) -> int:
+            prefix = [*mpi, "-n", str(ranks)] if mpi else []
+            result = subprocess.run(
+                [*prefix, executable, mode],
+                check=False,
+                cwd=work,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if not expected:
+                assert result.returncode != 0 and "angular cache" in result.stderr, (
+                    result
                 )
-                flags = [line.split()[-1] for line in result.stdout.splitlines() if b"AVAILABLE" in line]
-                assert flags == [b"F", b"F"], (retired.name, result.stdout)
-                assert not current.exists() and retired.read_bytes() == original
-    print("RIS4: one/two-body cache cases, each successful probe called twice, passed")
+                return 0
+            assert result.returncode == 0, result
+            lines = [
+                line.split() for line in result.stdout.splitlines() if line.strip()
+            ]
+            flags = ["".join(line[1:]) for line in lines if line[0] == "AVAILABLE"]
+            assert flags == [expected, expected], (mode, result)
+            return int(next(line[1] for line in lines if line[0] == "RADIX"))
+
+        run("missing", "FF")
+        for mode in ("empty", "write"):
+            radix = run(mode)
+            for op, path in enumerate(files, 1):
+                subprocess.run(
+                    [reader, path, str(op), str(radix), mode], check=True, timeout=10
+                )
+                assert path.read_bytes() == fixture(op, radix, mode == "empty")
+            assert not list(work.glob("*.part.*"))
+        if mpi:
+            serial = Path(sys.argv[4]).resolve()
+            for mode in ("read", "write"):
+                subprocess.run([serial, mode], cwd=work, check=True, timeout=10)
+            run("read")
+        originals = [fixture(op, radix, False) for op in (1, 2)]
+        for path, data in zip(files, originals, strict=True):
+            path.write_bytes(data)
+        run("read", ranks=1)
+        for op, path in enumerate(files, 1):
+            flags = "FT" if op == 1 else "TF"
+            retired = path.rename(work / path.name.replace(".isotope.", ".ris4."))
+            run("retired", flags)
+            assert not path.exists() and retired.read_bytes() == originals[op - 1]
+            cases = damaged(originals[op - 1], op)
+            if mpi:
+                cases = {"orbital": cases["orbital"], "footer": cases["footer"]}
+            for case, data in cases.items():
+                path.write_bytes(data)
+                run(case, flags)
+                assert path.read_bytes() == data
+            path.write_bytes(originals[op - 1])
+        run("read")
+        if mpi:
+            run("replace", "")
+        else:
+            run("fail", "")
+            assert [p.read_bytes() for p in files] == originals
+            assert not list(work.glob("*.part.*"))
+            files[0].unlink()
+            files[0].mkdir()
+            run("unreadable", "")
+    print("Both isotope streams passed independent C and Fortran checks")
 
 
 if __name__ == "__main__":

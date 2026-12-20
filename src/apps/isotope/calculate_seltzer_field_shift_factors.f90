@@ -13,10 +13,10 @@ contains
         orbital_density_profiles,level_density_profiles,nuclear_density_point_count, distributed)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
-        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache
+        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache, write_one_body_pair
         use calculation_file_units, only: one_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters, only: orbital_index_radix, max_orbitals
+        use grasp_parameters, only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use eigenstate_expansions, only: csf_mixing_coefficients
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, orbital_kappa
@@ -32,7 +32,7 @@ contains
 
         ! Local declarations
         type(csf_progress_reporter) :: progress
-        integer :: radial_index, level_coefficient_offset, coefficient_count, packed_orbital_label
+        integer :: radial_index, level_coefficient_offset, coefficient_count
 
         ! Arguments
         logical, intent(in), optional :: distributed
@@ -60,7 +60,7 @@ contains
         integer :: contributing_orbitals(max_orbitals)
         integer :: operator_rank, operator_parity, include_closed_shell_terms, column_csf_index, &
             & column_two_j_plus_one, row_csf_index, bra_orbital_index, &
-            ket_orbital_index, coefficient_index, level_index
+            ket_orbital_index, level_index
         integer :: diagonal_orbital_index
         ! Write angular coefficients to the cache when angular_cache_write_mode is 1.
         level_density_profiles(:,:) = 0.0_real64
@@ -126,21 +126,15 @@ contains
                                         & diagonal_orbital_index)*shell_coefficients(diagonal_orbital_index)
                                 end if
                             end do
-                            if (angular_cache_write_mode==1) write(one_body_cache_unit) column_csf_index,row_csf_index, &
-                                & coefficient_count
-                            do coefficient_index = 1,coefficient_count
-                                packed_orbital_label = contributing_orbitals(coefficient_index)*(orbital_index_radix + 1)
-                                if (angular_cache_write_mode==1) write(one_body_cache_unit) &
-                                    & stored_shell_coefficients(coefficient_index), &
-                                    & packed_orbital_label
-                            end do
+                            if (angular_cache_write_mode == 1) call write_one_body_pair(one_body_cache_unit, &
+                                column_csf_index,row_csf_index,stored_shell_coefficients(:coefficient_count), &
+                                contributing_orbitals(:coefficient_count),contributing_orbitals(:coefficient_count))
                         else
                             if (abs (shell_coefficients(1)) > matrix_element_screening_cutoff) then
                                 if (orbital_kappa(bra_orbital_index)==orbital_kappa(ket_orbital_index)) then
-                                    if (angular_cache_write_mode==1) write(one_body_cache_unit) column_csf_index,row_csf_index,1
-                                    packed_orbital_label = bra_orbital_index*orbital_index_radix + ket_orbital_index
-                                    if (angular_cache_write_mode==1) write(one_body_cache_unit) shell_coefficients(1), &
-                                        & packed_orbital_label
+                                    if (angular_cache_write_mode == 1) call write_one_body_pair(one_body_cache_unit, &
+                                        column_csf_index,row_csf_index,shell_coefficients(:1), &
+                                        [bra_orbital_index],[ket_orbital_index])
                                     contact_density_element = contact_density_element + &
                                         & contact_density_integrals(bra_orbital_index,ket_orbital_index)*shell_coefficients(1)
                                     do radial_index = 2,nuclear_density_point_count
@@ -217,7 +211,6 @@ contains
         end do
         if (angular_cache_write_mode==1) call finish_angular_cache(one_body_cache_unit, 1)
         ! Write the cache end record and close the cache when saving.
-        if (angular_cache_write_mode==1) close(one_body_cache_unit)
         ! Release the angular coefficient buffer.
         call manage_angular_coefficient_buffer (3)
         return

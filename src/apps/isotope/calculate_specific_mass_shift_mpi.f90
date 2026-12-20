@@ -11,9 +11,8 @@ contains
     subroutine calculate_specific_mass_shift_mpi(angular_cache_write_mode,vinti_integrals,recoil_corrected_vinti_integrals)
         ! Module dependencies
         use csf_progress, only: csf_progress_reporter
-        use calculation_file_units, only: two_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,    only: orbital_index_radix, max_orbitals
+        use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use selected_level_indices, only: active_level_count
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count
@@ -48,6 +47,7 @@ contains
         integer :: occupation_orbital_index, column_orbital_occupation, row_orbital_occupation, differing_subshell_count
 
         include_closed_shell_terms = 1
+        if (angular_cache_write_mode /= 0) error stop "Only the root serial path can save isotope caches"
         call manage_angular_coefficient_buffer (1)
 
         do column_csf_index = mpi_rank + 1, csf_count, mpi_process_count
@@ -104,12 +104,6 @@ contains
                                     recoil_radial_product == 0.0_real64) cycle
                                 leading_sms_element = -angular_coefficient * leading_radial_product
                                 total_sms_element = -angular_coefficient * recoil_radial_product
-                                if(angular_cache_write_mode==1) write(two_body_cache_unit) column_csf_index,row_csf_index
-                                if(angular_cache_write_mode==1) then
-                                    write(two_body_cache_unit) angular_coefficient, ((orbital_a*orbital_index_radix + &
-                                        & orbital_c)*orbital_index_radix+orbital_b)* &
-                                        & orbital_index_radix+orbital_d
-                                end if
                                 do level_index = 1,active_level_count
                                     leading_sms_contribution = weighted_mixing_product(level_index) * leading_sms_element
                                     total_sms_contribution = weighted_mixing_product(level_index) * total_sms_element

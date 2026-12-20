@@ -8,7 +8,6 @@ module calculate_isotope_shifts_interface
 contains
 
     subroutine calculate_isotope_shifts (state_name)
-        use input_error_handling, only: open_required_file
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
@@ -46,7 +45,8 @@ contains
         use vinti_radial_integral_interface, only: vinti_radial_integral
         use specific_mass_shift_radial_integral_2_interface, only: specific_mass_shift_radial_integral_2
         use specific_mass_shift_radial_integral_3_interface, only: specific_mass_shift_radial_integral_3
-        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache, isotope_shift_cache_path
+        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache, &
+            create_angular_cache
 
         ! Module dependencies
         use input_error_handling, only: fail_input_io
@@ -242,8 +242,7 @@ contains
         else
             ! Check if the user wants to save one-body ang. coeff.
             if(one_body_cache_mode ==1) then
-                call open_required_file(one_body_cache_unit, isotope_shift_cache_path(state_name, 1), &
-                    action="readwrite", status="replace", form="unformatted")
+                call create_angular_cache(state_name,1,one_body_cache_unit)
             end if
             if(compute_higher_order_field_shift) then
                 call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
@@ -264,8 +263,7 @@ contains
         else
             ! Check if the user wants to save two-body ang. coeff.
             if(two_body_cache_mode==1) then
-                call open_required_file(two_body_cache_unit, isotope_shift_cache_path(state_name, 2), &
-                    action="readwrite", status="replace", form="unformatted")
+                call create_angular_cache(state_name,2,two_body_cache_unit)
             end if
             call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals)
         end if
