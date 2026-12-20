@@ -32,7 +32,8 @@ preserve omitted settings, keep local configuration ignored and rebuild after pa
 ## Environment and checks
 
 For server builds and F2018 acceptance use GNU Fortran 16 with matching MPI and
-BLAS/LAPACK. Check [build prerequisites](configure.sh) for Rust, Cargo and CMake.
+BLAS/LAPACK. Check [build prerequisites](configure.sh) for CMake and, when
+building the Rust reader from source, Rust and Cargo.
 Use `gfortran-16` where versioned. Confirm both version checks report major 16.
 
 ```fish
@@ -67,6 +68,22 @@ ctest --test-dir "$build_dir" --output-on-failure
   libraries, numerical routines and builds. Keep tests near the program or in
   `test/` and document inputs. Separate build success, numerical agreement,
   physical convergence and accuracy in reports.
+
+### Server calculation and test packages
+
+- Recompile Fortran as needed. When the Rust reader code is unchanged,
+  link directly to the server's prebuilt `libcsf_descriptor.a`. Accept the
+  archive's file path as a build argument or via `RUST_READER_LIB`. In the
+  package, set the imported CMake target `csf_descriptor`'s `IMPORTED_LOCATION`
+  to the resolved absolute file path. Skip Rust cache discovery and fingerprint
+  checks. Do not invoke Cargo or rustc, even for version checks. If the archive
+  is missing, unreadable or incompatible, report the path and error and stop.
+  Only rebuild the Rust library when its source has changed.
+- Let users choose MPI ranks and threads per rank at launch. Under SLURM,
+  derive the launcher and thread settings from `SLURM_NTASKS` and
+  `SLURM_CPUS_PER_TASK`. Keep build parallelism separate. If saved angular
+  shards or replay metadata require a fixed layout, explain the constraint
+  and ask for the runtime layout before packaging unless already specified.
 
 ## Coding Style & Naming Conventions
 
