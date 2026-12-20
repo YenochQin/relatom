@@ -64,11 +64,15 @@
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
+| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](plans/plan-0023-2-biorthogonal-angular-storage.md) | 串行与 MPI 按负责行提取整数占据，补偿前释放基组。BIOTR003 全规模缓存减少 20.64%，冷启动单次慢 4.55%。CI 位差和中断清理未通过，见[证据 0085](reviews/evidence-0085-zn-biorthogonal-acceptance.md)。 |
+| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 待实施。固定双正交产物，分离两遍排序、角缓存和各规范振幅，再联合验收。 |
 | [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](plans/plan-0023-4-ci-restart-matrix-storage.md) | Zn I 四进程强制磁盘完整重放通过。定位及读块头加速 542 倍，磁盘乘法加速 4.24 倍，混合文件逐字节一致。保留逐行 Stream，暂缓 CSR。 |
-| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | Plan 0021 E4 实施明细。先分解轨道误差、重建同轮势场、核对残差并标定，再评估临时跳过和完整复核。同轮重建与三项检查由 Plan 0019 评价器实现。 |
+| [Plan 0023-5 · 同位素位移的一体与二体角系数](plans/plan-0023-5-isotope-angular-storage.md) | 待实施。分开迁移两个算符，分别验证根进程保存、按列回读和各级因子。 |
+| [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
+| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | [联合实施顺序](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#11-轨道收敛联合实施顺序)：复用 Zn、Cd 轨迹，另做 Cd 方法和网格配对。非默认回放按需补证，方法 5 和轨道跳过暂缓。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 实施中。只读评价器从 P0–P1 开始，后续实现同轮快照、无阻尼试解及轨道和 ASF 残差。阻尼选择与停止模式已由共享 SCF 策略实现，MPI 默认阻尼先于 P6 改变，待决定追认或恢复。 |
+| [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 沿用 [`inspect`](../src/apps/wavefunction-quality/README.md) 与 MCDHF 同轮评价。先离线比较 `joint2`、接纳步长加阻尼守卫和无阻尼试解。径向方程残差用于离线验证，`assessed2` 未定，MPI 默认值决策待确认。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
@@ -77,6 +81,34 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Cd I 偶 AS1 作业 110](reviews/evidence-0073-cd-i-as1-slater.md) | 两个不同交换伙伴被合并为第一项的两倍。逐槽重建解释三态三个方向的双电子差额。 |
+| [Cd I 偶 AS1 交换源修复](reviews/evidence-0074-cd-i-as1-exchange.md) | 复验作业 110 三态，双电子差额降至 1.23e−12 Eh/rad 以内。重算后原始误差仍超限，七根间隔最多改变 99.17 cm⁻¹。 |
+| [Cd I 偶 AS1 修复后的平台](reviews/evidence-0075-cd-i-as1-exchange-plateau.md) | 5p− 峰值主要来自冻结投影，5d− 主要来自尺度偏差。离线比较第 12 和 36 轮的后续漂移。 |
+| [Cd I 偶 AS1 作业 111](reviews/evidence-0076-cd-i-as1-exchange-pair.md) | 自身 η 平台主要来自裁尾，跨方法差异仍在。p4 连续两轮无混合后 5d− 重新混合。 |
+| [Cd I 偶 AS1 作业 112](reviews/evidence-0077-cd-i-as1-eta-replay.md) | 逐轮 η 分解。4f− 尾部主导三组全域平台，旧参考线下增加 η 未改变首次确认轮。 |
+| [Cd I 偶 AS1 的 P1 停止对照](reviews/evidence-0078-cd-i-as1-stop-screens.md) | 作业 111、112 的三条轨迹、四档预算与两级 η 复验。A 加单根和间隔检查在 12 个开发情景均通过。 |
+| [作业 114：Cd、Zn、Ni 强阻尼与同 κ 验证](reviews/evidence-0079-scf-strong-damping-transfer.md) | 113 实验包的 48 rank 回传。R5 在三个强阻尼组四档均提前确认，Zn 三档受根残差阻断，独立 η 待测。 |
+| [作业 115 的 η 分解与 Ni 旋转导数](reviews/evidence-0080-scf-eta-and-ni-rotation.md) | 独立回放 256 态。区分强阻尼压步与裁尾平台，复核 R6/R7 和 3s–4s 允许旋转。 |
+| [P2.1 历史窗口与剩余漂移](reviews/evidence-0081-scf-history-and-drift.md) | 114、115 的固定根对外推、等长后验窗口与连续预算复核。Cd 0.95 发现确认后第 59 轮才超限的反例。 |
+| [作业 116 的两次裁尾与正交化](reviews/evidence-0082-scf-tail-stages.md) | 364 个固定场快照。分离阻尼、三次归一化、伙伴投影及裁尾交互，核对 P2.1 迟发超限。 |
+| [⁶⁷Zn I 双正交占据切换与缓存恢复](reviews/evidence-0085-zn-biorthogonal-acceptance.md) | 作业 123、124。AS2 发现同键变序，完整规模未证实加速。两版轨道相同，CI 存在位差。 |
+| [实验 118 的 Ge、Cd、Zn 乘子回归](reviews/evidence-0084-scf-multiplier-pairs.md) | SLURM 122。Ge 补齐冻结约束后两组旋转导数显著下降。Cd 在 48 进程下曾漏掉四项，分摊前筛选恢复径向一致性，旋转平台仍在。 |
+| [作业 117 的 Ni I 联合驻定性](reviews/evidence-0083-ni-rotation-stationarity.md) | 原顺序下 3s–2s 冻结约束主导旋转平台。正交反序可使导数抵消，补齐两项同时降低径向缺陷。B90 的提前确认仍存在。 |
+| [Cd I 偶 AS1 作业 109](reviews/evidence-0072-cd-i-as1-gradient.md) | 固定 CI 差分与同方向投影对照。5p−、5d−、6s 的主要差异集中在双电子余量。 |
+| [Cd I 偶 AS1 作业 108](reviews/evidence-0071-cd-i-as1-probe.md) | 三份保存态同场试解及固定 CI 差分。自身 η 很小，5p−、5d− 仍有能量下降方向。 |
+| [Cd I 偶 AS1 作业 107](reviews/evidence-0070-cd-i-as1-method34.md) | 分别切换 5p−、5d− 到方法 4。5p− 冻结投影仍在，5d− 达标但中期漂移增大。 |
+| [Cd I 偶 AS0 加权迹与变分方向](reviews/evidence-0069-cd-i-as0-trace-directions.md) | 两份保存态、六个方向、八档步长。方法 1 在四个外空间方向上的导数绝对值较小，核对残差投影符号。 |
+| [Cd I 偶 AS0 同场交叉试解](reviews/evidence-0068-cd-i-as0-cross-probe.md) | 两份末轮保存态的自身与交叉 η 相差四至六个数量级，正逆序一致。仅限临时串行回放。 |
+| [Cd I 偶 AS0 三档网格复核](reviews/evidence-0067-cd-i-as0-grid-order.md) | 统一容量 983。18 条轨道的末轮原始误差均呈近六阶趋势，3p− 的 S/H⁶ 约为 15。 |
+| [Cd I 偶 AS0 网格对照](reviews/evidence-0066-cd-i-as0-grid-pair.md) | G0 扩容复现历史轨迹，G1 的 3p− 原始误差降至 G0 的 26.43%。两档不足以确定收敛阶。 |
+| [Cd I 偶 AS0 谱学方法配对](reviews/evidence-0065-cd-i-as0-radial-methods.md) | 方法 1、2 各 100 轮。方法 2 消除 3p−、4p− 平台，末轮 6s 仍超限。记录阻尼分支、七根间隔差与保存态漂移。 |
+| [SCF 停止规则离线对照](reviews/evidence-0064-scf-offline-stopping.md) | Plan 0019 与 0022。复核 400 轮生产记录和 229 次同轮评价。严格阻尼守卫将 Cd AS1 确认点从 12 推迟到 36，未标定用途预算。 |
+| [Cd I 偶 AS0 全谱学轨道重启](reviews/evidence-0063-cd-i-as0-joint2-restart.md) | Plan 0019 与 0022。500 轮轨道判据均超限，记录原始尺度偏差、保存态漂移与非默认回放缺口。 |
+| [Cd I、Zn I 回传与 AS0 来源](reviews/evidence-0062-scf-cd-zn-return-and-parent-orbitals.md) | 作业 105、106。AS1 超限机制、逐轮漂移、冻结轨道传递和判据迁移。 |
+| [Zn I 停止点漂移和 Cd I 复验准备](reviews/evidence-0061-scf-drift-and-calibration-inputs.md) | Plan 0022 D。复读历史数据，记录门槛敏感性和手动服务器输入。独立残差尚未标定。 |
+| [同轮保存态评价微型回归](reviews/evidence-0060-scf-snapshot-assessment.md) | Plan 0019 P3–P4 与 Plan 0022 C。串行和 MPI 重建 Hamiltonian，复核逐根残差、无阻尼固定点、两类方程残差和边界。 |
+| [EOL 同轮快照与场重建微型回归](reviews/evidence-0059-scf-snapshot-replay.md) | Plan 0019 P2 与 Plan 0022 A、B。串行及 MPI 1、2、4 进程同布局采集开关和场重建对照，另列跨布局位差。 |
+| [Cd I 偶 AS1 的 SCF 误差平台](reviews/evidence-0058-cd-i-as1-scf-plateau.md) | Plan 0019 与 0022。AS1 第 100 轮能量通过，5p− 和 5d− 超限。三层末态文件检查及后续诊断边界。 |
 | [Cd I 角系数与自适应内存联合验收](reviews/evidence-0057-cd-i-angular-memory.md) | Plan 0023-1 与 0024。作业 101 记录旧序位差和 AS3 外排收益。作业 103 定位预算开销，104 的 AS2 复核通过 21 组，修复后配对耗时相对 H 为 +0.253%。 |
 | [Zn I 轨道误差平台与独立径向残差](reviews/evidence-0056-zn-i-as2-radial-defects.md) | Plan 0021 E4 首阶段。分解范数和正交约束的影响，检查离散区间与导数残差，说明临时跳过轨道的风险。 |
 | [Zn I 奇宇称 AS2 联合停止与逐轮诊断](reviews/evidence-0055-zn-i-as2-scf-stopping.md) | Plan 0021 E1–E3。复现第 9 轮能量停止，比较第 18、19 轮联合停止与 100 轮固定轨迹的能量、混合和径向变化。 |
