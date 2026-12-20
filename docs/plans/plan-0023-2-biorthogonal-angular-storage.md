@@ -1,6 +1,6 @@
 # Plan 0023-2 · 双正交轨道与 CI 向量补偿变换
 
-2026-12-19 制定，2026-12-20 完成取整修复、合成回归和诊断代码。已切换到分行保存的 CSF 整数占据表，MCP 仅存非对角转移。[作业 123、124](../reviews/evidence-0085-zn-biorthogonal-acceptance.md) 已回传。已接受作业 123 定位的同键浮点累加位差，切换到[稳定计数排序](#stable-counting-sort)。新排序生产规模性能和中断清理待验收。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+2026-12-19 制定，2026-12-20 完成取整修复、合成回归和诊断代码。已切换到分行保存的 CSF 整数占据表，MCP 仅存非对角转移。[作业 123、124](../reviews/evidence-0085-zn-biorthogonal-acceptance.md) 已回传。已接受作业 123 定位的同键浮点累加位差，切换到[稳定计数排序](#stable-counting-sort)。[作业 127、128](../reviews/evidence-0088-zn-biorthogonal-stable-sort.md) 已对照排序性能。BIO-TRAN 已切换到分列布局，生产规模及多节点中断恢复仍待验收。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 计算目标与现状
 
@@ -10,10 +10,10 @@ $S'_{ij}=\int(P'_i P'_j+Q'_i Q'_j)\,dr$ 与单位阵的偏差，同时对照冻�
 
 | 环节 | 源码与现状 | 需要记录 |
 | --- | --- | --- |
-| 发射 | [串行](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90#L66)和 [MPI](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L75) 按 κ 建 scratch，仅发射非对角转移 | 侧、块、κ、局部 bra/ket、轨道对、权重位、发射序号，空组也计数 |
-| 排序 | [sort_biorthogonal_mcp](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90#L66) 整组读回、轨道对稳定计数排序、逐积分和逐系数写出 | 各组最大长度、同键次序、工作数组峰值、记录数 |
-| 重读 | [缓存](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L145) 选择保存或 scratch。[串行](../../src/apps/biorthtransform/read_biorthogonal_mcp.f90#L94)和 [MPI](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90#L98) 逐组重建数组 | 分开计生成临时文件和排序结果文件，关闭保存仍有两层 I/O |
-| 使用 | [补偿变换](../../src/apps/biorthtransform/transform_ci_coefficients.f90#L80) 依次施加占据因子、[子壳转移](../../src/apps/biorthtransform/apply_subshell_transfer.f90#L46)与向量组合 | 按子壳、展开阶数和根保存第一处不同的中间向量 |
+| 发射 | [串行](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90#L66)和 [MPI](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L75) 按 κ 分批暂存非对角转移，溢出时开 scratch | 侧、块、κ、局部 bra/ket、轨道对、权重位、发射序号，空组也计数 |
+| 排序 | [sort_biorthogonal_mcp](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90#L66) 整组读回、轨道对稳定计数排序、分列写出 | 各组最大长度、同键次序、工作数组峰值、记录数 |
+| 重读 | [缓存](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L145) 选择保存或 scratch。[串行](../../src/apps/biorthtransform/read_biorthogonal_mcp.f90#L94)和 [MPI](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90#L98) 逐组建立索引并按需读取 | 分开计生成临时文件和排序结果文件，关闭保存时排序结果使用私有流 |
+| 使用 | [补偿变换](../../src/apps/biorthtransform/transform_ci_coefficients.f90#L80) 依次施加占据因子、[子壳转移](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)与向量组合 | 按子壳、展开阶数和根保存第一处不同的中间向量 |
 
 单次转移以源向量 $c$ 累加 $d_b\mathrel{+}=U_{pq}t_{bk}^{pq}c_k$。源与目标的交换时机、同轨道对内求和顺序及 MPI 合并位置都是数值约束。
 
@@ -24,7 +24,7 @@ $S'_{ij}=\int(P'_i P'_j+Q'_i Q'_j)\,dr$ 与单位阵的偏差，同时对照冻�
 | 操作 | 矩阵元与用途 | 目标实现 |
 | --- | --- | --- |
 | 对角占据 $p=q$ | $\langle\Phi_b\vert\hat E_{pp}\vert\Phi_k\rangle=q_{kp}\delta_{bk}$，对每个根施加 $c_{kr}\gets d_p^{q_{kp}}c_{kr}$ | 从已加载的本侧 CSF 通过 [csf_occupation](../../src/lib/core/csf_quantum_queries.f90#L36) 取得整数。只处理活跃子壳，冻结壳保留原算法。不逐项重读文件，不从浮点 MCP 恢复指数。 |
-| 非对角转移 $p\ne q$ | $t_{bk}^{pq}=\langle\Phi_b\vert\hat E_{pq}\vert\Phi_k\rangle$，用于逐阶转移 | 占据差只能筛选候选。保留[子壳矩阵元、重耦合和相位](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90#L48)，按 real64 存储和[累加](../../src/apps/biorthtransform/apply_subshell_transfer.f90#L64)，禁止取整。 |
+| 非对角转移 $p\ne q$ | $t_{bk}^{pq}=\langle\Phi_b\vert\hat E_{pq}\vert\Phi_k\rangle$，用于逐阶转移 | 占据差只能筛选候选。保留[子壳矩阵元、重耦合和相位](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90#L48)，按 real64 存储和[累加](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)，禁止取整。 |
 
 MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中 CSF 施加占据因子。
 
@@ -61,7 +61,8 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 | `BIO_TABLE` | 本 rank 负责的行数、活跃子壳列数、占据表有效字节数、提取秒数，命中缓存也输出 |
 | `BIO_CACHE` | 是否命中、是否请求保存、打开及探测耗时 |
 | `BIO_GENERATE` | 块、完整配对数、本地遍历数、筛后调用数、贡献数、J 筛选、角计算、scratch 写入、回读含分配、稳定计数排序含分组、非空组写出耗时 |
-| `BIO_GROUP` | 块、组、贡献数、含直方图与散布索引的排序工作数组字节数，包含空组 |
+| `BIO_GROUP` | 块、组、贡献数、含待处理暂存批次的工作数组峰值字节数，包含空组 |
+| `BIO_WINDOW` | 块、κ 组、实际窗口容量、加载次数和三列逻辑读取字节总数（含重复读取，不含探测与目录） |
 | `BIO_TRANSFORM` | 块、组、积分数、贡献数、排序结果读取含分配、扣除归约的补偿、两类 Allreduce 耗时 |
 
 设为 `replay` 额外将排序前数组原序写入独立 scratch 并读回，逐项核对索引、标签和权重位。
@@ -147,17 +148,17 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 ### 局部改造 · 原序暂存
 
 - [x] 两个生成器共用 `biorthogonal_common` 的非对角发射过程。保留[串行遍历顺序](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90#L75)和 [MPI 按原 bra 分派](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L84)。按[原轨道顺序分支](../../src/lib/biorthogonal_common/biorthogonal_transfers.f90#L39)同步交换轨道和 CSF 两个索引。交换后不得按新 bra 重新分配 rank。
-- [ ] 每 κ 用本地有界数组，超预算时通过同一非对角记录接口分批暂存到私有 scratch。按 κ 原序重放到稳定计数排序，统一使用第 3 节的转移记录格式。比较每组序号、两列索引、标签、权重位及稳定计数排序输出。此阶段仍需整组排序空间，低预算时先检查容量，不宣称已完成有界排序。
+- [x] 每 κ 用本地有界数组，超预算时通过同一非对角记录接口分批暂存到私有 scratch。按 κ 原序重放到稳定计数排序，统一使用第 3 节的转移记录格式。比较每组序号、两列索引、标签、权重位及稳定计数排序输出。此阶段仍需整组排序空间，低预算时先检查容量，不宣称已完成有界排序。
 
 ### 可选迁移 · 双正交专用分段存储
 
-- [ ] 若采用分段格式，串行与 MPI 写者、读者、缓存探测一次切换，同步删除被替换的格式及读写代码。每侧独立，目录依次为对称性块、κ 组、轨道对及贡献区间。每组存唯一标签、长度为积分数加一的起点数组及分段 bra、ket、值三列。空组有目录和零跨度。关闭保存时通过同一读取接口访问内存或私有 stream。
-- [ ] 保持排序输出次序，按组提供转移数据并在使用后释放。若分段视图取代 [MCP 数组](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90)，同步删除失去用途的整组分配与复制。核对目录、段长度、两个索引范围、末尾标志和完整贡献序列。该阶段只允许表示方式变化。
+- [x] 若采用分段格式，串行与 MPI 写者、读者、缓存探测一次切换，同步删除被替换的格式及读写代码。每侧独立，目录依次为对称性块、κ 组、轨道对及贡献区间。每组存唯一标签、长度为积分数加一的起点数组及分段 bra、ket、值三列。空组有目录和零跨度。关闭保存时通过同一读取接口访问内存或私有 stream。
+- [x] 保持排序输出次序，按组提供转移数据并在使用后释放。若分段视图取代 [MCP 数组](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90)，同步删除失去用途的整组分配与复制。核对目录、段长度、两个索引范围、末尾标志和完整贡献序列。该阶段只允许表示方式变化。
 
 ### 可选迁移 · 建立直接访问索引
 
-- [ ] 由轨道对目录建立[目标子壳转移组列表](../../src/apps/biorthtransform/apply_subshell_transfer.f90#L46)。按原组序筛出目标位置等于第二子壳且源位置更小的组。占据查询独立于该目录。
-- [ ] 测量重复访问和重读字节。能驻留时复用组视图，超预算时按区间重放。先按第 3 节验收的路径完成当前子壳的占据补偿，再逐阶消费全部相关段，执行[转移归约与组合](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90#L110)。空 rank 仍参加同一轮通信。逐子壳、逐阶比较局部及归约后向量，验证单组跨段和容量一。
+- [x] 由轨道对目录建立[目标子壳转移组列表](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)。按原组序筛出目标位置等于第二子壳且源位置更小的组。占据查询独立于该目录。
+- [x] 测量重复访问和重读字节。能驻留时复用组视图，超预算时按区间重放。先按第 3 节验收的路径完成当前子壳的占据补偿，再逐阶消费全部相关段，执行[转移归约与组合](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90#L110)。空 rank 仍参加同一轮通信。逐子壳、逐阶比较局部及归约后向量，验证单组跨段和容量一。
 
 <a id="stable-counting-sort"></a>
 ### 局部改造 · 内存计数排序对照
@@ -185,15 +186,34 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 固定串行 transition_phase 的小夹具对照中，18 份 wfn、18 份 mix 和 9 份带符号 CSV 逐字节一致。
 以上复核限于回传组和回归夹具。作业 123、124 的时间及完整 Zn E1 数据均不能作为 BIOTR004 实测结果。
 
+#### 服务器对照
+
+[作业 127、128](../reviews/evidence-0088-zn-biorthogonal-stable-sort.md) 确认 AS2 同键稳定性。首差与事先预测的根 2 行 339 相同，已逐位回放。完整规模排序内核耗时下降 95.60%，含读写排序下降 24.30%，冷启动总耗时增加 0.80%。保留稳定排序，不宣称端到端加速。两作业使用顺序缓存。
+
 ### BIO-TRAN 文件迁移
 
 [现行布局](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)使用无版本号的 8 字节文件头，串行和 MPI、持久化和无保存路径统一使用无记录标记的二进制流。
-保留稳定计数排序及逐组读写。既有顺序缓存必须重建。此次只改变存储表示，未采用可选分段目录。
+在 `371697a` 基础上，增加 `COLS` 布局标记、P+1 边界和三列载荷。旧交错流和旧顺序缓存必须重建。
+[分组暂存](../../src/lib/biorthogonal_common/biorthogonal_staging.f90)按需分配，默认每组 4096 项，可用 `RELATOM_BIORTH_BATCH` 调整。排序预算不足以同时容纳暂存和工作区时，先排空缓冲。整组排序仍需内存。
+[读取窗口](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90)在组内按目标子壳反向建链、正序消费。小组一次驻留，大组仅按相关区间回读。空 rank 保持相同的占据及逐阶归约。
+持锁清理专用 `.part.cols`，不自动删除历史 `.part.<数字>`。关闭保存时排序结果仍走私有 stream。
+
+回放作业 123 初态首块第 2 组 16 份非对角发射记录，批量 1、7、4096 的 1,118 条排序输出和 2,300 个一阶向量元素均逐位匹配作业 127。向量回放使用已有诊断推断的矩阵元。
+固定同一版 transition_phase，独立旧构建和两个新批量（4096、1）的串行夹具中 18 份 wfn、18 份 mix 和 9 份带符号 CSV 逐字节一致。双电子夹具每侧首组 4 条记录，容量 1 加载 4 次，默认加载一次，每侧均读 64 字节。未据此推断实际加速。
+隔离构建在写完分片、发布前中断。重跑等待锁释放后清理、重建并成功复用。尚未在真实多节点环境注入中断。
 
 ### 验收 · 发布、复用与失效重建
 
 - [ ] 沿用 `<state>.biorth.angular.cache` 和 MPI 私有目录。按[已有身份](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L32)校验基组、维数、κ 表、对应侧选中的 J 列表、rank 和总数。另核实轨道顺序、侧别、排序约定与分片代次。全选、显式子集及两侧同名分别验证。
 - [ ] 可重建缓存只发布已完成的临时文件。缺失、旧版或身份不符时明确重算，权限与设备错误单列。共享变换产物仅在所有 rank 成功后由根进程发布。分别注入截尾、单分片失败和归并中断，核验清理及下一次重算。
+
+### 分列缓存验收与冻结交付
+
+基于 `72dd20c` 及双正交工作树，独立构建旧交错流与 COLS。两版均使用稳定计数排序，沿用作业 127、128 的两套 Zn 输入。性能计时与逐项追踪分离，重建后比较四份产物，并用同一个 transition_phase 检查带符号 E1 和两种规范。完整版可从首轮冷启动快照继续 E1 验收。
+通过选定阶段、逐字节产物和 E1 检查后，导出带摘要的 frozen 目录，保留输入、双侧变换文件和 manifest，排除私有缓存。仅有性能报告时不标记为已交付。
+
+本地单节点双进程合成夹具已验证截尾、缺失、混合代次、发布分片和最终清单前中断。恢复后 4/4 片复用，无遗留专用暂存。解包后独立重读冻结夹具得到相同 E1 CSV。
+双电子重复键串行夹具 8 条贡献、4 个重复键和 80 个向量元素均一致。真实 Zn 生产规模、跨节点恢复和 Zn 冻结交付仍需服务器结果验证。
 
 ## 5. 交付与否决条件
 

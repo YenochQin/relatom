@@ -2,7 +2,7 @@ module biorthogonal_transfers
     use iso_fortran_env, only: int64, real64
     use grasp_parameters, only: max_orbitals, orbital_index_radix
     use orbital_csf_basis, only: orbital_kappa
-    use biorthogonal_subshell_layout, only: kappa_coefficient_units
+    use biorthogonal_staging, only: append_transfer
     use biorthogonal_orbital_order, only: initial_orbital_order_code, final_orbital_order_code
     use biorthogonal_occupations, only: selected_csf
     use biorthogonal_profile, only: profile_enabled, profile_start, profile_stop, pair_filter, angular, emission
@@ -50,7 +50,7 @@ contains
             if (counts(group) >= huge(0)-1) error stop "Biorthogonal transfer count exceeds index capacity"
             counts(group) = counts(group) + 1
             if (profile_enabled) call profile_start(emission)
-            write(kappa_coefficient_units(group)) local_bra, local_ket, label, weights(1)
+            call append_transfer(group,local_bra,local_ket,label,weights(1))
             if (profile_enabled) call profile_stop(emission)
         end do
     end subroutine

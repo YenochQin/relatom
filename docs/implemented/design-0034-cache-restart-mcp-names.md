@@ -70,7 +70,7 @@ Fortran 使用 `access="stream", form="unformatted"`。所有字段小端、连�
 <a id="bio-tran"></a>
 ## 双正交非对角转移流 BIO-TRAN
 
-基于 `ef50fbb` 后的稳定计数排序工作树。串行文件和 MPI 每个 rank 的分片都使用相同布局。
+基于 `371697a` 后的分列工作树。串行文件和 MPI 每个 rank 的分片都使用相同布局。
 文件名仍为 `S.biorth.angular.cache`。起始 8 字节为 ASCII `BIO-TRAN`，不带 NUL 或版本号。
 使用 Fortran `access="stream", form="unformatted"`。整数为小端有符号 32 位或 64 位，实数为小端 IEEE 754 binary64。
 各字段紧邻，无记录标记和填充。下表为从零开始的字节偏移。
@@ -87,19 +87,21 @@ Fortran 使用 `access="stream", form="unformatted"`。所有字段小端、连�
 | 56 | `char[64]` | 本侧 CSF 描述符 SHA-256 的十六进制文本，无 NUL |
 | 120 | `int32_t[G]` | 共用 κ 表，按组号排列 |
 | 120 + 4G | `int32_t[max(JN,0)]` | 本侧选中的 2J+1，全选时不写任何值 |
+| 120 + 4G + 4 max(JN,0) | `char[4]` | 必须为 `COLS`，与旧交错布局区分 |
 
 随后按描述符顺序读取 B 个块。每块先读一个 `int32_t` 表示本块全局行数，再按 κ 表顺序读取 G 组。
 每组依次读取下列字段。
 
-1. 两个 `int32_t`，分别是轨道对数 P 和贡献数 N。空组写两个零。
-2. P 对 `int32_t`，每对为标签 `p*R+q` 和该标签最后一项的从 1 开始的索引。标签递增，最后一个结束索引等于 N。
-3. N 项，每项依次是一个 `double` 权重、一个 `int32_t` bra 行号、一个 `int32_t` ket 行号，共 16 字节。
-   轨道编号及块内 CSF 行号从 1 开始。相同标签内保持当前分片的发射顺序。整数占据不写入该文件。
+1. 两个 `int32_t`，分别是轨道对数 P 和贡献数 N。
+2. P 个严格递增的 `int32_t` 轨道对标签 `p*R+q`，两个轨道属于本 κ 组且互异。
+3. P+1 个 `int32_t` 边界，首项为 0、末项为 N，非空时严格递增。零基轨道对 i 访问半开区间 [start[i], start[i+1])。空组写 P=0、N=0 和一个零边界。
+4. 三个紧邻的数组 `int32_t bra[N]`、`int32_t ket[N]`、`double weight[N]`。从贡献区域起算，列偏移为 0、4N、8N 字节。轨道与块内行号仍从 1 开始。同标签贡献保持本分片发射顺序。整组占 12+8P+16N 字节。批量大小不写入文件，不改变布局。
 
 末尾 24 字节依次为两个 `int64_t` 分片代次字和一个 `int64_t` 完整文件字节数（包含尾部自身）。
 多 rank 有效分片的代次须一致且两个字不能同时为零。读者应检查声明长度与实际长度及解析结束位置一致。
 缓存失效时从本侧原始输入重建。旧顺序文件不能通过改名或替换标签复用。
-排序前的 κ 私有暂存流不带文件头，每项为三个 `int32_t`（bra、ket、标签）和一个 `double` 权重，共 20 字节。
+保存时锁定分片的 `.lock`，在同目录使用 `.part.cols`，写完并关闭后发布。下一次保存清理该保留路径，其他后缀不参与清理。
+排序前溢出的 κ 私有暂存流不带文件头，每项为三个 `int32_t`（bra、ket、标签）和一个 `double` 权重，共 20 字节。
 
 [Fortran 文件头与校验](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) · [组写出](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90) · [独立 C 读取测试](../../test/biorthogonal_stream.c)
 

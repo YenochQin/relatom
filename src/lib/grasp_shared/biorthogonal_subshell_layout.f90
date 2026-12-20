@@ -22,7 +22,6 @@ module biorthogonal_subshell_layout
         final_core_counts_by_group(max_biorthogonal_kappa_groups), kappa_by_group(max_biorthogonal_kappa_groups)
     integer :: kappa_group_count
     integer :: biorthogonal_angular_unit
-    integer :: kappa_coefficient_units(max_biorthogonal_kappa_groups)
 contains
 
     ! Origin coefficients transform linearly within a kappa group. Each resulting

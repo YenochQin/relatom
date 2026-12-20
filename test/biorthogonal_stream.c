@@ -46,6 +46,9 @@ int main(int argc, char **argv) {
         require(strchr("0123456789abcdef", basis[i]) && basis[i], "basis digest");
     for (int i = 0; i < groups; ++i) require(integer(file) != 0, "kappa");
     for (int i = 0; i < selected; ++i) require(integer(file) > 0, "J selection");
+    char layout[4];
+    field(file,layout,4);
+    require(memcmp(layout,"COLS",4)==0,"column layout");
     int64_t total = 0, contributions = 0;
     for (int b = 0; b < blocks; ++b) {
         int rows = integer(file);
@@ -55,19 +58,29 @@ int main(int argc, char **argv) {
             int pairs = integer(file), count = integer(file), last = 0, end = 0;
             require(pairs >= 0 && count >= pairs, "group counts");
             for (int i = 0; i < pairs; ++i) {
-                int label = integer(file), offset = integer(file);
+                int label = integer(file);
                 int p = label / radix, q = label % radix;
                 require(label > last && p > 0 && q > 0 && p <= orbitals && q <= orbitals && p != q, "pair");
-                require(offset > end && offset <= count, "offset");
                 last = label;
+            }
+            require(integer(file)==0,"first offset");
+            for (int i=0; i<pairs; ++i) {
+                int offset = integer(file);
+                require(offset > end && offset <= count, "offset");
                 end = offset;
             }
             require(end == count, "last offset");
+            int32_t *bras = count ? malloc((size_t)count*sizeof *bras) : NULL;
+            require(!count || bras != NULL, "row allocation");
+            for (int i=0; i<count; ++i) bras[i]=integer(file);
+            for (int i=0; i<count; ++i) {
+                int bra=bras[i], ket=integer(file);
+                require(bra > 0 && bra <= rows && ket > 0 && ket <= rows && bra != ket, "CSF pair");
+            }
+            free(bras);
             for (int i = 0; i < count; ++i) {
                 double weight;
                 field(file, &weight, sizeof weight);
-                int bra = integer(file), ket = integer(file);
-                require(bra > 0 && bra <= rows && ket > 0 && ket <= rows && bra != ket, "CSF pair");
                 require(isfinite(weight) && weight != 0, "weight");
             }
             contributions += count;

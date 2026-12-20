@@ -11,7 +11,8 @@ contains
         use biorthogonal_transfers, only: emit_transfer_row
         use biorthogonal_profile, only: profile_enabled, start_profile, report_cache, report_generation
         use calculation_input_defaults, only: angular_output_dump_flag
-        use biorthogonal_subshell_layout, only: kappa_coefficient_units, biorthogonal_angular_unit
+        use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
+        use biorthogonal_staging, only: begin_staging
         use iso_fortran_env, only: int64, output_unit
         use grasp_parameters, only: max_orbitals
         use transition_basis_blocks, only: cumulative_csf_counts, transition_block_count
@@ -37,8 +38,7 @@ contains
         type(angular_cache_key) :: cache_key
         integer :: coefficient_counts_by_group(max_biorthogonal_kappa_groups)
         integer :: kappa_group_by_orbital(max_orbitals)
-        integer :: block_csf_count, first_block_csf_index, symmetry_block_index, scratch_group_index, &
-            bra_csf_index, coefficient_group_index
+        integer :: block_csf_count, first_block_csf_index, symmetry_block_index, bra_csf_index
         logical :: cache_available
         type(csf_progress_reporter) :: progress
         integer(int64) :: local_sort_counts(0:transition_block_count)
@@ -66,17 +66,7 @@ contains
         do symmetry_block_index = 1, transition_block_count
             progress = csf_progress_reporter()
             block_csf_count = cumulative_csf_counts(symmetry_block_index) - first_block_csf_index + 1
-            ! Open a scratch file for the angular records of each kappa.
-            do scratch_group_index = 1, kappa_group_count
-                block
-                    use input_error_handling, only: fail_file_io
-                    integer :: file_status
-                    character(512) :: file_message
-                    open(newunit=kappa_coefficient_units(scratch_group_index), status="scratch", form="unformatted", &
-                        access="stream", action="readwrite", iostat=file_status, iomsg=file_message)
-                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
-                end block
-            end do
+            call begin_staging(kappa_group_count)
             ! Initialize the counters for the total number of T coefficients
             coefficient_counts_by_group(:max_biorthogonal_kappa_groups) = 0
             visited_pairs = 0
@@ -91,10 +81,6 @@ contains
             call sort_biorthogonal_mcp(coefficient_counts_by_group(:kappa_group_count), symmetry_block_index)
             if (profile_enabled) call report_generation(symmetry_block_index, block_csf_count, visited_pairs, &
                 angular_calls, coefficient_counts_by_group(:kappa_group_count))
-            ! Close the angular files
-            do coefficient_group_index = 1, kappa_group_count
-                close(kappa_coefficient_units(coefficient_group_index))
-            end do
             local_sort_counts(symmetry_block_index) = sum(int(coefficient_counts_by_group,int64))
             first_block_csf_index = cumulative_csf_counts(symmetry_block_index) + 1
         end do

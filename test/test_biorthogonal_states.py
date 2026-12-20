@@ -413,6 +413,8 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert len(caches) == ranks
     # Replace a single shard with angular data for a different CSF row order.
     cache = caches[-1]
+    orphan = cache.with_name(cache.name + ".part.cols")
+    orphan.write_bytes(b"interrupted")
     cache.unlink()
     missing = repeat("missing-shard", profile="trace")
     assert missing.count("Angular data read from file:") == 2 * ranks - 1, missing
@@ -422,6 +424,10 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     if launcher:
         assert "BIO_VECTOR local " in missing and "BIO_VECTOR occupied " in missing, missing
     assert all(path.read_bytes() == data for path, data in expected.items())
+    assert not orphan.exists()
+    orphan.write_bytes(b"interrupted")
+    assert repeat("orphan-hit").count("Angular data read from file:") == 2 * ranks
+    assert not orphan.exists()
     intact = cache.read_bytes()
     assert intact[:8] == b"BIO-TRAN"
     fields = struct.unpack_from("<12i", intact, 8)
@@ -430,8 +436,15 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert fields[5:] == (2, 2, ranks, ranks - 1, 1, 1, -1)
     assert struct.unpack_from("<q", intact, len(intact) - 8)[0] == len(intact)
     # 120-byte prefix, one kappa, block length, group counts, directory, contributions, footer.
-    assert len(intact) == 120 + 4 + 4 + 8 + (2 // ranks) * (8 + 16) + 24
+    assert intact[124:128] == b"COLS"
+    offset = 128 + 4 + 8
+    first = offset + 4 * (2 // ranks)
+    assert len(intact) == offset + 4 + (2 // ranks) * (8 + 16) + 24
     for tag, damaged in (
+        ("old-layout", intact[:124] + intact[128:]),
+        ("bad-start", intact[:first] + struct.pack("<i", 1) + intact[first+4:]),
+        ("bad-end", intact[:first+4] + struct.pack("<i", 0) + intact[first+8:]),
+        ("bad-weight", intact[:-32] + struct.pack("<d", float("nan")) + intact[-24:]),
         ("wrong-format", b"BIOTR004" + intact[8:]),
         ("wrong-endian", intact[:8] + intact[8:12][::-1] + intact[12:]),
         ("trailing-data", intact + b"x"),
@@ -440,7 +453,6 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
         cache.write_bytes(damaged)
         assert repeat(tag).count("Rebuilding incompatible") == 1
         assert cache.read_bytes() == intact
-    offset = 120 + 4 + 4 + 8
     label = struct.unpack_from("<i", intact, offset)[0]
     assert divmod(label, radix) in {(1, 2), (2, 1)}
     with cache.open("r+b") as stream:

@@ -11,12 +11,16 @@
 
 串行和 MPI 版的旧 Makefile 都从 `GRASP` 指定的 Suite 构建目录或安装前缀读取静态库和 Fortran 模块。用 `FC` 或 `FC_MPI` 选择与库兼容的编译器，用 `LAPACK_LIBS` 提供 LP64 BLAS/LAPACK 参数。[共享构建规则](../../lib/legacy-application.mk)
 
-从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-TRAN` 二进制流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。旧顺序缓存会重新生成。
+从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-TRAN` 二进制流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。读取器要求 κ 表和 J 选择之后有 `COLS` 标记；旧缓存自动重建。
 空转移组仍执行占据补偿。缓存身份不符、记录截尾或含对角标签时，程序从本侧输入重新生成。
 
 每次对一个 κ 组排序，按标签从小到大写出。排序按原序散布索引，同一轨道对内的求和顺序与发射顺序一致。
 `RELATOM_ANGULAR_SORT_MIB` 可指定每个进程排序工作数组的正整数 MiB 上限。默认 auto 模式还会检查本进程可观测的内存余量。
 预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../docs/plans/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
+
+`RELATOM_BIORTH_BATCH` 控制每个 κ 组的暂存批量及补偿阶段的读取窗口，以记录为单位，默认 4096，最小为 1。
+超过批量时按发射顺序写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。
+每次保存使用分片专用的 `.lock` 和 `.part.cols`。中断后再次保存时持锁清理专用暂存文件，保留锁文件和旧版数字后缀文件。
 
 ## 计算流程
 
@@ -73,7 +77,8 @@
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`biorthogonal_occupations.f90`](../../lib/biorthogonal_common/biorthogonal_occupations.f90) | 为指定子壳计算依赖该 CSF 占据的对角变换幂，逐能级把这个比例作用到对应的混合系数。 |
-| [`apply_subshell_transfer.f90`](apply_subshell_transfer.f90) | 查找转移的轨道对和匹配的角系数项，用一体激发系数与轨道变换元更新目标 CSF 向量，供反变换的非对角高阶项累加。 |
+| [biorthogonal_staging.f90](../../lib/biorthogonal_common/biorthogonal_staging.f90) | 分 κ 收集记录，按需开私有暂存流。 |
+| [mcp_coefficient_storage.f90](../../lib/biorthogonal_common/mcp_coefficient_storage.f90) | 根据目标子壳索引定位轨道对，按原序读取贡献区间并累加。 |
 | [`read_biorthogonal_mcp.f90`](read_biorthogonal_mcp.f90) | 逐块读取原混合向量和已整理角记录，按 $\kappa$ 组应用反变换，用原根、能量和块维数写出变换后的 `.biorth.mix`／`.biorth.cimix`。MPI 的共享混合输出由 rank 0 写。 |
 | [`transform_ci_coefficients.f90`](transform_ci_coefficients.f90) | 先累乘满占据惰性壳上的对角因子，再逐活跃子壳应用依赖占据的缩放及非对角转移。将逐阶转移按逆阶乘相加，构造补偿轨道旋转后的 CI 向量。 |
 
@@ -83,7 +88,7 @@
 | --- | --- |
 | [`open_biorthogonal_angular_cache.f90`](open_biorthogonal_angular_cache.f90) | 校验角缓存的完成记录、来源基组、κ 分组、所选 J 及进程布局，打开可复用缓存或为重算准备输出。[共享缓存格式](../../lib/biorthogonal_common/biorthogonal_angular_cache.f90) |
 | [`print_matrix_symmetry.f90`](../../lib/biorthogonal_common/print_matrix_symmetry.f90) | 读取打包三角存储，按起止索引逐行输出矩阵，供 LU 分解诊断。 |
-| [`sort_biorthogonal_mcp.f90`](../../lib/biorthogonal_common/sort_biorthogonal_mcp.f90) | 按打包轨道对标签做稳定计数排序。同键贡献保持本地发射顺序，按组写入含末项的结束位置。 |
+| [`sort_biorthogonal_mcp.f90`](../../lib/biorthogonal_common/sort_biorthogonal_mcp.f90) | 按打包轨道对标签做稳定计数排序。同键贡献保持本地发射顺序，按组写入从零开始的边界数组及三列贡献。 |
 | [`write_matrix.f90`](../../lib/biorthogonal_common/write_matrix.f90) | 按给定子矩阵范围格式化打印工作区，供重叠、分解和变换矩阵诊断使用。 |
 | [`write_transformed_radial_wavefunctions.f90`](../../lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90) | 分别按 `RAD--WFN` 写初、末态 `.biorth.wfn`，保存变换后的大、小分量、能量、原点参数和对应的径向格点。 |
 

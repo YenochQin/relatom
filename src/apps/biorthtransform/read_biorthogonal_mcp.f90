@@ -88,7 +88,7 @@ contains
                     ci_rotation_offset = ci_rotation_offset + orbital_counts_by_group(rotation_group_index-1)** 2
                 end if
                 if (profile_enabled) call begin_group(symmetry_block_index, rotation_group_index)
-                call read_transfer_group(biorthogonal_angular_unit)
+                call read_transfer_group(biorthogonal_angular_unit,rotation_group_index)
                 if (profile_enabled) then
                     call profile_stop(sorted_read)
                     call profile_start(transform)

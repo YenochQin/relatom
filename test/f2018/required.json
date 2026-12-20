@@ -23,6 +23,7 @@
       "tests": [
         "core_quadrature",
         "biorthogonal_sort",
+        "biorthogonal_sort_segmented",
         "biorthogonal_sort_zero",
         "biorthogonal_sort_limit",
         "biorthogonal_sort_budget",

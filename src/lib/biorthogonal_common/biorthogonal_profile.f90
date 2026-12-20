@@ -5,7 +5,7 @@ module biorthogonal_profile
     private
     public :: profile_enabled, start_profile, profile_start, profile_stop, report_generation, report_transform
     public :: pair_filter, angular, emission, scratch_read, counting_sort, sorted_write, sorted_read, transform, reduction
-    public :: replay_scratch, report_cache, report_group
+    public :: replay_scratch, report_cache, report_group, report_window
 
     integer, parameter :: pair_filter=1, angular=2, emission=3, scratch_read=4, counting_sort=5, sorted_write=6
     integer, parameter :: sorted_read=7, transform=8, reduction=9, cache_probe=10
@@ -62,6 +62,12 @@ contains
         integer, intent(in) :: block_index, group, records
         integer(int64), intent(in) :: workspace_bytes
         write(output_unit,'(a,6(1x,i0))') "BIO_GROUP", side, rank, block_index, group, records, workspace_bytes
+    end subroutine
+
+    subroutine report_window(capacity, loads, records)
+        integer, intent(in) :: capacity
+        integer(int64), intent(in) :: loads, records
+        write(output_unit,'(a,7(1x,i0))') "BIO_WINDOW", side,rank,active_block,active_group,capacity,loads,16_int64*records
     end subroutine
 
     subroutine report_transform(block_index, group, integrals, coefficients)

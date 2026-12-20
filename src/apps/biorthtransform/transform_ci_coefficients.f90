@@ -22,7 +22,7 @@ contains
         ! Procedure interfaces
         use write_matrix_interface, only: write_matrix
         use biorthogonal_occupations, only: apply_occupation_factor, occupation_table
-        use apply_subshell_transfer_interface, only: apply_subshell_transfer
+        use mcp_coefficient_storage, only: apply_subshell_transfer
         use combine_vectors_interface, only: combine_vectors
         implicit none (type, external)
 
@@ -89,11 +89,8 @@ contains
                 if (trace_level >= 100) write (output_unit, "(a,t19,a,i0)") "transfer_order", "= ", transfer_order
                 ! Apply one more transfer to the previous power.
                 input_mixing_coefficients = transfer_power_coefficients
-                call apply_subshell_transfer (input_mixing_coefficients, csf_count, level_count, subshell_index, &
-                    & kappa_group_index, &
-                & transformation_matrix(1,subshell_index), subshell_count, &
-                    & transfer_power_coefficients, &
-                    & global_trace_level)
+                call apply_subshell_transfer(input_mixing_coefficients, subshell_index, &
+                    transformation_matrix(:,subshell_index), transfer_power_coefficients)
                 if (trace_enabled) call trace_vector("power", subshell_index, transfer_order, transfer_power_coefficients)
                 inverse_factorial = inverse_factorial/real(transfer_order, kind=real64)
                 call combine_vectors (transformed_mixing_coefficients, transformed_mixing_coefficients, &

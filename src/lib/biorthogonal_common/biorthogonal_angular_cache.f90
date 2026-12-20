@@ -2,6 +2,8 @@
 module biorthogonal_angular_cache
     use input_error_handling, only: fail_file_io
     use iso_fortran_env, only: int8, int32, int64, real64, file_storage_size
+    use iso_c_binding, only: c_int, c_null_char
+    use state_file_services, only: lock_state_files, unlock_state_files
     use posix_services, only: publish_receipt
     use grasp_parameters, only: orbital_index_radix
     use biorthogonal_orbital_order, only: initial_orbital_order_code, final_orbital_order_code
@@ -19,6 +21,8 @@ module biorthogonal_angular_cache
     ! One private cache is open at a time. Scratch units have no publication path.
     character(:), allocatable :: staging_path, cache_path
 
+    integer(c_int) :: writer_lock = -1
+    character(4), parameter :: layout = "COLS"
     character(8), parameter :: stream_magic = "BIO-TRAN"
     integer(int32), parameter :: byte_order = int(z'01020304',int32)
     integer(int64), parameter :: footer_bytes = 24_int64
@@ -77,6 +81,7 @@ contains
         integer, intent(in) :: unit
         type(angular_cache_key), intent(in) :: key
         character(8) :: magic
+        character(4) :: stored_layout
         integer(int8) :: marker(4)
         character(64) :: basis
         integer(int32) :: fields(12), groups(kappa_group_count), selection(max(0,key%selection_count))
@@ -90,8 +95,9 @@ contains
         if (status /= 0) return
         fields(1) = transfer(marker,0_int32)
         if (any(fields /= header_fields(key)) .or. basis /= key%basis) return
-        read(unit,iostat=status) groups,selection
+        read(unit,iostat=status) groups,selection,stored_layout
         if (status /= 0) return
+        if (stored_layout /= layout) return
         valid = all(groups == key%groups(:size(groups))) .and. all(selection == key%selection(:size(selection)))
     end function
 
@@ -102,8 +108,9 @@ contains
         integer(int64), intent(out) :: generation(2)
         integer(int64) :: file_bytes, completion_size, cursor
         integer :: status, block_index, group, rows, previous, i, last_label, last_offset, p, q
-        integer(int32) :: stored_rows, pairs, records, label, offset, bra, ket
-        real(real64) :: weight
+        integer(int32) :: stored_rows, pairs, records, label, offset, bra(4096), ket(4096)
+        integer :: n
+        real(real64) :: weight(4096)
 
         valid = .false.
         inquire(unit=unit,size=file_bytes,iostat=status)
@@ -118,30 +125,47 @@ contains
             do group = 1,kappa_group_count
                 read(unit,iostat=status) pairs, records
                 if (status /= 0) return
-                if (pairs < 0 .or. records < pairs .or. (pairs == 0 .neqv. records == 0)) return
+                if (pairs < 0 .or. pairs > orbital_count*(orbital_count-1)) return
+                if (records < pairs .or. (pairs == 0 .neqv. records == 0)) return
                 if (int(records,int64) > int(rows,int64)*(rows-1)) return
                 inquire(unit=unit,pos=cursor,iostat=status)
                 if (status /= 0) return
-                if (8_int64*pairs + 16_int64*records > file_bytes-footer_bytes-(cursor-1)) return
+                if (4_int64 + 8_int64*pairs + 16_int64*records > file_bytes-footer_bytes-(cursor-1)) return
                 last_label = 0
-                last_offset = 0
                 do i = 1,pairs
-                    read(unit,iostat=status) label, offset
+                    read(unit,iostat=status) label
                     if (status /= 0) return
-                    if (label <= last_label .or. offset <= last_offset .or. offset > records) return
+                    if (label <= last_label) return
                     p = label/orbital_index_radix
                     q = mod(label,orbital_index_radix)
                     if (p == q .or. min(p,q) < 1 .or. max(p,q) > orbital_count) return
                     if (any(orbital_kappa([p,q]) /= kappa_by_group(group))) return
                     last_label = label
+                end do
+                read(unit,iostat=status) last_offset
+                if (status /= 0) return
+                if (last_offset /= 0) return
+                do i = 1,pairs
+                    read(unit,iostat=status) offset
+                    if (status /= 0) return
+                    if (offset <= last_offset .or. offset > records) return
                     last_offset = offset
                 end do
-                if (last_offset /= records) return
-                do i = 1,records
-                    read(unit,iostat=status) weight, bra, ket
+                if (last_offset /= records .or. records == huge(records)) return
+                inquire(unit=unit,pos=cursor)
+                i = 0
+                do while (i < records)
+                    n = min(size(bra),records-i)
+                    read(unit,pos=cursor+4_int64*i,iostat=status) bra(:n)
                     if (status /= 0) return
-                    if (bra == ket .or. min(bra,ket) < 1 .or. max(bra,ket) > rows) return
-                    if (.not.ieee_is_finite(weight)) return
+                    read(unit,pos=cursor+4_int64*records+4_int64*i,iostat=status) ket(:n)
+                    if (status /= 0) return
+                    if (any(bra(:n)==ket(:n)) .or. any(min(bra(:n),ket(:n)) < 1) .or. &
+                        any(max(bra(:n),ket(:n)) > rows)) return
+                    read(unit,pos=cursor+8_int64*records+8_int64*i,iostat=status) weight(:n)
+                    if (status /= 0) return
+                    if (.not.all(ieee_is_finite(weight(:n)))) return
+                    i = i+n
                 end do
             end do
         end do
@@ -190,9 +214,28 @@ contains
         type(angular_cache_key), intent(in) :: key
         logical, intent(in) :: save_cache, available
         integer, intent(inout) :: unit
-        integer(int64) :: ticks
-        character(32) :: suffix
+        logical :: orphan
+        integer :: stale, status
+        character(512) :: message
 
+        ! Lock only this shard, after generation agreement and outside MPI collectives.
+        ! Only the reserved staging name is ours; never glob older writers' timestamped files.
+        if (save_cache) then
+            inquire(file=path//".part.cols",exist=orphan)
+            if (orphan .or. .not.available) then
+                writer_lock = lock_state_files(path//".lock"//c_null_char,1_c_int)
+                if (writer_lock < 0) call fail_file_io("Locking "//path,0,"Cannot lock cache shard")
+                inquire(file=path//".part.cols",exist=orphan)
+                if (orphan) then
+                    open(newunit=stale,file=path//".part.cols",status="old",access="stream",form="unformatted", &
+                        action="read",iostat=status,iomsg=message)
+                    if (status /= 0) call fail_file_io("Opening interrupted cache "//path,status,message)
+                    close(stale,status="delete",iostat=status,iomsg=message)
+                    if (status /= 0) call fail_file_io("Removing interrupted cache "//path,status,message)
+                end if
+                if (available) call unlock_state_files(writer_lock)
+            end if
+        end if
         if (available) then
             if (.not.read_header(unit,key)) error stop "BIO-TRAN cache changed during reuse"
             call write_line(output_unit, rank_prefix(key%dimensions(4), key%dimensions(3))// &
@@ -200,10 +243,8 @@ contains
             return
         end if
         if (save_cache) then
-            call system_clock(ticks)
-            write(suffix,"(i0)") ticks
             cache_path = path
-            staging_path = path//".part."//trim(suffix)
+            staging_path = path//".part.cols"
             call open_required_file(unit, staging_path, action="readwrite", status="new", form="unformatted", &
                 access="stream")
         else
@@ -217,7 +258,7 @@ contains
             end block
         end if
         write(unit) stream_magic,header_fields(key),key%basis,key%groups(:kappa_group_count), &
-            key%selection(:max(0,key%selection_count))
+            key%selection(:max(0,key%selection_count)),layout
         ! Reject runtime byte swapping before a staging file can be published.
         if (.not.read_header(unit,key)) error stop "BIO-TRAN requires native little-endian stream I/O"
     end subroutine open_cache_file
@@ -238,6 +279,7 @@ contains
             call publish_receipt(unit, staging_path, cache_path)
             call open_required_file(unit, cache_path, action="read", status="old", form="unformatted", access="stream")
             deallocate(staging_path,cache_path)
+            call unlock_state_files(writer_lock)
         end if
         if (.not.read_header(unit,key)) error stop "Cannot read newly written BIO-TRAN header"
     end subroutine finish_cache_file

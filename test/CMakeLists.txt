@@ -37,6 +37,8 @@ add_test(NAME sms_contraction COMMAND test.sms_contraction)
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
 target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
 add_test(NAME biorthogonal_sort COMMAND test.biorthogonal_sort)
+add_test(NAME biorthogonal_sort_segmented COMMAND test.biorthogonal_sort)
+set_tests_properties(biorthogonal_sort_segmented PROPERTIES ENVIRONMENT "RELATOM_BIORTH_BATCH=1")
 foreach(mode IN ITEMS zero limit)
     add_test(NAME biorthogonal_sort_${mode} COMMAND test.biorthogonal_sort ${mode})
     set_tests_properties(biorthogonal_sort_${mode} PROPERTIES

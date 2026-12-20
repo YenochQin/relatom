@@ -9,7 +9,6 @@ add_executable(biorthtransform
     write_biorthogonal_mcp.f90
     configure_radial_grid.f90
     load_merged_csf_basis.f90
-    apply_subshell_transfer.f90
     prepare_biorthogonal_mcp.f90
     transform_ci_coefficients.f90
     transform_orbital_sets.f90

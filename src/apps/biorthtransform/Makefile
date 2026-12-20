@@ -16,7 +16,6 @@ OBJS = \
 	write_biorthogonal_mcp.o \
 	configure_radial_grid.o \
 	load_merged_csf_basis.o \
-	apply_subshell_transfer.o \
 	prepare_biorthogonal_mcp.o \
 	transform_ci_coefficients.o \
 	transform_orbital_sets.o \

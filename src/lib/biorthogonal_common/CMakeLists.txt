@@ -6,6 +6,7 @@ add_library(biorthogonal_common STATIC
     biorthogonal_orbital_rotations.f90
     biorthogonal_profile.f90
     biorthogonal_occupations.f90
+    biorthogonal_staging.f90
     biorthogonal_transfers.f90
     biorthogonal_subshell_mapping.f90
     build_subshell_transformation_matrix.f90
