@@ -4,11 +4,34 @@ module two_electron_angular_coefficients
 
     ! Module interface
     private
-    public :: calculate_two_electron_angular_coefficients
+    ! output_rank selects final Coulomb emissions. The caller supplies the
+    ! matching closed-shell callback, whose procedure signature stays fixed.
+    public :: calculate_two_electron_angular_coefficients, screened_two_electron_angular_coefficients
 contains
     subroutine calculate_two_electron_angular_coefficients (bra_csf_index,ket_csf_index,coefficient_consumer, &
         & include_closed_shell_terms, &
-        interaction_type)
+        interaction_type, output_rank)
+        use two_electron_csf_filter, only: check_two_electron_csf_pair
+        use closed_shell_mcp, only: calculate_closed_shell_mcp
+        use csf_quantum_queries, only: csf_parity_code, csf_total_j_code
+
+        ! Arguments. Interaction type 1 emits Coulomb V and type 2 emits Breit radial weights.
+        procedure(calculate_closed_shell_mcp) :: coefficient_consumer
+        integer, intent(in) :: bra_csf_index,ket_csf_index,include_closed_shell_terms,interaction_type
+        integer, optional, intent(in) :: output_rank
+
+        ! Coulomb and Breit are even scalars, so the two CSFs must have equal J and parity.
+        if (csf_total_j_code (bra_csf_index) /= csf_total_j_code (ket_csf_index)) return
+        if (csf_parity_code (bra_csf_index) /= csf_parity_code (ket_csf_index)) return
+        if (check_two_electron_csf_pair(bra_csf_index,ket_csf_index) == 0) return
+        call screened_two_electron_angular_coefficients(bra_csf_index, ket_csf_index, coefficient_consumer, &
+            include_closed_shell_terms, interaction_type, output_rank)
+    end subroutine calculate_two_electron_angular_coefficients
+
+    ! Caller has verified equal J and parity and the two-electron occupation bounds.
+    subroutine screened_two_electron_angular_coefficients (bra_csf_index,ket_csf_index,coefficient_consumer, &
+        & include_closed_shell_terms, &
+        interaction_type, output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
@@ -17,8 +40,6 @@ contains
             bra_occupations, ket_occupations
         use orbital_csf_basis, only: orbital_count, orbital_kappa
         use angular_recoupling_backup, only: saved_bra_j_weights, saved_ket_j_weights, saved_peel_orbitals
-        use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
-        use two_electron_csf_filter, only: check_two_electron_csf_pair
         use csf_pair_quantum_numbers, only: prepare_csf_pair_quantum_numbers
         use fixed_occupations, only: accumulate_two_electron_unchanged_occupations
         use two_electron_pair_transfer, only: accumulate_two_electron_pair_transfer
@@ -31,6 +52,7 @@ contains
         ! Arguments. Interaction type 1 emits Coulomb V and type 2 emits Breit radial weights.
         procedure(calculate_closed_shell_mcp) :: coefficient_consumer
         integer, intent(in) :: bra_csf_index,ket_csf_index,include_closed_shell_terms,interaction_type
+        integer, optional, intent(in) :: output_rank
 
         ! Local declarations
         integer :: shell_position,bra_orbital,ket_orbital,total_occupation_difference,occupation_pattern_code, &
@@ -41,10 +63,6 @@ contains
             last_outer_position,partner_shell_position,outer_peel_position,partner_orbital, &
             second_shell_position,first_shell_position,peel_coupling_count
 
-        ! Coulomb and Breit are even scalars, so the two CSFs must have equal J and parity.
-        if (csf_total_j_code (bra_csf_index) /= csf_total_j_code (ket_csf_index)) return
-        if (csf_parity_code (bra_csf_index) /= csf_parity_code (ket_csf_index)) return
-        if (check_two_electron_csf_pair(bra_csf_index,ket_csf_index) == 0) return
         call prepare_csf_pair_quantum_numbers (bra_csf_index,ket_csf_index)
         if (orbital_count < 1) then
             write (error_unit, *)  "No subshells for two-electron angular coefficients."
@@ -114,13 +132,14 @@ contains
                 if(occupation_pattern_code/=40) then
                     if(occupation_pattern_code/=22) then
                         call accumulate_four_shell_transfers(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2,ket_shell_1, &
-                            & ket_shell_2,interaction_type)
+                            & ket_shell_2,interaction_type, output_rank)
                     else
                         call accumulate_three_shell_transfers(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2,ket_shell_1, &
-                            & ket_shell_2,interaction_type)
+                            & ket_shell_2,interaction_type, output_rank)
                     end if
                 else
-                    call accumulate_two_electron_pair_transfer(bra_csf_index,ket_csf_index,bra_shell_1,ket_shell_1,interaction_type)
+                    call accumulate_two_electron_pair_transfer(bra_csf_index,ket_csf_index,bra_shell_1,ket_shell_1, &
+                        interaction_type, output_rank)
                 end if
                 return
             end if
@@ -170,10 +189,10 @@ contains
                     end if
                     if(total_occupation_difference/=0) then
                         call accumulate_two_electron_single_transfer(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2, &
-                            & ket_shell_1,ket_shell_2,interaction_type)
+                            & ket_shell_1,ket_shell_2,interaction_type, output_rank)
                     else
                         call accumulate_two_electron_unchanged_occupations(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2, &
-                            & 1,interaction_type)
+                            & 1,interaction_type, output_rank)
                     end if
                 end do
                 if ((total_occupation_difference == 0) .and. (core_orbital_count == 0)) cycle
@@ -240,7 +259,7 @@ contains
                             else
                                 call accumulate_two_electron_single_transfer(bra_csf_index,ket_csf_index,bra_shell_1, &
                                     & bra_shell_2,ket_shell_1,ket_shell_2, &
-                                    interaction_type)
+                                    interaction_type, output_rank)
                             end if
                         else
                             call ensure_debug_output()
@@ -249,7 +268,7 @@ contains
                         end if
                     else
                         call accumulate_two_electron_unchanged_occupations(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2, &
-                            & 1,interaction_type)
+                            & 1,interaction_type, output_rank)
                     end if
                     peel_orbital_count = peel_orbital_count-1
                     peel_coupling_count = peel_orbital_count-1
@@ -279,7 +298,7 @@ contains
                     if(peel_orbital_count == 1 .and. bra_occupations(partner_orbital) == ket_occupations(partner_orbital) &
                         ) then
                         call accumulate_two_electron_unchanged_occupations(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2, &
-                            & 1,interaction_type)
+                            & 1,interaction_type, output_rank)
                     else if(occupation_pattern_code/=2) then
                         call ensure_debug_output()
                         write(angular_debug_unit,*) &
@@ -294,11 +313,11 @@ contains
                     else
                         call accumulate_two_electron_single_transfer(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2, &
                             & ket_shell_1,ket_shell_2, &
-                            interaction_type)
+                            interaction_type, output_rank)
                     end if
                 else
                     call accumulate_two_electron_unchanged_occupations(bra_csf_index,ket_csf_index,bra_shell_1,bra_shell_2,0, &
-                        & interaction_type)
+                        & interaction_type, output_rank)
                 end if
             end do
         end do
@@ -325,5 +344,5 @@ contains
             end do
         end do
         return
-    end subroutine calculate_two_electron_angular_coefficients
+    end subroutine screened_two_electron_angular_coefficients
 end module two_electron_angular_coefficients

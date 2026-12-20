@@ -4,9 +4,32 @@ module one_electron_scalar_coefficients
 
     ! Module interface
     private
-    public :: calculate_one_electron_scalar_coefficients
+    public :: calculate_one_electron_scalar_coefficients, screened_one_electron_scalar_coefficients
 contains
     subroutine calculate_one_electron_scalar_coefficients(bra_csf_index,ket_csf_index,bra_orbital_index,ket_orbital_index, &
+        & shell_coefficients)
+        use iso_fortran_env, only: real64
+        use grasp_parameters, only: max_orbitals
+        use angular_momentum_triangle, only: satisfies_angular_triangle
+        use one_electron_csf_filter, only: check_one_electron_csf_pair
+        use csf_quantum_queries, only: csf_parity_code, csf_total_j_code
+
+        ! Arguments
+        integer, intent(in)       :: bra_csf_index,ket_csf_index
+        integer, intent(out)      :: bra_orbital_index,ket_orbital_index
+        real(real64), intent(out) :: shell_coefficients(max_orbitals)
+
+        ! A zero bra orbital index signals that no coefficient channel has been identified.
+        bra_orbital_index = 0
+        if (satisfies_angular_triangle(csf_total_j_code(bra_csf_index), csf_total_j_code(ket_csf_index), 1) == 0) return
+        if (csf_parity_code(bra_csf_index)*csf_parity_code(ket_csf_index) /= 1) return
+        if (check_one_electron_csf_pair(bra_csf_index,ket_csf_index) == 0) return
+        call screened_one_electron_scalar_coefficients(bra_csf_index, ket_csf_index, bra_orbital_index, &
+            ket_orbital_index, shell_coefficients)
+    end subroutine calculate_one_electron_scalar_coefficients
+
+    ! Caller has verified equal J and parity and the one-electron occupation bounds.
+    subroutine screened_one_electron_scalar_coefficients(bra_csf_index,ket_csf_index,bra_orbital_index,ket_orbital_index, &
         & shell_coefficients)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
@@ -17,9 +40,7 @@ contains
         use orbital_csf_basis,   only: orbital_count, orbital_kappa
         use angular_recoupling_backup,  only: saved_peel_orbitals, saved_bra_j_weights, saved_ket_j_weights
         use angular_momentum_triangle, only: satisfies_angular_triangle
-        use one_electron_csf_filter, only: check_one_electron_csf_pair
         use subshell_occupation_class, only: classify_subshell_occupation
-        use csf_quantum_queries, only: csf_parity_code, csf_total_j_code
         use csf_pair_quantum_numbers, only: prepare_csf_pair_quantum_numbers
         use one_electron_scalar_same_subshell, only: calculate_scalar_same_subshell_coefficient
         use one_electron_scalar_between_subshells, only: calculate_scalar_transfer_coefficient
@@ -31,19 +52,14 @@ contains
         real(real64), intent(out) :: shell_coefficients(max_orbitals)
 
         ! Local declarations
-        integer :: two_rank_plus_one,operator_parity,orbital_index,total_occupation_difference,bra_shell_position, &
+        integer :: two_rank_plus_one,orbital_index,total_occupation_difference,bra_shell_position, &
             ket_shell_position,occupation_difference,active_shell_count,diagonal_orbital,shell_position,shift_step, &
             first_orbital,shift_count, &
             peel_position,two_bra_j_plus_one,two_ket_j_plus_one,orbital_difference,peel_coupling_count,diagonal_occupation_class
         real(real64) ::  angular_coefficient
 
-        ! A zero bra orbital index signals that no coefficient channel has been identified.
         bra_orbital_index = 0
         two_rank_plus_one = 1
-        operator_parity = 1
-        if(satisfies_angular_triangle(csf_total_j_code (bra_csf_index),csf_total_j_code (ket_csf_index),two_rank_plus_one)==0)return
-        if((operator_parity/=0).and.(csf_parity_code(bra_csf_index)*csf_parity_code(ket_csf_index)*operator_parity/=1))return
-        if(check_one_electron_csf_pair(bra_csf_index,ket_csf_index)==0)return
         call prepare_csf_pair_quantum_numbers (bra_csf_index,ket_csf_index)
         do orbital_index = 1,orbital_count
             shell_coefficients(orbital_index) = zero
@@ -168,5 +184,5 @@ contains
                 ket_intermediate_couplings(shell_position) = saved_ket_j_weights(shell_position)
             end do
         end do
-    end subroutine calculate_one_electron_scalar_coefficients
+    end subroutine screened_one_electron_scalar_coefficients
 end module one_electron_scalar_coefficients

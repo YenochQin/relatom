@@ -8,7 +8,8 @@ module two_electron_pair_transfer
     private
     public :: accumulate_two_electron_pair_transfer
 contains
-    subroutine accumulate_two_electron_pair_transfer(bra_csf_index,ket_csf_index,shell_position_a,shell_position_b,interaction_type)
+    subroutine accumulate_two_electron_pair_transfer(bra_csf_index,ket_csf_index,shell_position_a,shell_position_b, &
+        interaction_type, output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use numeric_constants,          only: zero, half, angular_tolerance
@@ -31,6 +32,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: bra_csf_index,ket_csf_index,shell_position_a,shell_position_b,interaction_type
+        integer, optional, intent(in) :: output_rank
 
         ! Local declarations
         integer :: coupling_allowed,orbital_a,orbital_b,direct_integral_type,exchange_integral_type, &
@@ -112,6 +114,9 @@ contains
         do two_multipole_rank_plus_one=first_interaction_rank_weight,last_interaction_rank_weight,2
             multipole_rank=(two_multipole_rank_plus_one-1)/2
             if (interaction_type == 1) then
+                if (present(output_rank)) then
+                    if (multipole_rank /= output_rank) cycle
+                end if
                 call coulomb_angular_factor_value(abs_kappa_1,abs_kappa_1,abs_kappa_2,abs_kappa_2,ket_shell_codes_1(5), &
                     & ket_shell_codes_1(5), &
                     ket_shell_codes_2(5),ket_shell_codes_2(5),multipole_rank,coulomb_angular_factor)
@@ -157,7 +162,7 @@ contains
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
                 if(abs(angular_coefficient) > angular_tolerance)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index, &
                     & orbital_a, &
-                    orbital_a,orbital_b,orbital_b,multipole_rank,angular_coefficient)
+                    orbital_a,orbital_b,orbital_b,multipole_rank,angular_coefficient, output_rank)
             else if (interaction_type == 2) then
                 breit_radial_rank=multipole_rank
                 if(((breit_radial_rank-first_direct_nu)/2)*2 == (breit_radial_rank-first_direct_nu)) then

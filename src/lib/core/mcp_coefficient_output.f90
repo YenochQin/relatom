@@ -7,7 +7,7 @@ module mcp_coefficient_output
     public :: buffer_mcp_coefficient
 contains
     subroutine buffer_mcp_coefficient(bra_csf_index, ket_csf_index, bra_orbital_1, bra_orbital_2, ket_orbital_1, ket_orbital_2, &
-        & tensor_rank, coefficient)
+        & tensor_rank, coefficient, output_rank)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
@@ -28,6 +28,13 @@ contains
         integer, intent(in) :: ket_orbital_2
         integer, intent(in) :: tensor_rank
         real(real64), intent(in) :: coefficient
+        integer, optional, intent(in) :: output_rank
+
+        ! Filter only the final rank, after all intermediate couplings have
+        ! contributed and before reserving a slot in the MCP buffer.
+        if (present(output_rank)) then
+            if (tensor_rank /= output_rank) return
+        end if
         if (angular_coefficient_debug_flag /= 0) then
             call ensure_debug_output()
             write (angular_debug_unit, '(2(1x,1i2),4(1x,i2,a2),1x,i2,1x,es20.12e3)') &

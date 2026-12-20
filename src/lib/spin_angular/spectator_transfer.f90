@@ -11,7 +11,7 @@ contains
     subroutine accumulate_single_transfer_with_spectator_shell(bra_csf_index,ket_csf_index,shell_position_a,shell_position_b, &
         & shell_position_c, &
         orbital_order_case,bra_integral_shell_1,bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2   &
-        ,interaction_type)
+        ,interaction_type, output_rank)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
@@ -41,6 +41,7 @@ contains
         integer, intent(in) :: bra_csf_index,ket_csf_index,shell_position_a,shell_position_b,shell_position_c, &
             orbital_order_case,bra_integral_shell_1,bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2 &
             ,interaction_type
+        integer, optional, intent(in) :: output_rank
 
         ! Local declarations
         integer :: orbital_a,orbital_b,orbital_c,coupling_allowed,work_index,bra_integral_orbital_1, &
@@ -175,6 +176,9 @@ contains
                     rank_table_position=multipole_rank+1
                     if(rank_table_position > 30) call report_rank_limit()
                     if (interaction_type == 1) then
+                        if (present(output_rank)) then
+                            if (multipole_rank /= output_rank) cycle
+                        end if
                         call coulomb_angular_factor_value(abs_kappa_2,abs_kappa_3,abs_kappa_1,abs_kappa_3,ket_shell_codes_2(5), &
                             & ket_shell_codes_3(5), &
                             ket_shell_codes_1(5),ket_shell_codes_3(5),multipole_rank,coulomb_angular_factor)
@@ -189,7 +193,7 @@ contains
                     if (interaction_type == 1) then
                         angular_coefficient=coulomb_angular_factor*coupled_term*real(subshell_order_sign, kind=real64)
                         call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
-                            ket_integral_orbital_1,ket_integral_orbital_2,multipole_rank,angular_coefficient)
+                            ket_integral_orbital_1,ket_integral_orbital_2,multipole_rank,angular_coefficient, output_rank)
                     else if (interaction_type == 2) then
                         breit_rank_index=(multipole_rank-first_direct_nu)/2+1
                         call calculate_breit_radial_integral_coefficients(breit_factors, integral_orbitals, &
@@ -213,6 +217,9 @@ contains
                     multipole_rank=(two_multipole_rank_plus_one-1)/2
                     if(multipole_rank > 30) call report_rank_limit()
                     if (interaction_type == 1) then
+                        if (present(output_rank)) then
+                            if (multipole_rank /= output_rank) cycle
+                        end if
                         call coulomb_angular_factor_value(abs_kappa_3,abs_kappa_2,abs_kappa_1,abs_kappa_3,ket_shell_codes_3(5), &
                             & ket_shell_codes_2(5), &
                             ket_shell_codes_1(5),ket_shell_codes_3(5),multipole_rank,coulomb_angular_factor)
@@ -242,7 +249,7 @@ contains
                     if (interaction_type == 1) then
                         angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
                         call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
-                            ket_integral_orbital_2,ket_integral_orbital_1,multipole_rank,angular_coefficient)
+                            ket_integral_orbital_2,ket_integral_orbital_1,multipole_rank,angular_coefficient, output_rank)
                     else if (interaction_type == 2) then
                         breit_radial_rank=multipole_rank
                         if(((breit_radial_rank-first_exchange_nu)/2)*2 == (breit_radial_rank-first_exchange_nu)) then

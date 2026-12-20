@@ -33,6 +33,9 @@ add_executable(test.sms_contraction ris4/sms_contraction_test.f90
 setup_fortran_modules(test.sms_contraction)
 target_link_libraries_Fortran(test.sms_contraction PRIVATE grasp_shared)
 add_test(NAME sms_contraction COMMAND test.sms_contraction)
+add_executable(test.isotope_output_rank ris4/isotope_output_rank_test.f90)
+target_link_libraries_Fortran(test.isotope_output_rank PRIVATE spin_angular core grasp_shared)
+add_test(NAME isotope_output_rank COMMAND test.isotope_output_rank)
 
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
 target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
