@@ -90,6 +90,9 @@
 | [作业 115 的 η 分解与 Ni 旋转导数](reviews/evidence-0080-scf-eta-and-ni-rotation.md) | 独立回放 256 态。区分强阻尼压步与裁尾平台，复核 R6/R7 和 3s–4s 允许旋转。 |
 | [P2.1 历史窗口与剩余漂移](reviews/evidence-0081-scf-history-and-drift.md) | 114、115 的固定根对外推、等长后验窗口与连续预算复核。Cd 0.95 发现确认后第 59 轮才超限的反例。 |
 | [作业 116 的两次裁尾与正交化](reviews/evidence-0082-scf-tail-stages.md) | 364 个固定场快照。分离阻尼、三次归一化、伙伴投影及裁尾交互，核对 P2.1 迟发超限。 |
+| [实验 121 的交换积分、动能与求积起点](reviews/evidence-0089-scf-exchange-kinetic.md) | SLURM 129。交换次序差和动能反对称部分解释整周平均偏差。统一起点抑制二次谐波，Cd 737 点的平均偏差却增大。 |
+| [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
+| [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
 | [⁶⁷Zn I 双正交占据切换与缓存恢复](reviews/evidence-0085-zn-biorthogonal-acceptance.md) | 作业 123、124。AS2 发现同键变序，完整规模未证实加速。两版轨道相同，CI 存在位差。 |
 | [实验 118 的 Ge、Cd、Zn 乘子回归](reviews/evidence-0084-scf-multiplier-pairs.md) | SLURM 122。Ge 补齐冻结约束后两组旋转导数显著下降。Cd 在 48 进程下曾漏掉四项，分摊前筛选恢复径向一致性，旋转平台仍在。 |
 | [作业 117 的 Ni I 联合驻定性](reviews/evidence-0083-ni-rotation-stationarity.md) | 原顺序下 3s–2s 冻结约束主导旋转平台。正交反序可使导数抵消，补齐两项同时降低径向缺陷。B90 的提前确认仍存在。 |
