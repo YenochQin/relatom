@@ -32,9 +32,8 @@ from verify_rci_restart_matrix import (
     MIX_BLOCK,
     MIX_HEADER,
     MIX_LEVEL,
-    RECORD_MARKER,
     RESTART_BASIS,
-    RESTART_SIGNATURE,
+    SERIAL_SIGNATURE,
     RestartRecords,
 )
 
@@ -271,31 +270,15 @@ def expected_target_header(reader: RestartRecords, source: Basis, target: Basis,
     flags = receipt.corrections.flags
     expected = hashlib.sha256()
 
-    def append(payload: bytes) -> None:
-        marker = RECORD_MARKER.pack(len(payload))
-        expected.update(marker)
-        expected.update(payload)
-        expected.update(marker)
-
     run_id = receipt.read_run_id(reader, source.electrons, sum(b["length"] for b in source.blocks),
                                  len(source.core + source.peel), len(source.blocks), source.identifier.encode())
-    append(RESTART_SIGNATURE)
-    append(RESTART_BASIS.pack(target.electrons, sum(b["length"] for b in target.blocks),
+    # Match the Rust physics digest even when the target changes its MPI layout.
+    expected.update(SERIAL_SIGNATURE)
+    expected.update(RESTART_BASIS.pack(target.electrons, sum(b["length"] for b in target.blocks),
                               len(target.core + target.peel), len(target.blocks), receipt.restart_cutoff,
                               bytes(16), target.identifier.encode()))
-    nuclear_charge_mass = reader.record(16)
-    require(len(nuclear_charge_mass) == 16, "invalid nuclear charge or mass")
-    append(nuclear_charge_mass)
-    nuclear = reader.record(20)
-    require(
-        len(nuclear) in (4, 20) and len(nuclear) == 4 + 8 * struct.unpack_from("<i", nuclear)[0],
-        "invalid nuclear record",
-    )
-    append(nuclear)
-    potential = reader.record(1 << 26)
-    (grid_points,) = struct.unpack_from("<i", potential)
-    require(grid_points > 0 and len(potential) == 8 + 8 * grid_points, "invalid nuclear potential")
-    append(potential)
+    nuclear, source_options, radial = reader.read_settings(len(source.blocks), len(source.core + source.peel))
+    expected.update(nuclear)
     old_sizes = [b["length"] for b in source.blocks]
     new_sizes = [b["length"] for b in target.blocks]
 
@@ -303,7 +286,7 @@ def expected_target_header(reader: RestartRecords, source: Basis, target: Basis,
         return struct.Struct(f"<di{blocks}iidiii")
 
     options = layout(len(old_sizes))
-    speed, first, *rest = options.unpack(reader.record(options.size))
+    speed, first, *rest = options.unpack(source_options)
     breit, frequency, vacuum, normal, specific = rest[len(old_sizes) :]
     require(
         first == 0
@@ -313,19 +296,8 @@ def expected_target_header(reader: RestartRecords, source: Basis, target: Basis,
         == sum(1 << i for i, enabled in enumerate((breit, vacuum, normal, specific)) if enabled),
         "source interaction partition or corrections are incompatible",
     )
-    append(layout(len(new_sizes)).pack(speed, first, *new_sizes, breit, frequency, vacuum, normal, specific))
-    grid_bytes = 24 * (grid_points + 11)
-    grid = reader.record(grid_bytes)
-    require(len(grid) == grid_bytes, "invalid radial grid")
-    append(grid)
-    for _ in source.core + source.peel:
-        orbital = reader.record(28)
-        (tail,) = struct.unpack_from("<i", orbital, 24)
-        require(0 < tail <= grid_points, "invalid orbital extent")
-        append(orbital)
-        radial = reader.record(16 * tail)
-        require(len(radial) == 16 * tail, "truncated P/Q orbital record")
-        append(radial)
+    expected.update(layout(len(new_sizes)).pack(speed, first, *new_sizes, breit, frequency, vacuum, normal, specific))
+    expected.update(radial)
     return expected.hexdigest(), run_id
 
 
@@ -344,7 +316,7 @@ def collect_shard(
         for old, block in enumerate(source.blocks):
             size = block["length"]
             require(
-                reader.record(16) == BLOCK_HEADER.pack(size, size, receipt.rank, receipt.ranks),
+                reader.read_exact(BLOCK_HEADER.size) == BLOCK_HEADER.pack(size, size, receipt.rank, receipt.ranks),
                 "incorrect source block layout",
             )
             shift = 0.0

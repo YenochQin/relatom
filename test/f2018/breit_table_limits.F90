@@ -60,7 +60,11 @@ program breit_table_limits
     call get_command_argument(1,mode)
     if (len_trim(mode) > 0) then
         write(path,'(a,i0)') "matrix.",mpi_rank
-        call open_rci_restart_file(unit,path,mode == "restart")
+#ifdef CI_MPI
+        call open_rci_restart_file(unit,path,mode == "restart",mpi=.true.)
+#else
+        call open_rci_restart_file(unit,path,mode == "restart",mpi=.false.)
+#endif
         if (mode == "too_many") orbital_count = 128
         if (mode == "high_l") orbital_l(1) = 11
         if (mode == "high_j") orbital_two_j(1) = 23

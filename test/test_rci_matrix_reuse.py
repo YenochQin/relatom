@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from mixing_stream import read_stream
-from radial_density.regression import records
+from rci_stream import records
 from reuse_output import pair_counts
 from test_csf_descriptors import Record, Shell, write_fixture
 from test_rmcdhf_mcp_paths import execute
@@ -32,7 +32,7 @@ def matrices(work: Path, sizes: list[int]) -> tuple[list[np.ndarray], list[np.nd
     pattern = [np.zeros((n, n), dtype=bool) for n in sizes]
     for path in work.rglob("case.rci*.restart"):
         data = records(path)
-        assert data[0] == b"ci-restart"
+        assert data[0] == (b"CI-RST-M" if ".rank" in path.name else b"CI-RST-S")
         electrons, csfs, orbitals, blocks, _, _, _ = struct.unpack("=5i16s64s", data[1])
         assert electrons > 0 and csfs == sum(sizes) and blocks == len(sizes)
         index = 7 + 2 * orbitals
@@ -537,7 +537,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         left = records(file)
         right = records(corrected / file.relative_to(reference))
         # Independent MPI runs have distinct 128-bit IDs in the basis identity.
-        assert left[0] == right[0] == b"ci-restart"
+        assert left[0] == right[0] == b"CI-RST-M"
         assert left[1][:20] == right[1][:20] and left[1][36:] == right[1][36:]
         assert left[1][20:36] != right[1][20:36]
         assert left[2:] == right[2:]

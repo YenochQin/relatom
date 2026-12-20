@@ -14,9 +14,9 @@ from pathlib import Path
 
 SUITE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SUITE / "scripts"))
-from radial_density.regression import records
-from spin_angular_compare import Dataset, compare
+from rci_stream import records
 from reuse_output import pair_counts
+from spin_angular_compare import Dataset, compare
 from test_rci_matrix_reuse import compare_runs
 
 # Set limits inside each worker, before exec. The launcher, captured stdout pipe
@@ -53,7 +53,7 @@ def partial_file_limit(control: Path, ranks: int) -> tuple[int, str]:
     pattern = f"case.rci.rank{ranks - 1:03d}.restart" if ranks else "case.rci*.restart"
     shard_path = max(control.rglob(pattern), key=lambda path: path.stat().st_size)
     # Cut inside the last sparse row, leaving earlier complete records in place.
-    return shard_path.stat().st_size - 4 - len(records(shard_path)[-1]) // 2, pattern
+    return shard_path.stat().st_size - len(records(shard_path)[-1]) // 2, pattern
 
 
 def execute(command: list[str], cwd: Path, log: str, answers: str = "") -> subprocess.CompletedProcess[str]:

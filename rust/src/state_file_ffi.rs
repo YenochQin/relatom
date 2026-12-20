@@ -36,30 +36,31 @@ unsafe extern "C" fn grasp_file_sha256(path: *const c_char, digest: *mut u8) -> 
     0
 }
 
-const RCI_SIGNATURE: &[u8] = b"ci-restart";
+const RCI_SERIAL: &[u8; 8] = b"CI-RST-S";
+const RCI_MPI: &[u8; 8] = b"CI-RST-M";
 
-/// Hash the complete ci-restart file with the header's run ID zeroed for cross-run comparisons.
+/// Canonicalize the execution layout only for the cross-run physics digest.
 fn rci_header_digest(mut file: File) -> io::Result<String> {
-    // GNU little-endian sequential records: marker, payload, marker.
-    let marker = (RCI_SIGNATURE.len() as u32).to_le_bytes();
-    let mut signature_record = [0; 8 + RCI_SIGNATURE.len()];
-    file.read_exact(&mut signature_record)?;
-    let end = 4 + RCI_SIGNATURE.len();
-    if signature_record[..4] != marker
-        || &signature_record[4..end] != RCI_SIGNATURE
-        || signature_record[end..] != marker
-    {
-        return Err(io::ErrorKind::InvalidData.into());
+    let mut signature = [0; RCI_SERIAL.len()];
+    file.read_exact(&mut signature)?;
+    if &signature != RCI_SERIAL && &signature != RCI_MPI {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid CI restart signature",
+        ));
     }
-    let mut identity = [0; 4 + 100 + 4];
+    let mut identity = [0; 100];
     file.read_exact(&mut identity)?;
-    if identity[..4] != 100_i32.to_le_bytes() || identity[104..] != 100_i32.to_le_bytes() {
-        return Err(io::ErrorKind::InvalidData.into());
+    // Five i32 fields precede the 128-bit run ID and the basis digest.
+    if (&signature == RCI_MPI) != identity[20..36].iter().any(|&byte| byte != 0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "CI restart layout and run ID disagree",
+        ));
     }
-    // Five i32 fields (including the self-energy cutoff), then two i64s and the basis digest.
-    identity[4 + 5 * 4..4 + 5 * 4 + 16].fill(0);
+    identity[20..36].fill(0);
     let mut hash = Sha256::new();
-    hash.update(signature_record);
+    hash.update(RCI_SERIAL);
     hash.update(identity);
     io::copy(&mut file, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
@@ -249,35 +250,30 @@ mod tests {
     use std::fs::{self, TryLockError};
 
     #[test]
-    fn rci_physics_digest_normalizes_only_the_run_id() {
-        let encode_record = |data: &[u8]| {
-            let marker = (data.len() as i32).to_le_bytes();
-            [marker.as_slice(), data, marker.as_slice()].concat()
-        };
+    fn rci_physics_digest_normalizes_layout_and_run_id() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cold-header");
         let mut identity = vec![0u8; 100];
-        let header = |signature: &[u8], identity: &[u8]| {
-            [
-                encode_record(signature),
-                encode_record(identity),
-                encode_record(b"radial"),
-            ]
-            .concat()
-        };
-        let canonical = header(RCI_SIGNATURE, &identity);
-        identity[20..36].fill(0xdc);
-        fs::write(&path, header(RCI_SIGNATURE, &identity)).unwrap();
+        let header = |signature: &[u8], identity: &[u8]| [signature, identity, b"radial"].concat();
+        let canonical = header(RCI_SERIAL, &identity);
+        fs::write(&path, &canonical).unwrap();
         let hash = || rci_header_digest(File::open(&path).unwrap()).unwrap();
         assert_eq!(hash(), format!("{:x}", Sha256::digest(&canonical)));
+        fs::write(&path, header(RCI_MPI, &identity)).unwrap();
+        assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
+        identity[20..36].fill(0xdc);
+        fs::write(&path, header(RCI_SERIAL, &identity)).unwrap();
+        assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
+        fs::write(&path, header(RCI_MPI, &identity)).unwrap();
+        assert_eq!(hash(), format!("{:x}", Sha256::digest(&canonical)));
         identity[16] = 5; // The physical self-energy cutoff precedes the nonce.
-        fs::write(&path, header(RCI_SIGNATURE, &identity)).unwrap();
+        fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_ne!(hash(), format!("{:x}", Sha256::digest(&canonical)));
         identity[16] = 0;
         identity[36] = b'a'; // The basis digest follows it.
-        fs::write(&path, header(RCI_SIGNATURE, &identity)).unwrap();
+        fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_ne!(hash(), format!("{:x}", Sha256::digest(&canonical)));
-        fs::write(&path, header(b"invalid-id", &identity)).unwrap();
+        fs::write(&path, header(b"\x0a\0\0\0ci-restart\x0a\0\0\0", &identity)).unwrap();
         assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
     }
 

@@ -1,6 +1,6 @@
 ! Handle records shared by the serial and distributed RCI restart files.
 module rci_restart_records
-    use, intrinsic :: iso_fortran_env, only: iostat_end, real64, int32, int64, file_storage_size
+    use, intrinsic :: iso_fortran_env, only: iostat_end, real64, int64, file_storage_size
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: abort_input, fail_input_io
     use rci_matrix_file_position, only: reset_rci_position, mark_rci_block, rci_block_start
@@ -12,16 +12,15 @@ module rci_restart_records
 
     public :: write_matrix_header, write_matrix_row, read_matrix_header, read_matrix_row
 
-    character(*), parameter :: restart_signature = "ci-restart"
-    integer, parameter :: basis_identity_bytes = 5*4 + 16 + len(loaded_csf_basis_id)
+    character(8), parameter :: serial_signature = "CI-RST-S", mpi_signature = "CI-RST-M"
     character(*), parameter :: digest_digits = "0123456789abcdef"
 
 contains
 
-    subroutine open_rci_restart_file(unit, path, is_restart, abort_handler)
+    subroutine open_rci_restart_file(unit, path, is_restart, mpi, abort_handler)
         integer, intent(out) :: unit
         character(*), intent(in) :: path
-        logical, intent(in) :: is_restart
+        logical, intent(in) :: is_restart, mpi
         procedure(abort_input), optional :: abort_handler
 
         integer :: status
@@ -33,7 +32,7 @@ contains
             open(newunit=unit, file=path, status="old", form="unformatted", access="stream", &
                 position="rewind", iostat=status, action="readwrite")
             if (status /= 0) call fail_input_io(status, -1, "RCI cannot open restart file "//path, abort_handler)
-            call read_restart_signature(unit, abort_handler)
+            call read_restart_signature(unit, merge(mpi_signature,serial_signature,mpi), abort_handler)
         else
             open(newunit=unit, file=path, status="unknown", form="unformatted", access="stream", &
                 position="rewind", iostat=status, action="readwrite")
@@ -41,30 +40,17 @@ contains
         end if
     end subroutine open_rci_restart_file
 
-    ! Explicit four-byte length markers retain the existing ci-restart wire
-    ! layout for sequential files, the Rust header digest and Python readers.
-    subroutine check_record(unit,status,first,last,expected,context,abort_handler)
-        integer, intent(in) :: unit,status,expected
-        integer(int32), intent(in) :: first,last
-        character(*), intent(in) :: context
-        procedure(abort_input), optional :: abort_handler
-
-        if (status /= 0) call fail_input_io(status,unit,context,abort_handler)
-        if (first /= expected .or. last /= first) &
-            call fail_input_io(0,unit,context//" record length mismatch",abort_handler)
-    end subroutine
-
-    subroutine read_restart_signature(unit, abort_handler)
+    ! Check the execution layout before reading dimensions, even for a one-rank MPI job.
+    subroutine read_restart_signature(unit, expected, abort_handler)
+        character(*), intent(in) :: expected
         integer, intent(in) :: unit
         procedure(abort_input), optional :: abort_handler
         integer :: status
-        integer(int32) :: first,last
-        character(len(restart_signature)) :: signature
+        character(len(expected)) :: signature
 
-        read(unit,iostat=status) first,signature,last
-        call check_record(unit,status,first,last,len(signature),"RCI restart signature",abort_handler)
-        if (signature /= restart_signature) call fail_input_io(0,unit,"RCI restart signature must be "// &
-            restart_signature,abort_handler)
+        read(unit,iostat=status) signature
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart signature",abort_handler)
+        if (signature /= expected) call fail_input_io(0,unit,"RCI restart signature must be "//expected,abort_handler)
     end subroutine
 
     subroutine write_rci_restart_header(unit, abort_handler, run_id)
@@ -87,10 +73,12 @@ contains
         integer(int64), optional, intent(in) :: run_id(2)
         integer(int64) :: file_run_id(2)
         integer :: status, orbital, tail, padded_points
-        integer(int32) :: bytes
 
         file_run_id = 0_int64
-        if (present(run_id)) file_run_id = run_id
+        if (present(run_id)) then
+            if (all(run_id == 0_int64)) call fail_input_io(0,unit,"RCI restart requires a nonzero MPI run ID",abort_handler)
+            file_run_id = run_id
+        end if
         if (verify(loaded_csf_basis_id, digest_digits) /= 0) &
             call fail_input_io(0, unit, "RCI cannot write restart without a valid CSF basis digest", abort_handler)
 
@@ -98,41 +86,32 @@ contains
         ! Stream writes alone would leave stale rows after the new header.
         endfile(unit,iostat=status)
         if (status /= 0) call fail_input_io(status,unit,"RCI truncating cold restart",abort_handler)
-        bytes = len(restart_signature)
-        write(unit,iostat=status) bytes,restart_signature,bytes
+        write(unit,iostat=status) merge(mpi_signature,serial_signature,present(run_id))
         if (status /= 0) call fail_input_io(status,unit,"RCI writing restart signature",abort_handler)
-        bytes = basis_identity_bytes
-        write(unit,iostat=status) bytes,electron_count,csf_count,orbital_count,symmetry_block_count, &
-            self_energy_max_principal_n,file_run_id,loaded_csf_basis_id,bytes
+        write(unit,iostat=status) electron_count,csf_count,orbital_count,symmetry_block_count, &
+            self_energy_max_principal_n,file_run_id,loaded_csf_basis_id
         if (status /= 0) call fail_input_io(status,unit,"RCI writing restart basis identity",abort_handler)
-        bytes = 16
-        write(unit,iostat=status) bytes,nuclear_charge,nuclear_mass_in_electron_masses,bytes
+        write(unit,iostat=status) nuclear_charge,nuclear_mass_in_electron_masses
         if (status /= 0) call fail_input_io(status,unit,"RCI writing nuclear charge and mass",abort_handler)
-        bytes = 4+8*nuclear_model_parameter_count
-        write(unit,iostat=status) bytes,nuclear_model_parameter_count,nuclear_model_parameters(:nuclear_model_parameter_count),bytes
+        write(unit,iostat=status) nuclear_model_parameter_count,nuclear_model_parameters(:nuclear_model_parameter_count)
         if (status /= 0) call fail_input_io(status,unit,"RCI writing nuclear parameters",abort_handler)
-        bytes = 8+8*radial_point_count
-        write(unit,iostat=status) bytes,radial_point_count,negative_radius_times_potential(:radial_point_count), &
-            first_grid_index_beyond_fermi_c,bytes
+        write(unit,iostat=status) radial_point_count,negative_radius_times_potential(:radial_point_count), &
+            first_grid_index_beyond_fermi_c
         if (status /= 0) call fail_input_io(status,unit,"RCI writing nuclear potential",abort_handler)
-        bytes = 36+4*symmetry_block_count
-        write(unit,iostat=status) bytes,speed_of_light_au,use_first_order_csf_perturbation, &
+        write(unit,iostat=status) speed_of_light_au,use_first_order_csf_perturbation, &
             csf_cutoff_by_block(:symmetry_block_count),include_transverse_interaction,transverse_photon_frequency_scale, &
-            include_vacuum_polarization,include_normal_mass_shift,include_specific_mass_shift,bytes
+            include_vacuum_polarization,include_normal_mass_shift,include_specific_mass_shift
         if (status /= 0) call fail_input_io(status,unit,"RCI writing Hamiltonian options",abort_handler)
         padded_points = radial_point_count + radial_workspace_capacity - max_radial_points
-        bytes = 24*(padded_points+1)
-        write(unit,iostat=status) bytes,radial_grid_scale,transformed_grid_step,asymptotic_grid_step, &
-            radial_grid(:padded_points),radial_grid_derivative(:padded_points),radial_derivative_over_radius(:padded_points),bytes
+        write(unit,iostat=status) radial_grid_scale,transformed_grid_step,asymptotic_grid_step, &
+            radial_grid(:padded_points),radial_grid_derivative(:padded_points),radial_derivative_over_radius(:padded_points)
         if (status /= 0) call fail_input_io(status,unit,"RCI writing radial grid",abort_handler)
         do orbital = 1,orbital_count
             tail = orbitals%last_grid_index(orbital)
-            bytes = 28
-            write(unit,iostat=status) bytes,orbital_energy_parameters(orbital),orbital_origin_exponents(orbital), &
-                orbitals%origin_parameters(orbital),tail,bytes
+            write(unit,iostat=status) orbital_energy_parameters(orbital),orbital_origin_exponents(orbital), &
+                orbitals%origin_parameters(orbital),tail
             if (status /= 0) call fail_input_io(status,unit,"RCI writing orbital metadata",abort_handler)
-            bytes = 16*tail
-            write(unit,iostat=status) bytes,orbitals%large_components(:tail,orbital),orbitals%small_components(:tail,orbital),bytes
+            write(unit,iostat=status) orbitals%large_components(:tail,orbital),orbitals%small_components(:tail,orbital)
             if (status /= 0) call fail_input_io(status,unit,"RCI writing orbital components",abort_handler)
         end do
     end subroutine
@@ -162,13 +141,12 @@ contains
         integer(int64), optional, intent(out) :: run_id(2)
         integer(int64) :: file_run_id(2)
         integer :: status, file_csfs, file_orbitals, file_blocks, padded_points, orbital, last_point
-        integer(int32) :: first, last
         character(len(loaded_csf_basis_id)) :: file_basis_id
         character(16) :: orbital_label
 
-        read(unit,iostat=status) first,left_electron_count,file_csfs,file_orbitals,file_blocks, &
-            self_energy_max_principal_n,file_run_id,file_basis_id,last
-        call check_record(unit,status,first,last,basis_identity_bytes,"RCI restart basis identity",abort_handler)
+        read(unit,iostat=status) left_electron_count,file_csfs,file_orbitals,file_blocks, &
+            self_energy_max_principal_n,file_run_id,file_basis_id
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart basis identity",abort_handler)
         if (left_electron_count /= electron_count .or. file_csfs /= csf_count .or. file_orbitals /= orbital_count .or. &
             file_blocks /= symmetry_block_count) &
             call fail_input_io(0, unit, "RCI restart basis counts differ from the current basis", abort_handler)
@@ -183,33 +161,33 @@ contains
             call fail_input_io(0, unit, "RCI restart serial/MPI run identity mismatch", abort_handler)
         if (present(run_id)) run_id = file_run_id
 
-        read(unit,iostat=status) first,nuclear_charge,nuclear_mass_in_electron_masses,last
-        call check_record(unit,status,first,last,16,"RCI restart nuclear charge and mass",abort_handler)
-        read(unit,iostat=status) first,nuclear_model_parameter_count
+        read(unit,iostat=status) nuclear_charge,nuclear_mass_in_electron_masses
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear charge and mass",abort_handler)
+        read(unit,iostat=status) nuclear_model_parameter_count
         if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear model parameter count",abort_handler)
         if (nuclear_model_parameter_count /= 0 .and. nuclear_model_parameter_count /= size(nuclear_model_parameters)) &
             call fail_input_io(0,unit,"RCI restart invalid nuclear model parameter count",abort_handler)
-        read(unit,iostat=status) nuclear_model_parameters(:nuclear_model_parameter_count),last
-        call check_record(unit,status,first,last,4+8*nuclear_model_parameter_count,"RCI restart nuclear parameters",abort_handler)
-        read(unit,iostat=status) first,radial_point_count
+        read(unit,iostat=status) nuclear_model_parameters(:nuclear_model_parameter_count)
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear parameters",abort_handler)
+        read(unit,iostat=status) radial_point_count
         if (status /= 0) call fail_input_io(status,unit,"RCI restart radial point count",abort_handler)
         if (radial_point_count < 1 .or. radial_point_count > max_radial_points) &
             call fail_input_io(0,unit,"RCI restart invalid radial point count",abort_handler)
-        read(unit,iostat=status) negative_radius_times_potential(:radial_point_count),first_grid_index_beyond_fermi_c,last
-        call check_record(unit,status,first,last,8+8*radial_point_count,"RCI restart nuclear potential",abort_handler)
+        read(unit,iostat=status) negative_radius_times_potential(:radial_point_count),first_grid_index_beyond_fermi_c
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear potential",abort_handler)
 
-        read(unit,iostat=status) first,speed_of_light_au,use_first_order_csf_perturbation, &
+        read(unit,iostat=status) speed_of_light_au,use_first_order_csf_perturbation, &
             csf_cutoff_by_block(:symmetry_block_count),include_transverse_interaction,transverse_photon_frequency_scale, &
-            include_vacuum_polarization,include_normal_mass_shift,include_specific_mass_shift,last
-        call check_record(unit,status,first,last,36+4*symmetry_block_count,"RCI restart Hamiltonian options",abort_handler)
+            include_vacuum_polarization,include_normal_mass_shift,include_specific_mass_shift
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart Hamiltonian options",abort_handler)
         if (any(csf_cutoff_by_block(:symmetry_block_count) < 0) .or. &
             any(csf_cutoff_by_block(:symmetry_block_count) > csf_counts_by_block(1:symmetry_block_count))) &
             call fail_input_io(0, unit, "RCI restart CSF cutoff is outside its symmetry block", abort_handler)
 
         padded_points = radial_point_count + radial_workspace_capacity - max_radial_points
-        read(unit,iostat=status) first,radial_grid_scale,transformed_grid_step,asymptotic_grid_step, &
-            radial_grid(:padded_points),radial_grid_derivative(:padded_points),radial_derivative_over_radius(:padded_points),last
-        call check_record(unit,status,first,last,24*(padded_points+1),"RCI restart radial grid",abort_handler)
+        read(unit,iostat=status) radial_grid_scale,transformed_grid_step,asymptotic_grid_step, &
+            radial_grid(:padded_points),radial_grid_derivative(:padded_points),radial_derivative_over_radius(:padded_points)
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart radial grid",abort_handler)
         working_tolerance = transformed_grid_step**6
         call initialize_radial_stencil_weights
 
@@ -217,17 +195,17 @@ contains
         if (status /= 0) call fail_input_io(status, unit, "RCI restart allocating radial orbitals", abort_handler)
         do orbital = 1, orbital_count
             write(orbital_label, "(i0)") orbital
-            read(unit, iostat=status) first,orbital_energy_parameters(orbital), orbital_origin_exponents(orbital), &
-                current_radial_orbitals%origin_parameters(orbital), last_point,last
-            call check_record(unit,status,first,last,28,"RCI restart metadata for orbital "//trim(orbital_label), &
-                abort_handler)
+            read(unit, iostat=status) orbital_energy_parameters(orbital), orbital_origin_exponents(orbital), &
+                current_radial_orbitals%origin_parameters(orbital), last_point
+            if (status /= 0) call fail_input_io(status,unit, &
+                "RCI restart metadata for orbital "//trim(orbital_label),abort_handler)
             if (last_point < 1 .or. last_point > radial_point_count) &
                 call fail_input_io(0, unit, "RCI restart invalid radial point count for orbital "//trim(orbital_label), &
                     abort_handler)
             current_radial_orbitals%last_grid_index(orbital) = last_point
-            read(unit, iostat=status) first,current_radial_orbitals%large_components(:last_point, orbital), &
-                current_radial_orbitals%small_components(:last_point, orbital),last
-            call check_record(unit,status,first,last,16*last_point, &
+            read(unit, iostat=status) current_radial_orbitals%large_components(:last_point, orbital), &
+                current_radial_orbitals%small_components(:last_point, orbital)
+            if (status /= 0) call fail_input_io(status,unit, &
                 "RCI restart radial components for orbital "//trim(orbital_label),abort_handler)
             ! Radial differentiation uses the full active grid, including the unsaved tail.
             current_radial_orbitals%large_components(last_point+1:radial_point_count, orbital) = 0.0_real64
@@ -235,14 +213,14 @@ contains
         end do
     end subroutine read_rci_restart_header
 
-    ! Keep each block header and each complete row in one explicitly framed stream record.
+    ! Four integers per block header. Each sparse row starts with its own entry count.
     subroutine write_matrix_header(unit, order, cutoff, rank, ranks, abort_handler)
         integer, intent(in) :: unit, order, cutoff, rank, ranks
         procedure(abort_input), optional :: abort_handler
         integer :: status
 
         call mark_rci_block(unit,abort_handler)
-        write(unit,iostat=status) 16_int32,order,cutoff,rank,ranks,16_int32
+        write(unit,iostat=status) order,cutoff,rank,ranks
         if (status /= 0) call fail_input_io(status, unit, "RCI writing block header", abort_handler)
     end subroutine
 
@@ -251,14 +229,11 @@ contains
         real(real64), intent(in) :: shift, values(:)
         procedure(abort_input), optional :: abort_handler
         integer :: status
-        integer(int32) :: bytes
         character(80) :: context
 
         if (entries < 1 .or. int(entries,int64) > min(int(row,int64),size(values,kind=int64),size(columns,kind=int64))) &
             call fail_input_io(0,unit,"RCI invalid output row length",abort_handler)
-        if (row_bytes(entries) > huge(bytes)) call fail_input_io(0,unit,"RCI row exceeds record marker",abort_handler)
-        bytes = int(row_bytes(entries),int32)
-        write(unit,iostat=status) bytes,entries,shift,values(:entries),columns(:entries),bytes
+        write(unit,iostat=status) entries,shift,values(:entries),columns(:entries)
         if (status /= 0) then
             write(context, "(a,i0,a,i0)") "RCI writing block ", block, " row ", row
             call fail_input_io(status,unit,trim(context),abort_handler)
@@ -277,15 +252,14 @@ contains
         procedure(abort_input), optional :: abort_handler
         integer, optional, intent(in) :: cutoff, block
         integer :: status, file_order, file_rank, file_ranks, file_cutoff
-        integer(int32) :: first,last
         integer(int64) :: position
         character(72) :: context
 
         position = rci_block_start(unit,abort_handler)
-        read(unit,pos=position,iostat=status) first,file_order,file_cutoff,file_rank,file_ranks,last
+        read(unit,pos=position,iostat=status) file_order,file_cutoff,file_rank,file_ranks
         context = "RCI restart matrix block header"
         if (present(block)) write(context,"(a,i0)") "RCI restart matrix block header for block ",block
-        call check_record(unit,status,first,last,16,trim(context),abort_handler)
+        if (status /= 0) call fail_input_io(status,unit,trim(context),abort_handler)
         if (file_order /= order .or. file_rank /= rank .or. file_ranks /= ranks) &
             call fail_input_io(0,unit,trim(context)//" does not match CSF count or rank layout",abort_handler)
         if (present(cutoff)) then
@@ -298,7 +272,6 @@ contains
         integer, intent(out) :: entries, columns(:)
         real(real64), intent(out) :: values(:)
         procedure(abort_input), optional :: abort_handler
-        integer(int32) :: first,last
         real(real64), optional, intent(out) :: row_shift
         integer, optional, intent(in) :: block
         integer :: status, capacity
@@ -307,8 +280,8 @@ contains
 
         ! Bound both transfers before the file-supplied count can index either array.
         capacity = int(min(int(row,int64),size(values,kind=int64),size(columns,kind=int64)))
-        read(unit, iostat=status) first,entries, shift, values(:min(capacity,max(0,entries))), &
-            columns(:min(capacity,max(0,entries))),last
+        read(unit, iostat=status) entries, shift, values(:min(capacity,max(0,entries))), &
+            columns(:min(capacity,max(0,entries)))
         if (status /= 0) then
             write(context,"(a,i0)") "RCI restart matrix row, index ",row
             if (present(block)) write(context,"(a,i0,a,i0)") "RCI restart matrix row, block ",block,", row ",row
@@ -318,8 +291,6 @@ contains
             write(context,"(a,i0,a,i0)") "RCI restart matrix row entry count ",entries,", row ",row
             call fail_input_io(0,unit,trim(context),abort_handler)
         end if
-        if (int(first,int64) /= row_bytes(entries) .or. last /= first) &
-            call fail_input_io(0,unit,"Invalid CI restart row record length",abort_handler)
         if (columns(1) < 1 .or. columns(entries) /= row .or. any(columns(2:entries) <= columns(:entries-1)) &
             .or. .not. ieee_is_finite(shift) .or. .not. all(ieee_is_finite(values(:entries)))) then
             write(context,"(a,i0)") "Invalid CI restart row ",row
@@ -330,7 +301,7 @@ contains
     end subroutine
 
     ! Only a boundary exactly at EOF can be resumed. A partial record,
-    ! including a short leading marker, must fail rather than be overwritten.
+    ! including an incomplete count, must fail rather than be overwritten.
     subroutine scan_rci_matrix_block(unit, block, csfs, cutoff, rank, ranks, header_status, rows, last_shift, abort_handler)
         use sparse_hamiltonian_storage, only: stored_matrix_element_count
         use eigenstate_expansions, only: hamiltonian_energy_shift
@@ -357,14 +328,14 @@ contains
         if (consumed == file_bytes) return
         call read_matrix_header(unit,csfs,rank,ranks,abort_handler,cutoff,block)
         header_status = 0
-        consumed = consumed + 24_int64
+        consumed = consumed + 16_int64
         if (consumed == file_bytes .or. rank >= csfs) return
         allocate(columns(csfs), values(csfs), stat=status)
         if (status /= 0) call fail_input_io(status, unit, "RCI restart allocating matrix column indices", abort_handler)
         do row = rank + 1, csfs, ranks
             if (consumed == file_bytes) exit
             call read_matrix_row(unit,row,entries,values,columns,abort_handler,shift,block)
-            consumed = consumed + row_bytes(entries) + 8_int64
+            consumed = consumed + row_bytes(entries)
             rows = rows + 1
             last_shift = shift
             stored_matrix_element_count = stored_matrix_element_count + int(entries,int64)

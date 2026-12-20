@@ -472,7 +472,7 @@
 | --- | --- | --- |
 | [0023-2 · 双正交轨道与 CI 向量补偿变换](plan-0023-2-biorthogonal-angular-storage.md) | biorthtransform、biorthtransform_mpi | 先修 MPI 取整，再分离配对计算和暂存，核对两侧轨道和补偿向量。 |
 | [0023-3 · 跃迁角系数、带符号振幅与跃迁率](plan-0023-3-transition-angular-storage.md) | transition、transition_phase、transition_mpi | 固定双正交产物，先测链尾修复和径向成本。 |
-| [0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](plan-0023-4-ci-restart-matrix-storage.md) | ci-solver、ci-solver_mpi | 核实磁盘求解占比，区分续算与 Workflows 跨轮复用。 |
+| [0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](../archive/plan-0023-4-ci-restart-matrix-storage.md) | ci-solver、ci-solver_mpi | 已归档。保留逐行 Stream，暂缓 CSR。跨轮复用由 ML 阶段验证，新签名仅做合成验证。 |
 | [0023-5 · 同位素位移的一体与二体角系数](plan-0023-5-isotope-angular-storage.md) | isotope、isotope_mpi | 先修旧名重开，按实际缓存使用决定后续投入。 |
 | [0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plan-0023-6-jj2lsj-transformation-storage.md) | jj2lsj_omp | 先比缓存读回与 OpenMP 直算，再决定缓存去留。 |
 

@@ -78,7 +78,8 @@ contains
         integer(int64), parameter :: generation(2) = [7_int64,9_int64]
         integer(int64) :: restored(2)
         integer :: file, io, model, count, header_status
-        character(10) :: signature
+        character(8) :: signature
+        integer(int64) :: payload_size
         real(real64) :: saved_shift
 
         loaded_csf_basis_id = repeat("a",64)
@@ -121,7 +122,7 @@ contains
             open(newunit=file,file=path,status="new",form="unformatted")
             write(file) repeat("x",4096)
             close(file)
-            call open_rci_restart_file(file,path,.false.)
+            call open_rci_restart_file(file,path,.false.,mpi=model /= 0)
             if (model == 0) then
                 call write_rci_restart_header(file)
             else
@@ -133,16 +134,15 @@ contains
             call write_matrix_header(file,1,1,0,1)
             call write_matrix_row(file,1,1,1,0.0_real64,[2.0_real64],[1])
             close(file)
-            open(newunit=file,file=path,status="old",form="unformatted")
+            open(newunit=file,file=path,status="old",access="stream",form="unformatted")
             read(file) signature
-            if (signature /= "ci-restart") error stop "legacy signature"
-            do io = 2,9
-                read(file)
-            end do
-            read(file) count
-            if (count /= 1) error stop "legacy header boundary"
+            if (signature /= merge("CI-RST-M","CI-RST-S",model /= 0)) error stop "unexpected stream signature"
+            ! Signature, identity, nuclear data, options, padded grid, one orbital, block header and row.
+            inquire(unit=file,size=payload_size)
+            if (payload_size /= 8+100+16+(4+8*model)+(8+8*15)+40+24*26+28+16*5+16+24) &
+                error stop "unexpected bytes in restart stream"
             close(file)
-            call open_rci_restart_file(file,path,.true.)
+            call open_rci_restart_file(file,path,.true.,mpi=model /= 0)
             if (model == 0) then
                 call read_rci_restart_header(file)
             else
@@ -160,20 +160,20 @@ contains
         deallocate(csf_counts_by_block,csf_cutoff_by_block,orbitals)
     end subroutine
 
-    ! Cross-read each writer with the other reader, including nonzero shifts and signed zeros.
+    ! Cross-check the application against plain stream transfers, including signed zeros.
     subroutine check_record_layout()
         integer :: file, count, indices(3), header(4)
         real(real64) :: values(3), saved_shift
         real(real64), parameter :: expected(*) = [-0.0_real64,1.25_real64,-3.5_real64]
         integer, parameter :: partners(*) = [1,2,4]
 
-        character(*), parameter :: path = "rci-compatibility.test"
+        character(*), parameter :: path = "rci-stream.test"
 
         open(newunit=file,file=path,status="new",access="stream",form="unformatted")
         call write_matrix_header(file,4,3,0,1)
         call write_matrix_row(file,1,4,3,0.25_real64,expected,partners)
         close(file)
-        open(newunit=file,file=path,status="old",form="unformatted")
+        open(newunit=file,file=path,status="old",access="stream",form="unformatted")
         read(file) header
         if (any(header /= [4,3,0,1])) error stop "changed restart header layout"
         read(file) count,saved_shift,values,indices
@@ -213,7 +213,7 @@ contains
         rewind(file)
         call read_matrix_header(file,1,1,2,cutoff=1)
         inquire(unit=file,pos=finish)
-        if (finish /= start+24) error stop "large-offset empty shard"
+        if (finish /= start+16) error stop "large-offset empty shard"
         close(file)
     end subroutine
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stream-compare 1- and 4-rank RCI restart matrices and verify two CSF--MIX roots.
 
-Requires NumPy and GNU Fortran's little-endian, four-byte record markers.
+Requires NumPy and little-endian CI-RST-S or CI-RST-M streams.
 The input contract is a single J=0 even block without a closed-shell Breit shift.
 """
 
@@ -21,16 +21,16 @@ from typing import Any, BinaryIO
 import numpy as np
 from numpy.typing import NDArray
 
-
 MIX_HEADER = struct.Struct("<8s5q64s")
 MIX_BLOCK = struct.Struct("<6q")
 MIX_LEVEL = struct.Struct("<qd")
-RESTART_SIGNATURE = b"ci-restart"
+SERIAL_SIGNATURE = b"CI-RST-S"
+MPI_SIGNATURE = b"CI-RST-M"
 RESTART_BASIS = struct.Struct("<5i16s64s")
 HAMILTONIAN_OPTIONS = struct.Struct("<diiidiii")
 BLOCK_HEADER = struct.Struct("<4i")
 ROW_HEADER = struct.Struct("<id")
-RECORD_MARKER = struct.Struct("<i")
+COUNT = struct.Struct("<i")
 ENTRY_BYTES = 12  # One binary64 value and one int32 partner index.
 ROOTS = (1, 2)
 
@@ -88,36 +88,53 @@ class RestartRecords:
     def fail(self, message: str) -> None:
         raise ValueError(f"{self.path} at byte {self.stream.tell()}: {message}")
 
-    def record(self, max_payload: int) -> bytes:
-        marker = self.stream.read(RECORD_MARKER.size)
-        if len(marker) != RECORD_MARKER.size:
-            self.fail("missing or truncated GNU Fortran record marker")
-        size, = RECORD_MARKER.unpack(marker)
-        if not 0 < size <= max_payload:
-            self.fail(f"invalid record length {size}, expected at most {max_payload} bytes")
+    def read_exact(self, size: int) -> bytes:
         payload = self.stream.read(size)
-        if len(payload) != size or self.stream.read(RECORD_MARKER.size) != marker:
-            self.fail("truncated record or mismatched trailing marker")
+        if len(payload) != size:
+            self.fail(f"truncated RCI stream, expected {size} bytes")
         if self.file_hash is not None:
-            self.file_hash.update(marker)
             self.file_hash.update(payload)
-            self.file_hash.update(marker)
         return payload
+
+    def read_settings(self, blocks: int, orbitals: int) -> tuple[bytes, bytes, bytes]:
+        """Return the nuclear fields, options and radial data for hashing or remapping."""
+        charge_mass = self.read_exact(16)
+        count = self.read_exact(4)
+        parameters, = COUNT.unpack(count)
+        if parameters not in (0, 2):
+            self.fail("invalid nuclear model parameter count")
+        nuclear = charge_mass + count + self.read_exact(8 * parameters)
+        count = self.read_exact(4)
+        points, = COUNT.unpack(count)
+        if not 0 < points <= ((1 << 26) - 8) // 8:
+            self.fail("invalid radial point count")
+        nuclear += count + self.read_exact(8 * points + 4)
+        options = self.read_exact(36 + 4 * blocks)
+        radial = [self.read_exact(24 * (points + 11))]
+        for _ in range(orbitals):
+            metadata = self.read_exact(28)
+            tail, = COUNT.unpack_from(metadata, 24)
+            if not 0 < tail <= points:
+                self.fail("invalid orbital extent")
+            radial.extend((metadata, self.read_exact(16 * tail)))
+        return nuclear, options, b"".join(radial)
 
     def read_identity(self, electrons: int, csfs: int, orbitals: int, blocks: int, basis: bytes,
                       self_energy_cutoff: int, *, mpi: bool | None) -> bytes:
-        if self.record(len(RESTART_SIGNATURE)) != RESTART_SIGNATURE:
-            self.fail("expected ci-restart signature")
-        payload = self.record(RESTART_BASIS.size)
-        if len(payload) != RESTART_BASIS.size:
-            self.fail("invalid RCI restart basis identity size")
+        signature = self.read_exact(len(SERIAL_SIGNATURE))
+        if signature not in (SERIAL_SIGNATURE, MPI_SIGNATURE):
+            self.fail("expected CI-RST-S or CI-RST-M signature, regenerate from a cold run")
+        is_mpi = signature == MPI_SIGNATURE
+        if mpi is not None and is_mpi != mpi:
+            self.fail("restart signature does not match the requested serial or MPI layout")
+        payload = self.read_exact(RESTART_BASIS.size)
         ne, nc, nw, nb, cutoff, run_id, digest = RESTART_BASIS.unpack(payload)
         if (ne, nc, nw, nb, digest) != (electrons, csfs, orbitals, blocks, basis):
             self.fail("restart basis identity differs from the supplied basis")
         if cutoff != self_energy_cutoff or not -1 <= cutoff <= 8:
             self.fail("restart self-energy cutoff differs from the expected setting")
-        if mpi is not None and any(run_id) != mpi:
-            self.fail("run identity does not match the requested serial or MPI layout")
+        if any(run_id) != is_mpi:
+            self.fail("run identity does not match the restart signature")
         return run_id
 
     def read_row(self, row: int) -> tuple[NDArray[np.int32], NDArray[np.float64]]:
@@ -127,17 +144,15 @@ class RestartRecords:
         return columns, values
 
     def read_matrix_row(self, row: int) -> tuple[NDArray[np.int32], NDArray[np.float64], float]:
-        payload = self.record(ROW_HEADER.size + ENTRY_BYTES * row)
-        if len(payload) < ROW_HEADER.size:
-            self.fail(f"CSF row {row}: short matrix row header")
-        count, closed_shell_shift = ROW_HEADER.unpack_from(payload)
-        if not 1 <= count <= row or len(payload) != ROW_HEADER.size + ENTRY_BYTES * count:
+        count, closed_shell_shift = ROW_HEADER.unpack(self.read_exact(ROW_HEADER.size))
+        if not 1 <= count <= row:
             self.fail(f"CSF row {row}: invalid element count {count}")
         if not math.isfinite(closed_shell_shift):
             self.fail(f"CSF row {row}: nonfinite closed-shell Breit shift")
 
-        values = np.frombuffer(payload, dtype="<f8", count=count, offset=ROW_HEADER.size)
-        columns = np.frombuffer(payload, dtype="<i4", count=count, offset=ROW_HEADER.size + 8 * count)
+        payload = self.read_exact(ENTRY_BYTES * count)
+        values = np.frombuffer(payload, dtype="<f8", count=count)
+        columns = np.frombuffer(payload, dtype="<i4", count=count, offset=8 * count)
         if columns[0] < 1 or columns[-1] != row or np.any(columns[1:] <= columns[:-1]):
             self.fail(f"CSF row {row}: expected strictly increasing columns ending at the diagonal")
         if not np.isfinite(values).all():
@@ -153,24 +168,13 @@ class Restart(RestartRecords):
         self.run_id = self.read_identity(basis.electrons, basis.csfs, basis.orbitals, 1,
                                          basis.sha256.encode("ascii"), -1, mpi=mpi)
 
-        settings = hashlib.sha256()
-        for index in range(3, 8 + 2 * basis.orbitals):
-            payload = self.record(1 << 20)
-            settings.update(RECORD_MARKER.pack(len(payload)))
-            settings.update(payload)
-            if index == 6:
-                if len(payload) != HAMILTONIAN_OPTIONS.size:
-                    self.fail("invalid Hamiltonian options record size")
-                options = HAMILTONIAN_OPTIONS.unpack(payload)
-                _, first_order, cutoff, breit, _, vacuum, normal_mass, specific_mass = options
-                if cutoff != basis.csfs or any((first_order, breit, vacuum, normal_mass, specific_mass)):
-                    self.fail("expected the full block without first-order partitioning or Hamiltonian corrections")
-        self.settings_sha256 = settings.hexdigest()
+        nuclear, options, radial = self.read_settings(1, basis.orbitals)
+        _, first_order, cutoff, breit, _, vacuum, normal_mass, specific_mass = HAMILTONIAN_OPTIONS.unpack(options)
+        if cutoff != basis.csfs or any((first_order, breit, vacuum, normal_mass, specific_mass)):
+            self.fail("expected the full block without first-order partitioning or Hamiltonian corrections")
+        self.settings_sha256 = hashlib.sha256(nuclear + options + radial).hexdigest()
 
-        payload = self.record(BLOCK_HEADER.size)
-        if len(payload) != BLOCK_HEADER.size:
-            self.fail("invalid matrix block header size")
-        csfs, cutoff, self.rank, ranks = BLOCK_HEADER.unpack(payload)
+        csfs, cutoff, self.rank, ranks = BLOCK_HEADER.unpack(self.read_exact(BLOCK_HEADER.size))
         if (csfs, cutoff, ranks) != (basis.csfs, basis.csfs, expected_ranks) or not 0 <= self.rank < ranks:
             self.fail("matrix block header does not match the CSF count, cutoff or rank layout")
 

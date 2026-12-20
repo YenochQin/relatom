@@ -29,7 +29,6 @@ def check(command: list[str]) -> None:
             cases.extend(
                 [
                     ("count", "matrix row entry count"),
-                    ("marker", "row record length"),
                     ("trunc", "restart matrix row,"),
                 ]
             )

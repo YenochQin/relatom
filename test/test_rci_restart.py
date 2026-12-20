@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import argparse
-from hashlib import sha256
-from importlib.util import find_spec
 import math
 import os
-from pathlib import Path
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
+from importlib.util import find_spec
+from pathlib import Path
 
 from mixing_stream import read_stream
 from native_fixture import descriptors
-from radial_density.regression import records, write_records
+from rci_stream import records, write_records
 from test_csf_descriptors import Record, Shell, text_record
-
 
 RESTART_BASIS = struct.Struct("=5i16s64s")
 
@@ -93,7 +92,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     def run(command: list[str], work: Path, answers: str, diagnostic: tuple[str, ...] = ()) -> str:
         try:
             result = subprocess.run(
-                command, cwd=work, input=answers, capture_output=True, text=True, timeout=8 if diagnostic else 45,
+                command, check=False, cwd=work, input=answers, capture_output=True, text=True, timeout=8 if diagnostic else 45,
                 env=os.environ | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
             )
         except subprocess.TimeoutExpired as error:
@@ -137,11 +136,12 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     for file in files:
         signature, identity, *_ = records(cold / file)
         electrons, csfs, orbitals, blocks, cutoff, run_id, digest = RESTART_BASIS.unpack(identity)
-        assert signature == b"ci-restart" and (electrons, csfs, orbitals, blocks, cutoff, digest) == (2, 4, 4, 1, -1, basis_id)
+        assert signature == (b"CI-RST-M" if launcher else b"CI-RST-S")
+        assert (electrons, csfs, orbitals, blocks, cutoff, digest) == (2, 4, 4, 1, -1, basis_id)
         assert any(run_id) == bool(launcher)
         run_ids.add(run_id)
     assert len(run_ids) == 1
-    # The offline verifier reads GNU little-endian records and uses NumPy for matrix rows.
+    # The offline verifier reads little-endian CI restart streams and uses NumPy for matrix rows.
     if sys.byteorder == "little" and find_spec("numpy") is not None:
         from verify_rci_restart_matrix import Restart, read_mixing
 
@@ -253,20 +253,22 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     cases = [
         ("missing", "cannot open restart file", None, b""),
         ("signature", "restart signature", 0, b"wrong-magi"),
-        ("short-current-signature", "restart signature", 0, b"ci-restar"),
-        ("overlong-signature", "restart signature", 0, b"ci-restart!"),
+        ("short-current-signature", "restart signature", 0, b"CI-RST-"),
+        ("wrong-layout", "restart signature", 0, b"CI-RST-S" if launcher else b"CI-RST-M"),
+        ("legacy-stream", "restart signature", 0, b"ci-restart"),
+        ("legacy-framed", "restart signature", 0, struct.pack("<i10si", 10, b"ci-restart", 10)),
         ("cutoff", "invalid self-energy cutoff", 1, struct.pack("=i", 9)),
-        ("overlong-basis", "restart basis identity", 1, basis_id + b"!"),
-        ("short-basis-digest", "RCI restart basis identity", 1, b""),
+        ("truncated-basis", "restart basis identity", 1, b""),
+        ("short-basis-digest", "RCI restart basis identity", 1, basis_id[:-1]),
         ("invalid-basis-digest", "invalid CSF basis digest", 1, b"?" * len(basis_id)),
         ("wrong-basis-digest", "basis digest differs", 1, reordered_id),
         ("nuclear-count", "nuclear model parameter count", 3, struct.pack("=i", 3)),
         ("negative-grid", "radial point count", 4, struct.pack("=i", -1)),
         ("oversize-grid", "radial point count", 4, struct.pack("=i", 591)),
-        ("truncated-grid", "nuclear potential", 4, struct.pack("=i", 590)),
+        ("truncated-grid", "nuclear potential", 4, struct.pack("=i", 1)),
         ("truncated-header", "radial grid", 6, b""),
         ("orbital-tail", "radial point count for orbital 1", 7, struct.pack("=i", 591)),
-        ("block-header", "matrix block header", matrix_header, b""),
+        ("block-header", "matrix block header", matrix_header, b"\x04"),
         ("matrix-count", "matrix row entry count", matrix_header + 1, struct.pack("=i", 0)),
         ("matrix-row", "matrix row,", matrix_header + 1, struct.pack("=i", 1)),
     ]
@@ -279,7 +281,11 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 path.unlink()
             else:
                 rows = records(path)
-                if label == "cutoff":
+                if label in ("truncated-basis", "short-basis-digest"):
+                    rows = [rows[0], rows[1][:36] + payload]
+                elif label in ("matrix-row", "truncated-grid", "block-header"):
+                    rows = rows[:index] + [payload]
+                elif label == "cutoff":
                     rows[index] = rows[index][:16] + payload + rows[index][20:]
                 elif index == 1:
                     rows[index] = rows[index][:-len(basis_id)] + payload

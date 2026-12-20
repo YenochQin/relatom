@@ -1,6 +1,5 @@
 """Run synthetic table probes and verify startup rejects unsafe counts without rewriting records."""
 
-import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +11,7 @@ def main() -> None:
     with TemporaryDirectory(dir=Path.cwd()) as directory:
         root = Path(directory)
         subprocess.run(command, check=True, cwd=root, timeout=30)
-        signature = struct.pack("=i10si", 10, b"ci-restart", 10)
+        signature = b"CI-RST-M" if len(command) > 1 else b"CI-RST-S"
         for mode, diagnostic in (
             ("fresh", "Breit group 1 offset overflow: entries=2861591051"),
             ("restart", "Breit group 1 offset overflow: entries=2861591051"),

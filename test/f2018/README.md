@@ -515,7 +515,7 @@ also rejects a descriptor with two CSFs swapped in the same block. The serial
 and two-rank tests cover missing files, invalid signatures, malformed basis digests, out-of-range counts
 and short records. They reproduce completed and partially written self-energy matrices using the saved
 orbital cutoff. With two ranks, they also reject shards with different run IDs or inconsistent cutoffs
-before replacing the mixing output. The writer and verifier use the exact ten-byte signature `ci-restart`.
+before replacing the mixing output. The writer and verifier use eight-byte signatures without record markers. Serial requires `CI-RST-S`, and MPI requires `CI-RST-M` even with one rank. Legacy files are rejected.
 
 `f2018_ci-solver_matrix_summary` checks the printed serial count and density at the
 Zn I AS6 dimensions without allocating the matrix.

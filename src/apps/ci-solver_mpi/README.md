@@ -51,13 +51,13 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 分别报告当前处理的全局 CSF 编号，例如 `Hamiltonian block 5: CSF 463445/810146 (rank 4)`。
 分母是该块的 CSF 总数。所有 rank 完成组装后，rank 0 输出 `assembly complete`。
 
-续算文件采用非格式化 Stream 访问。[扫描器](../../lib/ci-solver_common/rci_restart_records.f90#L334)按本地行顺序检查完整记录，只有文件恰好结束于块头或行的边界时才允许补写。新写块或扫描已有块时，[记录当前块头的 64 位文件位置](../../lib/ci-solver_common/rci_matrix_file_position.f90)。初猜、装载和磁盘乘法用一次 `read(pos=...)` 读取该块头，再按原顺序读到本地块尾。空分片也保留块头，进入下一块时更新位置。
+续算文件采用非格式化 Stream 访问。[扫描器](../../lib/ci-solver_common/rci_restart_records.f90#L305)按本地行顺序检查完整记录，只有文件恰好结束于块头或行的边界时才允许补写。新写块或扫描已有块时，[记录当前块头的 64 位文件位置](../../lib/ci-solver_common/rci_matrix_file_position.f90)。初猜、装载和磁盘乘法用一次 `read(pos=...)` 读取该块头，再按原顺序读到本地块尾。空分片也保留块头，进入下一块时更新位置。
 
-串行与 MPI 共用[矩阵记录检查](../../lib/ci-solver_common/rci_restart_records.f90#L296)和[本地磁盘乘法](../../lib/ci-solver_common/rci_disk_product.f90)。只有恢复扫描可以把缺失的下一条记录视为续写位置。加载已完成块时，记录缺失、长度越界、列号非严格递增、末项非对角、非有限值或非有限闭壳位移都会报错。
+串行与 MPI 共用[矩阵记录检查](../../lib/ci-solver_common/rci_restart_records.f90#L270)和[本地磁盘乘法](../../lib/ci-solver_common/rci_disk_product.f90)。只有恢复扫描可以把缺失的下一条记录视为续写位置。加载已完成块时，记录缺失、长度越界、列号非严格递增、末项非对角、非有限值或非有限闭壳位移都会报错。
 
 已有设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。MPI 由 rank 0 报告分支，上限单位为每个 rank 的元素数。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
 
-文件沿用 `ci-restart` 签名和四字节首尾长度标记。每行仍依次存项数、闭壳 Breit 位移、值和列号。可直接读回相同字节序、相同字段宽度且未拆分子记录的旧分片。单行载荷须能用正 int32 长度表示。损坏时保留原件，先在副本上恢复。
+文件以 8 字节 ASCII 签名 `CI-RST-M` 开头，全文件无 Fortran 首尾长度标记。块头占 16 字节。每行依次保存项数 k、闭壳 Breit 位移、k 个值和 k 个列号，共 12 + 12k 字节。串行和 MPI 文件不能互换，单进程 MPI 仍使用 `CI-RST-M`。旧版分片不可续算，请保留原件并在新目录冷算。重新构建包含新头摘要逻辑的 Rust 静态库后再启用跨轮复用，准备器也须同步更新。[格式与版本](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
 
 ## 逐文件计算与数据流程
 
@@ -68,7 +68,7 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`configure_ci_debug_output.f90`](../../lib/ci-solver_common/configure_ci_debug_output.f90) | 为 CI 初始化诊断标志，包括角向输出和调试路径的开关。主流程以这些标志控制后续记录。 |
-| [`connect_ci_restart_file.f90`](../ci-solver_mpi/connect_ci_restart_file.f90) | 按 rank 打开分片。续算时核对 `ci-restart` 签名、基组摘要、共同运行标识和自能截止。 |
+| [`connect_ci_restart_file.f90`](../ci-solver_mpi/connect_ci_restart_file.f90) | 按 rank 打开分片。续算时核对 `CI-RST-M` 签名、基组摘要、共同运行标识和自能截止。 |
 | [`rci_mpi_main.f90`](../ci-solver_mpi/rci_mpi_main.f90) | 初始化各 rank 的永久输入和临时目录，广播设置、打开分块描述符及本地续算流。并行生成径向积分表后进入分块求解，由 rank 0 写共享报告。 |
 | [`read_ci_mixing_coefficients_mpi.f90`](../ci-solver_mpi/read_ci_mixing_coefficients_mpi.f90) | rank 0 交互取得目标根编号，广播根数、最大根号及选择列表。各 rank 由相同块维数计算本征向量布局，rank 0 写混合头。 |
 | [`read_ci_options.f90`](../ci-solver_mpi/read_ci_options.f90) | rank 0 读取非默认速度以及各物理修正选项并广播。若启用零阶优先分区，从描述符头取得每块截止。读取核和径向数据后写本地续算设置。 |

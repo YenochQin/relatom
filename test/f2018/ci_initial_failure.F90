@@ -35,25 +35,22 @@ program ci_initial_failure
             ! Damage the last row only, outside the leading submatrix (worker 1 with two ranks).
             if (column == n) then
                 if (fault == "badrow") then
-                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column-1,24
+                    write(restart_matrix_unit) 1,0.0_real64,real(column,real64),column-1
                     cycle
                 else if (fault == "badvalue") then
-                    write(restart_matrix_unit) 24,1,0.0_real64,ieee_value(0.0_real64,ieee_quiet_nan),column,24
+                    write(restart_matrix_unit) 1,0.0_real64,ieee_value(0.0_real64,ieee_quiet_nan),column
                     cycle
                 else if (fault == "badshift") then
-                    write(restart_matrix_unit) 24,1,ieee_value(0.0_real64,ieee_quiet_nan),real(column,real64),column,24
+                    write(restart_matrix_unit) 1,ieee_value(0.0_real64,ieee_quiet_nan),real(column,real64),column
                     cycle
                 else if (fault == "repeat") then
-                    write(restart_matrix_unit) 48,3,0.0_real64,[1.0_real64,2.0_real64,3.0_real64],1,1,column,48
+                    write(restart_matrix_unit) 3,0.0_real64,[1.0_real64,2.0_real64,3.0_real64],1,1,column
                     cycle
                 else if (fault == "count") then
-                    write(restart_matrix_unit) 108,huge(0),0.0_real64,[(1.0_real64,offset=1,n)],[(offset,offset=1,n)],108
-                    cycle
-                else if (fault == "marker") then
-                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column,23
+                    write(restart_matrix_unit) huge(0),0.0_real64,[(1.0_real64,offset=1,n)],[(offset,offset=1,n)]
                     cycle
                 else if (fault == "trunc") then
-                    write(restart_matrix_unit) 24,1,0.0_real64,real(column,real64),column
+                    write(restart_matrix_unit) 1,0.0_real64,real(column,real64)
                     cycle
                 end if
             end if

@@ -37,7 +37,7 @@ contains
         else
             is_restart = .false.
         end if
-        call open_rci_restart_file(restart_matrix_unit, rci_restart_path(state_name), is_restart)
+        call open_rci_restart_file(restart_matrix_unit, rci_restart_path(state_name), is_restart, mpi=.false.)
         ! Allocate the per-block CSF cutoffs for both new and restarted runs.
         allocate(csf_cutoff_by_block(symmetry_block_count), stat=storage_status)
         if (storage_status /= 0) error stop "connect_ci_restart_file: cannot allocate csf_cutoff_by_block"
