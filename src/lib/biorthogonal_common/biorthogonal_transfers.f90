@@ -47,6 +47,7 @@ contains
             else
                 error stop "Incompatible biorthogonal orbital order codes"
             end if
+            if (counts(group) >= huge(0)-1) error stop "Biorthogonal transfer count exceeds index capacity"
             counts(group) = counts(group) + 1
             if (profile_enabled) call profile_start(emission)
             write(kappa_coefficient_units(group)) local_bra, local_ket, label, weights(1)

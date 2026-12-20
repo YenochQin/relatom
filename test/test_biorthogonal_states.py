@@ -366,7 +366,22 @@ def check_scalar_transfers(root: Path, binary: Path, launcher: list[str]) -> Non
     )
 
 
-def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
+def check_streams(work: Path, reader: Path | None, ranks: int, blocks: int, selected: int, count: int) -> None:
+    if reader is None:
+        return
+    for side, stem in enumerate(("left", "right"), 1):
+        caches = sorted(work.rglob(f"{stem}.biorth.angular.cache"))
+        assert len(caches) == ranks
+        total = 0
+        for rank, cache in enumerate(caches):
+            result = subprocess.check_output([reader, cache], text=True)
+            *identity, contributions = map(int, result.split())
+            assert identity == [side, ranks, rank, blocks, selected], result
+            total += contributions
+        assert total == count
+
+
+def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | None) -> None:
     work = root / "forward"
 
     def repeat(tag: str, answers: str = "y\nn\nleft\nright\ny\n", profile: str = "") -> str:
@@ -407,24 +422,30 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     if launcher:
         assert "BIO_VECTOR local " in missing and "BIO_VECTOR occupied " in missing, missing
     assert all(path.read_bytes() == data for path, data in expected.items())
-    # Damage a current-format shard without constructing any legacy payload.
     intact = cache.read_bytes()
-    assert intact.count(b"BIOTR003") == 1
-    cache.write_bytes(intact.replace(b"BIOTR003", b"INVALID!"))
-    assert repeat("wrong-format").count("Rebuilding incompatible") == 1
-    assert cache.read_bytes() == intact
-    # Skip the block header and group counts, then corrupt the first packed orbital pair.
-    offset = 0
-    for _ in range(2):
-        offset += struct.unpack_from("=i", intact, offset)[0] + 8
-    label = struct.unpack_from("=i", intact, offset + 4)[0]
-    # The fixture contains (1,2) or (2,1). Recover the radix from the cache identity.
-    marker = intact.index(b"BIOTR003")
-    radix = struct.unpack_from("=i", intact, marker + 20)[0]
+    assert intact[:8] == b"BIO-TRAN"
+    fields = struct.unpack_from("<12i", intact, 8)
+    assert fields[:4] == (0x01020304, 1, 0, 0)
+    radix = fields[4]
+    assert fields[5:] == (2, 2, ranks, ranks - 1, 1, 1, -1)
+    assert struct.unpack_from("<q", intact, len(intact) - 8)[0] == len(intact)
+    # 120-byte prefix, one kappa, block length, group counts, directory, contributions, footer.
+    assert len(intact) == 120 + 4 + 4 + 8 + (2 // ranks) * (8 + 16) + 24
+    for tag, damaged in (
+        ("wrong-format", b"BIOTR004" + intact[8:]),
+        ("wrong-endian", intact[:8] + intact[8:12][::-1] + intact[12:]),
+        ("trailing-data", intact + b"x"),
+        ("bad-size", intact[:-8] + struct.pack("<q", len(intact) + 1)),
+    ):
+        cache.write_bytes(damaged)
+        assert repeat(tag).count("Rebuilding incompatible") == 1
+        assert cache.read_bytes() == intact
+    offset = 120 + 4 + 4 + 8
+    label = struct.unpack_from("<i", intact, offset)[0]
     assert divmod(label, radix) in {(1, 2), (2, 1)}
     with cache.open("r+b") as stream:
-        stream.seek(offset + 4)
-        stream.write(struct.pack("=i", radix + 1))
+        stream.seek(offset)
+        stream.write(struct.pack("<i", radix + 1))
     assert repeat("illegal-diagonal").count("Rebuilding incompatible") == 1
     assert cache.read_bytes() == intact
     assert not list(work.rglob("*.angular.cache.part.*"))
@@ -436,8 +457,8 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
     assert repeat("truncated").count("Rebuilding incompatible") == 1
     assert all(path.read_bytes() == data for path, data in expected.items())
     with cache.open("r+b") as stream:
-        stream.seek(4)  # First record's CSF count, after its Fortran record marker.
-        stream.write(struct.pack("=i", 0))
+        stream.seek(28)  # Total CSF count in the fixed prefix.
+        stream.write(struct.pack("<i", 0))
     assert repeat("wrong-header").count("Rebuilding incompatible") == 1
     if launcher:
         shutil.copyfile(caches[0], caches[1])
@@ -447,17 +468,17 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
             path.read_bytes() == data for path, data in expected.items()
         )
         # A valid shard from a different publication must invalidate the whole side.
-        previous = caches[0].read_bytes()[-20:-4]
+        previous = caches[0].read_bytes()[-24:-8]
         other = bytearray(caches[1].read_bytes())
-        assert other[-20:-4] == previous
-        other[-20] ^= 1
+        assert other[-24:-8] == previous
+        other[-24] ^= 1
         caches[1].write_bytes(other)
         mixed = repeat("mixed-generations", profile="1")
         assert mixed.count("Rebuilding mixed biorthogonal cache generations") == 1, mixed
         assert mixed.count("BIO_GENERATE ") == ranks, mixed
         assert mixed.count("Angular data read from file:") == ranks, mixed
-        current = caches[0].read_bytes()[-20:-4]
-        assert current != previous and caches[1].read_bytes()[-20:-4] == current
+        current = caches[0].read_bytes()[-24:-8]
+        assert current != previous and caches[1].read_bytes()[-24:-8] == current
         assert repeat("repaired").count("Angular data read from file:") == 2 * ranks
         assert all(path.read_bytes() == data for path, data in expected.items())
     # A request for just J=1/2 uses the same block but a different selection key.
@@ -468,6 +489,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str]) -> None:
         == 2 * ranks
     )
     assert all(path.read_bytes() == data for path, data in expected.items())
+    check_streams(work, reader, ranks, 1, 1, 2)
     for stem in ("left", "right"):
         shutil.copyfile(work / f"{stem}.mix", work / f"{stem}.cimix")
     assert (
@@ -505,6 +527,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--mpiexec")
+    parser.add_argument("--reader", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     launcher = [args.mpiexec, "-n", "2"] if args.mpiexec else []
@@ -523,7 +546,8 @@ def main() -> None:
             run_case(work, label, args.binary.resolve(), launcher)
         check_rotated_support(work, args.binary.resolve(), launcher)
         check_scalar_transfers(work, args.binary.resolve(), launcher)
-        check_caches(work, args.binary.resolve(), launcher)
+        check_streams(work / "scalar", args.reader, 2 if launcher else 1, 2, -1, 4)
+        check_caches(work, args.binary.resolve(), launcher, args.reader)
 
 
 if __name__ == "__main__":

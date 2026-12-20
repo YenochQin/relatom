@@ -4,10 +4,10 @@ module biorthogonal_profile
     implicit none (type, external)
     private
     public :: profile_enabled, start_profile, profile_start, profile_stop, report_generation, report_transform
-    public :: pair_filter, angular, emission, scratch_read, heap_sort, sorted_write, sorted_read, transform, reduction
-    public :: replay_scratch, report_cache
+    public :: pair_filter, angular, emission, scratch_read, counting_sort, sorted_write, sorted_read, transform, reduction
+    public :: replay_scratch, report_cache, report_group
 
-    integer, parameter :: pair_filter=1, angular=2, emission=3, scratch_read=4, heap_sort=5, sorted_write=6
+    integer, parameter :: pair_filter=1, angular=2, emission=3, scratch_read=4, counting_sort=5, sorted_write=6
     integer, parameter :: sorted_read=7, transform=8, reduction=9, cache_probe=10
     logical, protected :: profile_enabled = .false.
     logical :: replay_enabled = .false.
@@ -53,16 +53,15 @@ contains
     subroutine report_generation(block_index, rows, visited, calls, counts)
         integer, intent(in) :: block_index, rows, counts(:)
         integer(int64), intent(in) :: visited, calls
-        integer :: group
-        integer(int64) :: record_bytes
-        record_bytes = (4*storage_size(0) + storage_size(0.0_real64))/8
         write(output_unit,'(a,7(1x,i0),6(1x,es16.8))') "BIO_GENERATE", side, rank, block_index, &
             int(rows,int64)*rows, visited, calls, sum(int(counts,int64)), real(ticks(1:6),real64)/rate
-        do group = 1,size(counts)
-            write(output_unit,'(a,6(1x,i0))') "BIO_GROUP", side, rank, block_index, group, counts(group), &
-                record_bytes*counts(group)
-        end do
         ticks(1:6) = 0
+    end subroutine
+
+    subroutine report_group(block_index, group, records, workspace_bytes)
+        integer, intent(in) :: block_index, group, records
+        integer(int64), intent(in) :: workspace_bytes
+        write(output_unit,'(a,6(1x,i0))') "BIO_GROUP", side, rank, block_index, group, records, workspace_bytes
     end subroutine
 
     subroutine report_transform(block_index, group, integrals, coefficients)
@@ -117,7 +116,7 @@ contains
         integer(int64) :: start, written, finish
         real(real64) :: weight
         if (.not.replay_enabled) return
-        open(newunit=unit, status="scratch", form="unformatted", action="readwrite")
+        open(newunit=unit, status="scratch",access="stream", form="unformatted", action="readwrite")
         call system_clock(start)
         do i = 1,size(values)
             write(unit) bra(i), ket(i), pairs(i), values(i)

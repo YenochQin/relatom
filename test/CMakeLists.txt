@@ -24,6 +24,21 @@ add_executable(test.shared_grid_capacity shared_grid_capacity.f90)
 target_link_libraries_Fortran(test.shared_grid_capacity PUBLIC grasp_shared)
 add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 
+add_executable(test.biorthogonal_stream biorthogonal_stream.c)
+
+add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
+target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
+add_test(NAME biorthogonal_sort COMMAND test.biorthogonal_sort)
+foreach(mode IN ITEMS zero limit)
+    add_test(NAME biorthogonal_sort_${mode} COMMAND test.biorthogonal_sort ${mode})
+    set_tests_properties(biorthogonal_sort_${mode} PROPERTIES
+        PASS_REGULAR_EXPRESSION "Invalid biorthogonal transfer label")
+endforeach()
+add_test(NAME biorthogonal_sort_budget COMMAND test.biorthogonal_sort budget)
+set_tests_properties(biorthogonal_sort_budget PROPERTIES
+    ENVIRONMENT "RELATOM_ANGULAR_SORT_MIB=1;RELATOM_MEMORY_POLICY=fixed"
+    PASS_REGULAR_EXPRESSION "Insufficient biorthogonal counting sort budget")
+
 add_executable(test.transition_rate_cutoff transition_rate_cutoff.f90)
 target_link_libraries_Fortran(test.transition_rate_cutoff PRIVATE transition_common grasp_shared)
 add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
@@ -519,12 +534,14 @@ if(Python3_Interpreter_FOUND)
     endif()
     if(TARGET biorthtransform)
         add_test(NAME biorthogonal_states_serial COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/test_biorthogonal_states.py $<TARGET_FILE:biorthtransform>)
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_biorthogonal_states.py $<TARGET_FILE:biorthtransform>
+            --reader $<TARGET_FILE:test.biorthogonal_stream>)
         set_tests_properties(biorthogonal_states_serial PROPERTIES TIMEOUT 180)
     endif()
     if(TARGET biorthtransform_mpi AND MPIEXEC_EXECUTABLE)
         add_test(NAME biorthogonal_states_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_biorthogonal_states.py $<TARGET_FILE:biorthtransform_mpi>
+            --reader $<TARGET_FILE:test.biorthogonal_stream>
             --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(biorthogonal_states_mpi PROPERTIES TIMEOUT 180 PROCESSORS 2)
     endif()

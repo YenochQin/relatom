@@ -19,7 +19,7 @@ contains
         use input_error_handling, only: fail_input_io
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use orbital_csf_basis,           only: csf_count, orbital_count
+        use iso_fortran_env, only: int32
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         use mcp_coefficient_storage, only: read_transfer_group, release_transfer_group, mcp_coefficient_count, &
@@ -53,8 +53,8 @@ contains
         integer :: orbital_counts_by_group(max_biorthogonal_kappa_groups), inactive_counts_by_group(max_biorthogonal_kappa_groups)
         real(real64) :: ci_rotation_matrices(20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups)
         real(real64), pointer :: transfer_power_workspace(:), transformed_ci_workspace(:)
-        integer :: symmetry_block_index, cached_csf_count, cached_orbital_count, cached_kappa_group_count, &
-            rotation_group_index, ci_rotation_offset
+        integer(int32) :: cached_rows
+        integer :: symmetry_block_index, rotation_group_index, ci_rotation_offset
 
         if (state_side == 1) then
             orbital_counts_by_group = initial_orbital_counts_by_group
@@ -71,7 +71,6 @@ contains
         end if
 
         first_row = 1
-        rewind (biorthogonal_angular_unit)
         do symmetry_block_index = 1, transition_block_count
             ! Read the CI vectors
             call read_state_mixing_coefficients(trim(startup_directory)//"/"//state_name, mixing_file_kind, &
@@ -82,10 +81,8 @@ contains
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transfer_power_workspace"
             allocate(transformed_ci_workspace(block_rows*active_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transformed_ci_workspace"
-            ! Read the angular record for this symmetry block.
-            read(biorthogonal_angular_unit) cached_csf_count,cached_orbital_count,cached_kappa_group_count
-            if (cached_csf_count /= csf_count .or. cached_orbital_count /= orbital_count .or. &
-                cached_kappa_group_count /= kappa_group_count) error stop "Invalid transfer block dimensions"
+            read(biorthogonal_angular_unit) cached_rows
+            if (cached_rows /= block_rows) error stop "Invalid BIO-TRAN block row count"
             do rotation_group_index = 1,kappa_group_count
 
                 ! Advance the rotation offset even when this kappa has no orbitals for the current state.

@@ -8,6 +8,8 @@
       "targets": [
         "grasp_shared",
         "core",
+        "test.biorthogonal_sort",
+        "test.biorthogonal_stream",
         "davidson_eigensolver",
         "wavefunction_quality",
         "breit_angular_support",
@@ -19,6 +21,10 @@
       ],
       "tests": [
         "core_quadrature",
+        "biorthogonal_sort",
+        "biorthogonal_sort_zero",
+        "biorthogonal_sort_limit",
+        "biorthogonal_sort_budget",
         "f2018_scf_state_lifecycle",
         "f2018_scf_decisions",
         "f2018_scf_multiplier_pairs",

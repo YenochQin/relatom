@@ -5,14 +5,18 @@
 
 程序读取 `nucleus.nml`，以及每个态的 `name_desc.parquet`、`name_header.toml`、`name.wfn`
 和 `name.mix` 或 `name.cimix`。变换产物写入 `biorth/<初态>/<末态>/<mcdhf|ci>/`，由两侧轨道和混合流以及完成清单组成。同态跃迁直接用原始轨道和混合流。 [路径与校验规则](../../../docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)
-可选的 `name.biorth.angular.cache` 保存角向数据。复用时校验块头及完成记录中的基组摘要、κ 分组和所选 J。身份不匹配时重算。关闭保存时，通过临时文件传递重算的角记录。
+可选的 `name.biorth.angular.cache` 保存角向数据。复用时校验文件头中的基组摘要、κ 分组和所选 J。身份不匹配时重算。关闭保存时，通过临时文件传递重算的角记录。
 
 [rtransition](../transition/README.md) · [rtransition_phase](../transition_phase/README.md) · [MPI 版本](../biorthtransform_mpi/README.md)
 
 串行和 MPI 版的旧 Makefile 都从 `GRASP` 指定的 Suite 构建目录或安装前缀读取静态库和 Fortran 模块。用 `FC` 或 `FC_MPI` 选择与库兼容的编译器，用 `LAPACK_LIBS` 提供 LP64 BLAS/LAPACK 参数。[共享构建规则](../../lib/legacy-application.mk)
 
-从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 `BIOTR003` 缓存。
+从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-TRAN` 二进制流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。旧顺序缓存会重新生成。
 空转移组仍执行占据补偿。缓存身份不符、记录截尾或含对角标签时，程序从本侧输入重新生成。
+
+每次对一个 κ 组排序，按标签从小到大写出。排序按原序散布索引，同一轨道对内的求和顺序与发射顺序一致。
+`RELATOM_ANGULAR_SORT_MIB` 可指定每个进程排序工作数组的正整数 MiB 上限。默认 auto 模式还会检查本进程可观测的内存余量。
+预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../docs/plans/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
 
 ## 计算流程
 
@@ -79,7 +83,7 @@
 | --- | --- |
 | [`open_biorthogonal_angular_cache.f90`](open_biorthogonal_angular_cache.f90) | 校验角缓存的完成记录、来源基组、κ 分组、所选 J 及进程布局，打开可复用缓存或为重算准备输出。[共享缓存格式](../../lib/biorthogonal_common/biorthogonal_angular_cache.f90) |
 | [`print_matrix_symmetry.f90`](../../lib/biorthogonal_common/print_matrix_symmetry.f90) | 读取打包三角存储，按起止索引逐行输出矩阵，供 LU 分解诊断。 |
-| [`sort_biorthogonal_mcp.f90`](../../lib/biorthogonal_common/sort_biorthogonal_mcp.f90) | 对轨道对打包标签执行堆排序，保持左右 CSF 与系数对应。按相同标签重组并记录每组贡献的边界。 |
+| [`sort_biorthogonal_mcp.f90`](../../lib/biorthogonal_common/sort_biorthogonal_mcp.f90) | 按打包轨道对标签做稳定计数排序。同键贡献保持本地发射顺序，按组写入含末项的结束位置。 |
 | [`write_matrix.f90`](../../lib/biorthogonal_common/write_matrix.f90) | 按给定子矩阵范围格式化打印工作区，供重叠、分解和变换矩阵诊断使用。 |
 | [`write_transformed_radial_wavefunctions.f90`](../../lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90) | 分别按 `RAD--WFN` 写初、末态 `.biorth.wfn`，保存变换后的大、小分量、能量、原点参数和对应的径向格点。 |
 
