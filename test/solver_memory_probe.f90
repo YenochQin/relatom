@@ -70,6 +70,9 @@ program solver_memory_probe
     if (plan%assembly /= 344+16+152+48+24+48 .or. plan%initial /= 344+3288+200+80+480) error stop 14
     worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.,.false.)
     if (worker%initial /= 344+312+200 .or. worker%packed /= 0 .or. .not. worker%warm) error stop 15
+    worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.false.,.false.,.false.,.false.,assess=.true.)
+    if (worker%assembly/=plan%assembly.or.worker%results/=344+200+8*12) error stop "assessment image"
+    if (worker%workspace/=0.or.worker%initial/=0.or.worker%iteration/=0) error stop "unexpected Davidson workspace"
     angular_input%block = 1
     angular_input%current = angular_input%file%blocks(1)
     allocate(angular_input%values(4))

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
+import os
 import re
 import shutil
 import struct
@@ -24,12 +26,14 @@ def run(command: list[str], answers: str, work: Path) -> str:
     return log
 
 
-def prepare(root: Path, binaries: Path, launcher: list[str], *, two_roots: bool) -> tuple[Path, Path, list[str]]:
+def prepare(
+    root: Path, binaries: Path, launcher: list[str], *, two_roots: bool, nucleus: str = NUCLEUS
+) -> tuple[Path, Path, list[str]]:
     root.mkdir()
     state = root / "state"
     if two_roots:
         state.mkdir()
-        (state / "nucleus.nml").write_text(NUCLEUS)
+        (state / "nucleus.nml").write_text(nucleus)
         source = state / "sweep.c"
         source.write_text(
             "Core subshells:\n\nPeel subshells:\n  1s   2s\nCSF(s):\n"
@@ -42,7 +46,7 @@ def prepare(root: Path, binaries: Path, launcher: list[str], *, two_roots: bool)
     launch = root if launcher else state
     suffix = "_mpi" if launcher else ""
     if launcher:
-        paths = [state, root / "rank0", root / "rank1"]
+        paths = [state, *(root / f"rank{i}" for i in range(4))]
         (launch / "disks").write_text("".join(f"'{path}'\n" for path in paths))
     run([*launcher, str(binaries / f"spin-angular{suffix}")], "sweep\nn\nn\n" if launcher else "sweep\ny\n", launch)
 
@@ -167,6 +171,167 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     print(f"One undamped update from the saved state, weighted change {change}, dE {next_energy - final_energy} Eh")
 
 
+def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, baseline: str) -> None:
+    directory = state.parent / "snapshots"
+    directory.mkdir()
+    outputs = [state / "sweep.wfn", state / "sweep.mix", state / "sweep.rmcdhf.summary", launch / "sweep.rmcdhf.log"]
+    original = [path.read_bytes() for path in outputs[:2]]
+
+    def execute(*, reject: bool = False, **settings: str) -> str:
+        process = subprocess.run(
+            solver, cwd=launch, input=answers, text=True, capture_output=True,
+            env={**os.environ, **settings}, timeout=60,
+        )
+        log = process.stdout + process.stderr
+        if reject:
+            assert process.returncode and "SCF field index=" not in log, log[-1500:]
+        elif process.returncode:
+            raise RuntimeError(log[-2400:])
+        else:
+            check_diagnostics(log)
+        return log
+
+    capture = execute(RELATOM_SCF_CAPTURE=str(directory))
+    assert [path.read_bytes() for path in outputs[:2]] == original
+    assert [line for line in capture.splitlines() if line.startswith("SCF decision ")] == [
+        line for line in baseline.splitlines() if line.startswith("SCF decision ")
+    ]
+    assert len(list(directory.glob("*.ready"))) == 4
+    assert [(directory / f"sweep-3.{ext}").read_bytes() for ext in ("wfn", "mix")] == original
+    raw = [line for line in capture.splitlines() if line.startswith("SCF raw ")]
+    assert "SCF gram " in capture and "SCF sample " in capture and "SCF sample " not in baseline
+    assert len(raw) >= 6 and "SCF projection " in capture and "SCF trim " in capture
+    for line in raw:
+        values = {key: float(value) for key, value in re.findall(r"(\w+)=\s*(\S+)", line)}
+        assert math.sqrt(values["q"]) * (abs(values["dp"]) + abs(values["dq"])) == values["error"]
+        for component in ("p", "q"):
+            assert math.isclose(values[f"d{component}"], values[f"scale_{component}"] + values[f"shape_{component}"],
+                                abs_tol=1e-14)
+
+    def fields(log: str) -> list[str]:
+        return sorted(line for line in log.splitlines() if line.startswith(("SCF field ", "SCF multiplier pair=", "SCF density ")))
+
+    expected = fields(capture)
+    assert len(expected) > 2 and any("pair=" in line for line in expected)
+    files = {path: path.read_bytes() for path in [*outputs, *directory.iterdir()]}
+    for iteration, order in ((3, "forward"), (0, "forward"), (3, "reverse")):
+        log = execute(RELATOM_SCF_REPLAY=str(directory / f"sweep-{iteration}"), RELATOM_SCF_ORDER=order)
+        assert "Iteration number" not in log and "SCF trial " not in log
+        if iteration == 3:
+            assert fields(log) == expected
+        else:
+            assert fields(log) and fields(log) != expected
+    assert all(path.read_bytes() == content for path, content in files.items())
+    def records(report: str, prefix: str) -> list[dict[str, str]]:
+        return [dict(re.findall(r"(\w+)=\s*(\S+)", line)) for line in report.splitlines() if line.startswith(prefix)]
+
+    stem = directory / "sweep-3"
+    forward = execute(RELATOM_SCF_ASSESS=str(stem))
+    reverse = execute(RELATOM_SCF_ASSESS=str(stem), RELATOM_SCF_ORDER="reverse")
+    for report in (forward, reverse):
+        assert "SCF assessment complete" in report and "Quality unavailable" not in report
+        assert "Iteration number" not in report and "SCF trial " not in report
+        assert fields(report) == expected
+    assert sorted(x for x in forward.splitlines() if x.startswith("Quality ")) == sorted(
+        x for x in reverse.splitlines() if x.startswith("Quality ")
+    )
+    roots = records(forward, "Quality root ")
+    production = records(capture, "SCF residual iter=3 ")
+    assert len(roots) == len(production) == 2
+    block, = read_stream(stem.with_suffix(".mix"), state / "sweep_desc.parquet")
+    metadata, = records(forward, "Quality block ")
+    # Both eigenvectors of the 2 by 2 symmetric block are present.
+    assert math.isclose(float(metadata["frobenius"]), math.hypot(*block.energies), rel_tol=1e-13)
+    assert math.isclose(float(metadata["weighted_energy"]), (2*block.energies[0]+block.energies[1])/3, rel_tol=1e-14)
+    assert math.isclose(float(metadata["weighted_mu"]), float(metadata["weighted_energy"]), rel_tol=1e-14)
+    for i, (root, saved) in enumerate(zip(roots, production, strict=True)):
+        assert root["root"] == saved["root"] and root["residual"] == saved["residual"]
+        assert float(root["energy"]) == block.energies[i]
+        assert 0 <= float(root["relative"]) < 1e-13
+    defects = records(forward, "Quality defect ")
+    assert {(x["index"], x["source"], x["kind"]) for x in defects} == {
+        (i, source, kind) for i in ("1", "2") for source in ("stored", "estimated") for kind in ("discrete", "derivative")
+    }
+    for row in defects:
+        assert math.isclose(float(row["relative"]), float(row["magnitude"])/float(row["scale"]))
+        assert int(row["first"]) <= int(row["peak_p"]) <= int(row["last"])
+        assert int(row["first"]) <= int(row["peak_q"]) <= int(row["last"])
+    assert len(records(forward, "Quality origin ")) == 4
+    joins = records(forward, "Quality boundary ")
+    assert len(joins) == 2
+    for join in joins:
+        assert 3 < int(join["match"]) < int(join["trial_last"]) <= int(join["grid_last"])
+        assert float(join["trial_end_q"]) == 0
+        assert float(join["jump_q"]) == float(join["inward_q"])-float(join["outward_q"])
+    points = records(forward, "Quality fixed_point ")
+    assert len(points) == 2
+    assert all(0 < float(x["eta"]) < float(x["normalized_l2"]) and x["partners"] == "1" for x in points)
+
+    eta = records(forward, "Quality eta ")
+    assert len(eta) == len(records(forward, "Quality trial_peak ")) == len(points)
+    for row, point, join in zip(eta, points, joins, strict=True):
+        assert row["index"] == point["index"] == join["index"]
+        assert row["full"] == point["eta"]
+        assert math.isclose(math.hypot(float(row["interior"]), float(row["tail"])), float(row["full"]), rel_tol=1e-12)
+        assert 1 < int(row["cut_last"]) <= int(row["union_last"])
+        assert 0 <= float(row["cut"]) < math.inf
+        assert int(row["missing_trial"]) == max(0, int(join["saved_last"]) - int(join["trial_last"]))
+
+    # Move just one eigenvalue in a coherent disposable copy, leaving H,
+    # occupations, C and orbitals unchanged. The Rayleigh residual must stay small.
+    changed = state.parent / "changed"
+    shutil.copytree(directory, changed)
+    altered = changed / "sweep-3"
+    context = altered.with_suffix(".context")
+    lines = context.read_text().splitlines()
+    energies = list(map(float, lines[-1].split()))
+    energies[0] += 0.125
+    lines[-1] = " ".join(map(str, energies))
+    mixing = altered.with_suffix(".mix")
+    payload = bytearray(mixing.read_bytes())
+    struct.pack_into("<d", payload, 112+48+8, float(lines[-2])+energies[0])
+    mixing.write_bytes(payload)
+    lines[2] = hashlib.sha256(payload).hexdigest()
+    context.write_text("\n".join(lines)+"\n")
+    altered.with_suffix(".ready").write_text(hashlib.sha256(context.read_bytes()).hexdigest()+"\n")
+    changed_report = execute(RELATOM_SCF_ASSESS=str(altered))
+    first, second = records(changed_report, "Quality root ")
+    assert math.isclose(float(first["residual"]), 0.125, abs_tol=1e-12)
+    assert math.isclose(float(first["delta_mu"]), -0.125, abs_tol=1e-12)
+    assert float(first["rayleigh_residual"]) < 1e-12 and second == roots[1]
+    assert records(changed_report, "Quality fixed_point ") == points
+    assert records(changed_report, "Quality defect ") == defects
+    assert all(path.read_bytes() == content for path, content in files.items())
+    print("SCF assessment matched production roots, both radial probes and perturbed eigenvalue")
+    for extension in ("mix", "wfn", "ready", "context"):
+        target = directory / f"sweep-3.{extension}"
+        target.write_bytes(files[directory / f"sweep-0.{extension}"])
+        execute(reject=True, RELATOM_SCF_REPLAY=str(directory / "sweep-3"))
+        target.write_bytes(files[target])
+    execute(reject=True, RELATOM_SCF_REPLAY="")
+    execute(reject=True, RELATOM_SCF_REPLAY=str(directory / "sweep-3"), RELATOM_SCF_CAPTURE=str(directory))
+    assert all(path.read_bytes() == content for path, content in files.items())
+    print(f"SCF snapshot forward/reverse match, {len(expected)} field and constraint records")
+
+
+def point_origin(root: Path, binaries: Path) -> None:
+    nucleus = NUCLEUS.replace("nuclear_mass_number = 20", "nuclear_mass_number = 0")
+    point = "\n".join(x for x in nucleus.splitlines() if "fermi_" not in x) + "\n"
+    state, launch, solver = prepare(root, binaries, [], two_roots=True, nucleus=point)
+    directory = state.parent / "point"
+    directory.mkdir()
+    answers = "sweep\ns\nfixed\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
+    run_capture = {"RELATOM_SCF_CAPTURE": str(directory)}
+    run_check = {"RELATOM_SCF_ASSESS": str(directory / "sweep-3")}
+    for settings in (run_capture, run_check):
+        proc = subprocess.run(solver, cwd=launch, env={**os.environ, **settings}, input=answers,
+                              text=True, capture_output=True, timeout=60)
+        assert proc.returncode == 0, proc.stdout[-1800:] + proc.stderr
+        check_diagnostics(proc.stdout + proc.stderr)
+    assert proc.stdout.count("nuclear_parameters=0 fallback=F") == 4
+    assert "SCF assessment complete" in proc.stdout
+
+
 def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     state, launch, solver = prepare(root, binaries, launcher, two_roots=True)
     initial = (state / "sweep.initial.wfn").read_bytes()
@@ -203,6 +368,7 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     answers = "sweep\ns\nfixed\np\n\nrelative\n0\nstandard\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
     log = run(solver, answers, launch)
     assert "SCF stop reason=fixed iteration=3" in log
+    check_snapshots(state, launch, solver, answers, log)
     settings = (launch / "sweep.rmcdhf.log").read_text().splitlines()[:9]
     assert [x.split("!")[0].strip() for x in settings] == [
         "sweep", "s", "fixed", "p", "smooth", "relative", "0", "standard", "y"
@@ -276,3 +442,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="scf-stop-", dir=Path.cwd()) as directory:
         exercise(Path(directory) / "single", args.binaries.resolve(), args.launcher)
         replay_two_roots(Path(directory) / "double", args.binaries.resolve(), args.launcher)
+        if not args.launcher:
+            point_origin(Path(directory) / "point", args.binaries.resolve())

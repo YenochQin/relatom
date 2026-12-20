@@ -11,7 +11,7 @@ contains
 
     ! Use the supplied damping factor as the weight of the old orbital.
     ! Keep the old radial components and last index in the trial workspace after the update.
-    subroutine damp_orbital_update(orbital_index, orbital_sign_reversal_count, orbital_damping_factor, abort_run)
+    subroutine damp_orbital_update(orbital_index, orbital_sign_reversal_count, orbital_damping_factor, abort_run, recording)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -27,6 +27,7 @@ contains
         ! Arguments
         integer, intent(in) :: orbital_index
         integer, intent(inout) :: orbital_sign_reversal_count
+        logical, optional, intent(in) :: recording
         real(real64), intent(in) :: orbital_damping_factor
 
         abstract interface
@@ -48,6 +49,10 @@ contains
         end if
         damping_threshold = 0.01_real64*working_tolerance
         allow_sign_reversal = .not.suppress_radial_inversion(orbital_index)
+        if (present(recording)) then
+            if (recording) write(*,'(a,i0,a,l1,a,es25.17e3)') "SCF mix index=",orbital_index, &
+                " applied=",orbital_damping_factor>damping_threshold," threshold=",damping_threshold
+        end if
         ! The damped branch mixes and renormalizes the spinor. The other branch takes the trial spinor directly.
         if (orbital_damping_factor > damping_threshold) then
             trial_weight = 1.0_real64 - orbital_damping_factor
@@ -93,6 +98,10 @@ contains
                 & orbitals%large_components(:common_last_grid_index,orbital_index)
             orbitals%small_components(:common_last_grid_index,orbital_index) = normalization_factor* &
                 & orbitals%small_components(:common_last_grid_index,orbital_index)
+            if (present(recording)) then
+                if (recording) write(*,'(2(a,i0),a,es25.17e3)') "SCF mixed index=",orbital_index, &
+                    " before_trim=",common_last_grid_index," renormalize=",normalization_factor
+            end if
             ! Trim the damped tail using the large-component threshold.
             last_radial_index = common_last_grid_index + 1
             do while (last_radial_index > 1)

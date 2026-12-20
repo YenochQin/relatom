@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "purpose": "Register EOL snapshot publication, replay and same-field orbital assessment.",
+  "previous_manifest_sha256": "068d1fbabfb5208d0718ac46a253fb98a1352514e6e1e39edbdca8f7014fcb77",
+  "added": {
+    "src/lib/mcdhf_common/scf_snapshot.f90": "54d674836e7eb263460d1a5d20f1f9395d397d3644ec4492130f7810e4b7fbc9",
+    "src/lib/mcdhf_common/scf_radial_assessment.f90": "e9e2edc60147f1b4151df74bfa775b08eee6fddb827fbac80f4a17c7db9ba2cb"
+  }
+}

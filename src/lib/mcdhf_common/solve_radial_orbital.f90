@@ -1,5 +1,6 @@
 ! Solve the current radial equation and return the updated orbital to the SCF iteration.
 module solve_radial_orbital_interface
+    use iso_fortran_env, only: real64
     ! Module dependencies
     use radial_node_count, only: count_radial_nodes
     implicit none (type, external)
@@ -7,12 +8,17 @@ module solve_radial_orbital_interface
     ! Module interface
     private
     public :: solve_radial_orbital, choose_variation_step, normalization_step
+    type, public :: radial_join
+        integer :: iterations = 0, homogeneous_last = 0, sourced_last = 0
+        real(real64) :: outward_q = 0, inward_q = 0, factor = 0, homogeneous_jump = 0, sourced_jump = 0
+        logical :: reset = .false.
+    end type
 contains
 
     ! Follow step 2 of C. Froese Fischer, Comput. Phys. Rep. 3 (1986), Algorithms 5.2 and 5.3.
     ! Match inward and outward spinors at matching_grid_index. Methods 1 and 2 also iterate the trial energy.
     subroutine solve_radial_orbital(orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
-        & radial_node_count, report_energy_reset)
+        & radial_node_count, report_energy_reset, join)
         ! Module dependencies
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
@@ -69,6 +75,7 @@ contains
         integer, intent(out) :: radial_node_count
         logical, intent(out) :: solve_failed
         logical, intent(in) :: report_energy_reset
+        type(radial_join), optional, intent(out) :: join
 
         ! Local declarations
         integer :: solve_iteration, orbital_relativistic_kappa, maximum_solve_iterations, radial_equation_type, &
@@ -109,6 +116,7 @@ contains
                         orbital_principal_n(orbital_index), trim(orbital_symmetry_labels(orbital_index)), &
                         orbital_energy_parameters(orbital_index)
                 end if
+                if (present(join)) join%reset = .true.
                 orbital_energy_parameters(orbital_index) = lower_trial_energy_bound
                 if (abs(initial_lower_trial_energy_bound - elast)<=1.0e-6_real64 .and. &
                     radial_solution_methods(orbital_index)<=2) then
@@ -137,6 +145,7 @@ contains
                     write (error_unit, '(" orbital_energy_parameters(",1i2,1a2,") = ",es12.4e3,"; limited to 2*c^2 (twocsq)")') &
                         orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
                         & orbital_energy_parameters(orbital_index)
+                    if (present(join)) join%reset = .true.
                     orbital_energy_parameters(orbital_index) = twocsq
                 end if
             end if
@@ -240,6 +249,16 @@ contains
                 solve_failed = .true.
                 return
             end if
+            if (present(join)) then
+                join%iterations = solve_iteration
+                join%homogeneous_last = homogeneous_last_grid_index
+                join%sourced_last = inhomogeneous_last_grid_index
+                join%factor = alfa
+                join%homogeneous_jump = matching_jump
+                join%sourced_jump = inhomogeneous_inward_match_small-inhomogeneous_outward_match_small
+                join%outward_q = inhomogeneous_outward_match_small+alfa*homogeneous_outward_match_small
+                join%inward_q = inhomogeneous_inward_match_small+alfa*homogeneous_inward_match_small
+            end if
             p0h = trial_large_origin_parameter
             trial_large_origin_parameter = trial_large_origin_parameter*(1.0_real64 + alfa)
             trial_large_component(:combined_last_grid_index) = trial_large_component(:combined_last_grid_index) + alfa* &
@@ -304,6 +323,12 @@ contains
                 if (.not. step_found) then
                     solve_failed = .true.
                     return
+                end if
+                if (present(join)) then
+                    join%outward_q = join%outward_q+energy_step*(outward_small_variation_at_match+ &
+                        alfa*homogeneous_outward_match_small)
+                    join%inward_q = join%inward_q+energy_step*(inward_small_variation_at_match+ &
+                        alfa*homogeneous_inward_match_small)
                 end if
                 ! Generate new solution
                 trial_orbital_last_grid_index = max(combined_last_grid_index,combined_variation_last_grid_index)

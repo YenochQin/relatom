@@ -86,6 +86,32 @@ program scf_decisions
         if (phase/=-1 .or. abs(distance-2)>epsilon(one) .or. abs(peak-2)>epsilon(one)) error stop "spinor tail"
     end block
 
+    ! Cd I AS1, sweep 100 (evidence 0058). Only the maximum was printed at full precision.
+    block
+        real(real64), parameter :: cd_tolerance = 1.5625000000000006e-8_real64
+        integer :: streak, action
+
+        orbital_count = 22
+        is_orbital_fixed(:22) = .true.
+        is_orbital_fixed([15,16,18,19,20,21,22]) = .false.
+        orbital_self_consistency_errors(:22) = zero
+        ! File order: 4f-, 4f, 5s (fixed), 5p-, 5p, 5d-, 5d, 6s.
+        orbital_self_consistency_errors(15:22) = [1.80e-10_real64,4.90e-12_real64,zero, &
+            4.1934895955442035e-8_real64,3.36e-9_real64,1.61e-8_real64,3.16e-9_real64,1.46e-8_real64]
+        call find_least_consistent_orbital(worst)
+        if (worst /= 18) error stop "Cd AS1 expected 5p-"
+        streak = 0
+        call decide_scf_action("joint2",.false.,orbital_self_consistency_errors(worst)<=cd_tolerance, &
+            energy_passed,100,100,streak,action)
+        if (action /= scf_limit .or. streak /= 0) error stop "Cd AS1 energy alone cannot pass joint2"
+        ! Counterfactual: correcting 5p- alone leaves 5d- above tolerance.
+        orbital_self_consistency_errors(18) = zero
+        call find_least_consistent_orbital(worst)
+        if (worst /= 20) error stop "Cd AS1 expected 5d-"
+        if (orbital_self_consistency_errors(worst) <= cd_tolerance) error stop "Cd AS1 missed second blocker"
+        if (orbital_self_consistency_errors(22) > cd_tolerance) error stop "Cd AS1 6s below tolerance"
+    end block
+
     orbital_count = 3
     is_orbital_fixed(:3) = [.true.,.false.,.false.]
     orbital_self_consistency_errors(:3) = [nan,one,zero]

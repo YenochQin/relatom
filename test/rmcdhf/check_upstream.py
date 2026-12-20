@@ -74,6 +74,7 @@ SCF_RELEASE_SNAPSHOT = Path("docs/reference/rmcdhf_scf_release_snapshot.json")
 SCF_POLICY_SNAPSHOT = Path("docs/reference/rmcdhf_scf_policy_snapshot.json")
 RADIAL_GUARD_SNAPSHOT = Path("docs/reference/rmcdhf_radial_guard_snapshot.json")
 DAVIDSON_OPTIONS_SNAPSHOT = Path("docs/reference/rmcdhf_davidson_options_snapshot.json")
+SCF_REPLAY_SNAPSHOT = Path("docs/reference/rmcdhf_scf_snapshot_replay.json")
 JOINT_STOPPING_SNAPSHOT = Path("docs/reference/rmcdhf_joint_stopping_snapshot.json")
 SCF_DIALOGUE_SNAPSHOT = Path("docs/reference/rmcdhf_scf_dialogue_snapshot.json")
 WARM_START_SNAPSHOT = Path("docs/reference/rmcdhf_warm_start_snapshot.json")
@@ -1066,6 +1067,15 @@ def main(root: Path) -> None:
     reviewed_migration |= joint["files"]
     assert set(joint["added"]) == {"src/lib/rmcdhf_common/scf_diagnostics.f90"}
     added.update(joint["added"])
+
+    replay = json.loads((root / SCF_REPLAY_SNAPSHOT).read_text())
+    assert replay["schema_version"] == 1
+    assert replay["previous_manifest_sha256"] == hashlib.sha256((root / JOINT_STOPPING_SNAPSHOT).read_bytes()).hexdigest()
+    assert set(replay["added"]) == {
+        "src/lib/mcdhf_common/scf_snapshot.f90",
+        "src/lib/mcdhf_common/scf_radial_assessment.f90",
+    }
+    added.update(replay["added"])
 
     actual = {
         path

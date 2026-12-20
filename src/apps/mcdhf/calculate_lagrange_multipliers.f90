@@ -13,19 +13,17 @@ contains
     subroutine calculate_lagrange_multipliers(extended_optimal_level)
         use angular_verification, only: log_bits, log_radial_grid, verification_enabled
         use iso_fortran_env, only: int64
-        use scf_iteration_state, only: first_multiplier_call
+        use scf_multiplier_pairs, only: initialize_multiplier_pairs
         use orbital_multiplier, only: varied_pair_multiplier
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: orbital_index_radix
-        use scf_orbital_order, only: orbital_update_order
-        use closed_core_subshells, only: closed_core_subshell_count
-        use atomic_calculation_state, only: working_tolerance, max_radial_points, speed_of_light_au
+        use atomic_calculation_state, only: max_radial_points, speed_of_light_au
         use fixed_orbital_flags, only: is_orbital_fixed
         use radial_grid_state, only: radial_point_count, radial_derivative_over_radius
         use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, lagrange_multiplier_count
-        use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_principal_n, orbital_symmetry_labels, orbital_two_j
+        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use serial_mpi_context, only: mpi_rank
         use scf_radial_potentials, only: orbital_y_potential, large_exchange_source, small_exchange_source
         use scf_iteration_state, only: orbital_occupation_weights
@@ -46,94 +44,16 @@ contains
         logical  :: extended_optimal_level
 
         ! Local declarations
-        integer :: storage_status
-        integer :: earlier_update_orbital_index
-        integer :: pair_setup_pass, earlier_update_position, multiplier_index, later_orbital_kappa, &
-            & later_update_position, later_update_orbital_index, packed_orbital_pair_label, &
-            & reported_second_orbital_index, reported_first_orbital_index, previous_first_orbital_index, &
-            & previous_second_orbital_index, second_constrained_orbital_index, first_constrained_orbital_index, radial_grid_index
+        integer :: multiplier_index, packed_orbital_pair_label, previous_first_orbital_index, previous_second_orbital_index, &
+            first_constrained_orbital_index, second_constrained_orbital_index, radial_grid_index
         real(real64) :: first_orbital_direct_potential(max_radial_points), &
             & second_orbital_direct_potential(max_radial_points), &
             & first_orbital_large_exchange_source(max_radial_points), second_orbital_large_exchange_source(max_radial_points), &
             first_orbital_small_exchange_source(max_radial_points), second_orbital_small_exchange_source(max_radial_points)
-        real(real64) :: full_occupation_tolerance, first_orbital_occupation, second_orbital_occupation, &
+        real(real64) :: first_orbital_occupation, second_orbital_occupation, &
             & potential_matrix_element, one_electron_radial_integral
-        logical :: earlier_orbital_is_fully_occupied, later_orbital_is_fully_occupied, &
-            & earlier_orbital_is_varied, later_orbital_is_varied
 
-
-        if (first_multiplier_call) then
-
-            ! Count constrained pairs first, then allocate and fill the packed orbital-pair labels.
-
-            ! Set the tolerance for identifying a fully occupied subshell.
-            full_occupation_tolerance = working_tolerance*0.01_real64
-            do pair_setup_pass = 1, 2
-                lagrange_multiplier_count = 0
-                do later_update_position = closed_core_subshell_count+1, orbital_count
-                    later_update_orbital_index = orbital_update_order(later_update_position)
-                    later_orbital_kappa = orbital_kappa(later_update_orbital_index)
-                    later_orbital_is_varied = .not. is_orbital_fixed(later_update_orbital_index)
-                    later_orbital_is_fully_occupied = abs ( orbital_occupation_weights(later_update_orbital_index)- &
-                        & real(orbital_two_j(later_update_orbital_index)+1, kind=real64) ) < full_occupation_tolerance
-                    do earlier_update_position = 1, later_update_position-1
-                        earlier_update_orbital_index = orbital_update_order(earlier_update_position)
-                        earlier_orbital_is_varied = .not. is_orbital_fixed(earlier_update_orbital_index)
-                        earlier_orbital_is_fully_occupied = &
-                            & abs ( orbital_occupation_weights(earlier_update_orbital_index)- &
-                            & real(orbital_two_j(earlier_update_orbital_index)+1, kind=real64) ) < full_occupation_tolerance
-                        if  (orbital_kappa(earlier_update_orbital_index) == later_orbital_kappa) then
-                            if  (earlier_orbital_is_varied  .or. later_orbital_is_varied ) then
-                                ! Two varied, fully occupied orbitals need no multiplier for this pair.
-                                if (.not. ((earlier_orbital_is_varied .and. later_orbital_is_varied) .and. &
-                                    & (earlier_orbital_is_fully_occupied .and. later_orbital_is_fully_occupied))) then
-                                    lagrange_multiplier_count = lagrange_multiplier_count + 1
-                                    ! Pack the two orbital indices on the second pass.
-                                    if (pair_setup_pass == 2) lagrange_orbital_pair_labels(lagrange_multiplier_count) = &
-                                        & earlier_update_orbital_index + &
-                                        orbital_index_radix * later_update_orbital_index
-                                end if
-                            end if
-                        end if
-                    end do
-                end do
-
-                if (pair_setup_pass==1 .and. lagrange_multiplier_count>0) then
-                    allocate(lagrange_multiplier_values(lagrange_multiplier_count), stat=storage_status)
-                    if (storage_status /= 0) error stop "calculate_lagrange_multipliers: cannot allocate lagrange_multiplier_values"
-                    allocate(lagrange_orbital_pair_labels(lagrange_multiplier_count), stat=storage_status)
-                    if (storage_status /= 0) &
-                        error stop "calculate_lagrange_multipliers: cannot allocate lagrange_orbital_pair_labels"
-                else
-                    exit
-                end if
-            end do
-
-            ! Print information about Lagrange multipliers
-
-            if (mpi_rank == 0) then
-                if (lagrange_multiplier_count == 0) then
-                    write (output_unit, '(/,"Lagrange multipliers are not required")')
-                else
-                    write (output_unit, '(/,"Include Lagrange multipliers between:"/)')
-                    do multiplier_index = 1, lagrange_multiplier_count
-                        ! Decode index ***
-                        packed_orbital_pair_label = lagrange_orbital_pair_labels(multiplier_index)
-                        reported_second_orbital_index = packed_orbital_pair_label/orbital_index_radix
-                        reported_first_orbital_index = packed_orbital_pair_label - orbital_index_radix*reported_second_orbital_index
-                        write (output_unit, '(13x,2(2x,1i2,1a2))') &
-                            orbital_principal_n(reported_first_orbital_index), &
-                                & orbital_symmetry_labels(reported_first_orbital_index), &
-                                & orbital_principal_n(reported_second_orbital_index), &
-                            & orbital_symmetry_labels(reported_second_orbital_index)
-                    end do
-                end if
-            end if
-            first_multiplier_call = .false.
-        end if
-
-        ! Lagrange multipliers need to be computed also on the first call
-
+        call initialize_multiplier_pairs(mpi_rank)
         if (lagrange_multiplier_count == 0) return
         if (mpi_rank == 0) write (output_unit, '(/,"Lagrange multipliers:"/)')
         previous_first_orbital_index = 0

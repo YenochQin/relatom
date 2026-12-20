@@ -54,9 +54,9 @@ contains
             maximum_multipole_rank, minimum_multipole_rank, mcp_channel, coefficient_index, &
                 & coefficient_symmetry_block_index, packed_integral_label, first_scalar_orbital_index, &
                 & packed_potential_label, current_orbital_occurrence_count, integral_orbital_slot, &
-                & partner_integral_slot, exchange_source_orbital_index, &
-            first_potential_orbital_index, second_potential_orbital_index, matched_orbital_count, first_matching_slot, &
-                & second_matching_slot, packed_exchange_label, selected_integral_orbital_index
+                & partner_integral_slot, &
+            first_potential_orbital_index, second_potential_orbital_index, first_matching_slot, &
+                & second_matching_slot, selected_integral_orbital_index
         integer(int64) :: first_group_index, last_group_index, group_index
         real(real64) :: current_orbital_weight, diagonal_density_sum, direct_potential_coefficient, &
             & exchange_potential_coefficient, contracted_coefficient, potential_setup_start_time
@@ -212,64 +212,15 @@ contains
 
                     select case (current_orbital_occurrence_count)
                     case (1)
-
-                        ! One matching index: exchange potential contribution
-
-                        packed_potential_label = -911                      ! initialize to an impossible value
-                        do integral_orbital_slot = 1, 4
-                            if (decoded_integral_orbital_indices(integral_orbital_slot) /= orbital_index) cycle
-                            partner_integral_slot = integral_orbital_slot + 2
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            exchange_source_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            partner_integral_slot = integral_orbital_slot + 1
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            first_potential_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            partner_integral_slot = integral_orbital_slot + 3
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            second_potential_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            packed_potential_label = ((exchange_source_orbital_index*orbital_index_radix + &
-                                & second_potential_orbital_index)*orbital_index_radix + &
-                                & first_potential_orbital_index)*orbital_index_radix + &
-                                & multipole_rank
-                            exit
-                        end do
-
-                        if (packed_potential_label == (-911)) error stop "ithis .EQ. -911"
-
-                        if (coefficient_symmetry_block_index > 1) then
-                            do coefficient_index = 1, exchange_coefficient_count
-                                if (exchange_coefficient_labels(coefficient_index) /= packed_potential_label) cycle
-                                exchange_coefficients(coefficient_index) = exchange_coefficients(coefficient_index) + &
-                                    & contracted_coefficient
-                                exit
-                            end do
-                            if (coefficient_index <= exchange_coefficient_count) cycle
-                        end if
-
-                        exchange_coefficient_count = exchange_coefficient_count + 1
-                        if (exchange_coefficient_count > exchange_coefficient_capacity) then
-                            call reserve_potential_coefficients(exchange_coefficient_labels, exchange_coefficients, &
-                                exchange_coefficient_capacity, exchange_coefficient_count)
-                        end if
-                        exchange_coefficients(exchange_coefficient_count) = contracted_coefficient
-                        exchange_coefficient_labels(exchange_coefficient_count) = packed_potential_label
+                        call add_exchange(findloc(decoded_integral_orbital_indices,orbital_index,dim=1))
 
                     case (2)
 
                         ! Two matching indices: either direct or exchange potential
                         ! contribution
 
-                        matched_orbital_count = 0
-                        do integral_orbital_slot = 1, 4
-                            if (decoded_integral_orbital_indices(integral_orbital_slot) /= orbital_index) cycle
-                            if (matched_orbital_count == 0) then
-                                first_matching_slot = integral_orbital_slot
-                                matched_orbital_count = matched_orbital_count + 1
-                            else if (matched_orbital_count == 1) then
-                                second_matching_slot = integral_orbital_slot
-                                exit
-                            end if
-                        end do
+                        first_matching_slot = findloc(decoded_integral_orbital_indices,orbital_index,dim=1)
+                        second_matching_slot = findloc(decoded_integral_orbital_indices,orbital_index,dim=1,back=.true.)
 
                         if (second_matching_slot - first_matching_slot == 2) then
                             !    Direct contribution
@@ -304,40 +255,9 @@ contains
                             y_potential_coefficient_labels(y_potential_coefficient_count) = packed_potential_label
 
                         else
-                            !    Exchange contribution
-                            !
-                            partner_integral_slot = first_matching_slot + 2
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            exchange_source_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            partner_integral_slot = first_matching_slot + 1
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            first_potential_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            partner_integral_slot = first_matching_slot + 3
-                            if (partner_integral_slot > 4) partner_integral_slot = partner_integral_slot - 4
-                            second_potential_orbital_index = decoded_integral_orbital_indices(partner_integral_slot)
-                            packed_potential_label = ((exchange_source_orbital_index*orbital_index_radix + &
-                                & second_potential_orbital_index)*orbital_index_radix + &
-                                & first_potential_orbital_index)*orbital_index_radix + &
-                                & multipole_rank
-
-                            if (coefficient_symmetry_block_index > 1) then
-                                do coefficient_index = 1, exchange_coefficient_count
-                                    if (exchange_coefficient_labels(coefficient_index) /= packed_potential_label) cycle
-                                    exchange_coefficients(coefficient_index) = &
-                                        & exchange_coefficients(coefficient_index) + contracted_coefficient + contracted_coefficient
-                                    exit
-                                end do
-                                if (coefficient_index <= exchange_coefficient_count) cycle
-                            end if
-
-                            exchange_coefficient_count = exchange_coefficient_count + 1
-                            if (exchange_coefficient_count > exchange_coefficient_capacity) then
-                                call reserve_potential_coefficients(exchange_coefficient_labels, exchange_coefficients, &
-                                    exchange_coefficient_capacity, exchange_coefficient_count)
-                            end if
-                            exchange_coefficients(exchange_coefficient_count) = contracted_coefficient + contracted_coefficient
-                            exchange_coefficient_labels(exchange_coefficient_count) = packed_potential_label
-
+                            ! Each radial pair supplies its own partner and the other pair supplies Y.
+                            call add_exchange(first_matching_slot)
+                            call add_exchange(second_matching_slot)
                         end if
 
                     case (3)
@@ -345,7 +265,6 @@ contains
                         ! Three matching indices: direct and exchange potential contributions
 
                         packed_potential_label = -911
-                        packed_exchange_label = -911
                         do integral_orbital_slot = 1, 4
                             if (decoded_integral_orbital_indices(integral_orbital_slot) == orbital_index) cycle
                             selected_integral_orbital_index = decoded_integral_orbital_indices(integral_orbital_slot)
@@ -353,16 +272,8 @@ contains
                             first_potential_orbital_index = orbital_index
                             packed_potential_label = (second_potential_orbital_index*orbital_index_radix + &
                                 & first_potential_orbital_index)*orbital_index_radix + multipole_rank
-                            exchange_source_orbital_index = selected_integral_orbital_index
-                            first_potential_orbital_index = orbital_index
-                            second_potential_orbital_index = orbital_index
-                            packed_exchange_label = ((exchange_source_orbital_index*orbital_index_radix + &
-                                & second_potential_orbital_index)*orbital_index_radix + &
-                                & first_potential_orbital_index)*orbital_index_radix + &
-                                & multipole_rank
+                            call add_exchange(mod(integral_orbital_slot+1,4)+1)
                         end do
-
-                        if (packed_potential_label==(-911) .or. packed_exchange_label==(-911)) error stop "ithis2"
 
                         ! Merge matching direct coefficients.
                         if (coefficient_symmetry_block_index > 1) then
@@ -387,25 +298,6 @@ contains
                             y_potential_coefficient_labels(y_potential_coefficient_count) = packed_potential_label
 
                         end if
-
-                        ! Merge matching exchange coefficients.
-                        if (coefficient_symmetry_block_index > 1) then
-                            do coefficient_index = 1, exchange_coefficient_count
-                                if (exchange_coefficient_labels(coefficient_index) /= packed_exchange_label) cycle
-                                exchange_coefficients(coefficient_index) = exchange_coefficients(coefficient_index) + &
-                                    & contracted_coefficient
-                                exit
-                            end do
-                            if (coefficient_index <= exchange_coefficient_count) cycle
-                        end if
-
-                        exchange_coefficient_count = exchange_coefficient_count + 1
-                        if (exchange_coefficient_count > exchange_coefficient_capacity) then
-                            call reserve_potential_coefficients(exchange_coefficient_labels, exchange_coefficients, &
-                                exchange_coefficient_capacity, exchange_coefficient_count)
-                        end if
-                        exchange_coefficients(exchange_coefficient_count) = contracted_coefficient
-                        exchange_coefficient_labels(exchange_coefficient_count) = packed_exchange_label
 
                     case (4)
 
@@ -456,6 +348,37 @@ contains
         end if
 
     contains
+
+        subroutine add_exchange(slot)
+            integer, intent(in) :: slot
+            integer :: source, first, second, label, index
+
+            source = decoded_integral_orbital_indices(mod(slot+1,4)+1)
+            first = decoded_integral_orbital_indices(mod(slot,4)+1)
+            second = decoded_integral_orbital_indices(mod(slot+2,4)+1)
+            ! With two matches on opposite pairs, Y contains the target and
+            ! the other partner. Put the target first as in diagonal exchange.
+            if (current_orbital_occurrence_count == 2 .and. first /= orbital_index) then
+                second = first
+                first = orbital_index
+            end if
+            label = ((source*orbital_index_radix + second)*orbital_index_radix + first)*orbital_index_radix + multipole_rank
+
+            if (coefficient_symmetry_block_index > 1 .or. current_orbital_occurrence_count == 2) then
+                do index = 1, exchange_coefficient_count
+                    if (exchange_coefficient_labels(index) /= label) cycle
+                    exchange_coefficients(index) = exchange_coefficients(index) + contracted_coefficient
+                    return
+                end do
+            end if
+            exchange_coefficient_count = exchange_coefficient_count + 1
+            if (exchange_coefficient_count > exchange_coefficient_capacity) then
+                call reserve_potential_coefficients(exchange_coefficient_labels, exchange_coefficients, &
+                    exchange_coefficient_capacity, exchange_coefficient_count)
+            end if
+            exchange_coefficients(exchange_coefficient_count) = contracted_coefficient
+            exchange_coefficient_labels(exchange_coefficient_count) = label
+        end subroutine add_exchange
 
         subroutine begin_groups(block_index, mcp_channel_index)
             integer, intent(in) :: block_index, mcp_channel_index

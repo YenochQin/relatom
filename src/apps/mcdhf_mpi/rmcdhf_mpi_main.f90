@@ -1,5 +1,7 @@
 ! Optimize orbitals with the MPI MCDHF solver using rank-local MCP files.
 program rmcdhf_mpi_main
+    use scf_snapshot, only: snapshot_session,sha256
+    use calculation_file_units, only: summary_output_unit
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
@@ -17,6 +19,7 @@ program rmcdhf_mpi_main
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings, configure_scf_policy
+    use mpi_f08, only: mpi_allgather
     use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_logical, mpi_character, mpi_success
     use mpi_io_errors, only: abort_input_mpi
     use closed_core_subshells, only: closed_core_subshell_count
@@ -52,6 +55,7 @@ program rmcdhf_mpi_main
     use mpi_utilities, only: initialize_mpi_runtime_with_status
     use mpi_utilities, only: finish_mpi_application
     implicit none (type, external)
+    type(snapshot_session) :: snapshots
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count, serial_io_directory_length
@@ -77,8 +81,18 @@ program rmcdhf_mpi_main
         & start_clock_count,       &
         startup_directory, serial_io_directory, rank_scratch_root, "RMCDHF_MPI", banner=mcdhf_banner, &
             startup=mcdhf_mpi_startup)
+    snapshots%parallel = .true.
+    if (mpi_rank==0) call snapshots%configure()
+    call mpi_bcast(snapshots%capture,max_path_length,mpi_character,0,mpi_comm_world,policy_status)
+    if (policy_status/=mpi_success) call abort_input_mpi()
+    call mpi_bcast(snapshots%replay,max_path_length,mpi_character,0,mpi_comm_world,policy_status)
+    if (policy_status/=mpi_success) call abort_input_mpi()
+    call mpi_bcast(snapshots%assess,1,mpi_logical,0,mpi_comm_world,policy_status)
+    if (policy_status/=mpi_success) call abort_input_mpi()
+    call mpi_bcast(snapshots%reverse,1,mpi_logical,0,mpi_comm_world,policy_status)
+    if (policy_status/=mpi_success) call abort_input_mpi()
     call read_mpi_davidson_options(options)
-    call read_mcp_options()
+    call read_mcp_options(read_only=snapshots%replay/="")
     serial_io_directory_length = len_trim (serial_io_directory)
 
     ! Record whether the run uses default SCF options.
@@ -94,8 +108,8 @@ program rmcdhf_mpi_main
         if (policy_status /= 0) call abort_input_mpi()
     end if
     calculation_files = files_for_state(state_name)
-    if (mpi_rank == 0) call check_orbital_output(trim(serial_io_directory)//"/"//calculation_files%orbitals, &
-        & writing_initial=.false.)
+    if (mpi_rank == 0.and.snapshots%replay=="") &
+        call check_orbital_output(trim(serial_io_directory)//"/"//calculation_files%orbitals,writing_initial=.false.)
     nondefault_options_flag = merge(0, 1, use_default_settings)
     if (mpi_rank == 0) then
         call write_run_stage("Input")
@@ -103,8 +117,14 @@ program rmcdhf_mpi_main
         call report_csf_inputs(output_unit, trim(serial_io_directory)//"/"//calculation_files%descriptors, &
             trim(serial_io_directory)//"/"//calculation_files%header)
         call write_line(output_unit, "  Initial orbitals  "//trim(serial_io_directory)//"/"//calculation_files%initial_orbitals)
-        call open_required_file(calculation_log_unit, trim(startup_directory)//"/"//calculation_files%scf_log, &
-            action="write", status="unknown")
+        if (snapshots%replay/="") then
+            if (.not.use_default_settings) error stop "SCF replay requires default input settings"
+            open(newunit=calculation_log_unit,status="scratch",action="write")
+            open(newunit=summary_output_unit,status="scratch",action="write")
+        else
+            call open_required_file(calculation_log_unit, trim(startup_directory)//"/"//calculation_files%scf_log, &
+                action="write", status="unknown")
+        end if
         write(calculation_log_unit,"(A)") trim(state_name)
         call record_scf_settings(calculation_log_unit,use_default_settings,choices)
     end if
@@ -114,9 +134,15 @@ program rmcdhf_mpi_main
     call initialize_machine_constants
     call initialize_physical_constants
 
-    if (mpi_rank == 0) call open_summary_file (trim(serial_io_directory)//"/"//calculation_files%scf_summary)
+    if (mpi_rank == 0.and.snapshots%replay=="") &
+        call open_summary_file (trim(serial_io_directory)//"/"//calculation_files%scf_summary)
 
     angular_path = angular_shard_path(startup_directory, rank_scratch_root)
+    if (snapshots%capture/="".or.snapshots%replay/="") then
+        allocate(snapshots%shards(mpi_process_count))
+        call mpi_allgather(sha256(angular_path),64,mpi_character,snapshots%shards,64,mpi_character,mpi_comm_world,policy_status)
+        if (policy_status/=mpi_success) call abort_input_mpi()
+    end if
     if (mpi_rank == 0) then
         call write_run_stage("Spin-angular coefficients")
         call write_line(output_unit, "Angular data      "//angular_path)
@@ -143,7 +169,7 @@ program rmcdhf_mpi_main
     if(mpi_rank == 0) mixing_output_path = trim(serial_io_directory)//"/"//calculation_files%mixing
     if (mpi_rank == 0) then
         call write_input_summary
-        if (extended_optimal_level) call open_mixing_output (mixing_output_path)
+        if (extended_optimal_level.and.snapshots%replay=="") call open_mixing_output (mixing_output_path)
     end if
 
     call initialize_log_factorial_table
@@ -153,11 +179,11 @@ program rmcdhf_mpi_main
     radial_output_path = "  "
     if(mpi_rank == 0) radial_output_path = trim(serial_io_directory)//"/"//calculation_files%orbitals
 
-    call start_mcp_logs(trim(state_name)//".spin-angular")
+    if (snapshots%replay=="") call start_mcp_logs(trim(state_name)//".spin-angular")
     if (mpi_rank == 0) call write_run_stage("Self-consistent field iterations")
-    call run_scf_iterations_mpi (extended_optimal_level, radial_output_path, options)
+    call run_scf_iterations_mpi (extended_optimal_level, radial_output_path, options,snapshots)
     call close_mcp_input()
-    if (mpi_rank == 0) then
+    if (mpi_rank == 0.and.snapshots%replay=="") then
         call write_run_stage("Output")
         call write_line(output_unit, "  Orbitals          "//radial_output_path)
         if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//mixing_output_path)

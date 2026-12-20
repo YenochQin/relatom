@@ -65,11 +65,14 @@ contains
             & radial_node_count, orthogonalization_orbital_count
         real(real64) :: origin_exponent, old_orbital_energy, radial_norm_squared, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
-        logical :: solve_failed
+        logical :: solve_failed, recording
 
 
+        recording = detailed_scf .and. mpi_rank==0
+        if (recording) call trace%begin_update(orbital_index)
         origin_exponent = orbital_origin_exponents(orbital_index)
         do
+            if (recording) trace%attempt = trace%attempt+1
             old_orbital_energy = orbital_energy_parameters(orbital_index)
             ! Assemble the direct, exchange, and constraint terms for the radial equation.
             potential_grid_point_count = radial_point_count
@@ -82,6 +85,8 @@ contains
                 radial_node_count,mpi_rank == 0,radial_norm_squared)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
+                if (recording) write(*,'(4(a,i0))') "SCF failed iter=",trace%iteration," update=",trace%update, &
+                    " attempt=",trace%attempt," index=",orbital_index
                 if (mpi_rank == 0) write (error_unit, '(/," Failure; equation for orbital ",1i2,1a2,&
                     &" could not be solved using method ",1i1)') &
                     orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
@@ -103,6 +108,7 @@ contains
             ! Measure the orbital change using the square root of its occupation as a weight.
 
             call evaluate_radial_self_consistency (orbital_index)
+            if (recording) call trace%raw_trial(orbital_index,sqrt(radial_norm_squared),matching_grid_index)
             ! Normalize
             normalization_factor = 1.0_real64/sqrt(radial_norm_squared)
             trial_large_origin_parameter = trial_large_origin_parameter*normalization_factor
@@ -133,10 +139,12 @@ contains
         else
             orbital_damping_factor = 0.0_real64                           ! take the whole new orbital
         end if
-        if (detailed_scf .and. mpi_rank==0) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor)
+        if (recording) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor,old_orbital_energy)
         call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
             mpi_rank == 0)
-        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor)
+        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor, &
+            recording=recording)
+        if (recording) call trace%stage(orbital_index,"damped")
 
         ! Orthogonalize all orbitals of the same kappa in the order
         ! fixed, spectroscopic, correlation orbitals. The order of
@@ -145,7 +153,9 @@ contains
 
         if (enforce_orbital_orthogonality) then
             orthogonalization_orbital_count = orbital_count
-            call orthogonalize_same_kappa_orbitals (orthogonalization_orbital_count, orbital_index, sort_by_self_consistency)
+            call orthogonalize_same_kappa_orbitals (orthogonalization_orbital_count, orbital_index, &
+                sort_by_self_consistency,recording)
+            if (recording) call trace%stage(orbital_index,"orthogonalized")
         end if
         if (mpi_rank == 0) call write_orbital_update(orbital_index, sqrt(radial_norm_squared)-1, &
             orbital_damping_factor, matching_grid_index)

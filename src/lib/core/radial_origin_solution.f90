@@ -7,7 +7,7 @@ module radial_origin_solution
     public :: solve_radial_origin
 contains
     subroutine solve_radial_origin(orbital_index, radial_equation_type, origin_slope_parameter, large_component_values, &
-        & small_component_origin_coefficient, small_component_values)
+        & small_component_origin_coefficient, small_component_values, fallback)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
@@ -24,6 +24,7 @@ contains
         ! Arguments
         integer, intent(in) :: orbital_index
         integer, intent(in) :: radial_equation_type
+        logical, optional, intent(out) :: fallback
         real(real64), intent(in) :: origin_slope_parameter
         real(real64), intent(out) :: small_component_origin_coefficient
         real(real64), intent(inout) :: large_component_values(max_radial_points)
@@ -177,6 +178,7 @@ contains
             if (iteration_count >= maximum_iterations) exit
         end do
         ! If iteration fails, use the leading origin coefficients throughout the start interval.
+        if (present(fallback)) fallback = maximum_change > working_tolerance
         if (maximum_change > working_tolerance) then
             large_component_values(2:6) = large_origin_value
             small_component_values(2:6) = small_origin_value

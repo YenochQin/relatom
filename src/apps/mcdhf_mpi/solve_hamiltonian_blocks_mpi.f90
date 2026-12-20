@@ -9,9 +9,9 @@ module solve_hamiltonian_blocks_mpi_interface
 contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
-    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve, options, iteration)
+    subroutine solve_hamiltonian_blocks_mpi(first_davidson_solve, options, iteration, assess)
         use scf_policy, only: detailed_scf
-        use scf_diagnostics, only: report_block_residuals
+        use scf_diagnostics, only: report_block_residuals,local_hamiltonian_square
         use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
         use solver_memory, only: solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
@@ -56,6 +56,9 @@ contains
         ! Arguments
         type(davidson_options), intent(in) :: options
         integer, intent(in) :: iteration
+        logical, optional, intent(in) :: assess
+        logical :: checking
+        real(real64) :: matrix_square
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
@@ -70,6 +73,9 @@ contains
         real(real64), pointer :: mixing_vector_workspace(:)
         real(real64) :: global_diagonal_sum, hamiltonian_stage_start_time
 
+        checking = .false.
+        if (present(assess)) checking = assess
+        if (checking.and..not.first_hamiltonian_solve) error stop "Assessment requires fresh Hamiltonian workspace"
         if (mpi_rank == 0) write (output_unit, *)
 
         checks = diagnostics_enabled()
@@ -114,7 +120,7 @@ contains
             call check_mpi(mpi_error_code,"MCDHF preflight basis selection")
             plan = mcdhf_block_plan(symmetry_block_index,roots,levels,options, &
                 read_batch_records,.true.,mpi_rank == 0,warm,checks, &
-                general_debug_flags(3),detailed_scf)
+                general_debug_flags(3),detailed_scf,assess=checking)
             call check_mpi_solver(plan,symmetry_block_index)
             call record_solver_workspace(plan%peak())
             stored_matrix_element_count = angular_input%file%blocks(symmetry_block_index)%sparse_positions
@@ -148,7 +154,16 @@ contains
             call check_mpi(mpi_error_code,"MCDHF average energy")
             call profile_stage("matrix_reduction",0,symmetry_block_index,hamiltonian_stage_start_time)
             hamiltonian_energy_shift = global_diagonal_sum / csf_count
-            mean_energy_by_block(symmetry_block_index) = hamiltonian_energy_shift
+            if (checking) then
+                ! Use the saved shift so the stored shifted eigenvalues retain their meaning.
+                matrix_square = local_hamiltonian_square(csf_count,mpi_rank,mpi_process_count)
+                call mpi_allreduce(matrix_square,global_diagonal_sum,1,mpi_double_precision,mpi_sum,mpi_comm_world,mpi_error_code)
+                call check_mpi(mpi_error_code,"Saved Hamiltonian Frobenius norm")
+                matrix_square = global_diagonal_sum
+                hamiltonian_energy_shift = mean_energy_by_block(symmetry_block_index)
+            else
+                mean_energy_by_block(symmetry_block_index) = hamiltonian_energy_shift
+            end if
 
             !  Print Hamiltonian matrix and average energy
 
@@ -163,6 +178,12 @@ contains
 
             call log_matrix("H_shifted",symmetry_block_index,hamiltonian_values)
 
+            if (checking) then
+                call report_block_residuals(multiply_mpi_sparse_matrix,iteration,symmetry_block_index,csf_count, &
+                    block_mixing_offset,block_eigenvalue_offset,levels,mpi_rank==0,sqrt(matrix_square))
+                deallocate(hamiltonian_values,stored_segment_end_offsets,matrix_partner_indices)
+                cycle
+            end if
             ! Compute and store eigenpairs
             call diagonalize_hamiltonian_block_mpi (first_davidson_solve, general_debug_flags(3),                      &
                 symmetry_block_index, block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count,options,warm)
@@ -201,6 +222,7 @@ contains
             deallocate(hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
 
         end do
+        if (checking) return
         if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) deallocate(mixing_vector_workspace)
         first_hamiltonian_solve = .false.
     end subroutine solve_hamiltonian_blocks_mpi

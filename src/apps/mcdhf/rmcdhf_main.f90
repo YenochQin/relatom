@@ -1,5 +1,7 @@
 ! Optimize radial orbitals and CSF mixing coefficients with a serial MCDHF calculation.
 program rmcdhf_main
+    use scf_snapshot, only: snapshot_session,sha256
+    use calculation_file_units, only: summary_output_unit
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
@@ -47,6 +49,7 @@ program rmcdhf_main
 
     ! Module dependencies
     implicit none (type, external)
+    type(snapshot_session) :: snapshots
     type(davidson_options) :: options
     integer :: argument_index, argument_status, basename_start
     character(len=512) :: argument_text, timings_filename
@@ -88,7 +91,10 @@ program rmcdhf_main
     mpi_process_count = 1
     call read_davidson_options(options)
 
+    call snapshots%configure()
+    if (snapshots%replay/="".and.(verify_requested.or.timings_filename/="")) error stop "Read-only replay"
     call read_state_name(state_name)
+    if (snapshots%capture/="".or.snapshots%replay/="") snapshots%shards = [sha256(serial_angular_path(state_name))]
     call read_scf_settings(use_default_settings,choices)
     calculation_files = files_for_state(state_name)
     if (len_trim(timings_filename) > 0) then
@@ -103,15 +109,21 @@ program rmcdhf_main
             error stop "Timings conflict with verification output"
         call open_solver_profile(timings_filename)
     end if
-    call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
+    if (snapshots%replay=="") call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     call write_run_stage("Input")
     call write_line(output_unit, "  State             "//state_name)
     call report_csf_inputs(output_unit, calculation_files%descriptors, &
         calculation_files%header)
     call write_line(output_unit, "  Initial orbitals  "//calculation_files%initial_orbitals)
 
-    call open_required_file(calculation_log_unit, calculation_files%scf_log, &
-        action="write", status="unknown")
+    if (snapshots%replay/="") then
+        if (.not.use_default_settings) error stop "SCF replay requires default input settings"
+        open(newunit=calculation_log_unit,status="scratch",action="write")
+        open(newunit=summary_output_unit,status="scratch",action="write")
+    else
+        call open_required_file(calculation_log_unit, calculation_files%scf_log, &
+            action="write", status="unknown")
+    end if
     write(calculation_log_unit,"(A)") trim(state_name)
 
     ! Record whether the run uses default SCF options.
@@ -125,7 +137,7 @@ program rmcdhf_main
     call initialize_machine_constants
     call initialize_physical_constants
 
-    call open_summary_file (calculation_files%scf_summary)
+    if (snapshots%replay=="") call open_summary_file (calculation_files%scf_summary)
 
     call write_run_stage("Spin-angular coefficients")
     call write_line(output_unit, "Angular data      "//serial_angular_path(state_name))
@@ -147,7 +159,7 @@ program rmcdhf_main
 
     if (mpi_rank == 0) then
         call write_input_summary
-        if (extended_optimal_level) call open_mixing_output (calculation_files%mixing)
+        if (extended_optimal_level.and.snapshots%replay=="") call open_mixing_output (calculation_files%mixing)
     end if
 
     call initialize_log_factorial_table
@@ -156,11 +168,13 @@ program rmcdhf_main
 
     call write_run_stage("Self-consistent field iterations")
     if (verify_requested) call open_verification(trim(state_name)//".spin-angular.bits","new")
-    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options)
+    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options,snapshots)
     call close_output(calculation_log_unit, calculation_files%scf_log)
-    call write_run_stage("Output")
-    call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)
-    if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//calculation_files%mixing)
+    if (snapshots%replay=="") then
+        call write_run_stage("Output")
+        call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)
+        if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//calculation_files%mixing)
+    end if
 
     ! Report elapsed time.
 

@@ -8,11 +8,11 @@ module radial_trial_control
     use radial_quadrature_workspace, only: radial_workspace_a, integration_last_index
     use radial_grid_state, only: radial_grid_derivative, radial_point_count
     use radial_quadrature, only: integrate_radial_grid
-    use scf_policy, only: guarded_radial_updates
+    use scf_policy, only: guarded_radial_updates, detailed_scf
     use correlation_orbital_flags, only: is_correlation_orbital
     implicit none (type, external)
     private
-    public :: solve_scf_trial, record_radial_risk, align_damped_trial, guard_decision
+    public :: trial_norm, solve_scf_trial, record_radial_risk, align_damped_trial, guard_decision
 
     abstract interface
         subroutine guard_decision(flag, root_only)
@@ -114,6 +114,8 @@ contains
         call record_radial_risk(radial_history(orbital),norm,interior_oscillation(match,norm),retry)
         if (present(synchronize)) call synchronize(retry,.true.)
         if (.not.retry) return
+        if (report.and.detailed_scf) write(output_unit,'(a,i0,a,es25.17e3)') &
+            "SCF guard method=3 index=",orbital," norm=",norm
 
         ! Neither candidate has yet been committed to the orbital set.
         last = trial_orbital_last_grid_index
@@ -132,6 +134,8 @@ contains
         radial_solution_methods(orbital) = method
         if (.not.rejected) rejected = .not.ieee_is_finite(orbital_energy_parameters(orbital))
         if (.not.rejected) call trial_norm(candidate_norm_squared,rejected)
+        if (.not.rejected.and.report.and.detailed_scf) write(output_unit,'(a,i0,a,es25.17e3)') &
+            "SCF guard method=4 index=",orbital," norm=",sqrt(candidate_norm_squared)
         if (.not.rejected) rejected = abs(sqrt(candidate_norm_squared)-1.0_real64) > sqrt(epsilon(norm))
         if (present(synchronize)) call synchronize(rejected,.false.)
         if (rejected) then

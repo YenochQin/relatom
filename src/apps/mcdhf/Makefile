@@ -1,6 +1,6 @@
 APP_NAME = mcdhf
 EXE = $(GRASP)/bin/$(APP_NAME)
-APP_LIBRARIES = rmcdhf_common davidson_eigensolver core grasp_shared
+APP_LIBRARIES = rmcdhf_common wavefunction_quality davidson_eigensolver core grasp_shared
 APP_FC = $(FC)
 APP_FFLAGS = $(FC_FLAGS)
 APP_LDFLAGS = $(FC_LD)

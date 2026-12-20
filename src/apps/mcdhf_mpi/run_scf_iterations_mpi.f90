@@ -9,12 +9,15 @@ module run_scf_iterations_mpi_interface
     public :: run_scf_iterations_mpi
 contains
 
-    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path, options)
+    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path, options,snapshots)
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, write_scf_stop, &
             decide_scf_action, write_scf_status, scf_continue, scf_converged, scf_limit
         use scf_policy, only: detailed_scf, stopping_mode
         use scf_diagnostics, only: sweep_trace
+        use scf_snapshot, only: snapshot_session, report_fields
+        use calculation_file_units, only: summary_output_unit
+        use build_orbital_potential_mpi_interface, only: build_orbital_potential_mpi
         use solver_memory, only: solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
         use solver_dimensions, only: block_offsets, davidson_options
@@ -54,7 +57,7 @@ contains
         use solve_hamiltonian_blocks_mpi_interface, only: solve_hamiltonian_blocks_mpi
         use update_scf_mixing_mpi_interface, only: update_scf_mixing_mpi
         use calculate_lagrange_multipliers_mpi_interface, only: calculate_lagrange_multipliers_mpi
-        use improve_orbital_mpi_interface, only: improve_orbital_mpi
+        use improve_orbital_mpi_interface, only: improve_orbital_mpi,merge_direct_coefficients
         use find_least_consistent_orbital_interface, only: find_least_consistent_orbital
         use print_radial_wavefunction_interface, only: print_radial_wavefunction
 
@@ -67,6 +70,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(snapshot_session), intent(inout) :: snapshots
         type(davidson_options), intent(in) :: options
         logical, intent(in) :: extended_optimal_level
         character  :: output_wavefunction_path*(*)
@@ -87,6 +91,7 @@ contains
         call reset_density_epochs(parallel=.true.)
         call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == "direct"))
         call reset_scf_history()
+        trace%samples = snapshots%capture/=""
         frozen = all(is_orbital_fixed(:orbital_count))
         streak = 0
         action = scf_limit
@@ -173,6 +178,26 @@ contains
         ! Use a fresh Davidson starting basis for the first solve.
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
+        if (.not.extended_optimal_level.and.allocated(snapshots%shards)) error stop "SCF snapshots require EOL"
+        if (snapshots%replay/="") then
+            call snapshots%restore()
+            call update_scf_mixing_mpi(weighted_average_energy)
+            call snapshots%check_density()
+            if (snapshots%assess) then
+                call solve_hamiltonian_blocks_mpi(.true.,options,snapshots%iteration,assess=.true.)
+                csf_count = total_csf_count
+            end if
+            call plan_density_epoch(cache_domain)
+            call report_fields(mpi_rank,snapshots%reverse,calculate_lagrange_multipliers_mpi, &
+                build_orbital_potential_mpi,snapshots%assess,merge_direct_coefficients)
+            call release_contractions()
+            if (mpi_rank==0) close(summary_output_unit)
+            call release_scf_workspace(extended_optimal_level)
+            call close_memory_domain(cache_domain)
+            deallocate(level_two_j_plus_one,level_parity_signs)
+            call release_shared_csf()
+            return
+        end if
         if (extended_optimal_level) then
             call solve_hamiltonian_blocks_mpi (first_davidson_solve,options,0)
             call update_scf_mixing_mpi (weighted_average_energy)
@@ -194,6 +219,8 @@ contains
 
             call calculate_lagrange_multipliers_mpi (extended_optimal_level)
 
+            if (mpi_rank==0.and.scf_iteration==1) call snapshots%publish(0)
+
             ! Improve all orbitals in turn
 
             maximum_orbital_damping = 0.0_real64
@@ -207,6 +234,7 @@ contains
                 call profile_stage("orbital_update",orbital_update_index,0,orbital_started)
             end do
             ! An improvement may reduce the next sweep's budget. Keep this sweep's bound fixed.
+            if (detailed_scf .and. mpi_rank==0) trace%extra = .true.
             extra_updates = max(0,orbital_updates_per_scf_iteration)
             call agree_scf_action(extra_updates, scf_iteration, "update-count")
             do extra_orbital_update = 0, extra_updates
@@ -242,6 +270,7 @@ contains
                     previous_weighted_average_energy, working_tolerance)
                 call agree_scf_action(energy_status, scf_iteration, "energy")
                 if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
+                if (mpi_rank==0) call snapshots%publish(scf_iteration)
                 previous_weighted_average_energy = weighted_average_energy
             end if
             call decide_scf_action(stopping_mode,frozen,orbital_passed,energy_status,scf_iteration, &
@@ -252,6 +281,11 @@ contains
             if (action==scf_continue) cycle
             if (mpi_rank==0) call write_scf_stop(scf_iteration,is_orbital_fixed(:orbital_count), &
                 orbital_self_consistency_errors(:orbital_count),working_tolerance,orbital_passed,energy_status,action)
+            if (snapshots%capture/="") then
+                call plan_density_epoch(cache_domain)
+                call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers_mpi, &
+                    build_orbital_potential_mpi)
+            end if
             if (action/=scf_converged) exit
             if (rmcdhf_debug_flags(25) .and. .not.rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
             exit

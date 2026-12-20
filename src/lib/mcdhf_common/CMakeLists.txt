@@ -23,6 +23,10 @@ add_library(rmcdhf_common STATIC
     find_least_consistent_orbital.f90
     finish_summary.f90
     scf_diagnostics.f90
+    scf_eta_decomposition.f90
+    scf_radial_assessment.f90
+    scf_multiplier_pairs.f90
+    scf_snapshot.f90
     scf_iteration_output.f90
     integrate_radial_inward.f90
     integrate_radial_outward.f90
@@ -42,7 +46,7 @@ add_library(rmcdhf_common STATIC
     write_scf_radial_wavefunctions.f90
 )
 setup_fortran_modules(rmcdhf_common)
-target_link_libraries_Fortran(rmcdhf_common PRIVATE core grasp_shared)
+target_link_libraries_Fortran(rmcdhf_common PRIVATE wavefunction_quality core grasp_shared)
 install(TARGETS rmcdhf_common DESTINATION lib/)
 retire_fortran_modules("rmcdhf_common" basis_csf_parity_interface basis_csf_two_j_plus_one_interface
     orthogonalize_to_more_consistent_orbitals_interface read_al_level_weights_interface)

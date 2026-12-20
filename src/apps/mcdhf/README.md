@@ -167,6 +167,12 @@ y
 | --- | --- |
 | `SCF level` | 每块每根的总能量、带符号变化、归一化权重及混合阻尼。按块和根号比较，未做跨轮物理态跟踪。 |
 | `SCF energy` | `eol`、带符号 `delta` 和 `relative`，`abs_weighted` 为 $\sum_i w_i|\Delta E_i|$，`max_root` 为最大绝对变化，`max_interval` 为 $\max\Delta E_i-\min\Delta E_i$。单位 Eh，相对量无量纲。第 0 轮变化列记零，第 1 轮仅报告相对初始解的变化。`relative=-1` 表示分母为零或比值不可安全表示。 |
+| `SCF update`、`SCF failed`、`SCF guard` | 轮次、更新序号、轨道、是否追加、外层失败次数及保护分支试解范数。方法 4 内部重试另看 accepted/rejected 行。 |
+| `SCF raw` | 在原始公共支撑峰值点同时输出索引、半径、占据、试解范数、P/Q 带符号差及其尺度和形状项。这里的 `q` 表示占据数。 |
+| `SCF damping`、`SCF mix`、`SCF mixed` | 判断是否执行、旧权重、相对变化历史、旧新束缚能、传入权重、是否真正混合、混合后归一化因子和裁尾前末点。历史相对变化仅对 `relative` 有意义。 |
+| `SCF projection`、`SCF trim`、`SCF gram` | 同 κ 伙伴的生产投影顺序及系数，正交化再归一化因子、裁尾前后末点及被移除样本的梯形概率。Gram 分生产求积和梯形求积。 |
+| `SCF stage` | 每次改善前的原轨道到阻尼步骤后、生产正交化后的相位对齐步长。两列都以同一起点为准。 |
+| `SCF direct` | MPI 多进程出现直接系数时列出各 rank 数量、归并唯一数和实际使用数，保留当前计数规则。 |
 | `SCF trial` | 每次成功的单轨道试解。记录方法、占据数、未归一化范数、原 `sc_error`、实际阻尼权重以及归一化后、阻尼前的 `normalized_l2`、`normalized_peak` 和 `projected_l2`。追加改善时，同一轨道可出现多次。 |
 | `SCF accepted` | 整轮开始到全部更新及正交化后的变化。记录轨道序号与标签、相位、旧新末点、末次 `sc_error`、`l2`、`peak` 和 P/Q 各自的最大绝对差。 |
 | `SCF maxima` | 本轮末次误差的最大值、轨道阈值、所有试解的最大归一化和投影变化、整轮最大接纳步长。 |
@@ -179,6 +185,68 @@ $\sqrt{\int(\Delta P^2+\Delta Q^2)\,dr}$，`peak` 为 $\max_j(|\Delta P_j|+|\Del
 `projected_l2` 在副本中用两遍 Gram–Schmidt 构造其他同 κ 轨道的正交基，投影旧轨道和试探解后重新归一化。
 投影退化或相位不确定时报告 −1。各诊断不参与停止决定。
 该局部试解使用更新当时的势与混合系数，不能替代对同一轮最终状态的独立径向方程复核。
+
+### 同轮快照和场重建
+
+串行和 MPI 共用[快照模块](../../lib/mcdhf_common/scf_snapshot.f90)。仅在需要诊断时开启。
+目前回放支持普通 EOL，使用默认设置（可先选 `s`、`p`，其余设置回答 `y`）。
+保持原输入、初猜、核文件、描述符、角系数及 MPI 布局。MPI 快照目录须在各 rank 可读的共享文件系统上。
+下例在已备好输入的串行算例目录执行，`scf.in` 包含完整答案。第一条运行命令会实际求解并写生产输出，
+后两条只读取快照、重建场。MPI 版在相同启动目录用原 MPI 启动命令替换 `mcdhf`。
+
+```fish
+set capture (mktemp -d "$PWD/scf-capture.XXXXXXXX")
+env RELATOM_SCF_CAPTURE="$capture" mcdhf < scf.in > "$capture/production.log"
+set snapshot "$capture/sweep-1"
+env RELATOM_SCF_REPLAY="$snapshot" mcdhf < scf.in > "$capture/forward.log"
+env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$capture/reverse.log"
+```
+
+- 采集与回放互斥。使用绝对路径和新目录。采集每轮写 `sweep-k.wfn`、`.mix`、`.context`、
+  `.ready`，已有同名文件会失败。第 0 轮在首次乘子建表后、改善前取内存初始轨道，后续轮在混合与密度更新后发布。
+  采集与详细诊断同时开启时，`SCF sample` 还逐点输出旧轨道和原始试解 P/Q，日志量随轨道、轮次和网格增长。
+- `RELATOM-EOL-1` 文本清单绑定轮次、两个文件的 SHA-256、基组、后端、按 rank 排列的分片摘要、策略、
+  核和网格、轨道和选根、原约束对、方法、占据、权重、块平移和相对能量。最后写入的 `.ready` 保存清单摘要。
+  读取器要求标记完整且摘要匹配。快照用于同版本分析，缺少逐位续算所需的求解器历史。
+- 回放使用单独进程，沿用正常输入初始化，随后直接读取保存轨道及混合向量，不对保存值插值、归一化或正交化。
+  程序核对重新收缩的权重和占据，重算乘子及所有变分轨道的场，不执行对角化和轨道改善。
+  日志和摘要使用临时单元，不覆盖生产波函数。每次启动只读一轮。
+- 采集运行在最后一次停止决策后额外输出同轮场参照。比较同一个终点的 `SCF density`、`SCF multiplier pair=`
+  和 `SCF field` 行，按轨道和网格索引对齐。后者记录已包含约束及非对角项的 Y、Xᴾ、Xᑫ。
+  选择 `reverse` 时只改变场的遍历顺序。采集耗时包含哈希、写盘及额外场构造，不能作为生产计时。
+  仅使用 `RELATOM_SCF_REPLAY` 时不会调用径向试解。
+
+### 同轮保存态评价
+
+使用上节的快照主干和原始输入答案。一次进程只评价一个快照。`RELATOM_SCF_ASSESS` 与
+`RELATOM_SCF_CAPTURE`、`RELATOM_SCF_REPLAY` 互斥。MPI 使用原进程数、分片、启动目录和 `disks`。
+
+```fish
+env RELATOM_SCF_ASSESS="$snapshot" mcdhf < scf.in > "$capture/quality.log"
+env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$capture/quality-reverse.log"
+```
+
+本模式独立进程复读快照，重建权重、占据、稀疏 Hamiltonian 和同轮场。每个目标根只做一次矩阵乘向量，
+每条变分轨道在其他轨道固定时按快照记录的方法做一次无阻尼试解。MPI 由所有进程共同装配矩阵、
+归约场和归并原点直接系数，rank 0 试解并报告。试解不写回，不做守护策略的方法切换，不推进 SCF 历史。
+保留普通回放的 `SCF field` 行，新增以下标准输出。
+
+| 前缀 | 含义 |
+|---|---|
+| `Quality root` | 块、根号、绝对能量、系数范数、保存态本征残差及相对值、最大分量所在块内 CSF 行、Rayleigh 商、商与能量差和以商代入的残差。能量与有量纲残差用 Eh。 |
+| `Quality block` | 未平移矩阵 Frobenius 范数、混合 Gram 最大绝对偏差、保存平移、该块对加权能量和加权 Rayleigh 商的贡献。按块相加得到全局量。 |
+| `Quality defect` | 保存 P/Q 分别代入 `stored` 和 `estimated` 束缚能。`discrete` 为生产离散区间缺陷，`derivative` 为 13 点中心导数残差。分别给出有效索引范围、绝对量、分母、相对量、P/Q 峰值及所在半径（Bohr）。 |
+| `Quality origin` | 点核或有限核原点展开，比较保存值和展开的第 2、3 点，报告是否退回首项近似。 |
+| `Quality boundary` | 试解两侧共用的匹配 P、向外和向内 Q、组合后跳变、齐次和有源解跳变与末点。区分试解外边界 Q、保存末点 Q 和网格末端。 |
+| `Quality trial`、`Quality fixed_point` | 试解方法、内迭代、翻相、节点、原始范数和束缚能。按生产求积对其他同 κ 伙伴做两遍正交化，报告对齐相位、投影前归一化步长、从原始试解移除的范数、投影再归一化后的 η 和 P/Q 最大差。 |
+| `Quality overlap`、`Quality trial_peak` | 逐个同 κ 伙伴的固定标志、归一化试解对该伙伴的重叠，以及相位对齐的原始和归一化试解的 P/Q 绝对峰值差。 |
+| `Quality eta` | `full` 复用原 η，`interior` 和 `tail` 按保存末点拆分同一差向量的求积贡献。两区 P/Q 峰值各附点号和半径，空尾点号为 0。`cut` 在试解副本按原 P 阈值同时裁 P/Q 后计算，不再归一。记录并集、裁尾末点和短缺点数。 |
+
+要求进程成功退出且输出 `SCF assessment complete`。`Quality unavailable` 表示该项缺失，
+失败或中途退出的报告不能用于判定。原点检查针对保存值，匹配单侧量来自新试解，无法从旧 .wfn
+恢复原改善时的单侧数据。上述量均为诊断，未按物理漂移标定，不能套用 `SC_error` 的容差。
+公式及范围见[Plan 0019](../../../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md)
+和[证据 0060](../../../docs/reviews/evidence-0060-scf-snapshot-assessment.md)。
 
 ## SCF 停止原因
 
@@ -222,7 +290,8 @@ $\sqrt{\int(\Delta P^2+\Delta Q^2)\,dr}$，`peak` 为 $\max_j(|\Delta P_j|+|\Del
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`apply_lagrange_constraints.f90`](../../lib/mcdhf_common/apply_lagrange_constraints.f90) | 解包与当前轨道相关的乘子，按该轨道的广义占据和光速缩放，在 MPI 归约前再除以进程数。将配对轨道的径向分量加入交换源。 |
+| [`scf_multiplier_pairs.f90`](../../lib/mcdhf_common/scf_multiplier_pairs.f90) | 首次按实际更新顺序枚举同 κ 对。闭壳层中的变分列也与冻结列配对。跳过双冻结及双变分且均满占据的轨道对。 |
+| [`apply_lagrange_constraints.f90`](../../lib/mcdhf_common/apply_lagrange_constraints.f90) | 解包与当前轨道相关的乘子，按广义占据和光速缩放。先用完整系数筛选，再分摊至各 MPI 进程。将配对轨道的径向分量加入交换源。 |
 | [`apply_off_diagonal_integrals.f90`](../../lib/mcdhf_common/apply_off_diagonal_integrals.f90) | 对非对角一电子积分的配对轨道求径向导数，用光速、核势、$\kappa$ 和系数构造耦合项，更新大、小分量的交换源。 |
 | [`build_direct_radial_potential.f90`](../mcdhf/build_direct_radial_potential.f90) | 以核势为起点，根据直接势系数记录提取每个轨道对，逐阶计算 Hartree $Y^k$ 径向函数并按系数累加到当前轨道的 $Y(r)$ 势。 |
 | [`build_exchange_radial_potential.f90`](../mcdhf/build_exchange_radial_potential.f90) | 解包每项的径向积分轨道与源轨道，计算 Hartree 相互作用，将它与源轨道的 $P,Q$ 乘积分别累加进大小分量交换源。 |

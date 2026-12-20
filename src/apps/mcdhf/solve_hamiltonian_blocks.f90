@@ -9,9 +9,9 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Use the dominant CSF to assign ASF symmetry and fix the sign of each eigenvector.
-    subroutine solve_hamiltonian_blocks(first_davidson_solve, options, iteration)
+    subroutine solve_hamiltonian_blocks(first_davidson_solve, options, iteration, assess)
         use scf_policy, only: detailed_scf
-        use scf_diagnostics, only: report_block_residuals
+        use scf_diagnostics, only: report_block_residuals,local_hamiltonian_square
         use sparse_symmetric_matvec, only: multiply_sparse_symmetric_matrix
         use solver_memory, only: solver_requirements, check_serial_solver
         use mcdhf_solver_memory, only: mcdhf_block_plan
@@ -50,6 +50,9 @@ contains
         ! Arguments
         type(davidson_options), intent(in) :: options
         integer, intent(in) :: iteration
+        logical, optional, intent(in) :: assess
+        logical :: checking
+        real(real64) :: matrix_square
         logical, intent(in) ::  first_davidson_solve
 
         ! Local declarations
@@ -65,6 +68,9 @@ contains
         integer(int64) :: stage_bytes, skipped_records
         logical :: load_block
 
+        checking = .false.
+        if (present(assess)) checking = assess
+        if (checking.and..not.first_hamiltonian_solve) error stop "Assessment requires fresh Hamiltonian workspace"
         if (mpi_rank == 0) write (output_unit, *)
 
         if (.not. first_hamiltonian_solve) then
@@ -101,7 +107,7 @@ contains
                     roots,csf_count,block_mixing_offset)
             plan = mcdhf_block_plan(symmetry_block_index,roots,levels,options, &
                 angular_input%file%header%segment_capacity,.false.,mpi_rank == 0,warm,.false., &
-                .false.,detailed_scf)
+                .false.,detailed_scf,assess=checking)
             call check_serial_solver(plan,symmetry_block_index)
             load_block = angular_input%block /= symmetry_block_index
             call angular_input%select_block(symmetry_block_index)
@@ -132,7 +138,13 @@ contains
             end do
 
             hamiltonian_energy_shift = hamiltonian_energy_shift/csf_count
-            mean_energy_by_block(symmetry_block_index) = hamiltonian_energy_shift
+            if (checking) then
+                ! Use the saved shift so the stored shifted eigenvalues retain their meaning.
+                matrix_square = local_hamiltonian_square(csf_count,mpi_rank,mpi_process_count)
+                hamiltonian_energy_shift = mean_energy_by_block(symmetry_block_index)
+            else
+                mean_energy_by_block(symmetry_block_index) = hamiltonian_energy_shift
+            end if
 
             !  Print Hamiltonian matrix and average energy
 
@@ -147,6 +159,12 @@ contains
 
             call log_matrix("H_shifted",symmetry_block_index,hamiltonian_values)
 
+            if (checking) then
+                call report_block_residuals(multiply_sparse_symmetric_matrix,iteration,symmetry_block_index,csf_count, &
+                    block_mixing_offset,block_eigenvalue_offset,levels,mpi_rank==0,sqrt(matrix_square))
+                deallocate(hamiltonian_values,stored_segment_end_offsets,matrix_partner_indices)
+                cycle
+            end if
             ! Compute and store eigenpairs
 
             stage_started = solver_now()
@@ -183,6 +201,7 @@ contains
             deallocate(hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
 
         end do
+        if (checking) return
         ! Deallocate the temporary storage
         if (.not.first_hamiltonian_solve) then
             if (associated(mixing_vector_workspace)) then

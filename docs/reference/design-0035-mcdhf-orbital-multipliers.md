@@ -10,6 +10,17 @@ D5–D9、E1–E2 工作树核对。本文解释固定基组、实值、普通 E
 和式给出两侧估计的加权平均。二者相差多少与轨道旋转方向上的能量导数直接相关。
 同一个乘子不能消除非零的旋转导数。只看乘子大小、总能量变化或正交误差都无法判定驻定性。
 
+**2026-12-20 实施补充。** 新启动的串行与 MPI 轨迹由
+[共享例程](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)在首次构造乘子时遍历完整更新序列。
+CSF 非活跃核中的满占据轨道仍可参与径向变分。对同 κ 的冻结与变分列保留单边约束，
+包括二者都满占据的情况。两列均冻结或均变分且均满占据时跳过。首次选择后不因后续占据波动重排。
+[约束源](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90)用 $|\lambda/(q_i c)|$ 对比
+$0.01\,\mathrm{ACCY}$，等于阈值时保留。筛选依据不含进程数，通过后才按原乘法次序累加各进程份额。
+此举去掉显式的进程数依赖，无法消除浮点归约差。历史快照沿用原配对标签；
+要复现旧版本的分摊后筛选，需使用对应旧程序。参见
+[作业 117](../reviews/evidence-0083-ni-rotation-stationarity.md) 和
+[作业 118](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#17-作业-118-的跨体系乘子回归)。
+
 ## 1. 从 EOL 变分到代码中的符号
 
 固定本轮归一化的 ASF 系数和权重，记泛函为
@@ -107,9 +118,9 @@ $$
 
 ## 3. 统一前的程序分支和适用边界
 
-- [轨道对筛选](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90#L66)在首次调用建立列表。
+- [轨道对筛选](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)在首次调用建立列表。
   不同 $\kappa$、两条都冻结、两条都可变且均满占据等情形跳过。判满容差为工作容差的 0.01 倍。
-- [一条冻结](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90#L172)时只对可变轨道求变分。
+- [一条冻结](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90#L93)时只对可变轨道求变分。
   冻结 $b$ 用 $u$，冻结 $a$ 用 $v$。此时两轨道旋转不属于允许方向。
 - [旧串行策略 hybrid](../../src/lib/grasp_shared/scf_policy.f90)计算
   $\eta=|q_a-q_b|/\max(q_a,q_b)$。只有 $\eta>0.1$ 时用差式，等于阈值时仍用和式。

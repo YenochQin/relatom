@@ -35,7 +35,7 @@ from check_upstream import (
     MPI_RANK_SCRATCH_SNAPSHOT,
     STANDARD_OUTPUT_ROUTING_SNAPSHOT,
     SCF_RELEASE_SNAPSHOT, SCF_POLICY_SNAPSHOT, SCF_STOPPING_SNAPSHOT, SCF_LIFECYCLE_SNAPSHOT,
-    JOINT_STOPPING_SNAPSHOT, DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
+    SCF_REPLAY_SNAPSHOT, JOINT_STOPPING_SNAPSHOT, DAVIDSON_OPTIONS_SNAPSHOT, SCF_DIALOGUE_SNAPSHOT, RADIAL_GUARD_SNAPSHOT,
     DAMPING_SNAPSHOT, DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
     PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
     MCP_COLUMN_BOUNDS_SNAPSHOT,
@@ -96,6 +96,8 @@ def main() -> None:
         paths += [current_source_path(root, name) for name in guard["added"]]
         joint = json.loads((root / JOINT_STOPPING_SNAPSHOT).read_text())
         paths += [current_source_path(root, name) for name in joint["added"]]
+        replay = json.loads((root / SCF_REPLAY_SNAPSHOT).read_text())
+        paths += [current_source_path(root, name) for name in replay["added"]]
         paths += list((root / "docs/reference").glob("rmcdhf_*.json"))
         for source in paths:
             target = work / source.relative_to(root)
@@ -146,6 +148,7 @@ def main() -> None:
                          DAMPING_SNAPSHOT, DIMENSIONS_SNAPSHOT, WARM_START_SNAPSHOT, COMPILER_IMPORTS_SNAPSHOT, MPI_DAVIDSON_SNAPSHOT,
                          PORTABILITY_SNAPSHOT, MPI_OUTPUT_SNAPSHOT, PATH_LENGTH_SNAPSHOT, STDOUT_ADJUSTMENTS_SNAPSHOT,
                          "src/lib/mcdhf_common/scf_iteration_output.f90", "src/lib/mcdhf_common/scf_diagnostics.f90",
+                         "src/lib/mcdhf_common/scf_snapshot.f90", "src/lib/mcdhf_common/scf_radial_assessment.f90",
                          "src/lib/mcdhf_common/mcdhf_initial_basis.f90",
                          COMMON_VARIABLE_NAMES_SNAPSHOT,
                          DIAGNOSTIC_LABELS_SNAPSHOT,

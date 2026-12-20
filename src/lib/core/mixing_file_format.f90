@@ -5,6 +5,7 @@ module mixing_file_format
     use input_error_handling, only: fail_input_io, abort_input
     implicit none (type, external)
     private
+    public :: snapshot_mixing_stream
     public :: mixing_file, open_mixing_input, next_mixing_block, read_mixing_levels, read_mixing_vectors
     public :: validate_mixing_basis, assemble_mixing_block
     public :: open_mixing_stream, open_transformed_mixing_stream, write_mixing_block, close_mixing_stream
@@ -195,6 +196,35 @@ contains
                 abort_handler)
         end if
         output_stream%current_block_index = block
+    end subroutine
+
+    ! Copy only a closed, finalized pass. Keep the output cursor at the end
+    ! of the block sequence so the next pass still truncates the live file.
+    subroutine snapshot_mixing_stream(unit,path)
+        integer, intent(inout) :: unit
+        character(*), intent(in) :: path
+        integer :: reader,writer,status,count
+        integer(int64) :: remaining
+        integer(int8), allocatable :: buffer(:)
+
+        if (unit/=output_stream%unit.or.unit==-1.or.output_stream%current_block_index/=output_stream%block_count) &
+            error stop "Incomplete mixing snapshot"
+        call disconnect_mixing_output(status)
+        if (status/=0) error stop "Cannot disconnect mixing snapshot"
+        open(newunit=reader,file=output_path,status="old",access="stream",form="unformatted",action="read")
+        open(newunit=writer,file=path,status="new",access="stream",form="unformatted",action="write")
+        inquire(unit=reader,size=remaining)
+        allocate(buffer(65536))
+        do while (remaining>0)
+            count = int(min(remaining,size(buffer,kind=int64)))
+            read(reader) buffer(:count)
+            write(writer) buffer(:count)
+            remaining = remaining-count
+        end do
+        close(reader)
+        close(writer)
+        open(newunit=unit,file=output_path,status="old",access="stream",form="unformatted",action="write")
+        output_stream%unit = unit
     end subroutine
 
     subroutine close_mixing_stream(unit, abort_handler)

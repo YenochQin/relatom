@@ -140,7 +140,8 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`apply_lagrange_constraints.f90`](../../lib/mcdhf_common/apply_lagrange_constraints.f90) | 解包与当前轨道相关的乘子，按该轨道的广义占据和光速缩放，在 MPI 归约前再除以进程数。将配对轨道的径向分量加入交换源。 |
+| [`scf_multiplier_pairs.f90`](../../lib/mcdhf_common/scf_multiplier_pairs.f90) | 首次按实际更新顺序枚举同 κ 对。闭壳层中的变分列也与冻结列配对。跳过双冻结及双变分且均满占据的轨道对。 |
+| [`apply_lagrange_constraints.f90`](../../lib/mcdhf_common/apply_lagrange_constraints.f90) | 解包与当前轨道相关的乘子，按广义占据和光速缩放。先用完整系数筛选，再分摊至各 MPI 进程。将配对轨道的径向分量加入交换源。 |
 | [`apply_off_diagonal_integrals.f90`](../../lib/mcdhf_common/apply_off_diagonal_integrals.f90) | 对非对角一电子积分的配对轨道求径向导数，用光速、核势、$\kappa$ 和系数构造耦合项，更新大、小分量的交换源。 |
 | [`build_direct_radial_potential.f90`](../mcdhf_mpi/build_direct_radial_potential.f90) | 以核势为起点，根据直接势系数记录提取每个轨道对，逐阶计算 Hartree $Y^k$ 径向函数并按系数累加到当前轨道的 $Y(r)$ 势。 |
 | [`build_exchange_radial_potential.f90`](../mcdhf_mpi/build_exchange_radial_potential.f90) | 解包每项的径向积分轨道与源轨道，计算 Hartree 相互作用，将它与源轨道的 $P,Q$ 乘积分别累加进大小分量交换源。 |

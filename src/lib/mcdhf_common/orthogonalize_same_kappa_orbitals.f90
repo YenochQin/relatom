@@ -10,7 +10,7 @@ contains
     ! Gather the selected kappa from the first nw entries of orbital_update_order, with fixed orbitals first.
     ! When lsort is set, order varied non-correlation orbitals by increasing error/E**2 and correlation orbitals by error.
     ! Project each varied spinor against the earlier orbitals in the resulting order.
-    subroutine orthogonalize_same_kappa_orbitals(update_order_count, target_orbital_index, sort_by_consistency)
+    subroutine orthogonalize_same_kappa_orbitals(update_order_count, target_orbital_index, sort_by_consistency, recording)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: max_orbitals
@@ -22,10 +22,13 @@ contains
         use orbital_inversion_flags, only: suppress_radial_inversion
         use scf_iteration_state, only: orbital_self_consistency_errors
         use radial_wavefunctions, only: max_orbitals, orbitals => current_radial_orbitals
+        use radial_grid_state, only: radial_grid
         use weighted_radial_overlap, only: integrate_weighted_radial_overlap
         implicit none (type, external)
 
         ! Arguments
+        logical, optional, intent(in) :: recording
+        logical :: report
         integer :: comparison_order_position
         integer , intent(in) :: update_order_count
         integer , intent(in) :: target_orbital_index
@@ -38,9 +41,12 @@ contains
             orthogonalized_orbital_index, orthogonalized_kappa, combined_last_grid_index, reference_order_position, &
             reference_orbital_index, overlap_last_grid_index
         real(real64) :: eps, projection_overlap, orbital_norm_squared, signed_normalization
+        real(real64) :: removed_tail
         logical :: check
         check = .not.suppress_radial_inversion(target_orbital_index)
 
+        report = .false.
+        if (present(recording)) report = recording
         eps = 0.01_real64*working_tolerance
         fixed_orbital_count = 0
         target_kappa = orbital_kappa(target_orbital_index)
@@ -141,6 +147,9 @@ contains
                 reference_orbital_index = kindx(reference_order_position)
                 projection_overlap = integrate_weighted_radial_overlap(orthogonalized_orbital_index,reference_orbital_index,0)
 
+                if (report) write(*,'(4(a,i0),a,es25.17e3)') "SCF projection target=",target_orbital_index, &
+                    " index=",orthogonalized_orbital_index," partner=",reference_orbital_index, &
+                    " order=",reference_order_position," overlap=",projection_overlap
                 ! Schmidt orthogonalise
 
                 orbitals%origin_parameters(orthogonalized_orbital_index) = &
@@ -177,10 +186,17 @@ contains
 
             ! Trim both components using the large-component threshold.
 
+            removed_tail = 0
             overlap_last_grid_index = overlap_last_grid_index + 1
             do
                 overlap_last_grid_index = overlap_last_grid_index - 1
                 if (abs(orbitals%large_components(overlap_last_grid_index,orthogonalized_orbital_index)) < eps) then
+                    if (report.and.overlap_last_grid_index>1) then
+                        associate(j=>overlap_last_grid_index,i=>orthogonalized_orbital_index)
+                            removed_tail = removed_tail + 0.5_real64*(radial_grid(min(j+1,combined_last_grid_index))- &
+                                radial_grid(j-1))*(orbitals%large_components(j,i)**2+orbitals%small_components(j,i)**2)
+                        end associate
+                    end if
                     orbitals%large_components(overlap_last_grid_index,orthogonalized_orbital_index) = 0.0_real64
                     orbitals%small_components(overlap_last_grid_index,orthogonalized_orbital_index) = 0.0_real64
                 else
@@ -188,6 +204,9 @@ contains
                     exit
                 end if
             end do
+            if (report) write(*,'(4(a,i0),2(a,es25.17e3))') "SCF trim target=",target_orbital_index, &
+                " index=",orthogonalized_orbital_index," before=",combined_last_grid_index, &
+                " after=",overlap_last_grid_index," renormalize=",signed_normalization," tail_probability=",removed_tail
 
         end do
 

@@ -20,7 +20,8 @@ module rmcdhf_mcp_io
     integer :: trace_unit = -1
 contains
 
-    subroutine read_mcp_options()
+    subroutine read_mcp_options(read_only)
+        logical, intent(in) :: read_only
         character(len=*), parameter :: batch_option_prefix = "--spin-angular-read-batch="
         integer :: argument_index, option_read_status, requested_batch_records
         character(len=64) :: argument
@@ -50,6 +51,8 @@ contains
             end select
             argument_index = argument_index + 1
         end do
+        if (read_only.and.(logging_enabled.or.verify_requested)) &
+            call fail_input_io_mpi(0,-1,"SCF replay cannot write angular logs")
     end subroutine read_mcp_options
 
     subroutine start_mcp_logs(log_file_prefix)

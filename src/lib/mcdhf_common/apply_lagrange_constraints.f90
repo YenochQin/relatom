@@ -30,11 +30,13 @@ contains
         ! Local declarations
         integer :: multiplier_index, packed_orbital_pair, first_orbital_index, second_orbital_index, partner_orbital_index, &
             partner_last_grid_index, radial_index
-        real(real64) :: eps, multiplier_normalization, scaled_multiplier, radius_weighted_multiplier
+        real(real64) :: eps, multiplier_normalization, rank_normalization, scaled_multiplier, radius_weighted_multiplier
 
         if (lagrange_multiplier_count == 0) return
         eps = working_tolerance*0.01_real64
-        multiplier_normalization = 1.0_real64/(orbital_occupation_weights(orbital_index)*speed_of_light_au)/mpi_process_count
+        multiplier_normalization = 1.0_real64/(orbital_occupation_weights(orbital_index)*speed_of_light_au)
+        ! Retain the previous multiplication order for every included source.
+        rank_normalization = multiplier_normalization/mpi_process_count
         do multiplier_index = 1, lagrange_multiplier_count
             ! Unpack the two orbital indices and select the partner of the current orbital.
             packed_orbital_pair = lagrange_orbital_pair_labels(multiplier_index)
@@ -47,8 +49,9 @@ contains
             else
                 cycle
             end if
-            scaled_multiplier = lagrange_multiplier_values(multiplier_index)*multiplier_normalization
-            if (abs(scaled_multiplier) < eps) cycle
+            ! Screen the physical source before partitioning it over ranks.
+            if (abs(lagrange_multiplier_values(multiplier_index)*multiplier_normalization) < eps) cycle
+            scaled_multiplier = lagrange_multiplier_values(multiplier_index)*rank_normalization
             partner_last_grid_index = current_radial_orbitals%last_grid_index(partner_orbital_index)
             do radial_index = 1, partner_last_grid_index
                 radius_weighted_multiplier = scaled_multiplier*radial_grid(radial_index)

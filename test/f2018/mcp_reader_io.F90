@@ -11,25 +11,32 @@ program mcp_reader_io
     use connect_mcp_files_interface, only: connect_mcp_files
     use orbital_potential_coefficients, only: assemble_orbital_potential_coefficients
     implicit none (type, external)
-    character(8) :: labels(1)
-    integer :: core
+    character(8) :: labels(2)
+    integer :: core, blocks
     logical :: empty
     character(16) :: scenario
 
     call get_command_argument(1,scenario)
     empty = scenario == "empty"
-    call connect_mcp_files(core,1,labels,"case.spin-angular")
+    blocks = merge(2,1,scenario == "quartet")
+    call connect_mcp_files(core,blocks,labels(:blocks),"case.spin-angular")
     if (core /= 0 .or. trim(adjustl(labels(1))) /= "0+") error stop "block metadata"
-    orbital_kappa(:2) = -1
-    orbital_two_j(:2) = 1
+    orbital_kappa(:3) = -1
+    orbital_two_j(:3) = 1
     is_orbital_fixed = .false.
-    allocate(csf_offsets_by_block(1))
+    allocate(csf_offsets_by_block(blocks))
     csf_offsets_by_block = 0
     direct_coefficient_capacity = 0
     exchange_coefficient_capacity = 0
     y_potential_coefficient_capacity = 0
     call reset_density_epochs()
     call begin_density_epoch()
+    if (scenario == "quartet") then
+        call report_quartet()
+        call reset_density_epochs()
+        call angular_input%close()
+        stop
+    end if
     call check_weight(1,1.0_real64,0.125_real64)
     call check_weight(2,0.5_real64,0.25_real64)
     call check_weight(1,0.25_real64,0.5_real64)
@@ -38,6 +45,26 @@ program mcp_reader_io
     call angular_input%close()
     print *, "PASS sparse reader input"
 contains
+    subroutine report_quartet()
+        use scf_iteration_state, only: exchange_coefficient_count, exchange_coefficient_labels, exchange_coefficients, &
+            y_potential_coefficient_count, y_potential_coefficient_labels, y_potential_coefficients
+        integer :: i, target
+        character(*), parameter :: fmt = '(a,2(1x,i0),1x,es24.16)'
+        csf_offsets_by_block(2) = 2
+        orbital_occupation_weights(:3) = 1.0_real64
+        do target = 1, 3
+            call assemble_orbital_potential_coefficients(.true.,target)
+            do i = 1, exchange_coefficient_count
+                if (exchange_coefficients(i) == 0.0_real64) cycle
+                print fmt, "X", target, exchange_coefficient_labels(i), exchange_coefficients(i)
+            end do
+            do i = 1, y_potential_coefficient_count
+                if (y_potential_coefficients(i) == 0.0_real64) cycle
+                print fmt, "Y", target, y_potential_coefficient_labels(i), y_potential_coefficients(i)
+            end do
+        end do
+    end subroutine
+
     subroutine check_paths()
         use angular_contractions, only: release_contractions, table_bytes, on_demand, density_peak_bytes
         use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant

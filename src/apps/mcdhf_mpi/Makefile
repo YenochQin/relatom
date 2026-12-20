@@ -1,6 +1,6 @@
 APP_NAME = mcdhf_mpi
 EXE = $(GRASP)/bin/$(APP_NAME)
-APP_LIBRARIES = rmcdhf_common mpi_module davidson_eigensolver core grasp_shared
+APP_LIBRARIES = rmcdhf_common wavefunction_quality mpi_module davidson_eigensolver core grasp_shared
 APP_FC = $(FC_MPI)
 APP_FFLAGS = $(FC_MPIFLAGS)
 APP_LDFLAGS = $(FC_MPILD)
