@@ -201,8 +201,8 @@ if(Python3_Interpreter_FOUND)
         $<TARGET_FILE:test.angular_sparse_storage> $<TARGET_FILE:test.angular_sparse_c_reader>)
     set_tests_properties(angular_sparse_storage PROPERTIES TIMEOUT 120
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
-        file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
         add_executable(test.solver_memory solver_memory_probe.f90)
         target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core grasp_shared)
         add_test(NAME solver_memory COMMAND "${Python3_EXECUTABLE}"
@@ -254,6 +254,20 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME angular_profile_analysis COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_profile.py")
     set_tests_properties(angular_profile_analysis PROPERTIES TIMEOUT 60)
+    add_test(NAME scf_stopping_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_compare_scf_stopping.py")
+    set_tests_properties(scf_stopping_analysis PROPERTIES TIMEOUT 60
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_stop_screen COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_stop_screen.py")
+    add_test(NAME scf_history_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_history.py")
+    set_tests_properties(scf_history_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_replay_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_replay.py")
+    set_tests_properties(scf_replay_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     add_test(NAME mcp_compare
         COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_mcp_compare.py")

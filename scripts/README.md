@@ -32,6 +32,85 @@
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
   [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
+## SCF 停止规则离线比较
+
+[compare_scf_stopping.py](compare_scf_stopping.py) 只读 SCF-D 的连续 `fixed` 日志和已核验的分析表，
+用法及数据范围见[证据 0064](../docs/reviews/evidence-0064-scf-offline-stopping.md#3-复现)。
+每个 `--case` 依次给出算例分析目录和 `fixed/stdout.log`，目录名用作唯一算例名。
+分析目录须含 `trajectory.csv`（逐轮汇总及终点差）、`roots.csv`（根匹配）和 `quality.csv`（正序评价）。
+程序核对更新集合、逐根能量和生产残差，重算后续最大能量和间隔漂移。混合及径向终点差沿用分析表。
+截断、重启拼接、缺生产根或缺全量更新的轨迹不受支持。
+
+- `--accepted-l2` 和 `--eta` 必填。可选 `--residual-eh` 对三种候选逐根筛查
+  $\|Hc-Ec\|_2/\|c\|_2$，省略时仅报告。原 `joint2` 只看生产能量和原始轨道误差。
+- 新目录下 `summary.csv` 分列各规则可用轮 `available` 和共同采样轮 `common`。`first_pair` 为连续两轮
+  通过的后一轮；`later_missing` 与 `later_failures` 分开计数。无确认或无后续样本的漂移留空。
+- `sweeps.csv` 列出每轮阻断原因。缺少实际混合标志只阻断严格守卫，缺正序评价只阻断 η；
+  出现 `SCF failed` 时三种候选均保守地排除该轮。`roots.csv` 的间隔只取同块已选根，
+  无邻根、零间隔或无 Rayleigh 残差时不报比值。全部输出供离线探索，不能直接判定物理精度。
+
+### 通用固定预算轨迹评价
+
+[compare_scf_replay.py](compare_scf_replay.py) 支持连续 fixed EOL 轨迹。需要 Python 3.11+、NumPy 2
+以及源码树 test 中的流读取器。从 RelAtom 根目录运行。下例的环境变量为解包后的生产目录和新输出目录。
+
+```fish
+set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
+"$python_bin" -B scripts/compare_scf_replay.py "$production" "$output"
+```
+
+- 生产根目录下每条轨迹单独一个子目录，包含 stdout.log、一个 *_desc.parquet、snapshots/sweep-K
+  的 WFN、MIX、context、ready 和 MPI 分片摘要 shards.json（可放根目录）。自动识别轨道、κ、
+  更新顺序、根、权重、网格、布局和轮数。谱学轨道从 case.json 的 node_cutoff 读取截止。
+  113 对照还核对 case.json、分片原件及布局。部分失败时用 `--case ni_b` 等参数单独处理已完成组。
+- 可在生产目录和输出目录之间加入回放目录，采用 112 的表字段、commands.jsonl 的正序记录、
+  source.json 或 source111.json 的生产日志摘要。允许整轮未采样，已采样轮必须完整。
+  未提供 η 时无需探针的规则仍可比较，`missing_eta` 表示所需评价缺失。区分请求与实际可用的探针数。
+- updates.csv 保留更新序号、追加标志、尝试与实际混合；orbitals.csv 保留标签、方法、有效末点和节点；
+  kappa.csv 只在存在多条同 κ 变分轨道时生成。相邻轮和全部后续轮的子空间与旋转量分开记录。
+  对每个确认点同时比较未来最坏单根、间隔、径向和 CI 漂移。后续有效性未通过时标记 unverified_future。
+  评分和比较窗口见 [Plan 0019 §6.2.1](../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)。
+- 默认两级确认的第一层要求 A、单根与间隔同时满足。历史 P1 的第一层仅使用 A 与间隔，
+  复现下方 Cd AS1 的旧分析时在命令末尾加 `--p1`。
+
+### P2.1 历史窗口与剩余漂移
+
+[compare_scf_history.py](compare_scf_history.py) 只读取上节已通过核验的连续 fixed EOL 评价目录，
+需至少两个目标根。以该目录为 `$output`，新目录为 `$history_out`，从 RelAtom 根目录执行。
+
+```fish
+set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
+"$python_bin" -B scripts/compare_scf_history.py "$output" "$history_out"
+```
+
+- 核对 observations.csv 和 roots.csv 的轮次、标签、单根及间隔增量。R5 照旧连续两轮确认。
+  W 为回看长度，median6 为六步趋势。lead、all、hold 的数字为相邻两段各自长度，均叠加同长度回看。
+  lead 取最近段净变化最大的单根和间隔，all 检查全部可估量，hold 还要求两项主导量可估。
+- risk.csv 只保留各规则在该轮的能量要求，未含 R5 的有效性、A 和残差等门槛。
+  trends.csv 将每个主导量按块号和根号固定，旧段与近段用带符号增量，预测用绝对幅度。
+  predicted 是无限几何和，predicted20 是未来 20 轮估计。不可估留空。fixed、worst、end 和
+  actual_label 系列只用于后验评分。空尾不能当零漂移。
+- decisions.csv 给出四档预算的首次确认及后续 10、20、50 轮与全部余程评分。short 为尚无反例但
+  观察不足，none 为未确认，invalid 为未来有效性未通过。intervals.csv 枚举首次确认不变的预算区间，
+  下端含、上端不含，首段包含最高预算。unsafe_until 为已观察超限部分的右端，不覆盖的低预算未确认。
+  [方法与限制](../docs/reviews/evidence-0081-scf-history-and-drift.md)列出失效情形及开发集结果。
+
+### Cd AS1 的逐轮 η 和间隔对照
+
+[compare_scf_replay.py](compare_scf_replay.py) 接受已核验的作业 111 生产目录、112 回放目录和一个不存在的输出目录。
+使用 NumPy 2 及本仓库 test 内的 WFN、MIX 读取器。命令、规则和适用范围见[证据 0078](../docs/reviews/evidence-0078-cd-i-as1-stop-screens.md#5-复现与边界)。
+仅支持本组七根、七条关联轨道、四分片、连续 100 轮 fixed 数据。清单、输入、更新或根记录错配时拒绝分析。
+
+- `decisions.csv` 的每行对应一组轨迹、预算及规则。A 为整轮最大接纳步长，root、gap 分别检查单根和间隔步长。
+  `A_gap_last` 和 `A_gap_both` 先等待两轮通过，再查后一轮或两轮的裁尾 η，失败后整对清零。
+  `trace` 每轮只列首个阻断原因或通过状态，止于首次确认；`later_blocks` 单列此后的逐轮条件失守次数。
+  `probe_sweeps` 和 `probe_seconds` 只统计确认前及确认当次所需的归档正序调用，含启动和 I/O。
+- `observations.csv` 和 `roots.csv` 保留逐轮、逐根检查和后验结果。future 和 end 字段不进入决策。
+  `earliest_observed` 是第 3–99 轮中最早满足两项后续能量预算的轮次，`offset` 为确认轮减该轮。
+  未确认及无后续样本分别标为 `no_confirmation` 和 `censored`。
+- `budget_edges.csv` 给出连续预算下的首次确认区间，左闭右开，最高档包含上界。
+  `unsafe_until_cm` 非空表示从区间下界至该值之前存在后续超预算。单轮结果仅用作反例。
+
 ## 内存诊断与部署
 
 [Plan 0024](../docs/plans/plan-0024-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
