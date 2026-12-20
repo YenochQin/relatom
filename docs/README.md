@@ -66,7 +66,6 @@
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](plans/plan-0023-2-biorthogonal-angular-storage.md) | 串行与 MPI 按负责行提取整数占据，补偿前释放基组。BIOTR003 全规模缓存减少 20.64%，冷启动单次慢 4.55%。CI 位差和中断清理未通过，见[证据 0085](reviews/evidence-0085-zn-biorthogonal-acceptance.md)。 |
 | [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 待实施。固定双正交产物，分离两遍排序、角缓存和各规范振幅，再联合验收。 |
-| [Plan 0023-5 · 同位素位移的一体与二体角系数](plans/plan-0023-5-isotope-angular-storage.md) | 待实施。分开迁移两个算符，分别验证根进程保存、按列回读和各级因子。 |
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
 | [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | [联合实施顺序](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#11-轨道收敛联合实施顺序)：复用 Zn、Cd 轨迹，另做 Cd 方法和网格配对。非默认回放按需补证，方法 5 和轨道跳过暂缓。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
@@ -171,6 +170,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。移除旧名回退，保留现行缓存格式，暂缓性能迁移。 |
 | [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。新 8 字节签名仅完成构建与合成验证。暂缓 CSR。 |
 | [Plan 0018 · F2018 源码合规与可移植性收尾](archive/plan-0018-f2018-source-portability.md) | 2026-12-14 结项。修复 JJ2LSJ 续行超限，统一实数转换、文件错误处理和 SCF 状态管理，核对串行与 MPI 新旧文件互读。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |

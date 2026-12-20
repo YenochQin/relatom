@@ -1,6 +1,10 @@
 # Plan 0023-5 · 同位素位移的一体与二体角系数
 
-2026-12-19，已移除旧名回退，性能迁移待评估。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+**2026-12-20 归档。** `fd8ea36` 已移除旧名回退，串行与双进程 MPI 缓存探测回归通过。保留现行 RISANG01 格式及计算分工，暂停第 3 节的性能迁移。下文未勾选项仅记录原方案，未进行完整性能或物理验收。
+
+Workflows `17dff73` 的标准 CI 流程仅在最高层运行一次，默认不保存角系数。本地 Ge I 和 Zn I 共 16 份含探测结果的日志均未命中一体和二体缓存。样本不能代表所有服务器作业。若同一有序基组出现重复复用需求，再按首次保存与多次回读的总耗时评估。无缓存直接计算的优化另行研究。
+
+原计划日期为 2026-12-19。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 计算目标和实际执行分支
 
@@ -18,7 +22,7 @@
 
 ## 2. 基线与修复
 
-**缓存性能迁移为低优先级。** Workflows `684c1eb` 的 `relatom_script_generator/cal_standard.toml` 第 210 行默认 `save_angular_cache = false`。该设置控制保存，已有缓存仍需单独核实是否命中。无缓存且不保存的直算不承担新缓冲分配。按[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)独立推进。
+**缓存性能迁移为低优先级。** Workflows `684c1eb` 的 `relatom_script_generator/cal_standard.toml` 第 210 行默认 `save_angular_cache = false`。该设置控制保存，已有缓存仍需单独核实是否命中。无缓存且不保存的直算不承担新缓冲分配。按[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)独立推进。
 
 - [x] 在 `812a363` 工作树上移除旧名回退。[探测器](../../src/apps/isotope/open_isotope_shift_angular_cache.f90#L60)、串行保存和 MPI 重开统一使用 `isotope_shift_cache_path`。仅有旧名时按缺失处理，各算符独立判断。保留 RISANG01 身份校验和原计算分工。
 - [x] [缓存探测回归](../../test/ris4/check_cache_io.py)对两种算符分别验证现名有效时命中，移至旧名后连续两次未命中，原文件内容不变且未创建现名文件。MPI 测试覆盖根进程探测与广播。
