@@ -61,7 +61,7 @@
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。Ni I 24 组同路径新旧对照逐位一致，跨路径位差见 G4。A–F 待实施。 |
+| [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。Ni I 格式验证、逐项回放与 SMS 统一收缩见 G4–G6。串行和 MPI 1 已逐位一致。A–F 待实施。 |
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |

@@ -27,6 +27,13 @@ add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 add_executable(test.biorthogonal_stream biorthogonal_stream.c)
 add_executable(test.isotope_stream ris4/isotope_stream.c)
 
+add_executable(test.sms_contraction ris4/sms_contraction_test.f90
+    ../src/apps/isotope/isotope_shift_options.f90
+    ../src/apps/isotope/sms_contraction.f90)
+setup_fortran_modules(test.sms_contraction)
+target_link_libraries_Fortran(test.sms_contraction PRIVATE grasp_shared)
+add_test(NAME sms_contraction COMMAND test.sms_contraction)
+
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
 target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
 add_test(NAME biorthogonal_sort COMMAND test.biorthogonal_sort)

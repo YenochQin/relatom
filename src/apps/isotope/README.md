@@ -19,6 +19,12 @@ the original inputs. For missing or incompatible caches the program asks whether
 to save the recomputed coefficients. Each file is replaced independently after
 a successful write.
 
+Serial and MPI calculations use the same [SMS contraction](sms_contraction.f90)
+for generated and cached terms. The multiplication order follows the MPI kernel.
+This can change the last bits of earlier serial results. Saving a missing cache
+still runs both operators on rank 0. Distributed runs can differ from that path
+because they sum rank-local contributions before the reduction.
+
 ### isotope-line-shift
 
 `isotope-line-shift` reads the two states' ISOTOPE reports and an `nucleus.nml` file in the working
@@ -89,8 +95,9 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 | [`calculate_isotope_shifts_mpi.f90`](calculate_isotope_shifts_mpi.f90) | 协调并广播轨道积分与角文件模式，区分串行缓存和 rank 记录。按进程分配一体、二体矩阵元，归约位移和电子密度，再由 rank 0 计算拟合及报告。 |
 | [`calculate_seltzer_field_shift_factors.f90`](calculate_seltzer_field_shift_factors.f90) | 在标量一体矩阵元之外，把轨道密度剖面按角系数累加成 CSF 对的近核径向密度，再按各级混合系数收缩到 `level_electron_density_profiles`。 |
 | [`calculate_seltzer_field_shift_factors_mpi.f90`](calculate_seltzer_field_shift_factors_mpi.f90) | 在分配的 CSF 对上累加各级近核网格密度、接触密度、NMS 和径向矩，形成供统一拟合的 rank 局部剖面。 |
-| [`calculate_specific_mass_shift.f90`](calculate_specific_mass_shift.f90) | 对 CSF 对计算二体角系数，按打包轨道四元组提取 Vinti 及相对论修正积分。组合出首项和总 SMS 矩阵元后与各态混合系数收缩。 |
-| [`calculate_specific_mass_shift_mpi.f90`](calculate_specific_mass_shift_mpi.f90) | 预筛占据差并循环派发 CSF 列，对本 rank 的二体项应用角系数和反冲积分，积累各态的首项及完整 SMS 贡献。 |
+| [`sms_contraction.f90`](sms_contraction.f90) | 逐项计算领先与反冲修正径向乘积，复用相邻同一 CSF 对的混合权重，累加各级领先及完整 SMS。 |
+| [`calculate_specific_mass_shift.f90`](calculate_specific_mass_shift.f90) | 按原序生成秩一角项，按需写缓存，再交给共用 SMS 收缩例程。 |
+| [`calculate_specific_mass_shift_mpi.f90`](calculate_specific_mass_shift_mpi.f90) | 循环分派 CSF 列，预筛占据差，将本 rank 的秩一项交给共用 SMS 收缩例程。 |
 | [`fit_electron_density.f90`](fit_electron_density.f90) | 选取可信的近核网格，先用三点外推确定 $\rho(0)$，再用加权最小二乘拟合剩余 $r^2,r^4,r^6$ 项。将密度系数换算成 $F_0,F_2,F_4,F_6$，并计算拟合偏差与有效高阶贡献。 |
 | [`isotope_line_shift_main.f90`](isotope_line_shift_main.f90) | `isotope-line-shift` 读两份态报告和同位素数据，逐行识别 NMS／SMS 单位并统一换算，按能量及能级配对取上下态电子因子差。由核质量倒数差求质量位移，以核径向矩差或输入半径模型求场位移。输出合计和线性偏离指标。 |
 
@@ -104,8 +111,8 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 | [`read_field_shift_factors_mpi.f90`](read_field_shift_factors_mpi.f90) | 按记录所属 rank 取缓存的一体角系数，以对应轨道积分组装局部的 $\rho(0)$、NMS 和径向矩贡献。 |
 | [`read_seltzer_field_shift_factors.f90`](read_seltzer_field_shift_factors.f90) | 复用缓存一体角系数并同时重建每个 CSF 对的径向密度剖面，收缩到能级后交给拟合。 |
 | [`read_seltzer_field_shift_factors_mpi.f90`](read_seltzer_field_shift_factors_mpi.f90) | 用 rank 记录筛选缓存条目，重建本地一体矩阵元和近核密度剖面，按态累加等待归约。 |
-| [`read_specific_mass_shift.f90`](read_specific_mass_shift.f90) | 解包缓存的二体角标签得到轨道四元组，代入 Vinti 表与修正表，再按各态向量重算首项和总 SMS。 |
-| [`read_specific_mass_shift_mpi.f90`](read_specific_mass_shift_mpi.f90) | 按 rank 所有权筛选二体角缓存，解包轨道标签，用共同径向表重算各能级的局部 SMS 贡献。 |
+| [`read_specific_mass_shift.f90`](read_specific_mass_shift.f90) | 顺序读取 ISO-TWOB 的角项并调用共用 SMS 收缩例程。 |
+| [`read_specific_mass_shift_mpi.f90`](read_specific_mass_shift_mpi.f90) | 扫描 ISO-TWOB，仅将所属列的角项交给共用 SMS 收缩例程。 |
 
 #### 支持例程
 

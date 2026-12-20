@@ -5,6 +5,7 @@ install(TARGETS isotope-line-shift DESTINATION bin/)
 if(GRASP_BUILD_SERIAL_APPS)
     add_executable(isotope
         isotope_shift_options.f90
+        sms_contraction.f90
         isotope_main.f90
         open_isotope_shift_angular_cache.f90
         read_field_shift_factors.f90
@@ -35,6 +36,7 @@ endif()
 if(TARGET mpi_module)
     add_executable(isotope_mpi
         isotope_shift_options.f90
+        sms_contraction.f90
         open_isotope_shift_angular_cache.f90
         read_field_shift_factors.f90
         read_field_shift_factors_mpi.f90
