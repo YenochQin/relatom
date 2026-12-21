@@ -1,10 +1,10 @@
 # Zn 与 Cd 的平台、父层、径向方法和网格对照
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 原 Plan 0022 §5 的开发算例、历史结果及按需复核项。既有结果保留当时的程序版本和对照范围。
-“当时待验”不自动成为本轮任务，是否追加按[当前计划](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#5-d--用途预算与判据验证)判断。
+“当时待验”不自动成为本轮任务，是否追加按[当前计划](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证)判断。
 
 ## Zn 奇 AS2 的对照轮次
 
@@ -60,7 +60,7 @@
   0 次轨道通过及 3p−、4p− 原峰值点的尺度和形状项。保留旧档与超限输出，未向 AS1 传递。
 - **当时已完成** · [AS0 第 100 轮加权迹差分](../reviews/evidence-0069-cd-i-as0-trace-directions.md)。
   方法 1 在四个外空间方向上更接近驻定，仍有可分辨的一阶变化。保留生产判据，未确定用途预算。
-- **当时待验** · [非默认回放](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-as0-非默认输入的只读评价)可用后补证。
+- **当时待验** · [非默认回放](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#33-as0-非默认输入的只读评价)可用后补证。
   对同一轨迹离线比较原始 S、归一化峰值、约束投影后偏差和实际接纳步长。区分尺度偏差、阻尼压步、
   同 κ 旋转和裁尾，结合独立方程残差及保持正交的变分方向检查，避免把小接纳步长当作充分条件。
 - **当时待验** · 按预先声明的用途预算，比较候选停止点后七根、间隔、混合向量、P/Q 和目标性质的漂移。

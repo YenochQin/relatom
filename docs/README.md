@@ -5,7 +5,7 @@
 
 ## 阅读入口
 
-SCF 工作从 [Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 与 [Plan 0022](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) 的当前待办开始。
+SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-damping.md#当前待办) 开始。旧 [Plan 0022](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)、[Plan 0028](plans/plan-0028-mcdhf-orbital-relaxation-and-targeted-optimization.md) 保留章节导航，历史记录沿用原编号。
 准备实验前核对[构建与运行环境复现规范](reference/design-0043-experiment-reproducibility.md)。
 
 - 构建与运行：[使用手册](../manual/README.md)、[构建策略](implemented/design-0002-fortran-build-profiles.md)、
@@ -71,13 +71,12 @@ SCF 工作从 [Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-dampi
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
-| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](plans/plan-0023-2-biorthogonal-angular-storage.md) | 串行与 MPI 使用分行整数占据表、稳定计数排序和 [BIO-TRAN 缓存流](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。作业 123 首差及可接受的舍入差异见[证据 0085](reviews/evidence-0085-zn-biorthogonal-acceptance.md)。[排序对照](reviews/evidence-0088-zn-biorthogonal-stable-sort.md)已完成，BIO-TRAN 已分列，支持有界暂存及目标子壳索引。生产规模与多节点恢复待验收。 |
+| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](plans/plan-0023-2-biorthogonal-angular-storage.md) | 串行与 MPI 使用分行整数占据表、稳定计数排序和 [BIO-TRAN 缓存流](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。作业 123 首差及可接受的舍入差异见[证据 0085](reviews/evidence-0085-zn-biorthogonal-acceptance.md)。[排序对照](reviews/evidence-0088-zn-biorthogonal-stable-sort.md)已完成，BIO-TRAN 已分列，支持有界暂存及目标子壳索引。[生产规模逐位对照及单节点恢复通过](reviews/evidence-0095-zn-biorthogonal-cols.md)，多节点待验收。 |
 | [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 待实施。固定双正交产物，分离两遍排序、角缓存和各规范振幅，再联合验收。 |
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
-| [Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) | 当前核查实验 125、径向点值与用途预算。实验记录、暂缓条件及恢复入口按原节号导航。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · 独立评价 MCDHF 波函数质量并比较轨道阻尼算法](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 当前待办为保存态质量、强阻尼反例及新留出。原章节号保留为证据入口，统一报告草案另存。 |
+| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 统一计划。当前 P3 核查双收敛与余程预测，另列父层传递、分层弛豫和针对性轨道的验收条件。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
@@ -102,8 +101,14 @@ SCF 工作从 [Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-dampi
 | [实验 122 的共同内积与离散伴随](reviews/evidence-0090-scf-discrete-adjoint.md) | SLURM 142。联合修正降低整周平均偏差与峰值，剩余二次谐波受 H 重建差和抽样限制。 |
 | [实验 123 的 Hamiltonian 累加精度](reviews/evidence-0091-scf-hamiltonian-precision.md) | SLURM 143。对角累加主导剩余二次谐波，实际平移减法精确。平移后合并补偿降低全部 36 组的 96 点谐波与峰值。 |
 | [实验 124 的对角补偿与轨道传播](reviews/evidence-0092-scf-neumaier-downstream.md) | SLURM 144。平移后合并补偿与宽精度在本批矩阵和保存轨迹一致。原算法差异从第 0 轮 CI 传到第 1 轮 P/Q，未见换根。 |
+| [实验 125 的大块 Davidson 与 MPI 对照](reviews/evidence-0096-scf-davidson-mpi.md) | SLURM 146。部分选根、块内非等权与 48 rank 下，late 和 wide 的保存轨迹一致。Cd 跨权重阻尼分叉已核查。 |
+| [MPI 逐层优化的双收敛平台](reviews/evidence-0097-mpi-lbl-constraint-screen.md) | Cd AS1 的 5p− 冻结投影与 5d− 尺度偏差可分离。0.95 强阻尼下，投影峰值仍会早于迟发漂移通过。 |
+| [同态响应、历史保护和实验 126 补点](reviews/evidence-0098-scf-constraint-history.md) | 已对齐 Cd 相对阻尼第 12、13 轮与独立响应。保留 0.95 的迟发漂移反例。 |
+| [实验 126 的 Cd 强阻尼补点](reviews/evidence-0099-scf-constraint-supplement.md) | SLURM 133。未阻尼主体响应与接受步相差约 20 倍，后续小步持续同向。两轮最大 η 无法同时保留 Zn 正常确认和排除 Cd 早停。 |
+| [MPI 约束峰值与因果余程估计](reviews/evidence-0100-scf-causal-drift.md) | 开发回归保留 Zn 第 19 轮、拦截 Cd 0.95 第 360 轮且允许第 449 轮。近平台失稳和独立留出仍待核验。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
 | [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
+| [⁶⁷Zn I 分列流验收与冻结交付](reviews/evidence-0095-zn-biorthogonal-cols.md) | 作业 130、132。两版产物逐字节一致，AS2 已冻结。完整规模含读写排序缩短，总耗时未见稳定改善。 |
 | [⁶⁷Zn I 双正交堆排序与稳定计数排序](reviews/evidence-0088-zn-biorthogonal-stable-sort.md) | 作业 127、128。完整规模含读写排序耗时下降 24.30%，未观察到端到端加速。AS2 首差已复现。 |
 | [⁶⁷Zn I 双正交占据切换与缓存恢复](reviews/evidence-0085-zn-biorthogonal-acceptance.md) | 作业 123、124。AS2 发现同键变序，完整规模未证实加速。两版轨道相同，CI 存在位差。 |
 | [实验 118 的 Ge、Cd、Zn 乘子回归](reviews/evidence-0084-scf-multiplier-pairs.md) | SLURM 122。Ge 补齐冻结约束后两组旋转导数显著下降。Cd 在 48 进程下曾漏掉四项，分摊前筛选恢复径向一致性，旋转平台仍在。 |

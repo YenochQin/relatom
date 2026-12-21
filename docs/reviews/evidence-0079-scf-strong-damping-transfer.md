@@ -1,8 +1,8 @@
 # 证据 0079 · 作业 114：强阻尼下的提前确认、Zn 根残差和 Ni 同 κ 对照
 
 2026-12-19 · 实验包 `SCF-P2-113`，SLURM **114**，RelAtom `6017756` 加发包工作树。
-按 [Plan 0019 §6.2.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)
-和 [Plan 0022 §1.4](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)
+按 [Plan 0019 §5.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)
+和 [Plan 0019 §14.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)
 归档后只读复核。**R5 在三个持续强阻尼组的四档开发预算下全部提前确认。**
 单轮变化已小，后续多轮同向累积仍可很大。保留生产 `joint2`，暂不将 R5 用作生产退出条件。
 

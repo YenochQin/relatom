@@ -1,7 +1,7 @@
 # 证据 0090 · 共同径向内积与离散伴随
 
-2026-12-20 · 实验 122，SLURM **142**。对应 [Plan 19](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-和 [Plan 22 §1.11](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#111-实验-122-的共同内积与离散伴随)。
+2026-12-20 · 实验 122，SLURM **142**。对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+和 [Plan 0019 §14.11](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1411-实验-122-的共同内积与离散伴随)。
 本次复核时 HEAD 为 `7d8ef54`。径向实现以封存的实验 122 基础树及私有插桩为准。
 沿用[实验 121](evidence-0089-scf-exchange-kinetic.md)的基础源码、12 份保存态、68 份控制 WFN。
 

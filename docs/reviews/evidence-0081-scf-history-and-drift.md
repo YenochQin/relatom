@@ -1,8 +1,8 @@
 # 证据 0081 · P2.1 强阻尼的历史窗口、固定根对和剩余漂移
 
 2026-12-19 · RelAtom `6017756` 加当前离线分析工作树。依据
-[Plan 19 §6.2.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)
-和 [Plan 22 §1.4](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)，
+[Plan 0019 §5.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)
+和 [Plan 0019 §14.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)，
 只读[作业 114](evidence-0079-scf-strong-damping-transfer.md)的生产历史和
 [作业 115](evidence-0080-scf-eta-and-ni-rotation.md)离线恢复的探针表。**保留生产 joint2。**
 回看 20 轮可作下一次独立验证的保守参照。固定根对的分段外推能辨认持续慢衰减，但已发现延迟超预算反例。

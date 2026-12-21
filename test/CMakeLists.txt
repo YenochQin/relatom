@@ -336,6 +336,18 @@ if(Python3_Interpreter_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_history.py")
     set_tests_properties(scf_history_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_constraint_screen_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_constraint_screen.py")
+    set_tests_properties(scf_constraint_screen_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_constraint_history_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_constraint_history.py")
+    set_tests_properties(scf_constraint_history_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_causal_drift_analysis COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_causal_drift.py")
+    set_tests_properties(scf_causal_drift_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     add_test(NAME scf_replay_analysis COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_replay.py")
     set_tests_properties(scf_replay_analysis PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77

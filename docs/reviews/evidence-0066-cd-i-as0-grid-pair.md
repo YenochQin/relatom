@@ -1,6 +1,6 @@
 # 证据 0066 · Cd I 偶 AS0 方法 1 的 G0、G1 网格对照
 
-2026-12-19 · RelAtom `6017756` 加当前工作树。[Plan 0022 §5.4](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#54-分离容差与网格误差)、
+2026-12-19 · RelAtom `6017756` 加当前工作树。[Plan 0019 §6.6](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#66-分离容差与网格误差)、
 [Plan 0001](../plans/plan-0001-radial-grid-validation.md)。检验显式固定 ACCY 时，径向步长是否影响
 [方法 1](evidence-0065-cd-i-as0-radial-methods.md)的原始试解平台。
 

@@ -1,7 +1,7 @@
 # 证据 0065 · Cd I 偶 AS0 谱学轨道方法 1 与 2 配对
 
-2026-12-19 · [Plan 0022 §5.3](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#53-径向匹配与范数修正)、
-[Plan 0019 §1.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-as0-非默认输入的只读评价)。
+2026-12-19 · [Plan 0019 §6.5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#65-径向匹配与范数修正)、
+[Plan 0019 §3.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#33-as0-非默认输入的只读评价)。
 复用[证据 0063](evidence-0063-cd-i-as0-joint2-restart.md)的串行 Release 程序，RelAtom `6017756`
 加当时工作树，GNU Fortran 16.2.1，单线程 OpenBLAS。
 

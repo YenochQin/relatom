@@ -30,7 +30,7 @@
 [证据 0055](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)复现 Zn I 奇宇称 AS2 的第 9 轮停止，
 并核对第 18、19 轮联合停止与 100 轮固定预算轨迹。[E4 首阶段](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
 已核对轨道误差平台及给定势场的内部残差，快照重建与阈值标定仍待完成。
-后续改进按 [Plan 0022](plan-0022-scf-radial-quality-and-orbital-scheduling.md) 的阶段和验收条件推进。
+后续改进按 [Plan 0019 §5.1](plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) 的阶段和验收条件推进。
 
 **大型实算待验。** [第 6 节](#6-ge-i-p6-奇宇称-as5-复算)规定当前版本的 Ge I P6 奇宇称 AS5 完整 MCDHF
 和分组 CI 对照。与 [Plan 0020 P4](plan-0020-mpi-davidson-consistency.md#6-ge-i-p6-奇宇称-as5-复算)
@@ -197,15 +197,15 @@ $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+
 - [x] **E4 · 平台与内部残差。** [证据 0056](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
   分析原始试探尺度、同 κ 投影和整轮接纳的差异。[只读内核](../../src/lib/wavefunction_quality/radial_equation_defects.f90)
   对给定场计算离散缺陷和独立导数残差。制造解与生产积分器行检查通过。
-- [ ] **E4 · 平台分解与快照重建。** 按 [Plan 0022 A–B](plan-0022-scf-radial-quality-and-orbital-scheduling.md)
+- [ ] **E4 · 平台分解与快照重建。** 按 [Plan 0019 §3.4](plan-0019-wavefunction-quality-and-orbital-damping.md#34-同轮快照与恢复)
   逐次记录试探、归一化、同 κ 投影和裁尾的影响。沿用 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)
   绑定同轮文件，重建并核对密度、乘子、直接势和完整交换源。
-- [ ] **E4 · 残差与标定。** 按 Plan 0022 C–D 在只读副本上比较无阻尼试解、离散缺陷和导数残差。
+- [ ] **E4 · 残差与标定。** 按 [Plan 0019 §6](plan-0019-wavefunction-quality-and-orbital-damping.md#6-径向方程与正交约束改进) 和 [§11.1](plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证) 在只读副本上比较无阻尼试解、离散缺陷和导数残差。
   分别代入原始及重估束缚能，核对原点、匹配、外端、网格和内层精度。先在 Zn I 定位，再跨体系复验。
   标定前不将径向方程残差加入停止规则。
 - [ ] **E · Ge I 实算。** 对照 M-F、M-L、M-J 的共同轨迹和最终文件，核查历史第 28 轮之后的变化。
   以 CI-J 对 CI-L 隔离停止规则对最终能级的影响。E4 另验场重建与边界。
-- [ ] **E4 后续可选实验 · 轨道调度。** 按 Plan 0022 E 先记录候选，再试验临时跳过一次并强制复核。
+- [ ] **E4 后续可选实验 · 轨道调度。** 按 [Plan 0019 §10.2](plan-0019-wavefunction-quality-and-orbital-damping.md#102-暂缓单轮跳过实验) 的重启条件，先记录候选，再试验临时跳过一次并强制复核。
   保留物理冻结集合，局部轮不能确认收敛。分别验收最终质量和端到端成本。
 - [ ] 按 [Plan 0001](plan-0001-radial-grid-validation.md) 分开改变编译容量、网格步长、外端、原点尺度和 ACCY。
   保持各入口点核与有限核默认值和 ACCY 初始化顺序。记录[节点计数](../../src/lib/core/radial_node_count.f90)
@@ -327,7 +327,7 @@ M-L、M-J 用于实测退出路径，离线推演不能代替独立启动。若�
 ### 6.3 逐轮采集与 E4 判读
 
 生产 `fixed` 仍覆盖写出 `.wfn` 和 `.mix`，不会自动保留逐轮快照。
-按[Plan 0022 A–C](plan-0022-scf-radial-quality-and-orbital-scheduling.md)验收采集路径后再用于正式同轮评价。
+按[Plan 0019 §3.4](plan-0019-wavefunction-quality-and-orbital-damping.md#34-同轮快照与恢复)验收采集路径后再用于正式同轮评价。
 临时采集器若仅复制已完成的文件，须与无采集器的生产终点对照，并注明缺失的中间数组及评价边界。
 M-F 若同时用于 E4 的同轮评价，须在逐轮采集路径就绪后启动，否则需另行复算。候选退出点无法预先确定，
 宜保留每轮文件。按五块阶数和 17 个目标根估算，每份混合流约含 9.76×10⁶ 个系数，约 78 MB，240 轮约 19 GB。

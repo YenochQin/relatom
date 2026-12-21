@@ -1,6 +1,6 @@
 # SCF 报告格式与配对清单草案
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 归档 Plan 0019 的接口设想，保留原文中的条件和例子。统一报告器、退出码扩展、通用 `compare` 和 `experiment.toml` 驱动均不列入当前交付。

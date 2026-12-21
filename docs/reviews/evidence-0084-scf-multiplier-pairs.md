@@ -3,8 +3,8 @@
 2026-12-20 · 实验包 `SCF-Pairs-118`，实际 SLURM 作业 **122**。以发包源码、插桩与回传清单为准。
 复核时 HEAD 为 `db94641`，加未提交工作树。包内的[配对](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)
 和[约束源](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90)两份源码与复核时工作树逐字节相同。
-对应 [Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-和 [Plan 22 §1.7](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#17-作业-118-的跨体系乘子回归)。
+对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+和 [Plan 0019 §14.7](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#147-作业-118-的跨体系乘子回归)。
 
 **Ge 证实了冻结配对缺失会留下旋转平台。Cd 证实了进程分摊能改变筛选结果。**
 完整修复消除了本批 Cd 的漏项，仍留下约 −7.82e−8 Eh/rad 的场投影导数。

@@ -1,7 +1,7 @@
 # 证据 0064 · SCF 接纳步长、阻尼守卫与无阻尼试解的离线对照
 
-2026-12-19 · RelAtom `6017756` 加当前工作树。[Plan 0019 §6.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#62-停止判据与独立评价分离)、
-[Plan 0022 §1.1](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#11-轨道收敛联合实施顺序)。
+2026-12-19 · RelAtom `6017756` 加当前工作树。[Plan 0019 §5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#5-scf-收敛判据与剩余误差估计)、
+[Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照)。
 仅复读[作业 105、106](evidence-0062-scf-cd-zn-return-and-parent-orbitals.md)，未运行求解器。
 
 **严格要求所有轨道都停止混合，只改变了 Cd AS1 的确认点。** 它比单用接纳步长晚 24 轮，

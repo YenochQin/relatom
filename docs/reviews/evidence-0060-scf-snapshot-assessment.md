@@ -1,7 +1,7 @@
 # 证据 0060 · 从同一份 EOL 快照复核保存根和变分轨道
 
 2026-12-19 · [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) P3–P4 与
-[Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) C。
+[Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) C。
 基线为 RelAtom `6017756` 加未提交的快照和评价改动。构建期间工作树中已有的内存默认值变更进入了该提交。
 [操作与字段](../../src/apps/mcdhf/README.md#同轮保存态评价)。
 

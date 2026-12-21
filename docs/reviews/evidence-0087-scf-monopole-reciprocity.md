@@ -1,7 +1,7 @@
 # 证据 0087 · 冻结轨道重采样与直接单极积分次序
 
-2026-12-20 · 实验 120，SLURM **126**。对应 [Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-和 [Plan 22 §1.9](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#19-实验-120-的径向求积互易性)。
+2026-12-20 · 实验 120，SLURM **126**。对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+和 [Plan 0019 §14.9](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#149-实验-120-的径向求积互易性)。
 沿用[作业 125](evidence-0086-scf-rotation-grid.md)的串行基础源码、角文件、原始初猜和 12 份末态。
 复核时 HEAD 为 `ef50fbb`。所引积分、势和矩阵组装源码与发包基础树一致。三个积分方向只在实验包内实现。
 

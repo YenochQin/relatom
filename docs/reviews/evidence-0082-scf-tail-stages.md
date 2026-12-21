@@ -1,8 +1,8 @@
 # 证据 0082 · 作业 116 的阻尼、归一化、正交化与两次裁尾
 
 2026-12-19 · 116 专用包以 RelAtom `6017756` 加 114 发包工作树为基础，分析时仓库 HEAD 为 `db94641`。
-对应 [Plan 19 §6.2.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#623-p22-同保存态裁尾对照)、
-[Plan 22 §1.5](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#15-p22-作业-116-的独立裁尾回放)。
+对应 [Plan 0019 §6.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#64-p22-同保存态裁尾对照)、
+[Plan 0019 §14.5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#145-p22-作业-116-的独立裁尾回放)。
 
 **同一份试解在强阻尼下会跨过裁尾阈值。原路径上的初裁通常已经清掉尾部，但跳过初裁后，末裁往往能得到同样的最终距离。**
 单看末裁的增量会低估它单独起作用的能力。强阻尼下的提前确认仍应优先检查主体偏差与能量余程。

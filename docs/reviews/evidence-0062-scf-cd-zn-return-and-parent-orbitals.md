@@ -1,6 +1,6 @@
 # 证据 0062 · Cd I、Zn I 同轮评价回传及 AS0 轨道来源
 
-2026-12-19 · [Plan 0022 D](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)、
+2026-12-19 · [Plan 0019 §11.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证)、
 [Plan 0019 P3–P4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md)。
 本轮只复读服务器作业 105、106 和历史存档。未启动新求解或提交作业。
 

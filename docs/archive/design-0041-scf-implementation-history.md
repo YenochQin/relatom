@@ -1,6 +1,6 @@
 # SCF 评价实施沿革与原阶段清单
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 本页按 Plan 0019 的原始章节保留历次决策、旧进度表和未决分支。文中的“尚未实现”和 P0–P6 均取记录当时的含义。
@@ -8,13 +8,13 @@
 
 ## 原计划导言
 
-2026-12-19 · `6017756` 加未提交的同轮评价工作树。按 [Plan 0022 §1.1](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#11-轨道收敛联合实施顺序)
+2026-12-19 · `6017756` 加未提交的同轮评价工作树。按 [Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照)
 推进。**[第 6.2 节的离线停止对照](../reviews/evidence-0064-scf-offline-stopping.md)已完成首轮探索**。
 [作业 112](../reviews/evidence-0077-cd-i-as1-eta-replay.md)已完成 P0 逐轮 η 分解。[P1 开发集对照](../reviews/evidence-0078-cd-i-as1-stop-screens.md)已完成，见 §6.2。
-[P2.0 通用离线框架](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)已实现。[作业 113](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)已由[作业 114](../reviews/evidence-0079-scf-strong-damping-transfer.md)完成生产采集。
+[P2.0 通用离线框架](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)已实现。[作业 113](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)已由[作业 114](../reviews/evidence-0079-scf-strong-damping-transfer.md)完成生产采集。
 本轮 P0–P3 指 Plan 0022 §1.1 的实施优先级，§8 保留原项目分项编号。
 用途预算和新留出验证待定。现行默认仍为 `joint2`。`assessed2` 是候选规则的暂名，尚无在线入口。
-第 7 节阻尼实验限于归因回归和难例固定预算对照。历史实施记录见[第 8.3 节](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#83-实施记录)。
+第 7 节阻尼实验限于归因回归和难例固定预算对照。历史实施记录见[Plan 0019 §14.1.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1413-实施记录)。
 
 ### 1.2 首个判别算例
 
@@ -104,7 +104,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
   此 EOL 特例的泛函等价于 EAL。精确全根求和下，轨道场不依赖块内 CI 混合角，但各根和性质仍依赖
   本征向量。缺根或块内不等权时禁用此简化；AS0 不能验证部分选根 EOL 的轨道与 CI 反馈。
 
-停止判据和父层传递的验收见 [Plan 0022 §5.2](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#52-as0-全谱学轨道重启与父层验收)。
+停止判据和父层传递的验收见 [Plan 0019 §8.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#81-as0-全谱学轨道重启与父层验收)。
 
 ## 6.1 旧阻尼分支的缺口与对照约定
 
@@ -214,7 +214,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 
 ### 6.2.3 P2.2 同保存态裁尾对照
 
-- **当时已完成** · [作业 116 设计](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#15-p22-作业-116-的独立裁尾回放)已完成计算包准备，
+- **当时已完成** · [作业 116 设计](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#145-p22-作业-116-的独立裁尾回放)已完成计算包准备，
   固定场、CI、网格、ACCY 与径向方法。在同一份试解上分开初次归一、阻尼、混合再归一、第一次裁尾、
   冻结和变分伙伴投影、正交再归一和第二次裁尾。基准仍按 §4.3 计算。
 - **当时已完成** · 逐轨道对齐 115 原 η、各阶段到归一化保存态的距离、相邻向量差和 114 生产梯形 A。
@@ -228,7 +228,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 
 ### 6.2.4 P2.3 Ni 同 κ 联合驻定性
 
-- **当时已完成** · [作业 117](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#16-p23-作业-117-的-ni-联合驻定性)已制作独立实验包。
+- **当时已完成** · [作业 117](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#146-p23-作业-117-的-ni-联合驻定性)已制作独立实验包。
   沿用 14 CSF、全 14 根非等权 EOL。以 115 的旋转差分和 116 的试解 P/Q 为同态锚点。
   捕获实际更新次序与同 κ 正交次序的独立对照，生产停止、裁尾和阻尼触发保持原实现。
 - **当时已完成** · 对 a = 3s、b = 4s，以保存的另一列为测试方向，计算
@@ -248,36 +248,36 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
   Ge 3s/5s、3p−/4p− 补齐配对后 |G| 分别降至原值的约 1/979、1/165，首轨道裁尾后 η 变化很小。
   160 个末态轨道的完整 η 均由尾部主导。Cd 48 进程下分摊前筛选消除了漏项，3s/5s 的
   |G| 仍约 7.82e−8 Eh/rad。Zn 同布局四组逐轮 WFN/MIX 相同。详见
-  [Plan 22 §1.7](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#17-作业-118-的跨体系乘子回归)。
-- **当时已完成** · [实验 119 的独立回放与网格对照](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#18-实验-119-的旋转导数与网格对照)
+  [Plan 0019 §14.7](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#147-作业-118-的跨体系乘子回归)。
+- **当时已完成** · [实验 119 的独立回放与网格对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#148-实验-119-的旋转导数与网格对照)
   已制包。使用 122 的 7 份串行末态及原始角文件，另设 12 条新轨迹。区分原末点、统一末点和重复零角。
 - **当时已完成** · [实验 119，SLURM 125](../reviews/evidence-0086-scf-rotation-grid.md)已归档。
   590 点 Cd 的 G 与固定 CI 整周能量导数均约 −7.824e−8 Eh/rad，统一零填充末点未改变零角能量或 G。
   1179 点 Ge 两组和 Zn 出现异号。38 个末态轨道尾部 η 与完整 η 的比值均超过 0.999。
-- **当时已完成** · 已制作[实验 120 的径向求积互易性包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#19-实验-120-的径向求积互易性)。
+- **当时已完成** · 已制作[实验 120 的径向求积互易性包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#149-实验-120-的径向求积互易性)。
   复用 125 的 12 份末态，固定原 CI 与变分列。单独生成同网格 2p、3d，区分重求、抽稀回插和积分次序。
 - **当时已完成** · [实验 120，SLURM 126](../reviews/evidence-0087-scf-monopole-reciprocity.md)已归档。
   变分密度在外层时，对角直接 F⁰ 最大导数差降至 3.41e−13 Eh/rad，总量仍达 7.70e−11。
   1179 点同一供体抽稀并自适应插回可重现方向差。737 点单改 2p、3d 会解除部分伙伴间的抵消。
   52 条 REVIEW 均为 Ge 供体早期相对阻尼，未检验强阻尼停止风险。
-- **当时已完成** · 已制作[实验 121 的交换与动能回放包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#110-实验-121-的交换积分与单电子动能)。
+- **当时已完成** · 已制作[实验 121 的交换与动能回放包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1410-实验-121-的交换积分与单电子动能)。
   封存 126 的 68 份控制波函数，沿用原 CI 和 EOL 权重，独立记录各秩交换、动能分项、矩阵与合场求积起点。
 - **当时已完成** · [实验 121，SLURM 129](../reviews/evidence-0089-scf-exchange-kinetic.md)已复现 126 的 1,712 份角点记录。
   交换次序差与动能交叉积分反对称部分解释了非 F⁰ 整周均值，68 组扣除预测后最大剩余 2.36e−14 Eh/rad 以内。
   原起点改首段拟合未见可分辨的总量变化。统一起点能减弱角度起伏，却使 Cd 737 点原态的平均差增大。
-- **当时已完成** · 已制作[实验 122 的共同内积与离散伴随包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#111-实验-122-的共同内积与离散伴随)。
+- **当时已完成** · 已制作[实验 122 的共同内积与离散伴随包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1411-实验-122-的共同内积与离散伴随)。
   保留作业 129 的两组历史对照，另设线性径向核及直接单极项对照。新分支沿用原序号。
 - **当时已完成** · [实验 122，SLURM 142](../reviews/evidence-0090-scf-discrete-adjoint.md)已归档。36 组中 35 组联合修正后平均偏差绝对值下降，
   34 组峰值下降，仅 18 组二次谐波下降。保留历史对照的 REVIEW 记录。
-- **当时已完成** · 已制作[实验 123 的 H 装配精度与分项核对包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#112-实验-123-的-h-装配精度与分项核对)。
+- **当时已完成** · 已制作[实验 123 的 H 装配精度与分项核对包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1412-实验-123-的-h-装配精度与分项核对)。
   沿用 142 的 joint 输入和原 48 点，增加交错 48 点。高精度对照不回写实际矩阵。
 - **当时已完成** · [实验 123，SLURM 143](../reviews/evidence-0091-scf-hamiltonian-precision.md)已归档。全 96 点的 36 组中，对角元累加均为最大二次谐波来源。
   平移减法逐次精确。仅在平移后合并对角补偿量的离线对照中，36 组谐波和峰值均下降。
-- **当时已完成** · 已制作[实验 124 的对角补偿与轨道更新包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#113-实验-124-的对角补偿与轨道更新)。
+- **当时已完成** · 已制作[实验 124 的对角补偿与轨道更新包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1413-实验-124-的对角补偿与轨道更新)。
   分别设置同输入矩阵对照和独立 SCF 轨迹。原始、平移后合并补偿与宽精度三路均保留。
 - **当时已完成** · [实验 124，SLURM 144](../reviews/evidence-0092-scf-neumaier-downstream.md)已复核。late 与 wide 的 1,212 对 MIX、WFN 逐字节相同。
   相对 base，第 0 轮出现矩阵和 CI 差，第 1 轮传入 P/Q。没有换根或停止分支变化。
-- **当时已完成** · 已制作[实验 125 的大块 Davidson 与 MPI 对照包](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#114-实验-125-的大块-davidson-与-mpi-对照)。
+- **当时已完成** · 已制作[实验 125 的大块 Davidson 与 MPI 对照包](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1414-实验-125-的大块-davidson-与-mpi-对照)。
   Zn 奇 AS2 和 Cd 偶 AS1 均只取部分根。在保持各块总权重的条件下改变块内 EOL 权重。
 - **当时待验** · 待回传检查迭代路径、归并误差、根身份和 P/Q 首差。另验动能修正对点值的影响。
   实验 124 固定 100 轮末各方法仍有 6 组未通过轨道检查。

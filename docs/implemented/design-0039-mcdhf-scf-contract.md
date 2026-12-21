@@ -1,6 +1,6 @@
 # MCDHF 同轮评价与停止策略的现行契约
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 本页区分生产路径、只读评价和离线分析。数值定义见[指标参考](../reference/design-0040-scf-quality-metrics.md)。
@@ -41,7 +41,7 @@
 **独立性限于进程与状态。** [场回放](../reviews/evidence-0059-scf-snapshot-replay.md)和
 [保存态评价](../reviews/evidence-0060-scf-snapshot-assessment.md)复用生产矩阵、势和试解核；
 正逆序一致能检查状态污染，不能排除共有实现错误。[制造解和 13 点导数模板](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
-提供不同的数值检查，仍须核对输入场。Plan 0019 §1.4 迹校验及 §4.4 方向导数另作交叉验证。
+提供不同的数值检查，仍须核对输入场。Plan 0019 §3.3 迹校验及 §4.4 方向导数另作交叉验证。
 
 只读路径不得执行整轮 SCF 或改写输入。矩阵阶段一块用完立即释放，保留原始根和权重。
 `csf_count` 在装配过程中会切换为块大小，离开过程时须恢复全局值。对快照和游标使用不同对象，
@@ -98,7 +98,7 @@ D2 同轨道乘积恰为零时走增强分支。负系数仍表示固定阻尼�
 
 ### 6.2.1 P2.0 通用离线评价
 
-[作业 113 的实验矩阵](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)
+[作业 113 的实验矩阵](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)
 只采集固定预算生产轨迹。决策使用当前及历史轮，评分只在确认轮确定之后读取后续数据。现有
 `joint2`、S、阻尼历史、更新顺序、追加改善、裁尾和能量检查均保持原行为。
 

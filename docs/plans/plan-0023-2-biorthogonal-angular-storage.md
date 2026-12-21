@@ -1,6 +1,6 @@
 # Plan 0023-2 · 双正交轨道与 CI 向量补偿变换
 
-2026-12-19 制定，2026-12-20 完成取整修复、合成回归和诊断代码。已切换到分行保存的 CSF 整数占据表，MCP 仅存非对角转移。[作业 123、124](../reviews/evidence-0085-zn-biorthogonal-acceptance.md) 已回传。已接受作业 123 定位的同键浮点累加位差，切换到[稳定计数排序](#stable-counting-sort)。[作业 127、128](../reviews/evidence-0088-zn-biorthogonal-stable-sort.md) 已对照排序性能。BIO-TRAN 已切换到分列布局，生产规模及多节点中断恢复仍待验收。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+2026-12-19 制定，2026-12-20 完成取整修复、合成回归和诊断代码。已切换到分行保存的 CSF 整数占据表，MCP 仅存非对角转移。[作业 123、124](../reviews/evidence-0085-zn-biorthogonal-acceptance.md) 已回传。已接受作业 123 定位的同键浮点累加位差，切换到[稳定计数排序](#stable-counting-sort)。[作业 127、128](../reviews/evidence-0088-zn-biorthogonal-stable-sort.md) 已对照排序性能。BIO-TRAN 已切换到分列布局，[生产规模对照和单节点中断恢复已通过](../reviews/evidence-0095-zn-biorthogonal-cols.md)，多节点仍待验收。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 计算目标与现状
 
@@ -213,7 +213,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 通过选定阶段、逐字节产物和 E1 检查后，导出带摘要的 frozen 目录，保留输入、双侧变换文件和 manifest，排除私有缓存。仅有性能报告时不标记为已交付。
 
 本地单节点双进程合成夹具已验证截尾、缺失、混合代次、发布分片和最终清单前中断。恢复后 4/4 片复用，无遗留专用暂存。解包后独立重读冻结夹具得到相同 E1 CSV。
-双电子重复键串行夹具 8 条贡献、4 个重复键和 80 个向量元素均一致。真实 Zn 生产规模、跨节点恢复和 Zn 冻结交付仍需服务器结果验证。
+双电子重复键串行夹具 8 条贡献、4 个重复键和 80 个向量元素均一致。[作业 130、132](../reviews/evidence-0095-zn-biorthogonal-cols.md) 已确认真实 Zn 两套算例最终产物逐字节一致。AS2 已冻结并完成单节点恢复。跨节点恢复和完整规模 E1 尚未验证。
 
 ## 5. 交付与否决条件
 

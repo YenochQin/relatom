@@ -1,6 +1,6 @@
 # 证据 0061 · Zn I 历史停止点漂移与 Cd I 留出复验准备
 
-2026-12-19 · [Plan 0022 D](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) 与
+2026-12-19 · [Plan 0019 §11.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证) 与
 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md)。仅复读历史文件、准备输入与脚本。
 未运行角系数生成、SCF、独立试解或调度提交。当前源码基线为 `6017756` 加未提交的同轮评价实现。
 本轮只建立后续漂移参照。[证据 0060](evidence-0060-scf-snapshot-assessment.md)的微型夹具验证和真实原子的判据标定分开记录。

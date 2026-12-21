@@ -1,11 +1,11 @@
 # SCF 实验 112–124 的方案与证据索引
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 按 Plan 0022 旧编号保存实验设计、回传结果与适用边界。本文汇集原有证据，不新增计算。
 以下“已制包”“待回传”等均指各阶段当时的状态。判断结论以相应证据页及其后续更正为准。
-实验 125 见[当前试验](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#114-实验-125-的大块-davidson-与-mpi-对照)。
+实验 125 见[当前试验](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1414-实验-125-的大块-davidson-与-mpi-对照)。
 
 ## 原计划导言
 
@@ -13,7 +13,7 @@
 本计划细化 [Plan 0021 E4](../plans/plan-0021-runtime-correctness-and-scaling.md)，负责 SCF 侧证据与对照；
 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 定义指标和停止规则。
 
-**实验 113 已由服务器作业 114 完成。** [跨体系复核](../reviews/evidence-0079-scf-strong-damping-transfer.md)发现强阻尼下 R5 提前确认。 [实验矩阵与验收](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)。
+**实验 113 已由服务器作业 114 完成。** [跨体系复核](../reviews/evidence-0079-scf-strong-damping-transfer.md)发现强阻尼下 R5 提前确认。 [实验矩阵与验收](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)。
 P1 的 Cd 开发集离线对照已完成。 [证据 0078](../reviews/evidence-0078-cd-i-as1-stop-screens.md)
 用[作业 111](../reviews/evidence-0076-cd-i-as1-exchange-pair.md)和[作业 112](../reviews/evidence-0077-cd-i-as1-eta-replay.md)
 比较了 47 组规则及参数。持续同向漂移已做离线复核，裁尾顺序已用独立回放复验，根精度另查，另登记用途预算与留出名单。
@@ -27,16 +27,16 @@ P1 的 Cd 开发集离线对照已完成。 [证据 0078](../reviews/evidence-00
 | 优先级 | 工作 | 交付与决策 |
 |---|---|---|
 | P0 · 逐轮复验完成 | [Plan 0019 §4.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#43-无阻尼单轨道试解与接纳步长)定义四项 η。复用作业 111 的三条完整轨迹 | [证据 0077](../reviews/evidence-0077-cd-i-as1-eta-replay.md)已复核 351 次调用，正式用途标定仍待完成 |
-| P1 · 开发集离线对照完成 | [Plan 0019 §6.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#62-停止判据与独立评价分离)比较 A、无混合守卫、间隔和裁尾后 η | [四档探索性对照](../reviews/evidence-0078-cd-i-as1-stop-screens.md)已复核，正式标定仍受 §5 限制 |
-| P2.0 · 框架和首批输入 | [Plan 0019 §6.2.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)拆分读取、决策、评分 | [作业 113](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)含 Cd 同布局参考共十组，已完成生产采集 |
+| P1 · 开发集离线对照完成 | [Plan 0019 §5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#5-scf-收敛判据与剩余误差估计)比较 A、无混合守卫、间隔和裁尾后 η | [四档探索性对照](../reviews/evidence-0078-cd-i-as1-stop-screens.md)已复核，正式标定仍受 §5 限制 |
+| P2.0 · 框架和首批输入 | [Plan 0019 §5.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)拆分读取、决策、评分 | [作业 113](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)含 Cd 同布局参考共十组，已完成生产采集 |
 | P2.1 · 历史与剩余漂移 | [固定根对离线复核](../reviews/evidence-0081-scf-history-and-drift.md) | 已比较等长窗口与分段外推，延长轨迹与新留出待验证 |
-| P2.2 · 独立裁尾回放 | [作业 116](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#15-p22-作业-116-的独立裁尾回放) | [回传复核完成](../reviews/evidence-0082-scf-tail-stages.md)，生产裁尾策略保持不变 |
-| P2.3 · 同 κ 联合驻定性 | [作业 117](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#16-p23-作业-117-的-ni-联合驻定性)与[实验 118](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#17-作业-118-的跨体系乘子回归) | [实验 119](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#18-实验-119-的旋转导数与网格对照)与[实验 120](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#19-实验-120-的径向求积互易性)已复核，[实验 121](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#110-实验-121-的交换积分与单电子动能)定位了均值与起伏的不同来源 |
+| P2.2 · 独立裁尾回放 | [作业 116](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#145-p22-作业-116-的独立裁尾回放) | [回传复核完成](../reviews/evidence-0082-scf-tail-stages.md)，生产裁尾策略保持不变 |
+| P2.3 · 同 κ 联合驻定性 | [作业 117](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#146-p23-作业-117-的-ni-联合驻定性)与[实验 118](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#147-作业-118-的跨体系乘子回归) | [实验 119](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#148-实验-119-的旋转导数与网格对照)与[实验 120](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#149-实验-120-的径向求积互易性)已复核，[实验 121](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1410-实验-121-的交换积分与单电子动能)定位了均值与起伏的不同来源 |
 | P2.4 · 单因素与迁移 | §5.4 按需隔离裁尾参数；复验修复后的 Zn、Cd 和多变分同 κ 体系 | 分开统计快照副本换裁尾与改变生产裁尾后重算的影响。历史交换源版本只作机制参照 |
-| P3 · 决策 | 规则冻结后用新留出检验误放、误拒及探针成本 | 通过后再考虑可选 `assessed2`。保留独立的 [AS0 非默认输入回放](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-as0-非默认输入的只读评价)验收 |
+| P3 · 决策 | 规则冻结后用新留出检验误放、误拒及探针成本 | 通过后再考虑可选 `assessed2`。保留独立的 [AS0 非默认输入回放](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#33-as0-非默认输入的只读评价)验收 |
 
 **暂缓**方法 5（§5.5）、全面拆分容差、交叉重启矩阵和轨道跳过（§6）。
-D3 在线调权与 D4 联合外推按 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-基于轨道残差的加速实验) 分别判断是否重启。
+D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#73-基于轨道残差的加速实验) 分别判断是否重启。
 保留 `joint2` 和已有 `limit`；本计划不授权运行计算、替换父层或改变默认值。
 
 ### 1.2 P0 作业 112 逐轮回放
@@ -157,7 +157,7 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §6.3](../plans/plan-0019-wavef
 
 - **当时已完成** · Ni-Stationarity-117 仅在发包副本中插桩。48 个原始角分片、每进程一线程，单节点。
   117 份历史保存态及 16 组新 fixed 对照，共 2,050 个新外层轮次，341 次 MPI 调用。
-  以 [Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性) 的带符号投影分解为主。
+  以 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性) 的带符号投影分解为主。
 - **当时已完成** · 同态干预。对 B 第 100、B50 第 150、B90 第 139 和 300 轮，分别补 1s、2s、两者，
   或仅改变 3s–4s 的共用乘子为 u、v、加权和式。核对未扰动的场导数和固定 CI 差分，检查源项是否被小量筛选跳过。
 - **当时已完成** · 新轨迹。590 点原设置、两项冻结约束的 2×2 对照、更新与 Schmidt 次序的 2×2 对照、

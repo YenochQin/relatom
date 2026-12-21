@@ -148,4 +148,4 @@ GNU 16.2.1 Check 和 Release 均构建串行及 MPI 程序，定向测试各 8/8
 源文件来自 `temp/tests/zn-scf-stop.ZWnOxCv5` 的 `fixed/history`、`trial.csv`、`accepted.csv`、
 `radial_steps.csv` 及 `orbitals.csv`。本阶段没有得到 Zn I 的完整径向方程残差，没有执行跳过轨道的实验，
 没有修改生产停止条件。后续应先重建同轮场，分开做原点、匹配、外端及网格收细检查，再跨体系标定。
-实施顺序、所需记录、失败处理和轨道调度的对照方案见 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+实施顺序、所需记录、失败处理和轨道调度的对照方案见 [Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照)。

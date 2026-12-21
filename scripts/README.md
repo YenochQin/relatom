@@ -69,9 +69,60 @@ set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
 - updates.csv 保留更新序号、追加标志、尝试与实际混合；orbitals.csv 保留标签、方法、有效末点和节点；
   kappa.csv 只在存在多条同 κ 变分轨道时生成。相邻轮和全部后续轮的子空间与旋转量分开记录。
   对每个确认点同时比较未来最坏单根、间隔、径向和 CI 漂移。后续有效性未通过时标记 unverified_future。
-  评分和比较窗口见 [Plan 0019 §6.2.1](../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)。
+  评分和比较窗口见 [Plan 0019 §5.2](../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)。
 - 默认两级确认的第一层要求 A、单根与间隔同时满足。历史 P1 的第一层仅使用 A 与间隔，
   复现下方 Cd AS1 的旧分析时在命令末尾加 `--p1`。
+
+### MPI 固定轨迹的受约束峰值
+
+[scf_constraint_screen.py](scf_constraint_screen.py) 仅读取多 rank、每个 κ 只有一条变分轨道、
+每轮每条轨道更新一次的 fixed EOL 记录。目录须包含 stdout.log 的完整 SCF sample、
+描述符文件和从 sweep-0 开始的连续 snapshots。以归档的作业 146 为例，从 RelAtom 根目录执行。
+
+```fish
+set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
+set run_dir "$PWD/../temp/tests/davidson125-job146/davidson125-146-2hpbavlk/cd/mpi/standard/base"
+set work_dir (mktemp -d "$PWD/../temp/tests/constraint.XXXXXXXX")
+"$python_bin" -B scripts/scf_constraint_screen.py "$run_dir" "$work_dir/screen"
+```
+
+输出 updates.csv、partners.csv、sweeps.csv 和 scores.csv。without_partner 为仅省去该冻结方向后重算的
+共同支撑峰值。scores 的 20 和 all 分别截取后续最多 20 轮和全部已观察余程，observed 为实际长度。
+tracked 只核对所选根内的匹配。空白表示无候选或无后续数据。仅用于[离线归因](../docs/reviews/evidence-0097-mpi-lbl-constraint-screen.md)，不修改生产停止或裁尾。
+
+### 联合同态响应与历史保护
+
+[scf_constraint_history.py](scf_constraint_history.py) 对齐已核验的 MPI 生产轨迹、合并的根与观测表、
+同态回放和上一步受约束峰值表。仅离线评估。从 RelAtom 根目录运行，输出目录须不存在。
+
+```fish
+set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
+set tests (path normalize "$PWD/../temp/tests")
+set work_dir (mktemp -d "$tests/history.XXXXXXXX")
+"$python_bin" -B scripts/scf_constraint_history.py "$tests"/p2-job114.*/p2-114-*/ "$tests"/tail-job116.*/join "$tests"/tail-job116.*/replay-116-*/ "$work_dir/check" --case cd_relative "$tests/mpi-joint-screen/screen.pUgPhbzx/114-cd_relative"
+```
+
+可重复传入 `--case`。same_state.csv 保留第 k 轮独立未阻尼响应与第 k+1 轮生产更新。
+decisions.csv 的 missing 标注确认对中缺回放的轮次，未以邻轮代填。trace.csv 仅使用截至当前轮的历史。
+edges.csv 对受约束峰值与历史保护同时通过的首对计算连续预算区间，unsafe_until 给出观察到的超限段上界。
+各规则和评分限制见[证据 0098](../docs/reviews/evidence-0098-scf-constraint-history.md)。
+
+### MPI 余程预测与历史评分
+
+[scf_causal_drift.py](scf_causal_drift.py) 仅读取同 κ 单变分列的固定 MPI 历史。使用作业 114、116 和
+[实验 126 补点](../docs/reviews/evidence-0099-scf-constraint-supplement.md)的合并表，从 RelAtom 根目录运行。
+
+```fish
+set py (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
+set tests (path normalize "$PWD/../temp/tests")
+set work (mktemp -d "$tests/drift.XXXXXXXX")
+"$py" -B scripts/scf_causal_drift.py "$tests"/p2-job114.*/p2-114-*/ "$tests"/tail-job116.*/join "$tests/constraint126-job133/merged.csv" "$work/results" --case cd_d95 "$tests/mpi-joint-screen/screen.pUgPhbzx/114-cd_d95"
+```
+
+可重复传入 `--case`。trial 使用逐轮阻尼前试解，probe 只用已有的同态独立响应。trace 记录逐轮条件和连续对。
+decisions 中 first_observed 可能晚于更早缺测的候选对，此时 first 留空。forecasts 中 actual_* 以及
+orbitals 的 actual_step、actual_remaining 只用于事后评分。window 为后验观察长度，不截断几何预测。
+edges 给出稠密轨迹的连续预算分段。定义和局限见[证据 0100](../docs/reviews/evidence-0100-scf-causal-drift.md)。
 
 ### P2.1 历史窗口与剩余漂移
 

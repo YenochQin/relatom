@@ -3,8 +3,8 @@
 2026-12-20 · 实验 121，SLURM **129**。沿用[作业 126](evidence-0087-scf-monopole-reciprocity.md)
 的 68 份控制波函数与[作业 125](evidence-0086-scf-rotation-grid.md)的 12 份原始保存态。
 以实验包源码和私有插桩为准。复核时 HEAD 为 `72dd20c`，下文所引生产积分、场和组装例程与发包基础树相同。
-对应 [Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-与 [Plan 22 §1.10](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#110-实验-121-的交换积分与单电子动能)。
+对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+与 [Plan 0019 §14.10](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1410-实验-121-的交换积分与单电子动能)。
 
 **交换积分的内外层次序差和动能交叉积分的反对称部分解释了整周平均偏差。矩阵单项与合场的求积起点错开，
 可以另行产生显著的二次谐波。** 在原起点只换首段拟合，未见可分辨的总量变化。

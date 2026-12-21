@@ -1,8 +1,8 @@
 # 证据 0080 · 作业 115 的强阻尼 η 分解与 Ni 3s–4s 旋转
 
 2026-12-19 · RelAtom `6017756` 加[作业 114](evidence-0079-scf-strong-damping-transfer.md)发包工作树及 115 专用只读插桩。
-对应 [Plan 0019 §6.2.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#621-p20-通用离线评价)
-和 [Plan 0022 §1.4](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#14-p20-框架与作业-113)。
+对应 [Plan 0019 §5.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)
+和 [Plan 0019 §14.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)。
 
 **三个强阻尼组的提前确认主要表现为接纳步被压小、同向漂移仍在累积。**
 在最严格预算下，Cd 的独立试解还会保留生产混合后被裁掉的尾部。

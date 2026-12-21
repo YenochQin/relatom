@@ -1,7 +1,7 @@
 # 证据 0063 · Cd I 偶 AS0 全谱学轨道重启
 
 2026-12-19 · [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md)、
-[Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。使用[证据 0060](evidence-0060-scf-snapshot-assessment.md)
+[Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照)。使用[证据 0060](evidence-0060-scf-snapshot-assessment.md)
 的串行 Release 构建，RelAtom `6017756` 加当时工作树改动，GNU Fortran 16.2.1，单线程 OpenBLAS。
 
 **500 轮均未通过轨道判据。** 末轮 `limit iteration=500 energy=passed`，进程退出码 0。

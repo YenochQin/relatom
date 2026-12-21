@@ -1,8 +1,8 @@
 # 证据 0069 · Cd I 偶 AS0 加权迹与正交方向差分
 
 2026-12-19 · RelAtom `6017756` 加工作树，临时串行 Release 构建。
-[Plan 0019 §1.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-as0-非默认输入的只读评价)、
-[Plan 0022 §5.3](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#53-径向匹配与范数修正)。
+[Plan 0019 §3.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#33-as0-非默认输入的只读评价)、
+[Plan 0019 §6.5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#65-径向匹配与范数修正)。
 
 **G0 第 100 轮的四个外空间方向上，方法 1 保存态的能量方向导数绝对值均较小。**
 3p−、4p− 的差别最清楚。两份保存态仍有可分辨的一阶变化。

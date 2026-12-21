@@ -1,8 +1,8 @@
 # 证据 0068 · Cd I 偶 AS0 两份保存态的同场无阻尼交叉试解
 
 2026-12-19 · RelAtom `6017756` 加工作树，临时串行构建。
-[Plan 0019 §1.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-as0-非默认输入的只读评价)、
-[Plan 0022 §5.3](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#53-径向匹配与范数修正)。
+[Plan 0019 §3.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#33-as0-非默认输入的只读评价)、
+[Plan 0019 §6.5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#65-径向匹配与范数修正)。
 
 **两份保存态都更接近自身方法的数值固定点。** 对同一保存态，仅更换当前轨道的试解方法，
 投影后的最大 η 从 10⁻¹⁴ 或 10⁻¹² 量级增至约 2.8e−8。差异在无阻尼、无接纳的试解中仍然存在。

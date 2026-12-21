@@ -19,7 +19,7 @@ $0.01\,\mathrm{ACCY}$，等于阈值时保留。筛选依据不含进程数，�
 此举去掉显式的进程数依赖，无法消除浮点归约差。历史快照沿用原配对标签；
 要复现旧版本的分摊后筛选，需使用对应旧程序。参见
 [作业 117](../reviews/evidence-0083-ni-rotation-stationarity.md) 和
-[作业 118](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#17-作业-118-的跨体系乘子回归)。
+[作业 118](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#147-作业-118-的跨体系乘子回归)。
 
 ## 1. 从 EOL 变分到代码中的符号
 

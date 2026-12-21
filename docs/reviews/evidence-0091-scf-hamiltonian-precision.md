@@ -1,7 +1,7 @@
 # 证据 0091 · 联合修正后的 Hamiltonian 累加与二次谐波
 
-2026-12-20 · 实验 123，SLURM **143**。对应 [Plan 19](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-和 [Plan 22 §1.12](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#112-实验-123-的-h-装配精度与分项核对)。
+2026-12-20 · 实验 123，SLURM **143**。对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+和 [Plan 0019 §14.12](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1412-实验-123-的-h-装配精度与分项核对)。
 复核时 HEAD 为 `7d8ef54`，实际插桩以封存的 SCF-Precision-123 为准。
 
 **在 36 组全 96 点比较中，对角元累加都是最大的二次谐波来源。** 固定 CI 和场不变，

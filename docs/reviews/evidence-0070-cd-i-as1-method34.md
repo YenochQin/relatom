@@ -1,6 +1,6 @@
 # 证据 0070 · Cd I 偶 AS1 作业 107：5p−、5d− 分别切换方法 4
 
-2026-12-19 · [Plan 0022 §5.3](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#53-径向匹配与范数修正)。
+2026-12-19 · [Plan 0019 §6.5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#65-径向匹配与范数修正)。
 离线复核 `Cd-AS1-M34` 服务器回传。基线为[作业 105](evidence-0062-scf-cd-zn-return-and-parent-orbitals.md)。
 
 **方法 4 使 5d− 从第 19 轮起持续满足原始误差线，5p− 仍受冻结 4p− 投影影响。**

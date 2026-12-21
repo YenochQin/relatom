@@ -26,7 +26,7 @@
 **边界。** 本计划补充 [Plan 0021 的容量、文件和缓存审计](plan-0021-runtime-correctness-and-scaling.md)，
 沿用 [Plan 0003 的读盘与等待诊断](plan-0003-rmcdhf-mpi-stall-diagnostics.md)、
 [Plan 0020 的 MPI 求解一致性](plan-0020-mpi-davidson-consistency.md)和
-[Plan 0022 的径向质量评价](plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+[Plan 0019 §6](plan-0019-wavefunction-quality-and-orbital-damping.md#6-径向方程与正交约束改进)。
 不靠减少 CSF、改变零阶分区、漏算通道、放宽筛选阈值、更换根、减少 SCF 轮次或跳过轨道取得提速。
 先处理 `spin-angular_mpi`，单独检验下游效应。串行、MPI 和已有 OpenMP 入口按实际共享代码覆盖。
 本计划不增加生产程序的命令行开关、环境变量或交互问题。拟议算法由代码中的内部策略选择，

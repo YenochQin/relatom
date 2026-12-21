@@ -1,7 +1,7 @@
 # 证据 0092 · 对角补偿对实际对角化和轨道更新的影响
 
-实验 124，SLURM **144**，2026-12-20。对应 [Plan 19](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-及 [Plan 22 §1.13](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#113-实验-124-的对角补偿与轨道更新)。
+实验 124，SLURM **144**，2026-12-20。对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+及 [Plan 0019 §14.13](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1413-实验-124-的对角补偿与轨道更新)。
 复核时 HEAD 为 `7d8ef54`，实际源码以封存的 SCF-Neumaier-124 及其构建插桩为准。
 
 **平移后合并补偿 late 与宽精度参考 wide 在本批所有矩阵、根和保存轨迹上相同。

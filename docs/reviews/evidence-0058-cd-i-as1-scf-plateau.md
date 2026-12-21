@@ -1,7 +1,7 @@
 # 证据 0058 · ¹¹⁴Cd I 偶宇称 AS1 的 SCF 超限与轨道误差平台
 
 2026-12-19 · [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 与
-[Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) 的独立异常回归。
+[Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) 的独立异常回归。
 复读 Plan 0023-1 与 0024 联合验收作业 100、101 的回传文件，未重跑 SCF。
 
 **AS1 按现行规则正确报告 `limit`。5p− 全部 100 轮超限，5d− 在第 12、13 轮短暂通过后再次超限。**

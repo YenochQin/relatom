@@ -1,8 +1,8 @@
 # 证据 0083 · 作业 117 的 Ni I 3s–4s 联合驻定性
 
 2026-12-20 · 以作业 114 的 `6017756` 加发包工作树、115 的独立旋转检查及 117 专用插桩为准，复核时 HEAD 为 `db94641`。
-对应 [Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-和 [Plan 22 §1.6](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#16-p23-作业-117-的-ni-联合驻定性)。
+对应 [Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+和 [Plan 0019 §14.6](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#146-p23-作业-117-的-ni-联合驻定性)。
 
 **原 Schmidt 正交次序下，最能解释 −7.48e−7 Eh/rad 平台的因素是变分 3s 与冻结 2s 之间没有显式径向乘子。**
 在 590 点同设置下补 3s–2s，末态导数绝对值降约 129 倍，再补 3s–1s 后相对基线降约 191 倍。

@@ -2,8 +2,8 @@
 
 2026-12-19 · RelAtom `6017756` 加当前工作树。只读[作业 111](evidence-0076-cd-i-as1-exchange-pair.md)
 的生产轨迹与[作业 112](evidence-0077-cd-i-as1-eta-replay.md)的自身方法逐轮评价。
-按 [Plan 0019 §6.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#62-停止判据与独立评价分离)
-和 [Plan 0022 §5](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#5-d--用途预算与判据验证)开展开发集探索。
+按 [Plan 0019 §5](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#5-scf-收敛判据与剩余误差估计)
+和 [Plan 0019 §11.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证)开展开发集探索。
 
 **下一阶段优先验证连续两轮的能量、接纳步长 A、逐根绝对变化和最大间隔变化。**
 三条轨迹各取四档预算，共 12 个相互关联的情景。历史 A 参考线单独使用时 7 个情景超预算，

@@ -1,6 +1,6 @@
 # 证据 0067 · Cd I 偶 AS0 方法 1 三档网格的原始误差趋势
 
-2026-12-19 · RelAtom `6017756` 加工作树。[Plan 0022 §5.4](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#54-分离容差与网格误差)。
+2026-12-19 · RelAtom `6017756` 加工作树。[Plan 0019 §6.6](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#66-分离容差与网格误差)。
 在[两档对照](evidence-0066-cd-i-as0-grid-pair.md)基础上加入 G2，检验原始试解误差是否继续近似按 $H^6$ 减小。
 
 **三档网格支持方法 1 的原始 S 平台具有近六阶步长依赖。** 第 100 轮 3p− 的 G2/G1 比值为

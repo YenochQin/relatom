@@ -1,7 +1,7 @@
 # 证据 0059 · EOL 同轮快照与场重建微型回归
 
 2026-12-19，RelAtom `e79a84c` 加本轮工作树。[Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md)
-P2 与 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md) A、B 首版。
+P2 与 [Plan 0019 §5.1](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) A、B 首版。
 [运行接口](../../src/apps/mcdhf/README.md#同轮快照和场重建)和[夹具](../../test/f2018/check_scf_stopping.py)。
 
 ## 实验

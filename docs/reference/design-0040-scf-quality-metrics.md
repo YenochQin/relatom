@@ -1,6 +1,6 @@
 # SCF 自洽性指标、快照核验与物理验收参考
 
-2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。按原章节号回查 [Plan 0019](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 和 [Plan 0022](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)。
+2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
 本页保存定义、适用条件和扩展验收设计。长期清单与待验反例按需使用，现有能力以[实现契约](../implemented/design-0039-mcdhf-scf-contract.md)为准。
@@ -223,7 +223,7 @@ $$
 该操作只对无阻尼 QR 结果应用生产 P 阈值，不模拟生产阻尼和多变分轨道顺序更新。
 
 - **当时已完成** · [制造测试](../../test/f2018/eta_decomposition.f90)检查面板位置、单点尾、短试解、等号、空尾和非法输入。
-- **当时已完成** · 用[作业 112](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#12-p0-作业-112-逐轮回放)复验平台形成时间、
+- **当时已完成** · 用[作业 112](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#142-p0-作业-112-逐轮回放)复验平台形成时间、
   末点跳变、正逆序和重复性。保留四项逐轨道值、最大值及轨道、普通和占据数加权 RMS。主比较不加权。
 - **当时待验** · 按冻结伙伴和变分伙伴分别记录投影损失。对同 κ 多变分轨道，另查组内旋转和子空间主角；
   未核实旋转方向时，单列投影很小也不能判定完整驻定。用[证据 0062](../reviews/evidence-0062-scf-cd-zn-return-and-parent-orbitals.md)
@@ -437,7 +437,7 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
   [MPI 主循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)中，等本轮末次正交化、
   全部块混合写出和密度更新都完成后，先关闭或同步写入，再于下一轮覆盖前发布独立副本。
   初始对角化记作第 0 轮。不能把初始混合流与第 1 轮径向文件配对。
-- **当时待验** · 沿用 Plan 0019 第 3 节的清单。绑定运行和轮次、文件摘要、核模型、完整网格及雅可比、光速、
+- **当时待验** · 沿用 Plan 0019 §3.4 的清单。绑定运行和轮次、文件摘要、核模型、完整网格及雅可比、光速、
   实际容差、基组与块顺序、角系数分片、选根、归一化权重、轨道物理属性、更新顺序、方法、阻尼及约束策略。
   所有进程成功后最后发布完成标记。缺分片、写入失败或中断的快照不能标记完整。
 - **当时待验** · 直接读取[径向流](../../src/lib/core/radial_wavefunction_format.f90)和

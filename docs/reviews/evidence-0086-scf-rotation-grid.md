@@ -3,8 +3,8 @@
 2026-12-20 · 实验包 `SCF-Rotation-119`，SLURM **125**。沿用[实验 118，SLURM 122](evidence-0084-scf-multiplier-pairs.md)
 的串行角数据、输入及发包源码。发包基于 `db94641` 加当时工作树与独立插桩，复核结束时 HEAD 为 `ef50fbb`。下文涉及的径向求积、
 Slater 积分、对角直接项、势系数和插值源码与复核工作树逐字节一致。对应
-[Plan 19 §6.2.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#624-p23-ni-同-κ-联合驻定性)
-与 [Plan 22 §1.8](../plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md#18-实验-119-的旋转导数与网格对照)。
+[Plan 0019 §6.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#63-p23-ni-同-κ-联合驻定性)
+与 [Plan 0019 §14.8](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#148-实验-119-的旋转导数与网格对照)。
 
 **Cd 3s/5s 在原网格上确有非零的离散能量斜率。** 590 点处场投影和固定 CI 能量导数分别为
 −7.82375e−8 和 −7.82355e−8 Eh/rad。加密后两者的绝对值均减小，但 1179 点时已相差 6.03e−10 Eh/rad。
