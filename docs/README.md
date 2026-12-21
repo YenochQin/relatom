@@ -76,7 +76,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 统一计划。当前 P3 核查双收敛与余程预测，另列父层传递、分层弛豫和针对性轨道的验收条件。 |
+| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 当前 P3 研究能量通过后轨道长期超限的原因，离线比较原始峰值与受约束的轨道判据，另验余程预测和父层传递。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
