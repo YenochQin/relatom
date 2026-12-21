@@ -10,6 +10,7 @@ program sms_cache_contraction_test
     use debug_output_settings, only: matrix_element_screening_cutoff, angular_debug_flags, angular_coefficient_debug_flag
     use log_factorial_table, only: initialize_log_factorial_table
     use calculation_file_units, only: two_body_cache_unit
+    use isotope_fixed_groups, only: start_serial_groups, release_groups
     use isotope_shift_options, only: leading_sms_by_level, total_sms_by_level
     use open_isotope_shift_angular_cache_interface, only: create_angular_cache, reopen_angular_cache, next_sms_term
     use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift
@@ -30,7 +31,8 @@ program sms_cache_contraction_test
     csf_subshell_quantum_codes = 0
     csf_subshell_quantum_codes(:,3,1) = 1
     csf_angular_codes = 1
-    allocate(csf_mixing_coefficients(1), leading_sms_by_level(1), total_sms_by_level(1))
+    allocate(csf_mixing_coefficients(1))
+    call start_serial_groups(1,0)
     csf_mixing_coefficients = 1.0_real64
     angular_debug_flags = .false.
     angular_coefficient_debug_flag = 0
@@ -65,6 +67,7 @@ program sms_cache_contraction_test
     call check_cutoff(nearest(abs(coefficient),-1.0_real64),-coefficient)
     call check_cutoff(abs(coefficient),0.0_real64)
     call check_cutoff(nearest(abs(coefficient),1.0_real64),0.0_real64)
+    call release_groups()
 contains
     subroutine check_cutoff(cutoff,expected)
         real(real64), intent(in) :: cutoff,expected

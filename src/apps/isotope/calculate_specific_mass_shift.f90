@@ -9,6 +9,7 @@ contains
 
     subroutine calculate_specific_mass_shift(angular_cache_write_mode,vinti_integrals,recoil_corrected_vinti_integrals, distributed)
         ! Module dependencies
+        use isotope_fixed_groups, only: next_column
         use csf_progress, only: csf_progress_reporter
         use open_isotope_shift_angular_cache_interface, only: finish_angular_cache, write_sms_term
         use calculation_file_units, only: two_body_cache_unit
@@ -43,7 +44,8 @@ contains
         ! Allocate the angular coefficient buffer.
         call manage_angular_coefficient_buffer (1)
         ! Contract the two-electron mass-shift operator over the CSF pairs.
-        do column_csf_index = 1,csf_count
+        column_csf_index = 0
+        do while (next_column(column_csf_index,csf_count))
             call progress%report("Isotope specific mass shift", csf_index=column_csf_index, &
                 csf_count=csf_count, distributed=distributed)
             column_two_j_plus_one = csf_total_j_code (column_csf_index)

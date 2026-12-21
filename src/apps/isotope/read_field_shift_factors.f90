@@ -10,17 +10,14 @@ contains
     subroutine read_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
         & radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals, distributed)
         ! Module dependencies
+        use isotope_fixed_groups, only: select_cached_column
+        use field_shift_contraction, only: contract_field_pair
         use csf_progress, only: csf_progress_reporter
         use open_isotope_shift_angular_cache_interface, only: next_one_body_pair
         use calculation_file_units, only: one_body_cache_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters, only: max_orbitals
-        use selected_level_indices, only: active_level_count
-        use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, radius_by_level, &
-            & radius_squared_by_level, inverse_radius_by_level, inverse_radius_squared_by_level, leading_nms_by_level, &
-            & leading_sms_by_level, total_sms_by_level
         use orbital_csf_basis, only: csf_count, max_orbitals
-        use eigenstate_expansions, only: csf_mixing_coefficients
         implicit none (type, external)
 
         ! Arguments
@@ -35,43 +32,33 @@ contains
 
         ! Local declarations
         type(csf_progress_reporter) :: progress
-        integer :: previous_reported_column
+        integer :: previous_column
+        logical :: owned
         integer :: bra_indices(max_orbitals), ket_indices(max_orbitals)
         real(real64) :: cached_shell_coefficients(max_orbitals)
         real(real64) :: contact_density_element, total_nms_element, radius_element, radius_squared_element, inverse_radius_element
         real(real64) :: inverse_radius_squared_element, leading_nms_element
-        real(real64) :: contact_density_contribution, total_nms_contribution, radius_contribution, &
-            & radius_squared_contribution, inverse_radius_contribution
-        real(real64) :: inverse_radius_squared_contribution, leading_nms_contribution
-        integer :: previous_column_csf_index, previous_row_csf_index, bra_orbital_index, ket_orbital_index, &
-            & column_csf_index, row_csf_index, coefficient_index, level_index, &
-            & level_coefficient_offset
+        integer :: bra_orbital_index, ket_orbital_index, column_csf_index, row_csf_index, coefficient_index
         integer :: coefficient_count
 
-        previous_column_csf_index = 0
-        previous_row_csf_index = 0
-
-        previous_reported_column = 0
+        previous_column = 0
+        owned = .false.
         do while (next_one_body_pair(one_body_cache_unit,column_csf_index,row_csf_index,coefficient_count, &
             cached_shell_coefficients,bra_indices,ket_indices))
-            if (column_csf_index > previous_reported_column) then
-                previous_reported_column = column_csf_index
+            if (column_csf_index /= previous_column) then
+                previous_column = column_csf_index
+                owned = select_cached_column(column_csf_index)
                 call progress%report("Isotope one-body factors from cache", csf_index=column_csf_index, &
                     csf_count=csf_count, distributed=distributed)
             end if
-            !
-            ! Reset the accumulators when the cache advances to another CSF pair.
-            if ((column_csf_index/=previous_column_csf_index).or.(row_csf_index/=previous_row_csf_index)) then
-                previous_column_csf_index = column_csf_index
-                previous_row_csf_index = row_csf_index
-                contact_density_element = 0.0_real64
-                total_nms_element = 0.0_real64
-                radius_element = 0.0_real64
-                radius_squared_element = 0.0_real64
-                inverse_radius_element = 0.0_real64
-                inverse_radius_squared_element = 0.0_real64
-                leading_nms_element = 0.0_real64
-            end if
+            if (.not. owned) cycle
+            contact_density_element = 0.0_real64
+            total_nms_element = 0.0_real64
+            radius_element = 0.0_real64
+            radius_squared_element = 0.0_real64
+            inverse_radius_element = 0.0_real64
+            inverse_radius_squared_element = 0.0_real64
+            leading_nms_element = 0.0_real64
             do coefficient_index= 1,coefficient_count
                 bra_orbital_index = bra_indices(coefficient_index)
                 ket_orbital_index = ket_indices(coefficient_index)
@@ -91,45 +78,9 @@ contains
                 leading_nms_element = leading_nms_element + leading_nms_integrals(bra_orbital_index, &
                     & ket_orbital_index)*cached_shell_coefficients(coefficient_index)
             end do
-            ! Contract this CSF-pair contribution with the mixing coefficients.
-
-            do level_index = 1,active_level_count
-                level_coefficient_offset = (level_index-1)*csf_count
-                contact_density_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)* &
-                    & contact_density_element
-                total_nms_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)*total_nms_element
-                radius_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)*radius_element
-                radius_squared_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)*radius_squared_element
-                inverse_radius_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)*inverse_radius_element
-                inverse_radius_squared_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)* &
-                    & inverse_radius_squared_element
-                leading_nms_contribution = csf_mixing_coefficients(column_csf_index+level_coefficient_offset)* &
-                    & csf_mixing_coefficients(row_csf_index+level_coefficient_offset)*leading_nms_element
-                if (row_csf_index/=column_csf_index) then
-                    contact_density_contribution = 2.0_real64 * contact_density_contribution
-                    total_nms_contribution = 2.0_real64 * total_nms_contribution
-                    radius_contribution = 2.0_real64 * radius_contribution
-                    radius_squared_contribution = 2.0_real64 * radius_squared_contribution
-                    inverse_radius_contribution = 2.0_real64 * inverse_radius_contribution
-                    inverse_radius_squared_contribution = 2.0_real64 * inverse_radius_squared_contribution
-                    leading_nms_contribution = 2.0_real64 * leading_nms_contribution
-                end if
-                contact_density_by_level(level_index) = contact_density_by_level(level_index) + contact_density_contribution
-                total_nms_by_level(level_index) = total_nms_by_level(level_index) + total_nms_contribution
-                radius_by_level(level_index) = radius_by_level(level_index) + radius_contribution
-                radius_squared_by_level(level_index) = radius_squared_by_level(level_index) + radius_squared_contribution
-                inverse_radius_by_level(level_index) = inverse_radius_by_level(level_index) + inverse_radius_contribution
-                inverse_radius_squared_by_level(level_index) = inverse_radius_squared_by_level(level_index) + &
-                    & inverse_radius_squared_contribution
-                leading_nms_by_level(level_index) = leading_nms_by_level(level_index) + leading_nms_contribution
-            end do
-
+            call contract_field_pair(column_csf_index,row_csf_index,contact_density_element,total_nms_element, &
+                radius_element,radius_squared_element,inverse_radius_element,inverse_radius_squared_element, &
+                leading_nms_element)
         end do
         return
     end subroutine read_field_shift_factors

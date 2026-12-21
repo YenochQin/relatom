@@ -9,9 +9,11 @@ contains
 
     subroutine calculate_isotope_shifts (state_name)
         ! Module dependencies
+        use isotope_fixed_groups, only: merge_groups, release_groups, level_electron_density_profiles => level_density_profiles
+        use isotope_fixed_groups, only: start_serial_groups
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
         use atomic_calculation_state, only: electron_mass_u, hartree_to_wavenumber_cm, nuclear_charge, &
@@ -21,8 +23,7 @@ contains
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, orbital_kappa
-        use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, radius_by_level, &
-            & radius_squared_by_level, inverse_radius_by_level, inverse_radius_squared_by_level, leading_nms_by_level, &
+        use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, leading_nms_by_level, &
             & leading_sms_by_level, total_sms_by_level
         use angular_symmetry_labels, only: format_j_label, parity_labels
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues
@@ -67,10 +68,8 @@ contains
         character(*), intent(in) :: state_name
 
         ! Local declarations
-        integer :: storage_status
 
         real(real64), pointer :: orbital_density_profiles(:, :, :)
-        real(real64), pointer   :: level_electron_density_profiles(:, :)
         real(real64), pointer     :: field_shift_factors_by_level(:, :)
         real(real64), pointer     :: contact_density_at_origin(:)
         real(real64), pointer     :: density_fit_residual_per_mille(:)
@@ -95,50 +94,16 @@ contains
         if (compute_higher_order_field_shift) nuclear_density_grid_point_count = &
             & density_fit_point_count(radial_grid(:radial_point_count), &
             nuclear_model_parameter_count, nuclear_model_parameters)
-        allocate( level_electron_density_profiles(active_level_count,nuclear_density_grid_point_count), &
-            & orbital_density_profiles(max_orbitals,max_orbitals,nuclear_density_grid_point_count) )
+        allocate(orbital_density_profiles(max_orbitals,max_orbitals,nuclear_density_grid_point_count))
 
         orbital_density_profiles(:,:,:) = 0.0_real64
-        level_electron_density_profiles(:,:) = 0.0_real64
 
         allocate( field_shift_factors_by_level(6,active_level_count),contact_density_at_origin(active_level_count), &
             density_fit_residual_per_mille(active_level_count) &
             & )
 
         ! Allocate storage for local arrays
-        allocate(leading_sms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate leading_sms_by_level"
-        allocate(total_sms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate total_sms_by_level"
-        allocate(contact_density_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate contact_density_by_level"
-        allocate(total_nms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate total_nms_by_level"
-        allocate(radius_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate radius_by_level"
-        allocate(radius_squared_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate radius_squared_by_level"
-        allocate(inverse_radius_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate inverse_radius_by_level"
-        allocate(inverse_radius_squared_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate inverse_radius_squared_by_level"
-        allocate(leading_nms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts: cannot allocate leading_nms_by_level"
-
-        ! Initialise
-        do level_index = 1,active_level_count
-            leading_sms_by_level(level_index)  = 0.0_real64
-            total_sms_by_level(level_index)  = 0.0_real64
-            contact_density_by_level(level_index) = 0.0_real64
-            total_nms_by_level(level_index) = 0.0_real64
-            radius_by_level(level_index) = 0.0_real64
-            radius_squared_by_level(level_index) = 0.0_real64
-            inverse_radius_by_level(level_index) = 0.0_real64
-            inverse_radius_squared_by_level(level_index) = 0.0_real64
-            leading_nms_by_level(level_index) = 0.0_real64
-        end do
-
-        ! Calculate all integrals needed for the volume shift calc.
+        call start_serial_groups(active_level_count,nuclear_density_grid_point_count)
 
         do table_bra_orbital_index = 1,orbital_count
             do table_ket_orbital_index = 1,orbital_count
@@ -231,7 +196,7 @@ contains
             if(compute_higher_order_field_shift) then
                 call read_seltzer_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
                     radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
-                    leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
+                    leading_nms_integrals,orbital_density_profiles, &
                         & nuclear_density_grid_point_count)
             else
                 call read_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
@@ -248,7 +213,7 @@ contains
                 call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
                     & total_nms_integrals,radius_integrals, &
                     radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals, &
-                    orbital_density_profiles,level_electron_density_profiles,nuclear_density_grid_point_count)
+                    orbital_density_profiles,nuclear_density_grid_point_count)
             else
                 call calculate_field_shift_factors(one_body_cache_mode,contact_density_integrals,total_nms_integrals, &
                     & radius_integrals,radius_squared_integrals, &
@@ -267,6 +232,7 @@ contains
             end if
             call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals)
         end if
+        call merge_groups()
         call report_csf_completion("Isotope CSF contractions", csf_count)
         ! Printouts
 
@@ -359,66 +325,7 @@ contains
         end if
         !
         ! Dealloc
-        if (associated(leading_sms_by_level)) then
-            deallocate(leading_sms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: leading_sms_by_level is not allocated"
-        end if
-        if (associated(total_sms_by_level)) then
-            deallocate(total_sms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: total_sms_by_level is not allocated"
-        end if
-        if (associated(contact_density_by_level)) then
-            deallocate(contact_density_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: contact_density_by_level is not allocated"
-        end if
-        if (associated(total_nms_by_level)) then
-            deallocate(total_nms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: total_nms_by_level is not allocated"
-        end if
-        if (associated(radius_by_level)) then
-            deallocate(radius_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: radius_by_level is not allocated"
-        end if
-        if (associated(radius_squared_by_level)) then
-            deallocate(radius_squared_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: radius_squared_by_level is not allocated"
-        end if
-        if (associated(inverse_radius_by_level)) then
-            deallocate(inverse_radius_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: inverse_radius_by_level is not allocated"
-        end if
-        if (associated(inverse_radius_squared_by_level)) then
-            deallocate(inverse_radius_squared_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: inverse_radius_squared_by_level is not allocated"
-        end if
-        if (associated(leading_nms_by_level)) then
-            deallocate(leading_nms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts: leading_nms_by_level is not allocated"
-        end if
-
-        return
-
-        ! Electron density values
-
-        ! Electronic factor values
-
-        ! Field shift values
-
-        ! Electron density header
-
-        ! Electronic factors header
-
-        ! Electronic field shift header
-
-        return
+        call release_groups()
+        deallocate(orbital_density_profiles,field_shift_factors_by_level,contact_density_at_origin,density_fit_residual_per_mille)
     end subroutine calculate_isotope_shifts
 end module calculate_isotope_shifts_interface

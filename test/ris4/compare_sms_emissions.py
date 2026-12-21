@@ -1,5 +1,6 @@
 """Compare two cold cache pairs and a distributed SMS trace to a G6 reference.
 
+The candidate assigns column c to rank ((c-1) % 384) % P.
 A trace directory contains rank-0.raw through rank-(P-1).raw, including empty
 files. Each record is column,row,a,b,c,d (little-endian int32) and coefficient
 (binary64), captured immediately before contract_sms_term in a direct run.
@@ -61,7 +62,7 @@ def compare_emissions(reference: Path, directory: Path, ranks: int) -> int:
                 raise ValueError(f"{reference}: invalid orbital at term {index}")
             seen += pair != previous
             previous = pair
-            rank = (column - 1) % ranks
+            rank = ((column - 1) % 384) % ranks
             expected = (column, row, a, b, c, d, bits)
             raw = streams[rank].read(TRACE_TERM.size)
             if raw != TRACE_TERM.pack(*expected):

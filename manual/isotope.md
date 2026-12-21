@@ -21,6 +21,12 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" name --ci
 可选缓存为 `name.isotope.one-body.angular.cache` 和 `name.isotope.two-body.angular.cache`，
 用于同一有序 CSF 基组的后续计算。
 
+串行和 MPI 版使用固定的 **384 个逻辑组** 累加各能级的电子因子和 Seltzer 密度剖面。
+组数与 MPI 进程数独立，进程数可以不整除 384。直算、保存和回读共用相同的相邻配对求和顺序。
+旧版报告的末位可能变化，已有 ISO-ONEB 和 ISO-TWOB 缓存可继续使用。
+每组需要 `8 × 根数 × (9 + 剖面点数)` 字节。普通模式的剖面点数为 0。
+串行进程和 MPI 根进程各自需要容纳全部 384 组，其他进程只保存分配到的组。
+
 MCDHF 输出 `name.mcdhf.isotope-shift`，CI 输出 `name.ci.isotope-shift`。
 要计算一条谱线的位移，请为上下态分别生成同一来源、同一场位移模型的报告，再运行
 [`isotope-line-shift`](isotope-line-shift.md)。

@@ -27,6 +27,13 @@ add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 add_executable(test.biorthogonal_stream biorthogonal_stream.c)
 add_executable(test.isotope_stream ris4/isotope_stream.c)
 
+add_executable(test.isotope_fixed_groups ris4/isotope_fixed_groups_test.f90
+    ../src/apps/isotope/isotope_shift_options.f90
+    ../src/apps/isotope/isotope_fixed_groups.f90
+    ../src/apps/isotope/field_shift_contraction.f90)
+target_link_libraries_Fortran(test.isotope_fixed_groups PRIVATE core grasp_shared)
+add_test(NAME isotope_fixed_groups COMMAND test.isotope_fixed_groups)
+
 add_executable(test.sms_contraction ris4/sms_contraction_test.f90
     ../src/apps/isotope/isotope_shift_options.f90
     ../src/apps/isotope/sms_contraction.f90)
@@ -37,6 +44,7 @@ add_test(NAME sms_contraction COMMAND test.sms_contraction)
 add_executable(test.sms_cache_contraction ris4/sms_cache_contraction_test.f90
     ../src/apps/isotope/isotope_shift_options.f90
     ../src/apps/isotope/sms_contraction.f90
+    ../src/apps/isotope/isotope_fixed_groups.f90
     ../src/apps/isotope/open_isotope_shift_angular_cache.f90
     ../src/apps/isotope/calculate_specific_mass_shift.f90
     ../src/apps/isotope/read_specific_mass_shift.f90)
@@ -80,6 +88,15 @@ add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
+        add_executable(test.isotope_group_collectives ris4/isotope_group_collectives_test.f90
+            ../src/apps/isotope/isotope_shift_options.f90
+            ../src/apps/isotope/isotope_fixed_groups.f90
+            ../src/apps/isotope/isotope_group_collectives.f90)
+        target_link_libraries_Fortran(test.isotope_group_collectives PRIVATE mpi_module core grasp_shared)
+        add_test(NAME isotope_group_collectives COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 5
+            ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_group_collectives> ${MPIEXEC_POSTFLAGS})
+        set_tests_properties(isotope_group_collectives PROPERTIES PROCESSORS 5 TIMEOUT 60 LABELS "f2018_mpi;f2018_properties")
+
         add_executable(test.isotope_sum_order ris4/isotope_sum_order.f90)
         target_link_libraries_Fortran(test.isotope_sum_order PRIVATE mpi_module core grasp_shared)
         add_test(NAME isotope_sum_order COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 3

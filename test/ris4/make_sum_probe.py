@@ -1,5 +1,6 @@
 """Create an instrumented copy of src/apps/isotope for F1 cold direct runs.
 
+SUM1 describes the legacy rank-local layout (G6 through 3588bdd).
 Use the output in a disposable source tree. The original application is never
 edited. Run each layout in its own directory with both caches absent, no save.
 """
@@ -143,6 +144,8 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="new application directory")
     args = parser.parse_args()
     src, dst = args.source.resolve(), args.output.resolve()
+    if (src / "isotope_fixed_groups.f90").exists():
+        parser.error("SUM1 requires a pre-grouping source tree such as G6 (72dd20c)")
     if src == dst or src in dst.parents:
         parser.error("output must be outside the original application")
     files = ["isotope_shift_options", "sms_contraction", "fit_electron_density"]

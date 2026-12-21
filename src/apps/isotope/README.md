@@ -19,11 +19,13 @@ the original inputs. For missing or incompatible caches the program asks whether
 to save the recomputed coefficients. Each file is replaced independently after
 a successful write.
 
-Serial and MPI calculations use the same [SMS contraction](sms_contraction.f90)
-for generated and cached terms. The multiplication order follows the MPI kernel.
-This can change the last bits of earlier serial results. Saving a missing cache
-still runs both operators on rank 0. Distributed runs can differ from that path
-because they sum rank-local contributions before the reduction.
+Serial and MPI runs use [384 fixed groups](isotope_fixed_groups.f90). Column
+`c` belongs to group `mod(c-1,384)`. Rank `mod(group,P)` owns the group for
+a distributed traversal with P ranks. Saving either cache runs both operators
+on rank zero. Each path uses the same [one-body contraction](field_shift_contraction.f90)
+and [SMS contraction](sms_contraction.f90). Rank zero gathers the group sums
+in place and uses the serial adjacent-pair tree before fitting. The new summation
+order and consistent one-body screening can change earlier results in the last bits.
 
 ### isotope-line-shift
 
@@ -90,9 +92,9 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`calculate_field_shift_factors.f90`](calculate_field_shift_factors.f90) | 用一电子标量角系数与轨道接触密度、普通质量位移和径向矩相乘，生成 CSF 对的矩阵元，再乘各态混合系数并累加至能级。 |
-| [`calculate_field_shift_factors_mpi.f90`](calculate_field_shift_factors_mpi.f90) | 按 rank 分配 CSF 对并预筛子壳层占据差，复用每对 CSF 的混合乘积来累加接触密度、NMS 和径向矩，按选项保存本地角系数。 |
+| [`calculate_field_shift_factors_mpi.f90`](calculate_field_shift_factors_mpi.f90) | 按固定组分派列，通过占据预筛后生成矩阵元并调用共用一体收缩。 |
 | [`calculate_isotope_shifts.f90`](calculate_isotope_shifts.f90) | 预制各轨道对的接触密度、径向矩、普通质量位移和反冲积分表。按选项重算或读取一／二体角系数，收缩为各级 NMS、SMS 和场位移因子，必要时拟合近核密度并写单位换算结果。 |
-| [`calculate_isotope_shifts_mpi.f90`](calculate_isotope_shifts_mpi.f90) | 协调并广播轨道积分与角文件模式，区分串行缓存和 rank 记录。按进程分配一体、二体矩阵元，归约位移和电子密度，再由 rank 0 计算拟合及报告。 |
+| [`calculate_isotope_shifts_mpi.f90`](calculate_isotope_shifts_mpi.f90) | 协调缓存选路和组分配，在 rank 0 合并全部组后拟合并写报告。 |
 | [`calculate_seltzer_field_shift_factors.f90`](calculate_seltzer_field_shift_factors.f90) | 在标量一体矩阵元之外，把轨道密度剖面按角系数累加成 CSF 对的近核径向密度，再按各级混合系数收缩到 `level_electron_density_profiles`。 |
 | [`calculate_seltzer_field_shift_factors_mpi.f90`](calculate_seltzer_field_shift_factors_mpi.f90) | 在分配的 CSF 对上累加各级近核网格密度、接触密度、NMS 和径向矩，形成供统一拟合的 rank 局部剖面。 |
 | [`sms_contraction.f90`](sms_contraction.f90) | 逐项计算领先与反冲修正径向乘积，复用相邻同一 CSF 对的混合权重，累加各级领先及完整 SMS。 |
@@ -108,9 +110,9 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 | [`open_isotope_shift_angular_cache.f90`](open_isotope_shift_angular_cache.f90) | 按算符类别找 `.isotope.one-body.angular.cache` 或 `.isotope.two-body.angular.cache`，先探测底层流可读性，再检查 `-1` 结束记录及其后的版本、基组摘要、算符、轨道标签基数和筛选阈值。通过后回卷供读取，缺失、不完整或不匹配时重算。 |
 | [`open_summary_file.f90`](open_summary_file.f90) | 按状态和混合文件类型建立电子因子报告的输出单元，交给电子因子例程写入。 |
 | [`read_field_shift_factors.f90`](read_field_shift_factors.f90) | 读取缓存的 CSF 对和单电子角系数。重建接触密度、NMS 和径向矩的矩阵元，再用当前混合系数得到能级值。 |
-| [`read_field_shift_factors_mpi.f90`](read_field_shift_factors_mpi.f90) | 按记录所属 rank 取缓存的一体角系数，以对应轨道积分组装局部的 $\rho(0)$、NMS 和径向矩贡献。 |
+| [`read_field_shift_factors_mpi.f90`](read_field_shift_factors_mpi.f90) | 按列所属逻辑组取缓存的一体角系数，以对应轨道积分组装局部的 $\rho(0)$、NMS 和径向矩贡献。 |
 | [`read_seltzer_field_shift_factors.f90`](read_seltzer_field_shift_factors.f90) | 复用缓存一体角系数并同时重建每个 CSF 对的径向密度剖面，收缩到能级后交给拟合。 |
-| [`read_seltzer_field_shift_factors_mpi.f90`](read_seltzer_field_shift_factors_mpi.f90) | 用 rank 记录筛选缓存条目，重建本地一体矩阵元和近核密度剖面，按态累加等待归约。 |
+| [`read_seltzer_field_shift_factors_mpi.f90`](read_seltzer_field_shift_factors_mpi.f90) | 按列所属逻辑组筛选缓存条目，重建本地一体矩阵元和近核密度剖面，按态累加等待归约。 |
 | [`read_specific_mass_shift.f90`](read_specific_mass_shift.f90) | 顺序读取 ISO-TWOB 的角项并调用共用 SMS 收缩例程。 |
 | [`read_specific_mass_shift_mpi.f90`](read_specific_mass_shift_mpi.f90) | 扫描 ISO-TWOB，仅将所属列的角项交给共用 SMS 收缩例程。 |
 
@@ -118,4 +120,7 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
+| [`isotope_fixed_groups.f90`](isotope_fixed_groups.f90) | 管理组存储、列归属、各组的累加数组及固定配对树。 |
+| [`isotope_group_collectives.f90`](isotope_group_collectives.f90) | 核对分配预算并以 MPI_Gatherv 收集各组原始位型。 |
+| [`field_shift_contraction.f90`](field_shift_contraction.f90) | 统一一体整对筛选、混合权重和逐级累加。 |
 | [`isotope_shift_options.f90`](isotope_shift_options.f90) | 声明各能级的接触密度、径向矩，以及首项和完整 NMS／SMS 的结果数组，供角向收缩及报告共用。 |

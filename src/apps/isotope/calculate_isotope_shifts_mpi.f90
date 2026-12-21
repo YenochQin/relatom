@@ -12,7 +12,7 @@ contains
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use, intrinsic :: ieee_arithmetic, only: ieee_round_type, ieee_get_rounding_mode, ieee_nearest, operator(==)
         use grasp_parameters,    only: max_orbitals
         use debug_output_settings, only: matrix_element_screening_cutoff
@@ -23,8 +23,7 @@ contains
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, orbital_kappa
-        use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, radius_by_level, &
-            & radius_squared_by_level, inverse_radius_by_level, inverse_radius_squared_by_level, leading_nms_by_level, &
+        use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, leading_nms_by_level, &
             & leading_sms_by_level, total_sms_by_level
         use angular_symmetry_labels, only: format_j_label, parity_labels
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues
@@ -74,7 +73,8 @@ contains
         use fit_electron_density_interface, only: fit_electron_density, density_fit_point_count
 
         ! Module dependencies
-        use mpi_utilities, only: reduce_mpi_real_sum_to_root
+        use isotope_fixed_groups, only: merge_groups, release_groups, level_electron_density_profiles => level_density_profiles
+        use isotope_group_collectives, only: start_mpi_groups, gather_groups
         implicit none (type, external)
 
         ! Arguments
@@ -82,12 +82,10 @@ contains
         integer, intent(in) :: mixing_level_ends(:)
 
         ! Local declarations
-        integer :: storage_status
         type(isotope_direct_block_view) :: direct_blocks
         type(direct_rows) :: rows
         type(ieee_round_type) :: rounding_mode
         real(real64), pointer :: orbital_density_profiles(:, :, :)
-        real(real64), pointer   :: level_electron_density_profiles(:, :)
         real(real64), pointer   :: field_shift_factors_by_level(:, :)
         real(real64), pointer     :: contact_density_at_origin(:)
         real(real64), pointer     :: density_fit_residual_per_mille(:)
@@ -128,43 +126,10 @@ contains
         if (compute_higher_order_field_shift) nuclear_density_grid_point_count = &
             & density_fit_point_count(radial_grid(:radial_point_count), &
             nuclear_model_parameter_count, nuclear_model_parameters)
-        allocate( level_electron_density_profiles(active_level_count,nuclear_density_grid_point_count), &
-            & orbital_density_profiles(max_orbitals,max_orbitals,nuclear_density_grid_point_count) )
+        allocate(orbital_density_profiles(max_orbitals,max_orbitals,nuclear_density_grid_point_count))
         orbital_density_profiles(:,:,:) = 0.0_real64
-        level_electron_density_profiles(:,:) = 0.0_real64
         allocate( field_shift_factors_by_level(6,active_level_count),contact_density_at_origin(active_level_count), &
             density_fit_residual_per_mille(active_level_count) )
-
-        allocate(leading_sms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate leading_sms_by_level"
-        allocate(total_sms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate total_sms_by_level"
-        allocate(contact_density_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate contact_density_by_level"
-        allocate(total_nms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate total_nms_by_level"
-        allocate(radius_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate radius_by_level"
-        allocate(radius_squared_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate radius_squared_by_level"
-        allocate(inverse_radius_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate inverse_radius_by_level"
-        allocate(inverse_radius_squared_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate inverse_radius_squared_by_level"
-        allocate(leading_nms_by_level(active_level_count), stat=storage_status)
-        if (storage_status /= 0) error stop "calculate_isotope_shifts_mpi: cannot allocate leading_nms_by_level"
-
-        do level_index = 1,active_level_count
-            leading_sms_by_level(level_index)  = 0.0_real64
-            total_sms_by_level(level_index)  = 0.0_real64
-            contact_density_by_level(level_index) = 0.0_real64
-            total_nms_by_level(level_index) = 0.0_real64
-            radius_by_level(level_index) = 0.0_real64
-            radius_squared_by_level(level_index) = 0.0_real64
-            inverse_radius_by_level(level_index) = 0.0_real64
-            inverse_radius_squared_by_level(level_index) = 0.0_real64
-            leading_nms_by_level(level_index) = 0.0_real64
-        end do
 
         do table_bra_orbital_index = 1,orbital_count
             do table_ket_orbital_index = 1,orbital_count
@@ -280,6 +245,7 @@ contains
         call mpi_bcast(write_cache_on_root_flag, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         write_cache_on_root = write_cache_on_root_flag == 1
 
+        call start_mpi_groups(active_level_count,nuclear_density_grid_point_count,write_cache_on_root)
         if (write_cache_on_root) then
             call mpi_barrier(mpi_comm_world, mpi_error_code)
             if (mpi_rank == 0) then
@@ -288,7 +254,7 @@ contains
                     if (compute_higher_order_field_shift) then
                         call read_seltzer_field_shift_factors(contact_density_integrals,total_nms_integrals, &
                             & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
-                            leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
+                            leading_nms_integrals,orbital_density_profiles, &
                                 & nuclear_density_grid_point_count, distributed=.true.)
                     else
                         call read_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
@@ -304,7 +270,7 @@ contains
                         call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
                             & total_nms_integrals,radius_integrals,radius_squared_integrals,inverse_radius_integrals, &
                             & inverse_radius_squared_integrals, &
-                            leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
+                            leading_nms_integrals,orbital_density_profiles, &
                                 & nuclear_density_grid_point_count, distributed=.true.)
                     else
                         call calculate_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
@@ -324,6 +290,7 @@ contains
                     call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals, &
                         distributed=.true.)
                 end if
+                call merge_groups()
             end if
             call mpi_barrier(mpi_comm_world, mpi_error_code)
         else
@@ -346,7 +313,7 @@ contains
                 if (compute_higher_order_field_shift) then
                     call read_seltzer_field_shift_factors_mpi(contact_density_integrals,total_nms_integrals, &
                         & radius_integrals,radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
-                        leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
+                        leading_nms_integrals,orbital_density_profiles, &
                             & nuclear_density_grid_point_count)
                 else
                     call read_field_shift_factors_mpi(contact_density_integrals,total_nms_integrals,radius_integrals, &
@@ -359,7 +326,7 @@ contains
                         one_body_cache_mode,contact_density_integrals, &
                         & total_nms_integrals,radius_integrals,radius_squared_integrals,inverse_radius_integrals, &
                         & inverse_radius_squared_integrals, &
-                        leading_nms_integrals,orbital_density_profiles,level_electron_density_profiles, &
+                        leading_nms_integrals,orbital_density_profiles, &
                             & nuclear_density_grid_point_count)
                 else
                     call calculate_field_shift_factors_mpi(direct_blocks,rows,one_body_cache_mode,contact_density_integrals, &
@@ -378,20 +345,7 @@ contains
             end if
 
             call rows%release()
-            call mpi_barrier(mpi_comm_world, mpi_error_code)
-
-            call reduce_mpi_real_sum_to_root(leading_sms_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(total_sms_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(contact_density_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(total_nms_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(radius_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(radius_squared_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(inverse_radius_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(inverse_radius_squared_by_level(:), active_level_count)
-            call reduce_mpi_real_sum_to_root(leading_nms_by_level(:), active_level_count)
-            if (compute_higher_order_field_shift) call reduce_mpi_real_sum_to_root(level_electron_density_profiles(:,:), &
-                & active_level_count* &
-                nuclear_density_grid_point_count)
+            call gather_groups()
         end if
 
         if (mpi_rank == 0) then
@@ -489,52 +443,7 @@ contains
             end if
         end if
 
-        if (associated(leading_sms_by_level)) then
-            deallocate(leading_sms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: leading_sms_by_level is not allocated"
-        end if
-        if (associated(total_sms_by_level)) then
-            deallocate(total_sms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: total_sms_by_level is not allocated"
-        end if
-        if (associated(contact_density_by_level)) then
-            deallocate(contact_density_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: contact_density_by_level is not allocated"
-        end if
-        if (associated(total_nms_by_level)) then
-            deallocate(total_nms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: total_nms_by_level is not allocated"
-        end if
-        if (associated(radius_by_level)) then
-            deallocate(radius_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: radius_by_level is not allocated"
-        end if
-        if (associated(radius_squared_by_level)) then
-            deallocate(radius_squared_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: radius_squared_by_level is not allocated"
-        end if
-        if (associated(inverse_radius_by_level)) then
-            deallocate(inverse_radius_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: inverse_radius_by_level is not allocated"
-        end if
-        if (associated(inverse_radius_squared_by_level)) then
-            deallocate(inverse_radius_squared_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: inverse_radius_squared_by_level is not allocated"
-        end if
-        if (associated(leading_nms_by_level)) then
-            deallocate(leading_nms_by_level)
-        else
-            write(error_unit,'(a)') "calculate_isotope_shifts_mpi: leading_nms_by_level is not allocated"
-        end if
-
-        return
+        call release_groups()
+        deallocate(orbital_density_profiles,field_shift_factors_by_level,contact_density_at_origin,density_fit_residual_per_mille)
     end subroutine calculate_isotope_shifts_mpi
 end module calculate_isotope_shifts_mpi_interface

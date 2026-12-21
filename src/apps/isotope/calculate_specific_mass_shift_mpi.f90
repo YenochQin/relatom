@@ -11,6 +11,7 @@ contains
     subroutine calculate_specific_mass_shift_mpi(blocks,rows, &
         angular_cache_write_mode,vinti_integrals,recoil_corrected_vinti_integrals)
         ! Module dependencies
+        use isotope_fixed_groups, only: next_column
         use csf_progress, only: csf_progress_reporter
         use isotope_direct_rows, only: direct_rows
         use isotope_pair_filter, only: two_body
@@ -22,7 +23,7 @@ contains
         use sms_contraction, only: sms_pair_weights, contract_sms_term
         use orbital_csf_basis, only: csf_count
         use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
-        use mpi_state,            only: mpi_rank, mpi_process_count
+        use mpi_state,            only: mpi_rank
         use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
         use two_electron_angular_coefficients, only: screened_two_electron_angular_coefficients
         use closed_shell_mcp, only: calculate_closed_shell_mcp, calculate_rank_one_closed_shell_mcp
@@ -51,7 +52,8 @@ contains
         call manage_angular_coefficient_buffer (1)
 
         block = 1
-        do column_csf_index = mpi_rank + 1, csf_count, mpi_process_count
+        column_csf_index = 0
+        do while (next_column(column_csf_index,csf_count))
             if (mpi_rank == 0) call progress%report("Isotope specific mass shift", csf_index=column_csf_index, &
                 csf_count=csf_count, distributed=.true.)
 
