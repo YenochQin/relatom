@@ -30,7 +30,12 @@ SMS_GHZ = {101: (0.05, 0.06), 102: (0.4, 0.3), 201: (0.2, 0.22), 202: (-0.075, -
 
 
 def fields(*values: float) -> str:
-    return "".join(f"{value:20.10E}".replace("E", "D") for value in values)
+    # Match the ES20.9E3 fields written by both ISOTOPE programs.
+    result = []
+    for value in values:
+        mantissa, exponent = f"{value:.9E}".split("E")
+        result.append(f"{mantissa:>15}E{int(exponent):+04d}")
+    return "".join(result)
 
 
 def ris4_report(path: Path, levels: tuple[Level, ...], *, fitted: bool) -> None:
@@ -139,6 +144,40 @@ def check_mixed_units(binary: Path) -> None:
                 assert "NaN" in first_field_row, first_field_row
 
 
+def check_report_exponents(binary: Path) -> None:
+    for ci, source in ((False, "mcdhf"), (True, "ci")):
+        with tempfile.TemporaryDirectory(prefix="isotope-line-shift-exponent-") as work:
+            directory = Path(work)
+            result, report = run_line_shift(binary, directory, "GHz", ci=ci, fitted=True)
+            assert result.returncode == 0, result.stderr
+            original = report.read_bytes()
+            state = directory / f"lower.{source}.isotope-shift"
+            text = state.read_text()
+            answers = f"n\nupper\nlower\n{'y' if ci else 'n'}\ny\npara\nGHz\nn\n"
+            # Corrupt one field at a time, including non-leading columns and converted rows.
+            for section, row, marker in (
+                ("energy", fields(LOWER[0].energy), "D"),
+                ("energy", fields(LOWER[0].energy), "e"),
+                ("energy", fields(LOWER[0].energy), " "),
+                ("NMS", fields(*LOWER[1].nms) + "  (a.u.)", "d"),
+                ("NMS", fields(*LOWER[1].nms) + "  (GHz u)", "D"),
+                ("SMS", fields(*LOWER[1].sms) + "  (a.u.)", "D"),
+                ("SMS", fields(*LOWER[1].sms) + "  (MHz u)", "d"),
+                ("contact density", fields(0.3) + "\n", "D"),
+                ("field factors", fields(0.2, 0.4, 0.6, 0.8), "d"),
+                ("corrected field factors", fields(0.3, 0.6) + "\n", "D"),
+            ):
+                assert row in text
+                pos = text.rindex(row) + row.rindex("E")
+                state.write_text(text[:pos] + marker + text[pos + 1:])
+                result = subprocess.run(
+                    [binary], cwd=directory, input=answers, capture_output=True, text=True, timeout=10,
+                )
+                assert result.returncode != 0, (section, marker)
+                assert f"expected E exponent for {section} in {state.name}" in result.stderr, result.stderr
+                assert report.read_bytes() == original
+
+
 def check_invalid_units(binary: Path) -> None:
     for label in ("THz", ""):
         with tempfile.TemporaryDirectory(prefix="isotope-line-shift-invalid-unit-") as work:
@@ -201,8 +240,9 @@ def check_point_nucleus(binary: Path) -> None:
 if __name__ == "__main__":
     tool = Path(sys.argv[1]).resolve()
     check_mixed_units(tool)
+    check_report_exponents(tool)
     check_long_state_names(tool)
     check_invalid_units(tool)
     check_source_reports(tool)
     check_point_nucleus(tool)
-    print("isotope-line-shift mixed MHz/GHz records, conversions, and unit-error handling passed")
+    print("isotope-line-shift E exponents, mixed MHz/GHz records, conversions, and error handling passed")

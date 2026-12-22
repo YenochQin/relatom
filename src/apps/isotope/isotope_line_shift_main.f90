@@ -1033,20 +1033,11 @@ contains
         end do
     end subroutine expect_field_units
 
-    subroutine read_state_row(report_unit,report_path,section_name,field_values,level_number,level_symmetry,require_atomic_units)
-        integer, intent(in) :: report_unit
-        character(*), intent(in) :: report_path, section_name
+    subroutine read_report_values(record,report_path,section_name,field_values)
+        character(*), intent(in) :: record, report_path, section_name
         real(real64), intent(out) :: field_values(:)
-        integer, intent(out) :: level_number
-        character(11), intent(out) :: level_symmetry
-        logical, intent(in) :: require_atomic_units
-        character(200) :: record
         integer :: field_index, field_start, parse_status
 
-        call next_report_line(report_unit,report_path,section_name,record)
-        read(record,"(i4,a11)",iostat=parse_status) level_number,level_symmetry
-        if (parse_status /= 0 .or. len_trim(record(:4)) == 0) error stop "isotope-line-shift: invalid level in "// &
-            section_name//" in "//trim(report_path)
         if (len_trim(record) < 20+20*size(field_values)) error stop "isotope-line-shift: incomplete "//section_name//" in "// &
             trim(report_path)
         do field_index=1,size(field_values)
@@ -1057,7 +1048,27 @@ contains
             if (parse_status /= 0) error stop "isotope-line-shift: invalid "//section_name//" in "//trim(report_path)
             if (.not.ieee_is_finite(field_values(field_index))) error stop "isotope-line-shift: nonfinite "//section_name// &
                 " in "//trim(report_path)
+            ! Fortran E editing also accepts D and implicit exponents on input.
+            if (index(record(field_start:field_start+19),"E") == 0) error stop &
+                "isotope-line-shift: expected E exponent for "//section_name//" in "//trim(report_path)
         end do
+    end subroutine read_report_values
+
+    subroutine read_state_row(report_unit,report_path,section_name,field_values,level_number,level_symmetry,require_atomic_units)
+        integer, intent(in) :: report_unit
+        character(*), intent(in) :: report_path, section_name
+        real(real64), intent(out) :: field_values(:)
+        integer, intent(out) :: level_number
+        character(11), intent(out) :: level_symmetry
+        logical, intent(in) :: require_atomic_units
+        character(200) :: record
+        integer :: parse_status
+
+        call next_report_line(report_unit,report_path,section_name,record)
+        read(record,"(i4,a11)",iostat=parse_status) level_number,level_symmetry
+        if (parse_status /= 0 .or. len_trim(record(:4)) == 0) error stop "isotope-line-shift: invalid level in "// &
+            section_name//" in "//trim(report_path)
+        call read_report_values(record,report_path,section_name,field_values)
         if (require_atomic_units .and. adjustl(record(21+20*size(field_values):)) /= "(a.u.)") &
             error stop "isotope-line-shift: expected atomic units for "//section_name//" in "//trim(report_path)
     end subroutine read_state_row
@@ -1176,19 +1187,11 @@ contains
         character(len=200) :: io_message
         integer :: io_status
 
-        ! Each report row has three 20-column fields with E or legacy D exponents.
         ! Read the unit label on each row because levels can use different units.
         read(report_unit,"(a)",iostat=io_status,iomsg=io_message) record
         if (io_status /= 0) error stop "isotope-line-shift: reading "//parameter_name//" in "//trim(report_path)//": "// &
             trim(io_message)
-        if (record(21:40) == "" .or. record(41:60) == "" .or. record(61:80) == "") &
-            error stop "isotope-line-shift: incomplete "//parameter_name//" record in "//trim(report_path)
-        read(record,"(20x,3e20.10)",iostat=io_status,iomsg=io_message) mass_terms_ghz_u
-        if (io_status /= 0) error stop "isotope-line-shift: invalid "//parameter_name//" record in "//trim(report_path)// &
-            ": "//trim(io_message)
-
-        if (.not.all(ieee_is_finite(mass_terms_ghz_u))) error stop "isotope-line-shift: nonfinite "//parameter_name//" in "// &
-            trim(report_path)
+        call read_report_values(record,report_path,parameter_name,mass_terms_ghz_u)
         select case (adjustl(record(81:)))
         case ("(MHz u)")
             mass_terms_ghz_u = mass_terms_ghz_u/1000.0_real64

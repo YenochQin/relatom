@@ -4,6 +4,11 @@
 将 `nucleus.nml`、两态的 `*.mcdhf.isotope-shift` 或 `*.ci.isotope-shift`
 以及可选的 LSJ 标签文件放在计算目录。
 
+两态报告中，能量、NMS 和 SMS（原子单位行及换算行）、接触密度和各阶场因子的
+20 列数值字段都必须使用大写 `E` 指数，例如 `1.234567890E-003`。
+遇到旧式 `D` 或 `d` 指数时，程序会指出报告路径和出错的数据段，在打开输出文件前停止。
+请用当前版本的 `isotope` 或 `isotope_mpi` 重新生成旧报告。
+
 ```fish
 "$RELATOM_BIN_DIR/isotope-line-shift"
 ```

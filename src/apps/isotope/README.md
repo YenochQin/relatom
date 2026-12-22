@@ -35,6 +35,12 @@ directory. Optional LSJ labels use `name.mcdhf.lsj.labels` or `name.ci.lsj.label
 `<state1>.<state2>.fi` or `<state1>.<state2>.cifi`. It uses the unit on each
 converted NMS and SMS row and reports differences in the requested GHz, MHz,
 or meV units. A missing or unsupported mass-shift unit is an input error.
+Both report writers use `ES20.9E3` for energies, mass terms, densities and field factors.
+The reader requires an uppercase `E` in each of these 20-column fields, including
+both the atomic-unit and converted NMS/SMS rows. Regenerate reports containing
+`D` or `d` exponents before running `isotope-line-shift`. The fixed-point fit
+residual is separate from these fields.
+
 `isotope-line-shift` orders levels by energy and reports the line shift of the heavier
 isotope minus that of the lighter isotope. Enter the mean-square charge-radius
 difference as isotope 1 minus isotope 2. Swapping the masses therefore also

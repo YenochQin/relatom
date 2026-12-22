@@ -16,6 +16,11 @@ add_executable(test.core_quadrature
 target_link_libraries_Fortran(test.core_quadrature PUBLIC grasp_shared core)
 add_test(core_quadrature test.core_quadrature)
 
+add_executable(test.nms_radial ris4/nms_radial.f90
+    ../src/apps/isotope/normal_mass_shift_radial_integral.f90)
+target_link_libraries_Fortran(test.nms_radial PRIVATE core grasp_shared)
+add_test(NAME nms_radial COMMAND test.nms_radial)
+
 add_executable(test.single_subshell_tensor single_subshell_tensor.f90)
 target_link_libraries_Fortran(test.single_subshell_tensor PUBLIC spin_angular core grasp_shared)
 add_test(NAME single_subshell_tensor COMMAND test.single_subshell_tensor)

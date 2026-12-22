@@ -28,6 +28,8 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" name --ci
 串行进程和 MPI 根进程各自需要容纳全部 384 组，其他进程只保存分配到的组。
 
 MCDHF 输出 `name.mcdhf.isotope-shift`，CI 输出 `name.ci.isotope-shift`。
+两种报告的能量、质量位移、密度和场因子均按 `ES20.9E3` 写出，指数标记为大写 `E`。
+拟合残差保留定点小数格式。NMS 积分和 SMS 角系数的调试输出也使用 `E` 指数。
 要计算一条谱线的位移，请为上下态分别生成同一来源、同一场位移模型的报告，再运行
 [`isotope-line-shift`](isotope-line-shift.md)。
 [电子因子验证及算例](../docs/reviews/evidence-0031-isotope-shifts.md)

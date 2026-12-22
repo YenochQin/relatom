@@ -69,7 +69,7 @@ contains
                                     call ensure_debug_output()
                                     write (angular_debug_unit, &
                                         & '(" V^[(",1i2,")]_[",1i3,",",1i3,"]"," (",1i2,1a2,",",1i2,1a2,";",1i2,1a2,",",1i2,&
-                                        &1a2,") = ",1pd19.12)') tensor_rank,column_csf_index,row_csf_index, &
+                                        &1a2,") = ",es20.12e3)') tensor_rank,column_csf_index,row_csf_index, &
                                         orbital_principal_n(orbital_a),orbital_symmetry_labels(orbital_a), &
                                             & orbital_principal_n(orbital_b), &
                                         & orbital_symmetry_labels(orbital_b),                   &

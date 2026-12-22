@@ -128,7 +128,7 @@ contains
         total_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term+derivative_recoil_term+angular_recoil_term)
         if (rmcdhf_debug_flags(5)) then
             call ensure_debug_output()
-            write (angular_debug_unit,'(/" K (",1i2,1a2,",",1i2,1a2,") = ",1pd19.12)') &
+            write (angular_debug_unit,'(/" K (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3)') &
                 orbital_principal_n(bra_orbital_index),orbital_symmetry_labels(bra_orbital_index), &
                     & orbital_principal_n(ket_orbital_index), &
                 & orbital_symmetry_labels(ket_orbital_index),total_nms_integral
