@@ -26,7 +26,7 @@
 4∶1 反例的高频反馈，并保留阻尼相消反例。真实大体系验收、跨节点、Apple Check 异常
 以及下列扩展审计仍待完成。
 
-**E1–E3 已完成。** 串行与 MPI 的变分 EOL 默认使用 `joint2`，原输入无需修改。原停止规则保留为 `legacy`。
+**E1–E3 已完成。** 串行与 MPI 的变分 EOL 默认使用 `joint`，原输入无需修改。原停止规则保留为 `legacy`。
 [证据 0055](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)复现 Zn I 奇宇称 AS2 的第 9 轮停止，
 并核对第 18、19 轮联合停止与 100 轮固定预算轨迹。[E4 首阶段](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
 已核对轨道误差平台及给定势场的内部残差，快照重建与阈值标定仍待完成。
@@ -187,8 +187,8 @@ $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+
 - [ ] 在更大关联空间复核保护策略、反复回退时的稳定性、目标态身份及独立径向方程残差。
 
 - [x] **E1 · 共享停止决策。** [串行 SCF](../../src/apps/mcdhf/run_scf_iterations.f90)和
-  [MPI SCF](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)的变分 EOL 默认要求连续两轮联合达标。
-  [可选模式](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)保留传统单项停止、同轮联合和固定预算。
+  [MPI SCF](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)的变分 EOL 默认在同一轮联合达标时停止。
+  [可选模式](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)保留传统单项停止、连续两轮联合和固定预算。
   区分收敛、预算耗尽、固定预算完成与异常，覆盖首轮、全冻结、近零分母及非有限输入。
 - [x] **E2 · 逐轮诊断。** [详细输出](../../src/lib/mcdhf_common/scf_diagnostics.f90)记录逐根能量、权重、
   混合后本征残差、变分轨道试探范数及原始误差、阻尼、未阻尼归一化与投影变化、整轮接纳的 P、Q 变化和判据状态。

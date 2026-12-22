@@ -102,7 +102,8 @@ occupations and frozen flags. They check packed labels, one-time selection, inva
 duplicate indices and the signed P/Q constraint source before distribution over
 1, 2, 3, 4 and 48 simulated ranks. These tests need no atomic input or MPI launcher.
 
-The default `joint2` requires two consecutive joint passes in varied EOL runs.
+The default `joint` stops varied EOL runs on the first sweep that passes both checks.
+Explicit `joint2` requires two consecutive joint passes.
 The optional `s` dialogue enables diagnostics and supports `legacy`, `joint`, `joint2` and `fixed`.
 The serial and MPI fixtures compare both output streams byte for byte
 at the same budget, including a single-criterion exit, interrupted joint

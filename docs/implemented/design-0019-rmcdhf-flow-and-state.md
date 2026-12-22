@@ -85,8 +85,8 @@ graph TD
 [串行](../../src/apps/mcdhf/run_scf_iterations.f90)和 [MPI](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
 每轮先更新轨道并按上限追加改善最差轨道，再写轨道、重建矩阵、更新混合系数和加权能量。
 原 `CONVG` 的两条路径由[共享停止判据](../../src/lib/grasp_shared/scf_stopping.f90)统一处理。
-变分 EOL 默认使用 `joint2`，要求轨道与能量连续两轮同时达标。从第 2 个完整更新轮起检查能量，
-未启用能量检查时仅检查轨道。`legacy` 允许单项触发停止，`joint` 要求同轮达标，`fixed` 用于观察固定预算轨迹。
+变分 EOL 默认使用 `joint`，轨道与能量同轮达标即停止。从第 2 个完整更新轮起检查能量，
+未启用能量检查时仅检查轨道。`legacy` 允许单项触发停止，`joint2` 要求连续两轮联合达标，`fixed` 用于观察固定预算轨迹。
 达到上限仍保留输出，须结合停止原因判断状态。见[各模式与诊断](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。
 以上核对常用 EOL 路径，未对 EAL 做数值验收。
 

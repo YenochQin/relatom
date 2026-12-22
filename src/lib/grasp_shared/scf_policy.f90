@@ -10,7 +10,7 @@ module scf_policy
     character(choice_length), parameter, public :: policy_defaults(*) = [character(choice_length) :: &
         "smooth", "relative", "scaled", "standard", ""]
     ! A blank last field selects the default without enabling detailed diagnostics.
-    character(*), parameter :: default_stopping_mode = "joint2"
+    character(*), parameter :: default_stopping_mode = "joint"
     character(choice_length), public, protected :: stopping_mode = default_stopping_mode
     logical, public, protected :: detailed_scf = .false.
     character(choice_length), public, protected :: multiplier_policy = policy_defaults(1), &

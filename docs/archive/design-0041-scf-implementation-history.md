@@ -13,7 +13,7 @@
 [作业 112](../reviews/evidence-0077-cd-i-as1-eta-replay.md)已完成 P0 逐轮 η 分解。[P1 开发集对照](../reviews/evidence-0078-cd-i-as1-stop-screens.md)已完成，见 §6.2。
 [P2.0 通用离线框架](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#52-p20-通用离线评价)已实现。[作业 113](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#144-p20-框架与作业-113)已由[作业 114](../reviews/evidence-0079-scf-strong-damping-transfer.md)完成生产采集。
 本轮 P0–P3 指 Plan 0022 §1.1 的实施优先级，§8 保留原项目分项编号。
-用途预算和新留出验证待定。现行默认仍为 `joint2`。`assessed2` 是候选规则的暂名，尚无在线入口。
+用途预算和新留出验证待定。该阶段的默认值为 `joint2`，现行默认见[停止策略](../implemented/design-0039-mcdhf-scf-contract.md)。`assessed2` 是候选规则的暂名，尚无在线入口。
 第 7 节阻尼实验限于归因回归和难例固定预算对照。历史实施记录见[Plan 0019 §14.1.3](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1413-实施记录)。
 
 ### 1.2 首个判别算例
@@ -125,7 +125,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 ### 6.2 停止判据与独立评价分离
 
 [Plan 0021 E1](../plans/plan-0021-runtime-correctness-and-scaling.md)已在[共享停止决策](../../src/lib/grasp_shared/scf_stopping.f90)
-中实现四种模式，见[程序说明](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。串行和 MPI 的变分 EOL 默认采用 `joint2`。
+中实现四种模式，见[程序说明](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。当时串行和 MPI 的变分 EOL 默认采用 `joint2`。
 `joint2` 要求原始 $S$ 和能量连续两轮同时通过。候选 `assessed2` 只回答是否值得继续当前 SCF 迭代。
 **移除 $\rho$ 的在线否决条件。** $S,N,\rho,R$、边界精度和允许方向导数按代码版本、网格和方法离线检查。
 证据 0062 中 Zn 的导数残差线在 Cd 三层均未观察到连续通过，离散缺陷线在 AS3 也未见通过。

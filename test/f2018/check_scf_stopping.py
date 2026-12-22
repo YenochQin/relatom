@@ -63,7 +63,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
             (state / name).unlink(missing_ok=True)
         log = run(solver, f"sweep\n{settings}y\n1\n{varied}\n\n{limit}\n", launch)
         if mode is None:
-            assert "SCF stopping mode=joint2" in log
+            assert "SCF stopping mode=joint" in log.splitlines()
             assert "SCF decision iter=" not in log and "SCF residual iter=" not in log
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (1, [1], 0, 1)
@@ -123,18 +123,27 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     # error plateau. Enter at the optional prompt must give the same result.
     answers = solver_inputs(24).replace("1.5625d-8", "1d-5")
     plain = run(solver, answers, launch)
-    assert "SCF stopping mode=joint2" in plain and "SCF decision iter=" not in plain
+    assert "SCF stopping mode=joint" in plain.splitlines() and "SCF decision iter=" not in plain
     default_files = [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")]
     detailed = run(solver, answers.replace("sweep\n", "sweep\ns\n\n", 1), launch)
-    assert "SCF stopping (legacy, joint, joint2, fixed) [joint2]" in detailed
-    assert "SCF stopping mode=joint2" in detailed
+    assert "SCF stopping (legacy, joint, joint2, fixed) [joint]" in detailed
+    assert "SCF stopping mode=joint" in detailed.splitlines()
     assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == default_files
     decisions = [line for line in detailed.splitlines() if line.startswith("SCF decision iter=")]
-    assert len(decisions) >= 3 and all("mode=joint2" in line for line in decisions)
-    assert "joint=T streak=1" in decisions[-2] and "joint=T streak=2" in decisions[-1], decisions
+    assert len(decisions) >= 2 and all("mode=joint " in line for line in decisions)
+    assert all("joint=F streak=0" in line for line in decisions[:-1]), decisions
+    assert "joint=T streak=1" in decisions[-1], decisions
     stop = f"SCF stop reason=both iteration={len(decisions)} energy=passed"
     assert stop in plain and stop in detailed
-    print(f"Default joint2 exit at {len(decisions)} with explicit fixture tolerance")
+    explicit = run(solver, answers.replace("sweep\n", "sweep\ns\njoint\n", 1), launch)
+    assert stop in explicit and "SCF stopping mode=joint" in explicit.splitlines()
+    assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == default_files
+    twice = run(solver, answers.replace("sweep\n", "sweep\ns\njoint2\n", 1), launch)
+    checks = [line for line in twice.splitlines() if line.startswith("SCF decision iter=")]
+    assert len(checks) == len(decisions) + 1 and all("mode=joint2 " in line for line in checks)
+    assert "joint=T streak=1" in checks[-2] and "joint=T streak=2" in checks[-1], checks
+    assert f"SCF stop reason=both iteration={len(checks)} energy=passed" in twice
+    print(f"Default joint exit at {len(decisions)}, explicit joint2 at {len(checks)} with fixture tolerance")
     log = run(solver, "sweep\ns\njoint2\ny\n1\n\n\n2\n", launch)
     assert "SCF stop reason=frozen iteration=1" in log and "SCF trial iter=" not in log
 
@@ -423,7 +432,7 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
         for weight in ("1.1111133193969729", "1.1111133241653444"):
             answers = f"sweep\np\n{multiplier}\nfixed=0\n0\nstandard\ny\n1 2\n9\n{weight} 1\n1s 2s\n\n1\n"
             log = run(solver, answers, launch)
-            assert "SCF stopping mode=joint2" in log and "SCF decision iter=" not in log
+            assert "SCF stopping mode=joint" in log.splitlines() and "SCF decision iter=" not in log
             assert f"SCF policy multiplier={multiplier} damping=fixed=0\nSCF extra_updates=0" in log
             assert "SCF stop reason=limit" in log
             block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")

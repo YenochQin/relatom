@@ -9,7 +9,7 @@
 ## 生产行为与兼容边界（原 Plan 0022 §1）
 
 - [共享停止决策](../../src/lib/grasp_shared/scf_stopping.f90)和[配置](../../src/lib/grasp_shared/scf_policy.f90)
-  已支持 `legacy`、`joint`、`joint2`、`fixed`。当前串行和 MPI 变分 EOL 默认使用 `joint2`。
+  已支持 `legacy`、`joint`、`joint2`、`fixed`。当前串行和 MPI 变分 EOL 默认使用 `joint`。
   [历史实验](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)中第 9 轮退出对应 `legacy`，
   `joint` 和 `joint2` 分别在第 18、19 轮退出。复现实验须显式指定模式，勿用“默认”代替实际值。
 - [现有诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)已记录原始试探范数和自洽误差、
@@ -91,8 +91,8 @@ D2 同轨道乘积恰为零时走增强分支。负系数仍表示固定阻尼�
 
 ### 6.2 停止与评价的边界
 
-串行和 MPI 变分 EOL 默认使用 [joint2](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。
-连续两个完整轮的原始轨道与能量判据都须通过。fixed 为预算终点，limit 仍记超限。
+串行和 MPI 变分 EOL 默认使用 [joint](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。
+原始轨道与能量判据在同一完整轮通过即停止。显式选择 `joint2` 才要求连续两轮通过。fixed 为预算终点，limit 仍记超限。
 保留实际停止原因、原始误差及接纳记录。离线评估不能把预算终点改标为收敛。
 `assessed2` 没有在线入口。下列 R 系列为离线筛查编号。A 表示实际接纳步长，η 表示独立试解距离。R0 复现生产基线，R1–R7 不能写入生产输入。
 

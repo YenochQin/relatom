@@ -126,7 +126,7 @@ program scf_decisions
 
     settings = ""
     call configure_scf_policy(settings,invalid)
-    if (detailed_scf .or. stopping_mode/="joint2") error stop "expected joint2 by default"
+    if (detailed_scf .or. stopping_mode/="joint") error stop "expected joint by default"
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 1) error stop "default updates"
     if (initial_extra_updates(4,.true.) /= 0) error stop "correlation orbitals"
     if (abs(difference_weight(one,one)) > zero) error stop "equal occupations"
@@ -140,7 +140,7 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     if (abs(factor-0.1_real64) > epsilon(one)) error stop "relative history"
 
-    settings = [character(32) :: "sum","consecutive","extended","guarded","joint"]
+    settings = [character(32) :: "sum","consecutive","extended","guarded","joint2"]
     call configure_scf_policy(settings,invalid)
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 5) error stop "extended updates"
     if (difference_weight(one,0.5_real64) > zero) error stop "sum"
@@ -148,11 +148,11 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     orbital_energy_parameters(1) = 0.8_real64
     call update_damping(1,one,factor)
-    if (.not.detailed_scf .or. stopping_mode/="joint") error stop "joint policy"
+    if (.not.detailed_scf .or. stopping_mode/="joint2") error stop "joint2 policy"
     if (abs(factor-0.25_real64) > epsilon(one)) error stop "consecutive history"
     settings = [character(32) :: "hybrid","fixed=0.125","2","standard",""]
     call configure_scf_policy(settings,invalid)
-    if (detailed_scf .or. stopping_mode/="joint2") error stop "stale stopping policy"
+    if (detailed_scf .or. stopping_mode/="joint") error stop "stale stopping policy"
     if (invalid /= 0 .or. initial_extra_updates(4,.true.) /= 2) error stop "explicit updates"
     if (difference_weight(one,0.85_real64) < one) error stop "hybrid"
     call update_damping(1,one,factor)
