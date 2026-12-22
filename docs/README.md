@@ -71,8 +71,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
-| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](plans/plan-0023-2-biorthogonal-angular-storage.md) | 串行与 MPI 使用分行整数占据表、稳定计数排序和 [BIO-TRAN 缓存流](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。作业 123 首差及可接受的舍入差异见[证据 0085](reviews/evidence-0085-zn-biorthogonal-acceptance.md)。[排序对照](reviews/evidence-0088-zn-biorthogonal-stable-sort.md)已完成，BIO-TRAN 已分列，支持有界暂存及目标子壳索引。[生产规模逐位对照及单节点恢复通过](reviews/evidence-0095-zn-biorthogonal-cols.md)，多节点待验收。 |
-| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 待实施。固定双正交产物，分离两遍排序、角缓存和各规范振幅，再联合验收。 |
+| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 待实施。固定 AS2 输入，采用稳定计数排序，一次遍历 CSF 对并共享各阶准备工作，按多极类型分写 CSV，按实测评估分列读取、径向计算和 MPI 归约。最后联合验收 Zn 完整规模 E1。 |
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
@@ -208,6 +207,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [SCF 报告与配对清单草案](archive/design-0042-scf-report-proposals.md) | 保留旧接口设计，当前验收不依赖统一驱动。 |
 | [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。移除旧名回退，保留现行缓存格式，暂缓性能迁移。 |
 | [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。新 8 字节签名仅完成构建与合成验证。暂缓 CSR。 |
+| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](archive/plan-0023-2-biorthogonal-angular-storage.md) | 已完成并归档。BIO-TRAN 分列缓存通过[两套 Zn 逐位对照和单节点恢复验收](reviews/evidence-0095-zn-biorthogonal-cols.md)，已交付 AS2 冻结包。 |
 | [Plan 0018 · F2018 源码合规与可移植性收尾](archive/plan-0018-f2018-source-portability.md) | 2026-12-14 结项。修复 JJ2LSJ 续行超限，统一实数转换、文件错误处理和 SCF 状态管理，核对串行与 MPI 新旧文件互读。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-13 结项。统一 80 列终端输出、输入摘要与表格。[格式复查](archive/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)通过 44 项定向回归，40 对结果文件逐字节一致。 |

@@ -1,6 +1,10 @@
 # Plan 0023-2 · 双正交轨道与 CI 向量补偿变换
 
-2026-12-19 制定，2026-12-20 完成取整修复、合成回归和诊断代码。已切换到分行保存的 CSF 整数占据表，MCP 仅存非对角转移。[作业 123、124](../reviews/evidence-0085-zn-biorthogonal-acceptance.md) 已回传。已接受作业 123 定位的同键浮点累加位差，切换到[稳定计数排序](#stable-counting-sort)。[作业 127、128](../reviews/evidence-0088-zn-biorthogonal-stable-sort.md) 已对照排序性能。BIO-TRAN 已切换到分列布局，[生产规模对照和单节点中断恢复已通过](../reviews/evidence-0095-zn-biorthogonal-cols.md)，多节点仍待验收。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+**已完成并归档。** 串行与 MPI 已采用分行整数占据表、非对角 MCP、稳定计数排序和 BIO-TRAN 分列缓存。最终实现见 `9e6eb28`。[作业 130、132](../reviews/evidence-0095-zn-biorthogonal-cols.md) 的两套 Zn 算例与稳定排序交错流基线逐字节一致。作业 130 另通过单节点中断恢复和 38 条 E1 双规范对照，已交付 AS2 冻结包。
+
+**验收范围。** 多节点恢复未验证，已移出本批范围。完整规模 E1 由 [0023-3 联合验收](../plans/plan-0023-3-transition-angular-storage.md#joint-e1) 在 transition 改造完成后执行。以下保留原设计和分阶段记录，未逐项验证的历史检查不再作为待办。
+
+最初清点基于 `6017756` 及当日工作树，沿用[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)和 [0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 的验收方法。
 
 ## 1. 计算目标与现状
 
@@ -37,11 +41,11 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 <a id="storage-roadmap"></a>
 ## 2. 基线与修复
 
-本批独立执行，跨批原则见[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)。沿用 `biorthogonal_common`，不迁出 spin-angular 模块。
+本批独立执行，跨批原则见[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)。沿用 `biorthogonal_common`，不迁出 spin-angular 模块。
 
-- [ ] 冻结双侧输入、J 选择、轨道顺序、原始构建和 MPI 布局。已在合成夹具复现历史串行 nint 和 MPI 截断的差异。两条浮点占据路径现均已删除。上游 GRASP `rbiotransform90/tiinig.f90` 第 99–100 行标注 2011-08-18 修复并用 IDNINT，`rbiotransform90_mpi/tiinigmpi.f90` 第 101–103 行以 !GG 注释了修复。
+- 冻结双侧输入、J 选择、轨道顺序、原始构建和 MPI 布局。已在合成夹具复现历史串行 nint 和 MPI 截断的差异。两条浮点占据路径现均已删除。上游 GRASP `rbiotransform90/tiinig.f90` 第 99–100 行标注 2011-08-18 修复并用 IDNINT，`rbiotransform90_mpi/tiinigmpi.f90` 第 101–103 行以 !GG 注释了修复。
 - [x] 单独将 MPI 占据数取整改为与串行一致的 `nint`。用已知壳占据验证精确整数、整数上下相邻可表示值和零占据，包含 `1.9999999999999998` 应得 2。逐项核对原始系数、预期占据、幂因子及归约前后向量。明显偏离合法整数的项追查来源，不能靠取整掩盖。原截断造成的位差单列，冻结修正后构建的输出作为后续逐位基准。
-- [ ] 无缓存不保存、首次保存、复用、单侧失效分别计时。每个块以完整配对数 $N_b^2$ 为参照，记录实际遍历、J 筛后调用数、非零贡献和每 κ 峰值。单独测[串行与 MPI 共用的角系数计算](../../src/lib/biorthogonal_common/biorthogonal_transfers.f90#L33)，与配对筛选、记录写入、读回、堆排序、补偿和通信分开。用冻结发射轨迹重放 I/O，核对计时扰动和最慢 rank。
+- 无缓存不保存、首次保存、复用、单侧失效分别计时。每个块以完整配对数 $N_b^2$ 为参照，记录实际遍历、J 筛后调用数、非零贡献和每 κ 峰值。单独测[串行与 MPI 共用的角系数计算](../../src/lib/biorthogonal_common/biorthogonal_transfers.f90#L33)，与配对筛选、记录写入、读回、堆排序、补偿和通信分开。用冻结发射轨迹重放 I/O，核对计时扰动和最慢 rank。
 
 ### 2026-12-20 工作树记录
 
@@ -50,7 +54,7 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 在 2 的前一个浮点数处，原 MPI 两个 rank 均输出 (4, −0.5)，串行和修正后的 MPI 均为 (8, −1)。第二个 rank 无本地贡献。
 串行及两进程状态测试覆盖缺失单分片、复用、截尾、异基组、限制 J 和关闭保存。
 固定同一版串行 `transition_phase`，对照仅修正取整的构建与加入诊断后默认关闭的构建，回归夹具的 22 个 wfn、22 个 mix 和 13 个带符号 CSV 逐字节一致。
-这些检查不代表实际多电子任务的物理验收。实际输入冻结、各 rank 耗时和诊断扰动评估仍待完成。
+这些检查不代表实际多电子任务的物理验收。实际输入冻结、各 rank 耗时和诊断扰动评估在当时尚未完成。
 
 [诊断模块](../../src/lib/biorthogonal_common/biorthogonal_profile.f90)读取 `RELATOM_BIORTH_PROFILE`，默认关闭。
 设为 `1` 输出以下逐 rank 记录，时间单位为秒，公共字段为侧别和 rank。组号指 κ 表位置。
@@ -80,9 +84,9 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 ### 3.1 核对 CSF 映射与占据补偿
 
 - [x] 在 `biorthogonal_common` 共用占据查询及映射。按[初末态轨道表](../../src/apps/biorthtransform/read_biorthogonal_mcp.f90#L56)取 `p = active_orbitals_by_group(kappa_group_index, subshell_index)`，按本侧块起点取 `k = first_block_csf_index + local_csf_index - 1`。核实轨道顺序、块行数和基组身份后查询 `csf_occupation(p,k)`，检查 $0\le q_{kp}\le 2j_p+1$。根号、块内行号和 κ 组内位置均不能替代全局索引。
-- [ ] 将整数占据与第 2 节冻结的对角轨迹离线核对。区分未选 J、冻结壳、真实零占据和应有却缺失的记录。对选中活跃项检查记录唯一性、原浮点值与整数之差、`nint` 结果和幂因子，追查异常或缺失的非零项。保留未选 J 的原处理，零占据取单位因子。
+- 将整数占据与第 2 节冻结的对角轨迹离线核对。区分未选 J、冻结壳、真实零占据和应有却缺失的记录。对选中活跃项检查记录唯一性、原浮点值与整数之差、`nint` 结果和幂因子，追查异常或缺失的非零项。保留未选 J 的原处理，零占据取单位因子。
 - [x] 在[串行](../../src/apps/biorthtransform/prepare_biorthogonal_mcp.f90#L48)和 [MPI](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90#L226) 生成或命中缓存后提取本侧占据，再释放完整基组。补偿阶段只读表，切换侧别前释放表。
-- [ ] 占据项按[原 bra 全局行分派](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L84)，由负责该行的 rank 根据 J 选择和整数占据显式确定单位因子或计算整数幂，其余 rank 贡献零。删除按输出值为零回填输入的逻辑。逐侧、块、κ、子壳和根核对局部及归约后向量，单列零占据、输入为零、非零占据乘积为零及带符号零与基线的差异。
+- 占据项按[原 bra 全局行分派](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L84)，由负责该行的 rank 根据 J 选择和整数占据显式确定单位因子或计算整数幂，其余 rank 贡献零。删除按输出值为零回填输入的逻辑。逐侧、块、κ、子壳和根核对局部及归约后向量，单列零占据、输入为零、非零占据乘积为零及带符号零与基线的差异。
 
 ### 3.2 确定占据数据的驻留方式
 
@@ -92,7 +96,7 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 ### 3.3 从 MCP 移除对角记录
 
 - [x] 两侧、串行与 MPI 同步跳过同一 CSF 的对角角计算，停止向 scratch、排序和缓存写入占据项。保留非对角的 J 筛选、κ 选择、阈值、轨道顺序分支及原 rank 归属。相同占据但耦合不同的 CSF 不得生成占据项。空转移组仍保留组边界。
-- [ ] 离线过滤基线发射和排序轨迹中的对角项作为参照。[旧堆排序](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)同键不稳定，删项可能重排剩余贡献。先核对非对角发射序列、逐键多重集和权重位，再核对同键累加次序。若变序，定位首个差异及逐阶向量影响，未解释的差异阻断交付。
+- 离线过滤基线发射和排序轨迹中的对角项作为参照。[旧堆排序](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)同键不稳定，删项可能重排剩余贡献。先核对非对角发射序列、逐键多重集和权重位，再核对同键累加次序。若变序，定位首个差异及逐阶向量影响，未解释的差异阻断交付。
 - [x] 为仅含转移项的缓存更新格式身份，串行和 MPI 探测、写入及读取同步切换。只接受当前格式标识。标识不符时不解析载荷，按侧从原始输入重建，禁止混用不同代次的分片。当前格式出现对角记录视为损坏。此步独立于第 4 节的分段格式试验。
 
 ### 3.4 可选优化 · 取消占据归约
@@ -139,7 +143,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 若有效分片属同一批，缺失或损坏分片按该批补建。若检测到多个有效批次，则该侧全部重建。
 与直接查询版的 24 组对照中，1,694 行占据、向量和非对角发射轨迹相同。
 重复键夹具加入 2s²，双向各含两个贡献，检查符号、权重、行号和复用前后的向量。
-后续作业 123 确认 AS2 有 3,185 个重复键变序。[第 342 行回放](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)已确认首个 1 ULP 差异来自 rank 5 内标签 1949 的加法顺序。两版该阶段均逐位复现，按原发射顺序稳定排序不能恢复历史位模式。后续阶段仍待核验。
+后续作业 123 确认 AS2 有 3,185 个重复键变序。[第 342 行回放](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)已确认首个 1 ULP 差异来自 rank 5 内标签 1949 的加法顺序。两版该阶段均逐位复现，按原发射顺序稳定排序不能恢复历史位模式。当时仅回放了该阶段。
 
 ## 4. 收益判断与非对角存储优化
 
@@ -164,7 +168,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 ### 局部改造 · 内存计数排序对照
 
 - [x] 若堆排序可测且组能驻留，按[当前基数](../../src/lib/grasp_shared/cal_constants.f90#L17)检查正标签小于 $R^2$，默认 $215^2=46225$。逐 κ 计数、前缀和、按原序稳定散布。核算计数表及散布副本，超预算则不采用该试验方案。
-- [ ] [旧堆排序](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)同键不稳定。先比逐键贡献多重集，再查同键次序、首个变序点和抵消项。逐阶核验向量和带符号跃迁振幅。仅交付通过验收的一种排序实现，排序约定变更时更新缓存身份。
+- [旧堆排序](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)同键不稳定。先比逐键贡献多重集，再查同键次序、首个变序点和抵消项。逐阶核验向量和带符号跃迁振幅。仅交付通过验收的一种排序实现，排序约定变更时更新缓存身份。
 
 #### 稳定计数排序实施记录
 
@@ -204,8 +208,8 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 
 ### 验收 · 发布、复用与失效重建
 
-- [ ] 沿用 `<state>.biorth.angular.cache` 和 MPI 私有目录。按[已有身份](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L32)校验基组、维数、κ 表、对应侧选中的 J 列表、rank 和总数。另核实轨道顺序、侧别、排序约定与分片代次。全选、显式子集及两侧同名分别验证。
-- [ ] 可重建缓存只发布已完成的临时文件。缺失、旧版或身份不符时明确重算，权限与设备错误单列。共享变换产物仅在所有 rank 成功后由根进程发布。分别注入截尾、单分片失败和归并中断，核验清理及下一次重算。
+- 沿用 `<state>.biorth.angular.cache` 和 MPI 私有目录。按[已有身份](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L32)校验基组、维数、κ 表、对应侧选中的 J 列表、rank 和总数。另核实轨道顺序、侧别、排序约定与分片代次。全选、显式子集及两侧同名分别验证。
+- 可重建缓存只发布已完成的临时文件。缺失、旧版或身份不符时明确重算，权限与设备错误单列。共享变换产物仅在所有 rank 成功后由根进程发布。分别注入截尾、单分片失败和归并中断，核验清理及下一次重算。
 
 ### 分列缓存验收与冻结交付
 
@@ -213,7 +217,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 通过选定阶段、逐字节产物和 E1 检查后，导出带摘要的 frozen 目录，保留输入、双侧变换文件和 manifest，排除私有缓存。仅有性能报告时不标记为已交付。
 
 本地单节点双进程合成夹具已验证截尾、缺失、混合代次、发布分片和最终清单前中断。恢复后 4/4 片复用，无遗留专用暂存。解包后独立重读冻结夹具得到相同 E1 CSV。
-双电子重复键串行夹具 8 条贡献、4 个重复键和 80 个向量元素均一致。[作业 130、132](../reviews/evidence-0095-zn-biorthogonal-cols.md) 已确认真实 Zn 两套算例最终产物逐字节一致。AS2 已冻结并完成单节点恢复。跨节点恢复和完整规模 E1 尚未验证。
+双电子重复键串行夹具 8 条贡献、4 个重复键和 80 个向量元素均一致。[作业 130、132](../reviews/evidence-0095-zn-biorthogonal-cols.md) 已确认真实 Zn 两套算例最终产物逐字节一致。AS2 已冻结并完成单节点恢复。作业 132 只运行性能对照，完整规模 E1 留至 0023-3。
 
 ## 5. 交付与否决条件
 
@@ -234,4 +238,4 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 覆盖单 κ、多 κ、组空但块非空、重复轨道对、受限 J、单侧替换、两态互换、MCDHF 与 CI 输入。MPI 验证 rank 数大于某块行数及一个分片缺失。
 
 逐态交付左右两侧 P/Q、交叉重叠、混合向量、根号和能量差表。再固定同一版跃迁程序读取冻结的基线产物与本次变换结果，比较带符号矩阵元及两种电跃迁规范。
-任何组缺失、变换次序改变、根号错位或读取未发布分片都阻断切换。交付一对已核实的变换结果供 [0023-3](plan-0023-3-transition-angular-storage.md) 独立复测。
+任何组缺失、变换次序改变、根号错位或读取未发布分片都阻断切换。交付一对已核实的变换结果供 [0023-3](../plans/plan-0023-3-transition-angular-storage.md) 独立复测。

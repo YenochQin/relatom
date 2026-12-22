@@ -1,6 +1,6 @@
 # ⁶⁷Zn I 双正交堆排序与稳定计数排序对照
 
-2026-12-20，[Plan 0023-2](../plans/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)。作业 127、128 使用 `ef50fbb` 上的 BIOTR003 堆排序和同一工作树上的 BIOTR004 稳定计数排序。两者均只排序非对角项，均按负责行提取整数占据表。后续提交 `3107063` 引入的 [BIO-TRAN 流](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)不在本次对照中。
+2026-12-20，[Plan 0023-2](../archive/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)。作业 127、128 使用 `ef50fbb` 上的 BIOTR003 堆排序和同一工作树上的 BIOTR004 稳定计数排序。两者均只排序非对角项，均按负责行提取整数占据表。后续提交 `3107063` 引入的 [BIO-TRAN 流](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)不在本次对照中。
 
 **结论**　保留稳定计数排序。它满足同键发射次序约定，缩短了完整规模的排序阶段。没有观察到端到端加速。完整规模应优先分析配对和角系数计算。
 

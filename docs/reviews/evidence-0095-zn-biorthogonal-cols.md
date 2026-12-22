@@ -1,6 +1,6 @@
 # ⁶⁷Zn I 双正交分列流验收与冻结交付
 
-2026-12-21，[Plan 0023-2](../plans/plan-0023-2-biorthogonal-angular-storage.md)。基准为 `72dd20c` 交错流，候选为加入 COLS、有界暂存和子壳索引的工作树，相关实现后续提交为 `9e6eb28`。两版都采用稳定计数排序。GNU Fortran 16.2.1，单节点，每 rank 一线程，窗口 4096 条。
+2026-12-21，[Plan 0023-2](../archive/plan-0023-2-biorthogonal-angular-storage.md)。基准为 `72dd20c` 交错流，候选为加入 COLS、有界暂存和子壳索引的工作树，相关实现后续提交为 `9e6eb28`。两版都采用稳定计数排序。GNU Fortran 16.2.1，单节点，每 rank 一线程，窗口 4096 条。
 
 ## 结论与范围
 

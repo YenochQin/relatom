@@ -15,7 +15,7 @@
 
 每次对一个 κ 组排序，按标签从小到大写出。排序按原序散布索引，同一轨道对内的求和顺序与发射顺序一致。
 `RELATOM_ANGULAR_SORT_MIB` 可指定每个进程排序工作数组的正整数 MiB 上限。默认 auto 模式还会检查本进程可观测的内存余量。
-预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../docs/plans/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
+预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../docs/archive/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
 
 `RELATOM_BIORTH_BATCH` 控制每个 κ 组的暂存批量及补偿阶段的读取窗口，以记录为单位，默认 4096，最小为 1。
 超过批量时按发射顺序写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。

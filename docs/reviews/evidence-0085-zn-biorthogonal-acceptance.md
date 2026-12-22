@@ -1,8 +1,8 @@
 # ⁶⁷Zn I 双正交占据切换与缓存恢复
 
-2026-12-20，[Plan 0023-2](../plans/plan-0023-2-biorthogonal-angular-storage.md)，作业 123、124。基于 RelAtom `db94641` 的两份独立工作树快照。基准为修正 MPI 取整后保留对角 MCP 的版本，候选为按负责行提取整数占据、仅缓存非对角转移的 BIOTR003 版本。测试包增加二进制追踪和发布前故障注入。
+2026-12-20，[Plan 0023-2](../archive/plan-0023-2-biorthogonal-angular-storage.md)，作业 123、124。基于 RelAtom `db94641` 的两份独立工作树快照。基准为修正 MPI 取整后保留对角 MCP 的版本，候选为按负责行提取整数占据、仅缓存非对角转移的 BIOTR003 版本。测试包增加二进制追踪和发布前故障注入。
 
-**结论**　缓存减小，未证实端到端加速。两种规模均未通过混合向量逐位验收。异常后可以重建并复用，但未清除全部暂存文件。此处记录作业 123、124 当时的结论。后续接受已定位的同键舍入差异，见[稳定计数排序](../plans/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)。
+**结论**　缓存减小，未证实端到端加速。两种规模均未通过混合向量逐位验收。异常后可以重建并复用，但未清除全部暂存文件。此处记录作业 123、124 当时的结论。后续接受已定位的同键舍入差异，见[稳定计数排序](../archive/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)。
 
 ## 证据与边界
 
