@@ -76,7 +76,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 当前 P3 研究能量通过后轨道长期超限的原因，离线比较原始峰值与受约束的轨道判据，另验余程预测和父层传递。 |
+| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | [P3a](plans/plan-0019-wavefunction-quality-and-orbital-damping.md#p3a-validation) 优先复核正交后原点振幅与全域 η 双 1e−8 候选。先验证双收敛与求解过程，再验收程序可用性，最后提速。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
@@ -106,6 +106,17 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [同态响应、历史保护和实验 126 补点](reviews/evidence-0098-scf-constraint-history.md) | 已对齐 Cd 相对阻尼第 12、13 轮与独立响应。保留 0.95 的迟发漂移反例。 |
 | [实验 126 的 Cd 强阻尼补点](reviews/evidence-0099-scf-constraint-supplement.md) | SLURM 133。未阻尼主体响应与接受步相差约 20 倍，后续小步持续同向。两轮最大 η 无法同时保留 Zn 正常确认和排除 Cd 早停。 |
 | [MPI 约束峰值与因果余程估计](reviews/evidence-0100-scf-causal-drift.md) | 开发回归保留 Zn 第 19 轮、拦截 Cd 0.95 第 360 轮且允许第 449 轮。近平台失稳和独立留出仍待核验。 |
+| [Grant 匹配与同 κ 投影](reviews/evidence-0101-scf-origin-projection.md) | 作业 112、116、133 的 3970 条振幅重建。原点稳定仍可有径向主体响应。 |
+| [Cd AS0 三档网格复核](reviews/evidence-0102-cd-as0-projected-grid.md) | 区分投影前近六阶平台、投影后数值分辨率和跨网格离散差异。 |
+| [P3a 二维容差扫描](reviews/evidence-0103-scf-orbital-tolerance-scan.md) | 256 组开发对照，九条生产估计与一条完整独立探针。记录候选确认、漂移及缺测。 |
+| [P3a 第一批锚点核验](reviews/evidence-0104-p3a-anchor-replay.md) | 作业 135 与本机 AS0。直接振幅核验、两处生产估计分叉及 Cd 5p 尾段归因。 |
+| [P3a 第二批临界状态](reviews/evidence-0105-p3a-critical-replay.md) | 作业 136 与本机 AS0。61 个补点、主体与尾段、相邻确认、余程及早期缺口。 |
+| [P3a 第三批首次确认](reviews/evidence-0106-p3a-prefix-confirmation.md) | 作业 137 交错回放 176 个状态，排除 342 个更早相邻对，复核十条轨迹的全部可见余程。 |
+| [Cd AS1 强阻尼长期后验](reviews/evidence-0107-cd-as1-long-drift.md) | 作业 138 复现 114 的 0–500 轮快照，476 确认后间隔、原点和单根依次迟发越界。 |
+| [P3a adapt10 首次确认](reviews/evidence-0108-p3a-adapt10.md) | 作业 139 补齐 21 点。十条开发轨迹余程均在比较线内，Zn 原点余量和预测低估仍需独立复核。 |
+| [Zn 奇 AS2 长期后验](reviews/evidence-0109-zn-as2-long-drift.md) | 作业 140 延至 1000 轮，32 轮确认后 6s 原点余量 1.74%，预测低估约 814 倍。 |
+| [Zn 奇 AS2 Davidson 对照启动故障](reviews/evidence-0110-zn-as2-ci-startup.md) | 作业 141 在保存初态前中止，13 条分支均无结果。原包失败记录。 |
+| [Zn 奇 AS2 Davidson 精度对照](reviews/evidence-0111-zn-as2-ci-response.md) | 作业 142 复现 140，B3 更新与 6s 峰值联动，全程收紧改善余程，早期成本需单列。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
 | [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
 | [⁶⁷Zn I 分列流验收与冻结交付](reviews/evidence-0095-zn-biorthogonal-cols.md) | 作业 130、132。两版产物逐字节一致，AS2 已冻结。完整规模含读写排序缩短，总耗时未见稳定改善。 |

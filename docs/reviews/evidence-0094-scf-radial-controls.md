@@ -6,6 +6,10 @@
 原 Plan 0022 §5 的开发算例、历史结果及按需复核项。既有结果保留当时的程序版本和对照范围。
 “当时待验”不自动成为本轮任务，是否追加按[当前计划](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#111-用途预算与判据验证)判断。
 
+2026-12-22 后续复核见[匹配系数、范数和正交投影](evidence-0101-scf-origin-projection.md)、
+[三档网格的约束后响应](evidence-0102-cd-as0-projected-grid.md)与[候选停止点及漂移](evidence-0103-scf-orbital-tolerance-scan.md)。
+下文保留原始对照轮次，作业 114 的 Zn 能量首过和后验数据另列。
+
 ## Zn 奇 AS2 的对照轮次
 
 沿用[原始对照](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)的 ⁶⁷Zn I 奇宇称 AS2。

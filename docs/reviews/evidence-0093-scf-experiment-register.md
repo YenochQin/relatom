@@ -7,6 +7,14 @@
 以下“已制包”“待回传”等均指各阶段当时的状态。判断结论以相应证据页及其后续更正为准。
 实验 125 见[当前试验](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#1414-实验-125-的大块-davidson-与-mpi-对照)。
 
+## P3a 对已有记录的后续使用
+
+2026-12-22 · 不新增作业编号。111→112、114→116/133 的原始实验保留各自版本与停止语义。
+[匹配与振幅](evidence-0101-scf-origin-projection.md)按运行、快照和轨道键去重，
+[AS0 网格复核](evidence-0102-cd-as0-projected-grid.md)单列生产估计及 G0 末轮探针。
+[二维扫描](evidence-0103-scf-orbital-tolerance-scan.md)汇总十条开发轨迹和各自可观察余程。
+后续同场补点及独立留出见 [Plan 0019 §11.1.2](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#p3a-validation)。
+
 ## 原计划导言
 
 2026-12-19 · 基线 `6017756` 加未提交的快照、评价代码和证据 0058–0063。
