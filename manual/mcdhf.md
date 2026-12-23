@@ -24,6 +24,10 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/mcdhf_mpi"
 检查终端的 `SCF stop reason=both` 和摘要中的 `SCF radial DEFCOR=8 start=T6`。
 原点两分量独立相对容差为 1e−12，详见[径向设置](../src/apps/mcdhf/README.md#radial-t6)。
 
+在[终端报告](../src/apps/mcdhf/README.md#terminal-report)中，先看 `SCF result` 的停止原因、最差轨道和能量变化。
+分块能量表右侧的 `Block` 与 `J/parity` 用于区分不同块中的同号能级。默认只在末尾打印 ASF 主成分和占据数。
+如需逐轮数据，在默认设置问题输入 `s`，下一行输入 `joint`，再按原问题继续。
+
 计算后检查 `name.rmcdhf.summary`、`name.rmcdhf.log` 和终端的迭代信息。
 `name.wfn` 是优化后轨道，`name.mix` 是 MCDHF 混合系数。
 可将结果交给性质程序，也可将 `name.wfn` 交给 [`ci-solver`](ci-solver.md)。

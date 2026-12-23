@@ -1,7 +1,7 @@
 ! Iterate the Hamiltonian solve and radial orbital updates until the SCF stopping criteria are met.
 module run_scf_iterations_interface
     use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
-    use input_error_handling, only: flush_answer_prompt
+    use scf_report, only: report_result, report_failure
     implicit none (type, external)
 
     ! Module interface
@@ -9,10 +9,10 @@ module run_scf_iterations_interface
     public :: run_scf_iterations
 contains
 
-    subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path, options,snapshots)
+    subroutine run_scf_iterations(extended_optimal_level, output_wavefunction_path, options,snapshots,sort_by_self_consistency)
         ! Module dependencies
-        use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, write_scf_stop, &
-            decide_scf_action, write_scf_status, scf_continue, scf_converged, scf_limit
+        use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
+            decide_scf_action, scf_continue, scf_converged, scf_limit
         use scf_policy, only: detailed_scf, stopping_mode
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
@@ -22,8 +22,7 @@ contains
         use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
-        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, input_unit, output_unit
-        use calculation_input_defaults, only: nondefault_options_flag
+        use, intrinsic :: iso_fortran_env, only: int64, real64
         use atomic_calculation_state, only: working_tolerance, selected_level_count, &
             maximum_scf_iterations, orbital_updates_per_scf_iteration
         use debug_output_settings, only: rmcdhf_debug_flags
@@ -75,9 +74,14 @@ contains
         integer :: energy_status, extra_updates, streak, action
         real(real64) :: iteration_started, call_started
         logical :: frozen
-        logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
+        logical :: orbital_passed, first_davidson_solve
+        logical, intent(in) :: sort_by_self_consistency
+        real(real64) :: energy_change
 
-        if (.not. valid_scf_tolerance(working_tolerance)) error stop "SCF stop reason=invalid-tolerance"
+        if (.not. valid_scf_tolerance(working_tolerance)) then
+            call report_failure("Invalid tolerance")
+            error stop "SCF stop reason=invalid-tolerance"
+        end if
         call reset_density_epochs()
         call reset_scf_history()
         trace%samples = snapshots%capture/=""
@@ -86,30 +90,6 @@ contains
         action = scf_limit
         orbital_passed = .false.
         total_csf_count = csf_count
-
-        ! Set the orbital order for Gram-Schmidt orthogonalization.
-
-        if (nondefault_options_flag == 0) then
-            sort_by_self_consistency = .false.
-        else
-            do
-                write (output_unit, *) "Orthonormalization order?"
-                write (output_unit, *) "     1 -- Update order"
-                write (output_unit, *) "     2 -- Order by self-consistency"
-                call flush_answer_prompt()
-                read (input_unit, *) orbital_index
-                write (output_unit, "(a)") ""
-                if (orbital_index == 1) then
-                    sort_by_self_consistency = .false.
-                else if (orbital_index == 2) then
-                    sort_by_self_consistency = .true.
-                else
-                    write (error_unit, *) "Input is wrong, redo..."
-                    cycle
-                end if
-                exit
-            end do
-        end if
 
         ! Allocate and fill in auxiliary arrays
 
@@ -145,6 +125,7 @@ contains
 
         ! Use a fresh Davidson starting basis for the first solve.
         first_davidson_solve = .true.
+        energy_change = 0.0_real64
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (.not.extended_optimal_level.and.allocated(snapshots%shards)) error stop "SCF snapshots require EOL"
@@ -174,7 +155,10 @@ contains
             if (solver_profile_enabled()) call record_solver_stage("update_scf_mixing", 0, 0, 0, &
                 solver_now()-call_started, source="initial")
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
-            if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
+            if (energy_status < 0) then
+                call report_failure("Invalid energy")
+                error stop "SCF stop reason=invalid-energy"
+            end if
             if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
         else
             call begin_density_epoch()
@@ -197,7 +181,7 @@ contains
             ! Improve all orbitals in turn
 
             maximum_orbital_damping = 0.0_real64
-            if (mpi_rank == 0) call write_orbital_heading()
+            if (mpi_rank == 0.and..not.frozen) call write_orbital_heading()
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle
@@ -216,7 +200,10 @@ contains
                     if (orbital_self_consistency_errors(least_consistent_orbital) <= working_tolerance) &
                         least_consistent_orbital = 0
                 end if
-                if (least_consistent_orbital < 0) error stop "SCF stop reason=invalid-orbital"
+                if (least_consistent_orbital < 0) then
+                    call report_failure("Invalid orbital")
+                    error stop "SCF stop reason=invalid-orbital"
+                end if
                 orbital_passed = least_consistent_orbital == 0
                 if (orbital_passed .or. extra_orbital_update == extra_updates) exit
                 call_started = solver_now()
@@ -256,20 +243,26 @@ contains
                     solver_now()-call_started, source="iteration")
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
                     previous_weighted_average_energy, working_tolerance)
-                if (energy_status < 0) error stop "SCF stop reason=invalid-energy"
+                if (energy_status < 0) then
+                    call report_failure("Invalid energy")
+                    error stop "SCF stop reason=invalid-energy"
+                end if
                 if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
                 if (mpi_rank==0) call snapshots%publish(scf_iteration)
+                if (scf_iteration>1) energy_change = weighted_average_energy-previous_weighted_average_energy
                 previous_weighted_average_energy = weighted_average_energy
             end if
             call decide_scf_action(stopping_mode,frozen,orbital_passed,energy_status,scf_iteration, &
                 maximum_scf_iterations,streak,action)
-            if (action < 0) error stop "SCF stop reason=invalid-decision"
+            if (action < 0) then
+                call report_failure("Invalid decision")
+                error stop "SCF stop reason=invalid-decision"
+            end if
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
             if (solver_profile_enabled()) call record_solver_stage("scf_iteration", 0, 0, 0, &
                 solver_now()-iteration_started, source="iteration")
             if (action==scf_continue) cycle
-            if (mpi_rank==0) call write_scf_stop(scf_iteration,is_orbital_fixed(:orbital_count), &
-                orbital_self_consistency_errors(:orbital_count),working_tolerance,orbital_passed,energy_status,action)
+            if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers, &
                     build_orbital_potential)
@@ -280,8 +273,6 @@ contains
 
         end do
 
-        if (mpi_rank==0) call write_scf_status(action,maximum_scf_iterations,scf_iteration, &
-            frozen,orbital_passed,energy_status)
 
         call release_contractions()
         if (mpi_rank == 0) then

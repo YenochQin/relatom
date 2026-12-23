@@ -28,6 +28,7 @@ add_library(rmcdhf_common STATIC
     scf_multiplier_pairs.f90
     scf_snapshot.f90
     scf_iteration_output.f90
+    scf_report.f90
     integrate_radial_inward.f90
     integrate_radial_outward.f90
     mcdhf_initial_basis.f90

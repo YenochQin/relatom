@@ -13,6 +13,7 @@ program davidson_mcdhf
     use diagonalize_hamiltonian_block_interface, only: diagonalize_hamiltonian_block
 #endif
     use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, highest_selected_level_by_block
+    use scf_policy, only: configure_scf_policy, policy_defaults, choice_length
     use solver_dimensions, only: davidson_options
     use orbital_csf_basis, only: csf_count
     use atomic_calculation_state, only: requested_level_indices
@@ -26,6 +27,8 @@ program davidson_mcdhf
     integer :: column, position, attempt, levels, level, i
     real(real64) :: coupling, expected, residual
     character(16) :: mode
+    character(choice_length) :: settings(size(policy_defaults))
+    integer :: invalid
 
 #ifdef CI_MPI
     integer :: status
@@ -36,6 +39,10 @@ program davidson_mcdhf
     mpi_rank = 0
     mpi_process_count = 1
 #endif
+    settings = policy_defaults
+    settings(5) = 'fixed'
+    call configure_scf_policy(settings,invalid)
+    if (invalid/=0) error stop "invalid diagnostic policy"
     call read_options(options)
     call get_command_argument(1,mode)
     n = maxval(orders)

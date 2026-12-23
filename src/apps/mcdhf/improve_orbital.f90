@@ -11,6 +11,7 @@ contains
         maximum_orbital_damping,trace)
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
+        use scf_report, only: report_trial_failure
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use scf_policy, only: fixed_weight, detailed_scf
         use scf_diagnostics, only: sweep_trace
@@ -20,8 +21,7 @@ contains
         use radial_dirac_workspace, only: trial_orbital_last_grid_index, trial_large_component, trial_large_origin_parameter, &
             trial_small_component
         use serial_mpi_context, only: mpi_rank
-        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents, orbital_principal_n, &
-            orbital_symmetry_labels
+        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
         use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
@@ -85,12 +85,9 @@ contains
                 radial_node_count,mpi_rank == 0,radial_norm_squared)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
-                if (recording) write(*,'(4(a,i0))') "SCF failed iter=",trace%iteration," update=",trace%update, &
+                if (recording.and.mpi_rank==0) write(*,'(4(a,i0))') "SCF failed iter=",trace%iteration," update=",trace%update, &
                     " attempt=",trace%attempt," index=",orbital_index
-                if (mpi_rank == 0) write (error_unit, '(/," Failure; equation for orbital ",1i2,1a2,&
-                    &" could not be solved using method ",1i1)') &
-                    orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), &
-                        radial_solution_methods(orbital_index)
+                if (mpi_rank==0) call report_trial_failure(orbital_index,radial_solution_methods(orbital_index))
                 if (radial_solution_methods(orbital_index) >= 3) then
                     error stop "Invalid correlation orbital trial"
                 end if

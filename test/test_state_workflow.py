@@ -69,10 +69,17 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 assert ".cimix" in report and ".cisum" in report, output
                 assert "MIXing coefficients File generated" not in output and "Finish time, Statistics" not in output
             if program.startswith("mcdhf"):
-                counts = [line for line in result.stdout.splitlines() if line.startswith(
-                    ("Configuration state functions (csf_count)", "Symmetry blocks (symmetry_block_count)")
-                )]
-                assert len(counts) == 2 and counts[0].index("=") == counts[1].index("="), output
+                lines = result.stdout.splitlines()
+                for field in ("Symmetry blocks", "CSF count", "Working tolerance", "Varied orbitals"):
+                    row, = [line for line in lines if line.startswith("  " + field)]
+                    assert row[20:].strip() and row[20] != " ", row
+                sections = ["[Input]", "[Spin-angular coefficients]", "[Self-consistent field iterations]",
+                            "  Initialization", "  SCF result", "[Output]"]
+                assert all(lines.count(section)==1 for section in sections)
+                assert [lines.index(x) for x in sections] == sorted(lines.index(x) for x in sections)
+                assert lines.index("[Input]") > next(i for i,x in enumerate(lines) if "maximum_scf_iterations):" in x)
+                files = result.stdout.split("[Output]")[1].split("Calculation Completed")[0]
+                assert all("  "+role in files for role in ("Orbitals", "Mixing", "Log", "Summary"))
             if program.startswith("spin-angular"):
                 lines = result.stdout.splitlines()
                 blocks = [i for i, line in enumerate(lines) if line.startswith("Block = ")]
@@ -100,7 +107,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             assert iterations, output
             for i in iterations:
                 assert lines[i-1] == "=" * 80 and lines[i+1].strip() != "-" * 20, output
-            heading = "Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last"
+            heading = "  Orb.      Energy (Eh) Meth  Origin par   SC error Norm error  Damp  Match/Last"
             assert lines.count(heading) == len(iterations), output
             energies = [line for line in lines if line.startswith("Average energy")]
             assert energies and all(line.index("=") == 31 for line in energies), output
@@ -161,7 +168,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             actual = run(solver, scf_answers, deep)
             for extension in (".initial.wfn", ".wfn", ".mix"):
                 assert (deep / ("N" + extension)).read_bytes() == (permanent / ("N" + extension)).read_bytes(), extension
-            records_pattern = r"^(?: Iteration number|Average energy|1s )[^\n]*"
+            records_pattern = r"^(?: Iteration number|Average energy|  1s )[^\n]*"
             assert re.findall(records_pattern, actual, re.M) == re.findall(records_pattern, reference, re.M)
         run(
             "ci-solver" + suffix,

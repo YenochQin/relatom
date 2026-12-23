@@ -10,7 +10,7 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use solver_dimensions, only: davidson_options
-        use scf_policy, only: initial_extra_updates, write_scf_policy
+        use scf_policy, only: initial_extra_updates
         use grasp_parameters,    only: max_orbitals
         use transition_block_indices, only: level_block_indices
         use scf_damping_factors, only: mixing_damping_factors, orbital_damping_factors
@@ -149,7 +149,6 @@ contains
 
         orbital_updates_per_scf_iteration = initial_extra_updates(orbital_count-fixed_orbital_count, &
             any(.not.is_orbital_fixed(:orbital_count) .and. is_correlation_orbital(:orbital_count)))
-        if (mpi_rank == 0) call write_scf_policy()
         maximum_scf_iterations = 24
         minimum_radial_solver_iterations = 3
         enforce_orbital_orthogonality = .true.

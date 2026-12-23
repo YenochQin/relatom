@@ -27,10 +27,11 @@ module solver_dimensions
         procedure :: report_block
     end type davidson_options
 contains
-    subroutine read_davidson_options(options, abort_handler)
+    subroutine read_davidson_options(options, abort_handler, report)
         use input_error_handling, only: abort_input, fail_input_io
         type(davidson_options), intent(out) :: options
         procedure(abort_input), optional :: abort_handler
+        logical, optional, intent(in) :: report
         character(16) :: profile
         integer :: status
 
@@ -46,6 +47,9 @@ contains
         case default
             call fail_input_io(0,-1,"RELATOM_DAVIDSON_PROFILE must be default or compact",abort_handler)
         end select
+        if (present(report)) then
+            if (.not.report) return
+        end if
         write(output_unit,'(2a,4(a,i0))') "Davidson profile=",trim(profile), &
             " direct_limit=",options%direct_diagonalization_limit," initial_order=",options%initial_submatrix_order, &
             " extra_columns=",options%extra_subspace_columns," iterations_per_root=",options%iterations_per_root

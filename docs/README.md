@@ -66,7 +66,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
-| [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 待实施。统一 25 个应用目标的运行报告骨架、阶段/结果/输出块、字段与 MPI 排版；不改变结果文件格式和数值流程。 |
+| [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 分程序实施中。串行及 MPI MCDHF 已接入[共享终端报告](../src/apps/mcdhf/README.md#terminal-report)，其他程序按计划迁移。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |

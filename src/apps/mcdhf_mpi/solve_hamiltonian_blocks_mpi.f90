@@ -24,7 +24,6 @@ contains
         use rmcdhf_mcp_io, only: read_batch_records, read_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage
         use angular_verification, only: log_matrix
         use mcp_density_contractions, only: record_solver_workspace
-        use, intrinsic :: iso_fortran_env, only: output_unit
         use calculation_file_units, only: mixing_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use scf_damping_factors, only: mixing_damping_factors
@@ -76,7 +75,6 @@ contains
         checking = .false.
         if (present(assess)) checking = assess
         if (checking.and..not.first_hamiltonian_solve) error stop "Assessment requires fresh Hamiltonian workspace"
-        if (mpi_rank == 0) write (output_unit, *)
 
         checks = diagnostics_enabled()
         if (.not. first_hamiltonian_solve) then
@@ -167,7 +165,7 @@ contains
 
             !  Print Hamiltonian matrix and average energy
 
-            if (mpi_rank == 0) call write_average_energy(hamiltonian_energy_shift)
+            if (mpi_rank == 0) call write_average_energy(hamiltonian_energy_shift,symmetry_block_index)
 
             ! Subtract the average energy from the diagonal elements
             ! to reduce the condition number of the matrix

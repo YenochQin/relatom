@@ -7,11 +7,11 @@ program rmcdhf_main
     ! Module dependencies
     use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
-    use terminal_output, only: report_csf_inputs, write_line
+    use terminal_output, only: write_field
+    use scf_report, only: report_input, report_output
+    use scf_policy, only: read_orthogonalization_order
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
-    use hamiltonian_symmetry_blocks, only: symmetry_block_count
-    use orbital_csf_basis, only: csf_count
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use scf_policy, only: choice_length, policy_defaults, read_scf_settings, record_scf_settings
@@ -21,7 +21,7 @@ program rmcdhf_main
     use calculation_state_files, only: state_files, state_name_length, files_for_state, read_state_name
     use calculation_state_files, only: serial_angular_path
     use program_banners, only: mcdhf_banner, mcdhf_startup
-    use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use run_timer, only: begin_run_timer, finish_run_timer
     use solver_profile, only: open_solver_profile, close_solver_profile
 
     ! Procedure interfaces
@@ -58,7 +58,7 @@ program rmcdhf_main
     integer(int64) :: start_clock_count
     type(state_files) :: calculation_files
     character(state_name_length+1) :: state_name
-    logical :: extended_optimal_level, use_default_settings
+    logical :: extended_optimal_level, use_default_settings, sort_by_error
     character(choice_length) :: choices(size(policy_defaults))
     character :: block_labels(maximum_input_symmetry_blocks)*8
     logical :: verify_requested
@@ -89,7 +89,7 @@ program rmcdhf_main
     ! Use a single-process context for the serial kernels.
     mpi_rank = 0
     mpi_process_count = 1
-    call read_davidson_options(options)
+    call read_davidson_options(options,report=.false.)
 
     call snapshots%configure()
     if (snapshots%replay/="".and.(verify_requested.or.timings_filename/="")) error stop "Read-only replay"
@@ -110,12 +110,6 @@ program rmcdhf_main
         call open_solver_profile(timings_filename)
     end if
     if (snapshots%replay=="") call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
-    call write_run_stage("Input")
-    call write_line(output_unit, "  State             "//state_name)
-    call report_csf_inputs(output_unit, calculation_files%descriptors, &
-        calculation_files%header)
-    call write_line(output_unit, "  Initial orbitals  "//calculation_files%initial_orbitals)
-
     if (snapshots%replay/="") then
         if (.not.use_default_settings) error stop "SCF replay requires default input settings"
         open(newunit=calculation_log_unit,status="scratch",action="write")
@@ -139,16 +133,12 @@ program rmcdhf_main
 
     if (snapshots%replay=="") call open_summary_file (calculation_files%scf_summary)
 
-    call write_run_stage("Spin-angular coefficients")
-    call write_line(output_unit, "Angular data      "//serial_angular_path(state_name))
     call connect_mcp_files (closed_core_subshell_count, maximum_input_symmetry_blocks, block_labels, &
         serial_angular_path(state_name))
     call load_csf_basis_data (calculation_files%descriptors, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "RMCDHF: closed-core subshell count mismatch"
 
     if (mpi_rank == 0) then
-        write (output_unit, "(a,t43,a,i0)") "Configuration state functions (csf_count)", "= ", csf_count, &
-            "Symmetry blocks (symmetry_block_count)", "= ", symmetry_block_count
         call report_symmetry_blocks(block_labels)
     end if
 
@@ -166,14 +156,17 @@ program rmcdhf_main
 
     ! Iterate the SCF solution and save the optimized orbitals.
 
-    call write_run_stage("Self-consistent field iterations")
+    call read_orthogonalization_order(use_default_settings,sort_by_error)
+    call report_input(state_name,calculation_files%descriptors,calculation_files%header, &
+        calculation_files%initial_orbitals,serial_angular_path(state_name),options,extended_optimal_level,snapshots%replay/="")
     if (verify_requested) call open_verification(trim(state_name)//".spin-angular.bits","new")
-    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options,snapshots)
+    call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options,snapshots,sort_by_error)
     call close_output(calculation_log_unit, calculation_files%scf_log)
     if (snapshots%replay=="") then
-        call write_run_stage("Output")
-        call write_line(output_unit, "  Orbitals          "//calculation_files%orbitals)
-        if (extended_optimal_level) call write_line(output_unit, "  Mixing            "//calculation_files%mixing)
+        call report_output(calculation_files%orbitals,calculation_files%mixing,calculation_files%scf_log, &
+            calculation_files%scf_summary,extended_optimal_level)
+        if (timings_filename/="") call write_field("Timings",timings_filename)
+        if (verify_requested) call write_field("Verification",trim(state_name)//".spin-angular.bits")
     end if
 
     ! Report elapsed time.

@@ -26,18 +26,25 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     log = execute(command, original, ANSWERS, name="valid")
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
     assert "Self-consistent field did not converge within maximum_scf_iterations = 2" in log, log
-    headings = [line for line in log.splitlines() if line.startswith("Orb.")]
-    assert headings == ["Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last"] * 2, log
+    headings = [line for line in log.splitlines() if line.startswith("  Orb.")]
+    assert headings == ["  Orb.      Energy (Eh) Meth  Origin par   SC error Norm error  Damp  Match/Last"] * 2, log
     assert "Sign reversals" not in log and "Radial nodes" not in log
-    rows = [line for line in log.split(headings[0], 1)[1].splitlines() if line.startswith("1s ")]
+    rows = [line for line in log.split(headings[0], 1)[1].splitlines() if line.startswith("  1s ")]
     assert len(rows) >= 2, log
     for row in rows:
         assert len(row) == 80 and re.fullmatch(
-            r"1s +-?\d\.\d{7}E[+-]\d{3} +\d+ +-?\d\.\d{3}E[+-]\d{3}"
-            r"( +-?\d\.\d{2}E[+-]\d{3}){2} +\d\.\d{3} +\d+ +\d+", row
+            r"  1s +-?\d\.\d{7}E[+-]\d{3} +\d+ +-?\d\.\d{3}E[+-]\d{3}"
+            r"( +-?\d\.\d{2}E[+-]\d{3}){2} +\d\.\d{3} +\d+/\d+", row
         ), row
-        assert [field.end() for field in re.finditer(r"\S+", row)][1:] == [21, 27, 40, 51, 62, 68, 74, 80], row
+        assert [field.end() for field in re.finditer(r"\S+", row)][1:] == [23, 28, 40, 51, 62, 68, 80], row
     assert log.count("Columns: block index,   J/parity,    CSF count.") == 1
+    assert log.count("  Initialization") == 1
+    assert log.count("  SCF result") == 1 and "Iteration limit reached" in log
+    assert log.count("Weights of major contributors to ASF:") == 1
+    assert log.count("Generalised occupation numbers:") == 1
+    assert re.findall(r"^Level 1 .*? +([12]) +([01][+-])$",log,re.M) == [("1","0+"),("2","1-")] * 3
+    assert log.count("    Constraints") == 2
+    assert "Include Lagrange multipliers between:" not in log
     blocks = read_stream(original / "case.mix", original / "case_desc.parquet")
     assert [(b.two_j, b.parity, b.csf_count, b.roots) for b in blocks] == [(0, 1, 4, [1]), (2, -1, 1, [1])]
     assert [f"{b.energies[0]:.9f}" for b in blocks] == ["-774.686229924", "-488.684316183"]

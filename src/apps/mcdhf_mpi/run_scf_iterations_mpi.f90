@@ -1,7 +1,7 @@
 ! Coordinate the distributed Hamiltonian solve and successive orbital updates.
 module run_scf_iterations_mpi_interface
     use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
-    use input_error_handling, only: flush_answer_prompt
+    use scf_report, only: report_result, report_failure
     implicit none (type, external)
 
     ! Module interface
@@ -9,10 +9,10 @@ module run_scf_iterations_mpi_interface
     public :: run_scf_iterations_mpi
 contains
 
-    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path, options,snapshots)
+    subroutine run_scf_iterations_mpi(extended_optimal_level, output_wavefunction_path, options,snapshots,sort_by_self_consistency)
         ! Module dependencies
-        use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, write_scf_stop, &
-            decide_scf_action, write_scf_status, scf_continue, scf_converged, scf_limit
+        use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
+            decide_scf_action, scf_continue, scf_converged, scf_limit
         use scf_policy, only: detailed_scf, stopping_mode
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
@@ -24,8 +24,7 @@ contains
         use mixing_file_format, only: close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
         use calculation_file_units, only: mixing_output_unit
-        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, input_unit, output_unit
-        use calculation_input_defaults, only: nondefault_options_flag
+        use, intrinsic :: iso_fortran_env, only: int64, real64
         use atomic_calculation_state, only: working_tolerance, selected_level_count, &
             maximum_scf_iterations, orbital_updates_per_scf_iteration
         use debug_output_settings, only: rmcdhf_debug_flags
@@ -39,7 +38,7 @@ contains
         use contraction_budget, only: policy, density_policy
         use mcp_density_contractions, only: plan_density_epoch
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
-        use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_logical, mpi_rank
+        use mpi_state, only: mpi_rank
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
             eigenvalue_offsets_by_block, mixing_offsets_by_block
         use block_mean_energies, only: mean_energy_by_block
@@ -85,7 +84,9 @@ contains
         type(sweep_trace) :: trace
         integer :: energy_status, extra_updates, streak, action
         logical :: frozen
-        logical :: orbital_passed, sort_by_self_consistency, first_davidson_solve
+        logical :: orbital_passed, first_davidson_solve
+        logical, intent(in) :: sort_by_self_consistency
+        real(real64) :: energy_change
         ! Use a fresh Davidson starting basis for the first solve.
         call agree_scf_action(merge(0,-1,valid_scf_tolerance(working_tolerance)), 0, "tolerance")
         call reset_density_epochs(parallel=.true.)
@@ -99,33 +100,6 @@ contains
         first_davidson_solve = .true.
 
         total_csf_count = csf_count
-
-        ! Set the orbital order for Gram-Schmidt orthogonalization.
-
-        if (nondefault_options_flag == 0) then
-            sort_by_self_consistency = .false.
-        else
-            if (mpi_rank == 0) then
-                do
-                    write (output_unit, *) "Orthonormalization order?"
-                    write (output_unit, *) "     1 -- Update order"
-                    write (output_unit, *) "     2 -- Order by self-consistency"
-                    call flush_answer_prompt()
-                    read (input_unit, *) orbital_index
-                    write (output_unit, "(a)") ""
-                    if (orbital_index == 1) then
-                        sort_by_self_consistency = .false.
-                    else if (orbital_index == 2) then
-                        sort_by_self_consistency = .true.
-                    else
-                        write (error_unit, *) "Input is wrong, redo..."
-                        cycle
-                    end if
-                    exit
-                end do
-            end if
-            call mpi_bcast (sort_by_self_consistency, 1, mpi_logical, 0, mpi_comm_world, mpi_error_code)
-        end if
 
         ! Allocate and fill in auxiliary arrays
 
@@ -176,6 +150,7 @@ contains
         ! mixing coefficients
 
         ! Use a fresh Davidson starting basis for the first solve.
+        energy_change = 0.0_real64
         previous_weighted_average_energy = 0.0_real64
         energy_status = energy_disabled
         if (.not.extended_optimal_level.and.allocated(snapshots%shards)) error stop "SCF snapshots require EOL"
@@ -224,7 +199,7 @@ contains
             ! Improve all orbitals in turn
 
             maximum_orbital_damping = 0.0_real64
-            if (mpi_rank == 0) call write_orbital_heading()
+            if (mpi_rank == 0.and..not.frozen) call write_orbital_heading()
             do orbital_index = 1, orbital_count
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle
@@ -271,6 +246,7 @@ contains
                 call agree_scf_action(energy_status, scf_iteration, "energy")
                 if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
                 if (mpi_rank==0) call snapshots%publish(scf_iteration)
+                if (scf_iteration>1) energy_change = weighted_average_energy-previous_weighted_average_energy
                 previous_weighted_average_energy = weighted_average_energy
             end if
             call decide_scf_action(stopping_mode,frozen,orbital_passed,energy_status,scf_iteration, &
@@ -279,8 +255,7 @@ contains
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
             call profile_stage("scf_iteration",0,0,iteration_started)
             if (action==scf_continue) cycle
-            if (mpi_rank==0) call write_scf_stop(scf_iteration,is_orbital_fixed(:orbital_count), &
-                orbital_self_consistency_errors(:orbital_count),working_tolerance,orbital_passed,energy_status,action)
+            if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call plan_density_epoch(cache_domain)
                 call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers_mpi, &
@@ -294,8 +269,6 @@ contains
 
         call release_contractions()
         call close_memory_domain(cache_domain)
-        if (mpi_rank==0) call write_scf_status(action,maximum_scf_iterations,scf_iteration, &
-            frozen,orbital_passed,energy_status)
 
         if (mpi_rank == 0) then
             call close_mixing_stream(mixing_output_unit, abort_input_mpi)
@@ -323,8 +296,10 @@ contains
         if (bounds(1) >= 0 .and. bounds(1) == -bounds(2)) return
         if (mpi_rank == 0) then
             if (bounds(1) < 0) then
+                call report_failure("Invalid "//trim(stage))
                 write(error_unit,'(3a,i0)') "SCF stop reason=invalid-",stage," iteration=",iteration
             else
+                call report_failure("Inconsistent "//trim(stage))
                 write(error_unit,'(3a,i0)') "SCF stop reason=inconsistent-",stage," iteration=",iteration
             end if
             flush(error_unit)

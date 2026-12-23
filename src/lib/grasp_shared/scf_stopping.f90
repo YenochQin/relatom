@@ -99,7 +99,8 @@ contains
         end if
     end subroutine
 
-    pure function scf_stop_reason(frozen, orbital_passed, energy_status) result(reason)
+    pure function scf_stop_reason(frozen, orbital_passed, energy_status, action) result(reason)
+        integer, optional, intent(in) :: action
         logical, intent(in) :: frozen, orbital_passed
         integer, intent(in) :: energy_status
         character(8) :: reason
@@ -117,6 +118,10 @@ contains
         else
             reason = "limit"
         end if
+        if (present(action)) then
+            if (action == scf_fixed) reason = "fixed"
+            if (action == scf_limit) reason = "limit"
+        end if
     end function scf_stop_reason
 
     subroutine write_scf_stop(iteration, fixed, errors, tolerance, orbital_passed, energy_status, action)
@@ -127,9 +132,7 @@ contains
         character(8) :: reason
         real(real64) :: maximum_error
 
-        reason = scf_stop_reason(all(fixed),orbital_passed,energy_status)
-        if (action == scf_fixed) reason = "fixed"
-        if (action == scf_limit) reason = "limit"
+        reason = scf_stop_reason(all(fixed),orbital_passed,energy_status,action)
         maximum_error = 0.0_real64
         if (any(.not. fixed)) maximum_error = maxval(errors, mask=.not. fixed)
         write(output_unit,'(a,a,a,i0,a,a,/,2(a,es24.16e3))') "SCF stop reason=", &
@@ -144,9 +147,11 @@ contains
 
         select case (action)
         case (scf_limit)
+            write(output_unit,'(a)') "  Status            Iteration limit reached"
+            write(error_unit,'(a)') "Maximum iterations in SCF Exceeded."
             write(error_unit,"(a,i0)") "Self-consistent field did not converge within maximum_scf_iterations = ",budget
         case (scf_fixed)
-            write(output_unit,"(a,i0)") "Status           Fixed SCF budget completed, iterations=",budget
+            write(output_unit,"(2x,a)") "Status            Fixed SCF budget completed"
         case (scf_converged)
             reason = scf_stop_reason(frozen,orbital_passed,energy_status)
             write(output_unit,"(2x,a,i0,3a)") "Status           Converged after ",iteration, &

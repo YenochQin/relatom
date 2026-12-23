@@ -32,11 +32,12 @@ module mpi_davidson
 contains
     ! Rank zero is the only environment reader. The column allowance is the
     ! only setting that varies between profiles. All other fields use type defaults.
-    subroutine read_mpi_davidson_options(options)
+    subroutine read_mpi_davidson_options(options,report)
+        logical, optional, intent(in) :: report
         type(davidson_options), intent(out) :: options
         integer :: status
 
-        if (mpi_rank == 0) call read_davidson_options(options,abort_input_mpi)
+        if (mpi_rank == 0) call read_davidson_options(options,abort_input_mpi,report)
         call mpi_bcast(options%extra_subspace_columns,1,mpi_integer,0,mpi_comm_world,status)
         call check_mpi(status,"Davidson profile")
     end subroutine

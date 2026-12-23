@@ -93,7 +93,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     summary = (state / "sweep.rmcdhf.summary").read_text()
     step, = re.findall(r"^\s*transformed_grid_step\s*=\s*(\S+)", summary, re.M)
     tolerance = float(step) ** 6
-    updates = [line.split() for line in log.splitlines() if line.startswith("1s ")]
+    updates = [line.split() for line in log.splitlines() if line.startswith("  1s ")]
     assert len(updates) == count
     error = float(updates[-1][4])
     assert error > tolerance, "Fixture no longer isolates the energy-only exit"
@@ -166,7 +166,8 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     log, replay_energy = solve(1, frozen=True)
     assert re.search(r"Converged after 1 iterations?\b", log) and limited not in log
     assert "SCF stop reason=frozen " in log
-    assert not any(line.startswith("1s ") for line in log.splitlines())
+    assert not any(line.startswith("  1s ") for line in log.splitlines())
+    assert "    Orbital updates" not in log and "Max orbital error" not in log
     # File input reorthonormalizes the spinor. Allow roundoff from normalization and the recomputed integral.
     assert abs(replay_energy - final_energy) <= 8 * math.ulp(final_energy), (replay_energy, final_energy)
     print(f"Frozen replay dE {replay_energy - final_energy} Eh")
@@ -175,7 +176,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     # renormalized spinor rather than treating the printed SC_error as a defect.
     initial = read_radial_stream(state / "sweep.wfn")[1, -1]
     log, next_energy = solve(1)
-    update, = [line.split() for line in log.splitlines() if line.startswith("1s ")]
+    update, = [line.split() for line in log.splitlines() if line.startswith("  1s ")]
     assert float(update[6]) == 0.0
     trial = read_radial_stream(state / "sweep.wfn")[1, -1]
     common = min(len(initial.r), len(trial.r))
@@ -387,6 +388,9 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     answers = "sweep\ns\nfixed\np\n\nrelative\n0\nstandard\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
     log = run(solver, answers, launch)
     assert "SCF stop reason=fixed iteration=3" in log
+    assert log.count("Weights of major contributors to ASF:") == 4
+    assert log.count("Generalised occupation numbers:") == 4
+    assert log.count("  SCF result") == 1 and "Fixed SCF budget completed" in log
     check_snapshots(state, launch, solver, answers, log)
     settings = (launch / "sweep.rmcdhf.log").read_text().splitlines()[:9]
     assert [x.split("!")[0].strip() for x in settings] == [

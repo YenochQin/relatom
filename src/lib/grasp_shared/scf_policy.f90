@@ -19,7 +19,31 @@ module scf_policy
     real(real64), public, protected :: fixed_weight = -1.0_real64
     public :: read_scf_settings, record_scf_settings, write_scf_policy, configure_scf_policy
     public :: initial_extra_updates, update_damping, difference_weight
+    public :: read_orthogonalization_order
 contains
+    subroutine read_orthogonalization_order(defaults,sort_by_error,abort_handler)
+        use iso_fortran_env, only: input_unit,error_unit
+        use input_error_handling, only: abort_input, fail_input_io, flush_answer_prompt
+        logical, intent(in) :: defaults
+        logical, intent(out) :: sort_by_error
+        procedure(abort_input), optional :: abort_handler
+        integer :: choice,status
+
+        sort_by_error = .false.
+        if (defaults) return
+        do
+            write(output_unit,'(a)') " Orthonormalization order?", "      1 -- Update order", &
+                "      2 -- Order by self-consistency"
+            call flush_answer_prompt()
+            read(input_unit,*,iostat=status) choice
+            if (status/=0) call fail_input_io(status,-1,"Orthonormalization order",abort_handler)
+            write(output_unit,'(a)') ""
+            if (choice==1.or.choice==2) exit
+            write(error_unit,'(a)') "Warning [Input] Choose orthonormalization order 1 or 2."
+        end do
+        sort_by_error = choice==2
+    end subroutine
+
     subroutine read_scf_settings(use_defaults, choices, abort_handler)
         use, intrinsic :: iso_fortran_env, only: input_unit, error_unit, iostat_end
         use input_error_handling, only: abort_input, fail_input_answer, flush_answer_prompt, read_input_record

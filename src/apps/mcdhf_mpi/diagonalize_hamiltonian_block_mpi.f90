@@ -17,6 +17,7 @@ module diagonalize_hamiltonian_block_mpi_interface
     use sparse_hamiltonian_storage, only: hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices
     use orbital_csf_basis, only: csf_count
     use active_symmetry_block, only: active_block_index
+    use scf_policy, only: detailed_scf
     implicit none (type, external)
     private
     public :: diagonalize_hamiltonian_block_mpi
@@ -71,8 +72,8 @@ contains
             if (limit > 0) then
                 budget = options%mcdhf_iteration_limit(n,roots)
                 width = options%expansion_width(roots,.false.)
-                if (mpi_rank == 0) call options%report_block(n,roots,limit,width,budget)
-                if (mpi_rank == 0) write(output_unit,'(a,/,a,t32,a,i0,/,a,t32,a,i0,/,a,l1)') &
+                if (mpi_rank == 0.and.detailed_scf) call options%report_block(n,roots,limit,width,budget)
+                if (mpi_rank == 0.and.detailed_scf) write(output_unit,'(a,/,a,t32,a,i0,/,a,t32,a,i0,/,a,l1)') &
                     "Davidson eigensolver", "iteration_limit", "= ", budget, &
                     "requested_davidson_root_count", "= ", roots, "Davidson warm start=", warm
                 allocate(diagonal(n),stat=status)
@@ -88,7 +89,7 @@ contains
                     call abort_input_mpi()
                     return
                 end if
-                if (mpi_rank == 0) write(output_unit,'(a,t32,a,i0)') "iteration_count", "= ", iterations, &
+                if (mpi_rank == 0.and.detailed_scf) write(output_unit,'(a,t32,a,i0)') "iteration_count", "= ", iterations, &
                     "matrix_vector_product_count", "= ", products
             end if
 

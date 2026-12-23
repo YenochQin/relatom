@@ -5,20 +5,30 @@ module terminal_output
     private
     integer, parameter, public :: terminal_columns = 80
     character(*), parameter, public :: startup_rule = repeat("=", terminal_columns)
-    public :: write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
+    public :: write_field, write_line, report_csf_inputs, report_sorted_coefficients, report_pair_counts
     public :: report_block_sparsity, rank_prefix
     public :: report_mixing_counts, report_mixing_block, report_mixing_heading
     public :: report_ci_block_start, report_ci_block_end
 contains
+    ! Two spaces, an 18-column label, then the value at column 21.
+    subroutine write_field(label,value)
+        character(*), intent(in) :: label,value
+        call write_line(output_unit,"  "//label//repeat(" ",max(1,18-len(label)))//trim(value),repeat(" ",20),field=.true.)
+    end subroutine
+
     ! Prefer complete path components or words. Never drop bytes from long filenames.
     ! Count UTF-8 sequences as one or (conservatively) two columns, keeping them intact.
-    subroutine write_line(unit, text, continuation)
+    subroutine write_line(unit, text, continuation, field)
         integer, intent(in) :: unit
         character(*), intent(in) :: text
         character(*), optional, intent(in) :: continuation
+        logical, optional, intent(in) :: field
+        logical :: wrap_field
         character(:), allocatable :: prefix
         integer :: first, last, current, columns, boundary, width, byte
 
+        wrap_field = .false.
+        if (present(field)) wrap_field = field
         prefix = ""
         first = 1
         last = len_trim(text)
@@ -33,7 +43,7 @@ contains
                 if (byte == 9) width = 8 - mod(columns, 8)
                 if (columns + width > terminal_columns) exit
                 columns = columns + width
-                if (.not. present(continuation) .and. text(current:current) == "/") boundary = current
+                if ((.not.present(continuation).or.wrap_field).and.text(current:current)=="/") boundary = current
                 current = current + 1
                 do while (current <= last)
                     byte = iachar(text(current:current))
@@ -43,6 +53,8 @@ contains
             end do
             if (current > last) exit
             if (boundary <= first) boundary = index(text(first:current-1), " ", back=.true.) + first - 1
+            ! Avoid putting a label on a line of its own for a long filename.
+            if (wrap_field.and.first==1.and.boundary<=21) boundary = current-1
             if (boundary <= first) boundary = current - 1
             write (unit, "(2a)") prefix, text(first:boundary)
             if (present(continuation)) prefix = continuation

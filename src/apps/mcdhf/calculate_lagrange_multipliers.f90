@@ -2,6 +2,7 @@
 module calculate_lagrange_multipliers_interface
     ! Module dependencies
     use one_electron_radial_integral, only: integrate_one_electron_radial
+    use scf_report, only: report_constraints, report_pair
     implicit none (type, external)
 
     ! Module interface
@@ -16,14 +17,12 @@ contains
         use scf_multiplier_pairs, only: initialize_multiplier_pairs
         use orbital_multiplier, only: varied_pair_multiplier
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: orbital_index_radix
         use atomic_calculation_state, only: max_radial_points, speed_of_light_au
         use fixed_orbital_flags, only: is_orbital_fixed
         use radial_grid_state, only: radial_point_count, radial_derivative_over_radius
         use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, lagrange_multiplier_count
-        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use serial_mpi_context, only: mpi_rank
         use scf_radial_potentials, only: orbital_y_potential, large_exchange_source, small_exchange_source
         use scf_iteration_state, only: orbital_occupation_weights
@@ -55,7 +54,7 @@ contains
 
         call initialize_multiplier_pairs(mpi_rank)
         if (lagrange_multiplier_count == 0) return
-        if (mpi_rank == 0) write (output_unit, '(/,"Lagrange multipliers:"/)')
+        if (mpi_rank == 0) call report_constraints()
         previous_first_orbital_index = 0
         previous_second_orbital_index = 0
 
@@ -149,11 +148,8 @@ contains
 
             if (verification_enabled) call log_bits("multiplier",first_constrained_orbital_index,0, &
                 second_constrained_orbital_index,int(multiplier_index,int64),lagrange_multiplier_values(multiplier_index))
-            write (output_unit, '(13x,2(2x,1i2,1a2),2x,es17.9e3)') &
-                orbital_principal_n(first_constrained_orbital_index), &
-                    & orbital_symmetry_labels(first_constrained_orbital_index), &
-                    & orbital_principal_n(second_constrained_orbital_index), &
-                & orbital_symmetry_labels(second_constrained_orbital_index), lagrange_multiplier_values(multiplier_index)
+            if (mpi_rank==0) call report_pair(first_constrained_orbital_index,second_constrained_orbital_index, &
+                lagrange_multiplier_values(multiplier_index))
 
         end do
 

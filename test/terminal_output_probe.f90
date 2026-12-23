@@ -6,6 +6,7 @@ program terminal_output_probe
     use scf_iteration_output, only: write_orbital_heading, write_orbital_update, write_average_energy, write_iteration_heading
     use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
     use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
+    use level_symmetry_metadata, only: packed_block_symmetries
     use print_scf_results_interface, only: print_scf_results
     implicit none (type, external)
     logical :: selected(18)
@@ -31,7 +32,8 @@ program terminal_output_probe
     current_radial_orbitals%origin_parameters(4) = -0.04699_real64
     orbital_self_consistency_errors(4) = 0.0152_real64
     current_radial_orbitals%last_grid_index(4) = 434
-    call write_average_energy(-5588.4955564_real64)
+    packed_block_symmetries(1) = -2
+    call write_average_energy(-5588.4955564_real64,1)
     call write_orbital_heading()
     call write_orbital_update(4, -0.0515_real64, 0.125_real64, 364)
     call write_iteration_heading(4)

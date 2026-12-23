@@ -2,7 +2,7 @@
 module scf_multiplier_pairs
     use iso_fortran_env, only: real64, output_unit
     use grasp_parameters, only: max_orbitals, orbital_index_radix
-    use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_two_j, orbital_principal_n, orbital_symmetry_labels
+    use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_two_j
     use fixed_orbital_flags, only: is_orbital_fixed
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_multiplier_values, lagrange_orbital_pair_labels
     use scf_iteration_state, only: first_multiplier_call, orbital_occupation_weights
@@ -16,7 +16,7 @@ contains
     ! Keep the original ordering and pack the earlier index in the low digit.
     subroutine initialize_multiplier_pairs(rank)
         integer, intent(in) :: rank
-        integer :: earlier, later, first, second, pair, status
+        integer :: earlier, later, first, second, status
         integer :: labels(max_orbitals*(max_orbitals-1)/2)
         logical :: seen(max_orbitals), full(max_orbitals)
         real(real64) :: tolerance
@@ -54,12 +54,5 @@ contains
             write(output_unit,'(/,"Lagrange multipliers are not required")')
             return
         end if
-        write(output_unit,'(/,"Include Lagrange multipliers between:"/)')
-        do pair = 1, lagrange_multiplier_count
-            first = mod(labels(pair),orbital_index_radix)
-            second = labels(pair)/orbital_index_radix
-            write(output_unit,'(13x,2(2x,1i2,1a2))') orbital_principal_n(first), orbital_symmetry_labels(first), &
-                orbital_principal_n(second), orbital_symmetry_labels(second)
-        end do
     end subroutine initialize_multiplier_pairs
 end module scf_multiplier_pairs

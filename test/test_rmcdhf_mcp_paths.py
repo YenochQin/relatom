@@ -139,9 +139,9 @@ def check_energy_resets(inputs: Path, command: list[str]) -> None:
     assert result.returncode == 0 and message not in result.stdout, result.stdout + result.stderr
     resets = [line for line in result.stderr.splitlines() if message in line]
     assert all("orbital_energy_parameters(1s)" in line for line in resets), result.stderr
-    rows = [line.split() for line in result.stdout.splitlines() if line.startswith("1s ") and len(line) == 80]
+    rows = [line.split() for line in result.stdout.splitlines() if line.startswith("  1s ") and len(line) == 80]
     assert len(resets) == len(rows) >= 2 and len(set(resets)) >= 2, (rows, result.stderr)
-    assert int(rows[0][-2]) > 0 and rows[1][-2] == "0", result.stdout
+    assert int(rows[0][-1].split("/")[0]) > 0 and rows[1][-1].startswith("0/"), result.stdout
     # Each analytic return belongs to the next orbital update, even for repeated 1s solves.
     fallback = "Returned hydrogenic function"
     assert fallback not in result.stderr, result.stderr
@@ -150,8 +150,8 @@ def check_energy_resets(inputs: Path, command: list[str]) -> None:
         if fallback in line:
             assert re.search(r"for\s+1s\s+with effective charge", line), line
             pending += 1
-        elif line.startswith("1s ") and len(line) == 80:
-            assert pending == int(line.split()[-2] == "0"), result.stdout
+        elif line.startswith("  1s ") and len(line) == 80:
+            assert pending == int(line.split()[-1].startswith("0/")), result.stdout
             pending = 0
     assert pending == 0, result.stdout
 

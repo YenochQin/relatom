@@ -1,8 +1,18 @@
 # Plan 0026 · RelAtom 统一运行输出模板
 
-2026-12-20，待实施。源码核对基线为 RelAtom `ef50fbb` 及当日工作树。本计划只规范程序运行时写入终端的
+2026-12-20，分程序实施中。源码核对基线为 RelAtom `ef50fbb` 及当日工作树。本计划只规范程序运行时写入终端的
 人类可读报告，不改变科学结果文件格式、数值计算流程或交互输入顺序。勾选项只表示已经核实的事实，
 后续代码改动和验收均需另行实施。
+
+### MCDHF 实施记录
+
+2026-12-23 · RelAtom 45dbfff2 及已接入 T6 的工作树。`mcdhf` 与 `mcdhf_mpi` 已共享
+[报告模块](../../src/lib/mcdhf_common/scf_report.f90)和[终端字段排版](../../src/lib/core/terminal_output.f90)。
+[使用说明](../../src/apps/mcdhf/README.md#terminal-report)记录实际布局。为兼容已归档的解析脚本，
+每轮沿用一个 `Iteration number` 标题，保留 `Average energy` 与 `Level … Energy = … Weight =` 前缀，
+将块号、J/宇称并入行尾，不另印重复的能量表。轨道表改为 `Match/Last`。诊断开关沿用现有 `s` 菜单。
+流程检查覆盖串行、MPI、单根、多块同号根、冻结、上限、固定预算、重放和长路径。
+本次只迁移 MCDHF 族，后文其它程序的目标和验收清单继续保留。
 
 ## 1. 目标与边界
 

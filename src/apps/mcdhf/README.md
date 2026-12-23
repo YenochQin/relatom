@@ -173,6 +173,30 @@ y
 默认 `joint` 只要求同一轮双通过。[Cd 试验](../../../docs/reviews/evidence-0120-cd-even-outward-pair.md)记录了
 通过后再次超限的例子。需要检查后续漂移时可显式选择 `fixed`。
 
+<a id="terminal-report"></a>
+
+### 终端报告
+
+串行与 MPI 共用[阶段和结果报告](../../lib/mcdhf_common/scf_report.f90)及[迭代表](../../lib/mcdhf_common/scf_iteration_output.f90)。
+正常报告按 80 显示列排版。块选择前仍显示可选的 J/宇称和 CSF 数。回答完最后一个问题后依次输出
+
+- `[Input]` 给出已选状态、基组、初猜、网格、径向算法、工作容差、轮数上限和变分顺序。
+- `[Spin-angular coefficients]` 列出角数据路径、块数和 CSF 总数。
+- `[Self-consistent field iterations]` 以 `Initialization` 标记第一次 Hamiltonian 求解。
+  `Iteration number` 从 1 开始。存在乘子时显示 `Constraints`，有变分列时显示 `Orbital updates`。
+  `Norm error` 表示试解范数减 1，`Match/Last` 是匹配点与末点，按斜线拆分。
+  `Blocks` 中的 `Average energy` 是分块 Hamiltonian 对角平均，`Levels` 给出根能量和权重。
+  两张表在右侧标明块号和 J/宇称。`Energies` 中的 `Weighted average energy` 是优化目标。
+- `SCF result` 分开报告收敛、预算完成、迭代上限和求解失败。最大误差排除冻结列。
+  能量变化为本轮加权能量减上一轮，单位 Eh。相对阈值等于工作容差的千分之一。
+  保留 `SCF stop reason=` 及紧随其后的 `max_error=`、`tolerance=`，供程序解析。
+  固定预算完成和达到上限都不代表收敛。是否正常结束仍需核对退出状态。
+- `[Output]` 列出实际交付的轨道、混合文件、输入日志和摘要。只读回放不列出新结果文件。
+
+默认将 ASF 主成分和带轨道标签的占据数集中在末尾。要在保持同一停止条件时查看逐轮明细，
+在默认设置问题依次回答 `s`、`joint`，再按原菜单选择其他设置。诊断记录为便于解析可超过 80 列。
+重放、详细诊断和调试输出不能按普通报告的固定位置解析。
+
 ### 详细输出
 
 `.rmcdhf.log` 记录输入选择。[详细诊断](../../lib/mcdhf_common/scf_diagnostics.f90)写到标准输出。

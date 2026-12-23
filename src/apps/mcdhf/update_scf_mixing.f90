@@ -12,7 +12,7 @@ contains
         ! Module dependencies
         use angular_contractions, only: begin_density_epoch
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64
         use debug_output_settings, only: general_debug_flags
         use atomic_calculation_state, only: requested_level_indices, selected_level_count, requested_level_weights, &
             level_average_weights
@@ -33,7 +33,8 @@ contains
         use csf_quantum_queries, only: csf_occupation
 
         ! Procedure interfaces
-        use write_csf_weights_interface, only: write_csf_weights
+        use scf_report, only: report_mixing
+        use scf_iteration_output, only: write_level
         implicit none (type, external)
 
         ! Arguments
@@ -75,15 +76,13 @@ contains
             orbital_occupation_weights(orbital_index) = occupation_sum
         end do
         ! Write out level energies and weights
-        write (output_unit, '(/,"Optimise on the following level(s):"/)')
         weighted_average_energy = 0.0_real64
         mixing_coefficient_offset = 0
         do selected_level_index = 1, selected_level_count
             symmetry_block_index = level_block_indices(selected_level_index)                       ! Block number of this state
             level_energy = mean_energy_by_block(symmetry_block_index) + shifted_eigenvalues(selected_level_index)
-            write (output_unit, '("Level ",i0,4x,"Energy = ",1es20.12e3,4x,"Weight = ",1es13.5e3)') &
-                & requested_level_indices(selected_level_index), level_energy, &
-                level_average_weights(selected_level_index)
+            call write_level(selected_level_index,symmetry_block_index,requested_level_indices(selected_level_index), &
+                level_energy,level_average_weights(selected_level_index))
             if (general_debug_flags(5)) then
                 call ensure_debug_output()
                 write (angular_debug_unit, *) selected_level_index, symmetry_block_index, &
@@ -99,14 +98,7 @@ contains
             end if
             weighted_average_energy = weighted_average_energy + level_average_weights(selected_level_index)*level_energy
         end do
-
-        call write_csf_weights (.true.)
-        ! Write out average energy
-        if (selected_level_count > 1) write (output_unit, '(/,"Weighted average energy of these levels = ",es18.10e3)') &
-            & weighted_average_energy
-        ! Write out generalized occupation numbers
-        write (output_unit, '(/,"Generalised occupation numbers:"/)')
-        write (output_unit, '(1x,6es13.4e3)') (orbital_occupation_weights(csf_index),csf_index=1,orbital_count)
+        if (mpi_rank==0) call report_mixing(weighted_average_energy)
 
         call begin_density_epoch()
     end subroutine update_scf_mixing

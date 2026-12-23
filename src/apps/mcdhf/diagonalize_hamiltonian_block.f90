@@ -1,5 +1,6 @@
 ! Solve for the requested eigenpairs of a Hamiltonian symmetry block.
 module diagonalize_hamiltonian_block_interface
+    use scf_policy, only: detailed_scf
     implicit none (type, external)
 
     ! Module interface
@@ -91,16 +92,16 @@ contains
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
             if (subspace_limit > 0) then
-                write (output_unit, "(a,/,a,t32,a,i0,/,a,t32,a,i0)") &
+                if (detailed_scf) write (output_unit, "(a,/,a,t32,a,i0,/,a,t32,a,i0)") &
                     "Davidson eigensolver", "iteration_limit", "= ", iteration_limit, &
                     "requested_davidson_root_count", "= ", requested_davidson_root_count
 
-                write (output_unit, "(a,l1)") "Davidson warm start=", warm
+                if (detailed_scf) write (output_unit, "(a,l1)") "Davidson warm start=", warm
 
                 ! Call Davidson eigensolver
 
                 expansion_block_size = options%expansion_width(effective_davidson_root_count,.false.)
-                call options%report_block(csf_count,effective_davidson_root_count,subspace_limit, &
+                if (detailed_scf) call options%report_block(csf_count,effective_davidson_root_count,subspace_limit, &
                     expansion_block_size,iteration_limit)
                 lowest_pair_index = 1
                 highest_pair_index = effective_davidson_root_count
@@ -144,7 +145,7 @@ contains
                     write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
 
-                write (output_unit, "(a,t32,a,i0)") "iteration_count", "= ", iteration_count, &
+                if (detailed_scf) write (output_unit, "(a,t32,a,i0)") "iteration_count", "= ", iteration_count, &
                         "matrix_vector_product_count", "= ", matrix_vector_product_count
                 if (eigensolver_status /= 0) then
                     write(error_unit, '(a,i0,a,i0)') "MCDHF Davidson failed, block=", symmetry_block_index, &
