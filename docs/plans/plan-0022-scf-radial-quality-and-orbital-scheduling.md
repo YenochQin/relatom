@@ -1,10 +1,10 @@
 # Plan 0022 · MCDHF 径向自洽性评价与变分轨道按需更新
 
-**已并入 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)。** 本页仅保留旧链接和章节对照，研究顺序、验收和后续修改统一见主计划。
+**已并入 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)。** Plan 0019 当前阶段已结项。本页保留旧章节对照。后续工作见[Plan 0029](plan-0029-scf-discrete-variation.md)、[Plan 0030](plan-0030-scf-radial-boundaries.md)、[Plan 0031](plan-0031-scf-stopping-validation.md)、[Plan 0034](plan-0034-scf-acceleration-scheduling.md)。
 
 ## 当前待办
 
-[统一待办](plan-0019-wavefunction-quality-and-orbital-damping.md#当前待办)
+[后续研究分工](plan-0019-wavefunction-quality-and-orbital-damping.md#当前待办)
 
 ## 1. 现状与必须保留的行为
 

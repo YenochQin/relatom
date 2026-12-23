@@ -3,6 +3,8 @@
 2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
+2026-12-23 · [已实施的原点独立相对容差](../implemented/design-0044-mcdhf-radial-scf.md)仅适用于六点原点求解。§5.4 的其余容差拆分继续暂缓。[Plan 0030](plan-0030-scf-radial-boundaries.md) 承接径向与约束研究，[Plan 0034](plan-0034-scf-acceleration-scheduling.md) 承接加速与调度。原重启条件仍以本页为准。
+
 本计划只保存重启条件和重启后的设计。以下复选框仅在对应条件成立且单独立项后启用，不计入当前验收。
 当前仍全量更新。不得把候选策略与生产基线叠加。
 

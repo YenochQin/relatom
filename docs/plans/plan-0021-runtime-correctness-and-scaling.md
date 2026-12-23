@@ -30,7 +30,7 @@
 [证据 0055](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)复现 Zn I 奇宇称 AS2 的第 9 轮停止，
 并核对第 18、19 轮联合停止与 100 轮固定预算轨迹。[E4 首阶段](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
 已核对轨道误差平台及给定势场的内部残差，快照重建与阈值标定仍待完成。
-后续改进按 [Plan 0019 §5.1](plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) 的阶段和验收条件推进。
+原 [Plan 0019 §5.1](plan-0019-wavefunction-quality-and-orbital-damping.md#51-约束平台与强阻尼对照) 已归档。E4 的求解归因、停止复验和调度分别对接 [Plan 0030](plan-0030-scf-radial-boundaries.md)、[Plan 0031](plan-0031-scf-stopping-validation.md) 和 [Plan 0034](plan-0034-scf-acceleration-scheduling.md)，本计划独立核验运行时行为。
 
 **大型实算待验。** [第 6 节](#6-ge-i-p6-奇宇称-as5-复算)规定当前版本的 Ge I P6 奇宇称 AS5 完整 MCDHF
 和分组 CI 对照。与 [Plan 0020 P4](plan-0020-mpi-davidson-consistency.md#6-ge-i-p6-奇宇称-as5-复算)

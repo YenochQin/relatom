@@ -1,6 +1,6 @@
 # Plan 0028 · MCDHF 分层轨道弛豫与针对性关联轨道优化
 
-**已并入 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)。** 本页仅保留旧链接和章节对照，研究顺序、验收和后续修改统一见主计划。
+**已并入 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)。** Plan 0019 当前阶段已结项。本页保留旧章节对照。后续工作见[Plan 0032](plan-0032-mcdhf-lbl-relaxation.md)、[Plan 0033](plan-0033-mcdhf-targeted-orbitals.md)、[Plan 0035](plan-0035-mcdhf-observable-validation.md)。
 
 ## 1. 为什么单独研究轨道模型
 

@@ -5,7 +5,9 @@
 
 ## 阅读入口
 
-SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-damping.md#当前待办) 开始。旧 [Plan 0022](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)、[Plan 0028](plans/plan-0028-mcdhf-orbital-relaxation-and-targeted-optimization.md) 保留章节导航，历史记录沿用原编号。
+MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md)。
+[Plan 0019](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) 当前阶段已结项。后续研究按[分项计划](plans/plan-0019-wavefunction-quality-and-orbital-damping.md#后续研究)推进。
+旧 [Plan 0022](plans/plan-0022-scf-radial-quality-and-orbital-scheduling.md)、[Plan 0028](plans/plan-0028-mcdhf-orbital-relaxation-and-targeted-optimization.md) 和 [合并全文](archive/design-0045-plan-0019-research-record.md)保留原章节及证据关系。
 准备实验前核对[构建与运行环境复现规范](reference/design-0043-experiment-reproducibility.md)。
 
 - 构建与运行：[使用手册](../manual/README.md)、[构建策略](implemented/design-0002-fortran-build-profiles.md)、
@@ -23,6 +25,7 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | Plan 0019 当前阶段已结项。八阶 DEFCOR、统一 T6、独立原点相对容差、实际 H⁶ 与默认 `joint`。含验证范围及 AS1 G2 失守记录。 |
 | [MCDHF 同轮评价与停止策略](implemented/design-0039-mcdhf-scf-contract.md) | 生产默认值、回放与离线分析的能力边界。 |
 | [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 角缓存、RCI 重启和串行/MPI 自旋角系数的现行路径、复用条件及归档文件迁移。 |
 | [design-0036-angular-io-migration-inventory.md](implemented/design-0036-angular-io-migration-inventory.md) | Plan 0023-1 A 的迁移清单：生成器、求解器、LBL/对照脚本和状态工作流的旧文件名、路径发现、暂存、权限与失败恢复。 |
@@ -65,6 +68,13 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
+| [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
+| [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
+| [Plan 0032 · LBL 父层传递与谱学轨道选择性弛豫](plans/plan-0032-mcdhf-lbl-relaxation.md) | P5。先验证父层文件实际传递，再固定 CSF 比较弛豫范围。 |
+| [Plan 0033 · 自然轨道与针对性关联轨道](plans/plan-0033-mcdhf-targeted-orbitals.md) | P6。分开检验自然轨道、极化、分组态和分区轨道集。 |
+| [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。按同等质量核算总成本，在线试验仍受 Plan 0027 重启条件约束。 |
+| [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 分程序实施中。串行及 MPI MCDHF 已接入[共享终端报告](../src/apps/mcdhf/README.md#terminal-report)，其他程序按计划迁移。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
@@ -75,7 +85,6 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 待实施。先测单线程格式，再测有序并行提交和标签一致性。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
-| [Plan 0019 · MCDHF 轨道变分优化、自洽收敛与电子关联模型改进](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | [P3a](plans/plan-0019-wavefunction-quality-and-orbital-damping.md#p3a-validation) 优先复核正交后原点振幅与全域 η 双 1e−8 候选。先验证双收敛与求解过程，再验收程序可用性，最后提速。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
 | [plan-0003-rmcdhf-mpi-stall-diagnostics.md](plans/plan-0003-rmcdhf-mpi-stall-diagnostics.md) | 复用同服务器作业 47，作业 54 候选版完整收敛耗时减少 32.63%，最终文件哈希相同。作业 53 的 48 个 rank 仍均采到 D，矩阵组装与收缩扫描是后续目标。 |
 | [plan-0001-radial-grid-validation.md](plans/plan-0001-radial-grid-validation.md) | 待执行；修改脚本已实现，文档配置已核查；D/L/O/ACCY 和生产模型物理验收仍待执行。 |
@@ -212,6 +221,8 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0019 · 当前阶段结项与旧章节导航](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 原 P0–P8 对应的交付、后续计划与暂缓条件。 |
+| [Plan 0019 结项前完整研究记录](archive/design-0045-plan-0019-research-record.md) | 冻结 a4289cb 版本的公式、历史进度、候选判据、作业与参考文献。 |
 | [SCF 评价实施沿革](archive/design-0041-scf-implementation-history.md) | 原 Plan 0019 的阶段表、历史算例与实验结论。 |
 | [SCF 报告与配对清单草案](archive/design-0042-scf-report-proposals.md) | 保留旧接口设计，当前验收不依赖统一驱动。 |
 | [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。移除旧名回退，保留现行缓存格式，暂缓性能迁移。 |
