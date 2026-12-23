@@ -42,9 +42,9 @@
 RMCDHF 的 `THRESH=0.05D0`、`METHOD=3`、`ODAMP=0` 保持原版。
 旧 orbopt 程序及其专用实验开关已移除。
 
-`atomic_calculation_state` 以 `working_tolerance` 保存交互提示和补丁配置中的 ACCY。初始化时序沿用原版：
+`atomic_calculation_state` 以 `working_tolerance` 保存交互提示和补丁配置中的 ACCY。各入口按以下顺序处理。
 
-- RMCDHF 在可选网格交互之前赋值 `ACCY=H**6`；交互修改 H 后不会自动重算。
+- RMCDHF 在可选网格交互之前赋值 `ACCY=H**6`，并在 ACCY 提示前按实际 H 刷新默认值。
   用户可在随后的 ACCY 提示中显式设置。续算应明确输入原 ACCY。
 - RHFS、RIS 和 `radial-density` 在网格交互之后赋值 `ACCY=H**6`。
 - 已移除集中初始化附带的 `UPDATE_RADIAL_ACCURACY` 和 `VALIDATE_RADIAL_GRID` 调用。

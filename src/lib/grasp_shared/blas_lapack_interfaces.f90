@@ -7,10 +7,17 @@ module blas_lapack_interfaces
     ! Module interface
     private
     public :: dcopy, ddot, daxpy, dscal, dgemv, dspevx, dswap, idamax
-    public :: slamch, dlamch, dsyev
+    public :: slamch, dlamch, dsyev, dgesv
 
     ! Procedure interfaces
     interface
+        subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+            import real64
+            implicit none (type, external)
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(real64), intent(inout) :: a(lda,*), b(ldb,*)
+            integer, intent(out) :: ipiv(*), info
+        end subroutine dgesv
         recursive subroutine dsyev(jobz, uplo, n, a, lda, w, work, lwork, info)
             ! Module dependencies
             import real64

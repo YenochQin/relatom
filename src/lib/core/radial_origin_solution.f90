@@ -7,7 +7,7 @@ module radial_origin_solution
     public :: solve_radial_origin
 contains
     subroutine solve_radial_origin(orbital_index, radial_equation_type, origin_slope_parameter, large_component_values, &
-        & small_component_origin_coefficient, small_component_values, fallback)
+        & small_component_origin_coefficient, small_component_values, fallback, initial_estimate)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
@@ -25,23 +25,23 @@ contains
         integer, intent(in) :: orbital_index
         integer, intent(in) :: radial_equation_type
         logical, optional, intent(out) :: fallback
+        logical, optional, intent(in) :: initial_estimate
         real(real64), intent(in) :: origin_slope_parameter
         real(real64), intent(out) :: small_component_origin_coefficient
         real(real64), intent(inout) :: large_component_values(max_radial_points)
         real(real64), intent(inout) :: small_component_values(max_radial_points)
 
         ! Local declarations
-        integer, parameter :: maximum_iterations = 36
-        integer :: orbital_kappa_value, radial_index, direct_orbital_index, iteration_count, start_grid_index
+        logical :: estimate, failed
+        integer :: orbital_kappa_value, radial_index, direct_orbital_index
         real(real64) :: large_equation_coupling(6), small_equation_coupling(6), large_equation_source(6), small_equation_source(6)
-        real(real64) :: large_component_estimates(2:6), small_component_estimates(2:6)
         real(real64) :: inverse_speed_of_light, charge_over_c, origin_exponent, kappa_real, one_minus_origin_exponent, &
             one_minus_exponent_minus_kappa, one_minus_exponent_plus_kappa, large_origin_source_sum, small_origin_source_sum, &
             direct_orbital_origin_parameter, large_origin_value, small_origin_value, large_equation_sum, small_equation_sum, &
             direct_coefficient, c_squared, twice_c_squared, binding_energy, twice_c_squared_minus_energy, radius, grid_derivative, &
-            radius_times_derivative, potential_times_derivative, unscaled_maximum_change, maximum_change, start_grid_radius
+            radius_times_derivative, potential_times_derivative
         integer :: direct_coefficient_index
-        real(real64) :: origin_grid_derivative, exchange_source_scale, variational_source_scale, outer_radius_power, radius_power
+        real(real64) :: origin_grid_derivative, exchange_source_scale, variational_source_scale, radius_power
         inverse_speed_of_light = 1.0_real64/speed_of_light_au
         charge_over_c = nuclear_charge*inverse_speed_of_light
         origin_exponent = orbital_origin_exponents(orbital_index)
@@ -143,45 +143,19 @@ contains
             small_equation_coupling(radial_index) = &
                 & -inverse_speed_of_light*(binding_energy*radius_times_derivative - potential_times_derivative)
         end do
-        iteration_count = 0
-        ! Iterate on P/r**gamma and Q/r**gamma using partial six-point Newton-Cotes integrals.
         large_origin_value = large_component_values(1)
         small_origin_value = small_component_values(1)
-        unscaled_maximum_change = max(abs(large_origin_value),abs(small_origin_value))
-        large_component_values(2:6) = large_origin_value
-        small_component_values(2:6) = small_origin_value
-        ! Measure convergence in the scaled-back radial components at the edge of the starting interval.
-        outer_radius_power = radial_grid(6)**origin_exponent
-        do
-            iteration_count = iteration_count + 1
-            maximum_change = 0.0_real64
-            do start_grid_index = 2, 6
-                large_equation_sum = sum(six_point_weights(:, &
-                    & start_grid_index)*(one_minus_exponent_minus_kappa*radial_grid_derivative(:6)*large_component_values(:6)- &
-                    & large_equation_coupling*small_component_values(:6)+large_equation_source))
-                small_equation_sum = sum(six_point_weights(:, &
-                    & start_grid_index)*(one_minus_exponent_plus_kappa*radial_grid_derivative(:6)*small_component_values(:6)- &
-                    & small_equation_coupling*large_component_values(:6)+small_equation_source))
-                start_grid_radius = radial_grid(start_grid_index)
-                large_equation_sum = large_equation_sum/start_grid_radius
-                small_equation_sum = small_equation_sum/start_grid_radius
-                large_component_estimates(start_grid_index) = large_equation_sum
-                small_component_estimates(start_grid_index) = small_equation_sum
-                maximum_change = max(maximum_change,abs(large_equation_sum - large_component_values(start_grid_index)))
-                maximum_change = max(maximum_change,abs(small_equation_sum - small_component_values(start_grid_index)))
-            end do
-            large_component_values(2:6) = large_component_estimates(:6)
-            small_component_values(2:6) = small_component_estimates(:6)
-            unscaled_maximum_change = maximum_change
-            maximum_change = maximum_change*outer_radius_power
-            if (.not.(maximum_change > working_tolerance)) exit
-            if (iteration_count >= maximum_iterations) exit
-        end do
-        ! If iteration fails, use the leading origin coefficients throughout the start interval.
-        if (present(fallback)) fallback = maximum_change > working_tolerance
-        if (maximum_change > working_tolerance) then
-            large_component_values(2:6) = large_origin_value
-            small_component_values(2:6) = small_origin_value
+        estimate = .false.
+        if (present(initial_estimate)) estimate = initial_estimate
+        if (estimate) then
+            call estimate_samples()
+        else
+            call solve_start_panel()
+        end if
+        if (present(fallback)) fallback = failed
+        if (failed .and. .not.estimate) then
+            if (.not.present(fallback)) error stop "Unresolved SCF origin"
+            return
         end if
         large_component_values(1) = 0.0_real64
         small_component_values(1) = 0.0_real64
@@ -190,7 +164,79 @@ contains
             large_component_values(radial_index) = radius_power*large_component_values(radial_index)
             small_component_values(radial_index) = radius_power*small_component_values(radial_index)
         end do
-        return
-        return
+
+    contains
+        subroutine solve_start_panel()
+            use radial_origin_blocks, only: solve_origin_blocks
+            real(real64) :: matrix(10,10), rhs(10), solution(10), w(6)
+            integer :: i, j
+
+            ! Row i integrates from the origin to point i+1. Eliminate
+            ! the known first sample and order the unknowns as P(2:6), Q(2:6).
+            do i=1,5
+                w = six_point_weights(:,i+1)/radial_grid(i+1)
+                rhs(i) = w(1)*(one_minus_exponent_minus_kappa*radial_grid_derivative(1)*large_origin_value - &
+                    large_equation_coupling(1)*small_origin_value) + dot_product(w,large_equation_source)
+                rhs(i+5) = w(1)*(one_minus_exponent_plus_kappa*radial_grid_derivative(1)*small_origin_value - &
+                    small_equation_coupling(1)*large_origin_value) + dot_product(w,small_equation_source)
+                do j=1,5
+                    matrix(i,j) = -w(j+1)*one_minus_exponent_minus_kappa*radial_grid_derivative(j+1)
+                    matrix(i+5,j+5) = -w(j+1)*one_minus_exponent_plus_kappa*radial_grid_derivative(j+1)
+                    matrix(i,j+5) = w(j+1)*large_equation_coupling(j+1)
+                    matrix(i+5,j) = w(j+1)*small_equation_coupling(j+1)
+                end do
+                matrix(i,i) = matrix(i,i)+1
+                matrix(i+5,i+5) = matrix(i+5,i+5)+1
+            end do
+            call solve_origin_blocks(matrix,rhs,[large_origin_value,small_origin_value],solution,failed)
+            if (failed) return
+            large_component_values(2:6) = solution(:5)
+            small_component_values(2:6) = solution(6:)
+        end subroutine solve_start_panel
+
+        ! Keep the initial wavefunction estimator independent of the SCF solver.
+        subroutine estimate_samples()
+            integer, parameter :: maximum_iterations = 36
+            integer :: iteration_count, start_grid_index
+            real(real64) :: large_component_estimates(2:6), small_component_estimates(2:6)
+            real(real64) :: maximum_change, start_grid_radius, outer_radius_power
+
+            iteration_count = 0
+            ! Iterate on P/r**gamma and Q/r**gamma using partial six-point Newton-Cotes integrals.
+            large_component_values(2:6) = large_origin_value
+            small_component_values(2:6) = small_origin_value
+            ! Measure convergence in the scaled-back radial components at the edge of the starting interval.
+            outer_radius_power = radial_grid(6)**origin_exponent
+            do
+                iteration_count = iteration_count + 1
+                maximum_change = 0.0_real64
+                do start_grid_index = 2, 6
+                    large_equation_sum = sum(six_point_weights(:, &
+                        & start_grid_index)*(one_minus_exponent_minus_kappa*radial_grid_derivative(:6)*large_component_values(:6)- &
+                        & large_equation_coupling*small_component_values(:6)+large_equation_source))
+                    small_equation_sum = sum(six_point_weights(:, &
+                        & start_grid_index)*(one_minus_exponent_plus_kappa*radial_grid_derivative(:6)*small_component_values(:6)- &
+                        & small_equation_coupling*large_component_values(:6)+small_equation_source))
+                    start_grid_radius = radial_grid(start_grid_index)
+                    large_equation_sum = large_equation_sum/start_grid_radius
+                    small_equation_sum = small_equation_sum/start_grid_radius
+                    large_component_estimates(start_grid_index) = large_equation_sum
+                    small_component_estimates(start_grid_index) = small_equation_sum
+                    maximum_change = max(maximum_change,abs(large_equation_sum - large_component_values(start_grid_index)))
+                    maximum_change = max(maximum_change,abs(small_equation_sum - small_component_values(start_grid_index)))
+                end do
+                large_component_values(2:6) = large_component_estimates(:6)
+                small_component_values(2:6) = small_component_estimates(:6)
+                maximum_change = maximum_change*outer_radius_power
+                if (.not.(maximum_change > working_tolerance)) exit
+                if (iteration_count >= maximum_iterations) exit
+            end do
+            ! If iteration fails, use the leading origin coefficients throughout the start interval.
+            failed = maximum_change > working_tolerance
+            if (failed) then
+                large_component_values(2:6) = large_origin_value
+                small_component_values(2:6) = small_origin_value
+            end if
+        end subroutine estimate_samples
     end subroutine solve_radial_origin
 end module radial_origin_solution

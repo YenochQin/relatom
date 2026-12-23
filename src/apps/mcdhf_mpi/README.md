@@ -8,6 +8,8 @@
 `nucleus.nml`、状态的描述符文件对及 `name.initial.wfn`。程序将 `name.wfn`、SCF 摘要和
 OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目录。
 
+与串行版共用[八阶 DEFCOR、T6 及原点独立容差](../mcdhf/README.md#radial-t6)。默认 `joint` 同轮通过一次即停止。
+
 [角系数程序](../spin-angular_mpi/README.md) · [MPI 诊断](../../../docs/implemented/design-0021-rmcdhf-mpi-diagnostics.md)
 
 势系数复用当前密度权重下的收缩结果。[共享读取器](../../lib/core/angular_reader.f90)
@@ -148,7 +150,7 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`build_orbital_potential_mpi.f90`](../mcdhf_mpi/build_orbital_potential_mpi.f90) | 各 rank 按本地角系数生成直接、交换及非对角径向贡献，再将分布式势与源项归约为轨道求解使用的完整数组。 |
 | [`build_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/build_radial_inhomogeneous_terms.f90) | 按网格因子与步长组合相邻的交换源样本，加上延迟差分修正，供 $P,Q$ 向内和向外积分使用。 |
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
-| [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第三个活动网格点开始，对上一轮 $P,Q$ 施加权重为 `1,-15,40` 除以 `120` 的差分组合，得到径向步进的延迟修正，边界处置零。 |
+| [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第 6 个区间起用旧列构造八阶延迟修正。旧列末点前第三个区间退回六阶，末两段置零。 |
 | [`calculate_lagrange_multipliers_mpi.f90`](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 分布式生成势和一电子修正，归约约束所需的积分。按共用双变分乘子公式求各进程的贡献，再归约并记录乘子。 |
 | [`check_orbital_damping.f90`](../mcdhf_mpi/check_orbital_damping.f90) | 调用共用阻尼策略。可选 `consecutive` 恢复按连续更新历史调整阻尼的规则。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
@@ -159,7 +161,7 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`find_least_consistent_orbital.f90`](../../lib/mcdhf_common/find_least_consistent_orbital.f90) | 在可变轨道列表中查找最大的自洽误差，返回轨道索引及误差供自适应更新顺序和停止条件使用。 |
 | [`improve_orbital_mpi.f90`](../mcdhf_mpi/improve_orbital_mpi.f90) | 用归约后的径向势执行轨道求解，协调各 rank 的系数缓冲和更新控制。对试探解做归一化、阻尼及正交化，并记录共同误差。 |
 | [`integrate_radial_inward.f90`](../../lib/mcdhf_common/integrate_radial_inward.f90) | 以前向消元建立尾部五带系统的三角因子，按尾振幅与网格边界选取外端，再逆向回代至接点。 |
-| [`integrate_radial_outward.f90`](../../lib/mcdhf_common/integrate_radial_outward.f90) | 从已给出的前三个原点样本开始，用变换网格的步长、$\kappa r'/r$ 及邻点源项逐步推进耦合 $P,Q$，一直到内外解接点。 |
+| [`integrate_radial_outward.f90`](../../lib/mcdhf_common/integrate_radial_outward.f90) | 保留六点原点解，从第 6 点向第 7 点开始，用变换网格的步长、$\kappa r'/r$ 及邻点源项逐步推进耦合 $P,Q$，一直到内外解接点。 |
 | [`orthogonalize_same_kappa_orbitals.f90`](../../lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90) | 按固定／可变轨道策略从同 $\kappa$ 轨道减去相互投影，随径向分量一起变换原点系数，再做归一化及有效网格处理。 |
 | [`solve_radial_eigenvalue.f90`](../../lib/mcdhf_common/solve_radial_eigenvalue.f90) | 用当前数值轨道分别积分交换、直接势、小分量静质量、$\kappa/r$ 和导数项，将五项相加得到轨道能量参数。 |
 | [`solve_radial_orbital.f90`](../../lib/mcdhf_common/solve_radial_orbital.f90) | 为试探能量建立径向系数和原点条件，先求齐次解再按需加入交换／约束源。分别由内外积分到接点，检查节点数、能量括区和接点失配，用变分源修正能量并归一化试探轨道。 |

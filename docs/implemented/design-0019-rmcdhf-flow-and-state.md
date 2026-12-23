@@ -53,8 +53,7 @@ SETISO → 设置网格默认值及 ACCY → 可选交互修改
        → GETOLD 或 GETALD → 设置 SCF/轨道改善控制参数
 ```
 
-`ACCY=H**6` 的赋值在交互修改网格之前；改变 H 时需要单独提供期望的 ACCY，
-不能推断它会自动按新 H 重算，详见[公共参数约束](design-0003-shared-grid-parameters.md)。
+`ACCY=H**6` 在交互修改网格之前初始化，随后在容差提示前按实际 H 刷新默认值。显式输入优先，详见[公共参数约束](design-0003-shared-grid-parameters.md)。
 
 `GETSCD` 根据自旋角系数元数据选择分支：`DIAG=.TRUE.` 时进入 EAL/`GETALD`；
 `LFORDR=.TRUE.` 时进入 EOL/`GETOLD`；其余路径当前直接设置 `EOL=.TRUE.`，
@@ -159,7 +158,7 @@ IMPROV
 方法切换与重试不是只影响局部数组：约束、轨道状态及控制量也可能变化。
 
 [SOLVE](../../src/lib/mcdhf_common/solve_radial_orbital.f90) 从 `ESTIM/EIGEN` 得到能量估计，
-设置势与方程系数，经 `START/OUT/IN` 作起始、向外和向内积分，
+设置势与方程系数，经 `START/OUT/IN` 按[独立原点容差与 T6](../../src/apps/mcdhf/README.md#radial-t6)求解六点起始区，向外、向内积分，
 按方法处理齐次/非齐次解及变分项，再匹配、求范数、数节点并由 `NEWE` 更新能量，直至成功或报告失败。
 `OUT/IN` 和积分核中的网格递推有前后点依赖，不能把所有网格点当作独立任务。
 

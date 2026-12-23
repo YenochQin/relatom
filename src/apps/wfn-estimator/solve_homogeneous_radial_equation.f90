@@ -122,7 +122,7 @@ contains
             call solve_radial_origin (orbital_index, radial_equation_type, orbitals%origin_parameters(orbital_index), &
                 & orbitals%large_components(:, &
                 & orbital_index), small_component_origin_coefficient, &
-                & orbitals%small_components(:,orbital_index))
+                & orbitals%small_components(:,orbital_index), initial_estimate=.true.)
             segment_start_grid_index = 6
             call integrate_homogeneous_radial_segment (orbital_index, segment_start_grid_index, matching_grid_index, &
                 orbitals%large_components(:,orbital_index), orbitals%small_components(:,orbital_index))

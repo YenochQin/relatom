@@ -74,6 +74,7 @@ add_library(core STATIC
     hartree_yz_functions.f90
     slater_radial_integral.f90
     sparse_symmetric_matvec.f90
+    radial_origin_blocks.f90
     radial_origin_solution.f90
     program_banners.f90
     terminal_output.f90

@@ -121,6 +121,8 @@ contains
                         call write_radial_grid_parameters(output_unit)
                     end if
                 end if
+                ! Refresh the automatic default after a grid edit, before an explicit override.
+                working_tolerance = transformed_grid_step**6
                 write(output_unit,'(a,es0.16e3)') " Revise working_tolerance? (y/n) Current value = ",working_tolerance
                 setting_answer = read_yes_no(abort_handler=terminal_abort)
                 if (setting_answer) then

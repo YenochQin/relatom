@@ -187,18 +187,17 @@ contains
             end if
             ! Tabulate the radial equation coefficients and choose the matching point.
             call calculate_radial_dirac_coefficients (orbital_index, matching_grid_index)
-            if (radial_solution_methods(orbital_index)==4 .and. matching_grid_index<=3) then
-                solve_failed = .true.
-                return
-            end if
             ! Set right-hand side to zero to form homogeneous equations;
             ! integrate homogeneous equations outwards and inwards; store
             ! small component at join point each time
             call clear_radial_inhomogeneous_terms (orbital_index)
             radial_equation_type = 1
             call solve_radial_origin (orbital_index, radial_equation_type, trial_large_origin_parameter, &
-                large_component_values, trial_small_origin_parameter, small_component_values)
-            call integrate_radial_outward (orbital_index, matching_grid_index, large_component_values, small_component_values)
+                large_component_values, trial_small_origin_parameter, small_component_values, solve_failed)
+            if (solve_failed) return
+            call integrate_radial_outward(orbital_index,matching_grid_index,large_component_values, &
+                small_component_values,solve_failed)
+            if (solve_failed) return
             homogeneous_outward_match_small = small_component_values(matching_grid_index)
             call integrate_radial_inward (orbital_index, matching_grid_index, large_component_values, small_component_values, &
                 & homogeneous_last_grid_index)
@@ -209,8 +208,11 @@ contains
             call build_radial_inhomogeneous_terms (orbital_index)
             radial_equation_type = 2
             call solve_radial_origin (orbital_index, radial_equation_type, trial_large_origin_parameter, &
-                trial_large_component, trial_small_origin_parameter, trial_small_component)
-            call integrate_radial_outward (orbital_index, matching_grid_index, trial_large_component, trial_small_component)
+                trial_large_component, trial_small_origin_parameter, trial_small_component, solve_failed)
+            if (solve_failed) return
+            call integrate_radial_outward(orbital_index,matching_grid_index,trial_large_component, &
+                trial_small_component,solve_failed)
+            if (solve_failed) return
             inhomogeneous_outward_match_small = trial_small_component(matching_grid_index)
             call integrate_radial_inward (orbital_index, matching_grid_index, trial_large_component, trial_small_component, &
                 inhomogeneous_last_grid_index)
@@ -273,9 +275,11 @@ contains
                 call build_variation_source_term (orbital_index)
                 radial_equation_type = 3
                 call solve_radial_origin (orbital_index, radial_equation_type, origin_slope_parameter, variation_large_component, &
-                    & small_component_origin_coefficient, variation_small_component)
-                call integrate_radial_outward (orbital_index, matching_grid_index, variation_large_component, &
-                    variation_small_component)
+                    & small_component_origin_coefficient, variation_small_component, solve_failed)
+                if (solve_failed) return
+                call integrate_radial_outward(orbital_index,matching_grid_index,variation_large_component, &
+                    variation_small_component,solve_failed)
+                if (solve_failed) return
                 outward_small_variation_at_match = variation_small_component(matching_grid_index)
                 call integrate_radial_inward (orbital_index, matching_grid_index, variation_large_component, &
                     variation_small_component, variation_last_grid_index)

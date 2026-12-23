@@ -10,6 +10,8 @@ program radial_defects
     call manufactured(65,.true.,fine)
     if (any(fine >= coarse)) error stop "grid refinement"
     print *, "coarse and fine interior defects",coarse,fine
+    call check_origin_blocks()
+    call check_correction()
     call check_integrators()
     print *, "PASS: radial defects, refinement and production interval signs"
 
@@ -44,9 +46,9 @@ contains
         call evaluate_radial_defects(r,dr,h,c,kappa,energy,z,y,x,intervals,centers)
         if (.not.intervals%available .or. .not.centers%available) error stop "missing measure"
         if (maxval(abs(saved-z))>0) error stop "input changed"
-        if (lbound(intervals%components,1)/=3 .or. ubound(intervals%components,1)/=n-1) error stop "interval domain"
+        if (lbound(intervals%components,1)/=6 .or. ubound(intervals%components,1)/=n-1) error stop "interval domain"
         if (lbound(centers%components,1)/=7 .or. ubound(centers%components,1)/=n-6) error stop "center domain"
-        errors = [norm2(intervals%components(3:n-3,:)),centers%magnitude]
+        errors = [norm2(intervals%components(6:n-3,:)),centers%magnitude]
         ! Vary only the stored binding parameter. Its pointwise signature is
         ! (Q,-P) delta_energy / c, with the same trapezoid in the interval rows.
         call evaluate_radial_defects(r,dr,h,c,kappa,energy+1,z,y,x,shifted_intervals,shifted_centers)
@@ -102,6 +104,54 @@ contains
         if (intervals%available .or. centers%available) error stop "nonfinite field"
     end subroutine
 
+    subroutine check_origin_blocks()
+        use radial_origin_blocks, only: solve_origin_blocks, origin_relative_tolerance
+        real(real64) :: a(10,10), rhs(10), x(10), exact(10)
+        integer :: i
+        logical :: failed
+
+        ! Noncontracting diagonal Picard blocks, with a tiny second component.
+        a = 0
+        do i=1,5
+            a(i,i) = 3.5_real64
+            a(i+5,i+5) = 1
+            a(i,i+5) = 0.2_real64
+            a(i+5,i) = -1.e-13_real64
+        end do
+        exact(:5) = [1,2,3,4,5]
+        exact(6:) = exact(:5)*1.e-12_real64
+        rhs = matmul(a,exact)
+        call solve_origin_blocks(a,rhs,[1.0_real64,0.0_real64],x,failed)
+        if (failed) error stop "origin block solve"
+        if (maxval(abs((x-exact)/exact))>origin_relative_tolerance) error stop "component accuracy"
+        call solve_origin_blocks(a,0*rhs,[0.0_real64,0.0_real64],x,failed)
+        if (failed.or.any(abs(x)>0)) error stop "zero origin"
+        a(6,1) = 20
+        call solve_origin_blocks(a,rhs,[1.0_real64,0.0_real64],x,failed)
+        if (.not.failed) error stop "noncontracting map"
+        a(1,1) = 0
+        call solve_origin_blocks(a,rhs,[1.0_real64,0.0_real64],x,failed)
+        if (.not.failed) error stop "singular block"
+    end subroutine
+
+    subroutine check_correction()
+        use radial_difference_coefficients, only: deferred_correction
+        real(real64) :: z(12), t(12), want
+        integer :: i,n
+
+        ! A sixth-order-only stencil would miss the seventh moment.
+        t = [(real(i,real64)-6.5_real64,i=1,12)]
+        do n=1,8
+            z = t**n
+            want = z(7)-z(6)-0.5_real64*n*(t(7)**(n-1)+t(6)**(n-1))
+            if (abs(deferred_correction(z,6)-want)>1.e-12_real64) error stop "DEFCOR moment"
+        end do
+        z = t**7
+        want = (z(9)-z(4)-15*(z(8)-z(5))+40*(z(7)-z(6)))/120
+        if (abs(deferred_correction(z(:9),6)-want)>1.e-12_real64) error stop "one-sided support"
+        if (abs(deferred_correction(z,5))+abs(deferred_correction(z,10))>0) error stop "outside support"
+    end subroutine
+
     subroutine check_integrators()
         use grasp_parameters, only: n=>max_radial_points
         use atomic_calculation_state, only: speed_of_light_au,working_tolerance,large_deferred_correction, &
@@ -119,6 +169,7 @@ contains
         real(real64) :: r(n),dr(n),x(n,2),z(n,2),h
         type(defect_measure) :: intervals,centers
         integer :: i,match,last,status
+        logical :: failed
 
         h = 0.125_real64
         radial_point_count = n
@@ -142,9 +193,13 @@ contains
         if (match<17 .or. match>18) error stop "turning point"
         call build_radial_inhomogeneous_terms(1)
         z = 0
-        z(2:3,1) = r(2:3)**2
-        z(2:3,2) = r(2:3)
-        call integrate_radial_outward(1,match,z(:,1),z(:,2))
+        z(2:6,1) = r(2:6)**2
+        z(2:6,2) = r(2:6)
+        call integrate_radial_outward(1,6,z(:,1),z(:,2),failed)
+        if (.not.failed) error stop "match inside origin panel"
+        call integrate_radial_outward(1,match,z(:,1),z(:,2),failed)
+        if (failed) error stop "outward integration"
+        if (any(abs(z(2:6,1)-r(2:6)**2)>0) .or. any(abs(z(2:6,2)-r(2:6))>0)) error stop "T6 overwritten"
         call integrate_radial_inward(1,match,z(:,1),z(:,2),last)
         if (match<5 .or. last<=match+3 .or. abs(z(last,2))>0) error stop "test domain"
         call evaluate_radial_defects(r(:last),dr(:last),h,speed_of_light_au,1,1.0_real64,z(:last,:), &
@@ -158,10 +213,10 @@ contains
         orbitals%small_components(:,1) = z(:,2)
         orbitals%last_grid_index(1) = last
         call calculate_deferred_corrections(1)
-        intervals%components(:,1) = intervals%components(:,1)+large_deferred_correction(3:last-1)
-        intervals%components(:,2) = intervals%components(:,2)+small_deferred_correction(3:last-1)
+        intervals%components(:,1) = intervals%components(:,1)+large_deferred_correction(6:last-1)
+        intervals%components(:,2) = intervals%components(:,2)+small_deferred_correction(6:last-1)
         ! The inward pass overwrites Q(match), so the incoming interval has a real jump.
-        if (maxval(abs(intervals%components(3:match-2,:)))>1.0e-12_real64) error stop "outward"
+        if (maxval(abs(intervals%components(6:match-2,:)))>1.0e-12_real64) error stop "outward"
         if (maxval(abs(intervals%components(match:last-1,:)))>1.0e-12_real64) error stop "inward"
         if (maxval(abs(intervals%components(match-1,:)))<1.0e-8_real64) error stop "missing jump"
         deallocate(orbitals)

@@ -16,8 +16,13 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/mcdhf_mpi"
 2. 对程序依次列出的每个 J/宇称块，输入一行有效的块内 ASF 根编号，编号从 1 开始。
    选择多个根时，按提示设置 EOL 权重，所选能级共享优化后的径向轨道。空行或 `0` 都会使该项输入失败。
 3. 按更新顺序输入要变分的轨道，随后选择其中的光谱轨道并设置最大 SCF 迭代次数。
-   自定义设置可调整光速、径向网格和收敛相关选项。若交互修改网格步长 H，
-   请同时核对并显式设置 ACCY，程序会在交互修改 H 之前初始化该值。
+   自定义设置可调整光速、径向网格和收敛相关选项。默认 ACCY 随实际网格步长 H 取 H⁶。
+   在工作容差提示回答 `n` 保留显示值，回答 `y` 可显式覆盖。复现旧输入时请核对 H 和 ACCY。
+
+默认变分 EOL 采用 `joint`。从第 2 轮起，能量和全部变分轨道在同一轮达标即停止。
+沿用原默认输入即可。旧答案文件若显式选择 `joint2`、`fixed`、`legacy` 或指定 ACCY，程序仍按该选择执行。
+检查终端的 `SCF stop reason=both` 和摘要中的 `SCF radial DEFCOR=8 start=T6`。
+原点两分量独立相对容差为 1e−12，详见[径向设置](../src/apps/mcdhf/README.md#radial-t6)。
 
 计算后检查 `name.rmcdhf.summary`、`name.rmcdhf.log` 和终端的迭代信息。
 `name.wfn` 是优化后轨道，`name.mix` 是 MCDHF 混合系数。

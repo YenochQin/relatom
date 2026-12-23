@@ -116,6 +116,15 @@ SCF 数值优化与轨道模型研究统一从 [Plan 0019](plans/plan-0019-wavef
 | [Zn 奇 AS2 长期后验](reviews/evidence-0109-zn-as2-long-drift.md) | 作业 140 延至 1000 轮，32 轮确认后 6s 原点余量 1.74%，预测低估约 814 倍。 |
 | [Zn 奇 AS2 Davidson 对照启动故障](reviews/evidence-0110-zn-as2-ci-startup.md) | 作业 141 在保存初态前中止，13 条分支均无结果。原包失败记录。 |
 | [Zn 奇 AS2 Davidson 精度对照](reviews/evidence-0111-zn-as2-ci-response.md) | 作业 142 复现 140，B3 更新与 6s 峰值联动，全程收紧改善余程，早期成本需单列。 |
+| [Cd 偶 AS0 驻定性与恢复](reviews/evidence-0112-cd-as0-stationarity.md) | 三档网格的固定 CI 导数、原始峰值分解和九组恢复。 |
+| [Cd 偶 AS0 离散一阶变分](reviews/evidence-0113-cd-as0-discrete-variation.md) | 区间传播、DEFCOR、动能伴随差和 Slater 互易差的逐项核对。 |
+| [Cd 偶 AS0 八阶 DEFCOR](reviews/evidence-0114-cd-as0-defcor.md) | 七阶区间项消去、延迟迭代稳定性、两种边界与三档网格。 |
+| [Cd 偶 AS0 显式 ACCY=H⁶](reviews/evidence-0115-cd-as0-defcor-accy.md) | 八阶 DEFCOR 的 joint、joint2 实际停止与严格轨迹对照。 |
+| [G0 的 1s 原点与能量求积](reviews/evidence-0116-cd-as0-1s-origin.md) | 原点容差、径向能量估计、匹配、裁尾和正交对照。 |
+| [Cd 偶 AS0 原点局部精度](reviews/evidence-0117-cd-as0-local-origin.md) | 高 κ 原迭代稳定性、分块误差界、直接解和三档实跑。 |
+| [Cd 偶 AS0 六点积分与传播交界](reviews/evidence-0118-cd-as0-origin-join.md) | 规则首项的误差传递、首区间归因和三档交界点对照。 |
+| [高 κ 向外传播起点](reviews/evidence-0119-high-kappa-outward-start.md) | 首步矩阵、延迟反馈、Cd 偶 AS1 全 SCF 与 AS1–AS3 冻结场。 |
+| [Cd 偶 AS0、AS1 起点配对](reviews/evidence-0120-cd-even-outward-pair.md) | 统一 T6 与按 κ 选择的 100 轮轨迹、原点系数和联合确认后漂移。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
 | [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
 | [⁶⁷Zn I 分列流验收与冻结交付](reviews/evidence-0095-zn-biorthogonal-cols.md) | 作业 130、132。两版产物逐字节一致，AS2 已冻结。完整规模含读写排序缩短，总耗时未见稳定改善。 |

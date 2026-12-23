@@ -16,6 +16,9 @@ contains
             ionic_charge, selected_level_count, nuclear_charge, speed_of_light_au, requested_level_weights
         use first_order_csf_cutoffs, only: first_order_csf_cutoff
         use radial_grid_setup, only: write_radial_grid_summary
+        use radial_origin_blocks, only: origin_relative_tolerance
+        use radial_difference_coefficients, only: scf_origin_last
+        use atomic_calculation_state, only: working_tolerance
         use rmcdhf_mcp_options, only: mcp_first_order_perturbation
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use nuclear_potential_state, only: first_grid_index_beyond_fermi_c
@@ -70,6 +73,8 @@ contains
         ! Report the radial grid parameters.
         write (summary_output_unit, *)
         call write_radial_grid_summary(summary_output_unit)
+        write(summary_output_unit,'(a,i0,2(a,es24.16e3))') "SCF radial DEFCOR=8 start=T",scf_origin_last, &
+            " origin_relative=",origin_relative_tolerance," ACCY=",working_tolerance
         write (summary_output_unit, *)
         ! (E)AL calculation, returns here
         if (selected_level_count == 0) then

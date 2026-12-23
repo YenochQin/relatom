@@ -69,17 +69,22 @@ contains
         call report_defect(index,source,"discrete",binding,discrete)
         call report_defect(index,source,"derivative",binding,derivative)
 
-        ! Outward propagation replaces points 4:6. Only points 2:3 of
-        ! the six-point start solution survive in the saved spinor.
+        ! All five nonzero-radius samples precede the first propagation step.
         orbital_energy_parameters(index) = binding
         call solve_radial_origin(index,2,orbitals%origin_parameters(index),p,origin,q,fallback)
-        if (.not.all(ieee_is_finite([p(:3),q(:3)]))) then
+        if (fallback) then
+            write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=origin_solve"
+            return
+        end if
+        if (.not.all(ieee_is_finite([p(:6),q(:6)]))) then
             write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=origin"
             return
         end if
-        write(output_unit,'(a,i0,2a,a,i0,a,l1,4(a,es25.17e3))') "Quality origin index=",index, &
+        write(output_unit,'(a,i0,2a,a,i0,a,l1,10(a,es25.17e3))') "Quality origin index=",index, &
             " source=",source," nuclear_parameters=",nuclear_model_parameter_count," fallback=",fallback, &
-            " dp2=",z(2,1)-p(2)," dq2=",z(2,2)-q(2)," dp3=",z(3,1)-p(3)," dq3=",z(3,2)-q(3)
+            " dp2=",z(2,1)-p(2)," dq2=",z(2,2)-q(2)," dp3=",z(3,1)-p(3)," dq3=",z(3,2)-q(3), &
+            " dp4=",z(4,1)-p(4)," dq4=",z(4,2)-q(4)," dp5=",z(5,1)-p(5)," dq5=",z(5,2)-q(5), &
+            " dp6=",z(6,1)-p(6)," dq6=",z(6,2)-q(6)
         valid = discrete%available.and.derivative%available.and..not.fallback
     end subroutine
 

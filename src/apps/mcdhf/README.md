@@ -156,6 +156,23 @@ y
 当前能量等于零时记 `zero`，不能通过联合判据。没有能量判据的路径保留轨道检查。
 最后一轮恰好达标优先报告收敛。停止模式不改变试探解、阻尼、正交化、选根、容差或二进制格式。
 
+<a id="radial-t6"></a>
+
+### 径向默认设置
+
+串行和 MPI 共用八阶 DEFCOR 与 T6，无需额外输入。初始估计程序沿用原算法。
+[原点方程](../../lib/core/radial_origin_solution.f90)的 P、Q 各有五个未知量。
+[分块求解](../../lib/core/radial_origin_blocks.f90)分别检查两分量的相对余程和原方程逐行残差，
+两者都不大于 1e−12 才接纳。块分解失败、无法证明两步收缩或 36 次更新仍不满足要求时，试解失败。
+齐次、有源和变分解都保留第 1–6 点，从第 6 点向外传播。匹配点必须在第 6 点之后。
+[区间修正](../../lib/grasp_shared/radial_difference_coefficients.f90)在六阶修正上减去七阶前向差分的 1/840。
+该阶数描述内区格式，不能直接推定整条轨道及性质精度。
+
+默认工作容差取实际 H⁶，有限核 H=0.05 时为 1.5625e−8。交互修改 H 后会刷新默认值，
+后续显式 ACCY 仍优先。检查 `name.rmcdhf.summary` 的 `SCF radial` 行可确认实际配置。
+默认 `joint` 只要求同一轮双通过。[Cd 试验](../../../docs/reviews/evidence-0120-cd-even-outward-pair.md)记录了
+通过后再次超限的例子。需要检查后续漂移时可显式选择 `fixed`。
+
 ### 详细输出
 
 `.rmcdhf.log` 记录输入选择。[详细诊断](../../lib/mcdhf_common/scf_diagnostics.f90)写到标准输出。
@@ -236,7 +253,7 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 | `Quality root` | 块、根号、绝对能量、系数范数、保存态本征残差及相对值、最大分量所在块内 CSF 行、Rayleigh 商、商与能量差和以商代入的残差。能量与有量纲残差用 Eh。 |
 | `Quality block` | 未平移矩阵 Frobenius 范数、混合 Gram 最大绝对偏差、保存平移、该块对加权能量和加权 Rayleigh 商的贡献。按块相加得到全局量。 |
 | `Quality defect` | 保存 P/Q 分别代入 `stored` 和 `estimated` 束缚能。`discrete` 为生产离散区间缺陷，`derivative` 为 13 点中心导数残差。分别给出有效索引范围、绝对量、分母、相对量、P/Q 峰值及所在半径（Bohr）。 |
-| `Quality origin` | 点核或有限核原点展开，比较保存值和展开的第 2、3 点，报告是否退回首项近似。 |
+| `Quality origin` | 点核或有限核原点展开，比较保存值和分块解的第 2–6 点。原点求解失败时报告不可评价。 |
 | `Quality boundary` | 试解两侧共用的匹配 P、向外和向内 Q、组合后跳变、齐次和有源解跳变与末点。区分试解外边界 Q、保存末点 Q 和网格末端。 |
 | `Quality trial`、`Quality fixed_point` | 试解方法、内迭代、翻相、节点、原始范数和束缚能。按生产求积对其他同 κ 伙伴做两遍正交化，报告对齐相位、投影前归一化步长、从原始试解移除的范数、投影再归一化后的 η 和 P/Q 最大差。 |
 | `Quality overlap`、`Quality trial_peak` | 逐个同 κ 伙伴的固定标志、归一化试解对该伙伴的重叠，以及相位对齐的原始和归一化试解的 P/Q 绝对峰值差。 |
@@ -298,7 +315,7 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 | [`build_orbital_potential.f90`](../mcdhf/build_orbital_potential.f90) | 依次收缩当前轨道的角系数、构造直接势及交换源，再把拉格朗日约束及非对角一电子积分并入径向方程。 |
 | [`build_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/build_radial_inhomogeneous_terms.f90) | 按网格因子与步长组合相邻的交换源样本，加上延迟差分修正，供 $P,Q$ 向内和向外积分使用。 |
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
-| [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第三个活动网格点开始，对上一轮 $P,Q$ 施加权重为 `1,-15,40` 除以 `120` 的差分组合，得到径向步进的延迟修正，边界处置零。 |
+| [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第 6 个区间起用旧列构造八阶延迟修正。旧列末点前第三个区间退回六阶，末两段置零。 |
 | [`calculate_lagrange_multipliers.f90`](../mcdhf/calculate_lagrange_multipliers.f90) | 对合格的同 $\kappa$ 轨道对，重建势和交换源后径向积分。两轨道可变时按共用乘子策略投影。 |
 | [`check_orbital_damping.f90`](../mcdhf/check_orbital_damping.f90) | 调用共用阻尼策略。默认按每条轨道的相对能量变化判断振荡。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
@@ -309,7 +326,7 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 | [`find_least_consistent_orbital.f90`](../../lib/mcdhf_common/find_least_consistent_orbital.f90) | 在可变轨道列表中查找最大的自洽误差，返回轨道索引及误差供自适应更新顺序和停止条件使用。 |
 | [`improve_orbital.f90`](../mcdhf/improve_orbital.f90) | 生成当前轨道势和差分修正，求新的径向函数与能量，按求解状态重试或作正交化。计算变化量、调整阻尼并提交更新给后续轨道。 |
 | [`integrate_radial_inward.f90`](../../lib/mcdhf_common/integrate_radial_inward.f90) | 以前向消元建立尾部五带系统的三角因子，按尾振幅与网格边界选取外端，再逆向回代至接点。 |
-| [`integrate_radial_outward.f90`](../../lib/mcdhf_common/integrate_radial_outward.f90) | 从已给出的前三个原点样本开始，用变换网格的步长、$\kappa r'/r$ 及邻点源项逐步推进耦合 $P,Q$，一直到内外解接点。 |
+| [`integrate_radial_outward.f90`](../../lib/mcdhf_common/integrate_radial_outward.f90) | 保留六点原点解，从第 6 点向第 7 点开始，用变换网格的步长、$\kappa r'/r$ 及邻点源项逐步推进耦合 $P,Q$，一直到内外解接点。 |
 | [`orthogonalize_same_kappa_orbitals.f90`](../../lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90) | 按固定／可变轨道策略从同 $\kappa$ 轨道减去相互投影，随径向分量一起变换原点系数，再做归一化及有效网格处理。 |
 | [`solve_radial_eigenvalue.f90`](../../lib/mcdhf_common/solve_radial_eigenvalue.f90) | 用当前数值轨道分别积分交换、直接势、小分量静质量、$\kappa/r$ 和导数项，将五项相加得到轨道能量参数。 |
 | [`solve_radial_orbital.f90`](../../lib/mcdhf_common/solve_radial_orbital.f90) | 为试探能量建立径向系数和原点条件，先求齐次解再按需加入交换／约束源。分别由内外积分到接点，检查节点数、能量括区和接点失配，用变分源修正能量并归一化试探轨道。 |

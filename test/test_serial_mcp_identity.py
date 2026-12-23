@@ -40,7 +40,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     assert log.count("Columns: block index,   J/parity,    CSF count.") == 1
     blocks = read_stream(original / "case.mix", original / "case_desc.parquet")
     assert [(b.two_j, b.parity, b.csf_count, b.roots) for b in blocks] == [(0, 1, 4, [1]), (2, -1, 1, [1])]
-    assert [f"{b.energies[0]:.9f}" for b in blocks] == ["-774.686229925", "-488.684316182"]
+    assert [f"{b.energies[0]:.9f}" for b in blocks] == ["-774.686229924", "-488.684316183"]
     saved = {name: (original / name).read_bytes() for name in ("case.mix", "case.wfn")}
 
     # Walk both optional menus, keeping the same physics and orbital update order.

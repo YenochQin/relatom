@@ -119,6 +119,13 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
         answers = (launch / "sweep.rmcdhf.log").read_text().splitlines()
         assert [s.split("!")[0].strip() for s in answers[:4]] == ["sweep", "s", mode, "y"]
+    # Entering a different step refreshes the default before an optional override.
+    grid = solver_inputs(2).replace("0.05\n", "0.04\n").replace("sweep\n", "sweep\ns\nfixed\n", 1)
+    for answer, expected in (("n", 0.04**6), ("y\n1d-12", 1e-12)):
+        log = run(solver, grid.replace("y\n1.5625d-8", answer), launch)
+        tolerances = re.findall(r"^SCF maxima .*? tolerance=\s*(\S+)", log, re.MULTILINE)
+        assert len(tolerances) == 2 and all(math.isclose(float(x), expected, rel_tol=1e-14) for x in tolerances)
+
     # The original 'n' path sets a fixture-only tolerance above this spinor's
     # error plateau. Enter at the optional prompt must give the same result.
     answers = solver_inputs(24).replace("1.5625d-8", "1d-5")
@@ -265,7 +272,10 @@ def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, 
         assert math.isclose(float(row["relative"]), float(row["magnitude"])/float(row["scale"]))
         assert int(row["first"]) <= int(row["peak_p"]) <= int(row["last"])
         assert int(row["first"]) <= int(row["peak_q"]) <= int(row["last"])
-    assert len(records(forward, "Quality origin ")) == 4
+    assert all(int(x["first"]) == 6 for x in defects if x["kind"] == "discrete")
+    origins = records(forward, "Quality origin ")
+    assert len(origins) == 4
+    assert all(math.isfinite(float(x[f"d{c}{j}"])) for x in origins for c in "pq" for j in range(2, 7))
     joins = records(forward, "Quality boundary ")
     assert len(joins) == 2
     for join in joins:

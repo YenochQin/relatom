@@ -3,6 +3,7 @@
 module radial_equation_defects
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use radial_difference_coefficients, only: scf_origin_last, deferred_correction
     implicit none (type, external)
     private
     public :: defect_measure, evaluate_radial_defects
@@ -28,7 +29,7 @@ contains
         integer :: last
 
         last = size(radius)
-        if (last < 4 .or. kappa == 0) return
+        if (last <= scf_origin_last .or. kappa == 0) return
         if (size(jacobian) /= last .or. size(potential) /= last) return
         if (any(shape(spinor) /= [last,2]) .or. any(shape(exchange) /= [last,2])) return
         if (.not.all(ieee_is_finite([step,light_speed,binding]))) return
@@ -66,25 +67,25 @@ contains
         real(real64), intent(in) :: r(:),dr(:),h,c,energy,z(:,:),y(:),x(:,:)
         integer, intent(in) :: kappa
         type(defect_measure), intent(out) :: result
-        real(real64) :: plus(3:size(r)-1,2),minus(3:size(r)-1,2),source(3:size(r)-1,2)
+        real(real64) :: plus(scf_origin_last:size(r)-1,2),minus(scf_origin_last:size(r)-1,2),source(scf_origin_last:size(r)-1,2)
         real(real64) :: factor, angular, large, small, coupling(2)
         integer :: i, last
 
         last = size(r)
-        allocate(result%components(3:last-1,2))
-        do i=3,last
+        allocate(result%components(scf_origin_last:last-1,2))
+        do i=scf_origin_last,last
             factor = h*dr(i)/2
             angular = kappa*factor/r(i)
             large = -factor*((2*c*c-energy)+y(i)/r(i))/c
             small = -factor*(energy-y(i)/r(i))/c
             coupling = [angular*z(i,1)+large*z(i,2),small*z(i,1)-angular*z(i,2)]
-            if (i>3) plus(i-1,:) = z(i,:)+coupling
+            if (i>scf_origin_last) plus(i-1,:) = z(i,:)+coupling
             if (i<last) minus(i,:) = z(i,:)-coupling
         end do
-        do i=3,last-1
+        do i=scf_origin_last,last-1
             source(i,:) = -h/2*(dr(i)*x(i,:)/r(i)+dr(i+1)*x(i+1,:)/r(i+1))
-            if (i<=last-3) source(i,:) = source(i,:) + (z(i+3,:)-z(i-2,:) &
-                -15*(z(i+2,:)-z(i-1,:))+40*(z(i+1,:)-z(i,:)))/120
+            source(i,1) = source(i,1)+deferred_correction(z(:,1),i)
+            source(i,2) = source(i,2)+deferred_correction(z(:,2),i)
         end do
         result%components = plus-minus-source
         result%magnitude = norm2(result%components)
