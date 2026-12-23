@@ -12,24 +12,15 @@ RelAtom 是基于 GRASP 的 Fortran 相对论原子结构与性质计算程序�
 
 ## 下载与构建
 
-版本发布后，在 [GitHub Releases](https://github.com/YenochQin/relatom/releases)
-的 **Assets** 栏下载 **Source code (tar.gz)** 并解压。
-
-要编译 `main` 分支的当前源码并阅读手册，可以使用浅克隆和稀疏检出。
+浅克隆 `main` 分支，只下载最新一次提交及其完整源码树，包括 Rust 读取库、测试、样例数据和手册。
 
 ```fish
-git clone --depth 1 --branch main --filter=blob:none --no-checkout \
-    https://github.com/YenochQin/relatom.git
+git clone --depth 1 --branch main https://github.com/YenochQin/relatom.git
 and cd relatom
-and git sparse-checkout set --no-cone \
-    '/src/' '/rust/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
-    '/README.md' '/README_ZH.md' '/LICENSE'
-and git checkout main
 ```
 
-在解压或克隆后的源码目录中，按[构建与安装指南](manual/build.md)操作。
-稀疏检出用于生产构建。开发测试以及手册引用的样例数据和技术说明位于完整源码树中。
-[严格验收](test/f2018/README.md)使用完整源码树。
+在仓库根目录按[构建与安装指南](manual/build.md)操作。生产构建时给 `./configure.sh`
+传入 `-DBUILD_TESTING=OFF`。[严格验收](test/f2018/README.md)需保持开发测试启用。
 
 ### 工具链
 

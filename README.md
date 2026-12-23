@@ -17,25 +17,17 @@ Parquet descriptors and their companion TOML headers.
 
 ## Download and build
 
-Once a version is published on [GitHub Releases](https://github.com/YenochQin/relatom/releases),
-download **Source code (tar.gz)** under **Assets** and extract it.
-
-To build the current `main` branch with the manual, use a shallow sparse checkout.
+Use a shallow clone of `main` to download the latest commit and its complete
+source tree, including the Rust reader, tests, sample data and manual.
 
 ```fish
-git clone --depth 1 --branch main --filter=blob:none --no-checkout \
-    https://github.com/YenochQin/relatom.git
+git clone --depth 1 --branch main https://github.com/YenochQin/relatom.git
 and cd relatom
-and git sparse-checkout set --no-cone \
-    '/src/' '/rust/' '/cmake/' '/manual/' '/CMakeLists.txt' '/configure.sh' \
-    '/README.md' '/README_ZH.md' '/LICENSE'
-and git checkout main
 ```
 
-Follow the [build and installation guide](manual/build.md) from the extracted or
-cloned source directory. The sparse checkout supports a production build.
-Development tests and the manual's sample data and technical references are in
-the full source tree. Use the full tree for [strict acceptance](test/f2018/README.md).
+Follow the [build and installation guide](manual/build.md) from the repository
+root. For production builds, pass `-DBUILD_TESTING=OFF` to `./configure.sh`.
+For [strict acceptance](test/f2018/README.md), leave development tests enabled.
 
 ### Toolchains
 

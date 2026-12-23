@@ -1,6 +1,18 @@
 # 构建与安装
 
-从 RelAtom 仓库根目录执行本页命令。工作区中的构建目录放在 `../temp/tests/` 下。
+## 获取源码
+
+首次安装时，在准备存放仓库的目录中浅克隆 `main` 分支。初次克隆只下载最新一次提交，
+完整检出该版本的所有文件，包括 `rust/` 和 `test/`。
+
+```fish
+git clone --depth 1 --branch main https://github.com/YenochQin/relatom.git
+and cd relatom
+```
+
+已有独立克隆的 `main` 分支可在仓库根目录运行 `git pull --ff-only` 更新源码。
+
+以下命令均从 RelAtom 仓库根目录执行。工作区中的构建目录放在 `../temp/tests/` 下。
 独立检出时可将 `build_dir` 设为另一个源码树之外的路径。
 
 ## 准备工具链
@@ -126,7 +138,7 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
 `GRASP_BUILD_SERIAL_APPS` 控制的应用，其中包括 `wfn-estimator`。
 重新配置时请重传这些选项。切换编译器时使用新的目录。
 
-`-DBUILD_TESTING=OFF` 只构建生产程序。按 README 稀疏检出时，配置会自动关闭开发测试。
+只构建生产程序时，显式传入 `-DBUILD_TESTING=OFF` 关闭开发测试。
 
 直接调用 CMake 时，传入 `-DCMAKE_Fortran_COMPILER="$FC"`，并用
 `-DGRASP_BUILD_SERIAL_APPS=ON` 启用普通串行应用。CMake 根据编译器选择数学库，
@@ -147,7 +159,7 @@ set -gx RELATOM_BIN_DIR (realpath "$build_dir/install/bin")
 
 ## 开发测试与严格验收
 
-使用完整源码树运行开发测试。完整检出在新建构建目录时默认启用 `BUILD_TESTING`。
+按本页命令浅克隆后，新建构建目录时默认启用 `BUILD_TESTING`。
 已有生产构建目录若要启用测试，请用 `-DBUILD_TESTING=ON` 重新配置并编译，再运行 `ctest`。
 生成描述符的测试用例需要支持 V3 的 `rcsfs`，可将其放在 `PATH` 或传入
 `-DRCSFS_TEST_CLI=/path/to/rcsfs`。工作区内可用 `-DPython3_EXECUTABLE`
