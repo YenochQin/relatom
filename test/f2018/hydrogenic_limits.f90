@@ -21,6 +21,7 @@ program hydrogenic_limits
     use scf_iteration_state, only: radial_solution_methods, initial_lower_trial_energy_bound
     use estimate_orbital_energy_interface, only: estimate_orbital_energy
     use solve_radial_orbital_interface, only: solve_radial_orbital
+    use radial_status, only: radial_issue
     use radial_dirac_workspace, only: trial_large_component, trial_small_component, trial_large_origin_parameter, &
         trial_orbital_last_grid_index
     implicit none (type, external)
@@ -28,6 +29,7 @@ program hydrogenic_limits
     integer :: i, n, kappa, sample, last, status, unit, indices(max_orbitals), reversals, match, nodes, cases
     real(real64) :: origin, p, q, energy, scale, ratio
     logical :: failed
+    type(radial_issue) :: issue
     character(len=1024) :: path
 
     call initialize_machine_constants()
@@ -91,8 +93,8 @@ program hydrogenic_limits
         orbitals%small_components = 0.0_real64
         orbitals%last_grid_index = radial_point_count
         reversals = 0
-        call solve_radial_orbital(1, failed, reversals, match, nodes, .false.)
-        if (failed .or. match /= 0) error stop "missed hydrogenic fallback"
+        call solve_radial_orbital(1, failed, reversals, match, nodes, .false., issue)
+        if (failed .or. issue%stage /= "" .or. match /= 0) error stop "missed hydrogenic fallback"
         call check(trial_large_component, trial_small_component, trial_large_origin_parameter, trial_orbital_last_grid_index)
     end do
     close(unit)
