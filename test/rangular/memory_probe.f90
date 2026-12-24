@@ -2,6 +2,7 @@ program memory_probe
     use iso_fortran_env, only: int64
     use memory_budget
     use memory_snapshot
+    use memory_settings, only: observed_room
     use angular_sort_budget, only: channel_capacity, sort_limits, read_sort_policy, sort_policy, &
         capacity_for_bytes, auto_policy
     implicit none (type, external)
@@ -42,6 +43,7 @@ program memory_probe
     else
         call sample_memory(data,trim(prefix),.true.)
         write(*,'(*(i0,1x))') data%available,data%cgroup,data%address_limit,data%virtual_size,data%rss, &
-            data%peak_rss,data%pss,data%high,data%high_events,data%oom_events,data%quota
+            data%peak_rss,data%pss,data%high,data%high_events,data%oom_events,data%quota, &
+            observed_room(pressure=.true.,prefix=trim(prefix))
     end if
 end program

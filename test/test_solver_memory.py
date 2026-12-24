@@ -23,8 +23,16 @@ def main(command: list[str]) -> None:
         (group.parent / "cgroup.controllers").write_text("memory\n")
         (group / "memory.max").write_text("1000\n")
         baseline = 700 if mpi else 800
-        for policy, gap in (("", 1), ("auto", 0), ("auto", 1), ("fixed", 1), ("report", 1)):
-            used = baseline + gap
+        for policy, gap, cached in (
+            ("", 1, 0), ("auto", 0, 0), ("auto", 1, 0), ("fixed", 1, 0), ("report", 1, 0),
+            ("auto", 0, 100), ("auto", 1, 100),
+        ):
+            used = baseline + gap + cached
+            if cached:
+                # Both MPI ranks share this cache. Credit 100 bytes exactly once.
+                (group / "memory.stat").write_text(
+                    "file 180\ninactive_file 150\nfile_dirty 20\nfile_writeback 30\n"
+                )
             (group / "memory.current").write_text(f"{used}\n")
             env = os.environ | {"RELATOM_MEMORY_REPORT": "summary"}
             env.pop("RELATOM_MEMORY_POLICY", None)

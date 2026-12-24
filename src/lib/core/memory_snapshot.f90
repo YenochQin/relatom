@@ -219,12 +219,48 @@ contains
         call walk_limits(prefix//mount,suffix,root_visible,data,.false.)
     end subroutine
 
+    ! Estimate working usage at this level only. The counters overlap, so
+    ! conservatively charge all dirty and writeback pages against inactive file
+    ! pages. Missing or inconsistent statistics leave the full charge intact.
+    integer(int64) function working_usage(path,current) result(used)
+        character(*), intent(in) :: path
+        integer(int64), intent(in) :: current
+        character(256) :: line
+        character(14), parameter :: keys(*) = [character(14) :: 'file','inactive_file','file_dirty','file_writeback']
+        integer(int64) :: counters(size(keys)),clean
+        integer :: unit,status,i,split
+
+        used = current
+        if (current <= 0) return
+        open(newunit=unit,file=path//'/memory.stat',status='old',action='read',iostat=status)
+        if (status /= 0) return
+        counters = unknown
+        do
+            read(unit,'(a)',advance='no',iostat=status) line
+            if (status /= iostat_eor) exit
+            split = scan(line,' '//achar(9))
+            if (split <= 1) cycle
+            do i = 1,size(keys)
+                if (line(:split-1) /= keys(i)) cycle
+                counters(i) = parse_size(line(split+1:))
+                exit
+            end do
+        end do
+        close(unit)
+        if (status /= iostat_end .or. any(counters < 0)) return
+        associate(file=>counters(1),inactive=>counters(2),dirty=>counters(3),writeback=>counters(4))
+            if (file > current .or. inactive > file) return
+            clean = remaining(remaining(inactive,dirty),writeback)
+            used = current-clean
+        end associate
+    end function
+
     subroutine walk_limits(mount,member,root_visible,data,legacy)
         character(*), intent(in) :: mount,member
         logical, intent(in) :: root_visible,legacy
         type(snapshot), intent(inout) :: data
         character(:), allocatable :: suffix,path
-        integer(int64) :: limit,current,free,issue,high
+        integer(int64) :: limit,current,free,issue,high,high_limit
         logical :: exists
         data%cgroup = unlimited
         issue = 0
@@ -246,7 +282,10 @@ contains
             end if
             limit = read_size(path//'/memory.max','',allow_max=.true.)
             current = unknown
+            high_limit = unlimited
+            if (.not. legacy) high_limit = read_size(path//'/memory.high','',allow_max=.true.)
             if (limit >= 0 .or. .not. legacy) current = read_size(path//'/memory.current','')
+            if (.not. legacy .and. (limit >= 0 .or. high_limit >= 0)) current = working_usage(path,current)
             free = remaining(limit,current)
             if (free >= 0) then
                 if (data%cgroup < 0 .or. free < data%cgroup) data%cgroup = free
@@ -254,7 +293,7 @@ contains
                 issue = free
             end if
             if (.not. legacy) then
-                high = remaining(read_size(path//'/memory.high','',allow_max=.true.),current)
+                high = remaining(high_limit,current)
                 if (high >= 0) then
                     if (data%high < 0 .or. high < data%high) data%high = high
                 else if (data%high == unknown) then
@@ -284,7 +323,7 @@ contains
         end if
         limit = read_size(path//'/memory.max','',allow_max=.true.)
         bytes = limit
-        if (limit >= 0) bytes = remaining(limit,read_size(path//'/memory.current',''))
+        if (limit >= 0) bytes = remaining(limit,working_usage(path,read_size(path//'/memory.current','')))
     end function
 
     subroutine sample_memory(data,prefix,detail,identity)

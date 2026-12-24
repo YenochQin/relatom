@@ -43,7 +43,24 @@ def fixtures(root: Path) -> None:
     (leaf.parent / "memory.max").write_text("10000\n")
     usage = leaf.parent / "memory.current"
     usage.write_text("9000\n")
-    assert sample(root) == [8192, 1000, 8192, 4096, 3072, 5120, 2048, 2000, 12, 1, 12 * 1048576]
+    assert sample(root) == [8192, 1000, 8192, 4096, 3072, 5120, 2048, 2000, 12, 1, 12 * 1048576, 500]
+    stat = leaf.parent / "memory.stat"
+    stat.write_text("file 8500\nfile_dirty 200\ninactive_file 8000\nfile_writeback 300\n")
+    assert sample(root)[1] == 7000  # The leaf now limits the parent.
+    for counters in ("", "file_dirty 1\n", "file_dirty bad\nfile_writeback 0\n",
+                     "file_dirty 7999\nfile_writeback 200\n", "file_dirty 9223372036854775808\nfile_writeback 0\n"):
+        stat.write_text("file 8500\ninactive_file 8000\n" + counters)
+        assert sample(root)[1] == 1000
+    for file, inactive in ((9001, 8000), (7500, 8000), (8500, -1)):
+        stat.write_text(f"file {file}\ninactive_file {inactive}\nfile_dirty 0\nfile_writeback 0\n")
+        assert sample(root)[1] == 1000
+    stat.unlink()
+    # A finite high threshold can exist without a hard limit.
+    limit.write_text("max\n")
+    (leaf / "memory.stat").write_text("inactive_file 1500\nfile 1600\nfile_writeback 100\nfile_dirty 200\n")
+    assert sample(root)[7] == 3200
+    (leaf / "memory.stat").unlink()
+    limit.write_text("9000\n")
     # Consume the entire mount record, including a tail that looks like another mount.
     valid_mounts = mounts.read_text()
     for length in (8191, 8192, 8193):
@@ -68,6 +85,34 @@ def fixtures(root: Path) -> None:
     assert sample(root)[1] == -1
     (proc / "limits").write_text("Max address space   unlimited unlimited bytes\n")
     assert sample(root)[2] == -2
+
+
+def cache_heavy_job(root: Path) -> None:
+    # Reproduce a Slurm job and step with mostly inactive page cache.
+    proc = root / "proc/self"
+    job = root / "mount/job"
+    step = job / "step"
+    proc.mkdir(parents=True)
+    step.mkdir(parents=True)
+    (proc.parent / "meminfo").write_text(f"MemAvailable: {708 * 1024**2} kB\n")
+    (proc / "limits").write_text("Max address space unlimited unlimited bytes\n")
+    (proc / "mountinfo").write_text("1 0 0:1 / /mount rw - cgroup2 cgroup2 rw\n")
+    (proc / "cgroup").write_text("0::/job/step\n")
+    (job.parent / "cgroup.controllers").write_text("memory\n")
+    for group, current, file, inactive in (
+        (job, 803230294016, 770620665856, 757793366016),
+        (step, 797841694720, 766285512704, 753475973120),
+    ):
+        for name in ("memory.max", "memory.high"):
+            (group / name).write_text("811292688384\n")
+        (group / "memory.current").write_text(f"{current}\n")
+        (group / "memory.stat").write_text(
+            f"file {file}\ninactive_file {inactive}\nfile_dirty 0\nfile_writeback 0\n"
+        )
+    values = sample(root)
+    expected = 811292688384 - 803230294016 + 757793366016
+    assert values[1] == values[7] == expected
+    assert values[-1] == 354 * 1024**3  # Apply the tighter host limit, then reserve half.
 
 
 def compatibility() -> None:
@@ -108,5 +153,6 @@ def policies() -> None:
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         fixtures(Path(directory))
+        cache_heavy_job(Path(directory) / "slurm")
     compatibility()
     policies()
