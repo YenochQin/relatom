@@ -87,7 +87,7 @@
 | 提示 | 取值 | 含义 |
 |---|---|---|
 | SCF multiplier | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
-| Orbital damping | `relative`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
+| Orbital damping | `relative`、`adaptive`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
 | Extra updates | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
 | Correlation radial protection | `standard`（默认）、`guarded` | 可选的关联轨道方法 4 重试和阻尼前相位保护。 |
 
@@ -103,6 +103,17 @@
 默认组合依次为 `smooth`、`relative`、`scaled`、`standard`。
 复现旧串行策略时可选 `hybrid`、`relative`、`scaled`、`standard`。
 旧策略组合仍使用修复后的原点求积。
+
+### 自适应阻尼恢复
+
+在 `p` 的第二项输入 `adaptive` 启用[共享控制器](../../lib/mcdhf_common/scf_damping_control.f90)。
+默认仍为 `relative`。初始沿用相对能量阻尼。每轮在可调的 Method 3 关联轨道中记录最大
+SC error 及同一次更新的原始范数，包含追加改善。负值指定的固定权重优先。
+当误差达到前五轮最小值（以工作容差为下限）的 64 倍且对应范数至少为 10 时，
+下一轮对这些轨道统一使用旧权重 0.50。清空检测历史，在此模式下完成至少 20 轮后，
+若再次满足判据，下一轮提升到 0.75。每次切换只影响本次 SCF，之后不自动降低权重。
+输出 `SCF rebound` 和 `SCF recovery`，其中 `effective_iter` 是首次使用新权重的轮次。
+强阻尼下继续反弹时仅报告。原有收敛规则和无效径向解的失败处理不变。
 
 ## 关联轨道保护
 
@@ -341,7 +352,7 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
 | [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第 6 个区间起用旧列构造八阶延迟修正。旧列末点前第三个区间退回六阶，末两段置零。 |
 | [`calculate_lagrange_multipliers.f90`](../mcdhf/calculate_lagrange_multipliers.f90) | 对合格的同 $\kappa$ 轨道对，重建势和交换源后径向积分。两轨道可变时按共用乘子策略投影。 |
-| [`check_orbital_damping.f90`](../mcdhf/check_orbital_damping.f90) | 调用共用阻尼策略。默认按每条轨道的相对能量变化判断振荡。 |
+| [`check_orbital_damping.f90`](../mcdhf/check_orbital_damping.f90) | 保留原有阻尼接口。[共享控制器](../../lib/mcdhf_common/scf_damping_control.f90) 选择旧轨道权重，默认使用相对能量变化。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
 | [`damp_orbital_update.f90`](../../lib/mcdhf_common/damp_orbital_update.f90) | 阻尼启用时按旧解权重混合新旧径向分量和原点参数，再归一化、处理首振荡符号并截断径向尾部。试探工作区保存本次更新前的径向分量和末格点。 |
 | [`energy_outside_bounds.f90`](../../lib/mcdhf_common/energy_outside_bounds.f90) | 将候选能量与当前上下界做严格开区间比较，落在区间外或等于端点时通知更新例程采取修正。 |

@@ -50,9 +50,9 @@ contains
         logical, intent(out) :: use_defaults
         character(choice_length), intent(out) :: choices(size(policy_defaults))
         procedure(abort_input), optional :: abort_handler
-        character(56), parameter :: questions(*) = [character(56) :: &
+        character(72), parameter :: questions(*) = [character(72) :: &
             "SCF multiplier (smooth, hybrid, sum)", &
-            "Orbital damping (relative, consecutive, fixed=0.25)", &
+            "Orbital damping (relative, adaptive, consecutive, fixed=0.25)", &
             "Extra updates (scaled, extended, nonnegative integer)", &
             "Correlation radial protection (standard, guarded)"]
         character(:), allocatable :: answer
@@ -168,7 +168,7 @@ contains
         if (damping_policy == "") damping_policy = policy_defaults(2)
         fixed_weight = -1.0_real64
         select case (damping_policy)
-        case ("relative","consecutive")
+        case ("relative","adaptive","consecutive")
         case default
             if (index(damping_policy,"fixed=") /= 1) return
             value = damping_policy(7:)
@@ -262,7 +262,7 @@ contains
             return
         end if
         change = old_energy-orbital_energy_parameters(orbital)
-        if (damping_policy == "relative") then
+        if (damping_policy == "relative" .or. damping_policy == "adaptive") then
             if (abs(old_energy) > 0.0_real64) then
                 change = change/old_energy
             else

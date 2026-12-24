@@ -155,7 +155,7 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`build_variation_source_term.f90`](../../lib/mcdhf_common/build_variation_source_term.f90) | 以 $-Q$ 与 $P$ 分别乘半步长、Jacobian 和 $1/c$，累加相邻网格的右端项，形成随轨道能量变化的线性响应源。 |
 | [`calculate_deferred_corrections.f90`](../../lib/mcdhf_common/calculate_deferred_corrections.f90) | 从第 6 个区间起用旧列构造八阶延迟修正。旧列末点前第三个区间退回六阶，末两段置零。 |
 | [`calculate_lagrange_multipliers_mpi.f90`](../mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 分布式生成势和一电子修正，归约约束所需的积分。按共用双变分乘子公式求各进程的贡献，再归约并记录乘子。 |
-| [`check_orbital_damping.f90`](../mcdhf_mpi/check_orbital_damping.f90) | 调用共用阻尼策略。可选 `consecutive` 恢复按连续更新历史调整阻尼的规则。 |
+| [`check_orbital_damping.f90`](../mcdhf_mpi/check_orbital_damping.f90) | 保留原有阻尼接口。[共享控制器](../../lib/mcdhf_common/scf_damping_control.f90) 支持 [adaptive](../mcdhf/README.md#自适应阻尼恢复)，由 rank 0 在轮末决定并广播下轮模式。 |
 | [`clear_radial_inhomogeneous_terms.f90`](../../lib/mcdhf_common/clear_radial_inhomogeneous_terms.f90) | 把当前大小分量的两个径向源数组置零，使下一次积分先按齐次方程推进。 |
 | [`damp_orbital_update.f90`](../../lib/mcdhf_common/damp_orbital_update.f90) | 阻尼启用时按旧解权重混合新旧径向分量和原点参数，再归一化、处理首振荡符号并截断径向尾部。试探工作区保存本次更新前的径向分量和末格点。 |
 | [`energy_outside_bounds.f90`](../../lib/mcdhf_common/energy_outside_bounds.f90) | 将候选能量与当前上下界做严格开区间比较，落在区间外或等于端点时通知更新例程采取修正。 |

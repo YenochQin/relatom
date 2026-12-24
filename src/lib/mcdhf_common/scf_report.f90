@@ -9,7 +9,7 @@ module scf_report
     use fixed_orbital_flags, only: is_orbital_fixed
     implicit none (type, external)
     private
-    public :: report_trial_failure, report_failure
+    public :: report_trial_failure, report_failure, orbital_label
     public :: report_input, report_output, report_mixing, report_result, report_constraints, report_pair
     character(*), parameter :: input_stage="Input", angular_stage="Spin-angular coefficients", &
         scf_stage="Self-consistent field iterations", output_stage="Output"

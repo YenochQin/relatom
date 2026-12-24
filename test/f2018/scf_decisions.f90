@@ -188,10 +188,85 @@ program scf_decisions
     call reset_scf_history()
     call record_radial_risk(radial_history(1),0.1_real64,one,found)
     if (found .or. radial_history(1)%growth_count/=0) error stop "radial retry survived reset"
+    call test_adaptive()
     call ieee_get_flag(ieee_invalid,raised)
     if (raised) error stop "invalid arithmetic"
     call ieee_get_flag(ieee_divide_by_zero,raised)
     if (raised) error stop "divided by zero"
     call ieee_get_flag(ieee_overflow,raised)
     if (raised) error stop "overflow"
+contains
+    subroutine test_adaptive()
+        use scf_damping_control, only: damping_control
+        use scf_policy, only: damping_policy
+        use atomic_calculation_state, only: working_tolerance
+        use scf_damping_factors, only: orbital_damping_factors
+        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels, previous_orbital_energy_changes
+        use scf_iteration_state, only: radial_solution_methods
+        use correlation_orbital_flags, only: is_correlation_orbital
+        type(damping_control) :: control
+        logical :: evaluated
+        integer :: i
+        real(real64) :: weight
+
+        settings = ""
+        settings(2) = "adaptive"
+        call configure_scf_policy(settings,invalid)
+        if (invalid /= 0 .or. damping_policy /= "adaptive") error stop "adaptive input"
+        call reset_scf_history()
+        working_tolerance = tolerance
+        orbital_principal_n(1) = 5
+        orbital_symmetry_labels(1) = "f"
+        orbital_damping_factors(1) = 0.25_real64
+        orbital_energy_parameters(1) = one
+        radial_solution_methods(1) = 3
+        is_correlation_orbital(1) = .true.
+        do i=1,5
+            orbital_self_consistency_errors(1) = one
+            call control%choose_weight(1,one,one,weight,evaluated)
+            if (i==1 .and. abs(weight-0.125_real64)>epsilon(one)) error stop "adaptive relative start"
+            call control%finish_sweep(i,tolerance)
+        end do
+        ! A large norm on a smaller update must not pair with the largest error.
+        orbital_self_consistency_errors(1) = 64*one
+        call control%choose_weight(1,9*one,one,weight,evaluated)
+        orbital_self_consistency_errors(1) = one
+        call control%choose_weight(1,20*one,one,weight,evaluated)
+        call control%finish_sweep(6,tolerance)
+        if (control%mode/=0) error stop "unpaired norm"
+        orbital_self_consistency_errors(1) = 64*one
+        call control%choose_weight(1,10*one,one,weight,evaluated)
+        call control%finish_sweep(7,tolerance)
+        if (control%mode/=1) error stop "missing rebound at threshold"
+        previous_orbital_energy_changes(1) = one
+        do i=8,27
+            orbital_self_consistency_errors(1) = zero
+            call control%choose_weight(1,one,one,weight,evaluated)
+            if (.not.evaluated.or.abs(weight-0.5_real64)>epsilon(one)) error stop "recovery below tolerance"
+            if (abs(previous_orbital_energy_changes(1))>zero) error stop "stale history"
+            if (i>=26) then
+                orbital_self_consistency_errors(1) = 64*tolerance
+                call control%choose_weight(1,10*one,one,weight,evaluated)
+            end if
+            call control%finish_sweep(i,tolerance)
+            if (i<27.and.control%mode/=1) error stop "premature escalation"
+        end do
+        call control%choose_weight(1,one,one,weight,evaluated)
+        if (abs(weight-0.75_real64)>epsilon(one)) error stop "strong recovery"
+        orbital_damping_factors(1) = -0.25_real64
+        call control%choose_weight(1,one,one,weight,evaluated)
+        if (abs(weight-0.25_real64)>epsilon(one)) error stop "pinned orbital"
+        orbital_damping_factors(1) = zero
+        orbital_self_consistency_errors(1) = zero
+        radial_solution_methods(1) = 4
+        call control%choose_weight(1,one,one,weight,evaluated)
+        if (evaluated) error stop "method 4 override"
+        radial_solution_methods(1) = 3
+        is_correlation_orbital(1) = .false.
+        call control%choose_weight(1,one,one,weight,evaluated)
+        if (evaluated) error stop "spectroscopic override"
+        settings = ""
+        call configure_scf_policy(settings,invalid)
+        if (damping_policy/="relative") error stop "default damping"
+    end subroutine
 end program scf_decisions

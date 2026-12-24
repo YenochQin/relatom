@@ -73,7 +73,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
 | [Plan 0032 · LBL 父层传递与谱学轨道选择性弛豫](plans/plan-0032-mcdhf-lbl-relaxation.md) | P5。先验证父层文件实际传递，再固定 CSF 比较弛豫范围。 |
 | [Plan 0033 · 自然轨道与针对性关联轨道](plans/plan-0033-mcdhf-targeted-orbitals.md) | P6。分开检验自然轨道、极化、分组态和分区轨道集。 |
-| [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。按同等质量核算总成本，在线试验仍受 Plan 0027 重启条件约束。 |
+| [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。阻尼 V1 的 Zn 恢复结果、Cd 适用边界及改进顺序。在线加速仍受 Plan 0027 重启条件约束。 |
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 分程序实施中。串行及 MPI MCDHF 已接入[共享终端报告](../src/apps/mcdhf/README.md#terminal-report)，其他程序按计划迁移。 |

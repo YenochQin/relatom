@@ -230,19 +230,19 @@ contains
             " phase=",phase," l2=",change," peak=",peak
     end subroutine
 
-    subroutine report_trial(self,index,raw_norm,damping,old_energy)
+    subroutine report_trial(self,index,raw_norm,damping,old_energy,evaluated)
         use orbital_csf_basis, only: orbital_energy_parameters, previous_orbital_energy_changes
-        use scf_policy, only: fixed_weight
         use radial_dirac_workspace, only: trial_orbital_last_grid_index, trial_large_component, trial_small_component
         class(sweep_trace), intent(inout) :: self
         integer, intent(in) :: index
         real(real64), intent(in) :: raw_norm,damping,old_energy
+        logical, intent(in) :: evaluated
         real(real64) :: old(radial_point_count,2), trial(radial_point_count,2), change, peak, projected
         integer :: last,phase
 
         write(output_unit,'(3(a,i0),a,l1,6(a,es25.17e3))') "SCF damping iter=",self%iteration, &
             " update=",self%update," index=",index," evaluated=", &
-            fixed_weight>=0.or.orbital_self_consistency_errors(index)>working_tolerance, &
+            evaluated, &
             " prior_weight=",self%prior_weight," prior_relative=",self%prior_change, &
             " relative=",previous_orbital_energy_changes(index)," old_energy=",old_energy, &
             " energy=",orbital_energy_parameters(index)," weight=",damping

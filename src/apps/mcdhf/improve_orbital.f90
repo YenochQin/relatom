@@ -8,22 +8,22 @@ module improve_orbital_interface
 contains
 
     subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, &
-        maximum_orbital_damping,trace)
+        maximum_orbital_damping,trace,control)
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
         use scf_report, only: report_trial_failure
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use scf_policy, only: fixed_weight, detailed_scf
+        use scf_policy, only: detailed_scf
+        use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
-        use scf_damping_factors, only: orbital_damping_factors
-        use atomic_calculation_state, only: working_tolerance, orbital_updates_per_scf_iteration
+        use atomic_calculation_state, only: orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count
         use radial_dirac_workspace, only: trial_orbital_last_grid_index, trial_large_component, trial_large_origin_parameter, &
             trial_small_component
         use serial_mpi_context, only: mpi_rank
         use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
-        use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
+        use scf_iteration_state, only: radial_solution_methods
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
 
         ! Procedure interfaces
@@ -43,13 +43,13 @@ contains
 
         ! Procedure interfaces
         use evaluate_radial_self_consistency_interface, only: evaluate_radial_self_consistency
-        use check_orbital_damping_interface, only: check_orbital_damping
         use damp_orbital_update_interface, only: damp_orbital_update
         use orthogonalize_same_kappa_orbitals_interface, only: orthogonalize_same_kappa_orbitals
         implicit none (type, external)
 
         ! Arguments
         type(sweep_trace), intent(inout) :: trace
+        type(damping_control), intent(inout) :: control
         integer, intent(in) :: orbital_index
         real(real64) , intent(inout) :: maximum_orbital_damping
         logical, intent(in) :: extended_optimal_level
@@ -65,7 +65,7 @@ contains
             & radial_node_count, orthogonalization_orbital_count
         real(real64) :: origin_exponent, old_orbital_energy, radial_norm_squared, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
-        logical :: solve_failed, recording
+        logical :: solve_failed, recording, evaluated
 
 
         recording = detailed_scf .and. mpi_rank==0
@@ -129,14 +129,10 @@ contains
             end if
             exit
         end do
-        ! Damp the orbital --- if not converged
-        if (fixed_weight >= 0.0_real64 .or. orbital_self_consistency_errors(orbital_index) > working_tolerance) then
-            call check_orbital_damping(orbital_index, old_orbital_energy, orbital_damping_factors(orbital_index))
-            orbital_damping_factor = abs(orbital_damping_factors(orbital_index))
-        else
-            orbital_damping_factor = 0.0_real64                           ! take the whole new orbital
-        end if
-        if (recording) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor,old_orbital_energy)
+        call control%choose_weight(orbital_index,sqrt(radial_norm_squared),old_orbital_energy, &
+            orbital_damping_factor,evaluated)
+        if (recording) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor, &
+            old_orbital_energy,evaluated)
         call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
             mpi_rank == 0)
         call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor, &

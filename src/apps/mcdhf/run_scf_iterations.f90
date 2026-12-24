@@ -13,7 +13,8 @@ contains
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
             decide_scf_action, scf_continue, scf_converged, scf_limit
-        use scf_policy, only: detailed_scf, stopping_mode
+        use scf_policy, only: detailed_scf, stopping_mode, damping_policy
+        use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
         use calculation_file_units, only: summary_output_unit
@@ -71,6 +72,7 @@ contains
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
+        type(damping_control) :: control
         integer :: energy_status, extra_updates, streak, action
         real(real64) :: iteration_started, call_started
         logical :: frozen
@@ -187,7 +189,7 @@ contains
                 if (is_orbital_fixed(orbital_update_index)) cycle
                 call_started = solver_now()
                 call improve_orbital (extended_optimal_level, orbital_update_index, sort_by_self_consistency, &
-                    & maximum_orbital_damping,trace)
+                    & maximum_orbital_damping,trace,control)
                 if (solver_profile_enabled()) call record_solver_stage("orbital_update", 0, orbital_update_index, 0, &
                     solver_now()-call_started, source="iteration")
             end do
@@ -208,7 +210,7 @@ contains
                 if (orbital_passed .or. extra_orbital_update == extra_updates) exit
                 call_started = solver_now()
                 call improve_orbital (extended_optimal_level, least_consistent_orbital, sort_by_self_consistency, &
-                    & maximum_orbital_damping,trace)
+                    & maximum_orbital_damping,trace,control)
                 if (solver_profile_enabled()) call record_solver_stage("extra_orbital_update", 0, &
                     least_consistent_orbital, 0, solver_now()-call_started, source="iteration")
             end do
@@ -261,7 +263,12 @@ contains
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
             if (solver_profile_enabled()) call record_solver_stage("scf_iteration", 0, 0, 0, &
                 solver_now()-iteration_started, source="iteration")
-            if (action==scf_continue) cycle
+            if (action==scf_continue) then
+                if (damping_policy == "adaptive") then
+                    if (mpi_rank == 0) call control%finish_sweep(scf_iteration,working_tolerance)
+                end if
+                cycle
+            end if
             if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers, &

@@ -13,7 +13,8 @@ contains
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
             decide_scf_action, scf_continue, scf_converged, scf_limit
-        use scf_policy, only: detailed_scf, stopping_mode
+        use scf_policy, only: detailed_scf, stopping_mode, damping_policy
+        use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
         use calculation_file_units, only: summary_output_unit
@@ -38,7 +39,7 @@ contains
         use contraction_budget, only: policy, density_policy
         use mcp_density_contractions, only: plan_density_epoch
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
-        use mpi_state, only: mpi_rank
+        use mpi_state, only: mpi_rank, mpi_bcast, mpi_integer, mpi_comm_world, mpi_success
         use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
             eigenvalue_offsets_by_block, mixing_offsets_by_block
         use block_mean_energies, only: mean_energy_by_block
@@ -82,6 +83,8 @@ contains
         real(real64) :: iteration_started, orbital_started
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
+        type(damping_control) :: control
+        integer :: damping_status
         integer :: energy_status, extra_updates, streak, action
         logical :: frozen
         logical :: orbital_passed, first_davidson_solve
@@ -205,7 +208,7 @@ contains
                 if (is_orbital_fixed(orbital_update_index)) cycle
                 orbital_started = mcp_now()
                 call improve_orbital_mpi (extended_optimal_level, orbital_update_index, sort_by_self_consistency, &
-                    & maximum_orbital_damping,trace)
+                    & maximum_orbital_damping,trace,control)
                 call profile_stage("orbital_update",orbital_update_index,0,orbital_started)
             end do
             ! An improvement may reduce the next sweep's budget. Keep this sweep's bound fixed.
@@ -225,7 +228,7 @@ contains
                 if (orbital_passed .or. extra_orbital_update == extra_updates) exit
                 orbital_started = mcp_now()
                 call improve_orbital_mpi (extended_optimal_level, least_consistent_orbital, sort_by_self_consistency, &
-                    & maximum_orbital_damping,trace)
+                    & maximum_orbital_damping,trace,control)
                 call profile_stage("extra_orbital_update",least_consistent_orbital,0,orbital_started)
             end do
             if (rmcdhf_debug_flags(24) .and. mpi_rank==0) call print_radial_wavefunction (0)
@@ -254,7 +257,14 @@ contains
             call agree_scf_action(action,scf_iteration,"decision")
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
             call profile_stage("scf_iteration",0,0,iteration_started)
-            if (action==scf_continue) cycle
+            if (action==scf_continue) then
+                if (damping_policy == "adaptive") then
+                    if (mpi_rank == 0) call control%finish_sweep(scf_iteration,working_tolerance)
+                    call mpi_bcast(control%mode,1,mpi_integer,0,mpi_comm_world,damping_status)
+                    if (damping_status /= mpi_success) call abort_input_mpi()
+                end if
+                cycle
+            end if
             if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call plan_density_epoch(cache_domain)

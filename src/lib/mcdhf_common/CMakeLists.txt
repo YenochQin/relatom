@@ -41,6 +41,7 @@ add_library(rmcdhf_common STATIC
     solve_radial_eigenvalue.f90
     solve_radial_orbital.f90
     radial_trial_control.f90
+    scf_damping_control.f90
     update_trial_orbital_energy.f90
     write_csf_weights.f90
     write_scf_energies.f90
