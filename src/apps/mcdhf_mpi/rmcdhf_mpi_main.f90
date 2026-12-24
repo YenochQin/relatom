@@ -11,7 +11,8 @@ program rmcdhf_mpi_main
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: write_field
     use scf_report, only: report_input, report_output
-    use scf_policy, only: read_orthogonalization_order
+    use scf_orthogonality_control, only: enforce_orbital_orthogonality
+    use scf_policy, only: read_orthogonalization_order, resolve_default_phase
     use, intrinsic :: iso_fortran_env, only: int64
     use nucleus_data_format, only: nucleus_data_filename
     use rmcdhf_mcp_io, only: read_mcp_options, start_mcp_logs, close_mcp_input, logging_enabled, verification_enabled
@@ -153,6 +154,7 @@ program rmcdhf_mpi_main
     if(mpi_rank == 0) initial_radial_file_path = trim(serial_io_directory)//"/"//calculation_files%initial_orbitals
     call read_scf_options_mpi (extended_optimal_level, block_labels, nucleus_file_path, &
         initial_radial_file_path, options)
+    call resolve_default_phase(choices(6),extended_optimal_level,enforce_orbital_orthogonality)
     mixing_output_path = "  "
     if(mpi_rank == 0) mixing_output_path = trim(serial_io_directory)//"/"//calculation_files%mixing
     if (mpi_rank == 0) then

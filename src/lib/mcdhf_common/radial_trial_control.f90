@@ -7,18 +7,23 @@ module radial_trial_control
     use scf_iteration_state, only: radial_update_history, radial_history, radial_solution_methods
     use radial_quadrature_workspace, only: radial_workspace_a, integration_last_index
     use radial_grid_state, only: radial_grid_derivative, radial_point_count
+    use radial_status, only: radial_issue, positive_finite
     use radial_quadrature, only: integrate_radial_grid
     use scf_policy, only: guarded_radial_updates, detailed_scf
     use correlation_orbital_flags, only: is_correlation_orbital
     implicit none (type, external)
     private
-    public :: trial_norm, solve_scf_trial, record_radial_risk, align_damped_trial, guard_decision
+    public :: trial_norm, normalize_trial, trial_scale, solve_scf_trial, record_radial_risk, align_damped_trial, guard_decision
 
     abstract interface
-        subroutine guard_decision(flag, root_only)
+        subroutine guard_decision(flag)
             implicit none (type, external)
             logical, intent(inout) :: flag
-            logical, intent(in) :: root_only
+        end subroutine
+        subroutine failure_sync(issue)
+            import radial_issue
+            implicit none (type, external)
+            type(radial_issue), intent(inout) :: issue
         end subroutine
     end interface
 
@@ -56,35 +61,96 @@ contains
         last = min(trial_orbital_last_grid_index-4,2*match/3)
         amplitude = 0.0_real64
         if (last < first) return
-        do i=first,last
-            amplitude = amplitude + sum(weights*trial_large_component(i-4:i+4))**2 &
-                + sum(weights*trial_small_component(i-4:i+4))**2
-        end do
-        amplitude = sqrt(amplitude/(last-first+1))/norm
+        if (trial_scale(norm)/=0) then
+            do i=first,last
+                amplitude = amplitude + sum(weights*(trial_large_component(i-4:i+4)/norm))**2 &
+                    + sum(weights*(trial_small_component(i-4:i+4)/norm))**2
+            end do
+            amplitude = sqrt(amplitude/(last-first+1))
+        else
+            do i=first,last
+                amplitude = amplitude + sum(weights*trial_large_component(i-4:i+4))**2 &
+                    + sum(weights*trial_small_component(i-4:i+4))**2
+            end do
+            amplitude = sqrt(amplitude/(last-first+1))/norm
+        end if
     end function interior_oscillation
 
-    subroutine trial_norm(norm_squared, failed)
-        real(real64), intent(out) :: norm_squared
+    ! Leave over 100 binary exponents for grid weights, quadrature and reduction.
+    pure integer function trial_scale(peak) result(shift)
+        real(real64), intent(in) :: peak
+        integer, parameter :: ordinary = (maxexponent(1.0_real64)-124)/2
+
+        shift = exponent(peak)
+        if (abs(shift)<=ordinary) shift = 0
+    end function
+
+    ! Keep ordinary quadrature order. On extreme columns rescale only
+    ! the integrand; the unnormalized spinor is still used by SC_error.
+    subroutine trial_norm(length, failed, point)
+        real(real64), intent(out) :: length
         logical, intent(out) :: failed
-        integer :: last
+        integer, optional, intent(out) :: point
+        integer :: last,shift,j
+        real(real64) :: peak,squared
 
         failed = .true.
-        norm_squared = 0.0_real64
+        length = 0
         last = trial_orbital_last_grid_index
-        if (last < 3 .or. last > radial_point_count) return
+        if (present(point)) point = last
+        if (last < 3 .or. last > radial_point_count .or. last>size(trial_large_component)) return
+        if (present(point)) point = 1
         if (.not.ieee_is_finite(trial_large_origin_parameter)) return
-        if (.not.all(ieee_is_finite(trial_large_component(:last)))) return
-        if (.not.all(ieee_is_finite(trial_small_component(:last)))) return
-        radial_workspace_a(1) = 0.0_real64
-        radial_workspace_a(2:last) = (trial_large_component(2:last)**2 + trial_small_component(2:last)**2) &
-            *radial_grid_derivative(2:last)
+        do j=1,last
+            if (.not.ieee_is_finite(trial_large_component(j)).or..not.ieee_is_finite(trial_small_component(j))) then
+                if (present(point)) point = j
+                return
+            end if
+        end do
+        if (present(point)) point = 0
+        peak = max(maxval(abs(trial_large_component(2:last))),maxval(abs(trial_small_component(2:last))))
+        if (peak<=0) return
+        shift = trial_scale(peak)
+        radial_workspace_a(1) = 0
+        if (shift==0) then
+            radial_workspace_a(2:last) = (trial_large_component(2:last)**2 + trial_small_component(2:last)**2) &
+                *radial_grid_derivative(2:last)
+        else
+            radial_workspace_a(2:last) = (scale(trial_large_component(2:last),-shift)**2 + &
+                scale(trial_small_component(2:last),-shift)**2)*radial_grid_derivative(2:last)
+        end if
         integration_last_index = last
-        call integrate_radial_grid(norm_squared)
-        if (.not.ieee_is_finite(norm_squared)) return
-        failed = norm_squared <= tiny(norm_squared)
-    end subroutine trial_norm
+        call integrate_radial_grid(squared)
+        if (.not.positive_finite(squared)) return
+        if (exponent(sqrt(squared))+shift>maxexponent(length)) return
+        length = scale(sqrt(squared),shift)
+        if (.not.positive_finite(length)) return
+        ! Never pass an unrepresentable normalization to the damping path.
+        if (length<1) then
+            if (max(peak,abs(trial_large_origin_parameter))>huge(length)*length) return
+        end if
+        failed = .false.
+    end subroutine
 
-    subroutine solve_scf_trial(orbital, failed, reversals, match, nodes, report, norm_squared, synchronize)
+    subroutine normalize_trial(length)
+        real(real64), intent(in) :: length
+        real(real64) :: factor
+        integer :: last
+
+        last = trial_orbital_last_grid_index
+        if (length<tiny(length)) then
+            trial_large_origin_parameter = trial_large_origin_parameter/length
+            trial_large_component(:last) = trial_large_component(:last)/length
+            trial_small_component(:last) = trial_small_component(:last)/length
+        else
+            factor = 1.0_real64/length
+            trial_large_origin_parameter = trial_large_origin_parameter*factor
+            trial_large_component(:last) = trial_large_component(:last)*factor
+            trial_small_component(:last) = trial_small_component(:last)*factor
+        end if
+    end subroutine
+
+    subroutine solve_scf_trial(orbital,failed,reversals,match,nodes,report,length,issue,synchronize,agree_failure)
         use grasp_parameters, only: max_radial_points
         use orbital_csf_basis, only: orbital_energy_parameters
         use solve_radial_orbital_interface, only: solve_radial_orbital
@@ -93,29 +159,29 @@ contains
         integer, intent(out) :: match, nodes
         logical, intent(in) :: report
         logical, intent(out) :: failed
-        real(real64), intent(out) :: norm_squared
+        real(real64), intent(out) :: length
+        type(radial_issue), intent(out) :: issue
+        procedure(failure_sync), optional :: agree_failure
         procedure(guard_decision), optional :: synchronize
         integer :: method, last, saved_match, saved_nodes, saved_reversals
-        real(real64) :: old_energy, energy, origin, small_origin, norm, candidate_norm_squared
+        real(real64) :: old_energy, energy, origin, small_origin, candidate_length
         real(real64) :: large(max_radial_points), small(max_radial_points)
+        type(radial_issue) :: candidate_issue
         logical :: retry, rejected
 
         method = radial_solution_methods(orbital)
         old_energy = orbital_energy_parameters(orbital)
-        call solve_radial_orbital(orbital, failed, reversals, match, nodes, report)
-        if (.not.failed) call trial_norm(norm_squared,failed)
-        if (.not.failed) failed = .not.ieee_is_finite(orbital_energy_parameters(orbital))
-        if (method == 4 .and. .not.failed) failed = abs(sqrt(norm_squared)-1.0_real64) > sqrt(epsilon(norm_squared))
-        if (present(synchronize) .and. guarded_radial_updates .and. method >= 3) call synchronize(failed,.false.)
+        call attempt(length,issue)
+        if (present(agree_failure)) call agree_failure(issue)
+        failed = issue%stage/=""
         if (failed .or. .not.guarded_radial_updates .or. method /= 3) return
         if (.not.is_correlation_orbital(orbital)) return
 
-        norm = sqrt(norm_squared)
-        call record_radial_risk(radial_history(orbital),norm,interior_oscillation(match,norm),retry)
-        if (present(synchronize)) call synchronize(retry,.true.)
+        call record_radial_risk(radial_history(orbital),length,interior_oscillation(match,length),retry)
+        if (present(synchronize)) call synchronize(retry)
         if (.not.retry) return
         if (report.and.detailed_scf) write(output_unit,'(a,i0,a,es25.17e3)') &
-            "SCF guard method=3 index=",orbital," norm=",norm
+            "SCF guard method=3 index=",orbital," norm=",length
 
         ! Neither candidate has yet been committed to the orbital set.
         last = trial_orbital_last_grid_index
@@ -130,14 +196,10 @@ contains
         orbital_energy_parameters(orbital) = old_energy
         radial_solution_methods(orbital) = 4
         reversals = 0
-        call solve_radial_orbital(orbital,rejected,reversals,match,nodes,report)
+        call attempt(candidate_length,candidate_issue)
+        if (present(agree_failure)) call agree_failure(candidate_issue)
         radial_solution_methods(orbital) = method
-        if (.not.rejected) rejected = .not.ieee_is_finite(orbital_energy_parameters(orbital))
-        if (.not.rejected) call trial_norm(candidate_norm_squared,rejected)
-        if (.not.rejected.and.report.and.detailed_scf) write(output_unit,'(a,i0,a,es25.17e3)') &
-            "SCF guard method=4 index=",orbital," norm=",sqrt(candidate_norm_squared)
-        if (.not.rejected) rejected = abs(sqrt(candidate_norm_squared)-1.0_real64) > sqrt(epsilon(norm))
-        if (present(synchronize)) call synchronize(rejected,.false.)
+        rejected = candidate_issue%stage/=""
         if (rejected) then
             trial_orbital_last_grid_index = last
             trial_large_component(:last) = large(:last)
@@ -151,12 +213,41 @@ contains
             reversals = saved_reversals
             orbital_energy_parameters(orbital) = energy
             integration_last_index = last
-            if (report) write(output_unit,'(a,i0)') "SCF radial guard rejected method 4 orbital=",orbital
+            if (report) write(output_unit,'(a,i0,4a,2(a,i0))') "SCF radial guard rejected method 4 orbital=",orbital, &
+                " stage=",trim(candidate_issue%stage)," reason=",trim(candidate_issue%reason), &
+                " rank=",candidate_issue%rank," point=",candidate_issue%point
         else
-            norm_squared = candidate_norm_squared
+            length = candidate_length
             radial_history(orbital)%prefer_variation = .true.
             if (report) write(output_unit,'(a,i0)') "SCF radial guard accepted method 4 orbital=",orbital
         end if
+    contains
+        subroutine attempt(value,problem)
+            real(real64), intent(out) :: value
+            type(radial_issue), intent(out) :: problem
+            logical :: bad
+
+            value = 0
+            call solve_radial_orbital(orbital,bad,reversals,match,nodes,report,problem)
+            if (.not.bad) then
+                call trial_norm(value,bad,problem%point)
+                if (bad) then
+                    problem%stage = "trial_norm"
+                else if (.not.positive_finite(orbital_energy_parameters(orbital))) then
+                    problem%stage = "trial_energy"
+                else if (radial_solution_methods(orbital)==4) then
+                    if (method==3.and.report.and.detailed_scf) write(output_unit,'(a,i0,a,es25.17e3)') &
+                        "SCF guard method=4 index=",orbital," norm=",value
+                    if (abs(value-1)>sqrt(epsilon(value))) problem%stage = "variation_norm"
+                end if
+            else if (problem%stage=="") then
+                problem%stage = "radial_solve"
+            end if
+            if (problem%stage/="") then
+                problem%orbital = orbital
+                if (problem%reason=="") problem%reason = "invalid_trial"
+            end if
+        end subroutine
     end subroutine solve_scf_trial
 
     subroutine align_damped_trial(orbital,weight,reversals,report,synchronize)
@@ -183,7 +274,7 @@ contains
         ! the mixed spinor by more than a factor of two.
         predicted_norm_squared = weight**2+(1-weight)**2+2*weight*(1-weight)*overlap
         flip = overlap < 0.0_real64 .and. predicted_norm_squared < 0.25_real64
-        if (present(synchronize)) call synchronize(flip,.true.)
+        if (present(synchronize)) call synchronize(flip)
         if (.not.flip) return
         last = trial_orbital_last_grid_index
         trial_large_origin_parameter = -trial_large_origin_parameter

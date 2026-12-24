@@ -13,12 +13,19 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from compare_first_sweep import NUCLEUS, check_diagnostics, prepare_inputs, read_radial_stream, read_stream, solver_inputs
+from compare_first_sweep import (
+    NUCLEUS,
+    check_diagnostics,
+    prepare_inputs,
+    read_radial_stream,
+    read_stream,
+    solver_inputs,
+)
 from native_fixture import descriptors
 
 
 def run(command: list[str], answers: str, work: Path) -> str:
-    result = subprocess.run(command, cwd=work, input=answers, text=True, capture_output=True, timeout=60)
+    result = subprocess.run(command, cwd=work, input=answers, text=True, capture_output=True, timeout=60, check=False)
     log = result.stdout + result.stderr
     if result.returncode or "Calculation Completed :" not in log:
         raise RuntimeError(f"{command} failed ({result.returncode})\n{log}")
@@ -64,6 +71,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         log = run(solver, f"sweep\n{settings}y\n1\n{varied}\n\n{limit}\n", launch)
         if mode is None:
             assert "SCF stopping mode=joint" in log.splitlines()
+            assert "SCF correlation_phase=overlap" in log.splitlines()
             assert "SCF decision iter=" not in log and "SCF residual iter=" not in log
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (1, [1], 0, 1)
@@ -79,7 +87,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     log, _ = solve(1)
     assert limited in log and "Converged after" not in log
     assert "SCF multiplier (" not in log
-    assert log.count("SCF policy multiplier=smooth damping=relative\nSCF extra_updates=scaled") == 1
+    assert log.count("SCF policy multiplier=smooth damping=adaptive\nSCF extra_updates=scaled") == 1
     assert "SCF stop reason=limit" in log and "energy=first" in log
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1"]
 
@@ -91,7 +99,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert limited not in log and f"Converged after {count} iterations" in log
     assert "SCF stop reason=energy " in log and "energy=passed" in log
     summary = (state / "sweep.rmcdhf.summary").read_text()
-    step, = re.findall(r"^\s*transformed_grid_step\s*=\s*(\S+)", summary, re.M)
+    step, = re.findall(r"^\s*transformed_grid_step\s*=\s*(\S+)", summary, re.MULTILINE)
     tolerance = float(step) ** 6
     updates = [line.split() for line in log.splitlines() if line.startswith("  1s ")]
     assert len(updates) == count
@@ -112,6 +120,11 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert log.count("Invalid stopping mode.") == 1
         assert log.count("SCF decision iter=") == count
         assert log.count("SCF accepted iter=") == log.count("SCF trial iter=") == count
+        assert log.count(" applied_weight=") == count
+        assert log.count("SCF support iter=") == count
+        assert "SCF inward stage=homogeneous_inward" in log and "SCF inward stage=sourced_inward" in log
+        assert log.count("SCF gram_error index=") == log.count("SCF stage iter=")
+        assert log.count(" old_origin=") == log.count("SCF stage iter=") >= count
         assert log.count("SCF residual iter=") == log.count("SCF level iter=") == count + 1
         assert "projected_l2=" in log and "accepted_l2=" in log
         assert "orbital=F joint=F streak=0" in log
@@ -197,7 +210,7 @@ def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, 
     def execute(*, reject: bool = False, **settings: str) -> str:
         process = subprocess.run(
             solver, cwd=launch, input=answers, text=True, capture_output=True,
-            env={**os.environ, **settings}, timeout=60,
+            env={**os.environ, **settings}, timeout=60, check=False,
         )
         log = process.stdout + process.stderr
         if reject:
@@ -345,7 +358,7 @@ def point_origin(root: Path, binaries: Path) -> None:
     run_check = {"RELATOM_SCF_ASSESS": str(directory / "sweep-3")}
     for settings in (run_capture, run_check):
         proc = subprocess.run(solver, cwd=launch, env={**os.environ, **settings}, input=answers,
-                              text=True, capture_output=True, timeout=60)
+                              text=True, capture_output=True, timeout=60, check=False)
         assert proc.returncode == 0, proc.stdout[-1800:] + proc.stderr
         check_diagnostics(proc.stdout + proc.stderr)
     assert proc.stdout.count("nuclear_parameters=0 fallback=F") == 4

@@ -128,6 +128,27 @@ weights bracketing the old occupation cutoff. The hybrid policy reproduces
 the jump. The smooth and sum policies must remove it. The one-CSF frozen
 replay allows eight ulps for reader renormalization and reintegration.
 
+[Radial boundary fixtures](radial_boundaries.f90) exercise invalid turning points,
+zero pivots, exhausted tails, extreme norms and dependent columns. The
+[two-rank fixture](scf_radial_mpi.f90) checks failure attribution and the
+rank-ordered union of origin partners. Neither launches an atomic solver.
+
+[Policy checks](scf_decisions.f90) round-trip omitted and explicit phase
+choices with the real prompt reader and log writer on a scratch unit.
+They exercise default adaptive recovery, the explicit relative control,
+and blank damping replies. The two-rank fixture checks the initial policy
+and resetting it after an explicit relative selection.
+[Correlation phase fixtures](correlation_phase.f90) use synthetic P/Q pairs
+to distinguish origin and overlap signs, including a Q-dominated change,
+both damping paths, another varied column, frozen and spectroscopic columns,
+near-zero overlap, and a partial order whose first orbital ID exceeds the prefix length. The two-rank radial fixture checks sign and ambiguity
+disagreement without running a solver.
+
+[Phase diagnostics](scf_phase.f90) exercise selector validation, label signs,
+cancellation and a unit transfer matrix. The [synthetic angular probe](../angular_cache_probe.F90)
+checks block-local occupation parity, direct and cached replay, and the unchanged
+ordinary contraction after probing. These tests do not run an SCF calculation.
+
 The [radial defect tests](radial_defects.f90) check a manufactured spinor
 on a nonlinear grid, source and component perturbations, refinement and
 the production inward and outward interval equations. They exercise the

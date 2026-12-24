@@ -71,7 +71,7 @@
 不得同时改变 ASF 混合阻尼、对角化初猜、轨道更新次数、正交化、截断、数值精度或 CI 修正。
 
 设 $D_i$ 为当前可自适应的非负旧轨道权重，$e_o,e_n$ 为求解前及成功试解后的轨道束缚能参数。
-自适应规则只在 `orbital_self_consistency_errors(i) > working_tolerance` 时进入判断。
+D1、D2 只在 `orbital_self_consistency_errors(i) > working_tolerance` 时进入判断。
 未进入时本次接纳因子为零，历史不变。`fixed=w` 在每次更新时都进入判断，直接取 $w$。
 
 | Plan 0019 记号 | 现行选择 | 历史及判断 | 更新 |
@@ -85,6 +85,17 @@ D2 同轨道乘积恰为零时走增强分支。负系数仍表示固定阻尼�
 作旧轨道权重，按[更新过程](../../src/lib/mcdhf_common/damp_orbital_update.f90)同步原点参数、归一化、
 反相与尾端裁剪，随后照常正交化。只有 $d>0.01\,\mathrm{working\_tolerance}$ 才执行混合，
 否则直接取归一化试解。事件记录分开保存历史系数、当次传入值、实际混合分支及接纳前后差值。
+
+**默认反弹恢复。** `f06459a` 及后续工作树增加 [adaptive](../../src/lib/mcdhf_common/scf_damping_control.f90)。
+串行与 MPI 默认 `adaptive`，显式 `relative` 仅使用 D1。默认路径从 D1 开始，对可调的变分方法 3 关联轨道，按整轮最大原始误差及其同次试解范数判断，
+包括追加更新。已有五轮历史时，若误差达到前五轮最小值与工作容差两者较大者的 64 倍，且同次范数至少为 10，
+下一轮开始使用 0.50 旧列权重。清空检测历史，保持至少 20 轮后再次满足条件可升至 0.75。
+恢复模式对适用列直接给定权重，负系数指定的固定权重仍优先。没有自动降档或跨轮状态恢复。
+`SCF large_norm` 和 [周期候选](../../src/apps/mcdhf/README.md#周期候选记录)只作诊断，不改变模式。
+发生无效试解时按[径向失败处理](design-0044-mcdhf-radial-scf.md#p1-边界检查)退出。
+
+[默认切换记录](../plans/plan-0034-scf-acceleration-scheduling.md#默认阻尼切换)列出输入迁移及验证边界。
+恢复级别只在需要继续的完整轮末判定，MPI 由 rank 0 广播。停止模式和 ASF 混合阻尼独立于此选项。
 
 **历史默认值。** 旧串行默认组合为 `hybrid/relative/scaled`，旧 MPI 默认组合为 `sum/consecutive/extended`。
 [证据 0049](../reviews/evidence-0049-scf-policy-and-origin-quadrature.md)把两者统一为 `smooth/relative/scaled`，

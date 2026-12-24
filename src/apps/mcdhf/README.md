@@ -76,7 +76,8 @@
 修改源码后须重新编译。单次计算也可在输入状态名后的 `Default settings?` 提示中选择以下回答。
 
 - `y` 直接采用默认设置。已有默认输入文件保持原样。
-- `s` 选择[停止模式和逐轮诊断](#停止模式和逐轮诊断)，然后回到此问题。可以继续输入 `y`、`n` 或 `p`。
+- `s` 选择[停止模式和逐轮诊断](#停止模式和逐轮诊断)，然后回到此问题。可以继续输入 `f`、`y`、`n` 或 `p`。
+- `f` 选择[关联轨道定相](#关联轨道定相)，随后回到默认设置问题。
 - `n` 进入原有非默认设置流程。
 - `p` 依次询问下表四项。每项可按回车接受方括号中的默认值，输入错误只重问当前项。
   完成后输入 `y` 沿用其余默认设置，或输入 `n` 继续原有非默认设置流程。
@@ -87,7 +88,7 @@
 | 提示 | 取值 | 含义 |
 |---|---|---|
 | SCF multiplier | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
-| Orbital damping | `relative`、`adaptive`、`consecutive`、`fixed=0.25` 等 | 按轨道跟踪相对能量变化、按连续更新跟踪绝对能量差，或直接给定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
+| Orbital damping | `adaptive`（默认）、`relative`、`consecutive`、`fixed=0.25` 等 | 默认在相对能量阻尼上监测反弹。`relative` 不启用恢复。`consecutive` 跟踪连续更新的绝对能量差。固定值直接指定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
 | Extra updates | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
 | Correlation radial protection | `standard`（默认）、`guarded` | 可选的关联轨道方法 4 重试和阻尼前相位保护。 |
 
@@ -100,20 +101,80 @@
 `sum` 始终使用和式。详见[双变分投影](../../lib/core/orbital_multiplier.f90)
 和[数值对照](../../../docs/reviews/evidence-0049-scf-policy-and-origin-quadrature.md)。
 
-默认组合依次为 `smooth`、`relative`、`scaled`、`standard`。
+默认组合依次为 `smooth`、`adaptive`、`scaled`、`standard`。
 复现旧串行策略时可选 `hybrid`、`relative`、`scaled`、`standard`。
 旧策略组合仍使用修复后的原点求积。
 
 ### 自适应阻尼恢复
 
-在 `p` 的第二项输入 `adaptive` 启用[共享控制器](../../lib/mcdhf_common/scf_damping_control.f90)。
-默认仍为 `relative`。初始沿用相对能量阻尼。每轮在可调的 Method 3 关联轨道中记录最大
+默认 `adaptive` 使用[共享控制器](../../lib/mcdhf_common/scf_damping_control.f90)。
+直接接受默认设置或在 `p` 第二项回车均启用恢复。显式输入 `relative` 保留历史相对阻尼对照。
+初始沿用相对能量阻尼。每轮在可调的 Method 3 关联轨道中记录最大
 SC error 及同一次更新的原始范数，包含追加改善。负值指定的固定权重优先。
 当误差达到前五轮最小值（以工作容差为下限）的 64 倍且对应范数至少为 10 时，
 下一轮对这些轨道统一使用旧权重 0.50。清空检测历史，在此模式下完成至少 20 轮后，
 若再次满足判据，下一轮提升到 0.75。每次切换只影响本次 SCF，之后不自动降低权重。
 输出 `SCF rebound` 和 `SCF recovery`，其中 `effective_iter` 是首次使用新权重的轮次。
+核对摘要中的 `SCF policy multiplier=smooth damping=adaptive`。未出现 `SCF recovery` 仍可有常规混合。
 强阻尼下继续反弹时仅报告。原有收敛规则和无效径向解的失败处理不变。
+
+### 周期候选记录
+
+有变分轨道的 OL/EOL 计算在每轮结束后用[共享检测器](../../lib/mcdhf_common/scf_cycle_detection.f90)
+检查最近至多 96 轮的末次轨道误差和带符号加权能量差。无需开启详细日志。第 0 轮能量只用于计算首次差值。
+对 2–32 轮周期依次比较三个连续周期，采用[离线筛查](../../../scripts/README.md#scf-周期离线筛查)
+的默认阈值。发生外层径向失败重试或 V1 反弹的轮次断开窗口。首个匹配窗口按轨道输出
+`SCF cycle_candidate iter=… period=… index=… orbital=…`，其中 `iter` 为窗口末轮。
+每次 SCF 只报告首个窗口，不触发阻尼切换、提前终止或容差调整。冻结及 AL/EAL 计算不筛查。
+
+### 关联轨道定相
+
+逐更新正交化的 EOL 计算默认使用 `overlap`，按更新前与最终归一化、裁尾后的 P/Q 生产内积为关联轨道定相。
+直接输入 `y` 或只设置 `s`、`p` 时采用新默认。非 EOL 或仅轮末正交化时，省略该选项沿用 `origin`，
+显式请求 `overlap` 会报错。选择 `f` 后回车等同显式选择 `overlap`。EOL 输入摘要打印实际 `SCF correlation_phase`。
+
+复现旧原点非负规则时，在状态名后的默认设置问题输入 `f`、`origin`，再继续原应答。
+以下示例保留详细日志、双收敛和 adaptive 阻尼。删除 `f` 与 `origin` 两行即采用默认连续定相。
+
+```text
+s
+joint
+f
+origin
+p
+smooth
+adaptive
+scaled
+standard
+y
+```
+
+每次更新还会处理其他同 κ 的可变关联列。目标列参考阻尼前的旧轨道，伙伴列参考各自投影前的轨道。
+重叠为负时同时翻转两个分量及原点参数。接近零时（绝对值不超过 binary64 机器精度的平方根）
+沿用原点定相并标记歧义。冻结轨道不更新，谱学轨道沿用原规则。该选项与混合前的 `guarded` 保护独立。
+
+详细模式的 `SCF continuity` 输出本次目标 `target`、实际处理列 `index`、定相前生产内积 `overlap`、
+`ambiguous`、原点规则建议的 `origin_sign` 与实际因子 `sign`。两个符号不同时表示同一现场的选择有差别。
+原有 `SCF phase` 和 `SCF stage` 使用梯形内积，仅供诊断。`SCF trim` 仍记录含最终符号的归一化因子。
+快照控制记录仅在连续定相时追加 `overlap`。无该后缀的历史快照仍表示 `origin`，回放时显式选择对应策略。
+
+### P2 扫描诊断
+
+显式选择停止模式后，在详细日志中按最近的 `SCF update` 和 `SCF raw` 对齐轮次、更新和尝试。
+不需要改变阻尼策略。以下记录只用于观察，不能代替 `SCF stop`。
+
+| 记录 | 解释 |
+|---|---|
+| `SCF phase` | 目标列阻尼后、投影后尚未定相（`before_sign`）及正交化后，与同一更新前旧列的有符号梯形内积。投影后未归一化，比较符号时同时看范数。 |
+| `SCF binding` | 方法 3 的占据 q、交换源、直接势、静质量、κ 项和径向导数项 b1–b5（Eh）、原始和、初始下界及 $K_E=\sum|b_i|/|B_{\rm raw}|$。 |
+| `SCF turning` | 实际使用的束缚能、当前下界和匹配点。与 `SCF lower_reset` 交叉核对。 |
+| `SCF outward` | 由点 6 起，向外步矩阵的最小无穷范数倒条件数及点号，齐次传递矩阵连乘的无穷范数自然对数。分步缩放，`available=F` 表示不可估。 |
+| `SCF matching` | 齐次 h 和有源 s 的末点、接点 Q 的外推与内推值、匹配系数、两类相对跳量及组合、原点相消指标。 |
+
+相对跳量为 $|Q_{in}-Q_{out}|/(|Q_{in}|+|Q_{out}|)$。`sample_condition` 用补零后的 P/Q 样本欧氏范数计算
+$(\|s\|+|\alpha|\,\|h\|)/\|s+\alpha h\|$，不等同于径向求积范数。`origin_condition` 为
+$(1+|\alpha|)/|1+\alpha|$。比值为 −1 表示分母或尺度无法可靠表示。动态截尾和源项反馈仍会影响结果。
+MPI 可另行选择[同现场相位对照](../mcdhf_mpi/README.md#p2-同现场相位对照)。
 
 ## 关联轨道保护
 
@@ -129,7 +190,9 @@ guarded
 y
 ```
 
-[保护控制](../../lib/mcdhf_common/radial_trial_control.f90)只对以方法 3 求解的关联轨道自动重试。
+[保护控制](../../lib/mcdhf_common/radial_trial_control.f90)只在关联轨道的方法 3 试解有效时生效。
+方法 3 失败时报告失败阶段并退出，不重求原点，也不恢复先前的 SCF 状态。
+
 若连续 5 次更新的试探范数低于 7/15，且最近 3 次内部高频指标连续增长，则在原势上试用方法 4。
 一旦接受，本次计算该轨道的后续更新会继续保留方法 3 备份并试用方法 4。日志的
 `SCF radial guard accepted` 和 `rejected` 分别记录接受与回退，轨道表的 Meth 仍表示配置的方法。
@@ -220,12 +283,18 @@ y
 | `SCF level` | 每块每根的总能量、带符号变化、归一化权重及混合阻尼。按块和根号比较，未做跨轮物理态跟踪。 |
 | `SCF energy` | `eol`、带符号 `delta` 和 `relative`，`abs_weighted` 为 $\sum_i w_i|\Delta E_i|$，`max_root` 为最大绝对变化，`max_interval` 为 $\max\Delta E_i-\min\Delta E_i$。单位 Eh，相对量无量纲。第 0 轮变化列记零，第 1 轮仅报告相对初始解的变化。`relative=-1` 表示分母为零或比值不可安全表示。 |
 | `SCF update`、`SCF failed`、`SCF guard` | 轮次、更新序号、轨道、是否追加、外层失败次数及保护分支试解范数。方法 4 内部重试另看 accepted/rejected 行。 |
+| `SCF inward` | 齐次、有源或变分向内积分。最小主元与原行尺度比及位置、消元后系数相对行尺度的最大值、最大逐行相对残差和末两尾幅之和。 |
+| `SCF support` | 归一化后、阻尼前补零的全支撑相位对齐 L2 步长和共同末点以外的梯形概率。原始 SC error 仍只取共同区间。 |
+| `SCF projected`、`SCF gram_error` | 同 κ 投影后与投影前的范数比、两次原点系数，以及生产 Gram 矩阵与单位阵的最大元素绝对差。 |
+| `SCF lower_reset` | 当前更新内的下界重置，记录轨道序号、方法、原能量和下界。保护重试也会记录。 |
+| `SCF radial_failure` | 轨道、方法、阶段、原因、rank、轮次、更新号和网格点。即使关闭详细输出也报告。点号 0 表示无单一对应点，更新号 0 表示轮首。可选方法 4 失败见 rejected 行。 |
+| `SCF large_norm` | 按轨道累计未归一化范数 ≥ 10 的连续更新次数，含追加改善。连续两次严格上升时标记 `warning=T`，不参与恢复或停止决策。 |
 | `SCF raw` | 在原始公共支撑峰值点同时输出索引、半径、占据、试解范数、P/Q 带符号差及其尺度和形状项。这里的 `q` 表示占据数。 |
-| `SCF damping`、`SCF mix`、`SCF mixed` | 判断是否执行、旧权重、相对变化历史、旧新束缚能、传入权重、是否真正混合、混合后归一化因子和裁尾前末点。历史相对变化仅对 `relative` 有意义。 |
+| `SCF damping`、`SCF mix`、`SCF mixed` | 判断是否执行、旧权重、相对变化历史、旧新束缚能、传入权重、是否真正混合、实际旧列权重（未混合时 `applied_weight=0`）、混合后归一化因子和裁尾前末点。历史相对变化仅对 `relative` 有意义。 |
 | `SCF projection`、`SCF trim`、`SCF gram` | 同 κ 伙伴的生产投影顺序及系数，正交化再归一化因子、裁尾前后末点及被移除样本的梯形概率。Gram 分生产求积和梯形求积。 |
-| `SCF stage` | 每次改善前的原轨道到阻尼步骤后、生产正交化后的相位对齐步长。两列都以同一起点为准。 |
-| `SCF direct` | MPI 多进程出现直接系数时列出各 rank 数量、归并唯一数和实际使用数，保留当前计数规则。 |
-| `SCF trial` | 每次成功的单轨道试解。记录方法、占据数、未归一化范数、原 `sc_error`、实际阻尼权重以及归一化后、阻尼前的 `normalized_l2`、`normalized_peak` 和 `projected_l2`。追加改善时，同一轨道可出现多次。 |
+| `SCF stage` | 每次改善前的原轨道到阻尼步骤后、生产正交化后的相位对齐步长。两列都以同一起点为准。`old_origin` 和 `origin` 分别保留更新前和该阶段结束时的有符号原点参数。 |
+| `SCF direct` | MPI 多进程出现直接系数时列出各 rank 数量、归并唯一数和实际使用数，按去重并集长度使用所有伙伴。 |
+| `SCF trial` | 每次成功的单轨道试解。记录方法、占据数、未归一化范数、原 `sc_error`、传入混合步骤的权重以及归一化后、阻尼前的 `normalized_l2`、`normalized_peak` 和 `projected_l2`。追加改善时，同一轨道可出现多次。 |
 | `SCF accepted` | 整轮开始到全部更新及正交化后的变化。记录轨道序号与标签、相位、旧新末点、末次 `sc_error`、`l2`、`peak` 和 P/Q 各自的最大绝对差。 |
 | `SCF maxima` | 本轮末次误差的最大值、轨道阈值、所有试解的最大归一化和投影变化、整轮最大接纳步长。 |
 | `SCF residual` | 对实际交付给密度更新的向量，用当前平移后的 Hamiltonian 复算本征残差与向量范数。混合阻尼可改变残差。这是对同一矩阵乘法的复核。 |

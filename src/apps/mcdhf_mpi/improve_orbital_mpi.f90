@@ -4,42 +4,38 @@ module improve_orbital_mpi_interface
 
     ! Module interface
     private
-    public :: improve_orbital_mpi, merge_direct_coefficients
+    public :: improve_orbital_mpi, merge_direct_coefficients, sync_issue, abort_radial_update
 contains
 
     subroutine improve_orbital_mpi (extended_optimal_level, orbital_index, sort_by_self_consistency, &
         maximum_orbital_damping,trace,control)
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
-        use scf_report, only: report_trial_failure
+        use scf_report, only: report_trial_failure, report_radial_issue
+        use radial_status, only: radial_issue
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
-        use scf_policy, only: detailed_scf
+        use scf_policy, only: detailed_scf,correlation_phase
+        use mpi_radial_status, only: check_phase_codes
         use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
         use atomic_calculation_state, only: orbital_updates_per_scf_iteration
         use radial_grid_state, only: radial_point_count
-        use radial_dirac_workspace, only: trial_orbital_last_grid_index, trial_large_component, trial_large_origin_parameter, &
-            trial_small_component
         use mpi_state, only: mpi_rank
-        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents
+        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters
         use scf_orthogonality_control, only: enforce_orbital_orthogonality
         use scf_iteration_state, only: radial_solution_methods
-        use radial_wavefunctions, only: orbitals => current_radial_orbitals
 
         ! Procedure interfaces
         use build_orbital_potential_mpi_interface, only: build_orbital_potential_mpi
         use calculate_deferred_corrections_interface, only: calculate_deferred_corrections
-        use radial_trial_control, only: solve_scf_trial, align_damped_trial
-        use mpi_io_errors, only: abort_input_mpi
+        use radial_trial_control, only: solve_scf_trial, align_damped_trial, normalize_trial
 
         ! Module dependencies
         use radial_orbital_orthogonalization, only: orthogonalize_radial_orbitals
 
         !  Procedure interfaces
         use calculate_lagrange_multipliers_mpi_interface, only: calculate_lagrange_multipliers_mpi
-
-        ! Module dependencies
 
         ! Procedure interfaces
         use evaluate_radial_self_consistency_interface, only: evaluate_radial_self_consistency
@@ -62,14 +58,19 @@ contains
 
         ! Local declarations
         integer :: potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
-            & radial_node_count, i, orthogonalization_orbital_count
+            & radial_node_count, orthogonalization_orbital_count
         real(real64) :: attempt_started
-        real(real64) :: origin_exponent, old_orbital_energy, radial_norm_squared, &
+        real(real64) :: old_orbital_energy, radial_norm, &
             normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
+        integer :: phase_codes(orbital_count)
         logical :: solve_failed, recording, evaluated
+        type(radial_issue) :: issue
         recording = detailed_scf .and. mpi_rank==0
-        if (recording) call trace%begin_update(orbital_index)
-        origin_exponent = orbital_origin_exponents(orbital_index)
+        if (recording) then
+            call trace%begin_update(orbital_index)
+        else
+            trace%update = trace%update+1
+        end if
         do
             if (recording) trace%attempt = trace%attempt+1
             attempt_started = mcp_now()
@@ -82,15 +83,16 @@ contains
             orbital_sign_reversal_count = 0
             call merge_direct_coefficients(orbital_index,recording)
             call solve_scf_trial(orbital_index,solve_failed,orbital_sign_reversal_count,matching_grid_index, &
-                radial_node_count,mpi_rank == 0,radial_norm_squared,sync_radial_decision)
+                radial_node_count,mpi_rank == 0,radial_norm,issue,sync_radial_decision,sync_issue)
             ! Upon failure issue message; take corrective action if possible
             if (solve_failed) then
+                if (mpi_rank==0) call report_radial_issue(issue,trace%iteration,trace%update)
+                if (mpi_rank==0) control%exclude_cycle = .true.
                 if (recording.and.mpi_rank==0) write(*,'(4(a,i0))') "SCF failed iter=",trace%iteration," update=",trace%update, &
                     " attempt=",trace%attempt," index=",orbital_index
                 if (mpi_rank==0) call report_trial_failure(orbital_index,radial_solution_methods(orbital_index))
                 if (radial_solution_methods(orbital_index) >= 3) then
-                    call abort_input_mpi()
-                    error stop "Invalid correlation orbital trial"
+                    call abort_radial_update()
                 end if
                 if (radial_solution_methods(orbital_index) /= 2) then
                     call profile_stage("radial_failure_retry",orbital_index,0,attempt_started)
@@ -101,25 +103,20 @@ contains
                 else
                     if (mpi_rank == 0) write (error_unit, '(/,/," ****** Error in SUBROUTINE improve_orbital_mpi ******"/,&
                         &" Convergence not obtained"/)')
-                    error stop
+                    call abort_radial_update()
                 end if
             end if
             ! Measure the orbital change using the square root of its occupation as a weight.
 
             call evaluate_radial_self_consistency (orbital_index)
-            if (recording) call trace%raw_trial(orbital_index,sqrt(radial_norm_squared),matching_grid_index)
-            ! Normalize
-            normalization_factor = 1.0_real64/sqrt(radial_norm_squared)
-            trial_large_origin_parameter = trial_large_origin_parameter*normalization_factor
-            trial_large_component(:trial_orbital_last_grid_index) = trial_large_component(:trial_orbital_last_grid_index)* &
-                normalization_factor
-            trial_small_component(:trial_orbital_last_grid_index) = trial_small_component(:trial_orbital_last_grid_index)* &
-                normalization_factor
+            if (recording) call trace%raw_trial(orbital_index,radial_norm,matching_grid_index)
+            call normalize_trial(radial_norm)
             ! Check if different method should be used or if improvement
             ! count should be reduced
             relative_energy_change = abs(1.0_real64 - old_orbital_energy/orbital_energy_parameters(orbital_index))
             if (radial_solution_methods(orbital_index) == 1) then
-                normalization_error = max(abs(1.0_real64 - sqrt(radial_norm_squared)),abs(normalization_factor - 1.0_real64))
+                normalization_factor = 1.0_real64/max(radial_norm,tiny(radial_norm))
+                normalization_error = max(abs(1.0_real64 - radial_norm),abs(normalization_factor - 1.0_real64))
                 if (relative_energy_change<method_switch_energy_change_threshold .and. &
                     & normalization_error>method_switch_norm_error_threshold) then
                     radial_solution_methods(orbital_index) = 2
@@ -131,28 +128,27 @@ contains
             end if
             exit
         end do
-        call control%choose_weight(orbital_index,sqrt(radial_norm_squared),old_orbital_energy, &
+        call control%choose_weight(orbital_index,radial_norm,old_orbital_energy, &
             orbital_damping_factor,evaluated)
-        if (recording) call trace%trial(orbital_index,sqrt(radial_norm_squared),orbital_damping_factor, &
+        if (recording) call trace%trial(orbital_index,radial_norm,orbital_damping_factor, &
             old_orbital_energy,evaluated)
         call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
             mpi_rank == 0,sync_radial_decision)
-        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor,abort_input_mpi, &
-            recording=recording)
-        if (recording) call trace%stage(orbital_index,"damped")
-
-        ! Orthogonalize all orbitals of the same kappa in the order
-        ! fixed, spectroscopic, correlation orbitals. The order of
-        ! orbitals in the latter two classes are sorted according
-        ! to their self-consistency and energy.
-
-        if (enforce_orbital_orthogonality) then
+        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor,issue,recording)
+        if (recording.and.issue%stage=="") call trace%stage(orbital_index,"damped")
+        if (issue%stage=="".and.enforce_orbital_orthogonality) then
             orthogonalization_orbital_count = orbital_count
-            call orthogonalize_same_kappa_orbitals (orthogonalization_orbital_count, orbital_index, &
-                sort_by_self_consistency,recording)
-            if (recording) call trace%stage(orbital_index,"orthogonalized")
+            call orthogonalize_same_kappa_orbitals(orthogonalization_orbital_count,orbital_index, &
+                sort_by_self_consistency,issue,recording,trace%before_update,phase_codes)
         end if
-        if (mpi_rank == 0) call write_orbital_update(orbital_index, sqrt(radial_norm_squared)-1, &
+        call sync_issue(issue)
+        if (correlation_phase=="overlap".and.issue%stage=="") call check_phase_codes(phase_codes,issue)
+        if (issue%stage/="") then
+            if (mpi_rank==0) call report_radial_issue(issue,trace%iteration,trace%update)
+            call abort_radial_update()
+        end if
+        if (recording.and.enforce_orbital_orthogonality) call trace%stage(orbital_index,"orthogonalized")
+        if (mpi_rank == 0) call write_orbital_update(orbital_index, radial_norm-1, &
             orbital_damping_factor, matching_grid_index)
         maximum_orbital_damping = max(maximum_orbital_damping,abs(orbital_damping_factor))
 
@@ -162,113 +158,51 @@ contains
     ! The origin expansion uses the same rank-ordered direct terms in
     ! production and in a frozen-state trial.
     subroutine merge_direct_coefficients(orbital_index,recording)
-        use iso_fortran_env, only: real64,error_unit
+        use iso_fortran_env, only: real64
         use rmcdhf_mcp_io, only: mcp_now,profile_stage
-        use mpi_element_counts, only: mpi_gather_displacements
-        use scf_iteration_state, only: reserve_potential_coefficients,direct_coefficient_count, &
-            direct_coefficient_capacity,direct_coefficients,direct_orbital_indices
-        use mpi_state, only: mpi_allgather, mpi_allgatherv, mpi_comm_world, mpi_double_precision, mpi_error_code, &
-            mpi_integer, mpi_process_count
-        implicit none (type, external)
+        use mpi_origin_partners, only: gather_origin_partners
+        use mpi_state, only: mpi_process_count
         integer, intent(in) :: orbital_index
         logical, intent(in) :: recording
-        integer :: storage_status
         real(real64) :: reduction_started
-        integer :: total_direct_coefficients, merged_direct_coefficient_count, gathered_rank_slot, &
-            & rank_direct_coefficient_count, rank_coefficient_index
-        integer :: direct_displacements(mpi_process_count)
-        integer :: matched_direct_coefficient_index, gathered_coefficient_index, merged_coefficient_index
-        real(real64), pointer :: gathered_direct_coefficients(:)
-        integer, pointer :: gathered_direct_orbital_indices(:),gathered_rank_coefficient_counts(:)
 
-
-        ! Gather each rank's direct coefficients and sum contributions with matching orbital indices.
-        if (mpi_process_count>1) then
-            reduction_started = mcp_now()
-            allocate(gathered_rank_coefficient_counts(mpi_process_count), stat=storage_status)
-            if (storage_status /= 0) error stop "improve_orbital_mpi: cannot allocate gathered_rank_coefficient_counts"
-            call mpi_allgather(direct_coefficient_count, 1, mpi_integer, gathered_rank_coefficient_counts, 1, mpi_integer, &
-                mpi_comm_world, mpi_error_code)
-            call mpi_gather_displacements(gathered_rank_coefficient_counts, direct_displacements, total_direct_coefficients)
-            if (total_direct_coefficients > 0) then
-                allocate(gathered_direct_orbital_indices(total_direct_coefficients), stat=storage_status)
-                if (storage_status /= 0) error stop "improve_orbital_mpi: cannot allocate gathered_direct_orbital_indices"
-                allocate(gathered_direct_coefficients(total_direct_coefficients), stat=storage_status)
-                if (storage_status /= 0) error stop "improve_orbital_mpi: cannot allocate gathered_direct_coefficients"
-                call mpi_allgatherv(direct_orbital_indices(:direct_coefficient_count), direct_coefficient_count, mpi_integer, &
-                    gathered_direct_orbital_indices, gathered_rank_coefficient_counts, direct_displacements, &
-                        & mpi_integer, mpi_comm_world, mpi_error_code)
-                call mpi_allgatherv(direct_coefficients(:direct_coefficient_count), direct_coefficient_count, &
-                    mpi_double_precision, gathered_direct_coefficients, gathered_rank_coefficient_counts, &
-                        & direct_displacements, mpi_double_precision, &
-                    mpi_comm_world, mpi_error_code)
-                merged_direct_coefficient_count = 0
-                do gathered_rank_slot = 1, mpi_process_count
-                    rank_direct_coefficient_count = gathered_rank_coefficient_counts(gathered_rank_slot)
-                    do rank_coefficient_index = 1, rank_direct_coefficient_count
-                        matched_direct_coefficient_index = 0
-                        gathered_coefficient_index = direct_displacements(gathered_rank_slot) + rank_coefficient_index
-                        do merged_coefficient_index = 1, merged_direct_coefficient_count
-                            if (gathered_direct_orbital_indices(gathered_coefficient_index) == &
-                                & direct_orbital_indices(merged_coefficient_index)) then
-                                direct_coefficients(merged_coefficient_index) = &
-                                    & direct_coefficients(merged_coefficient_index) + &
-                                    & gathered_direct_coefficients(gathered_coefficient_index)
-                                matched_direct_coefficient_index = merged_coefficient_index
-                                exit
-                            end if
-                        end do
-                        if (matched_direct_coefficient_index==0) then
-                            merged_direct_coefficient_count = merged_direct_coefficient_count + 1
-                            if (merged_direct_coefficient_count > direct_coefficient_capacity) then
-                                call reserve_potential_coefficients(direct_orbital_indices, direct_coefficients, &
-                                    direct_coefficient_capacity, merged_direct_coefficient_count)
-                            end if
-                            direct_orbital_indices(merged_direct_coefficient_count) = &
-                                & gathered_direct_orbital_indices(gathered_coefficient_index)
-                            direct_coefficients(merged_direct_coefficient_count) = &
-                                & gathered_direct_coefficients(gathered_coefficient_index)
-                        end if
-                    end do
-                end do
-                ! Preserve the existing radial solver's effective coefficient count.
-                direct_coefficient_count = maxval(gathered_rank_coefficient_counts)
-                if (recording) write(*,'(3(a,i0),a,*(1x,i0))') "SCF direct index=",orbital_index, &
-                    " unique=",merged_direct_coefficient_count," effective=",direct_coefficient_count, &
-                    " rank_counts=",gathered_rank_coefficient_counts
-                if (associated(gathered_direct_orbital_indices)) then
-                    deallocate(gathered_direct_orbital_indices)
-                else
-                    write(error_unit,'(a)') "improve_orbital_mpi: gathered_direct_orbital_indices is not allocated"
-                end if
-                if (associated(gathered_direct_coefficients)) then
-                    deallocate(gathered_direct_coefficients)
-                else
-                    write(error_unit,'(a)') "improve_orbital_mpi: gathered_direct_coefficients is not allocated"
-                end if
-            end if
-            if (associated(gathered_rank_coefficient_counts)) then
-                deallocate(gathered_rank_coefficient_counts)
-            else
-                write(error_unit,'(a)') "improve_orbital_mpi: gathered_rank_coefficient_counts is not allocated"
-            end if
-            call profile_stage("direct_coefficient_reduction",orbital_index,0,reduction_started)
-        end if
-
+        if (mpi_process_count==1) return
+        reduction_started = mcp_now()
+        call gather_origin_partners(orbital_index,recording)
+        call profile_stage("direct_coefficient_reduction",orbital_index,0,reduction_started)
     end subroutine
 
-    subroutine sync_radial_decision(flag,root_only)
-        use mpi_state, only: mpi_bcast, mpi_allreduce, mpi_comm_world, mpi_logical, mpi_lor, mpi_in_place, mpi_success
+    subroutine sync_issue(issue)
+        use iso_fortran_env, only: real64
+        use radial_status, only: radial_issue
+        use mpi_radial_status, only: agree_radial_issue
+        use rmcdhf_mcp_io, only: mcp_now,profile_stage
+        type(radial_issue), intent(inout) :: issue
+        real(real64) :: started
+
+        started = mcp_now()
+        call agree_radial_issue(issue)
+        call profile_stage("radial_failure_sync",issue%orbital,0,started)
+    end subroutine
+
+    subroutine sync_radial_decision(flag)
+        use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_logical, mpi_success
         use mpi_io_errors, only: abort_input_mpi
         logical, intent(inout) :: flag
-        logical, intent(in) :: root_only
         integer :: status
 
-        if (root_only) then
-            call mpi_bcast(flag,1,mpi_logical,0,mpi_comm_world,status)
-        else
-            call mpi_allreduce(mpi_in_place,flag,1,mpi_logical,mpi_lor,mpi_comm_world,status)
-        end if
-        if (status /= mpi_success) call abort_input_mpi()
-    end subroutine sync_radial_decision
+        call mpi_bcast(flag,1,mpi_logical,0,mpi_comm_world,status)
+        if (status/=mpi_success) call abort_input_mpi()
+    end subroutine
+
+    ! Only reached after a collective failure decision. Let rank zero flush
+    ! the selected diagnostic before another rank shuts down the communicator.
+    subroutine abort_radial_update()
+        use mpi_state, only: mpi_barrier, mpi_comm_world
+        use mpi_io_errors, only: abort_input_mpi
+        integer :: status
+        call mpi_barrier(mpi_comm_world,status)
+        call abort_input_mpi()
+        error stop "Radial update failed"
+    end subroutine
 end module improve_orbital_mpi_interface

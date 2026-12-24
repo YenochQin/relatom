@@ -32,6 +32,26 @@
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
   [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
+## SCF 周期离线筛查
+
+[scf_cycle_screen.py](scf_cycle_screen.py) 只读串行或 MPI 的详细 EOL 标准输出。每个文件一条轨迹，
+从 RelAtom 根目录运行，`scf_log` 指向已有日志。
+
+```fish
+../relatom-workflows/.venv/bin/python -B scripts/scf_cycle_screen.py "$scf_log"
+```
+
+每个文件输出一行 JSON。`first_growth_by_index` 由 `SCF trial` 回放各轨道首次大范数连续上升告警，
+包含追加改善。旧日志没有试解行时无法回放增长。`first_cycle` 记录首个候选的结束轮、最短匹配周期及轨道。
+`null` 表示未检出。失败、已记录的 V1 反弹、缺轮、轨道集或容差变化会断开周期窗口。
+没有详细记录时不从低精度表格推断周期。
+
+对 2–32 轮的每个周期，比较连续三段的 `SCF energy delta` 和至少一条轨道的
+`SCF accepted sc_error`（该轮末次更新）。分别要求三段峰峰值没有连续缩小，
+同相位极差不超过最小峰峰值的 5%（可用 `--phase-fraction` 调整）。轨道峰峰值须大于
+10 倍工作容差，能量差峰峰值须大于窗口内 EOL 能量最大浮点间距的 8 倍。
+这些是离线筛查参数，可能漏掉能量近乎不变的轨道振荡。脚本不重建 V1 的适用轨道集合，也不调整阻尼。
+
 ## SCF 停止规则离线比较
 
 [compare_scf_stopping.py](compare_scf_stopping.py) 只读 SCF-D 的连续 `fixed` 日志和已核验的分析表，

@@ -3,6 +3,7 @@
 module scf_radial_assessment
     use iso_fortran_env, only: real64,output_unit
     use ieee_arithmetic, only: ieee_is_finite
+    use radial_status, only: positive_finite
     use grasp_parameters, only: max_radial_points
     use atomic_calculation_state, only: speed_of_light_au
     use radial_grid_state, only: radial_grid,radial_point_count,radial_grid_derivative,transformed_grid_step
@@ -122,19 +123,21 @@ contains
     subroutine fixed_point(index,valid)
         use solve_radial_orbital_interface, only: solve_radial_orbital,radial_join
         use radial_trial_control, only: trial_norm
+        use radial_status, only: radial_issue
         use scf_iteration_state, only: radial_solution_methods
         integer, intent(in) :: index
         logical, intent(out) :: valid
         type(radial_join) :: join
+        type(radial_issue) :: issue
         integer :: match,nodes,reversals,last,old_last
-        real(real64) :: norm_squared
+        real(real64) :: trial_length
         logical :: failed
 
         valid = .false.
         reversals = 0
         ! Probe the requested method once. Guard fallback and history are
         ! deliberately excluded, including for a guarded production run.
-        call solve_radial_orbital(index,failed,reversals,match,nodes,.false.,join)
+        call solve_radial_orbital(index,failed,reversals,match,nodes,.false.,issue,join)
         if (failed) then
             write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=trial_failed"
             return
@@ -143,12 +146,12 @@ contains
             write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=solve_or_reset"
             return
         end if
-        call trial_norm(norm_squared,failed)
+        call trial_norm(trial_length,failed)
         if (failed.or..not.ieee_is_finite(orbital_energy_parameters(index))) then
             write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=invalid_trial"
             return
         end if
-        if (radial_solution_methods(index)==4.and.abs(sqrt(norm_squared)-1)>sqrt(epsilon(norm_squared))) then
+        if (radial_solution_methods(index)==4.and.abs(trial_length-1)>sqrt(epsilon(trial_length))) then
             write(output_unit,'(a,i0,a)') "Quality unavailable index=",index," reason=method4_norm"
             return
         end if
@@ -173,7 +176,7 @@ contains
             " saved_end_q=",orbitals%small_components(old_last,index)," factor=",join%factor, &
             " homogeneous_jump=",join%homogeneous_jump," sourced_jump=",join%sourced_jump
         write(output_unit,'(5(a,i0),2(a,es25.17e3))') "Quality trial index=",index," method=",radial_solution_methods(index), &
-            " iterations=",join%iterations," reversals=",reversals," nodes=",nodes," norm=",sqrt(norm_squared), &
+            " iterations=",join%iterations," reversals=",reversals," nodes=",nodes," norm=",trial_length, &
             " binding=",orbital_energy_parameters(index)
         call projected_distance(index,last,old_last,valid)
     end subroutine
@@ -182,12 +185,13 @@ contains
     ! an inverse. Keep all partners frozen and normalize the saved spinor
     ! separately. Zero extension includes both tails and all partners.
     subroutine projected_distance(index,last,old_last,valid)
+        use radial_trial_control, only: trial_scale
         use scf_eta_decomposition, only: eta_measure, measure_eta, report_eta
         use atomic_calculation_state, only: working_tolerance
         use fixed_orbital_flags, only: is_orbital_fixed
         integer, intent(in) :: index,last,old_last
         logical, intent(out) :: valid
-        integer :: count_basis,i,j,k,pass,n,phase
+        integer :: count_basis,i,j,k,pass,n,phase,shift
         real(real64), allocatable :: basis(:,:,:),old(:,:),candidate(:,:),raw(:,:),difference(:,:)
         real(real64) :: length,overlap,loss,coefficient,raw_norm,unprojected
         type(eta_measure) :: eta
@@ -207,14 +211,16 @@ contains
         raw = 0
         raw(:last,1) = trial_large_component(:last)
         raw(:last,2) = trial_small_component(:last)
+        shift = trial_scale(maxval(abs(raw)))
+        if (shift/=0) raw = scale(raw,-shift)
         candidate = raw
         reason = "invalid_projection"
         do
             length = spinor_product(old,old)
-            if (.not.ieee_is_finite(length).or.length<=epsilon(length)) exit
+            if (.not.positive_finite(length,epsilon(length))) exit
             old = old/sqrt(length)
             raw_norm = spinor_product(raw,raw)
-            if (.not.ieee_is_finite(raw_norm).or.raw_norm<=tiny(raw_norm)) exit
+            if (.not.positive_finite(raw_norm,tiny(raw_norm))) exit
             raw_norm = sqrt(raw_norm)
             k = 0
             do i=1,orbital_count
@@ -239,7 +245,7 @@ contains
                         end do
                     end do
                     length = spinor_product(v,v)
-                    if (.not.ieee_is_finite(length).or.length<=epsilon(length)) then
+                    if (.not.positive_finite(length,epsilon(length))) then
                         reason = "rank_deficient"
                         exit
                     end if
@@ -256,20 +262,21 @@ contains
             difference = raw-candidate
             loss = spinor_product(difference,difference)
             length = spinor_product(candidate,candidate)
-            if (.not.ieee_is_finite(length).or.length<=epsilon(length)*raw_norm**2) exit
+            if (.not.positive_finite(length,epsilon(length)*raw_norm**2)) exit
             candidate = candidate/sqrt(length)
             overlap = spinor_product(candidate,old)
-            if (.not.ieee_is_finite(overlap).or.abs(overlap)<=epsilon(overlap)) then
+            if (.not.positive_finite(abs(overlap),epsilon(overlap))) then
                 reason = "ambiguous_phase"
                 exit
             end if
             phase = merge(-1,1,overlap<0)
-            raw_peak = maxval(abs(phase*raw-old),dim=1)
+            raw_peak = maxval(abs(phase*scale(raw,shift)-old),dim=1)
             difference = phase*raw/raw_norm-old
             normalized_peak = maxval(abs(difference),dim=1)
             unprojected = spinor_product(difference,difference)
             difference = phase*candidate-old
-            if (.not.all(ieee_is_finite([loss,unprojected])).or.min(loss,unprojected)<0) exit
+            if (.not.all(ieee_is_finite([loss,unprojected]))) exit
+            if (min(loss,unprojected)<0) exit
             cutoff = 0.01_real64*working_tolerance
             call measure_eta(old,phase*candidate,old_last,cutoff,eta)
             if (.not.eta%valid) then
@@ -280,7 +287,7 @@ contains
                 " raw_p=",raw_peak(1)," raw_q=",raw_peak(2)," norm_p=",normalized_peak(1)," norm_q=",normalized_peak(2)
             call report_eta(index,old_last,last,cutoff,difference,eta)
             write(output_unit,'(3(a,i0),5(a,es25.17e3))') "Quality fixed_point index=",index," partners=",k, &
-                " phase=",phase," normalized_l2=",sqrt(unprojected)," removed_l2=",sqrt(loss)," eta=",eta%full, &
+                " phase=",phase," normalized_l2=",sqrt(unprojected)," removed_l2=",scale(sqrt(loss),shift)," eta=",eta%full, &
                 " max_p=",maxval(abs(difference(:,1)))," max_q=",maxval(abs(difference(:,2)))
             valid = .true.
             exit

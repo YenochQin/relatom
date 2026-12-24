@@ -19,7 +19,7 @@ Thomas–Fermi 估计警告输出到标准错误。选择非默认设置时，�
 ## 计算流程
 
 1. 从匹配的 TOML header 装入轨道量子数、闭核数和电子数。读核输入并构造径向网格、核势与氢样屏蔽参数。[头文件输入](../wfn-estimator/wfn_estimator_input.f90) · [网格和核势](../wfn-estimator/read_calculation_options.f90)
-2. 仅读取旧轨道时，按 $n,\kappa$ 匹配并插值到共同网格。生成初猜时可使用解析屏蔽氢样轨道，或在 Thomas–Fermi 势中求齐次 Dirac 方程。后者对试探能量分别从原点和尾部推进至接点，根据节点数及失配迭代求根。[初猜分派](../wfn-estimator/generate_initial_radial_wavefunctions.f90) · [Thomas–Fermi 径向求解](../wfn-estimator/solve_homogeneous_radial_equation.f90)
+2. 仅读取旧轨道时，按 $n,\kappa$ 匹配并插值到共同网格。径向匹配要求接点在第 6 点之后并保留至少两个有效尾部点。无变号或接点不合法时报告估计失败，保留未初始化状态。生成初猜时可使用解析屏蔽氢样轨道，或在 Thomas–Fermi 势中求齐次 Dirac 方程。后者对试探能量分别从原点和尾部推进至接点，根据节点数及失配迭代求根。[初猜分派](../wfn-estimator/generate_initial_radial_wavefunctions.f90) · [Thomas–Fermi 径向求解](../wfn-estimator/solve_homogeneous_radial_equation.f90)
 3. 对已初始化的轨道执行同 $\kappa$ 正交化，记录初猜来源，把波函数写成可直接加载的 `name.initial.wfn`。[正交化与写出顺序](../wfn-estimator/wfn_estimator_main.f90)
 
 ## 逐文件计算与数据流程

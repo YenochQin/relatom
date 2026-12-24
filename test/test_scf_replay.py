@@ -21,7 +21,7 @@ from compare_scf_replay import compare, outcomes, read_case
 from mixing_stream import Block, write_stream
 from native_fixture import write_radial_stream
 from scf_orbital_metrics import group_change, nodes
-from scf_snapshot_data import sha
+from scf_snapshot_data import read_context, sha
 from scf_stop_screen import screens
 
 
@@ -117,6 +117,17 @@ def fixture(root: Path) -> Path:
 
 
 class ReplayTests(unittest.TestCase):
+    def test_phase_context(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            stem = fixture(Path(d)) / "snapshots" / "sweep-0"
+            original = read_context(stem, 0).layout
+            ctx = stem.with_suffix(".context")
+            ctx.write_text(ctx.read_text().replace("fixed F T", "fixed F T overlap"))
+            stem.with_suffix(".ready").write_text(sha(ctx) + "\n")
+            self.assertEqual(read_context(stem, 0).layout.policy[-1], "overlap")
+            with self.assertRaisesRegex(ValueError, "changed controls"):
+                read_context(stem, 0, original)
+
     def test_events_and_missing_replay(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

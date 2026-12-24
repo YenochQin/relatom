@@ -77,7 +77,11 @@ def read_context(stem: Path, k: int, expected: Layout | None = None) -> Snapshot
     shards = tuple(lines[4 : 4 + ranks])
     offset = 4 + ranks
     policy = tuple(lines[offset].split())
-    check(len(policy) == 6 and policy[3] == "fixed", "expected fixed EOL controls")
+    check(
+        (len(policy) == 6 or (len(policy) == 7 and policy[6] == "overlap"))
+        and policy[3] == "fixed",
+        "expected fixed EOL controls",
+    )
     tol = number(lines[offset + 1].split()[2])
     offset += 3
     grid = tuple(number(line.split()[0]) for line in lines[offset : offset + points])

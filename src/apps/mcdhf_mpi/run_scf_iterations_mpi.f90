@@ -1,7 +1,8 @@
 ! Coordinate the distributed Hamiltonian solve and successive orbital updates.
 module run_scf_iterations_mpi_interface
     use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
-    use scf_report, only: report_result, report_failure
+    use scf_report, only: report_result, report_failure, report_radial_issue
+    use radial_status, only: radial_issue, check_occupations
     implicit none (type, external)
 
     ! Module interface
@@ -13,7 +14,8 @@ contains
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
             decide_scf_action, scf_continue, scf_converged, scf_limit
-        use scf_policy, only: detailed_scf, stopping_mode, damping_policy
+        use scf_policy, only: detailed_scf, stopping_mode, damping_policy, correlation_phase
+        use scf_phase_probe_mpi, only: configure_probes, probe_update
         use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
@@ -57,7 +59,8 @@ contains
         use solve_hamiltonian_blocks_mpi_interface, only: solve_hamiltonian_blocks_mpi
         use update_scf_mixing_mpi_interface, only: update_scf_mixing_mpi
         use calculate_lagrange_multipliers_mpi_interface, only: calculate_lagrange_multipliers_mpi
-        use improve_orbital_mpi_interface, only: improve_orbital_mpi,merge_direct_coefficients
+        use improve_orbital_mpi_interface, only: improve_orbital_mpi,merge_direct_coefficients, &
+            sync_issue,abort_radial_update
         use find_least_consistent_orbital_interface, only: find_least_consistent_orbital
         use print_radial_wavefunction_interface, only: print_radial_wavefunction
 
@@ -83,6 +86,8 @@ contains
         real(real64) :: iteration_started, orbital_started
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
+        integer, allocatable :: phase_sites(:,:)
+        type(radial_issue) :: issue
         type(damping_control) :: control
         integer :: damping_status
         integer :: energy_status, extra_updates, streak, action
@@ -96,7 +101,13 @@ contains
         call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == "direct"))
         call reset_scf_history()
         trace%samples = snapshots%capture/=""
+        if (correlation_phase=="overlap".and.(.not.extended_optimal_level.or..not.enforce_orbital_orthogonality)) then
+            call fail_input_io_mpi(0,-1,"Overlap phase requires EOL with per-update orthogonalization")
+        end if
         frozen = all(is_orbital_fixed(:orbital_count))
+        call configure_probes(phase_sites,pack(orbital_update_order(:orbital_count), &
+            .not.is_orbital_fixed(orbital_update_order(:orbital_count))),maximum_scf_iterations, &
+            extended_optimal_level.and.detailed_scf.and.snapshots%replay=="")
         streak = 0
         action = scf_limit
         orbital_passed = .false.
@@ -181,6 +192,7 @@ contains
             call update_scf_mixing_mpi (weighted_average_energy)
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             call agree_scf_action(energy_status, 0, "energy")
+            if (mpi_rank==0.and..not.frozen) call control%monitor_cycle(0,weighted_average_energy)
             if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
         else
             call begin_density_epoch()
@@ -190,6 +202,14 @@ contains
             ! EAL retains one density epoch. EOL updates the mixing after every solve.
             if (scf_iteration == 1 .or. extended_optimal_level) call plan_density_epoch(cache_domain)
             iteration_started = mcp_now()
+            trace%iteration = scf_iteration
+            trace%update = 0
+            call check_occupations(issue)
+            call sync_issue(issue)
+            if (issue%stage/="") then
+                if (mpi_rank==0) call report_radial_issue(issue,scf_iteration,0)
+                call abort_radial_update()
+            end if
             if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
@@ -207,6 +227,7 @@ contains
                 orbital_update_index = orbital_update_order(orbital_index)
                 if (is_orbital_fixed(orbital_update_index)) cycle
                 orbital_started = mcp_now()
+                if (allocated(phase_sites)) call probe_update(phase_sites,scf_iteration,trace%update+1,orbital_update_index)
                 call improve_orbital_mpi (extended_optimal_level, orbital_update_index, sort_by_self_consistency, &
                     & maximum_orbital_damping,trace,control)
                 call profile_stage("orbital_update",orbital_update_index,0,orbital_started)
@@ -256,15 +277,15 @@ contains
                 maximum_scf_iterations,streak,action)
             call agree_scf_action(action,scf_iteration,"decision")
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
-            call profile_stage("scf_iteration",0,0,iteration_started)
-            if (action==scf_continue) then
-                if (damping_policy == "adaptive") then
-                    if (mpi_rank == 0) call control%finish_sweep(scf_iteration,working_tolerance)
-                    call mpi_bcast(control%mode,1,mpi_integer,0,mpi_comm_world,damping_status)
-                    if (damping_status /= mpi_success) call abort_input_mpi()
-                end if
-                cycle
+            if (action==scf_continue .and. damping_policy=="adaptive") then
+                if (mpi_rank==0) call control%finish_sweep(scf_iteration,working_tolerance)
+                call mpi_bcast(control%mode,1,mpi_integer,0,mpi_comm_world,damping_status)
+                if (damping_status /= mpi_success) call abort_input_mpi()
             end if
+            if (mpi_rank==0.and.extended_optimal_level.and..not.frozen) &
+                call control%monitor_cycle(scf_iteration,weighted_average_energy)
+            call profile_stage("scf_iteration",0,0,iteration_started)
+            if (action==scf_continue) cycle
             if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call plan_density_epoch(cache_domain)

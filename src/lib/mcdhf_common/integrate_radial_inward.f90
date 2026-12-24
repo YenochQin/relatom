@@ -1,147 +1,156 @@
-! Solve the inhomogeneous radial Dirac equations in the orbital tail region.
+! Crout elimination for the five-band tail system. P(match) and Q(last) are fixed.
 module integrate_radial_inward_interface
+    use iso_fortran_env, only: real64, output_unit
+    use ieee_arithmetic, only: ieee_is_finite
+    use grasp_parameters, only: max_radial_points
+    use radial_status, only: match_problem, radial_issue
     implicit none (type, external)
-
-    ! Module interface
     private
     public :: integrate_radial_inward
 contains
-
-    ! Extend the method of C. Froese Fischer (Can. J. Phys. 41, 1895, 1963) to the inhomogeneous equations.
-    ! Use the supplied large component at the matching point and find an outer point with a small tail.
-    !
-    ! The five-band finite-difference system M W = V couples alternating small and large components.
-    ! Factor M by Crout elimination, solve L Z = V, then back-substitute in U W = Z.
-    subroutine integrate_radial_inward(orbital_index, matching_grid_index, large_component_values, small_component_values, &
-        & last_radial_index)
-        ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: error_unit
-        use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,    only: max_radial_points
-        use atomic_calculation_state,            only: working_tolerance
+    subroutine integrate_radial_inward(orbital_index,match,p,q,last,failed,issue,recording)
+        use atomic_calculation_state, only: working_tolerance
         use radial_grid_state, only: transformed_grid_step, radial_point_count, radial_derivative_over_radius
-        use radial_dirac_workspace,            only: large_equation_coefficients, small_equation_coefficients, &
-            large_radial_source, small_radial_source
-        use orbital_csf_basis,            only: orbital_kappa
-        use integer_format, only: format_integer
-        implicit none (type, external)
+        use radial_dirac_workspace, only: a=>large_equation_coefficients, b=>small_equation_coefficients, &
+            source_p=>large_radial_source, source_q=>small_radial_source
+        use orbital_csf_basis, only: orbital_kappa
+        integer, intent(in) :: orbital_index,match
+        real(real64), intent(inout) :: p(max_radial_points),q(max_radial_points)
+        integer, intent(out) :: last
+        logical, intent(out) :: failed
+        type(radial_issue), intent(inout) :: issue
+        logical, intent(in) :: recording
 
-        ! Arguments
-        integer , intent(in) :: orbital_index
-        integer , intent(in) :: matching_grid_index
-        integer , intent(out) :: last_radial_index
-        real(real64) , intent(inout) :: large_component_values(max_radial_points)
-        real(real64) , intent(inout) :: small_component_values(max_radial_points)
+        real(real64) :: pivot_q(max_radial_points),pivot_p(max_radial_points),coupling(max_radial_points)
+        real(real64) :: rhs_q(max_radial_points),rhs_p(max_radial_points)
+        real(real64) :: tail_tolerance,hk,d,dnext,plus,minus,next_plus,next_minus
+        real(real64) :: from_q,from_p,previous,current,small_from_p
+        real(real64) :: row_scale,min_pivot,growth,residual,terms(5)
+        integer :: j,weakest
 
-        ! Local declarations
-        integer :: elimination_index, radial_index, text_length, first_zero_grid_index
-        real(real64) :: small_component_pivots(max_radial_points), large_component_pivots(max_radial_points), &
-            & large_equation_coupling(max_radial_points), small_component_rhs(max_radial_points), &
-            large_component_rhs(max_radial_points)
-        real(real64) :: tail_tolerance, half_step_times_kappa, radial_kappa_factor, one_plus_grid_kappa, &
-            & one_minus_grid_kappa, next_one_plus_grid_kappa, next_one_minus_grid_kappa, &
-            & large_from_current_small, current_tail_amplitude, small_from_previous_large, &
-            large_from_previous_large, previous_tail_amplitude
-        character :: number_text*5
-        ! Set the tail tolerance and the scale for the kappa terms.
+        failed = .true.
+        last = 0
+        issue%point = match
+        issue%reason = match_problem(match,radial_point_count)
+        if (issue%reason/="") return
         tail_tolerance = 0.01_real64*working_tolerance
-        half_step_times_kappa = 0.5_real64*transformed_grid_step*real(orbital_kappa(orbital_index), kind=real64)
-        ! Initialize counters
-        elimination_index = 1
-        radial_index = matching_grid_index
+        hk = 0.5_real64*transformed_grid_step*real(orbital_kappa(orbital_index),real64)
+        previous = 0
+        min_pivot = huge(min_pivot)
+        weakest = match
+        growth = 0
+        do j=match,radial_point_count-1
+            issue%point = j
+            d = hk*radial_derivative_over_radius(j)
+            dnext = hk*radial_derivative_over_radius(j+1)
+            plus = 1+d
+            minus = 1-d
+            next_plus = 1+dnext
+            next_minus = 1-dnext
+            issue%reason = "nonfinite_row"
+            if (.not.all(ieee_is_finite([d,dnext,a(j),b(j),a(j+1),b(j+1),source_p(j),source_q(j)]))) return
 
-        radial_kappa_factor = half_step_times_kappa*radial_derivative_over_radius(radial_index)
-        one_plus_grid_kappa = 1.0_real64 + radial_kappa_factor
-        one_minus_grid_kappa = 1.0_real64 - radial_kappa_factor
-        radial_kappa_factor = half_step_times_kappa*radial_derivative_over_radius(radial_index+1)
-        next_one_plus_grid_kappa = 1.0_real64 + radial_kappa_factor
-        next_one_minus_grid_kappa = 1.0_real64 - radial_kappa_factor
-        ! Compute required elements of first two rows of  L  and  U
-        small_component_pivots(elimination_index) = one_plus_grid_kappa
-        large_from_current_small = -large_equation_coefficients(radial_index)/small_component_pivots(elimination_index)
-        large_component_pivots(elimination_index) = (-next_one_plus_grid_kappa) + &
-            & large_from_current_small*small_equation_coefficients(radial_index+1)
-        large_equation_coupling(elimination_index) = next_one_minus_grid_kappa*large_from_current_small - &
-            & large_equation_coefficients(radial_index+1)
-        ! First elements of solution vector Z
-        small_component_rhs(elimination_index) = (-small_radial_source(radial_index)) + small_equation_coefficients(radial_index)* &
-            large_component_values(radial_index)
-        large_component_rhs(elimination_index) = (-large_radial_source(radial_index)) - &
-            & one_minus_grid_kappa*large_component_values(radial_index) - large_from_current_small* &
-            small_component_rhs(elimination_index)
-        current_tail_amplitude = abs(large_component_rhs(elimination_index)/large_component_pivots(elimination_index))
-        do
-            elimination_index = elimination_index + 1
-            radial_index = radial_index + 1
-            ! Failure if tables not long enough
-            if (radial_index >= radial_point_count) then
-                call format_integer (radial_point_count, number_text, text_length)
-                write (error_unit, *) "IN: maximum tabulation point exceeds"
-                write (error_unit, *) " dimensional limit (currently "//number_text(1:text_length)//");"
-                write (error_unit, *) " radial wavefunction may indicate a"
-                write (error_unit, *) " continuum state."
-                error stop
+            ! Previous pivots have already been checked and are never overwritten.
+            if (j==match) then
+                pivot_q(j) = plus
+                rhs_q(j) = -source_q(j)+b(j)*p(j)
+            else
+                small_from_p = -b(j)/pivot_p(j-1)
+                from_p = minus/pivot_p(j-1)
+                if (.not.all(ieee_is_finite([small_from_p,from_p]))) return
+                pivot_q(j) = plus-small_from_p*coupling(j-1)
+                rhs_q(j) = -source_q(j)-small_from_p*rhs_p(j-1)
             end if
-            ! Compute required elements of remaining rows of  L  and  U
-            one_plus_grid_kappa = next_one_plus_grid_kappa
-            one_minus_grid_kappa = next_one_minus_grid_kappa
-            radial_kappa_factor = half_step_times_kappa*radial_derivative_over_radius(radial_index+1)
-            next_one_plus_grid_kappa = 1.0_real64 + radial_kappa_factor
-            next_one_minus_grid_kappa = 1.0_real64 - radial_kappa_factor
-            small_from_previous_large = -small_equation_coefficients(radial_index)/large_component_pivots(elimination_index-1)
-            small_component_pivots(elimination_index) = one_plus_grid_kappa - &
-                & small_from_previous_large*large_equation_coupling(elimination_index-1)
-            large_from_previous_large = one_minus_grid_kappa/large_component_pivots(elimination_index-1)
-            large_from_current_small = ((-large_equation_coefficients(radial_index)) - &
-                & large_from_previous_large*large_equation_coupling(elimination_index-1)) &
-                & /small_component_pivots(elimination_index)
-            large_component_pivots(elimination_index) = (-next_one_plus_grid_kappa) + &
-                & large_from_current_small*small_equation_coefficients(radial_index+1)
-            large_equation_coupling(elimination_index) = (-large_equation_coefficients(radial_index+1)) + &
-                & next_one_minus_grid_kappa*large_from_current_small
-            ! Solution of  L*Z = V
-            small_component_rhs(elimination_index) = (-small_radial_source(radial_index)) - &
-                & small_from_previous_large*large_component_rhs(elimination_index-1)
-            large_component_rhs(elimination_index) = (-large_radial_source(radial_index)) - &
-                & large_from_previous_large*large_component_rhs(elimination_index-1) - &
-                    & large_from_current_small*small_component_rhs(elimination_index)
-            ! Test for outer boundary
-            previous_tail_amplitude = current_tail_amplitude
-            current_tail_amplitude = abs(large_component_rhs(elimination_index)/large_component_pivots(elimination_index))
-            if (current_tail_amplitude + previous_tail_amplitude <= tail_tolerance .or. radial_index == max_radial_points-1 ) then
-                last_radial_index = radial_index
-                exit
+            issue%reason = "small_pivot"
+            if (.not.valid_pivot(pivot_q(j))) return
+            if (j==match) then
+                from_q = -a(j)/pivot_q(j)
+                rhs_p(j) = -source_p(j)-minus*p(j)-from_q*rhs_q(j)
+            else
+                from_q = (-a(j)-from_p*coupling(j-1))/pivot_q(j)
+                rhs_p(j) = -source_p(j)-from_p*rhs_p(j-1)-from_q*rhs_q(j)
             end if
+            pivot_p(j) = -next_plus+from_q*b(j+1)
+            coupling(j) = next_minus*from_q-a(j+1)
+            issue%reason = "large_pivot"
+            if (.not.valid_pivot(pivot_p(j))) return
+            issue%reason = "nonfinite_elimination"
+            if (.not.all(ieee_is_finite([from_q,coupling(j),rhs_q(j),rhs_p(j)]))) return
+            if (recording) then
+                row_scale = max(abs(plus),abs(next_minus),abs(b(j)),abs(b(j+1)))
+                call track_pivot(pivot_q(j),row_scale,abs(pivot_q(j)))
+                row_scale = max(abs(minus),abs(next_plus),abs(a(j)),abs(a(j+1)))
+                call track_pivot(pivot_p(j),row_scale,max(abs(pivot_p(j)),abs(coupling(j))))
+            end if
+            current = abs(rhs_p(j)/pivot_p(j))
+            if (.not.ieee_is_finite(current)) return
+            if (j>match.and.current<=tail_tolerance) then
+                if (current+previous<=tail_tolerance) then
+                    last = j
+                    exit
+                end if
+            end if
+            previous = current
         end do
-        ! Reset counter
-        elimination_index = elimination_index - 1
-        ! Last two rows of solution of  U*W = Z ; evaluation of Q(J)
-        small_component_values(radial_index) = 0.0_real64
-        large_component_values(radial_index) = large_component_rhs(elimination_index)/large_component_pivots(elimination_index)
-        small_component_values(radial_index-1) = &
-            & (small_component_rhs(elimination_index) + &
-                & small_equation_coefficients(radial_index)*large_component_values(radial_index)) &
-            & /small_component_pivots(elimination_index)
-        ! Solution of  U*W = Z
-        do
-            radial_index = radial_index - 1
-            elimination_index = elimination_index - 1
-            if (elimination_index <= 0) exit
-            large_component_values(radial_index) = &
-                & (large_component_rhs(elimination_index) &
-                & - large_equation_coupling(elimination_index)*small_component_values(radial_index)) &
-                & /large_component_pivots(elimination_index)
-            small_component_values(radial_index-1) = &
-                & (small_component_rhs(elimination_index) + &
-                    & (1.0_real64-half_step_times_kappa*radial_derivative_over_radius(radial_index)) &
-                & *small_component_values(radial_index) + &
-                small_equation_coefficients(radial_index) &
-                & *large_component_values(radial_index))/small_component_pivots(elimination_index)
+        if (last==0) then
+            issue%reason = "tail_exhausted"
+            return
+        end if
+
+        q(last) = 0
+        issue%reason = "back_substitution"
+        residual = 0
+        do j=last-1,match,-1
+            issue%point = j
+            if (j==last-1) then
+                p(j+1) = rhs_p(j)/pivot_p(j)
+                q(j) = (rhs_q(j)+b(j+1)*p(j+1))/pivot_q(j)
+            else
+                p(j+1) = (rhs_p(j)-coupling(j)*q(j+1))/pivot_p(j)
+                q(j) = (rhs_q(j)+(1-hk*radial_derivative_over_radius(j+1))*q(j+1)+b(j+1)*p(j+1))/pivot_q(j)
+            end if
+            if (.not.all(ieee_is_finite([p(j+1),q(j)]))) return
         end do
-        ! Complete tables with zeroes
-        first_zero_grid_index = last_radial_index + 1
-        large_component_values(first_zero_grid_index:radial_point_count) = 0.0_real64
-        small_component_values(first_zero_grid_index:radial_point_count) = 0.0_real64
-        return
-    end subroutine integrate_radial_inward
+        p(last+1:radial_point_count) = 0
+        q(last+1:radial_point_count) = 0
+        if (recording) then
+            do j=match,last-1
+                d = hk*radial_derivative_over_radius(j)
+                dnext = hk*radial_derivative_over_radius(j+1)
+                terms = [(1+dnext)*p(j+1),a(j+1)*q(j+1),-(1-d)*p(j),a(j)*q(j),-source_p(j)]
+                residual = max(residual,relative_residual(terms))
+                terms = [(1-dnext)*q(j+1),b(j+1)*p(j+1),-(1+d)*q(j),b(j)*p(j),-source_q(j)]
+                residual = max(residual,relative_residual(terms))
+            end do
+            write(output_unit,'(2a,3(a,i0),4(a,es16.8e3))') "SCF inward stage=",trim(issue%stage), &
+                " index=",orbital_index," weakest=",weakest," last=",last," pivot_ratio=",min_pivot, &
+                " growth=",growth," residual=",residual," tail=",current+previous
+        end if
+        issue = radial_issue()
+        failed = .false.
+    contains
+        subroutine track_pivot(pivot,row,peak)
+            real(real64), intent(in) :: pivot,row,peak
+            real(real64) :: ratio
+            ratio = abs(pivot)/max(tiny(row),row)
+            if (ratio<min_pivot) then
+                min_pivot = ratio
+                weakest = j
+            end if
+            growth = max(growth,peak/max(tiny(row),row))
+        end subroutine
+    end subroutine
+
+    pure logical function valid_pivot(value)
+        real(real64), intent(in) :: value
+        valid_pivot = ieee_is_finite(value)
+        if (valid_pivot) valid_pivot = abs(value)>0
+    end function
+
+    pure real(real64) function relative_residual(terms) result(value)
+        real(real64), intent(in) :: terms(:)
+        real(real64) :: scaled(size(terms))
+        scaled = terms/max(tiny(value),maxval(abs(terms)))
+        value = abs(sum(scaled))/max(tiny(value),sum(abs(scaled)))
+    end function
 end module integrate_radial_inward_interface

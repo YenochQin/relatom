@@ -1,0 +1,185 @@
+! Synthetic rows and columns only. No SCF loop or input files.
+program radial_boundaries
+    use iso_fortran_env, only: real64
+    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_negative_inf
+    use ieee_exceptions, only: ieee_get_flag, ieee_invalid, ieee_overflow, ieee_divide_by_zero
+    use grasp_parameters, only: n=>max_radial_points
+    use radial_status, only: positive_finite,radial_issue,match_problem,binding_problem,check_occupations
+    use radial_grid_state, only: radial_grid,radial_grid_derivative,radial_derivative_over_radius, &
+        radial_point_count,transformed_grid_step
+    use radial_dirac_workspace, only: large_equation_coefficients,small_equation_coefficients, &
+        large_radial_source,small_radial_source,trial_large_component,trial_small_component, &
+        trial_orbital_last_grid_index,trial_large_origin_parameter
+    use atomic_calculation_state, only: working_tolerance,speed_of_light_au
+    use orbital_csf_basis, only: orbital_kappa,orbital_count,orbital_energy_parameters
+    use fixed_orbital_flags, only: is_orbital_fixed
+    use scf_iteration_state, only: orbital_occupation_weights
+    implicit none (type, external)
+    type(radial_issue) :: issue
+    logical :: failed,raised
+    real(real64), parameter :: one=1.0_real64
+    real(real64) :: nan
+
+    nan = ieee_value(one,ieee_quiet_nan)
+    if (positive_finite(nan,tiny(one))) error stop "NaN passed pivot check"
+    if (positive_finite(abs(nan),epsilon(one))) error stop "NaN passed norm check"
+    if (positive_finite(tiny(one),tiny(one))) error stop "threshold equality"
+    if (.not.positive_finite(one,epsilon(one))) error stop "ordinary positive norm"
+    working_tolerance = 1.e-8_real64
+    orbital_count = 2
+    orbital_kappa(:2) = 1
+    is_orbital_fixed(:2) = [.true.,.false.]
+    orbital_occupation_weights(:2) = 0
+    call check_occupations(issue)
+    if (issue%orbital/=2) error stop "zero varied occupation"
+    orbital_occupation_weights(2) = nan
+    call check_occupations(issue)
+    if (issue%stage/="occupation") error stop "NaN occupation"
+    orbital_occupation_weights(2) = 2.e-9_real64
+    call check_occupations(issue)
+    if (issue%stage/="") error stop "weak occupation"
+    if (binding_problem(ieee_value(one,ieee_negative_inf),3,2*one,.true.)=="") error stop "negative infinity"
+    if (binding_problem(-one,3,2*one,.true.)/="") error stop "raw lower reset"
+    if (binding_problem(2*one,3,2*one,.false.)/="no_decaying_tail") error stop "binding threshold"
+    if (binding_problem(3*one,4,2*one,.false.)=="") error stop "variation threshold"
+    if (binding_problem(0.0_real64,3,2*one,.false.)=="") error stop "unbound"
+    call check_tail()
+    call check_scaling()
+    call check_projection()
+    call ieee_get_flag(ieee_invalid,raised)
+    if (raised) error stop "invalid arithmetic"
+    call ieee_get_flag(ieee_divide_by_zero,raised)
+    if (raised) error stop "zero division"
+    call ieee_get_flag(ieee_overflow,raised)
+    if (raised) error stop "overflow"
+contains
+    subroutine check_tail()
+        use scf_radial_potentials, only: orbital_y_potential
+        use radial_dirac_coefficients, only: calculate_radial_dirac_coefficients
+        use integrate_radial_inward_interface, only: integrate_radial_inward
+        use integrate_radial_outward_interface, only: integrate_radial_outward
+        real(real64) :: p(n),q(n)
+        integer :: last,m
+        character(32) :: reason
+
+        radial_point_count = 12
+        speed_of_light_au = 5
+        transformed_grid_step = one
+        radial_grid_derivative = one
+        radial_derivative_over_radius = one
+        orbital_energy_parameters(1) = one
+        orbital_y_potential = 2
+        call calculate_radial_dirac_coefficients(1,m,reason)
+        if (m/=0.or.reason/="no_sign_change") error stop "no turn"
+        orbital_y_potential(2:) = 0
+        call calculate_radial_dirac_coefficients(1,m,reason)
+        if (m/=2.or.reason/="inside_origin") error stop "early turn"
+        orbital_y_potential(2:10) = 2
+        call calculate_radial_dirac_coefficients(1,m,reason)
+        if (m/=11.or.reason/="insufficient_tail") error stop "late turn"
+        orbital_y_potential(10) = 0
+        call calculate_radial_dirac_coefficients(1,m,reason)
+        if (m/=10.or.reason/="") error stop "last legal turn"
+        if (match_problem(n,n)=="") error stop "capacity endpoint"
+        p = 0
+        q = 0
+        call integrate_radial_outward(1,11,p,q,failed)
+        if (.not.failed) error stop "outward grid"
+        call integrate_radial_inward(1,12,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="insufficient_tail") error stop "inward grid"
+        large_equation_coefficients = 0
+        small_equation_coefficients = 0
+        large_radial_source = 0
+        small_radial_source = 0
+        radial_derivative_over_radius = 0
+        call integrate_radial_inward(1,10,p,q,last,failed,issue,.false.)
+        if (failed.or.last/=11) error stop "natural decay at last row"
+        radial_derivative_over_radius(7) = -2
+        call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="small_pivot".or.issue%point/=7) error stop "zero Q pivot"
+        radial_derivative_over_radius = 0
+        large_equation_coefficients(7) = 1
+        small_equation_coefficients(8) = -1
+        call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="large_pivot") error stop "zero P pivot"
+        small_equation_coefficients(8) = nan
+        call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="nonfinite_row") error stop "nonfinite row"
+        large_equation_coefficients = 0
+        small_equation_coefficients = 0
+        p(7) = 1
+        call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="tail_exhausted".or.issue%point/=11) error stop "short grid"
+        radial_point_count = n
+        call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
+        if (.not.failed.or.issue%reason/="tail_exhausted".or.issue%point/=n-1) error stop "full grid"
+    end subroutine
+
+    subroutine check_scaling()
+        use radial_trial_control, only: trial_norm,normalize_trial
+        use radial_quadrature_weights, only: endpoint_weight,odd_interior_weight,middle_weight,shared_endpoint_weight
+        use scf_diagnostics, only: extension_probability
+        integer :: e,point
+        real(real64) :: old(4,2),new(4,2)
+        real(real64) :: length
+
+        radial_grid(:3) = [0,1,2]
+        radial_grid_derivative = 1
+        endpoint_weight = 0
+        odd_interior_weight = 0
+        middle_weight = 0
+        shared_endpoint_weight = 0
+        trial_orbital_last_grid_index = 3
+        trial_small_component = 0
+        trial_large_component = 0
+        do e=-800,800,800
+            trial_large_component(2:3) = scale(one,e)
+            trial_large_origin_parameter = scale(one,e)
+            call trial_norm(length,failed)
+            if (failed.or.abs(length-scale(one,e))>0) error stop "scaled norm"
+            if (abs(trial_large_component(2)-scale(one,e))>0) error stop "raw trial mutated"
+            call normalize_trial(length)
+            if (abs(trial_large_component(2)-one)+abs(trial_large_origin_parameter-one)>0) error stop "normalized"
+        end do
+        trial_large_component = 0
+        call trial_norm(length,failed)
+        if (.not.failed) error stop "zero norm"
+        trial_small_component(2) = nan
+        call trial_norm(length,failed,point)
+        if (.not.failed.or.point/=2) error stop "nonfinite Q"
+        old = 0
+        new = 0
+        new(2:4,1) = [50,2,4]
+        length = extension_probability([0.0_real64,one,2*one,3*one],old,new,2)
+        if (abs(length-12)>0) error stop "extension included shared endpoint"
+    end subroutine
+
+    subroutine check_projection()
+        use radial_wavefunctions, only: set=>current_radial_orbitals,allocate_radial_orbital_set
+        use scf_orbital_order, only: orbital_update_order
+        use correlation_orbital_flags, only: is_correlation_orbital
+        use orthogonalize_same_kappa_orbitals_interface, only: orthogonalize_same_kappa_orbitals
+        integer :: status
+
+        call allocate_radial_orbital_set(set,2,status)
+        if (status/=0) error stop "allocation"
+        set%last_grid_index = 3
+        set%large_components(2:3,:) = 1
+        orbital_update_order(:2) = [1,2]
+        is_correlation_orbital(:2) = .false.
+        orbital_energy_parameters(2) = 0
+        call orthogonalize_same_kappa_orbitals(2,2,.true.,issue)
+        if (issue%reason/="invalid_sort_denominator") error stop "sort"
+        call orthogonalize_same_kappa_orbitals(2,2,.false.,issue)
+        if (issue%reason/="invalid_projected_norm") error stop "dependent column"
+        set%small_components(2:3,2) = one
+        call orthogonalize_same_kappa_orbitals(2,2,.false.,issue)
+        if (issue%reason/="empty_tail") error stop "zero P tail"
+        set%large_components(2:3,2) = one
+        set%large_components(3,2) = one+1.e-10_real64
+        set%small_components(2:3,2) = 1.e-10_real64
+        call orthogonalize_same_kappa_orbitals(2,2,.false.,issue,.true.)
+        if (issue%stage/="") error stop "finite small projection"
+        deallocate(set)
+    end subroutine
+end program

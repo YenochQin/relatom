@@ -9,11 +9,13 @@ module sparse_density
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
     private
-    public :: block_density, configure_density, cache_budget, density_policy, report_fallback
+    public :: density_phase, block_density, configure_density, cache_budget, density_policy, report_fallback
 
     type :: block_density
         character(8) :: mode = "direct"
         integer :: block = 0
+        ! Nonzero only on an uncached diagnostic scan.
+        integer :: phase_orbitals(2) = 0
         logical :: eol = .false.
         integer(int64) :: bytes = 0, evaluations = 0, hits = 0
         real(real64), allocatable :: values(:)
@@ -77,6 +79,24 @@ contains
         call report_fallback(block,trim(density_policy)//" to direct",needed,available)
     end subroutine
 
+    ! C' = D C for all roots implies rho' = D rho D. The signs come from
+    ! the actual two CSFs, independently of the radial integral labels.
+    integer function density_phase(orbitals,block,row,column) result(factor)
+        use csf_quantum_queries, only: csf_occupation
+        use symmetry_block_offsets, only: csf_offsets_by_block
+        integer, intent(in) :: orbitals(2),block,row,column
+        integer :: offset,i,k
+
+        factor = 1
+        if (row==column) return
+        offset = csf_offsets_by_block(block)
+        do i=1,2
+            k = orbitals(i)
+            if (k==0) cycle
+            if (mod(csf_occupation(k,row+offset)+csf_occupation(k,column+offset),2)==1) factor = -factor
+        end do
+    end function
+
     subroutine lookup(self,position,value,is_diagonal,column_hint)
         class(block_density), intent(inout) :: self
         integer, intent(in) :: position
@@ -103,6 +123,7 @@ contains
         is_diagonal = row == column
         block_index = self%block
         value = csf_density_matrix_element(self%eol,row,column,block_index)
+        if (self%phase_orbitals(1)>0) value = value*density_phase(self%phase_orbitals,block_index,row,column)
         self%evaluations = self%evaluations+1
     end subroutine
 end module sparse_density

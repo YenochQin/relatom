@@ -37,6 +37,7 @@ contains
         ! Local declarations
         integer :: principal_quantum_number, kappa, absolute_kappa, orbital_angular_momentum, &
             target_node_count, relativistic_radial_quantum_number, computed_node_count
+        character(32) :: match_reason
         integer :: matching_iteration_index, matching_grid_index, radial_equation_type, segment_start_grid_index, tail_grid_index
         real(real64) :: radial_matching_tolerance, speed_of_light_squared, inverse_speed_of_light, &
             absolute_kappa_as_real, kappa_squared, charge_over_speed_of_light, coulomb_origin_exponent, &
@@ -117,7 +118,13 @@ contains
                 return
             end if
             ! Recompute the Dirac coefficients and matching point for each trial energy.
-            call calculate_radial_dirac_coefficients (orbital_index, matching_grid_index)
+            call calculate_radial_dirac_coefficients(orbital_index,matching_grid_index,match_reason)
+            if (match_reason/="") then
+                write(*,'(a,i0,a,i0,2a)') "Estimator match failure index=",orbital_index, &
+                    " point=",matching_grid_index," reason=",trim(match_reason)
+                solve_failed = .true.
+                return
+            end if
             radial_equation_type = 1
             call solve_radial_origin (orbital_index, radial_equation_type, orbitals%origin_parameters(orbital_index), &
                 & orbitals%large_components(:, &

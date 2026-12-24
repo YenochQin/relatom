@@ -8,7 +8,7 @@ module solve_radial_eigenvalue_interface
 contains
 
     ! Estimate the trial orbital energy from the exchange, direct and kinetic radial integrals.
-    real(real64) function solve_radial_eigenvalue (orbital_index)
+    real(real64) function solve_radial_eigenvalue (orbital_index,terms)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state, only: speed_of_light_au
@@ -23,6 +23,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: orbital_index
+        real(real64), optional, intent(out) :: terms(5)
 
         ! Local declarations
         integer :: radial_index
@@ -73,6 +74,7 @@ contains
         piece5 = speed_of_light_au*piece5/transformed_grid_step
         ! Assembly
         solve_radial_eigenvalue = piece1 + piece2 + piece3 + piece4 + piece5
+        if (present(terms)) terms = [piece1,piece2,piece3,piece4,piece5]
         return
     end function solve_radial_eigenvalue
 end module solve_radial_eigenvalue_interface

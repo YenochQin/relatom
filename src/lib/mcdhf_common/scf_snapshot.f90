@@ -126,7 +126,8 @@ contains
     ! Compare the initialized backend with the producer, including every
     ! grid row and the rank-ordered hashes of the actual angular shards.
     subroutine controls(self,unit,reading)
-        use scf_policy, only: multiplier_policy,damping_policy,extra_update_policy,guarded_radial_updates,stopping_mode
+        use scf_policy, only: multiplier_policy,damping_policy,extra_update_policy,guarded_radial_updates,stopping_mode, &
+            correlation_phase
         use scf_orbital_order, only: orbital_update_order
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count,nuclear_model_parameters
         use correlation_orbital_flags, only: is_correlation_orbital
@@ -147,6 +148,7 @@ contains
         end do
         write(line,'(4(a,1x),2l2)') trim(multiplier_policy),trim(damping_policy),trim(extra_update_policy), &
             trim(stopping_mode),guarded_radial_updates,enforce_orbital_orthogonality
+        if (correlation_phase=="overlap") line = trim(line)//" overlap"
         call record()
         write(line,'(6es26.17e3)') nuclear_charge,speed_of_light_au,working_tolerance,radial_grid_scale, &
             transformed_grid_step,asymptotic_grid_step

@@ -10,6 +10,8 @@ add_library(mpi_module STATIC
     mpi_element_counts.f90
     mpi_mcp_calculation_input.f90
     mpi_state.f90
+    mpi_radial_status.f90
+    mpi_origin_partners.f90
     mpi_runtime.f90
     mpi_run_logging.f90
     mpi_utilities.f90

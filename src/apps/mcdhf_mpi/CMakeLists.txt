@@ -10,6 +10,7 @@ add_executable(mcdhf_mpi
     read_eol_average_options_mpi.f90
     read_scf_options_mpi.f90
     calculate_lagrange_multipliers_mpi.f90
+    scf_phase_probe_mpi.f90
     improve_orbital_mpi.f90
     update_scf_mixing_mpi.f90
     load_csf_basis_data_mpi.f90

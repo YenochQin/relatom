@@ -26,7 +26,26 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/mcdhf_mpi"
 
 在[终端报告](../src/apps/mcdhf/README.md#terminal-report)中，先看 `SCF result` 的停止原因、最差轨道和能量变化。
 分块能量表右侧的 `Block` 与 `J/parity` 用于区分不同块中的同号能级。默认只在末尾打印 ASF 主成分和占据数。
-如需逐轮数据，在默认设置问题输入 `s`，下一行输入 `joint`，再按原问题继续。
+逐更新正交化 EOL 的[关联轨道定相](../src/apps/mcdhf/README.md#关联轨道定相)默认使用 `overlap`。复现历史原点规则时，在默认设置问题输入 `f`，下一行输入 `origin`，再继续原应答。
+轨道阻尼默认 `adaptive`，先用相对阻尼，达到[反弹条件](../src/apps/mcdhf/README.md#自适应阻尼恢复)才进入恢复。
+在状态名后回答 `y` 即可采用默认策略。若需同时记录逐轮诊断，依次回答 `s`、`joint`、`y`。
+核对 EOL 摘要中的 `SCF policy multiplier=smooth damping=adaptive` 与 `SCF correlation_phase=overlap`。
+
+需要关闭反弹恢复以复现旧阻尼时，状态名后依次输入以下各行，再继续选择根和轨道。
+
+```text
+p
+smooth
+relative
+scaled
+standard
+y
+```
+
+历史应答、日志或脚本若没有指定阻尼，重新运行时采用当前程序默认值。回放旧快照须匹配原阻尼和定相。
+只有完成双通过的变分层才向后传递。
+方法 3 失败时检查 `SCF radial_failure` 及标准错误，Davidson 失败时另查分块和状态码。
+程序在对角化之前可能已经写出 WFN。单有文件或正常退出不能说明双收敛，失败和超限产物仅供诊断或重启。
 
 计算后检查 `name.rmcdhf.summary`、`name.rmcdhf.log` 和终端的迭代信息。
 `name.wfn` 是优化后轨道，`name.mix` 是 MCDHF 混合系数。

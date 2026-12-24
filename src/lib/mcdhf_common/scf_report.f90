@@ -9,6 +9,7 @@ module scf_report
     use fixed_orbital_flags, only: is_orbital_fixed
     implicit none (type, external)
     private
+    public :: report_radial_issue
     public :: report_trial_failure, report_failure, orbital_label
     public :: report_input, report_output, report_mixing, report_result, report_constraints, report_pair
     character(*), parameter :: input_stage="Input", angular_stage="Spin-angular coefficients", &
@@ -101,6 +102,20 @@ contains
         flush(output_unit)
         call write_line(error_unit,"Error ["//scf_stage//"] "//message)
         flush(error_unit)
+    end subroutine
+
+    subroutine report_radial_issue(issue,iteration,update)
+        use radial_status, only: radial_issue
+        use scf_iteration_state, only: radial_solution_methods
+        type(radial_issue), intent(in) :: issue
+        integer, intent(in) :: iteration,update
+        integer :: k
+
+        k = issue%orbital
+        write(output_unit,'(3a,i0,4a,4(a,i0))') "SCF radial_failure orbital=",trim(orbital_label(k)), &
+            " method=",radial_solution_methods(k)," stage=",trim(issue%stage)," reason=",trim(issue%reason), &
+            " rank=",issue%rank," iter=",iteration," update=",update," point=",issue%point
+        flush(output_unit)
     end subroutine
 
     subroutine report_trial_failure(orbital,method)

@@ -1,5 +1,6 @@
 ! Recompute diagonal terms and replay unnormalized group sums for one orbital.
 module angular_potential_replay
+    use radial_status, only: positive_finite
     implicit none (type, external)
 
     ! Module interface
@@ -9,7 +10,8 @@ module angular_potential_replay
 contains
 
     ! Form direct, exchange, and off-diagonal one-electron coefficients for the current orbital.
-    subroutine replay_potential(extended_optimal_level, orbital_index, mpi_rank, mpi_process_count, clock, report)
+    subroutine replay_potential(extended_optimal_level, orbital_index, mpi_rank, mpi_process_count, clock, report, &
+        density_flips,group_sums)
         ! Module dependencies
         use angular_verification, only: log_bits, verification_enabled
         use angular_reader, only: decode_mcp_label
@@ -39,6 +41,9 @@ contains
 
         ! Arguments
         integer, intent(in) :: orbital_index, mpi_rank, mpi_process_count
+        integer, optional, intent(in) :: density_flips(2)
+        real(real64), optional, intent(out) :: group_sums(2,2)
+        logical :: direct_scan
         logical, intent(in) :: extended_optimal_level
         procedure(wall_clock) :: clock
         procedure(channel_report) :: report
@@ -61,7 +66,12 @@ contains
         real(real64) :: current_orbital_weight, diagonal_density_sum, direct_potential_coefficient, &
             & exchange_potential_coefficient, contracted_coefficient, potential_setup_start_time
 
-        if (on_demand) then
+        ! Phase probes always reread the local groups. Never consume a
+        ! contraction table built for a different phase convention.
+        direct_scan = on_demand.or.present(density_flips).or.present(group_sums)
+        if (present(density_flips)) direct_density%phase_orbitals = density_flips
+        if (present(group_sums)) group_sums = 0
+        if (direct_scan) then
             allocate(window%positions(demand_capacity),window%values(demand_capacity),stat=status)
             if (status /= 0) call fail_file_io("Replay group",status,"Cannot allocate minimum window")
             direct_density%eol = extended_optimal_level
@@ -74,6 +84,7 @@ contains
         current_orbital_kappa = orbital_kappa(orbital_index)
         current_orbital_two_j = orbital_two_j(orbital_index)
         current_orbital_weight = orbital_occupation_weights(orbital_index)
+        if (.not.positive_finite(current_orbital_weight)) error stop "Invalid potential occupation"
 
         ! Accumulate direct potential coefficients from the diagonal density.
 
@@ -332,7 +343,7 @@ contains
                 end do
             end do
         end do
-        if (verification_enabled) then
+        if (verification_enabled.and..not.present(density_flips)) then
             do coefficient_index = 1, direct_coefficient_count
                 call log_bits("DA",orbital_index,0,coefficient_index,int(direct_orbital_indices(coefficient_index), &
                     & int64),direct_coefficients(coefficient_index))
@@ -383,7 +394,7 @@ contains
         subroutine begin_groups(block_index, mcp_channel_index)
             integer, intent(in) :: block_index, mcp_channel_index
             csf_count = csf_counts_by_block(block_index)
-            if (on_demand) then
+            if (direct_scan) then
                 direct_density%block = block_index
                 call start_channel(scan,block_index,mcp_channel_index,clock)
                 scan%density_mode = "demand"
@@ -395,7 +406,7 @@ contains
 
         logical function advance_group() result(has_next_group)
             integer :: orbitals(4)
-            if (on_demand) then
+            if (direct_scan) then
                 do while (next_group(scan,orbitals,clock))
                     if (any(orbitals == orbital_index)) then
                         packed_integral_label = scan%group%label
@@ -415,15 +426,23 @@ contains
 
         real(real64) function normalized_sum(block_index, mcp_channel_index) result(normalized_group_coefficient)
             integer, intent(in) :: block_index, mcp_channel_index
-            if (on_demand) then
+            real(real64) :: absolute_sum
+            integer :: channel
+            if (present(group_sums)) then
+                call contract_group(scan,window,direct_density,clock,normalized_group_coefficient,absolute_sum)
+                channel = merge(1,2,mcp_channel_index==31)
+                group_sums(:,channel) = group_sums(:,channel)+[normalized_group_coefficient,absolute_sum]
+            else if (direct_scan) then
                 call contract_group(scan,window,direct_density,clock,normalized_group_coefficient)
             else
                 normalized_group_coefficient = contracted_values(group_index)
             end if
-            if (verification_enabled) call log_bits("group",orbital_index,block_index,mcp_channel_index, &
+            if (verification_enabled.and..not.present(density_flips)) &
+                call log_bits("group",orbital_index,block_index,mcp_channel_index, &
                 & int(packed_integral_label,int64),normalized_group_coefficient)
             normalized_group_coefficient = 0.5_real64*normalized_group_coefficient/current_orbital_weight
-            if (verification_enabled) call log_bits("normalized",orbital_index,block_index,mcp_channel_index, &
+            if (verification_enabled.and..not.present(density_flips)) &
+                call log_bits("normalized",orbital_index,block_index,mcp_channel_index, &
                 int(packed_integral_label,int64),normalized_group_coefficient)
         end function normalized_sum
     end subroutine replay_potential

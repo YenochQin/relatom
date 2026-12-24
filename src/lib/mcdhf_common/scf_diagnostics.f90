@@ -3,7 +3,9 @@
 module scf_diagnostics
     use iso_fortran_env, only: real64, output_unit
     use ieee_arithmetic, only: ieee_is_finite
+    use radial_status, only: positive_finite
     use scf_stopping, only: energy_label, energy_passed, energy_scale
+    use scf_damping_control, only: norm_history
     use scf_policy, only: stopping_mode
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels, orbital_kappa
     use fixed_orbital_flags, only: is_orbital_fixed
@@ -17,8 +19,8 @@ module scf_diagnostics
     use scf_damping_factors, only: mixing_damping_factors
     implicit none (type, external)
     private
-    public :: local_hamiltonian_square
-    public :: sweep_trace, spinor_change, report_block_residuals
+    public :: local_hamiltonian_square,inner
+    public :: sweep_trace, spinor_change, report_block_residuals, extension_probability
 
     type :: sweep_trace
         type(radial_orbital_set) :: previous
@@ -27,6 +29,8 @@ module scf_diagnostics
         integer :: iteration = 0, update = 0, attempt = 0
         logical :: extra = .false., samples = .false.
         real(real64), allocatable :: before_update(:,:)
+        type(norm_history), allocatable :: norms(:)
+        real(real64) :: old_origin
         real(real64) :: prior_weight = 0, prior_change = 0
     contains
         procedure :: start => start_sweep
@@ -141,6 +145,7 @@ contains
 
         self%update = self%update+1
         self%attempt = 0
+        self%old_origin = orbitals%origin_parameters(index)
         self%prior_weight = orbital_damping_factors(index)
         self%prior_change = previous_orbital_energy_changes(index)
         write(output_unit,'(3(a,i0),a,l1)') "SCF update iter=",self%iteration," update=",self%update, &
@@ -194,9 +199,10 @@ contains
         integer, intent(in) :: index
         character(*), intent(in) :: name
         integer :: i,j,saved_last
-        real(real64) :: saved(size(radial_workspace_a)),production
+        real(real64) :: saved(size(radial_workspace_a)),production,gram_error
         real(real64) :: x(radial_point_count,2),y(radial_point_count,2)
 
+        gram_error = 0
         saved_last = integration_last_index
         saved = radial_workspace_a
         do i=1,orbital_count
@@ -206,12 +212,14 @@ contains
                 if (orbital_kappa(j)/=orbital_kappa(index)) cycle
                 call copy_spinor(orbitals,j,y)
                 production = integrate_weighted_radial_overlap(i,j,0)
+                gram_error = max(gram_error,abs(production-merge(1.0_real64,0.0_real64,i==j)))
                 write(output_unit,'(4(a,i0),2a,2(a,es25.17e3))') "SCF gram iter=",self%iteration, &
                     " update=",self%update," i=",i," j=",j," stage=",name," production=",production, &
                     " trapezoid=",inner(radial_grid(:radial_point_count),x,y)
             end do
         end do
         radial_workspace_a = saved
+        write(output_unit,'(a,i0,2a,a,es25.17e3)') "SCF gram_error index=",index," stage=",name," max=",gram_error
         integration_last_index = saved_last
     end subroutine
 
@@ -225,10 +233,27 @@ contains
         call self%gram(index,name)
         call copy_spinor(orbitals,index,current)
         call spinor_change(radial_grid(:radial_point_count),self%before_update,current,change,peak,phase)
-        write(output_unit,'(3(a,i0),2a,2(a,i0),2(a,es25.17e3))') "SCF stage iter=",self%iteration, &
+        write(output_unit,'(3(a,i0),2a,a,es25.17e3)') "SCF phase iter=",self%iteration, &
+            " update=",self%update," index=",index," stage=",name, &
+            " overlap=",inner(radial_grid(:radial_point_count),self%before_update,current)
+        write(output_unit,'(3(a,i0),2a,2(a,i0),4(a,es25.17e3))') "SCF stage iter=",self%iteration, &
             " update=",self%update," index=",index," stage=",name," last=",orbitals%last_grid_index(index), &
-            " phase=",phase," l2=",change," peak=",peak
+            " phase=",phase," l2=",change," peak=",peak, &
+            " old_origin=",self%old_origin," origin=",orbitals%origin_parameters(index)
     end subroutine
+
+    pure real(real64) function extension_probability(grid,old,trial,common) result(tail)
+        real(real64), intent(in) :: grid(:),old(:,:),trial(:,:)
+        integer, intent(in) :: common
+        integer :: j
+        real(real64) :: delta(2)
+
+        tail = 0
+        do j=common+1,size(grid)
+            delta = trial(j,:)-old(j,:)
+            tail = tail+0.5_real64*(grid(min(j+1,size(grid)))-grid(j-1))*dot_product(delta,delta)
+        end do
+    end function
 
     subroutine report_trial(self,index,raw_norm,damping,old_energy,evaluated)
         use orbital_csf_basis, only: orbital_energy_parameters, previous_orbital_energy_changes
@@ -237,9 +262,17 @@ contains
         integer, intent(in) :: index
         real(real64), intent(in) :: raw_norm,damping,old_energy
         logical, intent(in) :: evaluated
-        real(real64) :: old(radial_point_count,2), trial(radial_point_count,2), change, peak, projected
+        real(real64) :: old(radial_point_count,2), trial(radial_point_count,2), change, peak, projected, tail
+        integer :: common
         integer :: last,phase
 
+        if (.not.allocated(self%norms)) allocate(self%norms(orbital_count))
+        associate(history => self%norms(index))
+            call history%observe(raw_norm)
+            if (history%large > 0) write(output_unit,'(5(a,i0),a,l1)') "SCF large_norm iter=",self%iteration, &
+                " update=",self%update," index=",index," consecutive=",history%large," rises=",history%rising, &
+                " warning=",history%rising >= 2
+        end associate
         write(output_unit,'(3(a,i0),a,l1,6(a,es25.17e3))') "SCF damping iter=",self%iteration, &
             " update=",self%update," index=",index," evaluated=", &
             evaluated, &
@@ -252,9 +285,15 @@ contains
         trial(:last,1) = trial_large_component(:last)
         trial(:last,2) = trial_small_component(:last)
         call spinor_change(radial_grid(:radial_point_count),old,trial,change,peak,phase)
+        common = min(last,orbitals%last_grid_index(index))
+        ! Exclude the shared endpoint from the full-grid trapezoidal weights.
+        tail = extension_probability(radial_grid(:radial_point_count),old,trial,common)
+        write(output_unit,'(3(a,i0),2(a,es25.17e3))') "SCF support iter=",self%iteration, &
+            " index=",index," common_last=",common," full_l2=",change," tail_probability=",tail
         projected = projected_change(index,radial_grid(:radial_point_count),old,trial)
         self%max_trial = max(self%max_trial,change)
-        if (projected < 0 .or. .not.ieee_is_finite(projected)) self%max_projected = -1
+        if (.not.ieee_is_finite(projected)) projected = -1
+        if (projected < 0) self%max_projected = -1
         if (self%max_projected >= 0) self%max_projected = max(self%max_projected,projected)
         write(output_unit,'(a,i0,a,i0,a,i0,a,i0,a,i0,7(a,es25.17e3))') &
             "SCF trial iter=",self%iteration," index=",index," method=",radial_solution_methods(index), &
@@ -388,7 +427,8 @@ contains
                         energy = mean_energy_by_block(block)+shifted_eigenvalues(first+k)
                         root_norm = norm2(v)
                         denominator = (matrix_norm+abs(energy))*root_norm
-                        if (.not.ieee_is_finite(denominator).or.denominator<=0.or.root_norm<=sqrt(tiny(root_norm))) &
+                        if (.not.positive_finite(denominator).or. &
+                            .not.positive_finite(root_norm,sqrt(tiny(root_norm)))) &
                             error stop "Cannot scale saved eigenpair"
                         residual = norm2(image)
                         peak = maxloc(abs(image),dim=1)

@@ -1,5 +1,6 @@
 ! Add the Lagrange-multiplier terms that constrain orbital overlaps.
 module apply_lagrange_constraints_interface
+    use radial_status, only: positive_finite
     implicit none (type, external)
 
     ! Module interface
@@ -9,7 +10,8 @@ contains
 
     ! Scale the multiplier source by the orbital occupation and the speed of light.
     ! Divide the shared term by the process count before MPI sums the rank-local exchange sources.
-    subroutine apply_lagrange_constraints(orbital_index, mpi_process_count)
+    subroutine apply_lagrange_constraints(orbital_index, mpi_process_count, frozen_flips)
+        use scf_phase_analysis, only: phase_sign
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: orbital_index_radix
@@ -24,6 +26,7 @@ contains
         ! Arguments
         integer, intent(in) :: orbital_index
         integer, intent(in) :: mpi_process_count
+        integer, optional, intent(in) :: frozen_flips(2)
 
         ! Local constants
 
@@ -33,6 +36,7 @@ contains
         real(real64) :: eps, multiplier_normalization, rank_normalization, scaled_multiplier, radius_weighted_multiplier
 
         if (lagrange_multiplier_count == 0) return
+        if (.not.positive_finite(orbital_occupation_weights(orbital_index))) error stop "Invalid multiplier occupation"
         eps = working_tolerance*0.01_real64
         multiplier_normalization = 1.0_real64/(orbital_occupation_weights(orbital_index)*speed_of_light_au)
         ! Retain the previous multiplication order for every included source.
@@ -52,6 +56,9 @@ contains
             ! Screen the physical source before partitioning it over ranks.
             if (abs(lagrange_multiplier_values(multiplier_index)*multiplier_normalization) < eps) cycle
             scaled_multiplier = lagrange_multiplier_values(multiplier_index)*rank_normalization
+            ! B changes the partner alone. In C the multiplier has the
+            ! same sign factor as its partner, so the two signs cancel.
+            if (present(frozen_flips)) scaled_multiplier = scaled_multiplier*phase_sign(partner_orbital_index,frozen_flips)
             partner_last_grid_index = current_radial_orbitals%last_grid_index(partner_orbital_index)
             do radial_index = 1, partner_last_grid_index
                 radius_weighted_multiplier = scaled_multiplier*radial_grid(radial_index)

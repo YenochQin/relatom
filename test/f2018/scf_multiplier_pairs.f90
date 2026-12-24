@@ -143,5 +143,11 @@ contains
         tol = 32*epsilon(coefficient)*abs(coefficient)
         if (any(abs(large_exchange_source(:4)*rank_count+2*expected)>tol)) error stop "P source threshold or sign"
         if (any(abs(small_exchange_source(:4)*rank_count+3*expected)>tol)) error stop "Q source threshold or sign"
+        ! Flipping the partner with a frozen multiplier must reverse the source.
+        large_exchange_source = 0
+        small_exchange_source = 0
+        call apply_lagrange_constraints(a,rank_count,[3-a,0])
+        if (any(abs(large_exchange_source(:4)*rank_count-2*expected)>tol)) error stop "frozen phase P"
+        if (any(abs(small_exchange_source(:4)*rank_count-3*expected)>tol)) error stop "frozen phase Q"
     end subroutine
 end program

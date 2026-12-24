@@ -8,16 +8,18 @@ module scf_policy
     ! Build-time defaults, shared by serial and MPI. Only an explicit
     ! request at the settings prompt opens the policy dialogue.
     character(choice_length), parameter, public :: policy_defaults(*) = [character(choice_length) :: &
-        "smooth", "relative", "scaled", "standard", ""]
-    ! A blank last field selects the default without enabling detailed diagnostics.
+        "smooth", "adaptive", "scaled", "standard", "", "overlap"]
+    ! A blank fifth field selects the default without enabling detailed diagnostics.
     character(*), parameter :: default_stopping_mode = "joint"
     character(choice_length), public, protected :: stopping_mode = default_stopping_mode
+    character(choice_length), public, protected :: correlation_phase = policy_defaults(6)
     logical, public, protected :: detailed_scf = .false.
     character(choice_length), public, protected :: multiplier_policy = policy_defaults(1), &
         damping_policy = policy_defaults(2), extra_update_policy = policy_defaults(3)
     logical, public, protected :: guarded_radial_updates = policy_defaults(4)=="guarded"
     real(real64), public, protected :: fixed_weight = -1.0_real64
     public :: read_scf_settings, record_scf_settings, write_scf_policy, configure_scf_policy
+    public :: resolve_default_phase
     public :: initial_extra_updates, update_damping, difference_weight
     public :: read_orthogonalization_order
 contains
@@ -52,21 +54,35 @@ contains
         procedure(abort_input), optional :: abort_handler
         character(72), parameter :: questions(*) = [character(72) :: &
             "SCF multiplier (smooth, hybrid, sum)", &
-            "Orbital damping (relative, adaptive, consecutive, fixed=0.25)", &
+            "Orbital damping (adaptive, relative, consecutive, fixed=0.25)", &
             "Extra updates (scaled, extended, nonnegative integer)", &
             "Correlation radial protection (standard, guarded)"]
         character(:), allocatable :: answer
         integer :: i, invalid
 
         choices = policy_defaults
+        ! Preserve omission through MPI broadcast until the EOL and orthogonality options are known.
+        choices(6) = ""
         call configure_scf_policy(choices,invalid)
         if (invalid /= 0) call fail_input_answer(0,"SCF policy defaults",abort_handler)
         do
-            call ask("Default settings? (y/n, p for SCF policy, s for stopping and diagnostics)")
+            call ask("Default settings? (y/n, p for SCF policy, s for stopping and diagnostics, f for phase)")
             if (len(answer)>0) answer = answer(1:1)
             select case (answer)
             case ("y","Y","n","N")
                 exit
+            case ("f","F")
+                do
+                    call ask("Correlation phase (overlap, origin) ["//trim(policy_defaults(6))//"]")
+                    if (len(answer)==0) answer = policy_defaults(6)
+                    if (len(answer)<=choice_length) then
+                        choices(6) = answer
+                        call configure_scf_policy(choices,invalid)
+                        if (invalid==0) exit
+                    end if
+                    write(error_unit,'(a)') "Invalid correlation phase. Please try again."
+                end do
+                cycle
             case ("s","S")
                 do
                     call ask("SCF stopping (legacy, joint, joint2, fixed) ["//default_stopping_mode//"]")
@@ -100,7 +116,7 @@ contains
                 end do
                 exit
             case default
-                write(error_unit,'(a)') "Enter y, n, p or s."
+                write(error_unit,'(a)') "Enter y, n, p, s or f."
             end select
         end do
         use_defaults = answer=="y" .or. answer=="Y"
@@ -132,6 +148,10 @@ contains
             write(unit,'(a)') "s            ! SCF stopping and diagnostics"
             write(unit,'(a)') trim(choices(5))
         end if
+        if (choices(6)/="") then
+            write(unit,'(a)') "f            ! Correlation phase"
+            write(unit,'(a)') trim(choices(6))
+        end if
         if (any(choices(:4) /= policy_defaults(:4))) then
             write(unit,'(a)') "p            ! SCF policy"
             do i=1,4
@@ -141,10 +161,21 @@ contains
         write(unit,'(a)') merge("y","n",use_defaults)//"            ! Default settings"
     end subroutine record_scf_settings
 
+    subroutine resolve_default_phase(requested, eol, per_update)
+        character(*), intent(in) :: requested
+        logical, intent(in) :: eol, per_update
+
+        ! Explicit overlap requests still go through the solver's compatibility checks.
+        if (requested/="") return
+        correlation_phase = policy_defaults(6)
+        if (.not.eol.or..not.per_update) correlation_phase = "origin"
+    end subroutine resolve_default_phase
+
     subroutine write_scf_policy()
         write(output_unit,'(4a)') "SCF policy multiplier=",trim(multiplier_policy)," damping=",trim(damping_policy)
         write(output_unit,'(2a)') "SCF extra_updates=",trim(extra_update_policy)
         write(output_unit,'(2a)') "SCF stopping mode=",trim(stopping_mode)
+        write(output_unit,'(2a)') "SCF correlation_phase=",trim(correlation_phase)
         if (guarded_radial_updates) write(output_unit,'(a)') "SCF correlation radial guard enabled"
     end subroutine write_scf_policy
 
@@ -212,6 +243,10 @@ contains
         case default
             return
         end select
+        invalid = 6
+        correlation_phase = choices(6)
+        if (correlation_phase=="") correlation_phase = policy_defaults(6)
+        if (correlation_phase/="origin".and.correlation_phase/="overlap") return
         invalid = 0
     end subroutine configure_scf_policy
 

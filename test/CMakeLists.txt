@@ -352,6 +352,9 @@ if(Python3_Interpreter_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/test_compare_scf_stopping.py")
     set_tests_properties(scf_stopping_analysis PROPERTIES TIMEOUT 60
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME scf_cycle_screen COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_cycle_screen.py")
+    set_tests_properties(scf_cycle_screen PROPERTIES ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     add_test(NAME scf_stop_screen COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/test_scf_stop_screen.py")
     add_test(NAME scf_history_analysis COMMAND "${Python3_EXECUTABLE}" -B

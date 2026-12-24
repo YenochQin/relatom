@@ -9,6 +9,7 @@ add_library(grasp_shared STATIC
     transition_block_indices.f90
     angular_coefficient_buffer_state.f90
     radial_difference_coefficients.f90
+    radial_status.f90
     numeric_constants.f90
     closed_core_subshells.f90
     correlation_orbital_flags.f90

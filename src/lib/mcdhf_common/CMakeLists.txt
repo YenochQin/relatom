@@ -22,6 +22,7 @@ add_library(rmcdhf_common STATIC
     exchange_angular_coefficient.f90
     find_least_consistent_orbital.f90
     finish_summary.f90
+    scf_phase_analysis.f90
     scf_diagnostics.f90
     scf_eta_decomposition.f90
     scf_radial_assessment.f90
@@ -41,6 +42,7 @@ add_library(rmcdhf_common STATIC
     solve_radial_eigenvalue.f90
     solve_radial_orbital.f90
     radial_trial_control.f90
+    scf_cycle_detection.f90
     scf_damping_control.f90
     update_trial_orbital_energy.f90
     write_csf_weights.f90

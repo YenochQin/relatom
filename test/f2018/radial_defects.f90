@@ -160,6 +160,7 @@ contains
             radial_grid_derivative
         use orbital_csf_basis, only: orbital_kappa,orbital_energy_parameters
         use scf_radial_potentials, only: orbital_y_potential,large_exchange_source,small_exchange_source
+        use radial_status, only: radial_issue
         use radial_dirac_coefficients, only: calculate_radial_dirac_coefficients
         use build_radial_inhomogeneous_terms_interface, only: build_radial_inhomogeneous_terms
         use integrate_radial_inward_interface, only: integrate_radial_inward
@@ -168,6 +169,7 @@ contains
         use calculate_deferred_corrections_interface, only: calculate_deferred_corrections
         real(real64) :: r(n),dr(n),x(n,2),z(n,2),h
         type(defect_measure) :: intervals,centers
+        type(radial_issue) :: issue
         integer :: i,match,last,status
         logical :: failed
 
@@ -189,7 +191,8 @@ contains
         x(:,2) = small_exchange_source
         large_deferred_correction = 0
         small_deferred_correction = 0
-        call calculate_radial_dirac_coefficients(1,match)
+        call calculate_radial_dirac_coefficients(1,match,issue%reason)
+        if (issue%reason/="") error stop "invalid coefficient field"
         if (match<17 .or. match>18) error stop "turning point"
         call build_radial_inhomogeneous_terms(1)
         z = 0
@@ -200,7 +203,9 @@ contains
         call integrate_radial_outward(1,match,z(:,1),z(:,2),failed)
         if (failed) error stop "outward integration"
         if (any(abs(z(2:6,1)-r(2:6)**2)>0) .or. any(abs(z(2:6,2)-r(2:6))>0)) error stop "T6 overwritten"
-        call integrate_radial_inward(1,match,z(:,1),z(:,2),last)
+        issue%stage = "sourced_inward"
+        call integrate_radial_inward(1,match,z(:,1),z(:,2),last,failed,issue,.true.)
+        if (failed) error stop "inward integration"
         if (match<5 .or. last<=match+3 .or. abs(z(last,2))>0) error stop "test domain"
         call evaluate_radial_defects(r(:last),dr(:last),h,speed_of_light_au,1,1.0_real64,z(:last,:), &
             orbital_y_potential(:last),x(:last,:),intervals,centers)

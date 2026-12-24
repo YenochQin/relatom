@@ -169,7 +169,8 @@ contains
         scan%skip_seconds = scan%skip_seconds+(clock()-started)
     end subroutine
 
-    subroutine contract_group(scan,window,density,clock,total)
+    subroutine contract_group(scan,window,density,clock,total,absolute_sum)
+        real(real64), optional, intent(out) :: absolute_sum
         type(channel_scan), intent(inout) :: scan
         type(group_window), intent(inout) :: window
         type(block_density), intent(inout) :: density
@@ -185,6 +186,7 @@ contains
         evaluations = density%evaluations
         hits = density%hits
         total = 0.0_real64
+        if (present(absolute_sum)) absolute_sum = 0
         do
             call next_window(scan,window,clock)
             started = clock()
@@ -197,6 +199,7 @@ contains
                 term = element*window%values(i)
                 if (.not. diagonal) term = term+term
                 total = total+term
+                if (present(absolute_sum)) absolute_sum = absolute_sum+abs(term)
             end do
             scan%accumulate_seconds = scan%accumulate_seconds+(clock()-started)
             if (window%last) exit

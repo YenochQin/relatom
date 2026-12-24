@@ -18,9 +18,13 @@ contains
     ! Follow step 2 of C. Froese Fischer, Comput. Phys. Rep. 3 (1986), Algorithms 5.2 and 5.3.
     ! Match inward and outward spinors at matching_grid_index. Methods 1 and 2 also iterate the trial energy.
     subroutine solve_radial_orbital(orbital_index, solve_failed, orbital_sign_reversal_count, matching_grid_index, &
-        & radial_node_count, report_energy_reset, join)
+        & radial_node_count, report_energy_reset, issue, join)
         ! Module dependencies
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use scf_policy, only: detailed_scf
+        use scf_phase_analysis, only: energy_condition, report_match, report_propagation
+        use scf_iteration_state, only: orbital_occupation_weights
+        use radial_status, only: radial_issue, binding_problem, positive_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use grasp_parameters,    only: max_radial_points
@@ -75,6 +79,7 @@ contains
         integer, intent(out) :: radial_node_count
         logical, intent(out) :: solve_failed
         logical, intent(in) :: report_energy_reset
+        type(radial_issue), intent(out) :: issue
         type(radial_join), optional, intent(out) :: join
 
         ! Local declarations
@@ -89,7 +94,8 @@ contains
             inhomogeneous_inward_match_small, dnorm, alfa, p0h, origin_slope_parameter, small_component_origin_coefficient, &
                 & outward_small_variation_at_match, inward_small_variation_at_match, trial_variation_overlap, &
                     variation_norm_squared, energy_step, matching_jump
-        logical :: check, step_found
+        real(real64) :: binding_terms(5),raw_binding
+        logical :: check, step_found,diagnose
         ! Initialization
         check = .not.suppress_radial_inversion(orbital_index)
         solve_failed = .false.
@@ -105,13 +111,29 @@ contains
         maximum_solve_iterations = max(minimum_radial_solver_iterations,3*orbital_principal_n(orbital_index))
         call estimate_orbital_energy (orbital_index)
         elast = orbital_energy_parameters(orbital_index)
-        orbital_energy_parameters(orbital_index) = solve_radial_eigenvalue(orbital_index)
+        diagnose = report_energy_reset.and.detailed_scf.and.radial_solution_methods(orbital_index)==3
+        raw_binding = solve_radial_eigenvalue(orbital_index,binding_terms)
+        orbital_energy_parameters(orbital_index) = raw_binding
+        if (diagnose) write(output_unit,'(a,i0,9(a,es25.17e3))') "SCF binding index=",orbital_index, &
+            " q=",orbital_occupation_weights(orbital_index)," b1=",binding_terms(1)," b2=",binding_terms(2), &
+            " b3=",binding_terms(3)," b4=",binding_terms(4)," b5=",binding_terms(5)," raw=",raw_binding, &
+            " initial_lower=",initial_lower_trial_energy_bound," condition=",energy_condition(binding_terms,raw_binding)
+        issue%reason = binding_problem(orbital_energy_parameters(orbital_index), &
+            radial_solution_methods(orbital_index),twocsq,.true.)
+        if (issue%reason/="") then
+            issue%stage = "trial_energy"
+            solve_failed = .true.
+            return
+        end if
         ! Checks on lower bounds
         if (orbital_energy_parameters(orbital_index) < lower_trial_energy_bound) then
             if (orbital_energy_parameters(orbital_index) > 0.0_real64) then
                 lower_trial_energy_bound = orbital_energy_parameters(orbital_index)
             else
                 if (report_energy_reset) then
+                    if (detailed_scf) write(output_unit,'(2(a,i0),2(a,es25.17e3))') "SCF lower_reset index=", &
+                        orbital_index," method=",radial_solution_methods(orbital_index), &
+                        " energy=",orbital_energy_parameters(orbital_index)," bound=",lower_trial_energy_bound
                     write (error_unit, '("orbital_energy_parameters(",i0,a,")=",es12.4e3,"; reset to lower_trial_energy_bound")') &
                         orbital_principal_n(orbital_index), trim(orbital_symmetry_labels(orbital_index)), &
                         orbital_energy_parameters(orbital_index)
@@ -181,12 +203,29 @@ contains
                         , matching_grid_index, integration_last_index, radial_node_count, &
                             expected_radial_node_counts(orbital_index), &
                             & first_oscillation_sign
+                    issue%stage = "iteration_limit"
                     solve_failed = .true.
                     return
                 end if
             end if
             ! Tabulate the radial equation coefficients and choose the matching point.
-            call calculate_radial_dirac_coefficients (orbital_index, matching_grid_index)
+            issue%reason = binding_problem(orbital_energy_parameters(orbital_index), &
+                radial_solution_methods(orbital_index),twocsq,.false.)
+            if (issue%reason/="") then
+                issue%stage = "trial_energy"
+                solve_failed = .true.
+                return
+            end if
+            call calculate_radial_dirac_coefficients(orbital_index,matching_grid_index,issue%reason)
+            if (issue%reason/="") then
+                issue%stage = "match_selection"
+                issue%point = matching_grid_index
+                solve_failed = .true.
+                return
+            end if
+            if (diagnose) write(output_unit,'(2(a,i0),2(a,es25.17e3))') "SCF turning index=",orbital_index, &
+                " match=",matching_grid_index," binding=",orbital_energy_parameters(orbital_index), &
+                " lower=",lower_trial_energy_bound
             ! Set right-hand side to zero to form homogeneous equations;
             ! integrate homogeneous equations outwards and inwards; store
             ! small component at join point each time
@@ -194,13 +233,23 @@ contains
             radial_equation_type = 1
             call solve_radial_origin (orbital_index, radial_equation_type, trial_large_origin_parameter, &
                 large_component_values, trial_small_origin_parameter, small_component_values, solve_failed)
-            if (solve_failed) return
+            if (solve_failed) then
+                issue%stage = "homogeneous_origin"
+                return
+            end if
             call integrate_radial_outward(orbital_index,matching_grid_index,large_component_values, &
-                small_component_values,solve_failed)
-            if (solve_failed) return
+                small_component_values,solve_failed,issue%point)
+            if (solve_failed) then
+                issue%stage = "homogeneous_outward"
+                return
+            end if
+            if (diagnose) call report_propagation(orbital_index,matching_grid_index)
             homogeneous_outward_match_small = small_component_values(matching_grid_index)
+            issue%stage = "homogeneous_inward"
             call integrate_radial_inward (orbital_index, matching_grid_index, large_component_values, small_component_values, &
-                & homogeneous_last_grid_index)
+                & homogeneous_last_grid_index,solve_failed,issue, &
+                report_energy_reset.and.detailed_scf)
+            if (solve_failed) return
             homogeneous_inward_match_small = small_component_values(matching_grid_index)
             ! Set up right-hand side for inhomogeneous equations; integrate
             ! inhomogeneous equations outwards and inwards; store small
@@ -209,16 +258,27 @@ contains
             radial_equation_type = 2
             call solve_radial_origin (orbital_index, radial_equation_type, trial_large_origin_parameter, &
                 trial_large_component, trial_small_origin_parameter, trial_small_component, solve_failed)
-            if (solve_failed) return
+            if (solve_failed) then
+                issue%stage = "sourced_origin"
+                return
+            end if
             call integrate_radial_outward(orbital_index,matching_grid_index,trial_large_component, &
-                trial_small_component,solve_failed)
-            if (solve_failed) return
+                trial_small_component,solve_failed,issue%point)
+            if (solve_failed) then
+                issue%stage = "sourced_outward"
+                return
+            end if
             inhomogeneous_outward_match_small = trial_small_component(matching_grid_index)
+            issue%stage = "sourced_inward"
             call integrate_radial_inward (orbital_index, matching_grid_index, trial_large_component, trial_small_component, &
-                inhomogeneous_last_grid_index)
+                inhomogeneous_last_grid_index,solve_failed,issue, &
+                report_energy_reset.and.detailed_scf)
+            if (solve_failed) return
             inhomogeneous_inward_match_small = trial_small_component(matching_grid_index)
             if (.not.all(ieee_is_finite([homogeneous_inward_match_small, homogeneous_outward_match_small, &
                     inhomogeneous_inward_match_small, inhomogeneous_outward_match_small]))) then
+                issue%stage = "match_components"
+                issue%point = matching_grid_index
                 solve_failed = .true.
                 return
             end if
@@ -231,7 +291,8 @@ contains
                     & *radial_grid_derivative(2:inhomogeneous_last_grid_index)
                 integration_last_index = inhomogeneous_last_grid_index
                 call integrate_radial_grid (dnorm)
-                if (.not.ieee_is_finite(dnorm) .or. dnorm<=tiny(dnorm)) then
+                if (.not.positive_finite(dnorm,tiny(dnorm))) then
+                    issue%stage = "sourced_norm"
                     solve_failed = .true.
                     return
                 end if
@@ -242,12 +303,16 @@ contains
             ! Generate the continuous solution
             combined_last_grid_index = max(homogeneous_last_grid_index,inhomogeneous_last_grid_index)
             matching_jump = homogeneous_inward_match_small - homogeneous_outward_match_small
-            if (.not.ieee_is_finite(matching_jump) .or. abs(matching_jump) <= tiny(matching_jump)) then
+            if (.not.positive_finite(abs(matching_jump),tiny(matching_jump))) then
+                issue%stage = "match_jump"
+                issue%point = matching_grid_index
                 solve_failed = .true.
                 return
             end if
             alfa = -(inhomogeneous_inward_match_small - inhomogeneous_outward_match_small)/matching_jump
             if (.not.ieee_is_finite(alfa)) then
+                issue%stage = "match_factor"
+                issue%point = matching_grid_index
                 solve_failed = .true.
                 return
             end if
@@ -261,6 +326,12 @@ contains
                 join%outward_q = inhomogeneous_outward_match_small+alfa*homogeneous_outward_match_small
                 join%inward_q = inhomogeneous_inward_match_small+alfa*homogeneous_inward_match_small
             end if
+            if (diagnose) call report_match(orbital_index,matching_grid_index, &
+                [homogeneous_last_grid_index,inhomogeneous_last_grid_index], &
+                [homogeneous_outward_match_small,homogeneous_inward_match_small], &
+                [inhomogeneous_outward_match_small,inhomogeneous_inward_match_small],alfa, &
+                large_component_values(:combined_last_grid_index),small_component_values(:combined_last_grid_index), &
+                trial_large_component(:combined_last_grid_index),trial_small_component(:combined_last_grid_index))
             p0h = trial_large_origin_parameter
             trial_large_origin_parameter = trial_large_origin_parameter*(1.0_real64 + alfa)
             trial_large_component(:combined_last_grid_index) = trial_large_component(:combined_last_grid_index) + alfa* &
@@ -276,18 +347,29 @@ contains
                 radial_equation_type = 3
                 call solve_radial_origin (orbital_index, radial_equation_type, origin_slope_parameter, variation_large_component, &
                     & small_component_origin_coefficient, variation_small_component, solve_failed)
-                if (solve_failed) return
+                if (solve_failed) then
+                    issue%stage = "variation_origin"
+                    return
+                end if
                 call integrate_radial_outward(orbital_index,matching_grid_index,variation_large_component, &
-                    variation_small_component,solve_failed)
-                if (solve_failed) return
+                    variation_small_component,solve_failed,issue%point)
+                if (solve_failed) then
+                    issue%stage = "variation_outward"
+                    return
+                end if
                 outward_small_variation_at_match = variation_small_component(matching_grid_index)
+                issue%stage = "variation_inward"
                 call integrate_radial_inward (orbital_index, matching_grid_index, variation_large_component, &
-                    variation_small_component, variation_last_grid_index)
+                    variation_small_component, variation_last_grid_index,solve_failed,issue, &
+                    report_energy_reset.and.detailed_scf)
+                if (solve_failed) return
                 inward_small_variation_at_match = variation_small_component(matching_grid_index)
                 ! Generate continuous solutions
                 combined_variation_last_grid_index = max(combined_last_grid_index,variation_last_grid_index)
                 alfa = -(inward_small_variation_at_match - outward_small_variation_at_match)/matching_jump
                 if (.not.ieee_is_finite(alfa)) then
+                    issue%stage = "variation_factor"
+                    issue%point = matching_grid_index
                     solve_failed = .true.
                     return
                 end if
@@ -325,6 +407,8 @@ contains
                     2.0_real64*trial_variation_overlap,dnorm-1.0_real64,radial_solution_methods(orbital_index)==4, &
                     energy_step,step_found)
                 if (.not. step_found) then
+                    issue%stage = "variation_step"
+                    issue%point = matching_grid_index
                     solve_failed = .true.
                     return
                 end if
@@ -349,6 +433,9 @@ contains
 
             if (.not.all(ieee_is_finite(trial_large_component(:trial_orbital_last_grid_index))) .or. &
                 .not.all(ieee_is_finite(trial_small_component(:trial_orbital_last_grid_index)))) then
+                issue%stage = "spinor"
+                issue%point = findloc(.not.ieee_is_finite(trial_large_component(:trial_orbital_last_grid_index)).or. &
+                    .not.ieee_is_finite(trial_small_component(:trial_orbital_last_grid_index)),.true.,dim=1)
                 solve_failed = .true.
                 return
             end if

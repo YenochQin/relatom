@@ -1,7 +1,8 @@
 ! Iterate the Hamiltonian solve and radial orbital updates until the SCF stopping criteria are met.
 module run_scf_iterations_interface
     use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
-    use scf_report, only: report_result, report_failure
+    use scf_report, only: report_result, report_failure, report_radial_issue
+    use radial_status, only: radial_issue, check_occupations
     implicit none (type, external)
 
     ! Module interface
@@ -13,7 +14,7 @@ contains
         ! Module dependencies
         use scf_stopping, only: scf_energy_test, energy_disabled, valid_scf_tolerance, &
             decide_scf_action, scf_continue, scf_converged, scf_limit
-        use scf_policy, only: detailed_scf, stopping_mode, damping_policy
+        use scf_policy, only: detailed_scf, stopping_mode, damping_policy, correlation_phase
         use scf_damping_control, only: damping_control
         use scf_diagnostics, only: sweep_trace
         use scf_snapshot, only: snapshot_session, report_fields
@@ -72,6 +73,7 @@ contains
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
         type(sweep_trace) :: trace
+        type(radial_issue) :: issue
         type(damping_control) :: control
         integer :: energy_status, extra_updates, streak, action
         real(real64) :: iteration_started, call_started
@@ -87,6 +89,9 @@ contains
         call reset_density_epochs()
         call reset_scf_history()
         trace%samples = snapshots%capture/=""
+        if (correlation_phase=="overlap".and.(.not.extended_optimal_level.or..not.enforce_orbital_orthogonality)) then
+            error stop "Overlap phase requires EOL with per-update orthogonalization"
+        end if
         frozen = all(is_orbital_fixed(:orbital_count))
         streak = 0
         action = scf_limit
@@ -161,6 +166,7 @@ contains
                 call report_failure("Invalid energy")
                 error stop "SCF stop reason=invalid-energy"
             end if
+            if (mpi_rank==0.and..not.frozen) call control%monitor_cycle(0,weighted_average_energy)
             if (detailed_scf .and. mpi_rank==0) call trace%levels(weighted_average_energy)
         else
             call begin_density_epoch()
@@ -168,6 +174,13 @@ contains
         first_davidson_solve = .false.
         do scf_iteration = 1, maximum_scf_iterations
             iteration_started = solver_now()
+            trace%iteration = scf_iteration
+            trace%update = 0
+            call check_occupations(issue)
+            if (issue%stage/="") then
+                if (mpi_rank==0) call report_radial_issue(issue,scf_iteration,0)
+                error stop "Invalid varied orbital occupation"
+            end if
             if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)
             if (mpi_rank == 0) call write_iteration_heading(scf_iteration)
 
@@ -261,14 +274,14 @@ contains
                 error stop "SCF stop reason=invalid-decision"
             end if
             if (detailed_scf .and. mpi_rank==0) call trace%finish(orbital_passed,energy_status,streak,action)
+            if (action==scf_continue .and. damping_policy=="adaptive") then
+                if (mpi_rank==0) call control%finish_sweep(scf_iteration,working_tolerance)
+            end if
+            if (mpi_rank==0.and.extended_optimal_level.and..not.frozen) &
+                call control%monitor_cycle(scf_iteration,weighted_average_energy)
             if (solver_profile_enabled()) call record_solver_stage("scf_iteration", 0, 0, 0, &
                 solver_now()-iteration_started, source="iteration")
-            if (action==scf_continue) then
-                if (damping_policy == "adaptive") then
-                    if (mpi_rank == 0) call control%finish_sweep(scf_iteration,working_tolerance)
-                end if
-                cycle
-            end if
+            if (action==scf_continue) cycle
             if (mpi_rank==0) call report_result(action,scf_iteration,orbital_passed,energy_status,energy_change)
             if (snapshots%capture/="") then
                 call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers, &

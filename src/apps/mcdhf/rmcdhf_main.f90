@@ -9,7 +9,8 @@ program rmcdhf_main
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: write_field
     use scf_report, only: report_input, report_output
-    use scf_policy, only: read_orthogonalization_order
+    use scf_orthogonality_control, only: enforce_orbital_orthogonality
+    use scf_policy, only: read_orthogonalization_order, resolve_default_phase
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: calculation_log_unit
@@ -146,6 +147,7 @@ program rmcdhf_main
 
     call read_scf_options (extended_optimal_level, block_labels, nucleus_data_filename, &
         calculation_files%initial_orbitals, options)
+    call resolve_default_phase(choices(6),extended_optimal_level,enforce_orbital_orthogonality)
 
     if (mpi_rank == 0) then
         call write_input_summary

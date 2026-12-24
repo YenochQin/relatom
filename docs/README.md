@@ -25,7 +25,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | Plan 0019 当前阶段已结项。八阶 DEFCOR、统一 T6、独立原点相对容差、实际 H⁶ 与默认 `joint`。含验证范围及 AS1 G2 失守记录。 |
+| [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | 八阶 DEFCOR、T6、原点分块解、默认 `joint`、关联轨道 `overlap` 及失败处理边界。 |
 | [MCDHF 同轮评价与停止策略](implemented/design-0039-mcdhf-scf-contract.md) | 生产默认值、回放与离线分析的能力边界。 |
 | [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 角缓存、RCI 重启和串行/MPI 自旋角系数的现行路径、复用条件及归档文件迁移。 |
 | [design-0036-angular-io-migration-inventory.md](implemented/design-0036-angular-io-migration-inventory.md) | Plan 0023-1 A 的迁移清单：生成器、求解器、LBL/对照脚本和状态工作流的旧文件名、路径发现、暂存、权限与失败恢复。 |
@@ -73,7 +73,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
 | [Plan 0032 · LBL 父层传递与谱学轨道选择性弛豫](plans/plan-0032-mcdhf-lbl-relaxation.md) | P5。先验证父层文件实际传递，再固定 CSF 比较弛豫范围。 |
 | [Plan 0033 · 自然轨道与针对性关联轨道](plans/plan-0033-mcdhf-targeted-orbitals.md) | P6。分开检验自然轨道、极化、分组态和分区轨道集。 |
-| [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。阻尼 V1 的 Zn 恢复结果、Cd 适用边界及改进顺序。在线加速仍受 Plan 0027 重启条件约束。 |
+| [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。[稳定性开发已结项](plans/plan-0034-scf-acceleration-scheduling.md#稳定性开发结项)。[默认阻尼已切换为 adaptive](plans/plan-0034-scf-acceleration-scheduling.md#默认阻尼切换)，保留 relative 对照。后续由生产流程验证，匹配重构和在线提速暂缓。 |
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 分程序实施中。串行及 MPI MCDHF 已接入[共享终端报告](../src/apps/mcdhf/README.md#terminal-report)，其他程序按计划迁移。 |
@@ -134,6 +134,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Cd 偶 AS0 六点积分与传播交界](reviews/evidence-0118-cd-as0-origin-join.md) | 规则首项的误差传递、首区间归因和三档交界点对照。 |
 | [高 κ 向外传播起点](reviews/evidence-0119-high-kappa-outward-start.md) | 首步矩阵、延迟反馈、Cd 偶 AS1 全 SCF 与 AS1–AS3 冻结场。 |
 | [Cd 偶 AS0、AS1 起点配对](reviews/evidence-0120-cd-even-outward-pair.md) | 统一 T6 与按 κ 选择的 100 轮轨迹、原点系数和联合确认后漂移。 |
+| [SCF 稳定性结项审查](reviews/evidence-0121-scf-stability-closeout.md) | Plan 0034 的边界修正、合成回归、历史结果回放和生产验证范围。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
 | [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
 | [⁶⁷Zn I 分列流验收与冻结交付](reviews/evidence-0095-zn-biorthogonal-cols.md) | 作业 130、132。两版产物逐字节一致，AS2 已冻结。完整规模含读写排序缩短，总耗时未见稳定改善。 |
