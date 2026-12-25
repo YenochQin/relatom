@@ -132,6 +132,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("coefficients", type=Path)
+    parser.add_argument("--reader", type=Path)
     parser.add_argument("--openmp", type=int, choices=(0, 1), required=True)
     args = parser.parse_args()
     executable = args.executable.resolve()
@@ -234,7 +235,7 @@ def main() -> None:
                     comparisons += 1
         assert truncated, "Fixture did not exercise early truncation with a zero LS tail"
 
-        # The sequential cache must be deterministic and replayable with different thread counts.
+        # The stream cache must be deterministic and replayable with different thread counts.
         for threads in (1, 4):
             work = root / f"transformation-{threads}"
             prepare(work, "even", identity=True)
@@ -251,13 +252,19 @@ def main() -> None:
                 assert transformation == scalar_transformation
 
         cache = work / "test.lsj.transform.cache"
-        digest_offset = 4 + len(b"LSJTRN02")  # GNU Fortran sequential record marker and cache signature.
+        if args.reader:
+            subprocess.run([args.reader, cache], check=True)
+        assert transformation.startswith(b"LSJ-TRAN") and transformation.endswith(b"LSJ-DONE")
+        digest_offset = len(b"LSJ-TRAN")
         assert set(transformation[digest_offset:digest_offset+64]) <= set(b"0123456789abcdef")
         first_digit = b"a" if transformation[digest_offset:digest_offset+1] != b"a" else b"b"
         foreign = transformation[:digest_offset] + first_digit + transformation[digest_offset+1:]
         for payload, diagnostic in [
             (foreign, "transformation cache CSF basis differs"),
-            (transformation[:-16], "Missing JJ2LSJ transformation cache completion record"),
+            (struct.pack("<I", 92) + b"LSJTRN02" + transformation[8:], "Unsupported JJ2LSJ"),
+            (transformation + b"x", "Unexpected records"),
+            (transformation[:-12] + struct.pack("<i", 1) + transformation[-8:], "Unexpected JJ2LSJ transformation block length"),
+            (transformation[:-8], "Missing JJ2LSJ transformation cache completion record"),
         ]:
             cache.write_bytes(payload)
             result = subprocess.run([str(coefficients)], cwd=work, input=input_text("read"), text=True,

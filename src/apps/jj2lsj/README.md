@@ -30,7 +30,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 ## 计算流程
 
 1. 装入描述符中按对称性块排列的 jj 基组与对应混合向量。根据所选能级和组分阈值选取参与构造的 jj CSF，再按壳占据和允许的耦合枚举 LSJ 基。[基组转换控制](jj2lsj_conversion.f90)
-2. 对每个允许的 LSJ–jj 对，从单壳层表取变换元素，并用 9j 重耦合递推组合各壳。对能级 $s$，逐项求 $a_{is}^{\mathrm{LS}}=\sum_j T_{ij}c_{js}^{\mathrm{jj}}$。OpenMP 路径分批计算独立的 LS 行，依原有行序提交结果、累计权重及执行截断。写入或回读 `.lsj.transform.cache` 的模式走串行计算路径。[变换与并行顺序](jj2lsj_conversion.f90) · [OpenMP 实现说明](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
+2. 对每个允许的 LSJ–jj 对，从单壳层表取变换元素，并用 9j 重耦合递推组合各壳。对能级 $s$，逐项求 $a_{is}^{\mathrm{LS}}=\sum_j T_{ij}c_{js}^{\mathrm{jj}}$。OpenMP 路径分批计算独立的 LS 行，依原有行序提交结果、累计权重及执行截断。写入或回读 [LSJ-TRAN 变换缓存](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 的模式走串行计算路径。重新生成前请移走旧版 `.lsj.transform.cache`。[变换与并行顺序](jj2lsj_conversion.f90) · [OpenMP 实现说明](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
 3. 逐能级按 $a_{is}^2$ 稳定排序，保留并列组分原有顺序。按输出选项写 LS 与 jj 组分、主导标签，以及经重复标签处理的唯一标签。[组分排序](jj2lsj_postprocessing.f90) · [标签写出](jj2lsj_conversion.f90)
 
 ## 逐文件计算与数据流程

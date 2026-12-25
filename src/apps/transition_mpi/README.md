@@ -60,7 +60,7 @@ rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.cs
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`transition_angular_cache.f90`](../../lib/transition_common/transition_angular_cache.f90) | 核对块头和末尾完成记录中的初末态描述符摘要、多极代码、J 筛选及进程布局。旧格式、截断或身份不符的角缓存会重算。 |
+| [`transition_angular_cache.f90`](../../lib/transition_common/transition_angular_cache.f90) | 核对 [TRN--ANG](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 文件头中的基组摘要、多极代码、J 筛选及进程布局，并检查首块头、长度与完成标记。旧格式、截断或身份不符的角缓存会重算。 |
 | [`radiative_line_strengths.f90`](../../lib/transition_common/radiative_line_strengths.f90) | 按多极阶、频率和上下能级简并度计算各规范的 A、gf 与 S，并应用跃迁率阈值。 |
 | [`transition_line_report.f90`](../../lib/transition_common/transition_line_report.f90) | rank 0 按发射方向写出常规的 18 列跃迁 CSV。 |
 

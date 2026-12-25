@@ -1,6 +1,8 @@
 # Plan 0023-6 · jj–LSJ 变换系数缓存与 OpenMP 行计算
 
-2026-12-19，待实施。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+2026-12-25 已完成 [LSJ-TRAN 无记录标记流与 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。本次只改文件格式，以下性能工作暂缓。
+
+2026-12-19 制定。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 固定变换的含义
 

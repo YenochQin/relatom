@@ -173,7 +173,7 @@ module jj2lsj_conversion
         "R","T","U","V","W","X","Y","Z" ]
     integer, parameter :: max_symmetry_blocks  = 20
     integer, parameter :: max_selected_levels = 100000
-    character(*), private, parameter :: transformation_signature = "LSJTRN02", transformation_completion_marker = "LSJDONE1"
+    character(*), private, parameter :: transformation_signature = "LSJ-TRAN", transformation_completion_marker = "LSJ-DONE"
 
     ! Module state
     integer, private :: ls_csf_output_unit = -1
@@ -389,7 +389,14 @@ contains
                 if (limit_omitted_weight == 1 .and. weight_target_reached == 1) exit
             end if
         end do
-        return
+        ! A zero jj index terminates the variable-length list, including an empty block.
+        if (transformation_output_mode == 1) then
+            write(transformation_cache_unit) 0
+        else if (transformation_output_mode == 2) then
+            read(transformation_cache_unit, iostat=cache_status) cached_jj_position
+            if (cache_status /= 0) error stop "Incomplete JJ2LSJ transformation block"
+            if (cached_jj_position /= 0) error stop "Unexpected JJ2LSJ transformation block length"
+        end if
     end subroutine transform_asf_to_ls_serial
 
     subroutine check_transformation_block(transformation_output_mode, symmetry_block_index, retained_block_csf_mask)
@@ -1661,6 +1668,7 @@ contains
     end subroutine read_ls_conversion_options
 
     subroutine open_transformation_cache(state_name, transformation_output_mode)
+        use angular_cache_encoding, only: require_angular_cache_encoding
         use atomic_calculation_state, only: electron_count
         use csf_descriptor_reader, only: loaded_csf_basis_id
         use orbital_csf_basis, only: csf_count, orbital_count
@@ -1675,16 +1683,19 @@ contains
         integer :: cache_io_status, block_index, cached_label_convention, expected_dimensions(4), expected_block_record(4), &
             cached_metadata(4)
 
+        call require_angular_cache_encoding()
         cache_path = trim(state_name)//".lsj.transform.cache"
         expected_dimensions = [electron_count, csf_count, orbital_count, transition_block_count]
         if (transformation_output_mode == 1) then
-            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", status="new", action="write", &
+            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", access="stream", &
+                status="new", action="write", &
                 iostat=cache_io_status)
             if (cache_io_status /= 0) error stop "Cannot create JJ2LSJ transformation cache: "//cache_path
             write(transformation_cache_unit) transformation_signature, loaded_csf_basis_id, d_shell_label_convention, &
                 expected_dimensions
         else
-            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", status="old", action="read", &
+            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", access="stream", &
+                status="old", action="read", &
                 iostat=cache_io_status)
             if (cache_io_status /= 0) error stop "Cannot open JJ2LSJ transformation cache: "//cache_path
             read(transformation_cache_unit, iostat=cache_io_status) cached_signature, cached_basis_id, &
@@ -1711,6 +1722,8 @@ contains
     end subroutine open_transformation_cache
 
     subroutine close_transformation_cache(transformation_output_mode)
+        use, intrinsic :: iso_fortran_env, only: int64
+        integer(int64) :: next_byte, bytes
         integer, intent(in) :: transformation_output_mode
         integer :: cache_read_status
         character(len(transformation_completion_marker)) :: cached_completion_marker
@@ -1720,7 +1733,8 @@ contains
         else
             read(transformation_cache_unit, iostat=cache_read_status) cached_completion_marker
             if (cache_read_status /= 0) error stop "Missing JJ2LSJ transformation cache completion record"
-            if (cached_completion_marker /= transformation_completion_marker) error stop &
+            inquire(unit=transformation_cache_unit, pos=next_byte, size=bytes)
+            if (cached_completion_marker /= transformation_completion_marker .or. next_byte-1 /= bytes) error stop &
                 "Unexpected records in JJ2LSJ transformation cache"
         end if
         call close_output(transformation_cache_unit, "JJ2LSJ transformation cache unit")

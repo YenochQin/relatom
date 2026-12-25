@@ -7,6 +7,7 @@ import csv
 import math
 import shutil
 import struct
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
@@ -255,7 +256,7 @@ def check_lines(lines: dict[tuple[int, str], Line], case: str) -> None:
             close(line.element, expected, rel=0, absolute=error)
 
 
-def regression(root: Path, binary: Path, launcher: list[str]) -> None:
+def regression(root: Path, binary: Path, launcher: list[str], reader: Path | None = None) -> None:
     signed = binary.name == "transition_phase"
     report_suffix = ".mcdhf.transition.phase.csv" if signed else ".mcdhf.transition.csv"
     bio = binary.with_name("biorthtransform_mpi" if launcher else "biorthtransform")
@@ -369,6 +370,12 @@ def regression(root: Path, binary: Path, launcher: list[str]) -> None:
     caches = sorted(work.rglob("4.left.right.rtransition.e1.angular.cache"))
     ranks = 2 if launcher else 1
     assert len(caches) == ranks
+    if reader:
+        for kind, code in (("e1", "-1"), ("m1", "1")):
+            files = sorted(work.rglob(f"4.left.right.rtransition.{kind}.angular.cache"))
+            assert len(files) == ranks
+            for rank, path in enumerate(files):
+                subprocess.run([reader, path, code, str(rank if launcher else -1)], check=True)
 
     def repeat(message: str, count: int, restricted: bool = False, *, diagnostic: bool = False) -> None:
         assert transition(work, restricted=restricted) == strong
@@ -384,6 +391,13 @@ def regression(root: Path, binary: Path, launcher: list[str]) -> None:
 
     repeat("Angular data read from file:", 2 * ranks)
     shard = caches[-1]
+    original = shard.read_bytes()
+    assert original.startswith(b"TRN--ANG") and original.endswith(b"TRN-DONE")
+    for damaged in (struct.pack("<I", 16) + original, b"RADKT001" + original[8:],
+                    original[:-16] + bytes(8) + original[-8:]):
+        shard.write_bytes(damaged)
+        repeat("Rebuilding incompatible", 1, diagnostic=True)
+        assert shard.read_bytes() == original
     shutil.copyfile(root / "donor" / shard.relative_to(work), shard)
     repeat("Rebuilding incompatible", 1, diagnostic=True)
     shard.write_bytes(shard.read_bytes()[:-8])
@@ -606,6 +620,7 @@ def check_small_gap(work: Path, binary: Path, launcher: list[str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--reader", type=Path)
     parser.add_argument("--mpiexec")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -613,7 +628,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="rad-") as tmp:
         root = args.output.resolve() if args.output else Path(tmp)
         root.mkdir(exist_ok=True)
-        regression(root, args.binary.resolve(), launcher)
+        regression(root, args.binary.resolve(), launcher, args.reader)
         check_small_gap(root / "small-gap", args.binary.resolve(), launcher)
         nickel(root / "ni", args.binary.resolve(), launcher)
         higher_multipoles(root / "multipoles", args.binary.resolve(), launcher)

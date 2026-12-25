@@ -29,6 +29,7 @@ add_executable(test.shared_grid_capacity shared_grid_capacity.f90)
 target_link_libraries_Fortran(test.shared_grid_capacity PUBLIC grasp_shared)
 add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 
+add_executable(test.angular_stream angular_stream.c)
 add_executable(test.biorthogonal_stream biorthogonal_stream.c)
 add_executable(test.isotope_stream ris4/isotope_stream.c)
 
@@ -641,14 +642,17 @@ if(Python3_Interpreter_FOUND)
     endif()
     if(TARGET biorthtransform AND TARGET transition AND TARGET transition_phase)
         add_test(NAME radiative_transitions_serial COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition>)
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition>
+            --reader $<TARGET_FILE:test.angular_stream>)
         add_test(NAME radiative_transitions_phase COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition_phase>)
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition_phase>
+            --reader $<TARGET_FILE:test.angular_stream>)
         set_tests_properties(radiative_transitions_serial radiative_transitions_phase PROPERTIES TIMEOUT 180)
     endif()
     if(TARGET biorthtransform_mpi AND TARGET transition_mpi AND MPIEXEC_EXECUTABLE)
         add_test(NAME radiative_transitions_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition_mpi>
+            --reader $<TARGET_FILE:test.angular_stream>
             --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(radiative_transitions_mpi PROPERTIES TIMEOUT 180 PROCESSORS 2)
     endif()

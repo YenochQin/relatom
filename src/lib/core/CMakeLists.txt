@@ -50,6 +50,7 @@ add_library(core STATIC
     angular_momentum_triangle.f90
     nucleus_data_format.f90
     radial_orbital_orthogonalization.f90
+    angular_cache_encoding.f90
     mixing_file_format.f90
     radial_wavefunction_format.f90
     radial_wavefunction_records.f90

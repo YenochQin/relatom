@@ -32,7 +32,7 @@ contains
         use transition_matrix_workspace, only: transition_multipole_rank, requested_multipole_codes
 
         ! Procedure interfaces
-        use transition_angular_cache, only: transition_cache_key, open_cache
+        use transition_angular_cache, only: open_cache, finish_cache
 
         ! Module dependencies
         use csf_quantum_queries, only: csf_total_j_code
@@ -64,7 +64,6 @@ contains
         logical :: unequal_j, cache_exists
         character(48) :: phase
         type(csf_progress_reporter) :: progress
-        type(transition_cache_key) :: key
         integer, allocatable :: record_integral_labels(:)
         real(real64), allocatable :: record_angular_coefficients(:)
         real(real64) :: shell_coefficients(max_orbitals)
@@ -79,7 +78,7 @@ contains
         write (phase, "(2a,i0,a)") "Transition ", merge("E", "M", operator_parity == (-1)**transition_multipole_rank), &
             transition_multipole_rank, " angular coefficients"
         call open_cache(name, requested_multipole_codes(transition_type_index), process_count, process_rank, &
-            transition_angular_unit, key, cache_exists)
+            transition_angular_unit, cache_exists)
         sort_counts = [0_int64, merge(0_int64, 1_int64, cache_exists)]
         if (cache_exists) then
             call report_sorted_coefficients(reduce_angular_counts)
@@ -98,8 +97,8 @@ contains
                     use input_error_handling, only: fail_file_io
                     integer :: file_status
                     character(512) :: file_message
-                    open(newunit=coefficient_scratch_unit, status="scratch", form="unformatted", action="readwrite", &
-                        iostat=file_status, iomsg=file_message)
+                    open(newunit=coefficient_scratch_unit, status="scratch", form="unformatted", access="stream", &
+                        action="readwrite", iostat=file_status, iomsg=file_message)
                     if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
                 end block
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
@@ -180,9 +179,7 @@ contains
             end do
             first_initial_csf_index = initial_cumulative_csf_counts(initial_block_index) + 1
         end do
-        ! Append the cache key after the last block pair, then rewind for contraction.
-        write (transition_angular_unit) key
-        rewind (transition_angular_unit)
+        call finish_cache(transition_angular_unit)
         call report_sorted_coefficients(reduce_angular_counts)
 
     contains

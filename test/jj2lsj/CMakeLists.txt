@@ -5,6 +5,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME jj2lsj_parallel_regression
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check.py
         $<TARGET_FILE:jj2lsj_omp> $<TARGET_FILE:test.jj2lsj_coefficients>
+        --reader $<TARGET_FILE:test.angular_stream>
         --openmp=$<BOOL:$<TARGET_PROPERTY:jj2lsj_conversion,JJ2LSJ_OPENMP>>)
     set_tests_properties(jj2lsj_parallel_regression PROPERTIES TIMEOUT 180 PROCESSORS 4)
 endif()
