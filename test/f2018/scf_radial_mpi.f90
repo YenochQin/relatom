@@ -27,6 +27,7 @@ program scf_radial_mpi
     if (invalid/=0.or.damping_policy/="adaptive") error stop "MPI default reset"
     call agree_radial_issue(issue)
     if (issue%stage/="") error stop "spurious failure"
+    call check_paired_failure()
     if (mpi_rank==1) issue = radial_issue("sourced_inward","large_pivot",23,7)
     call agree_radial_issue(issue)
     if (issue%rank/=1.or.issue%point/=23.or.issue%orbital/=7.or.issue%stage/="sourced_inward".or. &
@@ -95,6 +96,41 @@ program scf_radial_mpi
     if (mpi_rank==0) print *, "PASS: radial failure and origin partners"
     call mpi_finalize()
 contains
+    subroutine check_paired_failure()
+        use grasp_parameters, only: n=>max_radial_points
+        use atomic_calculation_state, only: working_tolerance
+        use radial_grid_state, only: radial_point_count, transformed_grid_step, radial_derivative_over_radius
+        use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
+        use radial_dirac_workspace, only: large_radial_source, small_radial_source
+        use orbital_csf_basis, only: orbital_kappa
+        use integrate_radial_inward_interface, only: integrate_radial_inward, paired_tail
+        type(paired_tail) :: pair
+        type(radial_issue) :: problem
+        real(real64) :: p(n),q(n)
+        integer :: last
+        logical :: failed
+
+        radial_point_count = 9
+        transformed_grid_step = 0.05_real64
+        working_tolerance = transformed_grid_step**6
+        radial_derivative_over_radius = 0
+        orbital_kappa(1) = 1
+        large_equation_coefficients = 0
+        small_equation_coefficients = 0
+        large_radial_source = 0
+        small_radial_source = 0
+        p = 0
+        q = 0
+        ! Only rank 1 has a nondecaying homogeneous column.
+        pair%hp(7) = real(mpi_rank,real64)
+        call integrate_radial_inward(1,7,p,q,last,failed,problem,.false.,pair)
+        if (failed.neqv.(mpi_rank==1)) error stop "local paired failure"
+        if (failed) problem%orbital = 1
+        call agree_radial_issue(problem)
+        if (problem%rank/=1.or.problem%point/=8.or.problem%orbital/=1.or.problem%stage/="paired_inward".or. &
+            problem%reason/="tail_exhausted") error stop "lost remote paired failure"
+    end subroutine
+
     subroutine check_table(expected)
         integer, intent(in) :: expected(:)
         integer :: i,n

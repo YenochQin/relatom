@@ -15,7 +15,12 @@ program radial_boundaries
     use orbital_csf_basis, only: orbital_kappa,orbital_count,orbital_energy_parameters
     use fixed_orbital_flags, only: is_orbital_fixed
     use scf_iteration_state, only: orbital_occupation_weights
+    use integrate_radial_inward_interface, only: paired_tail
     implicit none (type, external)
+    integer, parameter :: tail_match = 7
+    type(paired_tail) :: pair
+    real(real64) :: tail_p(n),tail_q(n)
+    integer :: tail_last
     type(radial_issue) :: issue
     logical :: failed,raised
     real(real64), parameter :: one=1.0_real64
@@ -47,6 +52,7 @@ program radial_boundaries
     call check_tail()
     call check_scaling()
     call check_projection()
+    call check_paired_tail()
     call ieee_get_flag(ieee_invalid,raised)
     if (raised) error stop "invalid arithmetic"
     call ieee_get_flag(ieee_divide_by_zero,raised)
@@ -114,6 +120,104 @@ contains
         radial_point_count = n
         call integrate_radial_inward(1,7,p,q,last,failed,issue,.false.)
         if (.not.failed.or.issue%reason/="tail_exhausted".or.issue%point/=n-1) error stop "full grid"
+    end subroutine
+
+    subroutine check_paired_tail()
+        use iso_fortran_env, only: int64
+        use ieee_arithmetic, only: ieee_is_finite
+        use integrate_radial_inward_interface, only: report_combination
+        use radial_equation_coefficients, only: a=>large_equation_coefficients, b=>small_equation_coefficients
+        use radial_dirac_workspace, only: sp=>large_radial_source, sq=>small_radial_source
+        real(real64), parameter :: alpha = -1.e8_real64, d = 0.125_real64, zero = 0.0_real64
+        real(real64) :: x(n),y(n),reference(4*n),candidate(4*n),rp,rq,tau
+        integer :: j,expected,known
+
+        radial_point_count = 40
+        transformed_grid_step = 0.05_real64
+        working_tolerance = transformed_grid_step**6
+        tau = 0.01_real64*working_tolerance
+        orbital_kappa(1) = 5
+        radial_derivative_over_radius = 1
+        a = 0
+        b = 0
+        sp = 0
+        sq = 0
+
+        call solve_pair(zero,zero)
+        if (failed.or.tail_last/=tail_match+1.or.pair%first_h/=tail_last.or.pair%first_s/=tail_last) error stop "simultaneous"
+        call solve_pair(4*tau,zero)
+        if (failed.or.pair%first_s/=tail_match+1.or.pair%first_h/=tail_last.or.tail_last<=tail_match+1) &
+            error stop "long homogeneous"
+        known = tail_last
+        call solve_pair(zero,4*tau)
+        if (failed.or.pair%first_h/=tail_match+1.or.pair%first_s/=known.or.tail_last/=known) error stop "long sourced"
+
+        ! The sourced column first passes at tail_match+1 but fails again exactly when h first passes.
+        sp(known) = 6*tau
+        call solve_pair(4*tau,zero)
+        if (failed.or.pair%first_s/=tail_match+1.or.pair%first_h/=known.or.tail_last<=known) error stop "stale first hit"
+        radial_point_count = known+1
+        call solve_pair(4*tau,zero)
+        if (.not.failed.or.tail_last/=0.or.issue%stage/="paired_inward".or.issue%reason/="tail_exhausted".or. &
+            issue%point/=known) error stop "disjoint pass windows"
+        sp = 0
+        call solve_pair(4*tau,zero)
+        if (failed.or.tail_last/=known) error stop "last legal row"
+        call solve_pair(nan,zero)
+        if (.not.failed.or.issue%reason/="nonfinite_h_rhs") error stop "nonfinite homogeneous boundary"
+        radial_derivative_over_radius(tail_match) = -8
+        call solve_pair(4*tau,zero)
+        if (.not.failed.or.issue%reason/="small_pivot".or.issue%point/=tail_match) error stop "shared pivot"
+
+        radial_point_count = 100
+        radial_derivative_over_radius = 1
+        a = -2.5_real64
+        b = -0.01_real64
+        sp(18:32) = 0.01_real64
+        sq(20:35) = -0.001_real64
+        call solve_pair(1.e-8_real64,1.0_real64)
+        if (failed.or.pair%first_h>=tail_last) error stop "coupled test setup"
+        expected = tail_last
+        reference = [tail_p,tail_q,pair%hp,pair%hq]
+        call solve_pair(1.e-8_real64,1.0_real64,.true.)
+        if (failed.or.tail_last/=expected) error stop "recorded solve"
+        candidate = [tail_p,tail_q,pair%hp,pair%hq]
+        if (any(transfer(candidate,0_int64,4*n)/=transfer(reference,0_int64,4*n))) error stop "trace changed output"
+
+        ! Large multiplier exposes zero-padding or a missing backsolve at the first h hit.
+        x = tail_p+alpha*pair%hp
+        y = tail_q+alpha*pair%hq
+        call report_combination(1,tail_match,tail_last,x,y,alpha,pair)
+        do j=tail_match,tail_last-1
+            rp = (1+d)*x(j+1)+a(j+1)*y(j+1)-(1-d)*x(j)+a(j)*y(j)-sp(j)
+            rq = (1-d)*y(j+1)+b(j+1)*x(j+1)-(1+d)*y(j)+b(j)*x(j)-sq(j)
+            if (.not.all(ieee_is_finite([rp,rq]))) error stop "nonfinite combination"
+            if (max(abs(rp),abs(rq))>64*epsilon(d)) error stop "combined equation"
+        end do
+    end subroutine
+
+    subroutine solve_pair(h,s,record)
+        use integrate_radial_inward_interface, only: integrate_radial_inward
+        real(real64), intent(in) :: h,s
+        logical, optional, intent(in) :: record
+        logical :: trace
+
+        trace = .false.
+        if (present(record)) trace = record
+        tail_p = 1
+        tail_q = 1
+        pair%hp = 1
+        pair%hq = 1
+        tail_p(tail_match) = s
+        pair%hp(tail_match) = h
+        issue = radial_issue()
+        call integrate_radial_inward(1,tail_match,tail_p,tail_q,tail_last,failed,issue,trace,pair)
+        if (failed) return
+        if (abs(tail_p(tail_match)-s)+abs(pair%hp(tail_match)-h)>0) error stop "lost match input"
+        if (abs(tail_q(tail_last))+abs(pair%hq(tail_last))>0) error stop "end Q"
+        if (maxval(abs([tail_p(tail_last+1:radial_point_count),tail_q(tail_last+1:radial_point_count), &
+                pair%hp(tail_last+1:radial_point_count),pair%hq(tail_last+1:radial_point_count)]))>0) error stop "padding"
+        if (max(sum(abs(pair%uh)),sum(abs(pair%us)))>0.01_real64*working_tolerance) error stop "tail tolerance"
     end subroutine
 
     subroutine check_scaling()

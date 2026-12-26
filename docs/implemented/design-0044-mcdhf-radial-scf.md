@@ -39,6 +39,25 @@ $$
 4. **八阶延迟修正。** [系数](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)和[调用](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L44)使用上一列的有效样本。对 $d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，完整模板为 $C_8=(-d_7+14d_5-126d_3+315d_1)/840$。实现从 $C_6=(d_5-15d_3+40d_1)/120$ 减去七阶前向差分的 1/840。旧列末点为 L 时，6 至 L−4 使用八阶，L−3 在可用时保留六阶，末两段与起始区置零。八阶指平滑内区格式。
 5. **接纳和评价。** [匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90)后核查试解，再按[所选阻尼](design-0039-mcdhf-scf-contract.md#61-现行阻尼策略)更新并正交定相。工作区间内全量更新。[保存态评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)检查原点第 2–6 点，离散区间从 6→7 起算。13 点微分残差独立列示。文件检查、同轮重建和只读试解的权限及适用范围见[评价入口](design-0039-mcdhf-scf-contract.md#2-现有评价入口及独立性)。
 
+### 方法 3 共同末点
+
+2026-12-27，RelAtom `ebf3429` 后续工作树。[串行与 MPI 共享入口](../../src/apps/mcdhf/common/solve_radial_orbital.f90)
+仅在当前方法为 3 时保留两支向外解，分别保存接点 $m$ 的 $Q_{out}$，再调用一次[向内积分](../../src/apps/mcdhf/common/integrate_radial_inward.f90)。
+两支使用相同的场、能量和离散系数。五带矩阵只消元一次，齐次列 $h$ 的分布源为零，有源列 $s$ 保留全部源项，各列使用自己的 $P(m)$。
+
+设 $u_x(j)$ 为第 $j$ 行消元后大分量右端除以对应主元，$N$ 为实际网格点数。以原工作容差 $\tau$ 选定
+
+$$
+T_x(j)=|u_x(j-1)|+|u_x(j)|,\qquad
+L=\min\{j\in[m+1,N-1]:\max(T_h(j),T_s(j))\le 0.01\tau\}.
+$$
+
+每行重新检验两列。先达标的列可能再次超限，首次达标点只供诊断。无共同末点时在 $N-1$ 报
+`paired_inward / tail_exhausted`。成功时令 $Q_h(L)=Q_s(L)=0$，分别回代到 $m$，
+以回代后的 $J_x=Q_{x,in}(m)-Q_{x,out}(m)$ 重新计算 $\alpha=-J_s/J_h$，在共同支撑上组合 $s+\alpha h$。
+这样可避免短列提前补零引起的离散残差被大匹配系数放大，再通过延迟修正进入下一轮。
+组合尾幅只作诊断。方法 1、2、4 和变分方程沿用单右端路径。见 [Plan 0034 的移植与验证记录](../plans/plan-0034-scf-acceleration-scheduling.md#方法-3-共同末点正式接入)。
+
 ### P1 边界检查
 
 `f06459a` 后续工作树采用[实际网格边界和统一故障记录](../../src/lib/core/radial_status.f90)。

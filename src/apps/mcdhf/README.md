@@ -171,9 +171,9 @@ y
 | `SCF binding` | 方法 3 的占据 q、交换源、直接势、静质量、κ 项和径向导数项 b1–b5（Eh）、原始和、初始下界及 $K_E=\sum|b_i|/|B_{\rm raw}|$。 |
 | `SCF turning` | 实际使用的束缚能、当前下界和匹配点。与 `SCF lower_reset` 交叉核对。 |
 | `SCF outward` | 由点 6 起，向外步矩阵的最小无穷范数倒条件数及点号，齐次传递矩阵连乘的无穷范数自然对数。分步缩放，`available=F` 表示不可估。 |
-| `SCF matching` | 齐次 h 和有源 s 的末点、接点 Q 的外推与内推值、匹配系数、两类相对跳量及组合、原点相消指标。 |
+| `SCF matching` | 方法 3 齐次 h 和有源 s 的实际回代末点（两者相同）、接点 Q 的外推与内推值、匹配系数、两类相对跳量及组合、原点相消指标。 |
 
-相对跳量为 $|Q_{in}-Q_{out}|/(|Q_{in}|+|Q_{out}|)$。`sample_condition` 用补零后的 P/Q 样本欧氏范数计算
+相对跳量为 $|Q_{in}-Q_{out}|/(|Q_{in}|+|Q_{out}|)$。`sample_condition` 用共同支撑上的 P/Q 样本欧氏范数计算
 $(\|s\|+|\alpha|\,\|h\|)/\|s+\alpha h\|$，不等同于径向求积范数。`origin_condition` 为
 $(1+|\alpha|)/|1+\alpha|$。比值为 −1 表示分母或尺度无法可靠表示。动态截尾和源项反馈仍会影响结果。
 MPI 可另行选择[同现场相位对照](mpi/README.md#p2-同现场相位对照)。
@@ -191,6 +191,9 @@ scaled
 guarded
 y
 ```
+
+串行和 MPI 的方法 3 均使用[共同末点](../../../docs/implemented/design-0044-mcdhf-radial-scf.md#方法-3-共同末点)，无需切换输入或启用详细输出。
+两列一直未能在同一行通过时，报告 `stage=paired_inward reason=tail_exhausted`。
 
 [保护控制](common/radial_trial_control.f90)只在关联轨道的方法 3 试解有效时生效。
 方法 3 失败时报告失败阶段并退出，不重求原点，也不恢复先前的 SCF 状态。
@@ -294,6 +297,8 @@ y
 | `SCF energy` | `eol`、带符号 `delta` 和 `relative`，`abs_weighted` 为 $\sum_i w_i|\Delta E_i|$，`max_root` 为最大绝对变化，`max_interval` 为 $\max\Delta E_i-\min\Delta E_i$。单位 Eh，相对量无量纲。第 0 轮变化列记零，第 1 轮仅报告相对初始解的变化。`relative=-1` 表示分母为零或比值不可安全表示。 |
 | `SCF update`、`SCF failed`、`SCF guard` | 轮次、更新序号、轨道、是否追加、外层失败次数及保护分支试解范数。方法 4 内部重试另看 accepted/rejected 行。 |
 | `SCF inward` | 齐次、有源或变分向内积分。最小主元与原行尺度比及位置、消元后系数相对行尺度的最大值、最大逐行相对残差和末两尾幅之和。 |
+| `SCF paired` | 方法 3 两列首次达标行 `first_h/first_s`、首个同时达标行 `last`，未达到记 0。`h_tail/s_tail` 是末次检查的两点尾幅和，无法表示记 −1。`tol` 为工作容差的 0.01 倍。 |
+| `SCF combined` | 归一化和裁尾前组合解的外区最大绝对残差 `peak` 及其位置 `worst`。`edge` 是较早的首次达标行，只有 `interior=1` 时该行的 `edge_rp/edge_rq` 有意义。`paired_sum` 为末两行带符号消元量按匹配系数组合后取绝对值求和，仅供诊断。 |
 | `SCF support` | 归一化后、阻尼前补零的全支撑相位对齐 L2 步长和共同末点以外的梯形概率。原始 SC error 仍只取共同区间。 |
 | `SCF projected`、`SCF gram_error` | 同 κ 投影后与投影前的范数比、两次原点系数，以及生产 Gram 矩阵与单位阵的最大元素绝对差。 |
 | `SCF lower_reset` | 当前更新内的下界重置，记录轨道序号、方法、原能量和下界。保护重试也会记录。 |

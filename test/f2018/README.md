@@ -129,9 +129,15 @@ the jump. The smooth and sum policies must remove it. The one-CSF frozen
 replay allows eight ulps for reader renormalization and reintegration.
 
 [Radial boundary fixtures](radial_boundaries.f90) exercise invalid turning points,
-zero pivots, exhausted tails, extreme norms and dependent columns. The
-[two-rank fixture](scf_radial_mpi.f90) checks failure attribution and the
-rank-ordered union of origin partners. Neither launches an atomic solver.
+zero pivots, exhausted tails, extreme norms and dependent columns.
+[Method 3 tail fixtures](radial_boundaries.f90) use manufactured radial equations
+to check simultaneous and staggered first hits, a rebound, disjoint pass
+windows, the last legal row, invalid data and a shared zero pivot. A coupled
+case checks the combined equations with a large multiplier and compares
+both spinors bitwise with detailed output on and off.
+The [two-rank fixture](scf_radial_mpi.f90) checks failure attribution,
+including paired tail exhaustion on rank 1, and the rank-ordered union
+of origin partners. These fixtures do not launch an atomic solver.
 
 [Policy checks](scf_decisions.f90) round-trip omitted and explicit phase
 choices with the real prompt reader and log writer on a scratch unit.
