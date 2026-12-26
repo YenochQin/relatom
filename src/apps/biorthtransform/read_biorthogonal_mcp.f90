@@ -18,7 +18,8 @@ contains
         use input_error_handling, only: fail_input_io
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use iso_fortran_env, only: int32
+        use iso_fortran_env, only: int64
+        use input_error_handling, only: fail_file_io
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         use mcp_coefficient_storage, only: read_transfer_group, release_transfer_group, mcp_coefficient_count, &
@@ -50,7 +51,7 @@ contains
         integer :: orbital_counts_by_group(max_biorthogonal_kappa_groups), inactive_counts_by_group(max_biorthogonal_kappa_groups)
         real(real64) :: ci_rotation_matrices(20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups)
         real(real64), pointer :: transfer_power_workspace(:), transformed_ci_workspace(:)
-        integer(int32) :: cached_rows
+        integer(int64) :: cached_rows
         integer :: symmetry_block_index, rotation_group_index, ci_rotation_offset
 
         if (state_side == 1) then
@@ -77,8 +78,9 @@ contains
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transfer_power_workspace"
             allocate(transformed_ci_workspace(block_rows*active_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transformed_ci_workspace"
-            read(biorthogonal_angular_unit) cached_rows
-            if (cached_rows /= block_rows) error stop "Invalid BIO-TRAN block row count"
+            read(biorthogonal_angular_unit,iostat=io_status) cached_rows
+            if (io_status /= 0) call fail_file_io("Read BIO-COLS block",io_status,"Truncated block header")
+            if (cached_rows /= block_rows) call fail_file_io("Read BIO-COLS",1,"Invalid block row count")
             do rotation_group_index = 1,kappa_group_count
 
                 ! Advance the rotation offset even when this kappa has no orbitals for the current state.

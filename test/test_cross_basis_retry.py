@@ -123,10 +123,12 @@ def check_publication(root: Path, binaries: Path, launcher: list[str], layers: d
         limited = [*launcher[:2], str(ranks-1), str(program), *options, ":", launcher[1], "1", *limited]
     failed = generate(work, "middle", limited, "interrupted")
     assert failed.returncode and "Calculation Completed :" not in failed.stdout, failed.stdout
-    partial = list(work.glob("*.spin-angular.part-*"))
-    assert any(path.stat().st_size == limit for path in partial), partial
+    partial = list(work.glob("*.spin-angular.part*"))
+    # The failing writer cleans its own file. MPI may interrupt peers before cleanup.
+    assert not (work / (name + ".part")).exists(), partial
     assert all(path.read_bytes() == data for path, data in original.items())
     assert generate(work, "middle", full, "retry").returncode == 0
+    assert not list(work.glob("*.spin-angular.part*"))
     report = compare(Dataset(control), Dataset(work), atol=0, rtol=0)
     assert report["status"] == "equal", report
     return {"limit": limit, "partial": [path.name for path in partial], "retry": report["status"]}
@@ -230,27 +232,23 @@ def exercise(
     limit, partial_pattern = partial_file_limit(middle_control, ranks)
     run(middle, "middle", "interrupted", package=first_package, limit=limit)
 
-    def partial_files() -> list[str]:
-        sizes = {str(p.relative_to(middle)): p.stat().st_size for p in middle.rglob(partial_pattern)}
-        matches = [name for name, size in sizes.items() if size == limit]
-        assert matches, f"expected a partial numeric output at {limit} bytes in {middle}, found {sizes}"
-        return matches
-
-    partial = partial_files()
-    # The retry overwrites in-place outputs. Preserve the first interruption outside
-    # the input tree so --work retains the actual files as well as their names.
-    for name in partial:
-        saved = root / "interrupted" / name
-        saved.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(middle / name, saved)
-    prepare(middle, "middle", "last", next_package, reject="reject-fresh")
-
+    # Cold writers publish only after every shard has been sealed.
+    assert not list(middle.rglob("case.rci*.restart"))
+    assert not list(middle.rglob(partial_pattern + ".part"))
+    partial = [str(p.relative_to(middle)) for p in middle.rglob("*.restart.part")]
     shutil.copytree(middle_control, middle, dirs_exist_ok=True)
+    previous = {p: p.read_bytes() for p in middle.rglob("case.rci*.restart")}
     run(middle, "middle", "interrupted-over-sealed", package=first_package, limit=limit)
-    partial_files()
+    assert previous and all(p.read_bytes() == data for p, data in previous.items())
+    assert not list(middle.rglob(partial_pattern + ".part"))
+    retained_source = "previous restart set unchanged"
+    # A stale or tampered receipt must still be rejected independently.
+    victim = next(iter(previous))
+    victim.write_bytes(previous[victim][:-1])
     prepare(middle, "middle", "last", next_package, reject="reject-stale")
-    retained_source = "partial files rejected"
+    victim.write_bytes(previous[victim])
     counts(run(middle, "middle", "retry", package=first_package), (5, 10))
+    assert not list(middle.rglob("*.restart.part"))
     mid_result = check(middle_control, middle)
 
     # Fail the receipt open after the real mixing stream has been finalized.

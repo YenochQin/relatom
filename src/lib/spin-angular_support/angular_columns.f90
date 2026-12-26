@@ -1,7 +1,8 @@
 ! Both writers reserve the column table and stream rows into the unpublished file.
 module angular_columns
     use iso_fortran_env, only: int64
-    use angular_sparse_storage, only: put_i32
+    use binary_stream_codec, only: read_i32_at
+    use binary_stream_writer, only: stream_writer, require_stream
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
     private
@@ -10,7 +11,7 @@ module angular_columns
     type :: sparse_columns
         integer, allocatable :: ends(:), rows(:)
         integer :: rank, ranks, block_index, completed = 0, previous_row = 0, count = 0, pending = 0
-        integer :: unit = -1
+        type(stream_writer), pointer :: output => null()
         integer(int64) :: row_start = 0
     contains
         procedure :: initialize
@@ -32,27 +33,28 @@ contains
         integer, intent(in) :: status
         character(128) :: context
         write(context,'(a,2(a,i0))') operation," channel=30 rank=",self%rank," rows=",self%count
+        if (associated(self%output)) call self%output%abort()
         call fail_file_io(trim(context),status,message,self%block_index)
     end subroutine
 
-    subroutine initialize(self, block_index, rank, ranks, csf_count, capacity, unit, start)
+    subroutine initialize(self, block_index, rank, ranks, csf_count, capacity, output, start)
         class(sparse_columns), intent(out) :: self
         integer, intent(in) :: block_index, rank, ranks, csf_count, capacity
-        integer, optional, intent(in) :: unit
+        type(stream_writer), optional, target, intent(inout) :: output
         integer(int64), optional, intent(in) :: start
         integer :: columns, status
         character(256) :: message
         self%rank = rank
         self%ranks = ranks
         self%block_index = block_index
-        if (rank < 0 .or. rank >= ranks .or. capacity < 1 .or. (present(unit) .neqv. present(start))) &
+        if (rank < 0 .or. rank >= ranks .or. capacity < 1 .or. (present(output) .neqv. present(start))) &
             call self%fail("Initialize",0,"Invalid layout")
         columns = 0
         if (rank < csf_count) columns = 1+(csf_count-rank-1)/ranks
         allocate(self%ends(columns),self%rows(capacity),stat=status,errmsg=message)
         if (status /= 0) call self%fail("Allocate",status,message)
-        if (present(unit)) then
-            self%unit = unit
+        if (present(output)) then
+            self%output => output
             if (start < 1 .or. start > huge(start)-4_int64*(columns+int(huge(0),int64))) &
                 call self%fail("Initialize",0,"Invalid stream offset")
             self%row_start = start + 4_int64*columns
@@ -80,17 +82,11 @@ contains
 
     subroutine flush_rows(self)
         class(sparse_columns), intent(inout) :: self
-        integer :: status,i
-        character(4) :: encoded(self%pending)
-        character(256) :: message
-        if (self%row_start == 0) call self%fail("Append",0,"MC2 row capacity exceeded")
+        if (.not.associated(self%output)) call self%fail("Append",0,"Sparse row capacity exceeded")
         if (self%pending == 0) return
-        do i = 1, self%pending
-            encoded(i) = put_i32(self%rows(i))
-        end do
-        write(self%unit,pos=self%row_start+4_int64*(self%count-self%pending),iostat=status,iomsg=message) &
-            encoded
-        if (status /= 0) call self%fail("Write sparse rows",status,message)
+        call self%output%seek(self%row_start-1+4_int64*(self%count-self%pending))
+        call self%output%append(self%rows(:self%pending))
+        call require_stream(self%output)
         self%pending = 0
     end subroutine
 
@@ -104,7 +100,7 @@ contains
         if (columns < 0 .or. columns > size(self%ends) .or. row_count < columns .or. row_count >= huge(0) &
             .or. self%count /= 0) call self%fail("Restore prefix",0,"Invalid prefix dimensions")
         if (columns > 0) then
-            read(unit,pos=start,iostat=status,iomsg=message) self%ends(:columns)
+            call read_i32_at(unit,start-1,self%ends(:columns),status,message)
             if (status /= 0) call self%fail("Read prefix ends",status,message)
         end if
         previous = 0
@@ -116,7 +112,7 @@ contains
         offset = start + 4*columns
         do while (self%count < row_count)
             n = int(min(row_count-self%count,size(self%rows,kind=int64)))
-            read(unit,pos=offset+4_int64*self%count,iostat=status,iomsg=message) self%rows(:n)
+            call read_i32_at(unit,offset-1+4_int64*self%count,self%rows(:n),status,message)
             if (status /= 0) call self%fail("Read prefix rows",status,message)
             do i = 1, n
                 column = self%rank+1+self%completed*self%ranks

@@ -1,6 +1,7 @@
 module sort_biorthogonal_mcp_interface
     use iso_fortran_env, only: int32, int64, real64, error_unit
-    use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
+    use binary_stream_writer, only: stream_writer, require_stream
+    use biorthogonal_angular_cache, only: fail_cache_output
     use biorthogonal_staging, only: collect_transfers, staging_bytes, segment_capacity, drain_staging
     use biorthogonal_profile, only: profile_enabled, profile_start, profile_stop, scratch_read, counting_sort, &
         sorted_write, replay_scratch, trace_enabled, trace_records, report_group
@@ -13,12 +14,15 @@ module sort_biorthogonal_mcp_interface
 
     integer(int64), parameter :: integer_bytes = storage_size(0)/8
     ! Three input indices, one real weight and one permutation index per contribution.
-    integer(int64), parameter :: record_bytes = 4*integer_bytes + storage_size(0.0_real64)/8
+    integer(int64), parameter :: record_bytes = 3*integer_bytes + 16
     integer(int64), parameter :: label_limit = int(orbital_index_radix,int64)*orbital_index_radix
 contains
     ! Only one kappa group is resident at a time. Never change ordering under memory pressure.
-    subroutine sort_biorthogonal_mcp(counts, block_index)
-        integer, intent(in) :: counts(:), block_index
+    subroutine sort_biorthogonal_mcp(counts, block_index, output, offsets)
+        integer(int64), intent(in) :: counts(:)
+        integer, intent(in) :: block_index
+        type(stream_writer), intent(inout) :: output
+        integer(int64), intent(out) :: offsets(:)
         type(memory_policy) :: policy
         integer(int64) :: budget, available
         integer :: group
@@ -30,32 +34,39 @@ contains
             if (available >= 0 .and. (budget == unlimited .or. available < budget)) budget = available
         end if
         do group = 1,size(counts)
+            offsets(group) = output%tell()
             if (counts(group) == 0) then
-                write(biorthogonal_angular_unit) 0_int32, 0_int32, 0_int32
-                if (profile_enabled) call report_group(block_index,group,0,0_int64)
+                call output%append([0_int64,0_int64,0_int64])
+                if (profile_enabled) call report_group(block_index,group,0_int64,0_int64)
             else
-                call sort_group(group,counts(group),block_index,budget)
+                call sort_group(group,counts(group),block_index,budget,output)
             end if
+            call require_stream(output)
         end do
     end subroutine
 
-    subroutine sort_group(group, n, block_index, budget)
-        integer, intent(in) :: group, n, block_index
+    subroutine sort_group(group, n, block_index, budget, output)
+        type(stream_writer), intent(inout) :: output
+        integer, intent(in) :: group, block_index
+        integer(int64), intent(in) :: n
         integer(int64), intent(in) :: budget
-        integer(int32), allocatable :: bra(:), ket(:), labels(:), source(:), ends(:)
+        integer(int32), allocatable :: bra(:), ket(:), labels(:)
+        integer(int64), allocatable :: source(:), ends(:)
         real(real64), allocatable :: weights(:), weight_batch(:)
-        integer :: i, label, first_label, last_label, pair_count, frequency, previous, status
+        integer :: label, first_label, last_label, status
+        integer(int64) :: i, pair_count, frequency, previous
         integer(int64) :: bytes, peak
-        integer :: last, batch, j
+        integer(int64) :: last, batch, j
 
-        if (n < 1 .or. n == huge(n)) error stop "Invalid biorthogonal transfer count"
+        if (n < 1 .or. n > (huge(n)-staging_bytes-8*label_limit)/record_bytes) &
+            call fail_cache_output("Invalid biorthogonal transfer count")
         bytes = record_bytes*n
         if (budget >= 0 .and. staging_bytes+bytes > budget) call drain_staging()
-        peak = staging_bytes + (record_bytes-integer_bytes)*n
+        peak = staging_bytes + (record_bytes-8)*n
         call check_budget(max(bytes,peak),budget,block_index,group)
         if (profile_enabled) call profile_start(scratch_read)
         allocate(bra(n),ket(n),labels(n),weights(n),stat=status)
-        if (status /= 0) error stop "Cannot allocate biorthogonal transfer records"
+        if (status /= 0) call fail_cache_output("Cannot allocate biorthogonal transfer records")
         call collect_transfers(group,bra,ket,labels,weights)
         if (profile_enabled) then
             call profile_stop(scratch_read)
@@ -67,13 +78,13 @@ contains
         ! Bound the histogram by the occupied label range rather than the full radix squared.
         first_label = minval(labels)
         last_label = maxval(labels)
-        if (first_label <= 0 .or. last_label >= label_limit) error stop "Invalid biorthogonal transfer label"
-        bytes = bytes + integer_bytes*(int(last_label,int64)-first_label+1)
+        if (first_label <= 0 .or. last_label >= label_limit) call fail_cache_output("Invalid biorthogonal transfer label")
+        bytes = bytes + 8_int64*(int(last_label,int64)-first_label+1)
         if (budget >= 0 .and. staging_bytes+bytes > budget) call drain_staging()
         bytes = bytes + staging_bytes
         call check_budget(bytes,budget,block_index,group)
         allocate(ends(first_label:last_label),source(n),stat=status)
-        if (status /= 0) error stop "Cannot allocate biorthogonal counting sort workspace"
+        if (status /= 0) call fail_cache_output("Cannot allocate biorthogonal counting sort workspace")
         ends = 0
         do i = 1,n
             label = labels(i)
@@ -101,7 +112,7 @@ contains
         end if
 
         ! Reuse the label array for the directory once the stable permutation is complete.
-        write(biorthogonal_angular_unit) int(pair_count,int32), int(n,int32)
+        call output%append([pair_count,n])
         previous = 0
         i = 0
         do label = first_label,last_label
@@ -110,26 +121,35 @@ contains
             labels(i) = label
             previous = ends(label)
         end do
-        write(biorthogonal_angular_unit) labels(:pair_count), 0_int32, (ends(labels(i)),i=1,pair_count)
+        call output%append(labels(:pair_count))
+        call output%pad_align8()
+        call output%append(0_int64)
+        ! The kth occupied label is at least first_label+k-1, so compact in place.
+        do i=1,pair_count
+            ends(first_label+i-1) = ends(labels(i))
+        end do
+        call output%append(ends(first_label:first_label+pair_count-1))
         deallocate(ends)
-        batch = min(segment_capacity(),n)
+        batch = min(int(segment_capacity(),int64),n)
         do j = 1,n
             labels(j) = bra(source(j))
         end do
-        write(biorthogonal_angular_unit) labels
+        call output%append(labels)
         do j = 1,n
             labels(j) = ket(source(j))
         end do
-        write(biorthogonal_angular_unit) labels
+        call output%append(labels)
         deallocate(bra,ket,labels)
-        allocate(weight_batch(batch))
+        allocate(weight_batch(batch),stat=status)
+        if (status /= 0) call fail_cache_output("Cannot allocate biorthogonal weight batch",status)
         i = 1
         do while (i <= n)
             last = i-1 + min(batch,n-i+1)
             do j = i,last
                 weight_batch(j-i+1) = weights(source(j))
             end do
-            write(biorthogonal_angular_unit) weight_batch(:last-i+1)
+            call output%append(weight_batch(:last-i+1))
+            call require_stream(output)
             i = last+1
         end do
         if (profile_enabled) call profile_stop(sorted_write)
@@ -141,6 +161,6 @@ contains
         if (budget == unlimited .or. bytes <= budget) return
         write(error_unit,'(*(g0))') "Biorthogonal sort block=",block_index," group=",group, &
             " required_B=",bytes," budget_B=",budget
-        error stop "Insufficient biorthogonal counting sort budget"
+        call fail_cache_output("Insufficient biorthogonal counting sort budget")
     end subroutine
 end module sort_biorthogonal_mcp_interface

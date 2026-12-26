@@ -1,4 +1,5 @@
 program biorthogonal_sort
+    use binary_stream_writer, only: stream_writer, require_stream
     use iso_fortran_env, only: real64, int64
     use grasp_parameters, only: orbital_index_radix
     use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
@@ -14,22 +15,25 @@ program biorthogonal_sort
     integer, parameter :: expected(*) = [2,3,5,1,4,6,7]
     real(real64), parameter :: weights(*) = [-0.0_real64, 2.0_real64**53, 1.0_real64, -1.25_real64, &
         -2.0_real64**53, 1.25_real64, nearest(1.0_real64,2.0_real64)]
-    integer :: i, index, label, pairs, records, directory(2), offsets(3), bra(7), ket(7)
+    integer :: i, index, label, directory(2), bra(7), ket(7)
+    integer(int64) :: offsets(3), pairs, records, positions(3)
+    type(stream_writer) :: sink
     real(real64) :: values(7), input(100,2), output(100,2)
     character(16) :: mode
 
     call get_command_argument(1,mode)
     open(newunit=biorthogonal_angular_unit,status="scratch",access="stream",form="unformatted")
+    call sink%attach(biorthogonal_angular_unit)
     call begin_staging(3)
     select case(mode)
     case("zero","limit")
         label = merge(0,orbital_index_radix**2,mode=="zero")
         call append_transfer(2,1,2,label,1.0_real64)
-        call sort_biorthogonal_mcp([0,1],1)
+        call sort_biorthogonal_mcp([integer(int64) :: 0,1],1,sink,positions)
         error stop "Invalid label was accepted"
     case("budget")
         ! 50,000 records require more than the test's 1 MiB cap before reading.
-        call sort_biorthogonal_mcp([0,50000],1)
+        call sort_biorthogonal_mcp([integer(int64) :: 0,50000],1,sink,positions)
         error stop "Budget was ignored"
     end select
 
@@ -37,7 +41,9 @@ program biorthogonal_sort
         call append_transfer(2,i,100-i,labels(i),weights(i))
     end do
     call append_transfer(3,10,11,low,-1.0_real64)
-    call sort_biorthogonal_mcp([0,size(labels),1],1)
+    call sort_biorthogonal_mcp([integer(int64) :: 0,size(labels),1],1,sink,positions)
+    call sink%release_unit()
+    call require_stream(sink)
     rewind(biorthogonal_angular_unit)
     read(biorthogonal_angular_unit) pairs, records, offsets(1)
     if (any([pairs,records,offsets(1)] /= 0)) error stop "Missing empty group"
@@ -71,12 +77,15 @@ program biorthogonal_sort
     ! Interleave two source orbitals for the same target. Reversing the pair list
     ! or grouping the sum differently loses the unit term after cancellation.
     rewind(biorthogonal_angular_unit)
+    call sink%attach(biorthogonal_angular_unit)
     call begin_staging(1)
     call append_transfer(1,1,4,2*orbital_index_radix+3,1.0_real64)
     call append_transfer(1,1,2,orbital_index_radix+3,2.0_real64**53)
     call append_transfer(1,1,3,orbital_index_radix+3,-2.0_real64**53)
     call drain_staging()
-    call sort_biorthogonal_mcp([3],1)
+    call sort_biorthogonal_mcp([integer(int64) :: 3],1,sink,positions)
+    call sink%release_unit()
+    call require_stream(sink)
     rewind(biorthogonal_angular_unit)
     active_orbital_positions_by_group(1,:3) = [1,2,3]
     call read_transfer_group(biorthogonal_angular_unit,1)

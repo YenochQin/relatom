@@ -2,6 +2,7 @@
 ! with synthetic data. No angular kernels or radial solvers are used.
 program angular_staging_probe
     use iso_fortran_env, only: int64, real64
+    use binary_stream_writer, only: stream_writer, require_stream
     use angular_runs, only: stable_group,run_bytes,check_storage
     use angular_sort_budget, only: capacity_for_bytes,sort_policy,sort_limits,channel_capacity,auto_policy,fixed_policy
     use memory_budget, only: mib, unknown
@@ -11,8 +12,9 @@ program angular_staging_probe
     implicit none (type, external)
     type(coefficient_channel) :: buffers(31:33)
     type(sparse_columns) :: structure
+    type(stream_writer), target :: sink
     character(32) :: scenario
-    integer :: capacity, n, i, channel, unit, parent, input_ends(3), input_rows(6)
+    integer :: capacity, n, i, channel, unit, used, parent, input_ends(3), input_rows(6)
     integer, allocatable :: columns(:), positions(:), labels(:)
     real(real64), allocatable :: values(:)
     integer(int64) :: length, expected_batches
@@ -27,6 +29,20 @@ program angular_staging_probe
     if (scenario == "storage-descriptors") then
         call check_storage("fixture",0_int64,huge(0),2)
         error stop "descriptor limit ignored"
+    end if
+    if (scenario == "adaptive-callback") then
+        block
+            type(coefficient_channel), allocatable :: active(:)
+            allocate(active(31:32))
+            call initialize_channels(active,"fixture",0,2,1,limit=2,adaptive=.true.)
+            if (.not.associated(active(31)%sample_room)) error stop "Missing adaptive growth callback"
+            call active(31)%append(1,1,217,1.0_real64)
+            call active(31)%append(2,2,217,0.5_real64)
+            call seal_channels(active)
+            if (active(31)%appended /= 2) error stop "Adaptive growth lost a record"
+        end block
+        print *, "verified"
+        stop
     end if
     if (scenario == "multi-growth") then
         call verify_multi_growth()
@@ -47,27 +63,26 @@ program angular_staging_probe
     expected_batches = 0
     if (n > capacity) expected_batches = (n+capacity-1)/capacity
     if (buffers(31)%batches /= expected_batches .or. any(buffers(32:)%batches /= 0)) error stop "spill policy"
-    unit = buffers(31)%unit
+    unit = buffers(31)%runs%unit
     select case (scenario)
     case ("header")
-        write(unit,pos=1) "BAD"
+        write(unit,pos=1) -1_int64
     case ("length")
-        write(unit,pos=37) capacity+1
+        write(unit,pos=41) int(capacity+1,int64)
     case ("sequence")
-        write(unit,pos=29) 2_int64
+        write(unit,pos=33) 1_int64
     case ("footer")
         inquire(unit=unit,size=length)
         write(unit,pos=length-7) -1_int64
     case ("trailing")
         write(unit) "!"
     case ("short")
-        endfile(unit)
         read(unit,pos=1) i
         endfile(unit)
     case ("state")
         call buffers(31)%append(1,1,1,0.0_real64)
     case ("count")
-        n = n+1
+        buffers(31)%appended = n+1
     end select
     do channel = 31, 33
         if (channel == 31) then
@@ -75,7 +90,17 @@ program angular_staging_probe
         else
             i = merge(0,min(n,capacity),channel == 32)
         end if
-        call load_sort_input(channel,2,i,columns,positions,labels,values,buffers(channel))
+        if (buffers(channel)%batches > 0) then
+            call buffers(channel)%merge_runs(2,channel)
+            allocate(columns(n),positions(n),labels(n),values(n))
+            i = 1
+            do while (i <= n)
+                call buffers(channel)%runs%next(columns(i:),positions(i:),labels(i:),values(i:),used)
+                i = i+used
+            end do
+        else
+            call load_sort_input(channel,2,i,columns,positions,labels,values,buffers(channel))
+        end if
         do i = 1, size(values)
             if (columns(i) /= i .or. positions(i) /= 2*i .or. labels(i) /= 217) error stop "fields"
             if (transfer(values(i),0_int64) /= transfer(coefficient(i),0_int64)) error stop "bits"
@@ -84,7 +109,7 @@ program angular_staging_probe
         if (exists) error stop "leaked scratch"
     end do
 
-    if (.not. serial_fits(3,6) .or. serial_fits(3,5) .or. serial_fits(huge(0),huge(0))) error stop "MC2 limit"
+    if (.not. serial_fits(3,6) .or. serial_fits(3,5) .or. serial_fits(huge(0),huge(0))) error stop "Sparse limit"
     call structure%initialize(1,0,1,3,6)
     call structure%append(1,1,1)
     call structure%append(2,2,2)
@@ -93,22 +118,25 @@ program angular_staging_probe
     if (scenario == "diagonal") call structure%finish(3)
     call structure%append(3,3,4)
     call structure%finish(4)
-    if (any(structure%ends /= [1,2,4]) .or. any(structure%rows(:4) /= [1,2,1,3])) error stop "MC2 rows"
+    if (any(structure%ends /= [1,2,4]) .or. any(structure%rows(:4) /= [1,2,1,3])) error stop "Sparse rows"
 
     open(newunit=parent,status="scratch",access="stream",form="unformatted")
     open(newunit=unit,status="scratch",access="stream",form="unformatted")
     write(parent) 2,4,1,2,3,4
     if (scenario == "prefix") write(parent,pos=17) 0
     ! Rank 1 owns columns 2,4,6. The first two are retained.
-    call structure%initialize(2,1,2,6,capacity,unit,1_int64)
+    call sink%attach(unit)
+    call structure%initialize(2,1,2,6,capacity,sink,1_int64)
     call structure%restore_prefix(parent,1_int64,2_int64,4_int64)
     call structure%append(6,2,5)
     call structure%append(6,6,6)
     call structure%finish(6)
+    call sink%release_unit()
+    call require_stream(sink)
     write(unit,pos=1) structure%ends
     read(unit,pos=1) input_ends,input_rows
     if (any(input_ends /= [2,4,6]) .or. any(input_rows /= [1,2,3,4,2,6])) error stop "indexed layout"
-    call structure%initialize(3,3,4,1,capacity,unit,1_int64)
+    call structure%initialize(3,3,4,1,capacity,sink,1_int64)
     call structure%finish(0)
     close(parent)
     close(unit)
@@ -119,7 +147,7 @@ contains
         integer :: item,j,limit
         integer(int64) :: bytes
         limit = capacity_for_bytes(9,128*mib)
-        call initialize_channels(active,"fixture",0,2,4096,canonical=.true.,limit=limit)
+        call initialize_channels(active,"fixture",0,2,4096,limit=limit)
         do item = 1,300000
             do j = 31,39
                 call active(j)%append(item,item,217,coefficient(item))
@@ -148,15 +176,15 @@ contains
             grant = merge(unknown,1024*mib,capacity == 0)
             policy%mode = merge(fixed_policy,auto_policy,capacity == 64)
             capacity = channel_capacity(9,1,0,2,policy,limits,grant,"fixture")
-            call initialize_channels(buffers,"fixture",0,2,min(4096,capacity),canonical=.true.,limit=capacity)
+            call initialize_channels(buffers,"fixture",0,2,min(4096,capacity),limit=capacity)
         else if (scenario == "canonical-budget") then
             capacity = capacity_for_bytes(9,int(capacity,int64)*mib)
             if (run_bytes(300000_int64,239674) /= 6000144) error stop "run length"
-            call initialize_channels(buffers,"fixture",0,2,4096,canonical=.true.,limit=capacity)
+            call initialize_channels(buffers,"fixture",0,2,4096,limit=capacity)
         else if (scenario == "canonical-grow") then
-            call initialize_channels(buffers,"fixture",0,2,1,canonical=.true.,limit=capacity)
+            call initialize_channels(buffers,"fixture",0,2,1,limit=capacity)
         else
-            call initialize_channels(buffers,"fixture",0,2,capacity,canonical=.true.)
+            call initialize_channels(buffers,"fixture",0,2,capacity)
         end if
         do item = 1,n
             call buffers(31)%append(item,1+(item-1)/8,keys(1+mod(item-1,5)),coefficient(item))

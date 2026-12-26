@@ -39,7 +39,7 @@ contains
         character(*), intent(in) :: path
         integer, intent(in) :: rank, ranks, maximum_blocks
         character(512) :: message
-        integer :: status, i
+        integer :: status
         call open_angular_sparse_file(path,self%file,status,message)
         if (status /= 0) call fail_file_io("Open "//path,status,message)
         associate(h=>self%file%header)
@@ -48,11 +48,8 @@ contains
                 h%csf_count >= huge(0) .or. h%electron_count > huge(0) .or. h%max_multipole_rank > 67 .or. &
                 transfer(h%cutoff,0_int64) /= transfer(angular_threshold,0_int64)) &
                 call fail_file_io("Open "//path,0,"Incompatible rank, dimensions, radix or cutoff")
-            write(self%basis_id,'(32(z2.2))') h%basis_sha256
+            self%basis_id = h%basis_sha256
         end associate
-        do i = 1, 64
-            if (index("ABCDEF",self%basis_id(i:i)) > 0) self%basis_id(i:i) = achar(iachar(self%basis_id(i:i))+32)
-        end do
         self%block = 0
         self%segment = -1
         self%reads = 0
@@ -77,7 +74,7 @@ contains
                 b%labels,status,message)
             if (status /= 0) call fail_file_io("Read angular directory",status,message,block)
         end associate
-        self%unreported_directory_bytes = self%current%data_offset-self%current%directory_offset
+        self%unreported_directory_bytes = self%current%block_end-self%current%directory_offset
         self%block = block
         call reset_sparse_order_state(self%order)
         self%segment = -1

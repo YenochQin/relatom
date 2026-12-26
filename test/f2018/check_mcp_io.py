@@ -20,10 +20,10 @@ def fixture(empty: bool) -> bytes:
     payload = struct.pack("<i4xd", 2, 0.125) if groups else b""
     start = HEADER.size + BLOCK.size
     end = start + len(sparse) + len(directory) + len(payload)
-    header = HEADER.pack(b"CSF--ANG", 1, 0x01020304, 160, 88, 1, 1, 0, 1, 215, 1,
-                         42, 1, 2, 2, 2, 0, bytes(range(32)), 160, end, 1e-10, 0, 1)
-    block = BLOCK.pack(0, 1, 2, 0, 2, 3, groups, groups, start, start + len(sparse), end - len(payload), end)
-    return header + block + sparse + directory + payload + FOOTER.pack(end + 24, 42, b"ANG-DONE")
+    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
+                         42, 1, 2, 2, 2, 0, HEADER.size, end, 1e-10, 0, 1)
+    block = BLOCK.pack(0, 1, 2, 0, 2, 3, groups, groups, start, start + len(sparse), end - len(directory), end)
+    return header + block + sparse + payload + directory + FOOTER.pack(end + 24, 42, b"ANG-DONE")
 
 
 def quartet_fixture(slots: tuple[int, ...]) -> bytes:
@@ -39,11 +39,11 @@ def quartet_fixture(slots: tuple[int, ...]) -> bytes:
     for two_j, weight in ((0, 0.5), (2, -0.125)):
         payload = struct.pack("<i4xd", 2, weight)
         end = start + len(sparse) + len(directory) + len(payload)
-        blocks.extend(BLOCK.pack(two_j, 1, 2, 0, 2, 3, 1, 1, start, start + len(sparse), end - len(payload), end))
-        data.extend(sparse + directory + payload)
+        blocks.extend(BLOCK.pack(two_j, 1, 2, 0, 2, 3, 1, 1, start, start + len(sparse), end - len(directory), end))
+        data.extend(sparse + payload + directory)
         start = end
-    header = HEADER.pack(b"CSF--ANG", 1, 0x01020304, 160, 88, 1, 1, 0, 1, 215, 1,
-                         42, 2, 4, 3, 2, 0, bytes(range(32)), 160, start, 1e-10, 0, 1)
+    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
+                         42, 2, 4, 3, 2, 0, HEADER.size, start, 1e-10, 0, 1)
     return header + blocks + data + FOOTER.pack(start + 24, 42, b"ANG-DONE")
 
 
@@ -91,7 +91,7 @@ def main(binary: Path) -> None:
             if case == "truncated":
                 data.pop()
             elif case in ("bad-magic", "rank", "flags", "position"):
-                data[{"bad-magic": 0, "rank": 32, "flags": 152, "position": -40}[case]] ^= 8
+                data[{"bad-magic": 0, "rank": 88, "flags": 176, "position": -96}[case]] ^= 8
             if case != "missing":
                 path.write_bytes(data)
             valid = case in ("valid", "empty")

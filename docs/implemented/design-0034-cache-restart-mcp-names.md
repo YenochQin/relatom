@@ -9,32 +9,46 @@
 | 辐射跃迁角系数 | `A.B.±nT` | `L.A.B.rtransition.eN.angular.cache` 或 `L.A.B.rtransition.mN.angular.cache` | 保留原路径中的初态名字节数 `L`，例如 `4.left.right.rtransition.e1.angular.cache`。校验有序的基组摘要、电或磁多极算符、J 筛选、现有块头及 rank 布局。 |
 | 同位素位移角系数 | `S.IOB`、`S.ITB` | `S.isotope.one-body.angular.cache`、`S.isotope.two-body.angular.cache` | 校验基组摘要、一体或二体算符、轨道标签基数和筛选阈值。串行和 MPI 共用完整缓存。 |
 | jj–LSJ 变换 | `S.lsj.T` | `S.lsj.transform.cache` | 顺序回读，校验 V3 描述符 SHA-256、d 壳层约定、块元数据、每块实际保留的 jj-CSF 行和完成记录。重新生成旧缓存。 |
-| 串行 RCI 重启 | — | `S.rci.restart` | 核对 `CI-RST-S` 签名及 V3 基组身份，恢复原自能截止、核模型、哈密顿量选项、网格、径向轨道和稀疏矩阵。 |
-| MPI RCI 重启 | — | `S.rci.rankRRR.restart` | 校验每个分片的 `CI-RST-M` 签名、基组、共同运行标识、自能截止及 rank 布局。 |
-| 串行自旋角系数 | `S.spin-angular.NN`、`S.mcp.NN` | `spin-angular.30`、`spin-angular.31`、`spin-angular.(32+k)` | 每个工作目录复用同一组文件。`spin-angular` 写出稀疏结构及 T/V 通道，`mcdhf` 核对基组后读取整组通道。 |
-| MPI 自旋角系数 | `RRR/S.mpi.spin-angular-index`、`RRR/S.mpi.mcpidx`、`mpi_RRR.spin-angular-index` | `mpi_tmp/RRR/mpi_RRR.spin-angular-index` | 各 rank 在自己的工作目录发布完成分片。`mcdhf_mpi` 核对分片的基组摘要、写出批次和 rank 布局。 |
+| 串行 RCI 重启 | — | `S.rci.restart` | 核对 `RCI-SERL` 签名及 V3 基组身份，恢复原自能截止、核模型、哈密顿量选项、网格、径向轨道和稀疏矩阵。 |
+| MPI RCI 重启 | — | `S.rci.rankRRR.restart` | 校验每个分片的 `RCI-DIST` 签名、基组、共同运行标识、自能截止及 rank 布局。 |
+| 串行自旋角系数 | 分通道文件 | `S.spin-angular` | 仅接受 `ANG-CSFS`，由同一状态的 `mcdhf` 读取。 |
+| MPI 自旋角系数 | 带索引的旧分片 | 临时根目录下的 `mpi_RRR.spin-angular` | 每个 rank 一份，核对代次、描述符、相互作用约定和分片布局。 |
 
-自旋角系数（spin-angular coefficients）是组态态函数之间用于构造哈密顿矩阵的一体和二体角系数。旧版 GRASP 使用程序名 `MCP` 指代这组数据。串行求解器读取工作目录中 `spin-angular.30` 所属的整套通道。MPI 求解器从各 rank 的编号子目录读取 `mpi_RRR.spin-angular-index`。缺少必需通道或分片时计算终止。
+[Plan 0036](../plans/plan-0036-shared-binary-stream-writer.md) 从 `9004772` 切换到每类文件一种布局。签名由 8 个 ASCII 字节组成，基组摘要为 64 个小写十六进制 ASCII 字节，无 NUL。整数有符号，实数采用有限 IEEE binary64，固定小端，无 Fortran 记录标记。下文偏移从 0 起算，长度以字节为单位。签名同时标识布局，没有额外的版本号和端序字段。不能通过改名或改写前 8 字节复用旧数据。
 
-在同一目录接着计算另一个基组时，先运行对应的角系数生成器。并行运行的作业各自使用独立的工作目录和 MPI 临时根目录。MPI 编号子目录同时存放索引、排序临时文件、诊断日志和 RCI 续算文件。诊断选项为 `--spin-angular-trace`、`--spin-angular-verify` 和 `--spin-angular-read-batch=`。
+- 旧自旋角系数、RCI 检查点和显式变换输入拒读。使用原始描述符、核与轨道输入重新生成。若要保留旧数据，使用不同的目录。
+- 双正交、跃迁和同位素缓存未命中时按保存选项重算。身份摘要绑定基组和行序，不能替代载荷校验和。
+- [编码](../../src/lib/core/binary_stream_codec.f90)、[写入](../../src/lib/core/binary_stream_writer.f90)和[发布](../../src/lib/core/binary_stream_publish.f90)分开。写端按字节输出。仍按原生数值回读的入口检查实际文件单元，运行库强制交换时请关闭转换。
+- 持久化新文件写到目标同目录，刷新、关闭并校验长度后逐文件发布。固定暂存名在持有非阻塞排他锁时清理。锁文件可长期存在。唯一暂存名包含 PID 和随机值，正常错误路径仅删除本次拥有的暂存。进程被强杀后，不能假定清理代码已经执行。单文件替换不保证整个 MPI 文件集原子更新。对已发布分片必须复核代次。
+- [混合系数](../../src/lib/core/mixing_file_format.f90)每轮从空暂存写入 `CSF--MIX`，最后一块成功后替换正式文件。快照从这轮的只读句柄复制并独占发布。[轨道](../../src/lib/core/radial_wavefunction_format.f90)使用 `RAD--WFN`，只检查和写出有效点，短列补零到本文件的最长轨道。普通输出替换，SCF 快照禁止覆盖。
 
-双正交、跃迁和同位素缓存缺失时按原流程重算。同位素旧顺序缓存必须重新生成。旧跃迁名中，符号是算符宇称，
-电多极为 `(-1)^N`，磁多极为 `(-1)^(N+1)`。
+<a id="ang-csfs"></a>
+## 自旋角系数流 ANG-CSFS
 
-续算需要与入口匹配的检查点（串行 `CI-RST-S`，MPI `CI-RST-M`）、原 V3 描述符、相同的字节序及字段宽度和完整的 MPI 分片集合。签名不符时请用原始输入冷启动并重新生成所需的复用包。[RCI 续算记录](../../src/lib/ci-solver_common/rci_restart_records.f90)
+[写者](../../src/lib/spin-angular_support/angular_output.f90)和[读者](../../src/lib/core/angular_sparse_storage.f90)共用下表。串行与 MPI 采用相同布局。文件头占 184 B。
 
-串行自旋角系数的每个通道均使用 `MC2` 公共头，记录自身通道号和已验证的 V3 Parquet SHA-256。
-旧 `MCP` 公共头缺少身份字段，升级后须用原描述符和相互作用选项运行 `spin-angular` 重新生成整套通道。
-已有平铺 `mpi_RRR.spin-angular-index` 可以继续整套读取。手工迁移时，把每个分片及其可选的 `.lbl-source` 完成记录一起放入对应的 `RRR/`。只要任一参与 rank 已有新版位置的分片，求解器就要求所有分片都在新版位置。更早的带状态名前缀的 `GMCPIDX1` 文件按原进程布局整套改名迁移；旧 MPI 顺序通道由当前 `spin-angular_mpi` 重新生成。
-比较时为每套数据指定独立的通道或分片目录。 [自旋角系数比较工具](design-0024-mcp-compare.md)
+| 偏移 | 类型 | 字段 |
+| ---: | --- | --- |
+| 0、8 | `char[8]`、`char[64]` | `ANG-CSFS`、基组摘要 |
+| 72 | `int32_t[8]` | 头长 184、块表项长 88、段容量、规范序标识 1、rank、总 rank 数、轨道标签基数、最大多极秩 |
+| 104 | `int64_t[6]` | 代次、块数、总 CSF 数、轨道数、电子数、闭壳层数 |
+| 152 | `int64_t[2]` | 块表起点 184、文件尾起点 |
+| 168 | `double` | 角系数筛选阈值 |
+| 176 | `int32_t[2]` | 相互作用标志和角系数约定 |
 
-`mcdhf_mpi --spin-angular-trace` 和 `--spin-angular-verify` 分别写出 `S.spin-angular.io.csv`、`S.spin-angular.bits`。
-[MPI 自旋角系数格式和诊断](design-0020-rmcdhf-mcp-io.md)
+每个块表项先写两个 int32（2J、宇称），再写十个 int64（CSF 数、截断、本地列数、稀疏位置数、组数、贡献数、稀疏区起点、**段数据起点、组目录起点**、块结束偏移）。各块连续，块内按以下顺序存放。
+
+1. 稀疏区包含前置零和各列终点，再跟行号。均为 int32，末尾补零到 8 字节边界。
+2. 每段写 int32 位置列、必要的 4 字节零填充和等长 double 系数列。除末段外均满段。按通道和标签稳定分组，同组位置非递减，同位置保留发射顺序。
+3. 组目录包含 int64 通道界限（最大多极秩 + 3 项）、int64 组界限（组数 + 1 项）及 int32 标签列，末尾补零到 8 字节边界。计数未知时先顺序写段，再写组目录并回填块表，不再回拷暂存段。
+4. 全文件最后 24 B 为 int64 总长度、int64 代次、`ANG-DONE`。写入时保留 `.lock` 和专用 `.part` 名，发布后重开核对。相邻层复用只接受已核验的规范序父层。MPI 作业各自使用独立的临时根目录。
+
+[独立 C 读者](../../test/angular_sparse_c_reader.c) · [Python 校验与比较](design-0024-mcp-compare.md) · [MPI 诊断](design-0020-rmcdhf-mcp-io.md)
 
 <a id="angular-streams"></a>
 ## 跃迁与 jj–LSJ 二进制流
 
-2026-12-25，基于 `bac84de` 改造。两种文件从偏移 0 开始连续存放字段，无 Fortran 记录标记、对齐填充或字符串终止符。整数默认是小端有符号 int32，系数是小端 IEEE binary64。基组身份是 64 字节十六进制 ASCII。索引从 1 开始，MPI rank 从 0 开始。使用原生小端 I/O，禁用运行库字节序转换。C 端按字段解码，不能假定结构体对齐。见[独立 C 读取回归](../../test/angular_stream.c)。
+2026-12-25，基于 `bac84de` 改造。两种文件从偏移 0 开始连续存放字段，无 Fortran 记录标记、对齐填充或字符串终止符。整数默认是小端有符号 int32，系数是小端 IEEE binary64。基组身份是 64 字节十六进制 ASCII。索引从 1 开始，MPI rank 从 0 开始。写端使用小端字节缓冲，原生数值读端拒绝运行库字节交换。C 端按字段解码，不能假定结构体对齐。见[独立 C 读取回归](../../test/angular_stream.c)。
 
 ### TRN--ANG
 
@@ -49,11 +63,11 @@
 
 有符号多极代码为算符宇称乘以阶数。标签为初态轨道编号乘以构建时的 `orbital_index_radix` 加末态轨道编号。初态块为外循环，末态块为内循环，读到文件尾前 16 字节为止。长度检查不提供内容校验和。
 
-不保存时使用相同格式的临时流。另一个[排序前临时流](../../src/lib/transition_common/transition_angular_generation.f90)每个块对单独创建，无头尾。每个 CSF 对写块内初末行号、项数，随后每项为打包轨道标签和系数，共 12 字节，直到 EOF。
+不保存时使用相同格式的临时流。另一个[排序前临时流](../../src/lib/transition_common/transition_angular_generation.f90)每个块对单独创建，无头尾。每个 CSF 对写块内初末行号、项数，随后依次写全部 int32 打包标签与全部 double 系数。每对为 `12 + 12n` B，直到 EOF。
 
 ### LSJ-TRAN
 
-[变换缓存](../../src/apps/jj2lsj/jj2lsj_conversion.f90)保留原文件名。显式回读旧 `LSJTRN02` 会报错。重新生成前须移走旧文件，写入模式仍拒绝覆盖已有文件。
+[变换缓存](../../src/apps/jj2lsj/jj2lsj_conversion.f90)保留原文件名。显式回读旧 `LSJTRN02` 会报错。重新生成前须移走旧文件，模式 1 对完整暂存使用硬链接独占发布，目标已存在时保留其全部内容。模式 2 严格回读。
 
 | 顺序 | 字段 |
 | --- | --- |
@@ -66,83 +80,60 @@
 读完元数据后按实际块号确定掩码长度，直到文件最后 8 字节。回放仍要求相同的块顺序、掩码和系数索引。
 
 <a id="isotope-stream"></a>
-## 同位素角系数流 ISO-ONEB 和 ISO-TWOB
+## 同位素角系数流 ISO-1ANG 和 ISO-2ANG
 
-基于 `a6f485e` 后的阶段 G 工作树。串行和 MPI 共用两份独立文件，每份均包含全局编号。MPI 由根进程写入，各进程可按不同于写入时的进程数回读。仅检查下表中的文件名。旧 `RISANG01` 顺序记录按失效处理，不能改名或替换签名复用。
+串行和 MPI 共用两份全局文件。保存时由单写者生成，可以更换 rank 数读取。每个算符独立检查和替换。普通与 Seltzer 读者共用一体流。
 
-| 文件名 | 头部 8 字节 | 算符号 |
-| --- | --- | ---: |
-| `S.isotope.one-body.angular.cache` | `ISO-ONEB` | 1 |
-| `S.isotope.two-body.angular.cache` | `ISO-TWOB` | 2 |
-
-Fortran 使用 `access="stream", form="unformatted"`。所有字段小端、连续，无记录标记、NUL 或对齐填充。C 读者逐字段解码，不能依赖原生结构体布局。阈值和系数为 IEEE 754 binary64。公共头为 100 字节，下表从 0 计偏移。
-
-| 偏移 | C 类型 | 含义 |
+| 偏移 | 类型 | 含义 |
 | ---: | --- | --- |
-| 0 | `char[8]` | 对应文件的 ASCII 签名 |
-| 8 | `int32_t` | 字节序标记，文件字节为 `04 03 02 01` |
-| 12 | `int32_t` | 算符号 |
-| 16 | `int32_t[3]` | 全局 CSF 数 N、保留轨道数 M、构建基数 R |
-| 28 | `uint64_t` | 筛选阈值的原始位型 |
-| 36 | `char[64]` | 当前有序 CSF 描述符 SHA-256 的十六进制 ASCII |
+| 0、8 | `char[8]`、`char[64]` | 一体 `ISO-1ANG` 或二体 `ISO-2ANG`，有序基组摘要 |
+| 72 | `int32_t[4]` | 算符号 1 或 2、全局 CSF 数 N、轨道数 M、轨道标签基数 R |
+| 88 | `double` | 筛选阈值，按位核对 |
+| 96 | `int64_t` | 文件尾起点，必须等于总长度减 24 |
 
-从偏移 100 开始按全局列、行升序读取。列和行满足 `1 ≤ column ≤ row ≤ N`，每个轨道号属于 1 至 M 且小于 R。轨道号直接存储，无需解包。
+载荷从 104 B 开始，按全局列、行升序，满足 `1 ≤ column ≤ row ≤ N`。轨道编号在 1 至 M 之间且小于 R。
 
-- 一体流每个 CSF 对先写三个 `int32_t`，依次为列、行、项数 n，每对仅一个头。保留零项头。随后 n 项各写一个 `double` 角系数和两个 `int32_t` 轨道号（bra、ket），n 不超过 M。普通与 Seltzer 读者共用该布局。
-- 二体流逐项写两个 `int32_t`（列、行）、一个 `double` 秩一角系数、四个 `int32_t` 轨道号（**a、c、b、d**）。每项 32 字节。相同 CSF 对和轨道标签的重复项按原发射次序保留。
+- 一体流只存非空 CSF 对。每对先写两个 int32（列、行）和一个 int64 项数 n，再依次写 `double weight[n]`、`int32_t bra[n]`、`int32_t ket[n]`。零贡献不改变绝对列号或固定分组。每对 `16 + 16n` B。
+- 二体流每项写两个 int32（列、行）、一个 double 系数、四个 int32 轨道号（**a、c、b、d**）。每项 32 B。相同轨道标签的重复项保留原次序。
+- 最后 24 B 为三个 int64，依次为对数 P、贡献数 K、含尾部的总长度 L。一体 `L = 128 + 16P + 16K`，二体 `L = 128 + 32K`。二体的 P 按连续相同列行计数。空流长 128 B。
 
-文件最后 24 字节为三个 `int64_t`，依次是 CSF 对数 P、贡献数 K 和含尾部的总字节数 L。一体 P 为对头数，K 为各 n 之和，`L = 124 + 12*P + 16*K`。二体 P 为连续相同列行组成的组数，K 为记录数，`L = 124 + 32*K`。空流长 124 字节。先按实际长度约束计数，再验证解析终点及尾部。结构检查不能检出所有保留合法数值的位翻转。
-
-每个算符写入同目录独立暂存文件，完成检查并关闭后原子替换目标。仅保存缺失或无效算符时保留另一份有效文件。探测时完整扫描，重开后再验身份、长度和消费边界。无缓存且不保存时直接计算。
-
-[Fortran 读写与探测](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) · [独立 C 夹具读取器](../../test/ris4/isotope_stream.c) · [反向构造与损坏测试](../../test/ris4/check_cache_io.py)
+[Fortran 探测与读写](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) · [独立 C 读者](../../test/ris4/isotope_stream.c) · [反向构造与损坏测试](../../test/ris4/check_cache_io.py)
 
 <a id="bio-tran"></a>
-## 双正交非对角转移流 BIO-TRAN
+## 双正交非对角转移流 BIO-COLS
 
-基于 `371697a` 后的分列工作树。串行文件和 MPI 每个 rank 的分片都使用相同布局。
-文件名仍为 `S.biorth.angular.cache`。起始 8 字节为 ASCII `BIO-TRAN`，不带 NUL 或版本号。
-使用 Fortran `access="stream", form="unformatted"`。整数为小端有符号 32 位或 64 位，实数为小端 IEEE 754 binary64。
-各字段紧邻，无记录标记和填充。下表为从零开始的字节偏移。
+串行和 MPI 每个 rank 的分片都使用下列布局。
 
-| 偏移 | C 类型 | 内容 |
+| 偏移 | 类型 | 内容 |
 | ---: | --- | --- |
-| 0 | `char[8]` | `BIO-TRAN` |
-| 8 | `int32_t` | 字节序标记 `0x01020304`，文件中字节依次为 `04 03 02 01` |
-| 12 | `int32_t` | 初态 1，末态 2 |
-| 16 | `int32_t[2]` | 初末态轨道顺序，0 正序，1 逆序 |
-| 24 | `int32_t` | 轨道对标签基数 R |
-| 28 | `int32_t[4]` | 本侧总 CSF 数、轨道数、进程数、从零开始的 rank |
-| 44 | `int32_t[3]` | 块数 B、κ 组数 G、选中 J 的个数 JN，全选时 JN = −1 |
-| 56 | `char[64]` | 本侧 CSF 描述符 SHA-256 的十六进制文本，无 NUL |
-| 120 | `int32_t[G]` | 共用 κ 表，按组号排列 |
-| 120 + 4G | `int32_t[max(JN,0)]` | 本侧选中的 2J+1，全选时不写任何值 |
-| 120 + 4G + 4 max(JN,0) | `char[4]` | 必须为 `COLS`，与旧交错布局区分 |
+| 0、8 | `char[8]`、`char[64]` | `BIO-COLS`、本侧基组摘要 |
+| 72 | `int32_t[4]` | 初态 1 或末态 2、两侧轨道顺序码、标签基数 R |
+| 88 | `int32_t[4]` | 本侧总 CSF 数、轨道数、进程数、rank |
+| 104 | `int32_t[3]` | 块数 B、κ 组数 G、选中 J 的个数 JN（全选为 −1） |
+| 116 | `int32_t[G]` | 共用 κ 表 |
+| 116 + 4G | `int32_t[max(JN,0)]` | 本侧选中的 2J+1，末尾补零到 8 字节边界 |
 
-随后按描述符顺序读取 B 个块。每块先读一个 `int32_t` 表示本块全局行数，再按 κ 表顺序读取 G 组。
-每组依次读取下列字段。
+按顺序读取 B 个块。每块以 int64 全局行数开头，再按 κ 表顺序读取 G 个组。
 
-1. 两个 `int32_t`，分别是轨道对数 P 和贡献数 N。
-2. P 个严格递增的 `int32_t` 轨道对标签 `p*R+q`，两个轨道属于本 κ 组且互异。
-3. P+1 个 `int32_t` 边界，首项为 0、末项为 N，非空时严格递增。零基轨道对 i 访问半开区间 [start[i], start[i+1])。空组写 P=0、N=0 和一个零边界。
-4. 三个紧邻的数组 `int32_t bra[N]`、`int32_t ket[N]`、`double weight[N]`。从贡献区域起算，列偏移为 0、4N、8N 字节。轨道与块内行号仍从 1 开始。同标签贡献保持本分片发射顺序。整组占 12+8P+16N 字节。批量大小不写入文件，不改变布局。
+1. 两个 int64 为轨道对数 P 和贡献数 N。
+2. 写 P 个严格递增的 int32 标签 `p*R+q`，两个轨道同 κ 且互异。P 为奇数时补 4 个零字节。
+3. 写 P+1 个 int64 边界，从 0 到 N，非空时严格递增。第 i 对取半开区间 `[start[i],start[i+1])`。空组仍写两个零计数和一个零边界。
+4. 顺序存放 `int32_t bra[N]`、`int32_t ket[N]`、`double weight[N]`。列偏移为 0、4N、8N 字节。同标签保持发射顺序。整组占 `16 + align8(4P) + 8(P+1) + 16N` B。
 
-末尾 24 字节依次为两个 `int64_t` 分片代次字和一个 `int64_t` 完整文件字节数（包含尾部自身）。
-多 rank 有效分片的代次须一致且两个字不能同时为零。读者应检查声明长度与实际长度及解析结束位置一致。
-缓存失效时从本侧原始输入重建。旧顺序文件不能通过改名或替换标签复用。
-保存时锁定分片的 `.lock`，在同目录使用 `.part.cols`，写完并关闭后发布。下一次保存清理该保留路径，其他后缀不参与清理。
-排序前溢出的 κ 私有暂存流不带文件头，每项为三个 `int32_t`（bra、ket、标签）和一个 `double` 权重，共 20 字节。
+紧随最后一组的是 B × (G+1) 个 int64 偏移。每块先列块起点，再列 G 个组起点，均相对文件开头。最后 24 B 为两个 int64 代次字和一个 int64 完整长度。多 rank 分片代次必须一致且不能全零。探测时核对偏移、全部组边界、索引和有限值。写者持有 `.lock` 时才能清理或写入 `.part.cols`。内部溢出暂存每批按 bra、ket、标签、权重四列读写，批量不影响正式文件。
 
-[Fortran 文件头与校验](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) · [组写出](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90) · [独立 C 读取测试](../../test/biorthogonal_stream.c)
+[头部与校验](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) · [稳定排序](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90) · [独立 C 读者](../../test/biorthogonal_stream.c)
 
 ## RCI 重启文件的记录布局与取舍
+
+冷启动先创建同目录 `.part`，在暂存上完成矩阵装配和磁盘回读，所有分片封存后再逐片替换。MPI 发布前后同步。热启动按现有新签名检查点的完整记录边界续写。跨轮复用在矩阵行写出前对本轮的暂存头计算摘要，完成后才发布 `.settings` 和 `.source`。所有五个逻辑开关明确编码为 int32 的 0 或 1，其他值拒读。[Fortran](../../src/lib/ci-solver_common/rci_restart_records.f90) · [Rust 摘要](../../rust/src/state_file_ffi.rs) · [Python 校验](../../scripts/verify_rci_restart_matrix.py)
 
 Suite 串行和 MPI 共用以下布局。采用无标记 Stream，下表各字段连续排列，长度由固定宽度、轨道数、径向点数及行内项数决定。文件的前 8 字节直接为签名。MPI 即使只有一个进程也使用 MPI 标签，rank 编号仍放在块头。带标记和无标记的旧 `ci-restart` 均拒绝读入。小端布局中，除运行标识的两个 int64 外，整数和文件内的逻辑值各占 4 字节，实数为 binary64。C 读取器应显式解码各字段，尤其是稀疏行中从偏移 4 开始的实数。
 
 | 记录 | 载荷 | 在续算中的作用 |
 | --- | --- | --- |
-| 1 · 签名 | 8 个 ASCII 字节，串行 `CI-RST-S`，MPI `CI-RST-M`，无 NUL 或填充 | 读回前核对完整签名。仅计算跨轮物理头摘要时将签名规范为 `CI-RST-S` 并把零基字节范围 `[28,44)` 的运行标识归零，完成记录绑定原始分片 |
-| 2 · 身份 | 电子数、总 CSF 数、轨道数、块数（16 B），自能截止（4 B），运行标识（16 B），基组 SHA-256 的十六进制 ASCII（64 B），共 **100 B** | 基组摘要绑定 V3 描述符的内容和次序。串行运行标识为零，MPI 冷启动生成同批共享的 128 位值，防止混用同一基组的不同作业分片。 |
+| 1 · 签名 | 8 个 ASCII 字节，串行 `RCI-SERL`，MPI `RCI-DIST`，无 NUL 或填充 | 读回前核对完整签名。仅计算跨轮物理头摘要时将签名规范为 `RCI-SERL` 并把零基字节范围 `[92,108)` 的运行标识归零，完成记录绑定原始分片 |
+| 2 · 身份 | 基组 SHA-256 的十六进制 ASCII（64 B），电子数、总 CSF 数、轨道数、块数（16 B），自能截止（4 B），运行标识（16 B），共 **100 B** | 基组摘要绑定 V3 描述符的内容和次序。串行运行标识为零，MPI 冷启动生成同批共享的 128 位值，防止混用同一基组的不同作业分片。 |
 | 3–5 · 核输入 | 核电荷与质量；核模型参数个数及有效参数；径向点数、各点的 `−rV(r)` 及有限核索引 | 恢复算符和实际使用的核势 |
 | 6 · 哈密顿量设置 | 光速、一级微扰开关、每块 CSF 截断数、Breit 开关与横向光子频率因子、真空极化及正常/比质量位移开关 | 保留物理算符和矩阵装配范围。这里的 CSF 截断与记录 2 的自能主量子数截止彼此独立 |
 | 7 · 径向网格 | 三个网格参数及带填充的三组数组：半径、网格导数、导数与半径之比 | 读回实际积分网格，按步长恢复工作精度并重建差分权重 |

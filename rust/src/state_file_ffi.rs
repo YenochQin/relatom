@@ -36,8 +36,8 @@ unsafe extern "C" fn grasp_file_sha256(path: *const c_char, digest: *mut u8) -> 
     0
 }
 
-const RCI_SERIAL: &[u8; 8] = b"CI-RST-S";
-const RCI_MPI: &[u8; 8] = b"CI-RST-M";
+const RCI_SERIAL: &[u8; 8] = b"RCI-SERL";
+const RCI_MPI: &[u8; 8] = b"RCI-DIST";
 
 /// Canonicalize the execution layout only for the cross-run physics digest.
 fn rci_header_digest(mut file: File) -> io::Result<String> {
@@ -51,14 +51,14 @@ fn rci_header_digest(mut file: File) -> io::Result<String> {
     }
     let mut identity = [0; 100];
     file.read_exact(&mut identity)?;
-    // Five i32 fields precede the 128-bit run ID and the basis digest.
-    if (&signature == RCI_MPI) != identity[20..36].iter().any(|&byte| byte != 0) {
+    // The 64-byte basis digest and five i32 fields precede the 128-bit run ID.
+    if (&signature == RCI_MPI) != identity[84..100].iter().any(|&byte| byte != 0) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "CI restart layout and run ID disagree",
         ));
     }
-    identity[20..36].fill(0);
+    identity[84..100].fill(0);
     let mut hash = Sha256::new();
     hash.update(RCI_SERIAL);
     hash.update(identity);
@@ -261,16 +261,16 @@ mod tests {
         assert_eq!(hash(), format!("{:x}", Sha256::digest(&canonical)));
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
-        identity[20..36].fill(0xdc);
+        identity[84..100].fill(0xdc);
         fs::write(&path, header(RCI_SERIAL, &identity)).unwrap();
         assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_eq!(hash(), format!("{:x}", Sha256::digest(&canonical)));
-        identity[16] = 5; // The physical self-energy cutoff precedes the nonce.
+        identity[80] = 5; // The physical self-energy cutoff precedes the nonce.
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_ne!(hash(), format!("{:x}", Sha256::digest(&canonical)));
-        identity[16] = 0;
-        identity[36] = b'a'; // The basis digest follows it.
+        identity[80] = 0;
+        identity[0] = b'a'; // The basis digest is part of the physical identity.
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_ne!(hash(), format!("{:x}", Sha256::digest(&canonical)));
         fs::write(&path, header(b"\x0a\0\0\0ci-restart\x0a\0\0\0", &identity)).unwrap();

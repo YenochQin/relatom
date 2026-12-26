@@ -13,7 +13,7 @@ module biorthogonal_transfers
 contains
     subroutine emit_transfer_row(side, first, last, bra, groups, counts, visited, calls)
         integer, intent(in) :: side, first, last, bra, groups(:)
-        integer, intent(inout) :: counts(:)
+        integer(int64), intent(inout) :: counts(:)
         integer(int64), intent(inout) :: visited, calls
         integer :: ket, p, q, group, label, local_bra, local_ket
         real(real64) :: weights(max_orbitals)
@@ -47,7 +47,6 @@ contains
             else
                 error stop "Incompatible biorthogonal orbital order codes"
             end if
-            if (counts(group) >= huge(0)-1) error stop "Biorthogonal transfer count exceeds index capacity"
             counts(group) = counts(group) + 1
             if (profile_enabled) call profile_start(emission)
             call append_transfer(group,local_bra,local_ket,label,weights(1))

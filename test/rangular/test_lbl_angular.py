@@ -24,28 +24,9 @@ from test_angular_sparse_storage import parse_file
 from test_rmcdhf_mcp_paths import ANSWERS, execute, make_basis
 
 
-def duplicate_parent_key(path: Path) -> None:
-    """Make a structurally valid original-order group with ambiguous emission order."""
-    parsed = parse_file(path)
-    data = bytearray(parsed["data"])
-    struct.pack_into("<i", data, 28, 0)
-    for block in parsed["blocks"]:
-        offsets = block["group_offsets"]
-        for first, end in zip(offsets, offsets[1:]):
-            if end - first >= 2:
-                segment = next(seg for seg in block["segments"]
-                               if seg["first_index"] <= first + 1 < seg["first_index"] + seg["count"])
-                pos = segment["position_offset"] + 4 * (first + 1 - segment["first_index"])
-                struct.pack_into("<i", data, pos, block["positions"][first])
-                path.write_bytes(data)
-                parse_file(path)
-                return
-    raise AssertionError("fixture needs a multi-entry group")
-
-
 def check_files(work: Path, ranks: int) -> None:
     expected = {work / f"mpi_{rank:03}.spin-angular" for rank in range(ranks)}
-    assert set(work.rglob("*.spin-angular*")) == expected
+    assert {p for p in work.rglob("*.spin-angular*") if p.suffix != ".lock"} == expected
     assert not list(work.rglob("*.lbl-source"))
 
 
@@ -83,7 +64,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         return execute(
             command("spin-angular", ranks) + ["--csf-descriptors", str(descriptor), *options],
             work,
-            "case\n" + ("n\n" if ranks else "y\n"),
+            "case\n" + ("n\nn\n" if ranks else "y\n"),
             name="angular",
         )
 
@@ -109,7 +90,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     cold = root / "cold"
     log = angular(cold, 0, layers / "as3_desc.parquet")
     assert "Reuse spin-angular" not in log
-    assert list(cold.glob("*.spin-angular*")) == [cold / "case.spin-angular"]
+    assert [p for p in cold.glob("*.spin-angular*") if p.suffix != ".lock"] == [cold / "case.spin-angular"]
     for option in ("--save-lbl-source", "--lbl-reuse"):
         execute([*command("spin-angular", 0), option], cold, name="removed", failure="Removed LBL option")
     reference = Dataset(cold)
@@ -130,14 +111,12 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
             if layer == 3 and ranks == 1:
                 broken = shutil.copytree(chain, root / "duplicate")
                 path = broken / "mpi_000.spin-angular"
-                duplicate_parent_key(path)
-                payload = path.read_bytes()
-                execute(program, broken, answers, name="duplicate", failure="Duplicate heap parent key")
-                assert path.read_bytes() == payload
-                # A unique original-order parent can still be canonicalized.
-                with (chain / path.name).open("r+b") as stream:
-                    stream.seek(28)
+                with path.open("r+b") as stream:
+                    stream.seek(84)
                     stream.write(struct.pack("<i", 0))
+                payload = path.read_bytes()
+                execute(program, broken, answers, name="retired-order", failure="requires canonical order")
+                assert path.read_bytes() == payload
             if layer == 2 and ranks == 2:
                 execute(command("spin-angular", 1), chain, answers, name="layout", failure="Incompatible rank")
                 execute(program, chain, "as3\nn\ny\n", name="skip", failure="Invalid LBL")

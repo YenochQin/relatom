@@ -204,12 +204,12 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 scratch = scratch_roots[rank]
                 channel_dir = scratch / f"{rank:03d}"
                 shard = scratch / f"mpi_{rank:03d}.spin-angular"
-                assert set(scratch.iterdir()) == {channel_dir, shard}
+                assert set(scratch.iterdir()) == {channel_dir, shard, shard.with_name(shard.name + ".lock")}
             else:
                 shard = permanent / f"{name}.spin-angular"
                 previous_files[shard] = shard.read_bytes()
             payload = shard.read_bytes()
-            assert payload[:8] == b"CSF--ANG" and payload[-8:] == b"ANG-DONE"
+            assert payload[:8] == b"ANG-CSFS" and payload[-8:] == b"ANG-DONE"
             restart_name = f"{name}.rci.rank{rank:03d}.restart" if launcher else f"{name}.rci.restart"
             restart = channel_dir / restart_name
             assert restart.stat().st_size > 0
@@ -402,7 +402,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
               if launcher else [permanent / "blocks.spin-angular"])
     for shard in shards:
         data = bytearray(shard.read_bytes())
-        struct.pack_into("<i", data, 152, 1)
+        struct.pack_into("<i", data, 176, 1)
         shard.write_bytes(data)
     run(solver, "blocks\ny\n1\n1\n1\n1s\n\n1\n",
         failure="Regenerate the angular data with spin-angular")

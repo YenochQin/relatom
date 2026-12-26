@@ -48,7 +48,7 @@ MPI 版本仅在 rank 0 调用并传入 `distributed=.true.`。跃迁计算还�
 
 ## 角系数分片与 RCI 复用校验
 
-每个 rank 以临时文件写 `GMCPIDX1` 分片，其中按块保存本地列的稀疏结构和 T/V 通道。写完目录与头部后，各 rank 依次同步、写完成尾标并关闭文件，再同步并各自重命名为 `mpi_RRR.spin-angular-index`。读取时通过集合通信选择路径布局并检查生成批次、基组摘要和块分区。优先读取编号子目录中的整套分片。仅当所有参与 rank 的编号子目录都没有对应分片时，才从配置根目录读取旧平铺分片。[文件布局与诊断](../../../docs/implemented/design-0020-rmcdhf-mcp-io.md)
+各 rank 在临时根目录写 `mpi_RRR.spin-angular.part`，按块顺序写稀疏结构、系数段和目录。所有 rank 在写尾标前核对载荷，关闭后同步并分别发布为 `mpi_RRR.spin-angular`。读取时只接受 [ANG-CSFS](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)，核对代次、基组摘要和块分区。
 
 跨基组 RCI 复用时，rank 0 核对整个矩阵块的摘要，再向各 rank 分发对应行的摘要。各工作进程读取分给自己的行并独立复核。
 

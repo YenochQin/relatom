@@ -101,8 +101,6 @@ contains
         real(real64) :: x(4),v
         if (kind == 1) then
             if (scenario /= "empty") then
-                if (.not.next_one_body_pair(file,col,row,n,x,bra,ket)) error stop "missing zero pair"
-                if (any([col,row,n] /= [1,1,0])) error stop "zero pair"
                 if (.not.next_one_body_pair(file,col,row,n,x,bra,ket)) error stop "missing transfer"
                 if (any([col,row,n,bra(1),ket(1)] /= [1,3,1,4,2]) .or. changed(x(1),0.125_real64)) &
                     error stop "transfer"

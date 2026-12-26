@@ -21,17 +21,13 @@ def wave():
 if name=='rwfnestimate':
     Path('sweep.initial.wfn').write_bytes(wave())
 elif name=='rangular':
-    prefix='sweep.mcp' if mode=='named_mcp' else 'spin-angular'
-    print(f' Output files: {prefix}.30, {prefix}.31, ...')
-    for n in (30,31,32,33):
-        if mode=='missing' and n==33: continue
-        sizes=[12,4,8,15,80,12,11,4,8] if n==30 else [15,80,12,15,8]
-        payloads=[b'x'*size for size in sizes]
-        digest=sha256(Path('sweep_desc.parquet').read_bytes()).hexdigest().encode()
-        if mode=='mcp_digest': digest=b'0'*64
-        payloads[4 if n==30 else 1]=struct.pack('<4i64s',2,1,1,n,digest)
-        if mode=='missing_record': payloads.pop()
-        Path(f'{prefix}.{n}').write_bytes(b''.join(record(payload) for payload in payloads))
+    name_out='sweep.mcp' if mode=='named_mcp' else 'sweep.spin-angular'
+    digest=sha256(Path('sweep_desc.parquet').read_bytes()).hexdigest().encode()
+    if mode=='mcp_digest': digest=b'0'*64
+    header=struct.pack('<8s64s8i6q2qd2i',b'ANG-CSFS',digest,184,88,64,1,0,1,215,1,42,1,1,1,2,0,184,328,1e-10,0,1)
+    block=struct.pack('<2i10q',0,1,1,0,1,1,0,0,272,288,288,328)
+    data=header+block+struct.pack('<4i5q',0,1,1,0,0,0,0,0,0)+struct.pack('<2q8s',352,42,b'ANG-DONE')
+    if mode!='missing': Path(name_out).write_bytes(data[:-1] if mode=='missing_record' else data)
     Path('sweep.rangular.log').write_text('angle 1.0\n')
 else:
     Path('sweep.wfn').write_bytes(wave())
@@ -47,7 +43,7 @@ else:
     if mode=='nan': print('diagnostic NaN')
     if mode=='warning': print('WARNING: changed diagnostic')
     if mode=='truncated': Path('sweep.mix').write_bytes(b'bad')
-    if mode=='empty': Path('spin-angular.33').write_bytes(b'')
+    if mode=='empty': Path('sweep.spin-angular').write_bytes(b'')
     if mode=='extra': Path('spin-angular.34').write_bytes(record(b'fixture'))
 print('Wall time:')
 print('123 seconds' if mode=='time' else '0 seconds')

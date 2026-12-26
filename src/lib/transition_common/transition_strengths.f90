@@ -111,7 +111,7 @@ contains
 
                 do final_block_index = 1, final_transition_block_count
                     call read_transition_mixing_coefficients(final_mixing, 2)
-                    call read_angular_block(transition_angular_unit, distributed=present(process_layout))
+                    call read_angular_block(transition_angular_unit,initial_block_index,final_block_index,process_layout)
                     call process_transition_block(operator_parity, unequal_j, same_initial_and_final_state, report_here, &
                         signed_elements, reduce_amplitudes)
                     ! Release this final block before advancing its cursor.

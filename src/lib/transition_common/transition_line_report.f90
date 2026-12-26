@@ -75,21 +75,22 @@ contains
         if (line%electric) then
             coulomb_csv = csv_strength_columns(line%primary)
             b_csv = csv_strength_columns(line%babushkin)
-            if (signed_elements) write(phase_csv, '(2(",",es0.16e3))') &
-                signed_element(line%primary), signed_element(line%babushkin)
+            if (signed_elements) phase_csv = ","//csv_number(signed_element(line%primary))//","// &
+                csv_number(signed_element(line%babushkin))
         else
             ! Magnetic lines use the B columns and are identified by transition_type.
             coulomb_csv = ',,,'
             b_csv = csv_strength_columns(line%primary)
-            if (signed_elements) write(phase_csv, '(",,",es0.16e3)') signed_element(line%primary)
+            if (signed_elements) phase_csv = ",,"//csv_number(signed_element(line%primary))
         end if
         write(multipole, '(a,i0)') merge('E', 'M', line%electric), transition_multipole_rank
         ! Leave the air wavelength empty, as in RelAtom Kit's standard report table.
-        write(csv_output_unit, fmt='(2(a,",",i0,2(",",a),","),es0.16e3,",",3a,",",es0.16e3,",",a)', &
+        write(csv_output_unit, fmt='(2(a,",",i0,2(",",a),","),a,",",3a,",",a,",",a)', &
             iostat=record_status, iomsg=record_message) &
             trim(file_label(upper)), level(upper), trim(adjustl(upper_j)), trim(adjustl(parity_labels(parity(upper)))), &
             trim(file_label(lower)), level(lower), trim(adjustl(lower_j)), trim(adjustl(parity_labels(parity(lower)))), &
-            line%wavenumber, trim(coulomb_csv), trim(b_csv), trim(multipole), line%vacuum_wavelength, trim(phase_csv)
+            csv_number(line%wavenumber), trim(coulomb_csv), trim(b_csv), trim(multipole), &
+            csv_number(line%vacuum_wavelength), trim(phase_csv)
         if (record_status /= 0) &
             call fail_file_io("Writing transition CSV", record_status, record_message)
     end subroutine write_transition_line
@@ -102,10 +103,20 @@ contains
         if (gauge%amplitude < 0.0_real64) element = -element
     end function signed_element
 
+    ! A minimal-width ES0 edit can drop the exponent letter with ifx.
+    ! Reserve room for the sign and all three exponent digits, then trim.
+    pure function csv_number(value) result(field)
+        real(real64), intent(in) :: value
+        character(:), allocatable :: field
+        character(24) :: buffer
+        write(buffer,'(es24.16e3)') value
+        field = trim(adjustl(buffer))
+    end function
+
     pure function csv_strength_columns(gauge) result(fields)
         type(gauge_strengths), intent(in) :: gauge
         character(78) :: fields
 
-        write(fields, '(3(es0.16e3,","))') gauge%rate, gauge%gf, gauge%strength
+        fields = csv_number(gauge%rate)//","//csv_number(gauge%gf)//","//csv_number(gauge%strength)//","
     end function csv_strength_columns
 end module transition_line_report

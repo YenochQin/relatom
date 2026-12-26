@@ -1,4 +1,4 @@
-"""Exercise the production mixing stream writer and its completion marker."""
+"""Exercise atomic publication, snapshot identity and failed mixing passes."""
 
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ PAYLOAD_ERRORS = (
 
 def exercise(command: list[str], scenario: str, expected: str = "") -> None:
     with tempfile.TemporaryDirectory(prefix="mix-output-") as directory:
+        path = Path(directory) / "fixture.mix"
+        path.write_bytes(b"previous pass")
         result = subprocess.run(
             [*command, scenario],
             cwd=directory,
@@ -27,7 +29,7 @@ def exercise(command: list[str], scenario: str, expected: str = "") -> None:
             timeout=20,
         )
         output = result.stdout + result.stderr
-        path = Path(directory) / "fixture.mix"
+        assert not list(Path(directory).glob("*.part*"))
         assert path.is_file(), output
         payload = path.read_bytes()
         if expected:
@@ -40,13 +42,17 @@ def exercise(command: list[str], scenario: str, expected: str = "") -> None:
             assert "fatal Fortran runtime error" not in output, output
             if len(command) > 1:
                 assert "Mixing stream disconnected before MPI abort" in output, output
-            assert payload[:8] == b"GRMIXTMP", payload[:8]
+            if scenario == "limited-rewrite":
+                assert payload[:8] == b"CSF--MIX" and len(payload) == 272
+                assert struct.unpack_from("<qdqd4d", payload, 208) == (2, -2.0, 1, -1.0, 1.0, 0.0, 0.0, 1.0)
+            else:
+                assert payload == b"previous pass"
             if scenario.startswith("limited"):
-                assert len(payload) == 256, len(payload)
                 assert any(message in diagnostic for message in PAYLOAD_ERRORS), output
             print(scenario, result.returncode, len(payload), payload[:8], diagnostic)
             return
         assert result.returncode == 0, output
+        assert (Path(directory) / "snapshot.mix").read_bytes() == payload
         assert len(payload) == 272 and payload[:8] == b"CSF--MIX"
         assert struct.unpack_from("<5q", payload, 8) == (2, 2, 2, 4, 2)
         assert payload[48:112] == b"a" * 64
@@ -63,4 +69,5 @@ if __name__ == "__main__":
         exercise(command, "incomplete", "Cannot close an incomplete mixing stream")
     exercise(command, "limited", "Mixing output failure:")
     exercise(command, "limited-rewrite", "Mixing output failure:")
+    exercise(command, "nonfinite", "Cannot write ASF mixing coefficients")
     exercise(command, "order", "Out-of-order mixing block")

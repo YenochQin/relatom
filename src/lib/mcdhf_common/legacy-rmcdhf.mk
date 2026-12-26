@@ -17,7 +17,8 @@ read_scf_options_mpi.o: read_eol_average_options_mpi.o
 configure_debug_output_mpi.o: configure_debug_output.o
 improve_orbital_mpi.o: build_orbital_potential_mpi.o calculate_lagrange_multipliers_mpi.o check_orbital_damping.o rmcdhf_mcp_io.o
 solve_hamiltonian_blocks_mpi.o: assemble_hamiltonian_block.o diagonalize_hamiltonian_block_mpi.o mcp_density_contractions.o
-run_scf_iterations_mpi.o: improve_orbital_mpi.o calculate_lagrange_multipliers_mpi.o solve_hamiltonian_blocks_mpi.o update_scf_mixing_mpi.o
+scf_phase_probe_mpi.o: mcp_density_contractions.o build_direct_radial_potential.o build_exchange_radial_potential.o
+run_scf_iterations_mpi.o: scf_phase_probe_mpi.o improve_orbital_mpi.o calculate_lagrange_multipliers_mpi.o solve_hamiltonian_blocks_mpi.o update_scf_mixing_mpi.o
 else
 assemble_orbital_potential_coefficients.o connect_mcp_files.o diagonalize_hamiltonian_block.o update_scf_mixing.o: serial_mpi_context.o
 build_orbital_potential.o calculate_lagrange_multipliers.o: $(POTENTIAL_OBJECTS)

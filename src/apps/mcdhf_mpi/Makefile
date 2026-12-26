@@ -17,6 +17,7 @@ OBJS = \
 	read_eol_average_options_mpi.o \
 	read_scf_options_mpi.o \
 	calculate_lagrange_multipliers_mpi.o \
+	scf_phase_probe_mpi.o \
 	improve_orbital_mpi.o \
 	update_scf_mixing_mpi.o \
 	load_csf_basis_data_mpi.o \

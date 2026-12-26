@@ -1,5 +1,8 @@
 module transition_angular_generation
     use, intrinsic :: iso_fortran_env, only: int64
+    use binary_stream_writer, only: stream_writer, require_stream
+    use binary_stream_codec, only: check_native_input
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -20,7 +23,7 @@ contains
     subroutine prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
         process_layout, reduce_angular_counts)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use csf_progress, only: csf_progress_reporter
         use grasp_parameters,   only: orbital_index_radix, max_orbitals
@@ -55,10 +58,10 @@ contains
         ! Local declarations
         integer :: storage_status
         integer :: coefficient_scratch_unit
-        integer :: initial_block_index, final_block_index, record_coefficient_capacity, first_initial_csf_index, &
+        type(stream_writer) :: output, scratch
+        integer :: initial_block_index, final_block_index, first_initial_csf_index, &
             first_final_csf_index, &
-            bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index, &
-                record_coefficient_index
+            bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
         integer :: process_count, process_rank, first_owned_csf_offset, final_csf_offset, initial_block_csf_count
         integer(int64) :: sort_counts(2)
         logical :: unequal_j, cache_exists
@@ -78,7 +81,7 @@ contains
         write (phase, "(2a,i0,a)") "Transition ", merge("E", "M", operator_parity == (-1)**transition_multipole_rank), &
             transition_multipole_rank, " angular coefficients"
         call open_cache(name, requested_multipole_codes(transition_type_index), process_count, process_rank, &
-            transition_angular_unit, cache_exists)
+            transition_angular_unit, cache_exists, output)
         sort_counts = [0_int64, merge(0_int64, 1_int64, cache_exists)]
         if (cache_exists) then
             call report_sorted_coefficients(reduce_angular_counts)
@@ -93,21 +96,11 @@ contains
             first_final_csf_index = final_csf_offset + 1
             do final_block_index = 1, final_transition_block_count
                 progress = csf_progress_reporter()
-                block
-                    use input_error_handling, only: fail_file_io
-                    integer :: file_status
-                    character(512) :: file_message
-                    open(newunit=coefficient_scratch_unit, status="scratch", form="unformatted", access="stream", &
-                        action="readwrite", iostat=file_status, iomsg=file_message)
-                    if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
-                end block
+                call scratch%open_scratch()
+                call check_scratch()
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
-                record_coefficient_capacity = 32
-                allocate(record_integral_labels(record_coefficient_capacity), stat=storage_status)
-                if (storage_status /= 0) error stop "write_transition_angular_coefficients: cannot allocate record_integral_labels"
-                allocate(record_angular_coefficients(record_coefficient_capacity), stat=storage_status)
-                if (storage_status /= 0) &
-                    error stop "write_transition_angular_coefficients: cannot allocate record_angular_coefficients"
+                allocate(record_integral_labels(orbital_count),record_angular_coefficients(orbital_count),stat=storage_status)
+                if (storage_status /= 0) call allocation_error()
 
                 do bra_csf_index = first_initial_csf_index + first_owned_csf_offset, &
                     initial_cumulative_csf_counts(initial_block_index), process_count
@@ -130,9 +123,6 @@ contains
                                 do orbital_index = 1, orbital_count
                                     if (abs(shell_coefficients(orbital_index)) <= cutoff) cycle
                                     record_coefficient_count = record_coefficient_count + 1
-                                    if (record_coefficient_count > record_coefficient_capacity) then
-                                        call grow_angular_record()
-                                    end if
                                     record_integral_labels(record_coefficient_count) = orbital_index*orbital_index_radix + &
                                         orbital_index
                                     record_angular_coefficients(record_coefficient_count) = shell_coefficients(orbital_index)
@@ -140,9 +130,6 @@ contains
                             else
                                 if (abs(shell_coefficients(1)) > cutoff) then
                                     record_coefficient_count = record_coefficient_count + 1
-                                    if (record_coefficient_count > record_coefficient_capacity) then
-                                        call grow_angular_record()
-                                    end if
                                     record_integral_labels(record_coefficient_count) = orbital_index*orbital_index_radix + &
                                         ket_orbital_index
                                     record_angular_coefficients(record_coefficient_count) = shell_coefficients(1)
@@ -151,52 +138,45 @@ contains
                         end if
                         if (record_coefficient_count <= 0) cycle
                         ! Store one-based indices relative to each side's current block.
-                        write (coefficient_scratch_unit) bra_csf_index - first_initial_csf_index + 1, ket_csf_index - &
-                            & first_final_csf_index + 1, record_coefficient_count
-                        write (coefficient_scratch_unit) (record_integral_labels(record_coefficient_index), &
-                            record_angular_coefficients(record_coefficient_index),record_coefficient_index=1, &
-                            record_coefficient_count)
+                        call scratch%append([bra_csf_index-first_initial_csf_index+1, &
+                            ket_csf_index-first_final_csf_index+1,record_coefficient_count])
+                        call scratch%append(record_integral_labels(:record_coefficient_count))
+                        call scratch%append(record_angular_coefficients(:record_coefficient_count))
+                        call check_scratch()
                         sort_counts(1) = sort_counts(1) + record_coefficient_count
 
                     end do
                 end do
-                if (allocated(record_integral_labels)) then
-                    deallocate(record_integral_labels)
-                else
-                    write(error_unit,'(a)') "write_transition_angular_coefficients: record_integral_labels is not allocated"
-                end if
-                if (allocated(record_angular_coefficients)) then
-                    deallocate(record_angular_coefficients)
-                else
-                    write(error_unit,'(a)') "write_transition_angular_coefficients: record_angular_coefficients is not allocated"
-                end if
-                ! Reorder the block pair's records by packed orbital label for radial contraction.
-                call sort_transition_angular_coefficients(coefficient_scratch_unit, transition_angular_unit, &
-                    angular_debug_flags(2), &
-                    initial_block_index, final_block_index, process_layout=process_layout)
-                close(coefficient_scratch_unit)
+                deallocate(record_integral_labels,record_angular_coefficients)
+                call scratch%release_unit(coefficient_scratch_unit)
+                call check_scratch()
+                call check_native_input(coefficient_scratch_unit,scratch%error)
+                call check_scratch()
+                call sort_transition_angular_coefficients(coefficient_scratch_unit,output,angular_debug_flags(2), &
+                    initial_block_index,final_block_index,process_layout=process_layout)
+                close(coefficient_scratch_unit,iostat=storage_status)
+                if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
+                call require_stream(output)
                 first_final_csf_index = final_csf_offset + final_cumulative_csf_counts(final_block_index) + 1
             end do
             first_initial_csf_index = initial_cumulative_csf_counts(initial_block_index) + 1
         end do
-        call finish_cache(transition_angular_unit)
+        call finish_cache(output,transition_angular_unit)
         call report_sorted_coefficients(reduce_angular_counts)
 
     contains
 
-        subroutine grow_angular_record()
-            integer, allocatable :: new_labels(:)
-            real(real64), allocatable :: new_coefficients(:)
-            integer :: used
+        subroutine check_scratch()
+            if (scratch%error%code == 0) return
+            call output%abort()
+            call require_stream(scratch)
+        end subroutine
 
-            used = record_coefficient_count-1
-            allocate(new_labels(2*used), new_coefficients(2*used))
-            new_labels(:used) = record_integral_labels(:used)
-            new_coefficients(:used) = record_angular_coefficients(:used)
-            call move_alloc(new_labels, record_integral_labels)
-            call move_alloc(new_coefficients, record_angular_coefficients)
-            record_coefficient_capacity = size(record_integral_labels)
-        end subroutine grow_angular_record
+        subroutine allocation_error()
+            call scratch%abort()
+            call output%fail("Allocate transition scratch","Insufficient memory",storage_status)
+            call require_stream(output)
+        end subroutine
 
         subroutine report_sorted_coefficients(reduce_counts)
             procedure(sum_angular_sort_counts), optional :: reduce_counts
@@ -212,7 +192,10 @@ contains
         end subroutine report_sorted_coefficients
     end subroutine prepare_angular_coefficients
 
-    subroutine read_angular_block(transition_angular_unit, distributed)
+    subroutine read_angular_block(transition_angular_unit, initial_block, final_block, process_layout)
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use grasp_parameters, only: orbital_index_radix
+        use transition_basis_blocks, only: initial_cumulative_csf_counts, final_cumulative_csf_counts
         ! Module dependencies
         use orbital_csf_basis, only: orbital_count
         use transition_matrix_workspace, only: transition_matrix_capacity, &
@@ -231,24 +214,39 @@ contains
 
         ! Arguments
         integer, intent(in) :: transition_angular_unit
-        logical, intent(in) :: distributed
+        integer, intent(in) :: initial_block, final_block
+        integer, optional, intent(in) :: process_layout(2)
 
         ! Local declarations
-        integer :: matrix_integral_count, preceding_coefficient_count, initial_block_index, final_block_index, &
-            stored_integral_index, packed_integral_label, record_pair_count, record_pair_index
-        integer :: process_layout(2)
-
+        integer :: matrix_integral_count, preceding_coefficient_count, status, header(4), layout(2), &
+            stored_integral_index, packed_integral_label, record_pair_count, record_pair_index, nbra, nket
         matrix_integral_count = 0
         preceding_coefficient_count = 0
-        if (distributed) then
-            read (transition_angular_unit) initial_block_index, final_block_index, orbital_count, requested_multipole_count, &
-                process_layout
-        else
-            read (transition_angular_unit) initial_block_index, final_block_index, orbital_count, requested_multipole_count
+        nbra = initial_cumulative_csf_counts(initial_block)
+        nket = final_cumulative_csf_counts(final_block)
+        if (initial_block > 1) nbra = nbra-initial_cumulative_csf_counts(initial_block-1)
+        if (final_block > 1) nket = nket-final_cumulative_csf_counts(final_block-1)
+        read(transition_angular_unit,iostat=status) header
+        if (status /= 0) call fail_file_io("Read TRN--ANG block",status,"Truncated header")
+        if (any(header /= [initial_block,final_block,orbital_count,requested_multipole_count])) &
+            call fail_file_io("Read TRN--ANG block",1,"Unexpected block identity")
+        if (present(process_layout)) then
+            read(transition_angular_unit,iostat=status) layout
+            if (status /= 0) call fail_file_io("Read TRN--ANG layout",status,"Truncated rank layout")
+            if (any(layout /= process_layout)) call fail_file_io("Read TRN--ANG layout",1,"Unexpected rank")
         end if
-        read (transition_angular_unit) stored_transition_integral_count
+        read(transition_angular_unit,iostat=status) stored_transition_integral_count
+        if (status /= 0) call fail_file_io("Read TRN--ANG groups",status,"Missing group count")
+        if (stored_transition_integral_count < 0 .or. stored_transition_integral_count > orbital_count**2) &
+            call fail_file_io("Read TRN--ANG groups",1,"Invalid group count")
         do stored_integral_index = 1, stored_transition_integral_count
-            read (transition_angular_unit) packed_integral_label, record_pair_count
+            read(transition_angular_unit,iostat=status) packed_integral_label, record_pair_count
+            if (status /= 0) call fail_file_io("Read TRN--ANG group",status,"Truncated group")
+            if (record_pair_count < 1 .or. record_pair_count > huge(0)-preceding_coefficient_count .or. &
+                record_pair_count > int(nbra,int64)*nket .or. &
+                packed_integral_label/orbital_index_radix < 1 .or. packed_integral_label/orbital_index_radix > orbital_count .or. &
+                mod(packed_integral_label,orbital_index_radix) < 1 .or. mod(packed_integral_label,orbital_index_radix) > &
+                orbital_count) call fail_file_io("Read TRN--ANG group",1,"Invalid count or orbital label")
             matrix_integral_count = matrix_integral_count + 1
             if (matrix_integral_count >= transition_matrix_capacity) &
                 call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
@@ -264,10 +262,19 @@ contains
                     transition_angular_coefficients, transition_coefficient_capacity, 2, populated=preceding_coefficient_count)
             end do
             transition_integral_coefficient_offsets(matrix_integral_count) = preceding_coefficient_count
-            read (transition_angular_unit) (transition_bra_csf_indices(record_pair_index + preceding_coefficient_count), &
+            read (transition_angular_unit,iostat=status) &
+                (transition_bra_csf_indices(record_pair_index + preceding_coefficient_count), &
                 transition_ket_csf_indices(record_pair_index + preceding_coefficient_count), &
                 transition_angular_coefficients(record_pair_index + preceding_coefficient_count),record_pair_index=1, &
                     record_pair_count)
+            if (status /= 0) call fail_file_io("Read TRN--ANG pairs",status,"Truncated coefficients")
+            do record_pair_index=preceding_coefficient_count+1,preceding_coefficient_count+record_pair_count
+                if (transition_bra_csf_indices(record_pair_index) < 1 .or. transition_bra_csf_indices(record_pair_index) > nbra &
+                    .or. transition_ket_csf_indices(record_pair_index) < 1 &
+                    .or. transition_ket_csf_indices(record_pair_index) > nket &
+                    .or. .not.ieee_is_finite(transition_angular_coefficients(record_pair_index))) &
+                    call fail_file_io("Read TRN--ANG pairs",1,"Invalid index or nonfinite coefficient")
+            end do
             preceding_coefficient_count = preceding_coefficient_count + record_pair_count
         end do
 

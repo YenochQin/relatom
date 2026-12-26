@@ -9,8 +9,65 @@ module posix_services
     public :: read_random_identity, open_receipt, publish_receipt, rename_file
     public :: run_shell, change_directory, working_directory, make_directory
 
+    public :: stream_size_limit, stream_stored_size
+    public :: get_process_id, unlink_file, publish_exclusive, sync_path, try_stream_lock, close_descriptor, check_target
+
     ! Procedure interfaces
     interface
+        function stream_stored_size(path,bytes) bind(c) result(status)
+            use, intrinsic :: iso_c_binding, only: c_int64_t
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int64_t), intent(out) :: bytes
+            integer(c_int) :: status
+        end function
+        function stream_size_limit() bind(c) result(limit)
+            use, intrinsic :: iso_c_binding, only: c_int64_t
+            implicit none (type, external)
+            integer(c_int64_t) :: limit
+        end function
+        function get_process_id() bind(c, name="getpid") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            integer(c_int) :: status
+        end function
+        function unlink_file(path) bind(c, name="stream_unlink") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int) :: status
+        end function
+        function publish_exclusive(source, target) bind(c, name="stream_publish_exclusive") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: source(*), target(*)
+            integer(c_int) :: status
+        end function
+        function sync_path(path) bind(c, name="stream_sync") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int) :: status
+        end function
+        function try_stream_lock(path) bind(c, name="stream_lock") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int) :: status
+        end function
+        function close_descriptor(fd) bind(c, name="close") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            integer(c_int), value :: fd
+            integer(c_int) :: status
+        end function
+        function check_target(path) bind(c, name="stream_check_target") result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int) :: status
+        end function
         function rename_file(source, destination) bind(c, name="rename") result(status)
             import c_char, c_int
             implicit none (type, external)

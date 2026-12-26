@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import math
 import os
@@ -414,6 +415,14 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     # Replace a single shard with angular data for a different CSF row order.
     cache = caches[-1]
     orphan = cache.with_name(cache.name + ".part.cols")
+    # Never remove a live writer's staging file, even on a cache hit.
+    with cache.with_name(cache.name + ".lock").open("r+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        orphan.write_bytes(b"active writer")
+        preserved = cache.read_bytes()
+        code, log = execute(work, binary, launcher, tag="busy")
+        assert code != 0 and "Cannot lock stream" in log, log
+        assert orphan.read_bytes() == b"active writer" and cache.read_bytes() == preserved
     orphan.write_bytes(b"interrupted")
     cache.unlink()
     missing = repeat("missing-shard", profile="trace")
@@ -429,28 +438,33 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert repeat("orphan-hit").count("Angular data read from file:") == 2 * ranks
     assert not orphan.exists()
     intact = cache.read_bytes()
-    assert intact[:8] == b"BIO-TRAN"
-    fields = struct.unpack_from("<12i", intact, 8)
-    assert fields[:4] == (0x01020304, 1, 0, 0)
-    radix = fields[4]
-    assert fields[5:] == (2, 2, ranks, ranks - 1, 1, 1, -1)
+    assert intact[:8] == b"BIO-COLS"
+    fields = struct.unpack_from("<11i", intact, 72)
+    assert fields[:3] == (1, 0, 0)
+    radix = fields[3]
+    assert fields[4:] == (2, 2, ranks, ranks - 1, 1, 1, -1)
     assert struct.unpack_from("<q", intact, len(intact) - 8)[0] == len(intact)
-    # 120-byte prefix, one kappa, block length, group counts, directory, contributions, footer.
-    assert intact[124:128] == b"COLS"
-    offset = 128 + 4 + 8
-    first = offset + 4 * (2 // ranks)
-    assert len(intact) == offset + 4 + (2 // ranks) * (8 + 16) + 24
+    # One block, one group, aligned labels and offsets, then three columns.
+    block, group = struct.unpack_from("<qq", intact, len(intact) - 40)
+    assert (block, group) == (120, 128)
+    offset = group + 16
+    first = (offset + 4 * (2 // ranks) + 7) & ~7
+    assert len(intact) == first + 8 + (2 // ranks) * (8 + 16) + 40
     for tag, damaged in (
-        ("old-layout", intact[:124] + intact[128:]),
-        ("bad-start", intact[:first] + struct.pack("<i", 1) + intact[first+4:]),
-        ("bad-end", intact[:first+4] + struct.pack("<i", 0) + intact[first+8:]),
-        ("bad-weight", intact[:-32] + struct.pack("<d", float("nan")) + intact[-24:]),
-        ("wrong-format", b"BIOTR004" + intact[8:]),
-        ("wrong-endian", intact[:8] + intact[8:12][::-1] + intact[12:]),
+        ("old-layout", b"BIO-TRAN" + intact[8:]),
+        ("bad-count", intact[:group+8] + struct.pack("<q", 2**62) + intact[group+16:]),
+        ("bad-start", intact[:first] + struct.pack("<q", 1) + intact[first+8:]),
+        ("bad-end", intact[:first+8] + struct.pack("<q", 0) + intact[first+16:]),
+        ("bad-weight", intact[:-48] + struct.pack("<d", float("nan")) + intact[-40:]),
+        ("wrong-offset", intact[:-32] + struct.pack("<q", 136) + intact[-24:]),
+        ("wrong-endian", intact[:72] + intact[72:76][::-1] + intact[76:]),
         ("trailing-data", intact + b"x"),
         ("bad-size", intact[:-8] + struct.pack("<q", len(intact) + 1)),
     ):
         cache.write_bytes(damaged)
+        if reader is not None:
+            invalid = subprocess.run([reader, cache], capture_output=True, timeout=10, check=False)
+            assert invalid.returncode == 1, (tag, invalid)
         assert repeat(tag).count("Rebuilding incompatible") == 1
         assert cache.read_bytes() == intact
     label = struct.unpack_from("<i", intact, offset)[0]
@@ -469,7 +483,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert repeat("truncated").count("Rebuilding incompatible") == 1
     assert all(path.read_bytes() == data for path, data in expected.items())
     with cache.open("r+b") as stream:
-        stream.seek(28)  # Total CSF count in the fixed prefix.
+        stream.seek(88)  # Total CSF count in the fixed prefix.
         stream.write(struct.pack("<i", 0))
     assert repeat("wrong-header").count("Rebuilding incompatible") == 1
     if launcher:

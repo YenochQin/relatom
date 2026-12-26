@@ -30,5 +30,5 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/ci-solver_mpi"
 `name.rci.rankRRR.restart`。保留原描述符及同一次运行产生的检查点，
 MPI 要求完整分片和原 rank 布局。重新启动时先对默认设置回答 `n`，
 再对 `Restarting RCI90? (y/n)` 回答 `y`，按提示选择自能设置与所需 ASF 根。
-续算会恢复已保存的网格和矩阵设置。冷启动前请另存仍需保留的检查点。
+续算只接受 `RCI-SERL`（串行）或 `RCI-DIST`（MPI），并恢复已保存的网格和矩阵设置。旧检查点必须从原始输入冷启动重建。冷启动前请另存仍需保留的检查点。
 [检查点兼容性及恢复内容](../docs/implemented/design-0034-cache-restart-mcp-names.md#rci-重启文件的记录布局与取舍)

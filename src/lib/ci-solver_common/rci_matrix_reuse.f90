@@ -1,7 +1,7 @@
 ! Read the common principal submatrix of a completed full fixed-orbital RCI calculation.
 module rci_matrix_reuse
-    use input_error_handling, only: fail_file_io, close_output
-    use posix_services, only: open_receipt, publish_receipt
+    use input_error_handling, only: fail_file_io
+    use binary_stream_writer, only: stream_writer, require_stream
     use iso_c_binding, only: c_null_char
     use iso_fortran_env, only: int8, int32, int64, real64, error_unit
     use ieee_arithmetic, only: ieee_is_finite
@@ -85,12 +85,11 @@ contains
 
     ! After the ordinary cold header is written it contains the actual interpolated P/Q,
     ! orbital tails, nuclear model, speed of light, grid and calculation options of this rank.
-    subroutine bind_matrix_run(path, is_restart)
-        use ci_restart_units, only: restart_matrix_unit
+    subroutine bind_matrix_run(is_restart)
+        use rci_restart_records, only: restart_header_path
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         use qed_orbital_cutoffs, only: self_energy_max_principal_n
         use rci_prerun_settings, only: prerun_stage
-        character(*), intent(in) :: path
         logical, intent(in) :: is_restart
         eligible = .false.
         if (.not. save_matrix_source .and. len(directory) == 0) return
@@ -109,8 +108,7 @@ contains
             if (estimate_self_energy) principal_cutoff = self_energy_max_principal_n
         end if
         if (len(directory) == 0) return
-        flush(restart_matrix_unit)
-        if (rci_header_sha256(path//c_null_char, header_digest) /= 0) then
+        if (rci_header_sha256(restart_header_path()//c_null_char, header_digest) /= 0) then
             write(error_unit,'(a)') "Cannot verify the target RCI header; computing all elements"
             eligible = .false.
         end if
@@ -125,68 +123,51 @@ contains
     end subroutine
 
     subroutine seal_matrix_source(path, mixing_path, rank, ranks, generation)
-        use input_error_handling, only: open_required_file
         character(*), intent(in) :: path, mixing_path
         integer, intent(in) :: rank, ranks
         integer(int64), intent(in) :: generation
-        integer :: unit, block
-        character(:), allocatable :: staging_path
-        integer :: record_status
-        character(512) :: record_message
-        character(64) :: digest, settings_digest, mixing_digest
+        type(stream_writer) :: output
+        integer :: block,status
+        character(64) :: digest,settings_digest,mixing_digest
+        character(96) :: layout,tolerances
         character(:), allocatable :: signature
-        if (.not. save_matrix_source .or. .not. eligible) return
-        if (file_sha256(path//c_null_char, digest) /= 0) error stop "Cannot hash completed RCI restart"
-        ! Rank zero owns the finalized mixing stream. The shared generation binds its receipt to every shard.
+        character, parameter :: nl = new_line("a")
+        if (.not.save_matrix_source .or. .not.eligible) return
+        if (file_sha256(path//c_null_char,digest) /= 0) call fail_file_io("Hash RCI restart",1,path)
         if (rank == 0) then
-            if (file_sha256(mixing_path//c_null_char, mixing_digest) /= 0) error stop "Cannot hash completed CI mixing stream"
+            if (file_sha256(mixing_path//c_null_char,mixing_digest) /= 0) &
+                call fail_file_io("Hash CI mixing stream",1,mixing_path)
         end if
         signature = "GRASP-RCI-DC-2"
         if (correction_flags /= 0) then
-            if (.not. all(recorded .and. self_energy_ready)) error stop "Incomplete RCI correction metadata"
+            if (.not.all(recorded .and. self_energy_ready)) call fail_file_io("Incomplete RCI correction metadata",1,path)
             signature = "GRASP-RCI-CORR-2"
-            call open_required_file(unit, path//".settings", &
-                action="write", status="replace", form="unformatted", access="stream")
-            write(unit, iostat=record_status, &
-                iomsg=record_message) "GRCIOPS1", loaded_csf_basis_id, generation, correction_flags, principal_cutoff, &
-                int(size(full_shells,1),int32), int(size(full_shells,2),int32)
-            if (record_status /= 0) &
-                call fail_file_io("Writing "//path//".settings", record_status, record_message)
+            call output%open_staged(path//".settings")
+            call output%append("GRCIOPS1")
+            call output%append(loaded_csf_basis_id)
+            call output%append(generation)
+            call output%append([correction_flags,principal_cutoff,size(full_shells,1),size(full_shells,2)])
             do block=1,size(recorded)
-                write(unit, iostat=record_status, iomsg=record_message) full_shells(:,block), orbital_self_energy(:,block)
-                if (record_status /= 0) &
-                    call fail_file_io("Writing "//path//".settings", record_status, record_message)
+                call output%append(full_shells(:,block))
+                call output%append(orbital_self_energy(:,block))
             end do
-            call close_output(unit, path//".settings")
-            if (file_sha256(path//".settings"//c_null_char, settings_digest) /= 0) error stop "Cannot hash RCI corrections"
+            call output%finish_and_publish()
+            call require_stream(output)
+            if (file_sha256(path//".settings"//c_null_char,settings_digest) /= 0) &
+                call fail_file_io("Hash RCI corrections",1,path)
         end if
-        call open_receipt(unit, path//".source", staging_path)
-        write(unit, '(a)', iostat=record_status, iomsg=record_message) signature, loaded_csf_basis_id
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//path//".source", record_status, record_message)
-        write(unit, '(3(i0,1x))', iostat=record_status, iomsg=record_message) rank, ranks, generation
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//path//".source", record_status, record_message)
-        write(unit, '(2(es25.17e3,1x))', iostat=record_status, iomsg=record_message) rci_element_cutoff, working_tolerance
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//path//".source", record_status, record_message)
-        write(unit, '(a)', iostat=record_status, iomsg=record_message) digest
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//path//".source", record_status, record_message)
-        if (correction_flags /= 0) then
-            write(unit, '(a)', iostat=record_status, iomsg=record_message) settings_digest
-            if (record_status /= 0) &
-                call fail_file_io("Writing "//path//".source", record_status, record_message)
-        end if
-        if (rank == 0) then
-            write(unit, '(a)', iostat=record_status, iomsg=record_message) mixing_digest
-            if (record_status /= 0) &
-                call fail_file_io("Writing "//path//".source", record_status, record_message)
-        end if
-        write(unit, '(a)', iostat=record_status, iomsg=record_message) "complete"
-        if (record_status /= 0) &
-            call fail_file_io("Writing "//path//".source", record_status, record_message)
-        call publish_receipt(unit, staging_path, path//".source")
+        ! Publish the ASCII receipt last. Its hashes bind the published files,
+        ! including the exact rank-local restart and the rank-zero mixing pass.
+        write(layout,'(3(i0,1x))',iostat=status) rank,ranks,generation
+        if (status == 0) write(tolerances,'(2(es25.17e3,1x))',iostat=status) rci_element_cutoff,working_tolerance
+        if (status /= 0) call fail_file_io("Format RCI receipt",status,path)
+        call output%open_staged(path//".source")
+        call output%append(signature//nl//loaded_csf_basis_id//nl//trim(layout)//nl//trim(tolerances)//nl//digest//nl)
+        if (correction_flags /= 0) call output%append(settings_digest//nl)
+        if (rank == 0) call output%append(mixing_digest//nl)
+        call output%append("complete"//nl)
+        call output%finish_and_publish()
+        call require_stream(output)
     end subroutine
 
     subroutine open_reuse_block(index, size, cache, verify_rows)

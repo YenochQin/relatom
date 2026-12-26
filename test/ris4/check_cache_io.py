@@ -1,4 +1,4 @@
-"""Check the ISO-ONEB/ISO-TWOB streams in both directions without running a solver."""
+"""Check the ISO-1ANG/ISO-2ANG streams in both directions without running a solver."""
 
 import struct
 import subprocess
@@ -11,23 +11,21 @@ from compare_sms_emissions import compare_bytes, compare_emissions
 
 def fixture(op: int, radix: int, empty: bool) -> bytes:
     header = struct.pack(
-        "<8s5id64s",
-        b"ISO-ONEB" if op == 1 else b"ISO-TWOB",
-        0x01020304,
+        "<8s64s4id",
+        b"ISO-1ANG" if op == 1 else b"ISO-2ANG",
+        b"a" * 64,
         op,
         3,
         4,
         radix,
         1e-10,
-        b"a" * 64,
     )
     if empty:
-        return header + struct.pack("<3q", 0, 0, 124)
+        return header + struct.pack("<4q", 104, 0, 0, 128)
     if op == 1:
         body = (
-            struct.pack("<3i", 1, 1, 0)
-            + struct.pack("<3id2i", 1, 3, 1, 0.125, 4, 2)
-            + struct.pack("<3id2id2i", 3, 3, 2, 0.5, 1, 1, -0.25, 3, 3)
+            struct.pack("<2iqd2i", 1, 3, 1, 0.125, 4, 2)
+            + struct.pack("<2iq2d4i", 3, 3, 2, 0.5, -0.25, 1, 3, 1, 3)
         )
     else:
         body = (
@@ -35,7 +33,7 @@ def fixture(op: int, radix: int, empty: bool) -> bytes:
             + struct.pack("<2id4i", 1, 2, -0.25, 1, 3, 2, 4)
             + struct.pack("<2id4i", 3, 3, 0.5, 4, 2, 3, 1)
         )
-    return header + body + struct.pack("<3q", 3 if op == 1 else 2, 3, 124 + len(body))
+    return header + struct.pack("<q", 104 + len(body)) + body + struct.pack("<3q", 2, 3, 128 + len(body))
 
 
 def damaged(data: bytes, op: int) -> dict[str, bytes]:
@@ -52,22 +50,23 @@ def damaged(data: bytes, op: int) -> dict[str, bytes]:
         "footer": data[:-1],
         "extra": data + b"x",
         "magic": change(0, 0),
-        "byte order": change(8, 0x04030201),
-        "operator": change(12, 3 - op),
-        "csfs": change(16, 2),
-        "orbitals": change(20, 3),
-        "radix": change(24, 100),
-        "cutoff": change(28, 0, "q"),
-        "basis": change(36, 0),
-        "row": change(104, 4),
-        "backwards": change(140 if op == 1 else 136, 1),
-        "orbital": change(132 if op == 1 else 116, 5),
-        "nan": change(124 if op == 1 else 108, 0x7FF8000000000000, "q"),
+        "retired": (b"ISO-ONEB" if op == 1 else b"ISO-TWOB") + data[8:],
+        "operator": change(72, 3 - op),
+        "csfs": change(76, 2),
+        "orbitals": change(80, 3),
+        "radix": change(84, 100),
+        "cutoff": change(88, 0, "q"),
+        "basis": change(8, 0),
+        "footer offset": change(96, 0, "q"),
+        "row": change(108, 4),
+        "backwards": change(136 if op == 1 else 140, 1),
+        "orbital": change(128 if op == 1 else 120, 5),
+        "nan": change(120 if op == 1 else 112, 0x7FF8000000000000, "q"),
         "pairs": change(-24, -1, "q"),
         "terms": change(-16, 2**63 - 1, "q"),
         "length": change(-8, 0, "q"),
         **(
-            {"oversize": change(108, 2**31 - 1), "negative": change(108, -1)}
+            {"oversize": change(112, 2**62, "q"), "negative": change(112, -1, "q"), "zero": change(112, 0, "q")}
             if op == 1
             else {}
         ),

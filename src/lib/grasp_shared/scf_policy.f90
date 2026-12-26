@@ -66,7 +66,7 @@ contains
         call configure_scf_policy(choices,invalid)
         if (invalid /= 0) call fail_input_answer(0,"SCF policy defaults",abort_handler)
         do
-            call ask("Default settings? (y/n, p for SCF policy, s for stopping and diagnostics, f for phase)")
+            call ask("Default settings? (y/n, p SCF policy, s stopping and diagnostics, f phase)")
             if (len(answer)>0) answer = answer(1:1)
             select case (answer)
             case ("y","Y","n","N")

@@ -63,7 +63,7 @@ def main() -> None:
             env=os.environ | {"PATH": "/nonexistent", "OPENBLAS_NUM_THREADS": "1"},
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (root / "case.spin-angular").read_bytes().startswith(b"CSF--ANG")
+        assert (root / "case.spin-angular").read_bytes().startswith(b"ANG-CSFS")
         legacy_parquet = root / "csfs_descriptors.parquet"
         shutil.copyfile(parquet, legacy_parquet)
         rejected = subprocess.run(

@@ -11,10 +11,10 @@ Zn I AS2 已完成目标 XFS 的矩阵分段及逐轮页驻留诊断。Cd I 已�
 
 ## MPI 计算链
 
-运行 `spin-angular_mpi`，各 rank 在配置的临时根目录下生成 `RRR/mpi_RRR.spin-angular-index`。
-例如 rank 0 写 `mpi_tmp/000/mpi_000.spin-angular-index`。同一临时根目录的新计算写完后覆盖相应 rank 的分片。
+运行 `spin-angular_mpi`，各 rank 在配置的临时根目录下生成 `mpi_RRR.spin-angular`。
+例如 rank 0 写 `mpi_tmp/mpi_000.spin-angular`。同一临时根目录的新计算写完后覆盖相应 rank 的分片。
 随后以相同的 rank 数、进程布局和描述符基组运行 `mcdhf_mpi`。读取缺失、截断或身份不符的活动分片时通过 MPI 报错。
-[旧文件名兼容方式](design-0034-cache-restart-mcp-names.md)
+[当前 ANG-CSFS 文件布局](design-0034-cache-restart-mcp-names.md#ang-csfs)
 
 现行普通 MPI 入口使用 EOL，每个对称块至少选择一个 ASF 根。求解器在首次构造势系数时收缩所需积分组，
 每次混合系数、能级权重和广义占据数更新后重建收缩表。普通更新、追加更新和 Lagrange 乘子共用包含任一变分轨道的积分组。
@@ -23,7 +23,7 @@ Zn I AS2 已完成目标 XFS 的矩阵分段及逐轮页驻留诊断。Cd I 已�
 使用各调用时的径向函数。收缩阶段按各 rank 的最大稀疏块和目录组数分配工作区，EOL 在下次矩阵装配前释放。
 任一 rank 的工作区分配失败时，MPI 作业报告相关分片和错误。
 
-串行计算使用配套的 `spin-angular` 和 `mcdhf`。历史对照工具可以读取两种磁盘格式。
+串行计算使用配套的 `spin-angular` 和 `mcdhf`。串行和 MPI 只接受 ANG-CSFS。
 
 ## 计数与诊断
 
@@ -43,6 +43,8 @@ Zn I AS2 已完成目标 XFS 的矩阵分段及逐轮页驻留诊断。Cd I 已�
   矩阵、乘子及径向数组的 IEEE 64 位模式。性能对照时关闭此选项。
 
 ## 带目录格式第 1 版
+
+以下为历史协议记录。Plan 0036 已移除该布局的读取路径。
 
 无格式流，使用单字节文件存储单元与一基字节位置。头含 `GMCPIDX1`、版本、端序标记、字段宽度、
 轨道标签基数、表示标记、生成批次、rank 及进程数、基组尺寸、相互作用标志和目录位置。

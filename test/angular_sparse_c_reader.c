@@ -1,4 +1,4 @@
-/* Independent C reader for the version 1 CSF--ANG storage layout. */
+/* Independent C reader for the ANG-CSFS storage layout. */
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
 
@@ -10,22 +10,22 @@
 #include <string.h>
 #include <sys/types.h>
 
-#define HEADER_BYTES 160
+#define HEADER_BYTES 184
 #define BLOCK_ENTRY_BYTES 88
 #define FOOTER_BYTES 24
 #define MAX_SEGMENT_CAPACITY 65536
 #define MAX_LOCAL_POSITION 2147483646LL
 
-static const char expected_magic[8] = {'C', 'S', 'F', '-', '-', 'A', 'N', 'G'};
+static const char expected_magic[] = "ANG-CSFS";
 static const char expected_footer[8] = {'A', 'N', 'G', '-', 'D', 'O', 'N', 'E'};
 
 typedef struct {
-    int32_t version, endian_marker, header_size, block_entry_size;
+    int32_t header_size, block_entry_size;
     int32_t segment_capacity, order_kind, rank, rank_count;
     int32_t orbital_radix, max_multipole_rank;
     int64_t generation, block_count, csf_count, orbital_count;
     int64_t electron_count, core_subshell_count;
-    uint8_t basis_sha256[32];
+    uint8_t basis_sha256[64];
     int64_t block_table_start, footer_start;
     double cutoff;
     int32_t interaction_flags, angular_convention;
@@ -147,41 +147,40 @@ static int fail(const char *context) {
 }
 
 static int decode_header(const uint8_t *bytes, header_t *header) {
-    memcpy(header->basis_sha256, bytes + 96, 32);
-    header->version = rd_i32(bytes + 8);
-    header->endian_marker = rd_i32(bytes + 12);
-    header->header_size = rd_i32(bytes + 16);
-    header->block_entry_size = rd_i32(bytes + 20);
-    header->segment_capacity = rd_i32(bytes + 24);
-    header->order_kind = rd_i32(bytes + 28);
-    header->rank = rd_i32(bytes + 32);
-    header->rank_count = rd_i32(bytes + 36);
-    header->orbital_radix = rd_i32(bytes + 40);
-    header->max_multipole_rank = rd_i32(bytes + 44);
-    header->generation = rd_i64(bytes + 48);
-    header->block_count = rd_i64(bytes + 56);
-    header->csf_count = rd_i64(bytes + 64);
-    header->orbital_count = rd_i64(bytes + 72);
-    header->electron_count = rd_i64(bytes + 80);
-    header->core_subshell_count = rd_i64(bytes + 88);
-    header->block_table_start = rd_i64(bytes + 128);
-    header->footer_start = rd_i64(bytes + 136);
-    header->cutoff = rd_f64(bytes + 144);
-    header->interaction_flags = rd_i32(bytes + 152);
-    header->angular_convention = rd_i32(bytes + 156);
+    memcpy(header->basis_sha256, bytes + 8, 64);
+    header->header_size = rd_i32(bytes + 72);
+    header->block_entry_size = rd_i32(bytes + 76);
+    header->segment_capacity = rd_i32(bytes + 80);
+    header->order_kind = rd_i32(bytes + 84);
+    header->rank = rd_i32(bytes + 88);
+    header->rank_count = rd_i32(bytes + 92);
+    header->orbital_radix = rd_i32(bytes + 96);
+    header->max_multipole_rank = rd_i32(bytes + 100);
+    header->generation = rd_i64(bytes + 104);
+    header->block_count = rd_i64(bytes + 112);
+    header->csf_count = rd_i64(bytes + 120);
+    header->orbital_count = rd_i64(bytes + 128);
+    header->electron_count = rd_i64(bytes + 136);
+    header->core_subshell_count = rd_i64(bytes + 144);
+    header->block_table_start = rd_i64(bytes + 152);
+    header->footer_start = rd_i64(bytes + 160);
+    header->cutoff = rd_f64(bytes + 168);
+    header->interaction_flags = rd_i32(bytes + 176);
+    header->angular_convention = rd_i32(bytes + 180);
     return 1;
 }
 
 static int validate_header(const header_t *header, const uint8_t *bytes) {
     if (memcmp(bytes, expected_magic, 8) != 0) return fail("invalid magic");
-    if (header->version != 1) return fail("unsupported version");
-    if (header->endian_marker != 0x01020304) return fail("invalid endian marker");
+    for (int i = 0; i < 64; ++i)
+        if (!header->basis_sha256[i] || !strchr("0123456789abcdef",header->basis_sha256[i]))
+            return fail("invalid basis digest");
     if (header->header_size != HEADER_BYTES || header->block_entry_size != BLOCK_ENTRY_BYTES)
         return fail("invalid header or entry size");
     if (header->block_table_start != HEADER_BYTES) return fail("invalid block table start");
     if (header->segment_capacity < 1 || header->segment_capacity > MAX_SEGMENT_CAPACITY)
         return fail("invalid segment capacity");
-    if (header->order_kind != 0 && header->order_kind != 1) return fail("invalid order kind");
+    if (header->order_kind != 1) return fail("invalid order kind");
     if (header->rank_count < 1 || header->rank < 0 || header->rank >= header->rank_count)
         return fail("invalid rank metadata");
     if (header->orbital_radix < 2 || header->orbital_count < 1 ||
@@ -634,8 +633,8 @@ int main(int argc, char **argv) {
         block->group_count = rd_i64(entry + 40);
         block->contribution_count = rd_i64(entry + 48);
         block->sparse_offset = rd_i64(entry + 56);
-        block->directory_offset = rd_i64(entry + 64);
-        block->data_offset = rd_i64(entry + 72);
+        block->data_offset = rd_i64(entry + 64);
+        block->directory_offset = rd_i64(entry + 72);
         block->block_end = rd_i64(entry + 80);
         if (!validate_block_metadata(&header, block) ||
             !sparse_length(block, &sparse_len) ||
@@ -646,11 +645,11 @@ int main(int argc, char **argv) {
         }
         int64_t expected_directory, expected_data, expected_end;
         if (block->sparse_offset != expected_offset ||
-            !checked_add(block->sparse_offset, sparse_len, &expected_directory) ||
-            block->directory_offset != expected_directory ||
-            !checked_add(block->directory_offset, directory_len, &expected_data) ||
+            !checked_add(block->sparse_offset, sparse_len, &expected_data) ||
             block->data_offset != expected_data ||
-            !checked_add(block->data_offset, data_len, &expected_end) ||
+            !checked_add(block->data_offset, data_len, &expected_directory) ||
+            block->directory_offset != expected_directory ||
+            !checked_add(block->directory_offset, directory_len, &expected_end) ||
             block->block_end != expected_end || block->block_end > header.footer_start ||
             !checked_add(csf_sum, block->csf_count, &csf_sum)) {
             ok = fail("block offsets or CSF sum invalid") ? 0 : 0;
@@ -661,15 +660,14 @@ int main(int argc, char **argv) {
     if (ok && (expected_offset != header.footer_start || csf_sum != header.csf_count))
         ok = fail("block end or CSF total differs from header") ? 0 : 0;
     if (ok) {
-        printf("HEADER %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32
+        printf("HEADER %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32
                " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId64 " %" PRId64
-               " %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %02x",
-               header.version, header.endian_marker, header.header_size, header.block_entry_size,
+               " %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %.64s",
+               header.header_size, header.block_entry_size,
                header.segment_capacity, header.order_kind, header.rank, header.rank_count,
                header.orbital_radix, header.max_multipole_rank, header.generation,
                header.block_count, header.csf_count, header.orbital_count, header.electron_count,
-               header.core_subshell_count, header.basis_sha256[0]);
-        for (int index = 1; index < 32; ++index) printf("%02x", header.basis_sha256[index]);
+               header.core_subshell_count, (const char *)header.basis_sha256);
         uint64_t cutoff_bits;
         memcpy(&cutoff_bits, &header.cutoff, sizeof(cutoff_bits));
         printf(" %" PRId64 " %" PRId64 " %016" PRIx64 " %" PRId32 " %" PRId32 "\n",

@@ -40,8 +40,8 @@ from verify_rci_restart_matrix import (
 CUTOFF = 1.0e-12
 # GRCISUB2 extends this header with flags, self-energy cutoff and the matched source block settings.
 # Entries retain their stored diagonal convention; the target computes its own separated Breit shift.
-PACKAGE_HEADER = struct.Struct("=8s64s64s2d2i")
-ENTRY = struct.Struct("=id")
+PACKAGE_HEADER = struct.Struct("<8s64s64s2d2i")
+ENTRY = struct.Struct("<id")
 
 
 @dataclass(frozen=True)
@@ -274,9 +274,9 @@ def expected_target_header(reader: RestartRecords, source: Basis, target: Basis,
                                  len(source.core + source.peel), len(source.blocks), source.identifier.encode())
     # Match the Rust physics digest even when the target changes its MPI layout.
     expected.update(SERIAL_SIGNATURE)
-    expected.update(RESTART_BASIS.pack(target.electrons, sum(b["length"] for b in target.blocks),
+    expected.update(RESTART_BASIS.pack(target.identifier.encode(), target.electrons, sum(b["length"] for b in target.blocks),
                               len(target.core + target.peel), len(target.blocks), receipt.restart_cutoff,
-                              bytes(16), target.identifier.encode()))
+                              bytes(16)))
     nuclear, source_options, radial = reader.read_settings(len(source.blocks), len(source.core + source.peel))
     expected.update(nuclear)
     old_sizes = [b["length"] for b in source.blocks]
@@ -377,12 +377,12 @@ def write_block(
         )
         settings = receipt.corrections
         if settings.flags:
-            stream.write(struct.pack("=ii", settings.flags, settings.principal_cutoff))
+            stream.write(struct.pack("<ii", settings.flags, settings.principal_cutoff))
             stream.write(
                 settings.blocks[source_block] if source_block is not None else bytes(len(settings.blocks[0]))
             )
         stream.write(mask.tobytes())
-        offsets = np.zeros(len(mask) + 1, dtype="=i8")
+        offsets = np.zeros(len(mask) + 1, dtype="<i8")
         directory = stream.tell()
         stream.seek(offsets.nbytes, os.SEEK_CUR)
         for row, column, value in database.execute(

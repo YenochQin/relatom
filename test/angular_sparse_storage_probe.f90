@@ -1,6 +1,6 @@
-! Probe for the version 1 CSF--ANG layout, fixtures, and streaming reads.
+! Probe for the ANG-CSFS layout, fixtures, and streaming reads.
 program angular_sparse_storage_probe
-    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: int32, int64, real64, error_unit
     use angular_sparse_storage, only: angular_sparse_header, angular_sparse_block, &
         angular_sparse_file, angular_sparse_order_state, sparse_header_bytes, &
         sparse_block_entry_bytes, sparse_footer_bytes, sparse_segment_count, &
@@ -94,7 +94,7 @@ contains
         type(angular_sparse_block) :: block
 
         ! Layout-only fixtures from Plan 0023-1 section 5.2.
-        call base_header(h, 1, 2, 1_int64, 0, 0, 65536)
+        call base_header(h, 1, 2, 1_int64, 0, 65536)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -110,7 +110,7 @@ contains
         block%group_offsets = [0_int64]
         call write_one(directory, "empty_partition", h, block)
 
-        call base_header(h, 0, 1, 1_int64, 0, 0, 65536)
+        call base_header(h, 0, 1, 1_int64, 0, 65536)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -129,7 +129,7 @@ contains
         block%coefficients = [1.0_real64]
         call write_one(directory, "single_diagonal_t_layout", h, block)
 
-        call base_header(h, 1, 2, 1_int64, 1, 0, 65536)
+        call base_header(h, 1, 2, 1_int64, 1, 65536)
         block = angular_sparse_block()
         block%two_j = 2
         block%parity = -1
@@ -145,7 +145,7 @@ contains
         block%group_offsets = [0_int64]
         call write_one(directory, "rank_without_columns", h, block)
 
-        call base_header(h, 0, 1, 1_int64, 1, 0, 65536)
+        call base_header(h, 0, 1, 1_int64, 1, 65536)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -162,7 +162,7 @@ contains
         allocate(block%labels(0), block%positions(0), block%coefficients(0))
         call write_one(directory, "no_contributions", h, block)
 
-        call base_header(h, 0, 1, 2_int64, 1, 0, 65536)
+        call base_header(h, 0, 1, 2_int64, 1, 65536)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -182,7 +182,7 @@ contains
         call write_one(directory, "off_diagonal_t", h, block)
 
         ! Canonical order, two segments, multiple groups, repeated positions, signed zero.
-        call base_header(h, 0, 1, 3_int64, 1, 1, 2)
+        call base_header(h, 0, 1, 3_int64, 1, 2)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -201,8 +201,8 @@ contains
         block%coefficients = [1.0_real64, -0.0_real64, -1.25_real64, 2.5_real64, -2.0_real64]
         call write_one(directory, "canonical_segments", h, block)
 
-        ! Original order with non-monotonic positions inside a group combined by one group.
-        call base_header(h, 0, 1, 3_int64, 1, 0, 2)
+        ! Distinct canonical positions spanning two segments.
+        call base_header(h, 0, 1, 3_int64, 1, 2)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -217,12 +217,12 @@ contains
         block%channel_offsets = [0_int64, 1_int64, 1_int64, 1_int64]
         block%group_offsets = [0_int64, 3_int64]
         block%labels = [217_int32]
-        block%positions = [5_int32, 2_int32, 4_int32]
-        block%coefficients = [0.5_real64, -0.25_real64, 0.125_real64]
-        call write_one(directory, "unsorted_original_order", h, block)
+        block%positions = [2_int32, 4_int32, 5_int32]
+        block%coefficients = [-0.25_real64, 0.125_real64, 0.5_real64]
+        call write_one(directory, "distinct_positions", h, block)
 
         ! Empty T channel, one V(0) group and one V(1) group at the same position.
-        call base_header(h, 0, 1, 2_int64, 1, 0, 65536)
+        call base_header(h, 0, 1, 2_int64, 1, 65536)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -271,7 +271,7 @@ contains
         integer(int64) :: index
         integer :: i
 
-        call base_header(h, 0, 1, 2_int64, 1, 0, capacity)
+        call base_header(h, 0, 1, 2_int64, 1, capacity)
         block = angular_sparse_block()
         block%two_j = 0
         block%parity = 1
@@ -309,17 +309,15 @@ contains
             h, block)
     end subroutine write_boundary
 
-    subroutine base_header(h, rank, rank_count, csf_count, max_rank, order_kind, capacity)
+    subroutine base_header(h, rank, rank_count, csf_count, max_rank, capacity)
         type(angular_sparse_header), intent(out) :: h
-        integer, intent(in) :: rank, rank_count, max_rank, order_kind, capacity
+        integer, intent(in) :: rank, rank_count, max_rank, capacity
         integer(int64), intent(in) :: csf_count
-        integer :: index
         h = angular_sparse_header()
         h%rank = rank
         h%rank_count = rank_count
         h%csf_count = csf_count
         h%max_multipole_rank = max_rank
-        h%order_kind = order_kind
         h%segment_capacity = capacity
         h%generation = 42_int64
         h%block_count = 1_int64
@@ -330,9 +328,7 @@ contains
         h%interaction_flags = 0
         h%angular_convention = 1
         h%cutoff = 1.0e-10_real64
-        do index = 1, 32
-            h%basis_sha256(index) = int(index, int8)
-        end do
+        h%basis_sha256 = repeat("ab",32)
     end subroutine base_header
 
     subroutine write_one(directory, name, h, block)

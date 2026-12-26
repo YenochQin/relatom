@@ -41,11 +41,6 @@ TERMS = [
 def fixture(
     root: Path,
     *,
-    endian: str = "<",
-    marker: int = 4,
-    integer: int = 4,
-    reverse: bool = False,
-    split: bool = False,
     terms: list | None = None,
     omit_pair: tuple | None = None,
     bad_index: bool = False,
@@ -53,87 +48,36 @@ def fixture(
     bad_count: bool = False,
     bad_endpoint: bool = False,
     basis_id: bytes = b"a" * 64,
+    capacity: int = 65536,
 ) -> None:
     root.mkdir()
     (root / "rcsf.inp").write_text("same CSFs and orbitals\n", encoding="ascii")
     terms = TERMS if terms is None else terms
-    intcode = "i" if integer == 4 else "q"
-    markcode = "i" if marker == 4 else "q"
-
-    def ints(*items: int) -> bytes:
-        return struct.pack(endian + intcode * len(items), *items)
-
-    def record(payload: bytes, continuation: bool = False) -> bytes:
-        parts = [payload]
-        if split and continuation and len(payload) > 1:
-            # Deliberately split inside a number, as the Fortran runtime may do.
-            parts = [payload[:5], payload[5:]]
-        out = b""
-        for i, part in enumerate(parts):
-            leading = -len(part) if i < len(parts) - 1 else len(part)
-            trailing = -len(part) if i > 0 else len(part)
-            out += (
-                struct.pack(endian + markcode, leading)
-                + part
-                + struct.pack(endian + markcode, trailing)
-            )
-        return out
-
-    def common(unit: int) -> bytes:
-        return (record(b"MC2" + ints(2, 0, 1)) + record(ints(2, 4, 4, unit) + basis_id)
-                + record(ints(0, 0, 0)))
-    structure = (
-        record(ints(0, 2, 1))
-        + record(ints(3, 1))
-        + record(b"   0+      1+   ")
-        + common(30)
-    )
-    outputs = {unit: common(unit) for unit in (31, 32, 33)}
-    for block, ncf in ((1, 3), (2, 1)):
-        pairs, ends = [], []
-        for column in range(1, ncf + 1):
-            rows = list(range(1, column))
-            if reverse:
-                rows.reverse()
-            rows.append(column)
-            pairs.extend(
-                (column, row) for row in rows if (block, column, row) != omit_pair
-            )
-            ends.append(len(pairs))
-        pair_index = {pair: i for i, pair in enumerate(pairs, 1)}
-        structure += record(b"MCP" + ints(block, ncf)) + record(ints(len(pairs)))
-        stored_ends = list(ends)
-        if bad_endpoint and block == 1:
-            stored_ends[-1] += 1
-        structure += record(ints(*stored_ends, *(row for _, row in pairs)), True)
-        for unit in (31, 32, 33):
-            selected = [
-                t
-                for t in terms
-                if t[0] == block and t[1] == unit
-            ]
-            outputs[unit] += record(
-                b"MCP" + ints(block, ncf, len(selected) + int(bad_count))
-            )
-            for label in sorted({t[2] for t in selected}):
-                values = [t for t in selected if t[2] == label]
-                if reverse:
-                    values.reverse()
-                outputs[unit] += record(ints(label, len(values)))
-                payload = b""
-                for _, _, _, col, row, value in values:
-                    index = 0 if bad_index else pair_index[(col, row)]
-                    payload += ints(1 if bad_column else col, index) + struct.pack(
-                        endian + "d", value
-                    )
-                outputs[unit] += record(payload, True)
-            outputs[unit] += record(ints(0, 0))
-    (root / f"spin-angular.30").write_bytes(structure)
-    for unit, content in outputs.items():
-        (root / f"spin-angular.{unit}").write_bytes(content)
+    blocks = []
+    for block, n in enumerate([3, 1], 1):
+        columns = [[r for r in range(1, c + 1) if (block, c, r) != omit_pair] for c in range(1, n + 1)]
+        positions = {(c, r): i for i, (c, r) in enumerate(
+            ((c, r) for c, rows in enumerate(columns, 1) for r in rows), 1
+        )}
+        groups = {}
+        for b, unit, label, c, r, value in terms:
+            if b == block:
+                groups.setdefault((unit - 31, label), []).append((positions[c, r], value))
+        blocks.append({"csf_count": n, "two_j": 2 * (block - 1), "columns": columns,
+                       "groups": [(slot, label, items) for (slot, label), items in sorted(groups.items())]})
+    path = root / "case.spin-angular"
+    write_sparse_master(path, blocks, orbitals=4, basis=bytes.fromhex(basis_id.decode()), capacity=capacity)
+    if any([bad_index, bad_column, bad_count, bad_endpoint]):
+        raw = bytearray(path.read_bytes())
+        entry = SPARSE_BLOCK.unpack_from(raw, SPARSE_HEADER.size)
+        offset = entry[9] if bad_index else entry[8] + (16 if bad_column else 12)
+        if bad_count:
+            offset = SPARSE_HEADER.size + 48
+        struct.pack_into("<i", raw, offset, 999)
+        path.write_bytes(raw)
 
 
-SPARSE_HEADER = struct.Struct("<8s10i6q32s2q d2i".replace(" ", ""))
+SPARSE_HEADER = struct.Struct("<8s64s8i6q2q d2i".replace(" ", ""))
 SPARSE_BLOCK = struct.Struct("<2i2q4q4q")
 SPARSE_FOOTER = struct.Struct("<2q8s")
 
@@ -145,7 +89,7 @@ def write_sparse_master(
     rank: int = 0,
     rank_count: int = 1,
     kmax: int = 1,
-    order_kind: int = 0,
+    order_kind: int = 1,
     capacity: int = 65536,
     generation: int = 42,
     core: int = 0,
@@ -153,10 +97,10 @@ def write_sparse_master(
     orbitals: int = 16,
     basis: bytes = b"\xaa" * 32,
 ) -> None:
-    """Write a valid version 1 CSF--ANG master/shard for independent tests."""
+    """Write a valid ANG-CSFS master/shard for independent tests."""
     channels = kmax + 2
     table_length = 88 * len(blocks)
-    offset = 160 + table_length
+    offset = SPARSE_HEADER.size + table_length
     block_entries = []
     regions = []
     csf_total = 0
@@ -202,26 +146,26 @@ def write_sparse_master(
             data += b"\x00" * (aligned - 4 * m)
             data += struct.pack(f"<{m}d", *chunk_coefficients)
         sparse_offset = offset
-        directory_offset = sparse_offset + len(sparse)
-        data_offset = directory_offset + len(directory)
-        block_end = data_offset + len(data)
+        data_offset = sparse_offset + len(sparse)
+        directory_offset = data_offset + len(data)
+        block_end = directory_offset + len(directory)
         block_entries.append(SPARSE_BLOCK.pack(
             block.get("two_j", 0), block.get("parity", 1), csf_count, block.get("cutoff", 0),
             len(columns), len(rows), len(groups), len(positions),
-            sparse_offset, directory_offset, data_offset, block_end,
+            sparse_offset, data_offset, directory_offset, block_end,
         ))
         regions.append((sparse, directory, data))
         offset = block_end
     footer_start = offset
     file_size = footer_start + 24
     header = SPARSE_HEADER.pack(
-        b"CSF--ANG", 1, 0x01020304, 160, 88, capacity, order_kind, rank, rank_count, KEY, kmax,
-        generation, len(blocks), csf_total, orbitals, electrons, core, basis, 160, footer_start,
+        b"ANG-CSFS", basis.hex().encode(), SPARSE_HEADER.size, 88, capacity, order_kind, rank, rank_count, KEY, kmax,
+        generation, len(blocks), csf_total, orbitals, electrons, core, SPARSE_HEADER.size, footer_start,
         1.0e-10, 0, 1,
     )
     payload = header + b"".join(block_entries)
     for sparse, directory, data in regions:
-        payload += sparse + directory + data
+        payload += sparse + data + directory
     payload += SPARSE_FOOTER.pack(file_size, generation, b"ANG-DONE")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)
@@ -244,35 +188,21 @@ class MCPTests(unittest.TestCase):
     def compare(self, **kwargs) -> dict:
         return mcp.compare(mcp.Dataset(self.left), mcp.Dataset(self.right), **kwargs)
 
-    def test_formats_and_permutation(self) -> None:
-        for endian in ("<", ">"):
-            for marker in (4, 8):
-                for integer in (4, 8):
-                    with self.subTest(endian=endian, marker=marker, integer=integer):
-                        fixture(
-                            self.right,
-                            endian=endian,
-                            marker=marker,
-                            integer=integer,
-                            reverse=True,
-                            split=True,
-                        )
-                        report = self.compare()
-                        self.assertEqual(report["status"], "equal")
-                        self.assertEqual(
-                            sum(s["compared"] for s in report["channels"]), len(TERMS)
-                        )
-                        shutil.rmtree(self.right)
+    def test_different_segment_boundaries(self) -> None:
+        fixture(self.right, capacity=1)
+        report = self.compare()
+        self.assertEqual(report["physical_status"], "equal")
+        self.assertEqual(report["order_status"], "equal")
+        self.assertEqual(sum(s["compared"] for s in report["channels"]), len(TERMS))
 
-    def test_retired_files_are_ignored(self) -> None:
-        for channel in list(self.left.glob("spin-angular.*")):
-            for stem in ("mcp", "triplet.mcp", "triplet.spin-angular"):
-                shutil.copyfile(channel, self.left / (stem + channel.suffix))
-            channel.unlink()
-        (self.left / "000").mkdir()
-        (self.left / "000/triplet.mpi.mcpidx").write_bytes(b"retired")
+    def test_retired_files_are_rejected(self) -> None:
+        for name in ("spin-angular.30", "mpi_000.spin-angular-index", "state.mcp"):
+            path = self.root / name
+            path.write_bytes(b"retired")
+            with self.assertRaises(mcp.SpinAngularError):
+                mcp.Dataset(path)
         with self.assertRaisesRegex(mcp.SpinAngularError, "no spin-angular structure"):
-            mcp.Dataset(self.left)
+            mcp.Dataset(self.root)
 
     def test_difference_location_and_tolerance(self) -> None:
         terms = list(TERMS)
@@ -330,45 +260,30 @@ class MCPTests(unittest.TestCase):
 
     def test_truncation_and_trailing_bytes(self) -> None:
         fixture(self.right)
-        for unit in range(30, 34):
-            path = self.right / f"spin-angular.{unit}"
-            original = path.read_bytes()
-            for bad in (original[:-1], original + b"extra"):
-                path.write_bytes(bad)
-                with self.assertRaises(mcp.SpinAngularError):
-                    mcp.inspect(mcp.Dataset(self.right), KEY)
-            path.write_bytes(original)
-
-    def test_continuation_sign_corruption(self) -> None:
-        path = self.left / "spin-angular.31"
-        data = bytearray(path.read_bytes())
-        struct.pack_into("<i", data, 19, -15)
-        path.write_bytes(data)
-        with self.assertRaises(mcp.SpinAngularError):
-            mcp.inspect(mcp.Dataset(self.left), KEY)
+        path = self.right / "case.spin-angular"
+        original = path.read_bytes()
+        for bad in (original[:100], original[:-1], original + b"extra", b"CSF--ANG" + original[8:],
+                    b"GMCPIDX1" + original[8:], struct.pack("<i", 184) + original):
+            path.write_bytes(bad)
+            with self.assertRaises(mcp.SpinAngularError):
+                mcp.inspect(mcp.Dataset(self.right), KEY)
 
     def test_file_completeness(self) -> None:
-        fixture(self.right)
-        (self.right / "spin-angular.33").unlink()
-        with self.assertRaisesRegex(mcp.SpinAngularError, "file set"):
+        write_sparse_master(self.right / "mpi_000.spin-angular", [{"csf_count": 1, "columns": [[1]]}], rank_count=2)
+        with self.assertRaisesRegex(mcp.SpinAngularError, "missing"):
             mcp.Dataset(self.right)
 
-    def test_extra_and_mixed_files(self) -> None:
+    def test_retired_and_mixed_files(self) -> None:
         fixture(self.right)
-        (self.right / "spin-angular.34").write_bytes(b"unused higher multipole")
+        (self.right / "spin-angular.34").write_bytes(b"retired higher multipole")
+        (self.right / "mpi_000.spin-angular-index").write_bytes(b"retired")
         self.assertEqual(self.compare()["status"], "equal")
-        (self.right / "mpi_000.spin-angular-index").write_bytes(b"mixed")
+        (self.right / "mpi_000.spin-angular").write_bytes(b"mixed")
         with self.assertRaisesRegex(mcp.SpinAngularError, "mixed"):
             mcp.Dataset(self.right)
 
-    def test_retired_header_is_rejected(self) -> None:
-        path = self.left / "spin-angular.30"
-        path.write_bytes(path.read_bytes().replace(b"MC2", b"MCP", 1))
-        with self.assertRaisesRegex(mcp.SpinAngularError, "MC2"):
-            mcp.Dataset(self.left)
-
     def test_stored_serial_basis_identity(self) -> None:
-        fixture(self.right, basis_id=b"a" * 64, endian=">", integer=8, marker=8)
+        fixture(self.right, basis_id=b"a" * 64)
         self.assertEqual(self.compare()["status"], "equal")
         other = self.root / "other"
         fixture(other, basis_id=b"b" * 64)
@@ -377,7 +292,8 @@ class MCPTests(unittest.TestCase):
         code, out, _ = self.run_cli("compare", str(self.right), str(self.right))
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["csf_identity"]["sha256"], "a" * 64)
-        (other / "spin-angular.32").write_bytes((self.right / "spin-angular.32").read_bytes())
+        path = other / "case.spin-angular"
+        path.write_bytes(path.read_bytes()[:8] + b"?" + path.read_bytes()[9:])
         self.assertEqual(self.run_cli("inspect", str(other))[0], 2)
 
     def test_cli_reports_and_dump(self) -> None:
@@ -398,7 +314,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["coefficient"], 0.5)
         self.assertEqual(
             self.run_cli(
-                "inspect", str(self.left), "--json", str(self.left / "spin-angular.31")
+                "inspect", str(self.left), "--json", str(self.left / "case.spin-angular")
             )[0],
             2,
         )
@@ -406,13 +322,11 @@ class MCPTests(unittest.TestCase):
 
     def test_metadata_mismatch(self) -> None:
         fixture(self.right)
-        for path in self.right.glob("spin-angular.*"):
-            data = path.read_bytes().replace(
-                struct.pack("<iii", 2, 4, 4), struct.pack("<iii", 3, 4, 4), 1
-            )
-            path.write_bytes(data)
+        path = self.right / "case.spin-angular"
+        data = bytearray(path.read_bytes())
+        struct.pack_into("<q", data, 128, 5)  # orbital count
+        path.write_bytes(data)
         self.assertEqual(self.compare()["differences"][0]["type"], "metadata")
-        path = self.right / "spin-angular.33"
         path.write_bytes(path.read_bytes()[:-1])
         with self.assertRaises(mcp.SpinAngularError):
             self.compare()
@@ -444,15 +358,8 @@ class MCPTests(unittest.TestCase):
         dataset = mcp.Dataset(directory / "state-a.spin-angular")
         self.assertEqual(dataset.format, "sparse")
         self.assertEqual(mcp.inspect(dataset, KEY)["status"], "valid")
-        explicit_old = mcp.Dataset(self.left / "spin-angular.30")
-        self.assertEqual(mcp.compare(explicit_old, mcp.Dataset(self.left))["status"], "equal")
-        mixed = self.root / "mixed-states"
-        mixed.mkdir()
-        shutil.copytree(self.left, mixed / "old")
-        write_sparse_master(mixed / "state.spin-angular", [block])
-        (mixed / "spin-angular.30").write_bytes((self.left / "spin-angular.30").read_bytes())
-        with self.assertRaisesRegex(mcp.SpinAngularError, "mixed"):
-            mcp.Dataset(mixed)
+        explicit = mcp.Dataset(self.left / "case.spin-angular")
+        self.assertEqual(mcp.compare(explicit, mcp.Dataset(self.left))["status"], "equal")
 
     def test_sparse_compare_order_and_physical(self) -> None:
         block = {"csf_count": 2, "columns": [[1], [1, 2]],
@@ -477,7 +384,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(cli_report["physical_status"], "equal")
         self.assertEqual(cli_report["order_status"], "different")
 
-    def test_new_format_matches_old_fixture(self) -> None:
+    def test_explicit_group_structure_matches_term_fixture(self) -> None:
         # Build the same logical records as the old MC2 fixture in TERMS.
         block1 = {"csf_count": 3, "columns": [[1], [1, 2], [1, 2, 3]],
                   "groups": [
@@ -490,7 +397,6 @@ class MCPTests(unittest.TestCase):
         path = self.root / "new.spin-angular"
         write_sparse_master(path, [block1, block2], core=0, orbitals=4,
                             electrons=2, kmax=1, basis=b"\xaa" * 32)
-        # Old fixture uses block label "1+" for the second block.
         blocks_old = mcp.Dataset(self.left)
         new = mcp.Dataset(path)
         self.assertEqual(blocks_old.ids, ("0+", "1+"))
@@ -504,8 +410,8 @@ class MCPTests(unittest.TestCase):
         path = self.root / "export.spin-angular"
         # Channels 31 (T) and 33 (V1) are empty; V0 has duplicates and signed zero.
         block = {"csf_count": 3, "columns": [[1], [1, 2], [1, 2, 3]],
-                 "groups": [(1, V, [(4, -0.0), (4, 0.5), (2, -0.25)])]}
-        write_sparse_master(path, [block], order_kind=0, capacity=2)
+                 "groups": [(1, V, [(4, -0.0), (4, 0.5), (5, -0.25)])]}
+        write_sparse_master(path, [block], order_kind=1, capacity=2)
         dataset = mcp.Dataset(path)
         events = list(dataset.ordered_events(KEY))
         self.assertEqual([payload["kind"] for event, _, payload in events if event != "record"],
@@ -598,7 +504,7 @@ class MCPTests(unittest.TestCase):
         with self.assertRaisesRegex(mcp.SpinAngularError, "contiguous"):
             mcp.parse_rank_map(bad)
 
-    def test_fortran_generated_records(self) -> None:
+    def test_fortran_sequential_records_are_rejected(self) -> None:
         compiler = shutil.which(os.environ.get("FC") or "gfortran")
         if compiler is None:
             self.skipTest("GNU Fortran unavailable")
@@ -655,11 +561,8 @@ end program
         subprocess.run(
             [str(self.root / "writer")], cwd=self.right, check=True, capture_output=True
         )
-        dataset = mcp.Dataset(self.right)
-        groups = list(dataset.groups(31, KEY))
-        self.assertEqual(groups[0][3].tolist(), [0.5])
-        self.assertEqual(groups[0][2].tolist(), [7])
-        self.assertEqual(mcp.inspect(dataset, KEY)["status"], "valid")
+        with self.assertRaises(mcp.SpinAngularError):
+            mcp.Dataset(self.right)
 
 
 if __name__ == "__main__":

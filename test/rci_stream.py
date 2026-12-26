@@ -20,9 +20,9 @@ def records(path: Path) -> list[bytes]:
             return prefix + take(8 * count + extra)
 
         signature = take(8)
-        assert signature in (b"CI-RST-S", b"CI-RST-M")
+        assert signature in (b"RCI-SERL", b"RCI-DIST")
         identity = take(100)
-        _, _, orbitals, blocks, _ = struct.unpack_from("<5i", identity)
+        _, _, orbitals, blocks, _ = struct.unpack_from("<5i", identity, 64)
         mass = take(16)
         model = counted(0)
         potential = counted(4)

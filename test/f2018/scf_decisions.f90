@@ -316,7 +316,7 @@ contains
         use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels, previous_orbital_energy_changes
         use scf_iteration_state, only: radial_solution_methods
         use correlation_orbital_flags, only: is_correlation_orbital
-        type(damping_control) :: control
+        type(damping_control) :: control, relative_control
         logical :: evaluated
         integer :: i
         real(real64) :: weight
@@ -380,14 +380,13 @@ contains
         settings(2) = "relative"
         call configure_scf_policy(settings,invalid)
         if (invalid/=0.or.damping_policy/="relative") error stop "relative input"
-        control = damping_control()
         is_correlation_orbital(1) = .true.
         do i=1,6
             orbital_self_consistency_errors(1) = merge(64*one,one,i==6)
-            call control%choose_weight(1,10*one,one,weight,evaluated)
-            call control%finish_sweep(i,tolerance)
+            call relative_control%choose_weight(1,10*one,one,weight,evaluated)
+            call relative_control%finish_sweep(i,tolerance)
         end do
-        if (control%mode/=0) error stop "relative entered recovery"
+        if (relative_control%mode/=0) error stop "relative entered recovery"
         settings = ""
         call configure_scf_policy(settings,invalid)
         if (damping_policy/="adaptive") error stop "default damping"

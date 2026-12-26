@@ -128,7 +128,7 @@ program rci_main
         call open_mixing_output (state_name, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         call write_run_stage("Configuration interaction")
-        call bind_matrix_run(restart_file_path, is_restart)
+        call bind_matrix_run(is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
         ! Initialize the log-factorial table for angular algebra.

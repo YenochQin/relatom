@@ -122,7 +122,7 @@ def rank_trace(work: Path, state: str, rank: int, iterations: int, expected_call
                     if value < 0:
                         raise ValueError(f"{folder}: negative {field}")
                     counts[f"{source}_{field}"] += value
-                segmented |= row.get("reason", "").startswith("CSF--ANG ")
+                segmented |= row.get("reason", "").startswith("ANG-CSFS ")
                 key = epoch, phase, source, int(row["block"]), int(row["channel"])
                 if key in channels:
                     raise ValueError(f"{folder}: duplicate trace record {key}")
@@ -136,7 +136,7 @@ def rank_trace(work: Path, state: str, rank: int, iterations: int, expected_call
     for source, epochs in (("matrix", range(iterations + 1)), ("contraction", range(1, iterations + 1))):
         if {key[0] for key in channels if key[1:3] == ("channel", source)} != set(epochs):
             raise ValueError(f"{folder}: incomplete {source} channel epochs")
-    # CSF--ANG charges a physical segment once, even if some of its groups are
+    # ANG-CSFS charges a physical segment once, even if some of its groups are
     # skipped. Logical skipped bytes cannot be added to physical bytes read.
     layout = {}
     for key, values in channels.items():

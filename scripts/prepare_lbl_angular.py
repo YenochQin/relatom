@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sqlite3
 import struct
 import subprocess
@@ -22,11 +21,11 @@ from basis_reuse import (
     match_descriptors,
     require,
 )
-from spin_angular_compare import Dataset, IndexedShard, orbitals
+from spin_angular_compare import Dataset, orbitals
 
 CUTOFF = 1.0e-10
-RECORD = struct.Struct("=iiid")
-HEADER = struct.Struct("=8s64s5id")
+RECORD = struct.Struct("<iiid")
+HEADER = struct.Struct("<8s64s5id")
 
 
 def exact_prefix(rows: dict[str, Any], source_size: int, target_size: int) -> int:
@@ -83,7 +82,7 @@ def block_prefixes(match: dict[str, Any], source: Basis, target: Basis) -> list[
     return result
 
 
-def source_receipts(dataset: Dataset, source: Basis) -> tuple[int, dict[Path, str]]:
+def source_identity(dataset: Dataset, source: Basis) -> tuple[int, dict[Path, str]]:
     h = dataset.header
     require(not (h.diag or h.lfordr or h.iccut), "source uses restricted interactions")
     require(
@@ -101,41 +100,12 @@ def source_receipts(dataset: Dataset, source: Basis) -> tuple[int, dict[Path, st
         two_j = block["two_j"]
         expected = (f"{two_j}/2" if two_j % 2 else str(two_j // 2)) + ("+" if block["parity"] > 0 else "-")
         require(label == expected, "source MCP symmetry differs from descriptor")
-    digests = {}
-    radix = None
-    for shard in dataset.shards:
-        if isinstance(shard, IndexedShard):
-            require(not any(shard.cutoffs), "indexed source uses ICCUT")
-            paths = [shard.prefix]
-        else:
-            paths = [
-                shard.prefix.with_name(f"{shard.prefix.name}.{unit}") for unit in range(30, dataset.kmax + 33)
-            ]
-        receipt = shard.prefix.with_name(shard.prefix.name + ".lbl-source")
-        lines = receipt.read_text(encoding="ascii").splitlines()
-        require(
-            len(lines) == 4 + len(paths)
-            and lines[:2] == ["GRASP-LBL-SOURCE-1", source.identifier]
-            and lines[-1] == "complete",
-            f"incomplete or incompatible source receipt {receipt}",
-        )
-        raw_radix, cutoff = lines[2].split()
-        shard_radix = int(raw_radix)
-        require(
-            shard_radix > h.nw and float(cutoff) == CUTOFF and radix in (None, shard_radix),
-            f"incompatible angular settings in {receipt}",
-        )
-        if isinstance(shard, IndexedShard):
-            require(shard.radix == shard_radix, f"radix mismatch in {receipt}")
-        radix = shard_radix
-        for path, expected in zip(paths, lines[3:-1], strict=True):
-            require(
-                re.fullmatch("[0-9a-f]{64}", expected) is not None and digest(path) == expected,
-                f"source checksum mismatch for {path}",
-            )
-            digests[path] = expected
-    assert radix is not None
-    return radix, digests
+    # ANG-CSFS embeds the basis, cutoff, interaction flags and shard identity.
+    # Bind both reads to the same complete byte stream, including generation.
+    require(not any(dataset.cutoffs), "source uses ICCUT")
+    shard = dataset.shards[0]
+    require(shard.cutoff_bits == struct.unpack("<Q", struct.pack("<d", CUTOFF))[0], "unexpected angular cutoff")
+    return shard.radix, {path: digest(path) for path in dataset.paths}
 
 
 def remap_label(label: int, channel: int, radix: int, mapping: Sequence[int]) -> int:
@@ -220,7 +190,7 @@ def write_prefixes(
                     ends[col] = count
             stream.seek(table)
             for end in ends:
-                stream.write(struct.pack("=q", end))
+                stream.write(struct.pack("<q", end))
         path.with_suffix(".sha256").write_text(digest(path) + "\n", encoding="ascii")
 
 
@@ -252,7 +222,7 @@ def prepare(args: argparse.Namespace) -> None:
         mapping = [target_index.get(orb, 0) for orb in source.core + source.peel]
         common_indices = [i for i in mapping if i]
         require(common_indices == sorted(set(common_indices)), "recoupling required")
-    radix, checksums = source_receipts(Dataset(args.source_output), source)
+    radix, checksums = source_identity(Dataset(args.source_output), source)
     # Read structure from the same source generation bracketed by the two digest checks.
     dataset = Dataset(args.source_output)
     require(set(checksums) == set(dataset.paths), "source file set changed during preparation")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stream-compare 1- and 4-rank RCI restart matrices and verify two CSF--MIX roots.
 
-Requires NumPy and little-endian CI-RST-S or CI-RST-M streams.
+Requires NumPy and little-endian RCI-SERL or RCI-DIST streams.
 The input contract is a single J=0 even block without a closed-shell Breit shift.
 """
 
@@ -24,9 +24,9 @@ from numpy.typing import NDArray
 MIX_HEADER = struct.Struct("<8s5q64s")
 MIX_BLOCK = struct.Struct("<6q")
 MIX_LEVEL = struct.Struct("<qd")
-SERIAL_SIGNATURE = b"CI-RST-S"
-MPI_SIGNATURE = b"CI-RST-M"
-RESTART_BASIS = struct.Struct("<5i16s64s")
+SERIAL_SIGNATURE = b"RCI-SERL"
+MPI_SIGNATURE = b"RCI-DIST"
+RESTART_BASIS = struct.Struct("<64s5i16s")
 HAMILTONIAN_OPTIONS = struct.Struct("<diiidiii")
 BLOCK_HEADER = struct.Struct("<4i")
 ROW_HEADER = struct.Struct("<id")
@@ -110,6 +110,10 @@ class RestartRecords:
             self.fail("invalid radial point count")
         nuclear += count + self.read_exact(8 * points + 4)
         options = self.read_exact(36 + 4 * blocks)
+        _, first, *rest = struct.unpack(f"<di{blocks}iidiii", options)
+        breit, _, vacuum, normal, specific = rest[blocks:]
+        if any(value not in (0, 1) for value in (first, breit, vacuum, normal, specific)):
+            self.fail("invalid Hamiltonian flags")
         radial = [self.read_exact(24 * (points + 11))]
         for _ in range(orbitals):
             metadata = self.read_exact(28)
@@ -123,12 +127,12 @@ class RestartRecords:
                       self_energy_cutoff: int, *, mpi: bool | None) -> bytes:
         signature = self.read_exact(len(SERIAL_SIGNATURE))
         if signature not in (SERIAL_SIGNATURE, MPI_SIGNATURE):
-            self.fail("expected CI-RST-S or CI-RST-M signature, regenerate from a cold run")
+            self.fail("expected RCI-SERL or RCI-DIST signature, regenerate from a cold run")
         is_mpi = signature == MPI_SIGNATURE
         if mpi is not None and is_mpi != mpi:
             self.fail("restart signature does not match the requested serial or MPI layout")
         payload = self.read_exact(RESTART_BASIS.size)
-        ne, nc, nw, nb, cutoff, run_id, digest = RESTART_BASIS.unpack(payload)
+        digest, ne, nc, nw, nb, cutoff, run_id = RESTART_BASIS.unpack(payload)
         if (ne, nc, nw, nb, digest) != (electrons, csfs, orbitals, blocks, basis):
             self.fail("restart basis identity differs from the supplied basis")
         if cutoff != self_energy_cutoff or not -1 <= cutoff <= 8:

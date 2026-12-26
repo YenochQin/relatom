@@ -1,6 +1,6 @@
 program ci_damping
     use solver_dimensions, only: davidson_options
-    use mixing_file_format, only: open_mixing_stream
+    use mixing_file_format, only: open_mixing_stream, close_mixing_stream
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use ci_fixture, only: shifted_eigenvalues, csf_mixing_coefficients, solves, fixture_mode
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -129,6 +129,8 @@ program ci_damping
             error stop "nonorthogonal roots after damping the first column"
     end do
     if(mpi_rank==0) then
+        call close_mixing_stream(mixing_output_unit)
+        open(newunit=mixing_output_unit,file="ci-damping.mix",status="old")
         close(mixing_output_unit,status="delete")
         print *, "PASS: production FIRST / nonzero multi-root DDOT / zero damping"
     end if

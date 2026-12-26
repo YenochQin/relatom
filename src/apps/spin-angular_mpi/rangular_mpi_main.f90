@@ -1,4 +1,4 @@
-! Generate CSF--ANG rank-local angular-coefficient shards for MPI MCDHF.
+! Generate ANG-CSFS rank-local angular-coefficient shards for MPI MCDHF.
 program rangular_mpi_main
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
@@ -161,7 +161,7 @@ program rangular_mpi_main
     end block
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Verify published angular shards")
-    call record_stage("directory_and_publish",0,stage_start_count,output%group_count,storage="CSF--ANG")
+    call record_stage("directory_and_publish",0,stage_start_count,output%group_count,storage="ANG-CSFS")
     call close_angular_record_trace()
     call close_mpi_angular_input(input_options)
     if (summary_output_unit /= -1) close(summary_output_unit)

@@ -1,7 +1,7 @@
 ! One synthetic shard with the rank, stride, row counts and two large
 ! record lengths of Ge AS5. No MPI job or atomic input files are required.
 program rci_restart_position
-    use, intrinsic :: iso_fortran_env, only: int64, real64, iostat_end
+    use, intrinsic :: iso_fortran_env, only: int32, int64, real64, iostat_end
     use eigenstate_expansions, only: hamiltonian_energy_shift
     use sparse_hamiltonian_storage, only: stored_matrix_element_count
     use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header, write_matrix_row, &
@@ -59,7 +59,8 @@ program rci_restart_position
 contains
     ! Exercise the production stream header with synthetic grid and orbital data.
     subroutine check_header_layout()
-        use rci_restart_records, only: open_rci_restart_file, write_rci_restart_header, read_rci_restart_header
+        use rci_restart_records, only: open_rci_restart_file, write_rci_restart_header, read_rci_restart_header, &
+            seal_restart, publish_restart
         use csf_descriptor_reader, only: loaded_csf_basis_id
         use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
         use orbital_csf_basis, only: orbital_count, csf_count, orbital_energy_parameters, orbital_origin_exponents
@@ -80,7 +81,9 @@ contains
         integer :: file, io, model, count, header_status
         character(8) :: signature
         integer(int64) :: payload_size
-        real(real64) :: saved_shift
+        real(real64) :: saved_shift, frequency
+        integer(int32) :: flags(5), cutoff
+        logical :: enabled(5)
 
         loaded_csf_basis_id = repeat("a",64)
         electron_count = 2
@@ -98,12 +101,7 @@ contains
         negative_radius_times_potential = 2
         first_grid_index_beyond_fermi_c = 1
         speed_of_light_au = 137
-        use_first_order_csf_perturbation = .false.
-        include_transverse_interaction = .false.
         transverse_photon_frequency_scale = 1
-        include_vacuum_polarization = .false.
-        include_normal_mass_shift = .false.
-        include_specific_mass_shift = .false.
         radial_grid_scale = 1
         transformed_grid_step = 0.125_real64
         asymptotic_grid_step = 0
@@ -119,6 +117,13 @@ contains
         orbitals%small_components(5,1) = -2
         do model = 0,2,2
             nuclear_model_parameter_count = model
+            ! Both values of every flag, including compilers whose native true is -1.
+            enabled = [model == 0, model /= 0, model == 0, model /= 0, model == 0]
+            use_first_order_csf_perturbation = enabled(1)
+            include_transverse_interaction = enabled(2)
+            include_vacuum_polarization = enabled(3)
+            include_normal_mass_shift = enabled(4)
+            include_specific_mass_shift = enabled(5)
             open(newunit=file,file=path,status="new",form="unformatted")
             write(file) repeat("x",4096)
             close(file)
@@ -133,15 +138,26 @@ contains
             if (header_status /= iostat_end .or. count /= 0) error stop "stale rows after cold header"
             call write_matrix_header(file,1,1,0,1)
             call write_matrix_row(file,1,1,1,0.0_real64,[2.0_real64],[1])
-            close(file)
+            call seal_restart(file)
+            call publish_restart()
             open(newunit=file,file=path,status="old",access="stream",form="unformatted")
             read(file) signature
-            if (signature /= merge("CI-RST-M","CI-RST-S",model /= 0)) error stop "unexpected stream signature"
+            if (signature /= merge("RCI-DIST","RCI-SERL",model /= 0)) error stop "unexpected stream signature"
             ! Signature, identity, nuclear data, options, padded grid, one orbital, block header and row.
             inquire(unit=file,size=payload_size)
             if (payload_size /= 8+100+16+(4+8*model)+(8+8*15)+40+24*26+28+16*5+16+24) &
                 error stop "unexpected bytes in restart stream"
+            ! Skip the identity, nuclear data and light speed. Inspect the five wire
+            ! integers without using the production decoder, then clear the state.
+            read(file,pos=1+108+16+4+8*model+8+8*15+8) flags(1),cutoff,flags(2),frequency,flags(3:5)
+            if (any(flags /= merge(1_int32,0_int32,enabled)) .or. cutoff /= 1 .or. nint(frequency) /= 1) &
+                error stop "restart flag encoding"
             close(file)
+            use_first_order_csf_perturbation = .not.enabled(1)
+            include_transverse_interaction = .not.enabled(2)
+            include_vacuum_polarization = .not.enabled(3)
+            include_normal_mass_shift = .not.enabled(4)
+            include_specific_mass_shift = .not.enabled(5)
             call open_rci_restart_file(file,path,.true.,mpi=model /= 0)
             if (model == 0) then
                 call read_rci_restart_header(file)
@@ -149,12 +165,16 @@ contains
                 call read_rci_restart_header(file,run_id=restored)
                 if (any(restored /= generation)) error stop "shard generation"
             end if
+            if (any([use_first_order_csf_perturbation,include_transverse_interaction,include_vacuum_polarization, &
+                include_normal_mass_shift,include_specific_mass_shift] .neqv. enabled)) error stop "restart flag round trip"
             if (nuclear_model_parameter_count /= model .or. orbitals%last_grid_index(1) /= 5 .or. &
                 nint(orbitals%small_components(5,1)) /= -2) error stop "header round trip"
             stored_matrix_element_count = 0
             hamiltonian_energy_shift = 0
             call scan_rci_matrix_block(file,1,1,1,0,1,header_status,count,saved_shift)
             if (header_status /= 0 .or. count /= 1) error stop "stream header boundary"
+            call seal_restart(file)
+            open(newunit=file,file=path,status="old")
             close(file,status="delete")
         end do
         deallocate(csf_counts_by_block,csf_cutoff_by_block,orbitals)

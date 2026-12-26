@@ -30,6 +30,7 @@ contains
         use radial_wavefunctions, only: max_orbitals, current_radial_orbitals
         use rci_matrix_reuse, only: record_reuse_self_energy
         use ci_restart_units, only: restart_matrix_unit
+        use rci_restart_records, only: seal_restart, publish_restart
         use rci_prerun_settings, only: prerun_stage
         use scf_previous_eigenvectors, only: previous_csf_mixing_coefficients
         use csf_block_cutoffs, only: active_csf_cutoffs, csf_cutoff_by_block
@@ -275,7 +276,8 @@ contains
         end do
         ! Finalize the CI mixing stream and close the local restart file.
         call close_mixing_stream(mixing_output_unit)
-        close (restart_matrix_unit)
+        call seal_restart(restart_matrix_unit)
+        call publish_restart()
         ! ...Clean up
         if (associated(csf_counts_by_block)) then
             deallocate(csf_counts_by_block)

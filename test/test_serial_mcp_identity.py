@@ -85,7 +85,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     reject(work, "basis identifier does not match", "case_desc.parquet")
 
     shard = original / "case.spin-angular"
-    assert list(original.glob("*.spin-angular*")) == [shard]
+    assert [p for p in original.glob("*.spin-angular*") if p.suffix != ".lock"] == [shard]
     for prefix in ("other.spin-angular", "spin-angular.30", "case.mcp"):
         work = shutil.copytree(original, root / prefix)
         (work / shard.name).rename(work / prefix)

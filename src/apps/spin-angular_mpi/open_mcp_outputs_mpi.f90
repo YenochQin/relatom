@@ -1,4 +1,4 @@
-! Open this rank's CSF--ANG staging shard with the shared basis and interaction metadata.
+! Open this rank's ANG-CSFS staging shard with the shared basis and interaction metadata.
 module open_mcp_outputs_mpi_interface
     implicit none (type, external)
 

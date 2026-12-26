@@ -33,7 +33,7 @@ program check_biorthogonal_origin_exponents
     real(real64) :: large_components(source_points,orbital_count), expected(orbital_count)
     type(radial_orbital_set) :: expected_initial, expected_final, expected_current
     type(state_files) :: paths(2)
-    integer :: unit, model, storage_status
+    integer :: model, storage_status
 
     rmcdhf_debug_flags = .false.
     nuclear_charge = 20.0_real64
@@ -47,17 +47,14 @@ program check_biorthogonal_origin_exponents
     call initialize_radial_grid
     large_components(:,1) = radial_grid(:source_points)
     large_components(:,2) = radial_grid(:source_points)**2
-    open(newunit=unit, file="origin.wfn", access="stream", form="unformatted", status="replace")
-    call write_radial_orbital_set(unit, orbital_count, principal_n, kappa, [-1.0_real64, -0.5_real64], &
+    call write_radial_orbital_set("origin.wfn", orbital_count, principal_n, kappa, [-1.0_real64, -0.5_real64], &
         point_counts, origins, &
         large_components, 0.1_real64*large_components, radial_grid(:source_points))
-    close(unit)
     ! Read one file in basis order and the other in reverse record order.
-    open(newunit=unit, file="reverse.wfn", access="stream", form="unformatted", status="replace")
-    call write_radial_orbital_set(unit, orbital_count, principal_n(2:1:-1), kappa(2:1:-1), [-0.5_real64, -1.0_real64], &
+    call write_radial_orbital_set("reverse.wfn", orbital_count, principal_n(2:1:-1), kappa(2:1:-1), &
+        [-0.5_real64, -1.0_real64], &
         [final_points, source_points], [final_origin, origins(1)], &
         large_components(:,2:1:-1), 0.1_real64*large_components(:,2:1:-1), radial_grid(:source_points))
-    close(unit)
 
     initial_orbital_count = orbital_count
     final_orbital_count = 1

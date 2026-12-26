@@ -64,7 +64,7 @@ MCDHF 的 `.mix` 与 RCI 的 `.cimix` 共用 `CSF--MIX` 格式。
 块目录从字节 112 开始，能级表从 `112 + 48*n_blocks` 开始。
 给定某根在块内能级表的零基位置 `root_row`，其首个系数位于本块系数偏移加
 `8*n_csfs*root_row`。能级表可单独读取。读取器校验 `CSF--MIX` 签名，
-`GRMIXTMP` 表示写出未完成。若已有的是 Fortran 顺序记录 `G92MIX`，请重新生成 RelAtom 流文件。
+每轮完整写入暂存并核验长度后发布。只接受 `CSF--MIX`，不使用旧签名或半成品。若已有的是 Fortran 顺序记录 `G92MIX`，请重新生成 RelAtom 流文件。
 双正交的 `*.biorth.mix` 和 `*.biorth.cimix` 使用相同格式，并保留来源基组的 SHA-256。
 [有序态对交接](../docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)
 

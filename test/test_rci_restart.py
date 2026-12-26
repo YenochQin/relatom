@@ -8,7 +8,6 @@ import os
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from hashlib import sha256
 from importlib.util import find_spec
@@ -19,7 +18,7 @@ from native_fixture import descriptors
 from rci_stream import records, write_records
 from test_csf_descriptors import Record, Shell, text_record
 
-RESTART_BASIS = struct.Struct("=5i16s64s")
+RESTART_BASIS = struct.Struct("<64s5i16s")
 
 
 def compare_roots(cold: Path, resumed: Path) -> None:
@@ -42,18 +41,18 @@ def check_eigenpairs(work: Path, files: list[Path]) -> tuple[float, float]:
     seen_rows: set[int] = set()
     for file in files:
         shard = records(work / file)
-        orbitals = RESTART_BASIS.unpack(shard[1])[2]
+        orbitals = RESTART_BASIS.unpack(shard[1])[3]
         matrix_header = 7 + 2 * orbitals
-        csfs, _, rank, ranks = struct.unpack("=4i", shard[matrix_header])
+        csfs, _, rank, ranks = struct.unpack("<4i", shard[matrix_header])
         assert csfs == order and ranks == len(files)
         rows = range(rank, order, ranks)
         for row, payload in zip(rows, shard[matrix_header + 1 :], strict=True):
             assert row not in seen_rows
             seen_rows.add(row)
-            entries, core_shift = struct.unpack_from("=id", payload)
+            entries, core_shift = struct.unpack_from("<id", payload)
             assert core_shift == 0.0, "fixture uses the unshifted Coulomb matrix"
-            values = struct.unpack_from(f"={entries}d", payload, 12)
-            partners = struct.unpack_from(f"={entries}i", payload, 12 + 8 * entries)
+            values = struct.unpack_from(f"<{entries}d", payload, 12)
+            partners = struct.unpack_from(f"<{entries}i", payload, 12 + 8 * entries)
             assert partners[-1] == row + 1
             for partner, value in zip(partners, values, strict=True):
                 assert 1 <= partner <= row + 1 and math.isfinite(value)
@@ -135,14 +134,14 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     run_ids = set()
     for file in files:
         signature, identity, *_ = records(cold / file)
-        electrons, csfs, orbitals, blocks, cutoff, run_id, digest = RESTART_BASIS.unpack(identity)
-        assert signature == (b"CI-RST-M" if launcher else b"CI-RST-S")
+        digest, electrons, csfs, orbitals, blocks, cutoff, run_id = RESTART_BASIS.unpack(identity)
+        assert signature == (b"RCI-DIST" if launcher else b"RCI-SERL")
         assert (electrons, csfs, orbitals, blocks, cutoff, digest) == (2, 4, 4, 1, -1, basis_id)
         assert any(run_id) == bool(launcher)
         run_ids.add(run_id)
     assert len(run_ids) == 1
     # The offline verifier reads little-endian CI restart streams and uses NumPy for matrix rows.
-    if sys.byteorder == "little" and find_spec("numpy") is not None:
+    if find_spec("numpy") is not None:
         from verify_rci_restart_matrix import Restart, read_mixing
 
         basis = read_mixing(cold / "case.cimix").basis
@@ -173,7 +172,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     (partial / "case.cimix").unlink()
     # Leave rank 0 complete in multi-rank tests. Exercise one or several workers.
     missing_ranks = (1, 3) if ranks == 4 else (ranks - 1,)
-    orbital_count = RESTART_BASIS.unpack(records(partial / files[-1])[1])[2]
+    orbital_count = RESTART_BASIS.unpack(records(partial / files[-1])[1])[3]
     matrix_header = 7 + 2 * orbital_count
     for rank in missing_ranks:
         path = partial / files[rank]
@@ -220,7 +219,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
             changed = shutil.copytree(qed, root / "mixed-cutoffs")
             shard = changed / files[1]
             rows = records(shard)
-            rows[1] = rows[1][:16] + struct.pack("=i", 3) + rows[1][20:]
+            rows[1] = rows[1][:80] + struct.pack("<i", 3) + rows[1][84:]
             write_records(shard, rows)
             run(command, changed, "n\ncase\ny\ny\n1-2\n", ("self-energy cutoff differs across shards",))
             assert (changed / "case.cimix").read_bytes() == (qed / "case.cimix").read_bytes()
@@ -253,24 +252,26 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     cases = [
         ("missing", "cannot open restart file", None, b""),
         ("signature", "restart signature", 0, b"wrong-magi"),
-        ("short-current-signature", "restart signature", 0, b"CI-RST-"),
-        ("wrong-layout", "restart signature", 0, b"CI-RST-S" if launcher else b"CI-RST-M"),
+        ("short-current-signature", "restart signature", 0, b"RCI-DIS" if launcher else b"RCI-SER"),
+        ("wrong-layout", "restart signature", 0, b"RCI-SERL" if launcher else b"RCI-DIST"),
+        ("previous-stream", "restart signature", 0, b"CI-RST-M" if launcher else b"CI-RST-S"),
+        ("invalid-flag", "invalid Hamiltonian flags", 5, struct.pack("<i", -1)),
         ("legacy-stream", "restart signature", 0, b"ci-restart"),
         ("legacy-framed", "restart signature", 0, struct.pack("<i10si", 10, b"ci-restart", 10)),
-        ("cutoff", "invalid self-energy cutoff", 1, struct.pack("=i", 9)),
+        ("cutoff", "invalid self-energy cutoff", 1, struct.pack("<i", 9)),
         ("truncated-basis", "restart basis identity", 1, b""),
         ("short-basis-digest", "RCI restart basis identity", 1, basis_id[:-1]),
         ("invalid-basis-digest", "invalid CSF basis digest", 1, b"?" * len(basis_id)),
         ("wrong-basis-digest", "basis digest differs", 1, reordered_id),
-        ("nuclear-count", "nuclear model parameter count", 3, struct.pack("=i", 3)),
-        ("negative-grid", "radial point count", 4, struct.pack("=i", -1)),
-        ("oversize-grid", "radial point count", 4, struct.pack("=i", 591)),
-        ("truncated-grid", "nuclear potential", 4, struct.pack("=i", 1)),
+        ("nuclear-count", "nuclear model parameter count", 3, struct.pack("<i", 3)),
+        ("negative-grid", "radial point count", 4, struct.pack("<i", -1)),
+        ("oversize-grid", "radial point count", 4, struct.pack("<i", 591)),
+        ("truncated-grid", "nuclear potential", 4, struct.pack("<i", 1)),
         ("truncated-header", "radial grid", 6, b""),
-        ("orbital-tail", "radial point count for orbital 1", 7, struct.pack("=i", 591)),
+        ("orbital-tail", "radial point count for orbital 1", 7, struct.pack("<i", 591)),
         ("block-header", "matrix block header", matrix_header, b"\x04"),
-        ("matrix-count", "matrix row entry count", matrix_header + 1, struct.pack("=i", 0)),
-        ("matrix-row", "matrix row,", matrix_header + 1, struct.pack("=i", 1)),
+        ("matrix-count", "matrix row entry count", matrix_header + 1, struct.pack("<i", 0)),
+        ("matrix-row", "matrix row,", matrix_header + 1, struct.pack("<i", 1)),
     ]
     for failed_rank, file in enumerate(files if not launcher or ranks == 2 else []):
         for label, diagnostic, index, payload in cases:
@@ -282,13 +283,15 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
             else:
                 rows = records(path)
                 if label in ("truncated-basis", "short-basis-digest"):
-                    rows = [rows[0], rows[1][:36] + payload]
-                elif label in ("matrix-row", "truncated-grid", "block-header"):
+                    rows = [rows[0], payload]
+                elif label in ("short-current-signature", "matrix-row", "truncated-grid", "block-header"):
                     rows = rows[:index] + [payload]
                 elif label == "cutoff":
-                    rows[index] = rows[index][:16] + payload + rows[index][20:]
+                    rows[index] = rows[index][:80] + payload + rows[index][84:]
                 elif index == 1:
-                    rows[index] = rows[index][:-len(basis_id)] + payload
+                    rows[index] = payload + rows[index][64:]
+                elif label == "invalid-flag":
+                    rows[index] = rows[index][:8] + payload + rows[index][12:]
                 elif label == "orbital-tail":
                     rows[index] = rows[index][:-4] + payload
                 elif label in ("nuclear-count", "negative-grid", "oversize-grid", "matrix-count"):

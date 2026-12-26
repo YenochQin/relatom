@@ -1,4 +1,4 @@
-"""Independent protocol parser, cross-language checks, and corruption tests for CSF--ANG v1."""
+"""Independent protocol parser, cross-language checks, and corruption tests for ANG-CSFS."""
 from __future__ import annotations
 
 import math
@@ -9,12 +9,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-HEADER = struct.Struct("<8s10i6q32s2q d2i".replace(" ", ""))
+HEADER = struct.Struct("<8s64s8i6q2q d2i".replace(" ", ""))
 BLOCK = struct.Struct("<2i2q4q4q")
 FOOTER = struct.Struct("<2q8s")
-MAGIC = b"CSF--ANG"
+MAGIC = b"ANG-CSFS"
 FOOTER_MAGIC = b"ANG-DONE"
-HEADER_BYTES = 160
+HEADER_BYTES = 184
 BLOCK_ENTRY_BYTES = 88
 FOOTER_BYTES = 24
 MAX_LOCAL_POSITION = 2_147_483_646
@@ -22,28 +22,28 @@ FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 
 HEADER_FIELDS = (
-    "magic", "version", "endian", "header_size", "entry_size", "capacity", "order_kind",
+    "magic", "basis", "header_size", "entry_size", "capacity", "order_kind",
     "rank", "rank_count", "radix", "kmax", "generation", "block_count", "csf_count",
-    "orbital_count", "electron_count", "core_subshell_count", "basis", "table_start",
+    "orbital_count", "electron_count", "core_subshell_count", "table_start",
     "footer_start", "cutoff", "interaction_flags", "angular_convention",
 )
 HEADER_OFFSETS = {
-    "version": 8, "endian": 12, "header_size": 16, "entry_size": 20, "capacity": 24,
-    "order_kind": 28, "rank": 32, "rank_count": 36, "radix": 40, "kmax": 44,
-    "generation": 48, "block_count": 56, "csf_count": 64, "orbital_count": 72,
-    "electron_count": 80, "core_subshell_count": 88, "table_start": 128,
-    "footer_start": 136, "cutoff": 144, "interaction_flags": 152,
-    "angular_convention": 156,
+    "header_size": 72, "entry_size": 76, "capacity": 80,
+    "order_kind": 84, "rank": 88, "rank_count": 92, "radix": 96, "kmax": 100,
+    "generation": 104, "block_count": 112, "csf_count": 120, "orbital_count": 128,
+    "electron_count": 136, "core_subshell_count": 144, "table_start": 152,
+    "footer_start": 160, "cutoff": 168, "interaction_flags": 176,
+    "angular_convention": 180,
 }
 BLOCK_FIELDS = (
     "two_j", "parity", "csf_count", "cutoff", "local_columns", "sparse_positions",
-    "group_count", "contribution_count", "sparse_offset", "directory_offset",
-    "data_offset", "block_end",
+    "group_count", "contribution_count", "sparse_offset", "data_offset",
+    "directory_offset", "block_end",
 )
 BLOCK_OFFSETS = {
     "two_j": 0, "parity": 4, "csf_count": 8, "cutoff": 16, "local_columns": 24,
     "sparse_positions": 32, "group_count": 40, "contribution_count": 48,
-    "sparse_offset": 56, "directory_offset": 64, "data_offset": 72, "block_end": 80,
+    "sparse_offset": 56, "data_offset": 64, "directory_offset": 72, "block_end": 80,
 }
 BLOCK_FIELD_SIZES = {
     "two_j": "i", "parity": "i", "csf_count": "q", "cutoff": "q", "local_columns": "q",
@@ -93,15 +93,15 @@ def parse_file(path: Path) -> dict:
     header = dict(zip(HEADER_FIELDS, raw_header))
     if header["magic"] != MAGIC:
         raise ValueError("bad magic")
-    if header["version"] != 1 or header["endian"] != 0x01020304:
-        raise ValueError("bad version or endian")
+    if any(c not in b"0123456789abcdef" for c in header["basis"]):
+        raise ValueError("bad basis")
     if header["header_size"] != HEADER_BYTES or header["entry_size"] != BLOCK_ENTRY_BYTES:
         raise ValueError("bad header sizes")
     if header["table_start"] != HEADER_BYTES:
         raise ValueError("bad table start")
     if not 1 <= header["capacity"] <= 65536:
         raise ValueError("bad capacity")
-    if header["order_kind"] not in (0, 1):
+    if header["order_kind"] != 1:
         raise ValueError("bad order kind")
     if header["kmax"] < 0 or (header["kmax"] != 0 and header["kmax"] % 2 == 0):
         raise ValueError("bad kmax")
@@ -141,8 +141,8 @@ def parse_file(path: Path) -> dict:
         )
         if block["sparse_offset"] != expected_offset:
             raise ValueError("sparse offset not contiguous")
-        if block["directory_offset"] != block["sparse_offset"] + sparse_len:
-            raise ValueError("directory offset mismatch")
+        if block["data_offset"] != block["sparse_offset"] + sparse_len:
+            raise ValueError("data offset mismatch")
         count = block["contribution_count"]
         if count == 0:
             data_len = 0
@@ -151,9 +151,9 @@ def parse_file(path: Path) -> dict:
             data_len = full * segment_length(header["capacity"])
             if remainder:
                 data_len += segment_length(remainder)
-        if block["data_offset"] != block["directory_offset"] + directory_len:
-            raise ValueError("data offset mismatch")
-        if block["block_end"] != block["data_offset"] + data_len:
+        if block["directory_offset"] != block["data_offset"] + data_len:
+            raise ValueError("directory offset mismatch")
+        if block["block_end"] != block["directory_offset"] + directory_len:
             raise ValueError("block end mismatch")
         if block["block_end"] > header["footer_start"]:
             raise ValueError("block beyond footer")
@@ -254,7 +254,7 @@ def parse_file(path: Path) -> dict:
             segment_offset += payload_len
             remaining -= segment_count
             segment_index += 1
-        if segment_offset != block["block_end"]:
+        if segment_offset != block["directory_offset"]:
             raise ValueError("segment data length mismatch")
         if any(not 1 <= position <= block["sparse_positions"] for position in positions):
             raise ValueError("position outside sparse structure")
@@ -298,46 +298,46 @@ def parse_file(path: Path) -> dict:
 
 EXPECTED_STANDARD = {
     "empty_partition": {
-        "size": 312, "kmax": 0, "rank": 1, "rank_count": 2, "csf_count": 1,
+        "size": 336, "kmax": 0, "rank": 1, "rank_count": 2, "csf_count": 1,
         "block": (0, 1, 1, 0, 0, 0, 0, 0), "ends": [0], "rows": [],
         "channels": [0, 0, 0], "groups": [0], "labels": [], "positions": [], "coeffs": [],
     },
     "single_diagonal_t_layout": {
-        "size": 352, "kmax": 0, "rank": 0, "rank_count": 1, "csf_count": 1,
+        "size": 376, "kmax": 0, "rank": 0, "rank_count": 1, "csf_count": 1,
         "block": (0, 1, 1, 0, 1, 1, 1, 1), "ends": [0, 1], "rows": [1],
         "channels": [0, 1, 1], "groups": [0, 1], "labels": [217], "positions": [1],
         "coeffs": [1.0],
     },
     "rank_without_columns": {
-        "size": 320, "kmax": 1, "rank": 1, "rank_count": 2, "csf_count": 1,
+        "size": 344, "kmax": 1, "rank": 1, "rank_count": 2, "csf_count": 1,
         "block": (2, -1, 1, 0, 0, 0, 0, 0), "ends": [0], "rows": [],
         "channels": [0, 0, 0, 0], "groups": [0], "labels": [], "positions": [], "coeffs": [],
     },
     "no_contributions": {
-        "size": 328, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 1,
+        "size": 352, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 1,
         "block": (0, 1, 1, 0, 1, 1, 0, 0), "ends": [0, 1], "rows": [1],
         "channels": [0, 0, 0, 0], "groups": [0], "labels": [], "positions": [], "coeffs": [],
     },
     "off_diagonal_t": {
-        "size": 368, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 2,
+        "size": 392, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 2,
         "block": (0, 1, 2, 0, 2, 3, 1, 1), "ends": [0, 1, 3], "rows": [1, 1, 2],
         "channels": [0, 1, 1, 1], "groups": [0, 1], "labels": [217], "positions": [2],
         "coeffs": [-1.5],
     },
     "canonical_segments": {
-        "size": 440, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 3,
+        "size": 464, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 3,
         "block": (0, 1, 3, 0, 3, 6, 2, 5), "ends": [0, 1, 3, 6], "rows": [1, 1, 2, 1, 2, 3],
         "channels": [0, 2, 2, 2], "groups": [0, 3, 5], "labels": [217, 218],
         "positions": [2, 2, 4, 4, 4], "coeffs": [1.0, -0.0, -1.25, 2.5, -2.0],
     },
-    "unsorted_original_order": {
-        "size": 408, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 3,
+    "distinct_positions": {
+        "size": 432, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 3,
         "block": (0, 1, 3, 0, 3, 6, 1, 3), "ends": [0, 1, 3, 6], "rows": [1, 1, 2, 1, 2, 3],
         "channels": [0, 1, 1, 1], "groups": [0, 3], "labels": [217],
-        "positions": [5, 2, 4], "coeffs": [0.5, -0.25, 0.125],
+        "positions": [2, 4, 5], "coeffs": [-0.25, 0.125, 0.5],
     },
     "mixed_channels": {
-        "size": 384, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 2,
+        "size": 408, "kmax": 1, "rank": 0, "rank_count": 1, "csf_count": 2,
         "block": (0, 1, 2, 0, 2, 3, 2, 2), "ends": [0, 1, 3], "rows": [1, 1, 2],
         "channels": [0, 0, 1, 2], "groups": [0, 1, 2], "labels": [10031043, 10031043],
         "positions": [2, 2], "coeffs": [0.5, -0.25],
@@ -385,11 +385,11 @@ def compare_c_output(cprobe: Path, parsed: dict, path: Path, brief: bool) -> Non
     assert header_tokens[0] == "HEADER"
     values = header_tokens[1:]
     expected_header = [
-        header["version"], header["endian"], header["header_size"], header["entry_size"],
+        header["header_size"], header["entry_size"],
         header["capacity"], header["order_kind"], header["rank"], header["rank_count"],
         header["radix"], header["kmax"], header["generation"], header["block_count"],
         header["csf_count"], header["orbital_count"], header["electron_count"],
-        header["core_subshell_count"], bytes(v & 0xFF for v in header["basis"]).hex(),
+        header["core_subshell_count"], header["basis"].decode(),
         header["table_start"], header["footer_start"], f"{bits_of(header['cutoff']):016x}",
         header["interaction_flags"], header["angular_convention"],
     ]
@@ -483,8 +483,8 @@ def check_standard_fixtures(probe: Path, cprobe: Path, folder: Path) -> None:
             assert header["order_kind"] == 1
             assert header["capacity"] == 2
             assert [segment["count"] for segment in block["segments"]] == [2, 2, 1]
-        if name == "unsorted_original_order":
-            assert header["order_kind"] == 0
+        if name == "distinct_positions":
+            assert header["order_kind"] == 1
         run_probe(probe, "--verify", str(path))
         stream = run_probe(probe, "--verify-stream", str(path))
         assert f"ok-stream {path} {len(block['positions'])}" == stream.stdout.strip()
@@ -556,8 +556,9 @@ def check_mutations(probe: Path, cprobe: Path, folder: Path) -> None:
     mutated = bytearray(original)
     mutated[0] ^= 1
     check_reject(probe, cprobe, folder, "header-magic", bytes(mutated))
-    mutate_header("version", "version", 2)
-    mutate_header("endian", "endian", 0x01020305)
+    check_reject(probe, cprobe, folder, "retired", b"CSF--ANG" + original[8:])
+    check_reject(probe, cprobe, folder, "bad-basis", original[:8] + b"z" + original[9:])
+    mutate_header("heap", "order_kind", 0)
     mutate_header("header-size", "header_size", 168)
     mutate_header("entry-size", "entry_size", 96)
     mutate_header("table-start", "table_start", 0, "q")
@@ -793,10 +794,10 @@ def check_metadata_limits(probe: Path, folder: Path) -> None:
         local_columns, sparse_positions = 2, 3
         sparse_len = align8(4 * (local_columns + 1 + sparse_positions))
         directory_len = align8(8 * (channels + 1) + 8 * 2 + 4)
-        data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len + directory_len
+        data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len
         full, remainder = divmod(contribution_count, capacity)
         data_len = full * segment_length(capacity) + (segment_length(remainder) if remainder else 0)
-        block_end = data_off + data_len
+        block_end = data_off + data_len + directory_len
         footer_start = block_end
         file_size = footer_start + FOOTER_BYTES
         assert file_size > 2**31
@@ -808,7 +809,7 @@ def check_metadata_limits(probe: Path, folder: Path) -> None:
         block_values[BLOCK_FIELDS.index("group_count")] = 1
         block_values[BLOCK_FIELDS.index("contribution_count")] = contribution_count
         block_values[BLOCK_FIELDS.index("sparse_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES
-        block_values[BLOCK_FIELDS.index("directory_offset")] = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len
+        block_values[BLOCK_FIELDS.index("directory_offset")] = data_off + data_len
         block_values[BLOCK_FIELDS.index("data_offset")] = data_off
         block_values[BLOCK_FIELDS.index("block_end")] = block_end
         block_bytes = BLOCK.pack(*block_values)
@@ -825,13 +826,13 @@ def check_metadata_limits(probe: Path, folder: Path) -> None:
             stream.write(header_bytes)
             stream.write(block_bytes)
             stream.write(sparse)
-            stream.write(directory)
             # Materialize just the last physical segment of the logical file.
             count = remainder or capacity
-            stream.seek(footer_start - segment_length(count))
+            stream.seek(footer_start - directory_len - segment_length(count))
             stream.write(struct.pack("<i", 2) * count)
             stream.write(bytes(align8(4*count) - 4*count))
             stream.write(struct.pack("<d", -1.5) * count)
+            stream.write(directory)
             stream.write(footer)
         assert huge_path.stat().st_size == file_size
         run_probe(probe, "--verify-metadata", str(huge_path))
@@ -847,8 +848,8 @@ def check_metadata_limits(probe: Path, folder: Path) -> None:
     max_positions = MAX_LOCAL_POSITION
     sparse_len = align8(4 * (1 + max_positions))
     directory_len = align8(8 * 4 + 8 * 1)
-    data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len + directory_len
-    footer_start = data_off
+    data_off = HEADER_BYTES + BLOCK_ENTRY_BYTES + sparse_len
+    footer_start = data_off + directory_len
     file_size = footer_start + FOOTER_BYTES
     header_values = list(parsed["header"].values())
     header_values[HEADER_FIELDS.index("rank")] = 0

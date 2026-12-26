@@ -127,7 +127,7 @@ def check_binary_files(work: Path) -> dict[str, Path]:
         if name == "sweep.spin-angular":
             shard = parse_file(path)
             header = shard["header"]
-            if header["basis"].hex() != basis_id or (header["csf_count"], header["rank_count"]) != (1, 1):
+            if header["basis"].decode("ascii") != basis_id or (header["csf_count"], header["rank_count"]) != (1, 1):
                 raise ValueError(f"Incorrect angular basis identity: {name}")
         if path.suffix == ".wfn":
             orbitals = read_radial_stream(path)
@@ -176,7 +176,7 @@ def exercise(bindir: Path, solver: str, work: Path, inputs: Path, input_hashes: 
     expected = {path.name for path in binaries.values()} | NATIVE_TEXT_FILES | set(INPUT_FILES)
     for binary in runs:
         expected |= {f"{binary}.stdin", f"{binary}.stdout.log", f"{binary}.stderr.log"}
-    actual = {p.name for p in work.iterdir()}
+    actual = {p.name for p in work.iterdir()} - {"sweep.spin-angular.lock"}
     if actual != expected:
         raise ValueError(f"Unexpected output inventory: missing={expected-actual}, extra={actual-expected}")
     hashes = {}
@@ -184,7 +184,7 @@ def exercise(bindir: Path, solver: str, work: Path, inputs: Path, input_hashes: 
         data = path.read_bytes()
         if name == "sweep.spin-angular":
             # parse_file already validated the matching header and footer generations.
-            data = data[:48] + data[56:-16] + data[-8:]
+            data = data[:104] + data[112:-16] + data[-8:]
         hashes[name] = sha256(data)
     return {"hashes_excluding_generation": hashes, "runs": runs, "scientific_text": texts}
 

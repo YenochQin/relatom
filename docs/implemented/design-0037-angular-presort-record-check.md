@@ -51,16 +51,14 @@ block,column_csf,row_csf,channel,orbital_a,orbital_b,orbital_c,orbital_d,multipo
 
 ## 独立检查器
 
-[verify_angular_records.py](../../scripts/verify_angular_records.py) 读取记录文件和旧 MC2/GMCPIDX1/新格式
-数据，用法：
+[verify_angular_records.py](../../scripts/verify_angular_records.py) 对照发射记录和 ANG-CSFS 文件。
 
 ```fish
 ../relatom-workflows/.venv/bin/python scripts/verify_angular_records.py \
     DATASET RECORDS [RECORDS ...] [--full-records FULL ...] [--keyorb 215] [--max-differences 20] [--json REPORT.json]
 ```
 
-`DATASET` 可显式给出串行 MC2 目录/`spin-angular.30`、索引 MPI 分片根目录、JSON 全局 rank 路径映射或
-版本 1 `.spin-angular` 主文件；`RECORDS` 可为记录 CSV 文件或包含多个 rank CSV 的目录。
+`DATASET` 可指定串行 `.spin-angular` 文件、MPI 分片根目录或 JSON 全局 rank 路径映射；`RECORDS` 可为记录 CSV 文件或包含多个 rank CSV 的目录。
 检查器独立执行以下步骤，不调用生产者的标签编码、位置恢复或组遍历实现：
 
 1. 用元数据和 `--keyorb` 检查每个 rank/块/轨道数和 CSF 数，并对每条记录重建规范标签：
@@ -91,7 +89,7 @@ block,column_csf,row_csf,channel,orbital_a,orbital_b,orbital_c,orbital_d,multipo
 
 ## 验证与边界
 
-- [test_angular_record_check.py](../../test/test_angular_record_check.py) 使用合成旧 MC2 夹具验证重复键统计、
+- [test_angular_record_check.py](../../test/test_angular_record_check.py) 使用合成 ANG-CSFS 夹具验证重复键统计、
   `+0/-0` 位区别、换序、丢项、合并、改值、移动位置和坏记录拒绝。
 - [test_presort_records.py](../../test/rangular/test_presort_records.py) 用真实生成器核对全相互作用 T/V 与
   闭壳层贡献、串行 CSF 对缓存复用、一阶/零阶截断以及 MPI 1/2/4 rank（含空分区）。

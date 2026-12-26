@@ -18,8 +18,8 @@ import tempfile
 import time
 from typing import Any
 
-from compare_rangular_versions import THREAD_ENVIRONMENT, file_identity, save_json, stop_process
-from spin_angular_compare import indexed_shard_paths
+from compare_rangular_versions import THREAD_ENVIRONMENT, file_identity, generation_independent_hash, save_json, stop_process
+from spin_angular_compare import Dataset
 from verify_csf_descriptors import verify_descriptors
 
 
@@ -42,29 +42,9 @@ def read_rank_timings(directory: Path, ranks: int) -> list[dict[str, float]]:
 
 
 def mcp_fingerprints(path: Path) -> tuple[str, str]:
-    raw = hashlib.sha256()
-    normalized = hashlib.sha256()
-    file_size = path.stat().st_size
     with path.open("rb") as stream:
-        header = stream.read(200)
-        if len(header) != 200 or header[:8] != b"GMCPIDX1" or file_size < 232:
-            raise ValueError(f"Invalid indexed MCP header in {path}")
-        raw.update(header)
-        normalized.update(header[:112] + bytes(8) + header[120:])
-        remaining = file_size - len(header) - 32
-        while remaining:
-            payload = stream.read(min(remaining, 1024 * 1024))
-            if not payload:
-                raise ValueError(f"Truncated indexed MCP payload in {path}")
-            remaining -= len(payload)
-            raw.update(payload)
-            normalized.update(payload)
-        footer = stream.read(32)
-        if len(footer) != 32 or footer[:8] != b"MCPDONE1" or footer[8:16] != header[112:120]:
-            raise ValueError(f"Invalid indexed MCP footer in {path}")
-        raw.update(footer)
-        normalized.update(footer[:8] + bytes(8) + footer[16:])
-    return raw.hexdigest(), normalized.hexdigest()
+        raw = hashlib.file_digest(stream, "sha256").hexdigest()
+    return raw, generation_independent_hash(path)
 
 
 def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition: int) -> dict[str, Any]:
@@ -91,7 +71,7 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
         "status": "running",
     }
     print(f"Running {mode}, repetition {repetition}", flush=True)
-    (directory / "stdin.txt").write_text("csfs\nn\n")
+    (directory / "stdin.txt").write_text("csfs\nn\nn\n")
     process: subprocess.Popen[bytes] | None = None
     started = time.perf_counter()
     try:
@@ -117,8 +97,8 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
     root_stages = execution["rank_stages"][0]
     execution["root_input_seconds"] = root_stages["input_header_and_broadcast"] + root_stages["csf_load_and_broadcast"]
     fingerprints = {}
-    shards = indexed_shard_paths(directory)
-    if {shard.name for shard in shards} != {f"mpi_{rank:03d}.spin-angular-index" for rank in range(arguments.ranks)}:
+    shards = Dataset(directory).paths
+    if {shard.name for shard in shards} != {f"mpi_{rank:03d}.spin-angular" for rank in range(arguments.ranks)}:
         raise ValueError(f"Incomplete MPI spin-angular shard set in {directory}")
     for shard in shards:
         fingerprints[str(shard.relative_to(directory))] = mcp_fingerprints(shard)

@@ -5,7 +5,7 @@
 
 输入包括 `nucleus.nml`、`name_desc.parquet`、`name_header.toml`、`wfn-estimator` 生成的
 `name.initial.wfn`，以及 `spin-angular` 生成的 `name.spin-angular`。
-程序只读取当前状态的 CSF--ANG 文件，缺失时须用新 `spin-angular` 重新生成。
+程序只读取当前状态的 ANG-CSFS 文件，缺失时须用新 `spin-angular` 重新生成。
 
 程序写出 `name.wfn`、`name.rmcdhf.summary` 和 `name.rmcdhf.log`。OL/EOL 计算还写出
 `name.mix`。优化后的轨道可用于 RCI 和原子性质计算。

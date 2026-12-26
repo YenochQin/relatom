@@ -19,6 +19,7 @@ program sparse_empty_rank
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
     path = angular_shard_path(".",".")
     owned = merge(1,0,mpi_rank == 0)
+    header%basis_sha256 = repeat("b",64)
     header%rank = mpi_rank
     header%rank_count = mpi_process_count
     header%orbital_radix = orbital_index_radix

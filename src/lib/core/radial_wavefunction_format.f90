@@ -1,8 +1,9 @@
 ! Read and write RAD--WFN streams on little-endian hosts with IEEE binary64 support.
 module radial_wavefunction_format
     use input_error_handling, only: fail_file_io
-    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, file_storage_size, iostat_end
-    use, intrinsic :: ieee_arithmetic, only: ieee_support_datatype
+    use binary_stream_codec, only: supported_encoding, little_endian
+    use binary_stream_writer, only: stream_writer, require_stream
+    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, iostat_end
     implicit none (type, external)
     private
     public :: wavefunction_layout, write_radial_orbitals, open_wavefunction_input, read_wavefunction_header, &
@@ -19,59 +20,59 @@ module radial_wavefunction_format
         integer :: current_orbital_index = 0
     end type
 contains
-    logical function supports_stream_encoding()
-        integer(int8) :: byte_order(4)
-
-        byte_order = transfer(1_int32, byte_order)
-        supports_stream_encoding = file_storage_size == 8 .and. ieee_support_datatype(0.0_real64) .and. &
-            all(byte_order == [1_int8, 0_int8, 0_int8, 0_int8])
-    end function
-
-    subroutine write_radial_orbitals(unit)
+    subroutine write_radial_orbitals(path,exclusive_target)
         use radial_grid_state, only: radial_grid, radial_point_count
         use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_kappa, orbital_energy_parameters
         use radial_wavefunctions, only: current_radial_orbitals
-        integer, intent(in) :: unit
-        call write_radial_orbital_set(unit, orbital_count, orbital_principal_n, orbital_kappa, &
+        character(*), intent(in) :: path
+        logical, optional, intent(in) :: exclusive_target
+        call write_radial_orbital_set(path, orbital_count, orbital_principal_n, orbital_kappa, &
             orbital_energy_parameters, current_radial_orbitals%last_grid_index, current_radial_orbitals%origin_parameters, &
-            current_radial_orbitals%large_components, current_radial_orbitals%small_components, radial_grid(:radial_point_count))
+            current_radial_orbitals%large_components, current_radial_orbitals%small_components, &
+            radial_grid(:radial_point_count),exclusive_target)
     end subroutine
 
-    subroutine write_radial_orbital_set(unit, orbital_count, principal_n, kappa, energies, point_counts, &
-            origins, large_components, small_components, grid)
-        integer, intent(in) :: unit, orbital_count, principal_n(:), kappa(:), point_counts(:)
+    subroutine write_radial_orbital_set(path, orbital_count, principal_n, kappa, energies, point_counts, &
+            origins, large_components, small_components, grid, exclusive_target)
+        character(*), intent(in) :: path
+        logical, optional, intent(in) :: exclusive_target
+        integer, intent(in) :: orbital_count, principal_n(:), kappa(:), point_counts(:)
         real(real64), intent(in) :: energies(:), origins(:), large_components(:,:), small_components(:,:), grid(:)
-        integer :: record_status
-        character(512) :: record_message
-        integer :: orbital_index, orbital_point_count, maximum_point_count
-        integer(int8), allocatable :: orbital_metadata_bytes(:,:)
-        real(real64), allocatable :: radial_columns(:,:)
+        type(stream_writer) :: out
+        integer :: i,n,maximum
+        integer(int64) :: padding
 
-        if (.not. supports_stream_encoding()) error stop "Wavefunction stream requires little-endian IEEE binary64"
-        if (orbital_count < 1) error stop "Cannot write an empty wavefunction"
-        if (any(point_counts(:orbital_count) < 1)) error stop "Invalid orbital length"
-        maximum_point_count = maxval(point_counts(:orbital_count))
-        if (maximum_point_count > size(grid)) error stop "Orbital exceeds the radial grid"
+        if (orbital_count < 1 .or. orbital_count > min(size(principal_n),size(kappa),size(point_counts), &
+            size(energies),size(origins),size(large_components,2),size(small_components,2))) &
+            call fail_file_io("Write RAD--WFN",1,"Invalid orbital count")
+        maximum = maxval(point_counts(:orbital_count))
+        if (any(point_counts(:orbital_count) < 1) .or. &
+            maximum > min(size(grid),size(large_components,1),size(small_components,1))) &
+            call fail_file_io("Write RAD--WFN",1,"Invalid radial extent")
 
-        allocate(orbital_metadata_bytes(orbital_bytes,orbital_count), radial_columns(maximum_point_count,2*orbital_count+1))
-        ! Store the shared grid, then one P and Q column per orbital, padded with zeros.
-        radial_columns = 0.0_real64
-        radial_columns(:,1) = grid(:maximum_point_count)
-        do orbital_index = 1, orbital_count
-            orbital_point_count = point_counts(orbital_index)
-            ! Store n, kappa, point count and a reserved zero before the energy and origin coefficient.
-            orbital_metadata_bytes(:16,orbital_index) = transfer([int(principal_n(orbital_index),int32), &
-                int(kappa(orbital_index),int32), int(orbital_point_count,int32), 0_int32], [0_int8])
-            orbital_metadata_bytes(17:,orbital_index) = transfer([energies(orbital_index), origins(orbital_index)], [0_int8])
-            radial_columns(:orbital_point_count,2*orbital_index) = large_components(:orbital_point_count,orbital_index)
-            radial_columns(:orbital_point_count,2*orbital_index+1) = small_components(:orbital_point_count,orbital_index)
+        call out%open_staged(path,exclusive_target=exclusive_target)
+        call out%append(stream_signature)
+        call out%append([orbital_count,maximum])
+        do i=1,orbital_count
+            call out%append([principal_n(i),kappa(i),point_counts(i),0])
+            call out%append([energies(i),origins(i)])
+            call require_stream(out)
         end do
-        ! Byte arrays keep the wire encoding independent of unformatted I/O conversion settings.
-        write(unit, iostat=record_status, iomsg=record_message) stream_signature, transfer(int([orbital_count, &
-            maximum_point_count],int32), [0_int8]), &
-            orbital_metadata_bytes, transfer(radial_columns, [0_int8])
-        if (record_status /= 0) &
-            call fail_file_io("Writing RAD--WFN stream", record_status, record_message)
+        ! Only initialized points participate in the finite check. Never copy
+        ! allocation tails, which need not be defined or zero on entry.
+        call out%append(grid(:maximum))
+        call require_stream(out)
+        do i=1,orbital_count
+            n = point_counts(i)
+            padding = 8_int64*(maximum-n)
+            call out%append(large_components(:n,i))
+            call out%zeros(padding)
+            call out%append(small_components(:n,i))
+            call out%zeros(padding)
+            call require_stream(out)
+        end do
+        call out%finish_and_publish()
+        call require_stream(out)
     end subroutine
 
     subroutine open_wavefunction_input(unit, path, status)
@@ -106,7 +107,7 @@ contains
         integer(int8), allocatable :: packed_radial_bytes(:)
 
         status = 1
-        if (.not. supports_stream_encoding()) then
+        if (.not.little_endian .or. .not.supported_encoding()) then
             failure = "Wavefunction stream requires little-endian IEEE binary64"
             return
         end if

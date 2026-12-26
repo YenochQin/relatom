@@ -1,8 +1,10 @@
 ! Read and write indexed little-endian ASF mixing streams with one coefficient matrix per symmetry block.
 module mixing_file_format
-    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, file_storage_size, iostat_end, error_unit
-    use, intrinsic :: ieee_arithmetic, only: ieee_support_datatype, ieee_is_finite
-    use input_error_handling, only: fail_input_io, abort_input
+    use, intrinsic :: iso_fortran_env, only: int8, int64, real64, iostat_end, error_unit
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use input_error_handling, only: fail_input_io, abort_input, fail_file_io, discard_staging
+    use binary_stream_codec, only: supported_encoding, little_endian
+    use binary_stream_writer, only: stream_writer, require_stream
     implicit none (type, external)
     private
     public :: snapshot_mixing_stream
@@ -27,13 +29,9 @@ module mixing_file_format
 
     ! Each program writes one mixing stream at a time. MPI writers use this on rank zero.
     type(mixing_file), save :: output_stream
+    type(stream_writer), save :: output
     character(:), allocatable, save :: output_path
 contains
-    logical function supports_stream_encoding()
-        supports_stream_encoding = file_storage_size == 8 .and. ieee_support_datatype(0.0_real64) .and. &
-            all(transfer(1_int32, [0_int8]) == [1_int8,0_int8,0_int8,0_int8])
-    end function
-
     subroutine open_mixing_stream(path, unit, status)
         use atomic_calculation_state, only: electron_count
         use orbital_csf_basis, only: orbital_count
@@ -49,7 +47,7 @@ contains
         unit = -1
         status = 1
         if (output_stream%unit /= -1 .or. symmetry_block_count < 1) return
-        if (.not. supports_stream_encoding() .or. len_trim(loaded_csf_basis_id) /= 64) return
+        if (.not.little_endian .or. .not.supported_encoding() .or. len_trim(loaded_csf_basis_id) /= 64) return
         total_csf_count = sum(int(csf_counts_by_block(1:symmetry_block_count),int64))
         total_level_count = sum(int(eigenvector_counts_by_block(:symmetry_block_count),int64))
         if (min(total_csf_count,total_level_count) < 1 .or. max(total_csf_count,total_level_count) > huge(0)) return
@@ -106,21 +104,20 @@ contains
     subroutine open_mixing_output(path, unit, status)
         character(*), intent(in) :: path
         integer, intent(out) :: unit, status
-        integer :: close_status
+        integer :: block
 
-        unit = -1
-        open(newunit=unit, file=path, status="replace", action="write", access="stream", form="unformatted", iostat=status)
-        if (status /= 0) return
-        write(unit,iostat=status) incomplete_signature, transfer([int(output_stream%electron_count,int64), &
-            int(output_stream%orbital_count,int64), int(output_stream%block_count,int64), int(output_stream%csf_count,int64), &
-            int(output_stream%level_count,int64)], [0_int8]), output_stream%basis_id, transfer(output_stream%block_directory, &
-                [0_int8])
-        if (status == 0) flush(unit,iostat=status)
-        if (status /= 0) then
-            close(unit,iostat=close_status)
-            unit = -1
-            return
-        end if
+        call output%open_staged(path)
+        call output%append(stream_signature)
+        call output%append(int([output_stream%electron_count,output_stream%orbital_count,output_stream%block_count, &
+            output_stream%csf_count,output_stream%level_count],int64))
+        call output%append(output_stream%basis_id)
+        do block=1,output_stream%block_count
+            call output%append(output_stream%block_directory(:,block))
+        end do
+        if (output%tell() /= header_bytes+block_bytes*output_stream%block_count) &
+            call output%fail("Write mixing header","Incorrect directory length")
+        status = output%error%code
+        unit = output%handle()
         output_stream%unit = unit
     end subroutine
 
@@ -129,9 +126,8 @@ contains
         integer, intent(in) :: block, roots(:)
         real(real64), intent(in) :: energies(:), coefficients(:)
         procedure(abort_input), optional :: abort_handler
-        integer(int64) :: stream_position, first_coefficient_index, last_coefficient_index, written_file_bytes
+        integer(int64) :: stream_position
         integer :: level_index, stream_io_status
-        integer(int8) :: packed_level_records(16,size(roots))
 
         if (unit == -1 .or. unit /= output_stream%unit .or. block < 1 .or. block > output_stream%block_count) &
             call fail_mixing_output(0, "Invalid mixing output unit or block", abort_handler)
@@ -149,82 +145,58 @@ contains
         if (size(roots) /= output_stream%block_directory(4,block) .or. size(energies) /= size(roots) .or. &
             size(coefficients,kind=int64) /= output_stream%block_directory(3,block)*output_stream%block_directory(4,block)) &
             call fail_mixing_output(0, "Mixing block dimensions differ from the directory", abort_handler)
-        do level_index = 1, size(roots)
-            packed_level_records(:8,level_index) = transfer(int(roots(level_index),int64), [0_int8])
-            packed_level_records(9:,level_index) = transfer(energies(level_index), [0_int8])
+        stream_position = header_bytes + block_bytes*output_stream%block_count + &
+            level_bytes*output_stream%block_directory(5,block)
+        call output%seek(stream_position)
+        do level_index=1,size(roots)
+            call output%append(int(roots(level_index),int64))
+            call output%append(energies(level_index))
         end do
-        if (block == 1) then
-            write(unit,pos=1,iostat=stream_io_status) incomplete_signature
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot begin mixing coefficient update", &
-                abort_handler)
-            flush(unit,iostat=stream_io_status)
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot flush incomplete mixing signature", &
-                abort_handler)
-        end if
-        stream_position = header_bytes + block_bytes*output_stream%block_count + level_bytes*output_stream%block_directory(5, &
-            block) + 1
-        write(unit,pos=stream_position,iostat=stream_io_status) packed_level_records
-        if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot write ASF energies", abort_handler)
-        stream_position = output_stream%block_directory(6,block) + 1
-        do first_coefficient_index = 1_int64, size(coefficients,kind=int64), coefficient_buffer_capacity
-            last_coefficient_index = min(first_coefficient_index+coefficient_buffer_capacity-1, size(coefficients,kind=int64))
-            write(unit,pos=stream_position,iostat=stream_io_status) transfer(coefficients(first_coefficient_index: &
-                last_coefficient_index), [0_int8])
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot write ASF mixing coefficients", &
-                abort_handler)
-            stream_position = stream_position + 8*(last_coefficient_index-first_coefficient_index+1)
-        end do
+        if (output%error%code /= 0) call fail_mixing_output(output%error%code,"Cannot write ASF energies",abort_handler)
+        call output%seek(output_stream%block_directory(6,block))
+        call output%append(coefficients)
+        if (output%error%code /= 0) &
+            call fail_mixing_output(output%error%code,"Cannot write ASF mixing coefficients",abort_handler)
         if (block == output_stream%block_count) then
-            flush(unit,iostat=stream_io_status)
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot flush mixing payload", abort_handler)
-            ! Check the disconnected file's size. A runtime may report the logical
-            ! position on a connected unit even if the underlying write was short.
-            call disconnect_mixing_output(stream_io_status)
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot close the mixing payload", abort_handler)
-            written_file_bytes = -1_int64
-            inquire(file=output_path,size=written_file_bytes,iostat=stream_io_status)
-            if (stream_io_status /= 0 .or. written_file_bytes /= stream_position-1) &
-                call fail_mixing_output(stream_io_status, "Incomplete mixing payload after flush", abort_handler)
-            open(newunit=unit,file=output_path,status="old",action="write",access="stream",form="unformatted",iostat= &
-                stream_io_status)
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot reopen mixing payload", abort_handler)
+            ! Keep a read-only handle on this exact pass for optional snapshots.
+            ! A short rewrite cannot modify a previously published inode.
+            call output%finish_for_read(unit)
             output_stream%unit = unit
-            write(unit,pos=1,iostat=stream_io_status) stream_signature
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot finalize mixing stream", abort_handler)
-            flush(unit,iostat=stream_io_status)
-            if (stream_io_status /= 0) call fail_mixing_output(stream_io_status, "Cannot flush complete mixing signature", &
-                abort_handler)
+            if (output%error%code /= 0) &
+                call fail_mixing_output(output%error%code,"Incomplete mixing payload after flush",abort_handler)
         end if
         output_stream%current_block_index = block
     end subroutine
 
-    ! Copy only a closed, finalized pass. Keep the output cursor at the end
-    ! of the block sequence so the next pass still truncates the live file.
     subroutine snapshot_mixing_stream(unit,path)
-        integer, intent(inout) :: unit
+        integer, intent(in) :: unit
         character(*), intent(in) :: path
-        integer :: reader,writer,status,count
-        integer(int64) :: remaining
+        type(stream_writer) :: snapshot
+        integer :: status,count
+        integer(int64) :: offset,bytes
         integer(int8), allocatable :: buffer(:)
+        character(512) :: message
 
-        if (unit/=output_stream%unit.or.unit==-1.or.output_stream%current_block_index/=output_stream%block_count) &
-            error stop "Incomplete mixing snapshot"
-        call disconnect_mixing_output(status)
-        if (status/=0) error stop "Cannot disconnect mixing snapshot"
-        open(newunit=reader,file=output_path,status="old",access="stream",form="unformatted",action="read")
-        open(newunit=writer,file=path,status="new",access="stream",form="unformatted",action="write")
-        inquire(unit=reader,size=remaining)
-        allocate(buffer(65536))
-        do while (remaining>0)
-            count = int(min(remaining,size(buffer,kind=int64)))
-            read(reader) buffer(:count)
-            write(writer) buffer(:count)
-            remaining = remaining-count
+        if (unit /= output_stream%unit .or. unit == -1 .or. output_stream%current_block_index /= output_stream%block_count) &
+            call fail_file_io("Snapshot",1,"Incomplete mixing stream")
+        inquire(unit=unit,size=bytes,iostat=status,iomsg=message)
+        if (status /= 0) call fail_file_io("Measure mixing snapshot",status,message)
+        if (bytes /= output%tell()) call fail_file_io("Snapshot",1,"Incorrect mixing stream length")
+        allocate(buffer(65536),stat=status,errmsg=message)
+        if (status /= 0) call fail_file_io("Allocate mixing snapshot",status,message)
+        call snapshot%open_staged(path,exclusive_target=.true.)
+        call require_stream(snapshot)
+        offset = 0
+        do while (offset < bytes)
+            count = int(min(bytes-offset,size(buffer,kind=int64)))
+            read(unit,pos=offset+1,iostat=status,iomsg=message) buffer(:count)
+            if (status /= 0) call snapshot%fail("Read mixing snapshot",message,status)
+            call snapshot%append(buffer(:count))
+            call require_stream(snapshot)
+            offset = offset + count
         end do
-        close(reader)
-        close(writer)
-        open(newunit=unit,file=output_path,status="old",access="stream",form="unformatted",action="write")
-        output_stream%unit = unit
+        call snapshot%finish_and_publish()
+        call require_stream(snapshot)
     end subroutine
 
     subroutine close_mixing_stream(unit, abort_handler)
@@ -258,11 +230,18 @@ contains
         ! AOCC can deadlock when ERROR STOP retries a failed flush during global I/O cleanup.
         ! Disconnect only the active writer and preserve the original failure for the caller.
         close_status = 0
-        if (output_stream%unit /= -1) call disconnect_mixing_output(close_status)
+        if (output_stream%current_block_index == output_stream%block_count .and. output_stream%unit /= -1) then
+            call disconnect_mixing_output(close_status)
+        else
+            call output%abort()
+            output_stream%unit = -1
+        end if
         write(error_unit,"(a,a,a,i0,a)") "Mixing output failure: ", context, " (iostat ", status, ")"
+        if (output%error%code /= 0) write(error_unit,"(3a)") output%error%operation,": ",output%error%message
         if (allocated(output_path)) write(error_unit,"(a,a)") "Mixing output file: ", output_path
         if (close_status /= 0) write(error_unit,"(a,i0)") "Mixing output cleanup failed, iostat=", close_status
         flush(error_unit)
+        call discard_staging()
         if (present(abort_handler)) call abort_handler()
         error stop 1
     end subroutine fail_mixing_output
@@ -326,7 +305,7 @@ contains
             failure = "Expected CSF--MIX signature: "//trim(path)
             return
         end if
-        if (.not. supports_stream_encoding()) then
+        if (.not.little_endian .or. .not.supported_encoding()) then
             failure = "Mixing stream requires little-endian IEEE binary64"
             return
         end if
@@ -485,12 +464,13 @@ contains
         character(:), allocatable, intent(out), optional :: message
         integer :: level_index, level_read_status
         integer(int64) :: level_table_position, stored_root_index
-        integer(int8) :: packed_level_records(16,size(roots))
+        integer(int8), allocatable :: packed_level_records(:,:)
 
         if (present(status)) status = 0
         level_table_position = header_bytes + block_bytes*file%block_count + level_bytes*file%block_directory(5, &
             file%current_block_index)+1
-        read(file%unit,pos=level_table_position,iostat=level_read_status) packed_level_records
+        allocate(packed_level_records(16,size(roots)),stat=level_read_status)
+        if (level_read_status == 0) read(file%unit,pos=level_table_position,iostat=level_read_status) packed_level_records
         if (level_read_status /= 0) then
             call reject_mixing_read(file, level_read_status, "Cannot read mixing stream levels", status, message)
             return

@@ -54,7 +54,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: symmetry_block_index
-        type(angular_writer), intent(inout) :: output
+        type(angular_writer), target, intent(inout) :: output
         type(angular_parent), intent(inout) :: reuse
         integer, parameter :: mpi_rank=0, mpi_process_count=1
         ! Local constants
@@ -94,10 +94,10 @@ contains
         output%sort_capacity = channel_capacity(size(channels),1,mpi_rank,symmetry_block_index,policy,limits, &
             columns=csf_count)
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
-            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity,adaptive=output%adaptive)
+            min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
-            batch_capacity,output%unit,output%next_position+4_int64)
+            batch_capacity,output%stream,output%next_position+4_int64)
         call manage_angular_coefficient_buffer (1)
         if (reuse_requested) call begin_reuse_block()
         if (angular_record_trace_active) call write_angular_record_block(symmetry_block_index, csf_count, &
@@ -258,7 +258,7 @@ contains
         end do
         stage_start_count = stage_clock()
         call output%end_block()
-        call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="CSF--ANG")
+        call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
         call report_sorted_coefficients(symmetry_block_index, channels(31)%appended, &
             sum(channels(32:)%appended))
     contains

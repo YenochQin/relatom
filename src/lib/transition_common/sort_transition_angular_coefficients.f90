@@ -1,4 +1,6 @@
 module sort_transition_angular_coefficients_interface
+    use binary_stream_writer, only: stream_writer, require_stream
+    use transition_angular_cache, only: check_transition_allocation
     implicit none (type, external)
 
     ! Module interface
@@ -8,10 +10,9 @@ contains
 
     ! Group a block pair's angular coefficients by packed orbital pair using a binary tree.
     ! Build links from the labels on the first pass, then reread the scratch records to fill the sorted arrays.
-    subroutine sort_transition_angular_coefficients(coefficient_scratch_unit, transition_angular_unit, print_details, &
+    subroutine sort_transition_angular_coefficients(coefficient_scratch_unit, output, print_details, &
         & initial_block_index, final_block_index, process_layout)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: iostat_end, error_unit
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: orbital_index_radix
@@ -26,14 +27,11 @@ contains
         ! Arguments
         integer :: record_entry_index, sorted_coefficient_index, source_coefficient_index, integral_index, sorted_integral_index
         integer, intent(in) :: coefficient_scratch_unit
-        integer, intent(in) :: transition_angular_unit
+        type(stream_writer), intent(inout) :: output
         integer, intent(in) :: initial_block_index
         integer, intent(in) :: final_block_index
         logical, intent(in) :: print_details
         integer, optional, intent(in) :: process_layout(2)  ! MPI process count and rank
-
-        ! Local constants
-        integer, parameter :: nca = 65536
 
         ! Local declarations
         integer :: storage_status
@@ -42,52 +40,30 @@ contains
             & sorted_integral_labels(:), &
             record_integral_labels(:), initial_csf_index_workspace(:), final_csf_indices(:)
         real(real64), allocatable :: sorted_angular_coefficients(:), record_coefficients(:)
-        integer :: total_coefficient_count, distinct_integral_count, record_capacity, label_capacity, coefficient_capacity, &
+        integer :: total_coefficient_count, distinct_integral_count, label_capacity, coefficient_capacity, &
             & initial_csf_index, final_csf_index, record_coefficient_count, tree_node_index, coefficient_position, &
                 tree_node_count, &
             record_coefficient_index, packed_integral_label, child_node_index, linked_coefficient_index, &
                 original_coefficient_index, &
                 & first_coefficient_index, last_coefficient_index, integral_coefficient_count, initial_orbital_index, &
                     final_orbital_index
-        integer :: io_status
-        character(len=256) :: io_message
         logical :: tree_is_empty
-        rewind (coefficient_scratch_unit)
+        call rewind_input(coefficient_scratch_unit,output)
         ! Initialize
         tree_is_empty = .true.
         total_coefficient_count = 0
         distinct_integral_count = 0
         ! Initial allocation of storage to local arrays
-        record_capacity = 1
-        allocate(record_integral_labels(record_capacity), stat=storage_status)
-        if (storage_status /= 0) error stop "sort_transition_angular_coefficients: cannot allocate record_integral_labels"
-        allocate(record_coefficients(record_capacity), stat=storage_status)
-        if (storage_status /= 0) error stop "sort_transition_angular_coefficients: cannot allocate record_coefficients"
+        allocate(record_integral_labels(orbital_count),record_coefficients(orbital_count),stat=storage_status)
+        call check_transition_allocation(storage_status,output)
         call resize_transition_label_arrays (first_coefficient_indices, node_integral_labels, parent_nodes, &
             & left_child_nodes, coefficient_end_offsets, right_child_nodes, sorted_integral_labels, &
-            label_capacity, 1)
+            label_capacity, 1, output)
         call resize_transition_coefficient_arrays (coefficient_sort_links, initial_csf_index_workspace, final_csf_indices, &
-            & sorted_angular_coefficients, coefficient_capacity, 1)
+            & sorted_angular_coefficients, coefficient_capacity, 1, output)
         coefficient_position = 0
-        do
-            read (coefficient_scratch_unit, iostat=io_status, iomsg=io_message) initial_csf_index, final_csf_index, &
-                & record_coefficient_count
-            if (io_status == iostat_end) exit
-            if (io_status /= 0) error stop trim(io_message)
-            if (record_coefficient_count > record_capacity) then
-                deallocate(record_integral_labels, record_coefficients)
-                allocate(record_integral_labels(record_coefficient_count), record_coefficients(record_coefficient_count))
-                record_capacity = record_coefficient_count
-            end if
-            read (coefficient_scratch_unit, iostat=io_status) (record_integral_labels(record_entry_index), &
-                record_coefficients(record_entry_index),record_entry_index=1, &
-                & record_coefficient_count)
-            if (io_status /= 0) then
-                write (error_unit, *) "sort_transition_angular_coefficients: Error reading CSF-based file."
-                stop
-            end if
-            if (initial_csf_index==0 .or. final_csf_index==0 .or. record_coefficient_count==0) cycle
-
+        do while (read_pair(coefficient_scratch_unit,output,initial_csf_index,final_csf_index, &
+            record_coefficient_count,record_integral_labels,record_coefficients))
             record_coefficient_index = 0
             if (tree_is_empty) then
                 ! Find the first nonzero element and initialize the tree.
@@ -114,7 +90,7 @@ contains
                 coefficient_position = coefficient_position + 1
                 if (coefficient_position > coefficient_capacity) call resize_transition_coefficient_arrays &
                     (coefficient_sort_links, &
-                    & initial_csf_index_workspace, final_csf_indices, sorted_angular_coefficients, coefficient_capacity, 2)
+                    & initial_csf_index_workspace, final_csf_indices, sorted_angular_coefficients, coefficient_capacity, 2, output)
                 tree_node_index = 1
                 do while (packed_integral_label /= node_integral_labels(tree_node_index))
                     if (packed_integral_label > node_integral_labels(tree_node_index)) then
@@ -137,7 +113,7 @@ contains
                     tree_node_count = tree_node_count + 1
                     if (tree_node_count > label_capacity) call resize_transition_label_arrays (first_coefficient_indices, &
                         & node_integral_labels, parent_nodes, left_child_nodes, coefficient_end_offsets, &
-                        right_child_nodes, sorted_integral_labels, label_capacity, 2)
+                        right_child_nodes, sorted_integral_labels, label_capacity, 2, output)
                     if (packed_integral_label > node_integral_labels(tree_node_index)) then
                         left_child_nodes(tree_node_index) = tree_node_count
                     else
@@ -197,15 +173,9 @@ contains
 
             ! Read the CSF pairs and coefficients into the sorted list.
             original_coefficient_index = 0
-            rewind (coefficient_scratch_unit)
-            do
-                read (coefficient_scratch_unit, iostat=io_status, iomsg=io_message) initial_csf_index, final_csf_index, &
-                    & record_coefficient_count
-                if (io_status == iostat_end) exit
-                if (io_status /= 0) error stop trim(io_message)
-                if (initial_csf_index==0 .or. final_csf_index==0 .or. record_coefficient_count==0) cycle
-                read (coefficient_scratch_unit) (record_integral_labels(record_entry_index), &
-                    record_coefficients(record_entry_index),record_entry_index=1,record_coefficient_count)
+            call rewind_input(coefficient_scratch_unit,output)
+            do while (read_pair(coefficient_scratch_unit,output,initial_csf_index,final_csf_index, &
+                record_coefficient_count,record_integral_labels,record_coefficients))
                 do record_entry_index = 1, record_coefficient_count
                     if (record_integral_labels(record_entry_index) == 0) cycle
                     original_coefficient_index = original_coefficient_index + 1
@@ -216,15 +186,10 @@ contains
                 end do
             end do
         end if
-        rewind (coefficient_scratch_unit)
-        ! A block pair stores its header followed by each label's count and packed CSF/coefficient records.
-        if (present(process_layout)) then
-            write (transition_angular_unit) initial_block_index, final_block_index, orbital_count, &
-                requested_multipole_count, process_layout
-        else
-            write (transition_angular_unit) initial_block_index, final_block_index, orbital_count, requested_multipole_count
-        end if
-        write (transition_angular_unit) distinct_integral_count
+        call output%append([initial_block_index,final_block_index,orbital_count,requested_multipole_count])
+        if (present(process_layout)) call output%append(process_layout)
+        call output%append(distinct_integral_count)
+        call require_stream(output)
         if (total_coefficient_count /= 0) then
             if (print_details) then
                 call ensure_debug_output()
@@ -235,7 +200,7 @@ contains
             do integral_index = 1, distinct_integral_count
                 last_coefficient_index = coefficient_end_offsets(integral_index)
                 integral_coefficient_count = last_coefficient_index - first_coefficient_index + 1
-                write (transition_angular_unit) sorted_integral_labels(integral_index), integral_coefficient_count
+                call output%append([sorted_integral_labels(integral_index),integral_coefficient_count])
                 if (print_details) then
                     initial_orbital_index = sorted_integral_labels(integral_index)/orbital_index_radix
                     final_orbital_index = mod(sorted_integral_labels(integral_index),orbital_index_radix)
@@ -245,10 +210,12 @@ contains
                             orbital_principal_n(final_orbital_index), &
                         & orbital_symmetry_labels(final_orbital_index)
                 end if
-                write (transition_angular_unit) &
-                    & (initial_csf_index_workspace(coefficient_position),final_csf_indices(coefficient_position), &
-                        sorted_angular_coefficients(coefficient_position),coefficient_position= &
-                        & first_coefficient_index,last_coefficient_index)
+                do coefficient_position=first_coefficient_index,last_coefficient_index
+                    call output%append(initial_csf_index_workspace(coefficient_position))
+                    call output%append(final_csf_indices(coefficient_position))
+                    call output%append(sorted_angular_coefficients(coefficient_position))
+                end do
+                call require_stream(output)
                 if (print_details) then
                     do coefficient_position = first_coefficient_index, last_coefficient_index
                         final_csf_index = final_csf_indices(coefficient_position)
@@ -261,22 +228,42 @@ contains
                 first_coefficient_index = last_coefficient_index + 1
             end do
         end if
-        ! Deallocate storage for local arrays
-        if (allocated(record_integral_labels)) then
-            deallocate(record_integral_labels)
-        else
-            write(error_unit,'(a)') "sort_transition_angular_coefficients: record_integral_labels is not allocated"
-        end if
-        if (allocated(record_coefficients)) then
-            deallocate(record_coefficients)
-        else
-            write(error_unit,'(a)') "sort_transition_angular_coefficients: record_coefficients is not allocated"
-        end if
-        call resize_transition_label_arrays (first_coefficient_indices, node_integral_labels, parent_nodes, &
-            & left_child_nodes, coefficient_end_offsets, right_child_nodes, sorted_integral_labels, &
-            label_capacity, 3)
-        call resize_transition_coefficient_arrays (coefficient_sort_links, initial_csf_index_workspace, final_csf_indices, &
-            & sorted_angular_coefficients, coefficient_capacity, 3)
-        return
     end subroutine sort_transition_angular_coefficients
+
+    subroutine rewind_input(unit,output)
+        integer, intent(in) :: unit
+        type(stream_writer), intent(inout) :: output
+        integer :: status
+        character(256) :: message
+        rewind(unit,iostat=status,iomsg=message)
+        if (status /= 0) call output%fail("Rewind transition scratch",message,status)
+        call require_stream(output)
+    end subroutine
+
+    ! Both passes consume the same bounded pair format. The writer emits only
+    ! nonempty pairs and at most one label per orbital.
+    logical function read_pair(unit,output,bra,ket,n,labels,coefficients) result(found)
+        use iso_fortran_env, only: real64, iostat_end
+        use ieee_arithmetic, only: ieee_is_finite
+        integer, intent(in) :: unit
+        type(stream_writer), intent(inout) :: output
+        integer, intent(out) :: bra,ket,n,labels(:)
+        real(real64), intent(out) :: coefficients(:)
+        integer :: status
+        character(256) :: message
+
+        read(unit,iostat=status,iomsg=message) bra,ket,n
+        found = status /= iostat_end
+        if (.not.found) return
+        if (status /= 0) call output%fail("Read transition pair",message,status)
+        call require_stream(output)
+        if (min(bra,ket,n) < 1 .or. n > min(size(labels),size(coefficients))) &
+            call output%fail("Read transition pair","Invalid pair identity or length")
+        call require_stream(output)
+        read(unit,iostat=status,iomsg=message) labels(:n),coefficients(:n)
+        if (status /= 0) call output%fail("Read transition coefficients",message,status)
+        call require_stream(output)
+        if (.not.all(ieee_is_finite(coefficients(:n)))) call output%fail("Read transition coefficients","Non-finite value")
+        call require_stream(output)
+    end function
 end module sort_transition_angular_coefficients_interface

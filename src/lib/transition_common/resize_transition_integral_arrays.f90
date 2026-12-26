@@ -1,4 +1,5 @@
 module resize_transition_integral_arrays_interface
+    use transition_angular_cache, only: check_transition_allocation
     implicit none (type, external)
 
     ! Module interface
@@ -12,6 +13,7 @@ contains
         & transition_angular_coefficients, &
         & integral_capacity, resize_mode, populated)
         ! Module dependencies
+        use input_error_handling, only: fail_file_io
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         implicit none (type, external)
@@ -36,22 +38,27 @@ contains
         case (1)
             integral_capacity = 1
             allocate(transition_bra_csf_indices(integral_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_integral_arrays: cannot allocate transition_bra_csf_indices"
+            call check_transition_allocation(storage_status)
             allocate(transition_ket_csf_indices(integral_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_integral_arrays: cannot allocate transition_ket_csf_indices"
+            call check_transition_allocation(storage_status)
             allocate(transition_angular_coefficients(integral_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_integral_arrays: cannot allocate transition_angular_coefficients"
+            call check_transition_allocation(storage_status)
         case (2)
+            if (integral_capacity > shiftr(huge(0),1)) &
+                call fail_file_io("Grow transition angular workspace",1,"Integer capacity exceeded")
             new_capacity = 2*integral_capacity
             used = integral_capacity
             if (present(populated)) used = populated
-            allocate(resized_transition_bra_csf_indices(new_capacity))
+            allocate(resized_transition_bra_csf_indices(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             resized_transition_bra_csf_indices(:used) = transition_bra_csf_indices(:used)
             call move_alloc(resized_transition_bra_csf_indices, transition_bra_csf_indices)
-            allocate(resized_transition_ket_csf_indices(new_capacity))
+            allocate(resized_transition_ket_csf_indices(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             resized_transition_ket_csf_indices(:used) = transition_ket_csf_indices(:used)
             call move_alloc(resized_transition_ket_csf_indices, transition_ket_csf_indices)
-            allocate(resized_transition_angular_coefficients(new_capacity))
+            allocate(resized_transition_angular_coefficients(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             resized_transition_angular_coefficients(:used) = transition_angular_coefficients(:used)
             call move_alloc(resized_transition_angular_coefficients, transition_angular_coefficients)
             integral_capacity = new_capacity
@@ -73,7 +80,7 @@ contains
             end if
         case default
             write (error_unit, *) "resize_transition_integral_arrays: Invalid resize_mode = ", resize_mode
-            stop
+            call fail_file_io("Resize transition arrays",1,"Invalid resize mode")
         end select
         return
     end subroutine resize_transition_integral_arrays

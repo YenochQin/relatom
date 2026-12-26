@@ -423,8 +423,9 @@ root span. Both must reject the selection and preserve an existing mixing file.
 stream and a complete rewrite. The [fixture](mixing_output_contracts.F90) uses a
 [POSIX file limit](mixing_file_limit.c) to deny the last 16 bytes on the first
 pass or on the rewrite. Only the writer sets the limit and ignores `SIGXFSZ`.
-The process must report the payload error, leave the `GRMIXTMP` marker and exit
-with a nonzero status before the timeout. With two MPI ranks, rank zero checks
+The process must reject the incomplete pass, remove its staging file, preserve
+the previous destination byte for byte and exit with a nonzero status before
+the timeout. A successful snapshot must match the completed stream. With two MPI ranks, rank zero checks
 that the stream is disconnected before calling the production abort handler
 while the other rank waits at a barrier.
 

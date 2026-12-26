@@ -318,7 +318,9 @@ contains
         case ("log", "dbg")
             named_angular_output = channel == "rangular"
         case default
-            if (index(basename,".spin-angular.part-") > 0 .or. index(basename,".spin-angular-index.part-") > 0) then
+            ! Reserve current lock/staging names, including all external-sort siblings.
+            if (index(basename,".spin-angular.part") > 0 .or. index(basename,".spin-angular.lock") > 0 .or. &
+                index(basename,".spin-angular-index.part-") > 0) then
                 named_angular_output = .true.
                 return
             end if

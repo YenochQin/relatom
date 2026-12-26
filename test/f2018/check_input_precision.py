@@ -1,4 +1,4 @@
-"""Compile the actual EPS declarations and private environment helper in isolation."""
+"""Check the shared angular cutoff, historical EPS declarations and MPI environment helper."""
 from __future__ import annotations
 
 import argparse
@@ -29,7 +29,30 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="input-contract-") as temporary:
         work = Path(temporary)
-        for variant in ("rmcdhf", "rmcdhf_mpi"):
+        if not args.baseline_ref:
+            # Generator and consumer share one parameter in the segmented layout.
+            # Import the compiled constants to check both kind and exact value.
+            path = work / "angular_cutoff.f90"
+            path.write_text("""program angular_cutoff
+    use iso_fortran_env, only: real64
+    use angular_reader, only: angular_threshold
+    use mcp_generation_options, only: angular_coefficient_cutoff
+    implicit none (type, external)
+    if (kind(angular_threshold) /= real64 .or. kind(angular_coefficient_cutoff) /= real64) error stop "cutoff kind"
+    if (angular_threshold /= 1.0e-10_real64 .or. angular_coefficient_cutoff /= angular_threshold) error stop "cutoff value"
+end program
+""")
+            binary = work / "angular_cutoff"
+            modules = args.module_directory.resolve().parent
+            subprocess.run(
+                [args.compiler, "-std=f2018", "-fcheck=all", "-I" + str(modules / "core"),
+                 "-I" + str(modules / "rangular_support"), "-I" + str(modules / "grasp_shared"),
+                 str(path), "-o", str(binary)],
+                check=True, cwd=work,
+            )
+            subprocess.run([str(binary)], check=True, cwd=work)
+        variants = ("rmcdhf", "rmcdhf_mpi") if args.baseline_ref else ()
+        for variant in variants:
             text = source(f"src/apps/{variant.removeprefix('r')}/assemble_orbital_potential_coefficients.f90",
                           f"src/apps/{variant}/assemble_orbital_potential_coefficients.f90",
                           f"src/apps/{variant}/setcof.f90", f"src/appl/{variant}/setcof.f90")

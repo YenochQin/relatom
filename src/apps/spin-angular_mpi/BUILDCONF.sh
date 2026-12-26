@@ -3,6 +3,7 @@ LIBRARIES="rangular_support spin_angular breit_angular_support mpi_module core g
 LAPACK=true
 ISMPI=true
 FILES="
+angular_sort_budget_mpi.f90
 angular_parent_input.f90
 rangular_mpi_input.f90
 read_calculation_options.f90

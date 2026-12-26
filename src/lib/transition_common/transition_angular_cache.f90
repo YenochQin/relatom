@@ -1,6 +1,9 @@
 ! Cache one radiative multipole for an ordered pair of CSF bases.
 module transition_angular_cache
     use, intrinsic :: iso_fortran_env, only: int64
+    use binary_stream_writer, only: stream_writer, stream_error, require_stream
+    use binary_stream_codec, only: check_native_input
+    use input_error_handling, only: fail_file_io
     use angular_cache_encoding, only: require_angular_cache_encoding
     use terminal_output, only: write_line, rank_prefix
     use calculation_state_files, only: state_pair_output_path
@@ -11,25 +14,35 @@ module transition_angular_cache
     use transition_off_diagonal_flags, only: different_j_only
     implicit none (type, external)
     private
-    public :: open_cache, finish_cache
+    public :: open_cache, finish_cache, check_transition_allocation
 
     ! 152-byte identity followed by block pairs, then the preceding byte count and completion tag.
     character(8), parameter :: completion = "TRN-DONE"
     integer(int64), parameter :: trailer_bytes = 16
     type :: transition_cache_key
-        character(8) :: version = "TRN--ANG"
+        character(8) :: signature = "TRN--ANG"
         character(64) :: bases(2)
         integer :: multipole, different_j, ranks, rank
     end type
 
 contains
-    subroutine open_cache(names, multipole, ranks, rank, unit, available)
-        use input_error_handling, only: open_required_file
+    ! Allocation failures must abort the communicator before the next reduction.
+    subroutine check_transition_allocation(status,output)
+        integer, intent(in) :: status
+        type(stream_writer), optional, intent(inout) :: output
+        if (status == 0) return
+        if (present(output)) call output%abort()
+        call fail_file_io("Transition angular workspace",status,"Cannot allocate array")
+    end subroutine
+
+    subroutine open_cache(names, multipole, ranks, rank, unit, available, output)
         use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         character(*), intent(in) :: names(2)
         integer, intent(in) :: multipole, ranks, rank
         integer, intent(out) :: unit
         logical, intent(out) :: available
+        type(stream_writer), intent(inout) :: output
+        type(stream_error) :: error
         type(transition_cache_key) :: key, stored
         character(8) :: marker
         integer(int64) :: bytes, preceding_bytes
@@ -57,7 +70,9 @@ contains
             unit = -1
             open(newunit=unit, file=path, status="old", action="read", form="unformatted", access="stream", &
                 iostat=status)
-            if (status == 0) inquire(unit=unit, size=bytes, iostat=status)
+            if (status /= 0) call fail_file_io("Open transition cache",status,path)
+            call require_angular_cache_encoding(unit)
+            inquire(unit=unit, size=bytes, iostat=status)
             if (status == 0) then
                 if (bytes < 152 + 20 + trailer_bytes) status = 1
             end if
@@ -67,7 +82,7 @@ contains
             end if
             if (status == 0) read(unit, pos=1, iostat=status) stored
             if (status == 0) then
-                available = stored%version == key%version .and. all(stored%bases == key%bases) .and. &
+                available = stored%signature == key%signature .and. all(stored%bases == key%bases) .and. &
                     stored%multipole == multipole .and. stored%different_j == key%different_j .and. &
                     stored%ranks == ranks .and. stored%rank == rank
             end if
@@ -88,34 +103,42 @@ contains
                     "Angular data read from file: "//path)
                 return
             end if
-            if (unit /= -1) close(unit)
+            close(unit,iostat=status)
+            if (status /= 0) call fail_file_io("Close transition cache",status,path)
             write(error_unit,*) rank_prefix(rank, ranks)// &
                 "Rebuilding incompatible or incomplete transition cache: ", path
         end if
         ! Scratch and persistent files use the same angular record layout.
         if (angular_output_dump_flag == 1) then
-            call open_required_file(unit, path, &
-                action="readwrite", status="replace", form="unformatted", access="stream")
+            call output%open_staged(path)
         else
-            block
-                use input_error_handling, only: fail_file_io
-                integer :: file_status
-                character(512) :: file_message
-                open(newunit=unit, status="scratch", form="unformatted", access="stream", &
-                    action="readwrite", iostat=file_status, iomsg=file_message)
-                if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
-            end block
+            call output%open_scratch()
         end if
-        write(unit) key
-    end subroutine open_cache
+        call output%append(key%signature)
+        call output%append(key%bases(1))
+        call output%append(key%bases(2))
+        call output%append([key%multipole,key%different_j,key%ranks,key%rank])
+        call output%check_size(152_int64)
+        call require_stream(output)
+        call check_native_input(output%handle(),error)
+        if (error%code /= 0) call output%fail(error%operation,error%message)
+        call require_stream(output)
+    end subroutine
 
-    subroutine finish_cache(unit)
-        integer, intent(in) :: unit
-        integer(int64) :: next_byte
+    subroutine finish_cache(output,unit)
+        type(stream_writer), intent(inout) :: output
+        integer, intent(out) :: unit
+        integer(int64) :: bytes
+        integer :: status
         type(transition_cache_key) :: stored
 
-        inquire(unit=unit, pos=next_byte)
-        write(unit) next_byte-1_int64, completion
-        read(unit, pos=1) stored
-    end subroutine finish_cache
+        bytes = output%tell()
+        call output%append(bytes)
+        call output%append(completion)
+        call output%finish_for_read(unit)
+        call require_stream(output)
+        call require_angular_cache_encoding(unit)
+        read(unit,pos=1,iostat=status) stored
+        if (status /= 0) call fail_file_io("Reopen transition cache",status,"Unreadable header")
+    end subroutine
 end module transition_angular_cache

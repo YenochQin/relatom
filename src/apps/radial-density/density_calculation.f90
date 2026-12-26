@@ -177,7 +177,7 @@ contains
         real(real64), allocatable :: large_components(:,:), small_components(:,:), origin_coefficients(:)
         integer, allocatable :: block_orbital_indices(:)
         integer :: kappa, block_orbital_count, block_orbital_index, insertion_index, orbital_index, level_index, &
-            block_radial_point_count, natural_orbital_unit, io_status, previous_orbital_index
+            block_radial_point_count, previous_orbital_index
         real(real64) :: total_statistical_weight
         character(160) :: diagonalization_error
 
@@ -242,13 +242,7 @@ contains
             deallocate(block_orbital_indices, averaged_density_block, natural_orbital_rotation, natural_occupations, &
                 large_components, small_components, origin_coefficients)
         end do
-        open(newunit=natural_orbital_unit, file=natural_orbital_output_path, access="stream", form="unformatted", &
-            status="replace", &
-            action="write", iostat=io_status)
-        if (io_status /= 0) call density_fail("Cannot create natural-orbital file: "//natural_orbital_output_path)
-        call write_radial_orbitals(natural_orbital_unit)
-        close(natural_orbital_unit, iostat=io_status)
-        if (io_status /= 0) call density_fail("Error writing natural-orbital file: "//natural_orbital_output_path)
+        call write_radial_orbitals(natural_orbital_output_path)
         call write_line(output_unit, " Natural orbitals written to "//natural_orbital_output_path)
     end subroutine make_natural_orbitals
 end module density_calculation

@@ -19,13 +19,14 @@ end module mixing_abort_check
 
 program mixing_output_contracts
     use, intrinsic :: iso_fortran_env, only: real64
+    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use atomic_calculation_state, only: electron_count
     use orbital_csf_basis, only: orbital_count
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block, eigenvector_counts_by_block
     use level_symmetry_metadata, only: packed_block_symmetries
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use input_error_handling, only: abort_input
-    use mixing_file_format, only: open_mixing_stream, write_mixing_block, close_mixing_stream
+    use mixing_file_format, only: open_mixing_stream, write_mixing_block, close_mixing_stream, snapshot_mixing_stream
 #ifdef CHECK_MPI
     use mpi_state, only: mpi_init, mpi_comm_rank, mpi_comm_world, mpi_barrier, mpi_finalize
     use mixing_abort_check, only: check_mpi_abort
@@ -71,6 +72,8 @@ contains
         if (scenario == "limited") then
             if (limit_mixing_file_size() /= 0) error stop "cannot limit mixing file size"
         end if
+        if (scenario == "nonfinite") call write_mixing_block(unit,1,[2],[-2.0_real64], &
+            [ieee_value(0.0_real64,ieee_quiet_nan),0.0_real64],abort_handler)
         if (scenario == "order") call write_mixing_block(unit,2,[1],[-1.0_real64],[0.0_real64,1.0_real64],abort_handler)
         call write_mixing_block(unit,1,[2],[-2.0_real64],[1.0_real64,0.0_real64],abort_handler)
         if (scenario == "incomplete") call close_mixing_stream(unit,abort_handler)
@@ -80,6 +83,7 @@ contains
         end if
         call write_mixing_block(unit,1,[2],[-3.0_real64],[1.0_real64,0.0_real64],abort_handler)
         call write_mixing_block(unit,2,[1],[-1.5_real64],[0.0_real64,1.0_real64],abort_handler)
+        if (scenario == "valid") call snapshot_mixing_stream(unit,"snapshot.mix")
         call close_mixing_stream(unit,abort_handler)
     end subroutine exercise
 end program mixing_output_contracts

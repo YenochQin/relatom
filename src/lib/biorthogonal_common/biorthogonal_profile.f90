@@ -51,7 +51,8 @@ contains
     end subroutine
 
     subroutine report_generation(block_index, rows, visited, calls, counts)
-        integer, intent(in) :: block_index, rows, counts(:)
+        integer, intent(in) :: block_index, rows
+        integer(int64), intent(in) :: counts(:)
         integer(int64), intent(in) :: visited, calls
         write(output_unit,'(a,7(1x,i0),6(1x,es16.8))') "BIO_GENERATE", side, rank, block_index, &
             int(rows,int64)*rows, visited, calls, sum(int(counts,int64)), real(ticks(1:6),real64)/rate
@@ -59,7 +60,8 @@ contains
     end subroutine
 
     subroutine report_group(block_index, group, records, workspace_bytes)
-        integer, intent(in) :: block_index, group, records
+        integer, intent(in) :: block_index, group
+        integer(int64), intent(in) :: records
         integer(int64), intent(in) :: workspace_bytes
         write(output_unit,'(a,6(1x,i0))') "BIO_GROUP", side, rank, block_index, group, records, workspace_bytes
     end subroutine
@@ -71,7 +73,8 @@ contains
     end subroutine
 
     subroutine report_transform(block_index, group, integrals, coefficients)
-        integer, intent(in) :: block_index, group, integrals, coefficients
+        integer, intent(in) :: block_index, group
+        integer(int64), intent(in) :: integrals, coefficients
         write(output_unit,'(a,6(1x,i0),3(1x,es16.8))') "BIO_TRANSFORM", side, rank, block_index, group, &
             integrals, coefficients, real([ticks(sorted_read),ticks(transform)-ticks(reduction),ticks(reduction)],real64)/rate
         ticks(sorted_read:reduction) = 0
@@ -87,8 +90,8 @@ contains
     subroutine trace_records(block_index, group, bra, ket, pairs, values)
         integer, intent(in) :: block_index, group, bra(:), ket(:), pairs(:)
         real(real64), intent(in) :: values(:)
-        integer :: i
-        do i = 1,size(values)
+        integer(int64) :: i
+        do i = 1,size(values,kind=int64)
             write(output_unit,'(a,8(1x,i0),1x,z16.16)') "BIO_RECORD", side, rank, block_index, group, &
                 i, bra(i), ket(i), pairs(i), transfer(values(i),0_int64)
         end do
@@ -118,18 +121,19 @@ contains
     subroutine replay_scratch(block_index, group, bra, ket, pairs, values)
         integer, intent(in) :: block_index, group, bra(:), ket(:), pairs(:)
         real(real64), intent(in) :: values(:)
-        integer :: unit, i, b, k, label
+        integer :: unit, b, k, label
+        integer(int64) :: i
         integer(int64) :: start, written, finish
         real(real64) :: weight
         if (.not.replay_enabled) return
         open(newunit=unit, status="scratch",access="stream", form="unformatted", action="readwrite")
         call system_clock(start)
-        do i = 1,size(values)
+        do i = 1,size(values,kind=int64)
             write(unit) bra(i), ket(i), pairs(i), values(i)
         end do
         rewind(unit)
         call system_clock(written)
-        do i = 1,size(values)
+        do i = 1,size(values,kind=int64)
             read(unit) b, k, label, weight
             if (b /= bra(i) .or. k /= ket(i) .or. label /= pairs(i) .or. &
                 transfer(weight,0_int64) /= transfer(values(i),0_int64)) error stop "biorthogonal scratch replay mismatch"

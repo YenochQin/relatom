@@ -2,7 +2,7 @@
 """Capture a replayable angular-coefficient baseline manifest without running calculations.
 
 The JSON specification fixes the build, inputs, settings and three separate
-protocol records (serial MC2, MPI one rank and MPI multiple ranks). See
+protocol records (serial ANG-CSFS, MPI one rank and MPI multiple ranks). See
 docs/implemented/design-0038-angular-baseline-and-timing.md for the schema.
 """
 
@@ -14,6 +14,7 @@ import json
 import math
 import os
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -26,7 +27,7 @@ from typing import Any
 
 import spin_angular_compare as angular
 
-MODES = ("serial_mc2", "mpi_single_rank", "mpi_multi_rank")
+MODES = ("serial", "mpi_single_rank", "mpi_multi_rank")
 REQUIRED_SETTINGS = (
     "nuclear_model", "zero_order_cutoff", "orbital_order", "asf", "weights",
     "threshold", "damping", "threads", "binding", "filesystem", "cache_state",
@@ -290,44 +291,13 @@ def protocol_files(value: Any, mode: str) -> list[tuple[Path, Path]]:
     items = value if isinstance(value, list) else [value]
     for item in items:
         path = Path(item)
-        if path.is_dir():
-            if mode == "serial_mc2":
-                files = sorted(
-                    child for child in path.iterdir()
-                    if child.is_file() and child.match("spin-angular.[0-9][0-9]")
-                )
-            else:
-                files = sorted(
-                    child for child in path.rglob("mpi_*.spin-angular-index") if child.is_file()
-                )
-            require(bool(files), f"mode {mode}: no protocol samples in {path}")
-            for child in files:
-                relative = child.relative_to(path)
-                if mode == "serial_mc2":
-                    relative = Path(child.name)
-                source_paths.append((child, relative))
-        elif path.is_file():
-            source_paths.append((path, Path(path.name)))
-        else:
-            raise BaselineError(f"mode {mode}: missing protocol sample {path}")
-    require(bool(source_paths), f"mode {mode}: protocol_samples are empty")
-    for path, relative in source_paths:
-        name = path.name
-        if mode == "serial_mc2":
-            require(
-                path.match("spin-angular.[0-9][0-9]"),
-                f"serial protocol sample is not an MC2 channel: {path}",
-            )
-        else:
-            require(
-                name.endswith(".spin-angular-index"),
-                f"MPI protocol sample is not an indexed shard: {path}",
-            )
-    if mode == "serial_mc2":
-        require(
-            any(path.name == "spin-angular.30" for path, _ in source_paths),
-            "serial protocol samples must include spin-angular.30",
-        )
+        files = sorted(path.glob("*.spin-angular")) if path.is_dir() else [path]
+        require(bool(files), f"mode {mode}: no protocol samples in {path}")
+        for child in files:
+            require(child.is_file() and child.suffix == ".spin-angular", f"invalid ANG-CSFS sample: {child}")
+            is_rank = re.fullmatch(r"mpi_[0-9]{3,}\.spin-angular", child.name) is not None
+            require(is_rank == (mode != "serial"), f"mode {mode}: incorrect shard name {child}")
+            source_paths.append((child, Path(child.name)))
     return source_paths
 
 
@@ -440,13 +410,13 @@ def capture(specification: Path, output: Path) -> dict[str, Any]:
             require("binary" in mode, f"mode {name}: binary is required")
             binary = resolve_program(str(mode["binary"]), f"mode {name} binary")
             layout = mode.get("layout")
-            if name == "serial_mc2":
-                require(layout == "mc2", "serial_mc2.layout must be mc2")
-                require(not mode.get("mpi_launcher"), "serial_mc2 must not use an MPI launcher")
-                require(type(mode.get("ranks", 1)) is int and mode.get("ranks", 1) == 1, "serial_mc2 must be a single process")
+            if name == "serial":
+                require(layout == "ANG-CSFS", "serial.layout must be ANG-CSFS")
+                require(not mode.get("mpi_launcher"), "serial must not use an MPI launcher")
+                require(type(mode.get("ranks", 1)) is int and mode.get("ranks", 1) == 1, "serial must be a single process")
                 target = str(mode.get("target", "spin-angular"))
             else:
-                require(layout == "indexed", f"{name}.layout must be indexed")
+                require(layout == "ANG-CSFS", f"{name}.layout must be ANG-CSFS")
                 require(mode.get("mpi_launcher"), f"{name}.mpi_launcher is required")
                 ranks = mode.get("ranks")
                 require(isinstance(ranks, int) and not isinstance(ranks, bool), f"{name}.ranks must be an integer")
@@ -487,9 +457,9 @@ def capture(specification: Path, output: Path) -> dict[str, Any]:
                 "filesystem": run_filesystem(Path(filesystem_path)) if filesystem_path else None,
             }
         require(
-            identities["serial_mc2"]["sha256"] != identities["mpi_single_rank"]["sha256"]
-            and identities["serial_mc2"]["path"] != identities["mpi_single_rank"]["path"],
-            "serial_mc2 and mpi_single_rank must use different executables",
+            identities["serial"]["sha256"] != identities["mpi_single_rank"]["sha256"]
+            and identities["serial"]["path"] != identities["mpi_single_rank"]["path"],
+            "serial and mpi_single_rank must use different executables",
         )
         manifest = {
             "capture_version": 2,

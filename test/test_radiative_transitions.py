@@ -392,7 +392,18 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     repeat("Angular data read from file:", 2 * ranks)
     shard = caches[-1]
     original = shard.read_bytes()
+    assert not list(work.rglob("*.cache.part*"))
     assert original.startswith(b"TRN--ANG") and original.endswith(b"TRN-DONE")
+    # A single worker cannot replace an obstructed target. Peers that hit
+    # their cache must leave the shared reduction through the MPI abort path.
+    other_shards = {p: p.read_bytes() for p in caches[:-1]}
+    shard.unlink()
+    shard.mkdir()
+    execute(binary, work, "y\nn\nleft\nright\nE1,M1\nn\n", launcher, native=True, failure="angular.cache")
+    assert shard.is_dir() and not list(work.rglob("*.cache.part*"))
+    assert all(p.read_bytes() == raw for p, raw in other_shards.items())
+    shard.rmdir()
+    shard.write_bytes(original)
     for damaged in (struct.pack("<I", 16) + original, b"RADKT001" + original[8:],
                     original[:-16] + bytes(8) + original[-8:]):
         shard.write_bytes(damaged)
@@ -431,6 +442,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     )
     assert read_lines(report, False, signed) == strong
     assert not list(work.rglob("4.left.right.rtransition.*.angular.cache"))
+    assert not list(work.rglob("*.cache.part*"))
 
 
 def higher_multipoles(work: Path, binary: Path, launcher: list[str]) -> None:

@@ -10,6 +10,8 @@
         "core",
         "test.biorthogonal_sort",
         "test.biorthogonal_stream",
+        "test.binary_writer",
+        "test.binary_reader",
         "test.sms_contraction",
         "davidson_eigensolver",
         "wavefunction_quality",
@@ -22,6 +24,7 @@
       ],
       "tests": [
         "core_quadrature",
+        "binary_stream_writer",
         "biorthogonal_sort",
         "biorthogonal_sort_segmented",
         "biorthogonal_sort_zero",

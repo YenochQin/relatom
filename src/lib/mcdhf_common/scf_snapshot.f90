@@ -97,9 +97,7 @@ contains
         if (.not.all(ieee_is_finite(orbital_occupation_weights(:orbital_count))).or. &
             .not.all(ieee_is_finite(level_average_weights(:selected_level_count)))) error stop "Invalid EOL snapshot"
         stem = trim(self%capture)//"/"//sweep_name(iteration)
-        open(newunit=unit,file=stem//".wfn",status="new",access="stream",form="unformatted",action="write")
-        call write_radial_orbitals(unit)
-        close(unit)
+        call write_radial_orbitals(stem//".wfn",exclusive_target=.true.)
         call snapshot_mixing_stream(mixing_output_unit,stem//".mix")
         open(newunit=unit,file=stem//".context",status="new",action="write")
         write(unit,'(a,i0)') "RELATOM-EOL-1 ",iteration

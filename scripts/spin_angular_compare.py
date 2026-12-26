@@ -16,10 +16,9 @@ import struct
 import sys
 import time
 from collections.abc import Iterator, Mapping
-from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, NoReturn
+from typing import Any, NoReturn
 
 from angular_report import emit_report
 
@@ -28,107 +27,29 @@ from numpy.typing import NDArray
 
 Array = NDArray[Any]
 CHUNK = 1_000_000
-MPI_SHARD_NAME = re.compile(r"mpi_([0-9]{3,})\.spin-angular-index")
 SPARSE_SHARD_NAME = re.compile(r"mpi_([0-9]{3,})\.spin-angular")
 SPARSE_HEADER_FIELDS = (
-    "magic", "version", "endian", "header_size", "entry_size", "segment_capacity",
+    "magic", "basis_sha256", "header_size", "entry_size", "segment_capacity",
     "order_kind", "rank", "rank_count", "orbital_radix", "max_multipole_rank",
     "generation", "block_count", "csf_count", "orbital_count", "electron_count",
-    "core_subshell_count", "basis_sha256", "block_table_start", "footer_start",
+    "core_subshell_count", "block_table_start", "footer_start",
     "cutoff", "interaction_flags", "angular_convention",
 )
 SPARSE_BLOCK_FIELDS = (
     "two_j", "parity", "csf_count", "cutoff", "local_columns", "sparse_positions",
-    "group_count", "contribution_count", "sparse_offset", "directory_offset",
-    "data_offset", "block_end",
+    "group_count", "contribution_count", "sparse_offset", "data_offset",
+    "directory_offset", "block_end",
 )
-SPARSE_HEADER = struct.Struct("<8s10i6q32s2q d2i".replace(" ", ""))
+SPARSE_HEADER = struct.Struct("<8s64s8i6q2q d2i".replace(" ", ""))
 SPARSE_BLOCK_ENTRY = struct.Struct("<2i2q4q4q")
 SPARSE_FOOTER = struct.Struct("<2q8s")
-SPARSE_MAGIC = b"CSF--ANG"
+SPARSE_MAGIC = b"ANG-CSFS"
 SPARSE_FOOTER_MAGIC = b"ANG-DONE"
 MAX_LOCAL_POSITION = 2_147_483_646
 
 
 class SpinAngularError(ValueError):
     """Invalid, incomplete or unsupported spin-angular data."""
-
-
-class Records:
-    """Sequential unformatted records, including GNU continuation subrecords."""
-
-    def __init__(self, path: Path, stream: BinaryIO, structure: bool):
-        self.path, self.stream = path, stream
-        self.size = path.stat().st_size
-        prefix = stream.read(64)
-        stream.seek(0)
-        candidates = []
-        for endian in ("<", ">"):
-            for width, code in ((4, "i"), (8, "q")):
-                if len(prefix) < width:
-                    continue
-                n = struct.unpack_from(endian + code, prefix)[0]
-                allowed = (12, 24) if structure else (15, 27)
-                if n not in allowed or len(prefix) < 2 * width + n:
-                    continue
-                if struct.unpack_from(endian + code, prefix, width + n)[0] == n and (
-                    structure or prefix[width : width + 3] == b"MC2"
-                ):
-                    candidates.append((endian, width, code, n))
-        if len(candidates) != 1:
-            self.fail("cannot detect record markers / endian / integer width")
-        self.endian, self.width, code, n = candidates[0]
-        self.marker = struct.Struct(self.endian + code)
-        self.int_width = n // 3 if structure else (n - 3) // 3
-        self.idtype = np.dtype(f"{self.endian}i{self.int_width}")
-
-    def fail(self, message: str) -> NoReturn:
-        raise SpinAngularError(f"{self.path} at byte {self.stream.tell()}: {message}")
-
-    def record(self, expected: int | None = None) -> bytes:
-        parts = []
-        total = 0
-        previous = False
-        while True:
-            raw = self.stream.read(self.width)
-            if len(raw) != self.width:
-                self.fail("truncated/missing record marker")
-            leading = self.marker.unpack(raw)[0]
-            size = abs(leading)
-            if size > self.size - self.stream.tell() - self.width:
-                self.fail("truncated record payload")
-            if expected is not None and total + size > expected:
-                self.fail(f"record exceeds expected {expected} bytes")
-            payload = self.stream.read(size)
-            raw = self.stream.read(self.width)
-            if len(payload) != size or len(raw) != self.width:
-                self.fail("truncated record")
-            trailing = self.marker.unpack(raw)[0]
-            if abs(trailing) != size or (trailing < 0) != previous:
-                self.fail("mismatched record markers / continuation signs")
-            parts.append(payload)
-            total += size
-            if leading >= 0:
-                break
-            previous = True
-        if expected is not None and total != expected:
-            self.fail(f"record has {total} bytes, expected {expected}")
-        return parts[0] if len(parts) == 1 else b"".join(parts)
-
-    def ints(self, count: int) -> tuple[int, ...]:
-        return tuple(
-            map(int, np.frombuffer(self.record(count * self.int_width), self.idtype))
-        )
-
-    def tagged(self, count: int) -> tuple[int, ...]:
-        data = self.record(3 + count * self.int_width)
-        if data[:3] != b"MCP":
-            self.fail("missing MCP signature (temporary/CSFG formats are unsupported)")
-        return tuple(map(int, np.frombuffer(data, self.idtype, offset=3)))
-
-    def eof(self) -> None:
-        if self.stream.read(1):
-            self.fail("unexpected trailing data")
 
 
 @dataclass(frozen=True)
@@ -154,28 +75,6 @@ class Header:
             self.iccut,
             self.lfordr,
         )
-
-
-def header(reader: Records, channel: int) -> Header:
-    record = reader.record(3 + 3 * reader.int_width)
-    nb, rank, procs = map(int, np.frombuffer(record, reader.idtype, offset=3))
-    if record[:3] != b"MC2":
-        reader.fail("expected an MC2 channel header")
-    dimensions = reader.record(4 * reader.int_width + 64)
-    nelec, ncf, nw, file_channel = map(int, np.frombuffer(dimensions, reader.idtype, count=4))
-    if file_channel != channel:
-        reader.fail("incorrect channel number")
-    if not re.fullmatch(rb"[0-9a-f]{64}", dimensions[-64:]):
-        reader.fail("invalid basis identifier")
-    basis_id = dimensions[-64:].decode("ascii")
-    diag, iccut, lfordr = reader.ints(3)
-    if not (
-        nb > 0 and 0 <= rank < procs and nelec > 0 and ncf > 0 and nw > 0 and iccut >= 0
-    ):
-        reader.fail("invalid global header values")
-    if diag not in (0, 1, -1) or lfordr not in (0, 1, -1):
-        reader.fail("unsupported LOGICAL representation")
-    return Header(nb, rank, procs, nelec, ncf, nw, bool(diag), iccut, bool(lfordr), basis_id)
 
 
 @dataclass
@@ -207,151 +106,6 @@ class Shard:
     prefix: Path
     header: Header
     blocks: list[SparseBlock]
-
-
-@dataclass(frozen=True)
-class IndexedChannel:
-    first: int
-    groups: int
-    contributions: int
-    position: int
-
-
-@dataclass
-class IndexedShard(Shard):
-    directory_position: int
-    channels: list[list[IndexedChannel]]
-    endian: str
-    radix: int
-    generation: int
-    cutoffs: tuple[int, ...]
-
-
-def read_indexed_shard(path: Path) -> tuple[IndexedShard, tuple[Any, ...]]:
-    """Validate the stream envelope and load the compact block directory."""
-    with path.open("rb") as stream:
-        size = path.stat().st_size
-        def fail(message: str) -> None:
-            raise SpinAngularError(f"{path} at byte {stream.tell()}: {message}")
-
-        def unpack(fields: str) -> tuple[Any, ...]:
-            layout = struct.Struct(endian + fields)
-            data = stream.read(layout.size)
-            if len(data) != layout.size:
-                fail("truncated indexed spin-angular data")
-            return layout.unpack(data)
-
-        prefix = stream.read(16)
-        if prefix[:8] != b"GMCPIDX1" or prefix[12:16] not in (b"\x04\x03\x02\x01", b"\x01\x02\x03\x04"):
-            fail("invalid indexed spin-angular data signature or byte order")
-        endian = "<" if prefix[12:16] == b"\x04\x03\x02\x01" else ">"
-        stream.seek(8)
-        version, _, i32, i64, real, radix, integer_format, real_format = unpack("8i")
-        if (version, i32, i64, real, integer_format, real_format) != (1, 4, 8, 8, 1, 1) or radix < 2:
-            fail("unsupported indexed spin-angular data representation")
-        rank, ranks, core, blocks, kmax, electrons, csfs, nw, flags, generation, directory, groups = unpack("12q")
-        basis_id, = unpack("64s")
-        if not (0 <= rank < ranks and 0 < nw < radix and 0 <= core <= nw and 1 <= blocks <= 50
-                and 0 <= kmax <= 67 and electrons > 0 and 0 <= flags <= 3
-                and groups >= 0 and 200 < directory <= size - 31
-                and directory - 1 + 32 * (groups + 1) == size):
-            fail("invalid header dimensions or truncated indexed spin-angular data directory")
-        if not re.fullmatch(rb"[a-f0-9]{64}", basis_id):
-            fail("invalid basis identifier")
-        expected_position = 201 + blocks * (48 + 24 * (kmax + 2))
-        expected_group = 1
-        channels, sparse_data, ids, ncfs, cutoffs = [], [], [], [], []
-        for _ in range(blocks):
-            tag, ncf, cutoff, position, ncols, nrows = unpack("8s5q")
-            columns_owned = max(0, (ncf - rank - 1) // ranks + 1)
-            if not (0 < ncf < 2**31 and 0 <= cutoff <= ncf and position == expected_position
-                    and ncols == columns_owned and ncols <= nrows < 2**31
-                    and position + 4 * (nrows + ncols) <= directory):
-                fail("invalid indexed block structure")
-            ncfs.append(ncf)
-            ids.append(tag.decode("ascii", errors="replace").strip())
-            cutoffs.append(cutoff)
-            sparse_data.append((position, ncols, nrows))
-            expected_position += 4 * (ncols + nrows)
-            first, counts, totals = [unpack(f"{kmax + 2}q") for _ in range(3)]
-            block_channels = []
-            for first_group, count, total in zip(first, counts, totals, strict=True):
-                if not (first_group == expected_group and 0 <= count <= groups - expected_group + 1
-                        and count <= total and expected_position + 16 * total <= directory):
-                    fail("invalid indexed channel extent")
-                block_channels.append(IndexedChannel(first_group, count, total, expected_position))
-                expected_group += count
-                expected_position += 16 * total
-            channels.append(block_channels)
-        if expected_group != groups + 1 or expected_position != directory or sum(ncfs) != csfs:
-            fail("indexed directory totals do not match header")
-        stream.seek(size - 32)
-        if unpack("8s3q") != (b"MCPDONE1", generation, directory, groups):
-            fail("incomplete indexed spin-angular data shard")
-        dtype = np.dtype(endian + "i4")
-        sparse = []
-        for ncf, (position, ncols, nrows) in zip(ncfs, sparse_data, strict=True):
-            stream.seek(position - 1)
-            data = np.fromfile(stream, dtype, ncols + nrows)
-            if data.size != ncols + nrows:
-                fail("truncated indexed sparse structure")
-            ends, rows = data[:ncols], data[ncols:]
-            if ncols:
-                cols = np.arange(rank + 1, ncf + 1, ranks)
-                if ends[0] < 1 or ends[-1] != nrows or np.any(ends[1:] <= ends[:-1]):
-                    fail("invalid indexed sparse column endpoints")
-                if np.any(rows[ends - 1] != cols):
-                    fail("missing diagonal at end of indexed column")
-            elif nrows:
-                fail("indexed sparse rows on an empty rank")
-            block = SparseBlock(ncf, rank, ranks, ends, rows)
-            pairs = block.pairs()
-            for start in range(0, nrows, CHUNK):
-                stop = min(start + CHUNK, nrows)
-                cols = block.columns(np.arange(start, stop))
-                if np.any(rows[start:stop] < 1) or np.any(rows[start:stop] > cols):
-                    fail("indexed row outside lower CSF triangle")
-            pairs.sort()
-            if np.any(pairs[1:] == pairs[:-1]):
-                fail("duplicate indexed sparse CSF pair")
-            sparse.append(block)
-    h = Header(blocks, rank, ranks, electrons, csfs, nw, bool(flags & 1), cutoffs[0], bool(flags & 2), basis_id.decode("ascii"))
-    return IndexedShard(path, h, sparse, directory, channels, endian, radix, generation, tuple(cutoffs)), (
-        core, tuple(ncfs), tuple(ids), kmax, h.semantics()
-    )
-
-
-def indexed_coefficient_groups(
-    stream: BinaryIO, shard: IndexedShard, unit: int, block: int, radix: int
-) -> Iterator[tuple[int, Array, Array]]:
-    if radix != shard.radix:
-        raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
-    channel = shard.channels[block-1][unit-31]
-    sparse = shard.blocks[block-1]
-    dtype = np.dtype([("column", shard.endian+"i4"), ("index", shard.endian+"i4"), ("value", shard.endian+"f8")])
-    remaining, position, previous = channel.contributions, channel.position, 0
-    for index in range(channel.first, channel.first + channel.groups):
-        stream.seek(shard.directory_position - 1 + (index - 1)*32)
-        payload = stream.read(32)
-        if len(payload) != 32:
-            raise SpinAngularError(f"{shard.prefix}: truncated indexed group directory")
-        offset, length, label, count = struct.unpack(shard.endian+"4q", payload)
-        if offset != position or not 0 < count <= remaining or length != 16*count or label <= previous:
-            raise SpinAngularError(f"{shard.prefix}: invalid indexed integral group")
-        if any(i < 1 or i > shard.header.nw for i in orbitals(label, unit, radix)):
-            raise SpinAngularError(f"{shard.prefix}: indexed group label outside orbital basis")
-        stream.seek(offset - 1)
-        data = np.fromfile(stream, dtype, count)
-        if data.size != count:
-            raise SpinAngularError(f"{shard.prefix}: truncated indexed coefficient payload")
-        pairs, values = checked_contributions(sparse, data, shard.prefix)
-        yield label, pairs, values
-        remaining -= count
-        position += length
-        previous = label
-    if remaining:
-        raise SpinAngularError(f"{shard.prefix}: indexed channel contribution total mismatch")
-
 
 
 @dataclass(frozen=True)
@@ -416,26 +170,29 @@ def sparse_block_label(two_j: int, parity: int) -> str:
 
 
 def read_sparse_master_shard(path: Path) -> SparseMasterShard:
-    """Independently read and validate one v1 CSF--ANG serial file or MPI shard."""
+    """Independently read and validate one ANG-CSFS serial file or MPI shard."""
     def fail(message: str) -> NoReturn:
         raise SpinAngularError(f"{path}: {message}")
 
     size = path.stat().st_size
-    if size < 160 + 88 + 24:
+    if size < SPARSE_HEADER.size + 88 + 24:
         fail("sparse spin-angular file is too small")
     with path.open("rb") as stream:
-        raw_header = stream.read(160)
-        if len(raw_header) != 160:
+        raw_header = stream.read(SPARSE_HEADER.size)
+        if len(raw_header) != SPARSE_HEADER.size:
             fail("truncated sparse spin-angular header")
         header = dict(zip(SPARSE_HEADER_FIELDS, SPARSE_HEADER.unpack(raw_header)))
         if header["magic"] != SPARSE_MAGIC:
             fail("invalid sparse spin-angular signature")
-        if (header["version"], header["endian"], header["header_size"], header["entry_size"],
-                header["block_table_start"]) != (1, 0x01020304, 160, 88, 160):
+        if any(c not in b"0123456789abcdef" for c in header["basis_sha256"]):
+            fail("invalid basis digest")
+        if (header["header_size"], header["entry_size"], header["block_table_start"]) != (
+            SPARSE_HEADER.size, SPARSE_BLOCK_ENTRY.size, SPARSE_HEADER.size
+        ):
             fail("unsupported sparse spin-angular header layout")
         if not 1 <= header["segment_capacity"] <= 65536:
             fail("invalid segment capacity")
-        if header["order_kind"] not in (0, 1):
+        if header["order_kind"] != 1:
             fail("invalid order kind")
         if not (0 <= header["rank"] < header["rank_count"] and header["rank_count"] >= 1):
             fail("invalid rank metadata")
@@ -457,9 +214,9 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
         if header["footer_start"] != size - 24:
             fail("footer offset does not match file length")
         table_length = 88 * header["block_count"]
-        if table_length > size - 160 - 24:
+        if table_length > size - SPARSE_HEADER.size - 24:
             fail("block table exceeds file bounds")
-        stream.seek(160)
+        stream.seek(SPARSE_HEADER.size)
         table = stream.read(table_length)
         if len(table) != table_length:
             fail("truncated block table")
@@ -482,7 +239,7 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
         ids: list[str] = []
         ncfs: list[int] = []
         cutoffs: list[int] = []
-        expected_offset = 160 + table_length
+        expected_offset = SPARSE_HEADER.size + table_length
         csf_sum = 0
         for block_index in range(header["block_count"]):
             entry = SPARSE_BLOCK_ENTRY.unpack_from(table, block_index * 88)
@@ -519,9 +276,7 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
                               + 4 * block["group_count"] + 7) // 8) * 8
             if block["sparse_offset"] != expected_offset:
                 fail(f"block {block_index + 1}: sparse offset is not contiguous")
-            if block["directory_offset"] != block["sparse_offset"] + sparse_len:
-                fail(f"block {block_index + 1}: directory offset mismatch")
-            if block["data_offset"] != block["directory_offset"] + directory_len:
+            if block["data_offset"] != block["sparse_offset"] + sparse_len:
                 fail(f"block {block_index + 1}: data offset mismatch")
             count = block["contribution_count"]
             if count == 0:
@@ -532,7 +287,9 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
                 data_len = full * (((4 * capacity + 7) // 8) * 8 + 8 * capacity)
                 if remainder:
                     data_len += ((4 * remainder + 7) // 8) * 8 + 8 * remainder
-            if block["block_end"] != block["data_offset"] + data_len:
+            if block["directory_offset"] != block["data_offset"] + data_len:
+                fail(f"block {block_index + 1}: directory offset mismatch")
+            if block["block_end"] != block["directory_offset"] + directory_len:
                 fail(f"block {block_index + 1}: block end mismatch")
             if block["block_end"] > header["footer_start"]:
                 fail(f"block {block_index + 1}: block extends beyond footer")
@@ -639,7 +396,7 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
             expected_offset = block["block_end"]
         if expected_offset != header["footer_start"] or csf_sum != header["csf_count"]:
             fail("block totals differ from header or footer")
-    basis_id = bytes(header["basis_sha256"]).hex()
+    basis_id = header["basis_sha256"].decode("ascii")
     header_object = Header(
         header["block_count"], header["rank"], header["rank_count"], header["electron_count"],
         header["csf_count"], header["orbital_count"], bool(header["interaction_flags"] & 1),
@@ -698,26 +455,11 @@ def parse_rank_map(path: Path) -> dict[int, Path]:
     return mapping
 
 
-def indexed_shard_paths(directory: Path) -> list[Path]:
-    """Choose one layout for the dataset, with numbered rank directories taking precedence."""
-    nested = []
-    for path in directory.glob("[0-9]*/mpi_*.spin-angular-index"):
-        match = MPI_SHARD_NAME.fullmatch(path.name)
-        if match and path.parent.name.isdecimal():
-            if path.parent.name != match[1]:
-                raise SpinAngularError(f"{path}: directory rank does not match filename")
-            nested.append(path)
-    if nested:
-        return sorted(nested)
-    return sorted(path for path in directory.glob("mpi_*.spin-angular-index") if MPI_SHARD_NAME.fullmatch(path.name))
-
-
 def sparse_master_groups(
     shard: SparseMasterShard, unit: int, keyorb: int
 ) -> Iterator[tuple[int, int, Array, Array]]:
     if keyorb != shard.radix:
         raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
-    channels = len(shard.channel_offsets[0]) - 1
     if not 31 <= unit <= shard.kmax + 32:
         raise SpinAngularError(f"{shard.prefix}: channel {unit} outside available range")
     slot = unit - 31
@@ -740,89 +482,6 @@ def sparse_master_groups(
             columns = sparse.columns(local_indices)
             pairs = columns * (sparse.ncf + 1) + sparse.rows[local_indices]
             yield block_index, label, pairs, np.asarray(coefficients[start:stop], dtype=np.float64)
-
-
-def serial_block_records(
-    r: Records, sparse: SparseBlock, unit: int, block: int, keyorb: int, nw: int
-) -> Iterator[OrderedRecord]:
-    b, ncf, count = r.tagged(3)
-    if (b, ncf) != (block, sparse.ncf) or count < 0:
-        r.fail(f"invalid coefficient block {block}")
-    dtype = np.dtype([("column", r.idtype), ("index", r.idtype), ("value", r.endian + "f8")])
-    total, previous = 0, 0
-    while True:
-        label, size = r.ints(2)
-        if (label, size) == (0, 0):
-            break
-        if label <= previous or size <= 0 or size > count - total:
-            r.fail("invalid label order / contribution count")
-        if any(i < 1 or i > nw for i in orbitals(label, unit, keyorb)):
-            r.fail(f"label {label} has invalid orbital indices; check --keyorb")
-        previous = label
-        data = np.frombuffer(r.record(size * dtype.itemsize), dtype)
-        indices = data["index"].astype(np.int64)
-        if np.any(indices < 1) or np.any(indices > sparse.rows.size):
-            raise SpinAngularError(f"{r.path}: coefficient index outside sparse structure")
-        positions = indices - 1
-        columns = sparse.columns(positions)
-        if np.any(columns != data["column"]):
-            raise SpinAngularError(f"{r.path}: coefficient column disagrees with sparse index")
-        values = np.asarray(data["value"], dtype=np.float64)
-        if not np.all(np.isfinite(values)):
-            raise SpinAngularError(f"{r.path}: non-finite angular coefficient")
-        bits = np.ascontiguousarray(values).view(np.uint64)
-        rows = sparse.rows[positions]
-        for i in range(size):
-            yield OrderedRecord(
-                block, unit, label, int(columns[i]), int(rows[i]), int(indices[i]),
-                i + 1, int(bits[i]),
-            )
-        total += size
-    if total != count:
-        r.fail(f"NCOEFF={count}, parsed {total} contributions")
-
-
-def indexed_block_records(
-    stream: BinaryIO, shard: IndexedShard, unit: int, block: int, keyorb: int
-) -> Iterator[OrderedRecord]:
-    if keyorb != shard.radix:
-        raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
-    channel = shard.channels[block - 1][unit - 31]
-    sparse = shard.blocks[block - 1]
-    dtype = np.dtype([("column", shard.endian + "i4"), ("index", shard.endian + "i4"),
-                      ("value", shard.endian + "f8")])
-    remaining, position, previous = channel.contributions, channel.position, 0
-    for index in range(channel.first, channel.first + channel.groups):
-        stream.seek(shard.directory_position - 1 + (index - 1) * 32)
-        payload = stream.read(32)
-        if len(payload) != 32:
-            raise SpinAngularError(f"{shard.prefix}: truncated indexed group directory")
-        offset, length, label, count = struct.unpack(shard.endian + "4q", payload)
-        if offset != position or not 0 < count <= remaining or length != 16 * count or label <= previous:
-            raise SpinAngularError(f"{shard.prefix}: invalid indexed integral group")
-        if any(i < 1 or i > shard.header.nw for i in orbitals(label, unit, keyorb)):
-            raise SpinAngularError(f"{shard.prefix}: indexed group label outside orbital basis")
-        stream.seek(offset - 1)
-        data = np.fromfile(stream, dtype, count)
-        if data.size != count:
-            raise SpinAngularError(f"{shard.prefix}: truncated indexed coefficient payload")
-        checked_contributions(sparse, data, shard.prefix)
-        indices = data["index"].astype(np.int64)
-        positions = indices - 1
-        columns = sparse.columns(positions)
-        rows = sparse.rows[positions]
-        values = np.asarray(data["value"], dtype=np.float64)
-        bits = np.ascontiguousarray(values).view(np.uint64)
-        for i in range(count):
-            yield OrderedRecord(
-                block, unit, label, int(columns[i]), int(rows[i]), int(indices[i]),
-                i + 1, int(bits[i]),
-            )
-        remaining -= count
-        position += length
-        previous = label
-    if remaining:
-        raise SpinAngularError(f"{shard.prefix}: indexed channel contribution total mismatch")
 
 
 def sparse_master_block_records(
@@ -858,7 +517,7 @@ def sparse_master_block_records(
 
 
 class Dataset:
-    """A complete serial set, sparse master file, or MPI rank collection."""
+    """One ANG-CSFS file or a complete set of MPI shards."""
 
     def __init__(self, source: Path, rank_paths: Mapping[int, Path] | None = None):
         self.source = source
@@ -873,196 +532,34 @@ class Dataset:
             return
         if not source.is_dir():
             raise SpinAngularError(f"{source}: no such spin-angular input")
-        channels = {Path(path.name) for path in source.glob("spin-angular.[0-9][0-9]")}
-        indexed_paths = indexed_shard_paths(source)
-        sparse_shards = sparse_master_shard_paths(source)
-        sparse_serial = serial_sparse_master_paths(source)
-        if indexed_paths:
-            if channels or sparse_shards or sparse_serial:
-                raise SpinAngularError(f"{source}: mixed spin-angular file layouts")
-            self.load_indexed(indexed_paths)
-            return
-        if sparse_shards:
-            if channels or sparse_serial:
-                raise SpinAngularError(f"{source}: mixed spin-angular file layouts")
-            self.load_sparse_shard_entries([(None, path) for path in sparse_shards])
-            return
-        if sparse_serial:
-            if channels:
-                raise SpinAngularError(f"{source}: mixed sequential and sparse spin-angular file sets")
-            if len(sparse_serial) > 1:
-                names = ", ".join(sorted(path.name for path in sparse_serial))
-                raise SpinAngularError(
-                    f"{source}: multiple serial spin-angular files ({names}); specify one explicitly"
-                )
-            self.load_sparse_serial(sparse_serial[0])
-            return
-        path = source / "spin-angular.30"
-        if Path(path.name) not in channels:
+        shards = sparse_master_shard_paths(source)
+        serial = serial_sparse_master_paths(source)
+        if shards and serial:
+            raise SpinAngularError(f"{source}: mixed serial and MPI files")
+        if shards:
+            self.load_sparse_shard_entries([(None, path) for path in shards])
+        elif len(serial) == 1:
+            self.load_sparse_serial(serial[0])
+        elif serial:
+            raise SpinAngularError(f"{source}: multiple serial spin-angular files; specify one explicitly")
+        else:
             raise SpinAngularError(f"{source}: no spin-angular structure files")
-        self.load_serial_directory(source, channels)
 
     def load_file(self, path: Path) -> None:
-        self.directory = path.parent
-        name = path.name
-        if name.endswith(".spin-angular-index"):
-            raise SpinAngularError(f"{path}: MPI indexed shard requires a root directory or rank map")
-        if SPARSE_SHARD_NAME.fullmatch(name):
+        if SPARSE_SHARD_NAME.fullmatch(path.name):
             raise SpinAngularError(f"{path}: MPI sparse shard requires a root directory or rank map")
-        if name.endswith(".spin-angular"):
-            self.load_sparse_serial(path)
-            return
-        if name == "spin-angular.30":
-            channels = {Path(item.name) for item in path.parent.glob("spin-angular.[0-9][0-9]")}
-            self.load_serial_directory(path.parent, channels)
-            return
-        if re.fullmatch(r"spin-angular\.[0-9][0-9]", name):
-            raise SpinAngularError(f"{path}: specify spin-angular.30 as the serial master file")
-        raise SpinAngularError(f"{path}: unrecognized spin-angular input")
+        if path.suffix != ".spin-angular":
+            raise SpinAngularError(f"{path}: unrecognized spin-angular input")
+        self.load_sparse_serial(path)
 
     def load_rank_paths(self, rank_paths: Mapping[int, Path]) -> None:
         mapping = {int(rank): Path(path) for rank, path in rank_paths.items()}
         if not mapping or sorted(mapping) != list(range(len(mapping))):
             raise SpinAngularError("rank map must contain contiguous ranks from zero")
-        kinds = set()
         for rank, path in mapping.items():
-            if not path.is_file():
-                raise SpinAngularError(f"rank {rank}: missing shard {path}")
-            if path.name.endswith(".spin-angular-index"):
-                kinds.add("indexed")
-            elif path.name.endswith(".spin-angular"):
-                kinds.add("sparse")
-            else:
-                raise SpinAngularError(f"rank {rank}: unsupported shard filename {path.name}")
-        if len(kinds) != 1:
-            raise SpinAngularError("rank map mixes indexed and sparse shards")
-        if kinds == {"indexed"}:
-            self.load_indexed([], expected_ranks=mapping)
-        else:
-            self.load_sparse_shard_entries([(rank, path) for rank, path in sorted(mapping.items())])
-
-    def load_serial_directory(self, directory: Path, channels: set[Path]) -> None:
-        path = directory / "spin-angular.30"
-        self.directory = directory
-        self.format = "serial"
-        self.shards = []
-        self.paths = []
-        with path.open("rb") as stream:
-            r = Records(path, stream, True)
-            ncore, nblock, kmax = r.ints(3)
-            if not (ncore >= 0 and 1 <= nblock <= r.size // r.int_width and 0 <= kmax <= 67):
-                r.fail("invalid structure preamble")
-            ncfs = r.ints(nblock)
-            try:
-                raw_ids = r.record(8 * nblock).decode("ascii")
-            except UnicodeDecodeError as exc:
-                raise SpinAngularError(f"{path}: non-ASCII block IDs") from exc
-            ids = tuple(raw_ids[i : i + 8].strip() for i in range(0, len(raw_ids), 8))
-            h = header(r, 30)
-            if h.nblock != nblock or sum(ncfs) != h.ncf or min(ncfs) <= 0 or ncore > h.nw:
-                r.fail("inconsistent block counts / core size")
-            if max(ncfs) > 3_037_000_498:
-                r.fail("CSF count exceeds safe int64 pair-key capacity")
-            meta = (ncore, ncfs, ids, kmax, h.semantics())
-            if h.rank != 0 or h.nprocs != 1:
-                r.fail("expected serial rank layout")
-            self.metadata = meta
-            self.ncore, self.ncfs, self.ids, self.kmax = ncore, ncfs, ids, kmax
-            self.header = h
-            self.cutoffs = None
-            blocks = []
-            for block, ncf in enumerate(ncfs, 1):
-                if r.tagged(2) != (block, ncf):
-                    r.fail(f"unexpected structure block {block}")
-                (nnz,) = r.ints(1)
-                ncolumns = max(0, (ncf - h.rank - 1) // h.nprocs + 1)
-                if nnz < ncolumns:
-                    r.fail("too few sparse entries (diagonals must be present)")
-                data = np.frombuffer(r.record((ncolumns + nnz) * r.int_width), r.idtype)
-                columns = np.arange(h.rank + 1, ncf + 1, h.nprocs, dtype=np.int64)
-                ends, rows = data[: columns.size], data[columns.size :]
-                if columns.size:
-                    if ends[0] <= 0 or ends[-1] != nnz or np.any(ends[1:] <= ends[:-1]):
-                        r.fail("invalid sparse column endpoints")
-                    if np.any(rows[ends - 1] != columns):
-                        r.fail("missing diagonal at end of sparse column")
-                elif nnz:
-                    r.fail("nonempty structure on rank with no columns")
-                sparse = SparseBlock(ncf, h.rank, h.nprocs, ends, rows)
-                for start in range(0, nnz, CHUNK):
-                    stop = min(start + CHUNK, nnz)
-                    cols = sparse.columns(np.arange(start, stop, dtype=np.int64))
-                    if np.any(rows[start:stop] < 1) or np.any(rows[start:stop] > cols):
-                        r.fail("row outside lower CSF triangle")
-                pairs = sparse.pairs()
-                pairs.sort()
-                if np.any(pairs[1:] == pairs[:-1]):
-                    r.fail("duplicate sparse CSF pair")
-                blocks.append(sparse)
-            r.eof()
-            self.shards.append(Shard(path.with_suffix(""), h, blocks))
-        expected = {Path(f"spin-angular.{unit}") for unit in range(30, self.kmax + 33)}
-        channels = {p for p in channels if int(p.suffix[1:]) <= self.kmax + 32}
-        if channels != expected:
-            raise SpinAngularError(
-                f"{directory}: incomplete/unexpected file set; "
-                f"missing={sorted(expected - channels)}, extra={sorted(channels - expected)}"
-            )
-        self.paths = [directory / name for name in sorted(expected)]
-
-    def load_indexed(self, paths: list[Path], expected_ranks: Mapping[int, Path] | None = None) -> None:
-        self.format = "indexed"
-        entries: list[tuple[int, Path, IndexedShard]] = []
-        if expected_ranks is None:
-            first_path = next((path for path in paths if path.name == "mpi_000.spin-angular-index"), None)
-            if first_path is None:
-                raise SpinAngularError(f"{self.directory}: missing indexed shard for rank 0")
-            first, first_metadata = read_indexed_shard(first_path)
-            entries.append((0, first_path, first))
-            for path in paths:
-                if path == first_path:
-                    continue
-                rank = int(path.stem.removeprefix("mpi_"))
-                if rank >= first.header.nprocs:
-                    continue
-                shard, _ = read_indexed_shard(path)
-                if rank != shard.header.rank:
-                    raise SpinAngularError(f"{path}: filename rank does not match header")
-                entries.append((rank, path, shard))
-            self.metadata = first_metadata
-            self.ncore, self.ncfs, self.ids, self.kmax, _ = first_metadata
-            self.header = first.header
-            self.cutoffs = first.cutoffs
-        else:
-            for rank, path in sorted(expected_ranks.items()):
-                shard, _ = read_indexed_shard(path)
-                if shard.header.rank != rank:
-                    raise SpinAngularError(f"{path}: mapped rank {rank} does not match header")
-                entries.append((rank, path, shard))
-            entries.sort(key=lambda item: item[0])
-            if not entries or entries[0][0] != 0:
-                raise SpinAngularError("rank map contains no rank 0 shard")
-            first = entries[0][2]
-            self.metadata = self._read_indexed_metadata(entries[0][1])
-            self.ncore, self.ncfs, self.ids, self.kmax, _ = self.metadata
-            self.header = first.header
-            self.cutoffs = first.cutoffs
-        self.shards = []
-        self.paths = []
-        source_dir = self.directory
-        for rank, path, shard in entries:
-            _, metadata = (self.metadata, self.metadata) if rank == 0 else read_indexed_shard(path)
-            if (metadata != self.metadata or shard.header.nprocs != self.header.nprocs
-                    or (shard.generation, shard.header.basis_id, shard.cutoffs, shard.radix, shard.endian)
-                    != (first.generation, first.header.basis_id, first.cutoffs, first.radix, first.endian)):
-                raise SpinAngularError(f"{path}: inconsistent indexed shard metadata")
-            self.paths.append(path)
-            self.shards.append(shard)
-        self.shards.sort(key=lambda item: item.header.rank)
-        if len(self.shards) != self.header.nprocs or any(
-            shard.header.rank != index for index, shard in enumerate(self.shards)
-        ):
-            raise SpinAngularError(f"{source_dir}: missing or duplicate indexed ranks")
+            if not path.is_file() or path.suffix != ".spin-angular":
+                raise SpinAngularError(f"rank {rank}: missing or unsupported ANG-CSFS shard {path}")
+        self.load_sparse_shard_entries(sorted(mapping.items()))
 
     def load_sparse_serial(self, path: Path) -> None:
         shard = read_sparse_master_shard(path)
@@ -1123,10 +620,6 @@ class Dataset:
             raise SpinAngularError(f"{self.directory}: missing or duplicate sparse ranks")
 
     @staticmethod
-    def _read_indexed_metadata(path: Path) -> tuple[Any, ...]:
-        return read_indexed_shard(path)[1]
-
-    @staticmethod
     def _sparse_metadata(shard: SparseMasterShard) -> tuple[Any, ...]:
         return (
             shard.core, tuple(block.ncf for block in shard.blocks), shard.ids,
@@ -1171,31 +664,9 @@ class Dataset:
         pairs.sort()
         return pairs
 
-    def _shard_groups(self, shard: Shard, unit: int, keyorb: int) -> Iterator[tuple[int, int, Array, Array]]:
-        if isinstance(shard, SparseMasterShard):
-            yield from sparse_master_groups(shard, unit, keyorb)
-            return
-        if isinstance(shard, IndexedShard):
-            with shard.prefix.open("rb") as stream:
-                for block in range(1, self.header.nblock + 1):
-                    for label, pairs, values in indexed_coefficient_groups(stream, shard, unit, block, keyorb):
-                        yield block, label, pairs, values
-            return
-        path = shard.prefix.with_name(f"{shard.prefix.name}.{unit}")
-        with path.open("rb") as stream:
-            r = Records(path, stream, False)
-            if header(r, unit) != shard.header:
-                r.fail("coefficient header differs from the structure channel (.30)")
-            for block in range(1, self.header.nblock + 1):
-                for label, pairs, values in coefficient_groups(
-                    r, shard.blocks[block - 1], unit, block, keyorb, self.header.nw
-                ):
-                    yield block, label, pairs, values
-            r.eof()
-
     def groups(self, unit: int, keyorb: int) -> Iterator[tuple[int, int, Array, Array]]:
         """Yield (block, label, CSF pair keys, coefficients), one label at a time."""
-        streams = [iter(self._shard_groups(shard, unit, keyorb)) for shard in self.shards]
+        streams = [iter(sparse_master_groups(shard, unit, keyorb)) for shard in self.shards]
         heap: list[tuple[int, int, int, Array, Array]] = []
         for index, source in enumerate(streams):
             item = next(source, None)
@@ -1213,70 +684,25 @@ class Dataset:
                     heapq.heappush(heap, (item[0], item[1], index, item[2], item[3]))
             yield block, label, np.concatenate(pairs), np.concatenate(values)
 
-    def _shard_events(self, shard: Shard, keyorb: int) -> Iterator[tuple[str, Any]]:
+    def _shard_events(self, shard: SparseMasterShard, keyorb: int) -> Iterator[tuple[str, Any]]:
         rank = shard.header.rank
-        if isinstance(shard, SparseMasterShard):
-            if keyorb != shard.radix:
-                raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
-            channels = len(shard.channel_offsets[0]) - 1
-            for block in range(1, self.header.nblock + 1):
-                sparse = shard.blocks[block - 1]
-                yield "block", {
-                    "kind": "block", "rank": rank, "block": block,
-                    "csf_count": sparse.ncf,
-                    "column_ends": [0] + [int(value) for value in sparse.ends],
-                    "rows": [int(value) for value in sparse.rows],
-                }
-                for slot in range(channels):
-                    unit = 31 + slot
-                    yield "channel", {"kind": "channel", "rank": rank,
-                                      "block": block, "channel": unit}
-                    for record in sparse_master_block_records(shard, block, unit, keyorb):
-                        yield "record", record
-            return
-        if isinstance(shard, IndexedShard):
-            if keyorb != shard.radix:
-                raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
-            with shard.prefix.open("rb") as stream:
-                for block in range(1, self.header.nblock + 1):
-                    sparse = shard.blocks[block - 1]
-                    yield "block", {
-                        "kind": "block", "rank": rank, "block": block,
-                        "csf_count": sparse.ncf,
-                        "column_ends": [0] + [int(value) for value in sparse.ends],
-                        "rows": [int(value) for value in sparse.rows],
-                    }
-                    for unit in range(31, self.kmax + 33):
-                        yield "channel", {"kind": "channel", "rank": rank,
-                                          "block": block, "channel": unit}
-                        for record in indexed_block_records(stream, shard, unit, block, keyorb):
-                            yield "record", record
-            return
-        with ExitStack() as stack:
-            readers: dict[int, Records] = {}
-            for unit in range(31, self.kmax + 33):
-                path = shard.prefix.with_name(f"{shard.prefix.name}.{unit}")
-                r = Records(path, stack.enter_context(path.open("rb")), False)
-                if header(r, unit) != shard.header:
-                    r.fail("coefficient header differs from the structure channel (.30)")
-                readers[unit] = r
-            for block in range(1, self.header.nblock + 1):
-                sparse = shard.blocks[block - 1]
-                yield "block", {
-                    "kind": "block", "rank": rank, "block": block,
-                    "csf_count": sparse.ncf,
-                    "column_ends": [0] + [int(value) for value in sparse.ends],
-                    "rows": [int(value) for value in sparse.rows],
-                }
-                for unit in range(31, self.kmax + 33):
-                    yield "channel", {"kind": "channel", "rank": rank,
-                                      "block": block, "channel": unit}
-                    for record in serial_block_records(
-                        readers[unit], sparse, unit, block, keyorb, self.header.nw
-                    ):
-                        yield "record", record
-            for r in readers.values():
-                r.eof()
+        if keyorb != shard.radix:
+            raise SpinAngularError(f"{shard.prefix}: orbital label radix is {shard.radix}; check --keyorb")
+        channels = len(shard.channel_offsets[0]) - 1
+        for block in range(1, self.header.nblock + 1):
+            sparse = shard.blocks[block - 1]
+            yield "block", {
+                "kind": "block", "rank": rank, "block": block,
+                "csf_count": sparse.ncf,
+                "column_ends": [0] + [int(value) for value in sparse.ends],
+                "rows": [int(value) for value in sparse.rows],
+            }
+            for slot in range(channels):
+                unit = 31 + slot
+                yield "channel", {"kind": "channel", "rank": rank,
+                                  "block": block, "channel": unit}
+                for record in sparse_master_block_records(shard, block, unit, keyorb):
+                    yield "record", record
 
     def ordered_events(self, keyorb: int) -> Iterator[tuple[str, int, Any]]:
         """Yield block markers, channel markers and ordered contribution records per shard."""
@@ -1285,7 +711,7 @@ class Dataset:
             for event, payload in self._shard_events(shard, keyorb):
                 yield event, rank, payload
 
-    def ordered_records(self, shard: Shard, keyorb: int) -> Iterator[OrderedRecord]:
+    def ordered_records(self, shard: SparseMasterShard, keyorb: int) -> Iterator[OrderedRecord]:
         for event, payload in self._shard_events(shard, keyorb):
             if event == "record":
                 yield payload
@@ -1304,45 +730,6 @@ def orbitals(label: int, unit: int, keyorb: int) -> tuple[int, ...]:
     a, c = divmod(ac, keyorb)
     b, d = divmod(bd, keyorb)
     return a, b, c, d
-
-
-def coefficient_groups(
-    r: Records, sparse: SparseBlock, unit: int, block: int, keyorb: int, nw: int
-) -> Iterator[tuple[int, Array, Array]]:
-    b, ncf, count = r.tagged(3)
-    if (b, ncf) != (block, sparse.ncf) or count < 0:
-        r.fail(f"invalid coefficient block {block}")
-    dtype = np.dtype(
-        [("column", r.idtype), ("index", r.idtype), ("value", r.endian + "f8")]
-    )
-    total, previous = 0, 0
-    while True:
-        label, size = r.ints(2)
-        if (label, size) == (0, 0):
-            break
-        if label <= previous or size <= 0 or size > count - total:
-            r.fail("invalid label order / contribution count")
-        if any(i < 1 or i > nw for i in orbitals(label, unit, keyorb)):
-            r.fail(f"label {label} has invalid orbital indices; check --keyorb")
-        previous = label
-        data = np.frombuffer(r.record(size * dtype.itemsize), dtype)
-        pairs, values = checked_contributions(sparse, data, r.path)
-        total += size
-        yield label, pairs, values
-    if total != count:
-        r.fail(f"NCOEFF={count}, parsed {total} contributions")
-
-
-def checked_contributions(sparse: SparseBlock, data: Array, path: Path) -> tuple[Array, Array]:
-    positions = data["index"].astype(np.int64) - 1
-    if np.any(positions < 0) or np.any(positions >= sparse.rows.size):
-        raise SpinAngularError(f"{path}: coefficient index outside sparse structure")
-    cols = sparse.columns(positions)
-    if np.any(cols != data["column"]):
-        raise SpinAngularError(f"{path}: coefficient column disagrees with sparse index")
-    if not np.all(np.isfinite(data["value"])):
-        raise SpinAngularError(f"{path}: non-finite angular coefficient")
-    return cols * (sparse.ncf + 1) + sparse.rows[positions], data["value"]
 
 
 def canonical(pairs: Array, values: Array, sum_duplicates: bool) -> tuple[Array, Array]:
@@ -1692,7 +1079,7 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(command)
         p.add_argument(
             "reference", type=Path,
-            help="MC2/sparse directory, explicit master file, or JSON rank-path map",
+            help="ANG-CSFS directory, explicit master file, or JSON rank-path map",
         )
         p.add_argument(
             "--keyorb",
@@ -1745,8 +1132,7 @@ def main(argv: list[str] | None = None) -> int:
             other = load_dataset(args.candidate, args.candidate_rank_map)
             if other.header.nw >= args.keyorb:
                 raise SpinAngularError("candidate NW must be less than --keyorb")
-            indexed = isinstance(dataset.shards[0], IndexedShard) and isinstance(other.shards[0], IndexedShard)
-            identity = {"status": "indexed_basis_sha256_identical" if indexed else "basis_sha256_identical",
+            identity = {"status": "basis_sha256_identical",
                         "sha256": dataset.header.basis_id}
             result = compare(
                 dataset,

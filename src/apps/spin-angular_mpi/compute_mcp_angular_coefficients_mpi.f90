@@ -58,7 +58,7 @@ contains
         type(mpi_comm), intent(in) :: memory_domain
         type(sort_policy), intent(in) :: policy
         integer, intent(in) :: symmetry_block_index,report_mode
-        type(angular_writer), intent(inout) :: output
+        type(angular_writer), target, intent(inout) :: output
         type(angular_parent), intent(inout) :: reuse
         integer(int64) :: reused_pairs, generated_pairs
         integer :: local_column, parent_row
@@ -89,7 +89,7 @@ contains
         ! Track this rank's contribution count separately for each V channel.
         stage_start_count = stage_clock()
         if (csf_count >= huge(0)-mpi_process_count) &
-            call fail_input_io_mpi(0,output%unit, "spin-angular CSF column loop exceeds integer range")
+            call fail_input_io_mpi(0,output%stream%handle(), "spin-angular CSF column loop exceeds integer range")
         first_bra_csf_column_index = 1 + mpi_rank
         matrix_element_position = 0
         retained_columns = 0_int64
@@ -103,10 +103,10 @@ contains
             mpi_rank,mpi_process_count,csf_count,local_csf_ranks,output%sort_capacity)
         output%adaptive = policy%mode /= report_policy
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
-            min(batch_capacity,output%sort_capacity),canonical=.true.,limit=output%sort_capacity,adaptive=output%adaptive)
+            min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
-            batch_capacity,output%unit,output%next_position+4_int64)
+            batch_capacity,output%stream,output%next_position+4_int64)
         if (reuse%block > 0) then
             call reuse%dataset%select_block(reuse%block)
             associate(parent=>reuse%dataset%current)
@@ -214,13 +214,13 @@ contains
                                 increment_matrix_position = .false.
                             end if
                             if (multipole_rank < 0 .or. multipole_rank > max_coulomb_multipole_rank) &
-                                call fail_input_io_mpi(0,output%unit, "spin-angular multipole channel out of range")
+                                call fail_input_io_mpi(0,output%stream%handle(), "spin-angular multipole channel out of range")
                             first_orbital_pair_label = orbital_a * orbital_index_radix + orbital_c
                             second_orbital_pair_label = orbital_b * orbital_index_radix + orbital_d
                             packed_orbital_label_wide = int(min(first_orbital_pair_label,second_orbital_pair_label),int64) * &
                                 orbital_index_radix_squared + max(first_orbital_pair_label,second_orbital_pair_label)
                             if (packed_orbital_label_wide <= 0 .or. packed_orbital_label_wide > huge(packed_orbital_label)) &
-                                call fail_input_io_mpi(0,output%unit, "spin-angular orbital label exceeds integer range")
+                                call fail_input_io_mpi(0,output%stream%handle(), "spin-angular orbital label exceeds integer range")
                             packed_orbital_label = int(packed_orbital_label_wide)
                             call store_contribution(32+multipole_rank, packed_orbital_label, two_electron_angular_coefficient)
                         end if
@@ -270,14 +270,14 @@ contains
         end do
         stage_start_count = stage_clock()
         call output%end_block()
-        call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="CSF--ANG")
+        call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
         if (allocated(reuse%blocks)) call report_pair_counts("LBL",symmetry_block_index,mpi_rank,reused_pairs, &
             "regular_pair_visits",generated_pairs)
         ! Reduce the T and V counts only after all local channels have been sorted and written.
         local_sorted_counts = [channels(31)%appended, sum(channels(32:)%appended)]
         call mpi_reduce(local_sorted_counts, block_sorted_counts, size(local_sorted_counts), mpi_integer8, mpi_sum, &
             0, mpi_comm_world, reduction_status)
-        if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, output%unit, &
+        if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, output%stream%handle(), &
             "spin-angular sort summary reduction")
         if (mpi_rank == 0) then
             call report_sorted_coefficients(symmetry_block_index, block_sorted_counts(1), block_sorted_counts(2))

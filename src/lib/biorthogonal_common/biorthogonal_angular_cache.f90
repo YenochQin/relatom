@@ -1,10 +1,10 @@
 ! Validate completed biorthogonal angular caches. MPI callers use a private file per rank.
 module biorthogonal_angular_cache
     use input_error_handling, only: fail_file_io
-    use iso_fortran_env, only: int8, int32, int64, real64, file_storage_size
-    use iso_c_binding, only: c_int, c_null_char
-    use state_file_services, only: lock_state_files, unlock_state_files
-    use posix_services, only: publish_receipt
+    use iso_fortran_env, only: int32, int64, real64
+    use binary_stream_writer, only: stream_writer, stream_error, require_stream
+    use binary_stream_codec, only: check_native_input, checked_align8
+    use binary_stream_publish, only: clean_staging
     use grasp_parameters, only: orbital_index_radix
     use biorthogonal_orbital_order, only: initial_orbital_order_code, final_orbital_order_code
     use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
@@ -19,12 +19,10 @@ module biorthogonal_angular_cache
     public :: angular_cache_key, current_cache_key, probe_cache_file, open_cache_file, finish_cache_file
 
     ! One private cache is open at a time. Scratch units have no publication path.
-    character(:), allocatable :: staging_path, cache_path
-
-    integer(c_int) :: writer_lock = -1
-    character(4), parameter :: layout = "COLS"
-    character(8), parameter :: stream_magic = "BIO-TRAN"
-    integer(int32), parameter :: byte_order = int(z'01020304',int32)
+    public :: cache_output, cache_offsets, start_cache_block, fail_cache_output
+    type(stream_writer) :: cache_output
+    integer(int64), allocatable :: cache_offsets(:,:)
+    character(8), parameter :: stream_magic = "BIO-COLS"
     integer(int64), parameter :: footer_bytes = 24_int64
 
     ! Serialize fields explicitly, never the in-memory representation of this type.
@@ -41,7 +39,6 @@ contains
         integer, intent(in) :: side, ranks, rank
         type(angular_cache_key) :: key
 
-        call check_stream_encoding()
         key%side = side
         key%order_codes = [initial_orbital_order_code, final_orbital_order_code]
         key%radix = orbital_index_radix
@@ -61,18 +58,10 @@ contains
         end if
     end function current_cache_key
 
-    subroutine check_stream_encoding()
-        use ieee_arithmetic, only: ieee_support_datatype
-        if (file_storage_size /= 8 .or. kind(0) /= int32 .or. storage_size('a') /= 8 .or. &
-            .not.ieee_support_datatype(0.0_real64) .or. &
-            any(transfer(byte_order,[0_int8]) /= [4_int8,3_int8,2_int8,1_int8])) &
-            error stop "BIO-TRAN requires little-endian int32 and IEEE binary64"
-    end subroutine
-
     function header_fields(key) result(fields)
         type(angular_cache_key), intent(in) :: key
-        integer(int32) :: fields(12)
-        fields = [byte_order, key%side, key%order_codes, key%radix, key%dimensions, &
+        integer(int32) :: fields(11)
+        fields = [key%side, key%order_codes, key%radix, key%dimensions, &
             transition_block_count, kappa_group_count, key%selection_count]
     end function
 
@@ -81,23 +70,28 @@ contains
         integer, intent(in) :: unit
         type(angular_cache_key), intent(in) :: key
         character(8) :: magic
-        character(4) :: stored_layout
-        integer(int8) :: marker(4)
+        integer :: pad
+        type(stream_error) :: error
         character(64) :: basis
-        integer(int32) :: fields(12), groups(kappa_group_count), selection(max(0,key%selection_count))
+        integer(int32) :: fields(11), groups(kappa_group_count), selection(max(0,key%selection_count))
         integer :: status
 
         valid = .false.
+        call check_native_input(unit,error)
+        if (error%code /= 0) call fail_file_io(error%operation,error%code,error%message)
         read(unit,pos=1,iostat=status) magic
         if (status /= 0) return
         if (magic /= stream_magic) return
-        read(unit,iostat=status) marker,fields(2:),basis
+        read(unit,iostat=status) basis,fields
         if (status /= 0) return
-        fields(1) = transfer(marker,0_int32)
         if (any(fields /= header_fields(key)) .or. basis /= key%basis) return
-        read(unit,iostat=status) groups,selection,stored_layout
+        read(unit,iostat=status) groups,selection
         if (status /= 0) return
-        if (stored_layout /= layout) return
+        if (mod(size(fields)+size(groups)+size(selection),2) /= 0) then
+            read(unit,iostat=status) pad
+            if (status /= 0) return
+            if (pad /= 0) return
+        end if
         valid = all(groups == key%groups(:size(groups))) .and. all(selection == key%selection(:size(selection)))
     end function
 
@@ -107,22 +101,41 @@ contains
         integer, intent(in) :: unit
         integer(int64), intent(out) :: generation(2)
         integer(int64) :: file_bytes, completion_size, cursor
-        integer :: status, block_index, group, rows, previous, i, last_label, last_offset, p, q
-        integer(int32) :: stored_rows, pairs, records, label, offset, bra(4096), ket(4096)
+        integer :: status, block_index, group, rows, previous, last_label, p, q, pad
+        integer(int64) :: i, last_offset, offset, records, pairs, stored_rows, directory
+        integer(int64), allocatable :: offsets(:,:)
+        integer(int32) :: label, bra(4096), ket(4096)
         integer :: n
         real(real64) :: weight(4096)
 
         valid = .false.
         inquire(unit=unit,size=file_bytes,iostat=status)
         if (status /= 0) return
+        directory = file_bytes-footer_bytes-8_int64*(1+kappa_group_count)*transition_block_count
+        if (directory < 0 .or. mod(directory,8_int64) /= 0) return
+        allocate(offsets(0:kappa_group_count,transition_block_count),stat=status)
+        if (status /= 0) call fail_file_io("Allocate BIO-COLS index",status,"Insufficient storage")
+        inquire(unit=unit,pos=cursor,iostat=status)
+        if (status /= 0) return
+        read(unit,pos=directory+1,iostat=status) offsets, generation, completion_size
+        if (status /= 0) return
+        if (completion_size /= file_bytes) return
+        read(unit,pos=cursor,iostat=status)
+        if (status /= 0) return
         previous = 0
         do block_index = 1,transition_block_count
             rows = cumulative_csf_counts(block_index)-previous
             previous = cumulative_csf_counts(block_index)
+            inquire(unit=unit,pos=cursor,iostat=status)
+            if (status /= 0) return
+            if (offsets(0,block_index) /= cursor-1) return
             read(unit,iostat=status) stored_rows
             if (status /= 0) return
             if (stored_rows /= rows) return
             do group = 1,kappa_group_count
+                inquire(unit=unit,pos=cursor,iostat=status)
+                if (status /= 0) return
+                if (offsets(group,block_index) /= cursor-1) return
                 read(unit,iostat=status) pairs, records
                 if (status /= 0) return
                 if (pairs < 0 .or. pairs > orbital_count*(orbital_count-1)) return
@@ -130,7 +143,7 @@ contains
                 if (int(records,int64) > int(rows,int64)*(rows-1)) return
                 inquire(unit=unit,pos=cursor,iostat=status)
                 if (status /= 0) return
-                if (4_int64 + 8_int64*pairs + 16_int64*records > file_bytes-footer_bytes-(cursor-1)) return
+                if (records > (directory-(cursor-1)-checked_align8(4*pairs)-8*(pairs+1))/16) return
                 last_label = 0
                 do i = 1,pairs
                     read(unit,iostat=status) label
@@ -142,6 +155,11 @@ contains
                     if (any(orbital_kappa([p,q]) /= kappa_by_group(group))) return
                     last_label = label
                 end do
+                if (mod(pairs,2_int64) /= 0) then
+                    read(unit,iostat=status) pad
+                    if (status /= 0) return
+                    if (pad /= 0) return
+                end if
                 read(unit,iostat=status) last_offset
                 if (status /= 0) return
                 if (last_offset /= 0) return
@@ -152,10 +170,11 @@ contains
                     last_offset = offset
                 end do
                 if (last_offset /= records .or. records == huge(records)) return
-                inquire(unit=unit,pos=cursor)
+                inquire(unit=unit,pos=cursor,iostat=status)
+                if (status /= 0) return
                 i = 0
                 do while (i < records)
-                    n = min(size(bra),records-i)
+                    n = int(min(size(bra,kind=int64),records-i))
                     read(unit,pos=cursor+4_int64*i,iostat=status) bra(:n)
                     if (status /= 0) return
                     read(unit,pos=cursor+4_int64*records+4_int64*i,iostat=status) ket(:n)
@@ -169,10 +188,8 @@ contains
                 end do
             end do
         end do
-        read(unit,iostat=status) generation,completion_size
-        if (status /= 0) return
         inquire(unit=unit,pos=cursor,iostat=status)
-        if (status == 0) valid = cursor-1 == file_bytes .and. completion_size == file_bytes
+        if (status == 0) valid = cursor-1 == directory
     end function
 
     subroutine probe_cache_file(path, key, unit, available)
@@ -187,7 +204,8 @@ contains
         character(512) :: message
 
         available = .false.
-        inquire(file=path, exist=exists)
+        inquire(file=path,exist=exists,iostat=status,iomsg=message)
+        if (status /= 0) call fail_file_io("Probe "//path,status,message)
         if (exists) then
             ! Open failures are distinct from an incompatible or incomplete payload.
             open(newunit=unit, file=path, status="old", action="read", form="unformatted", access="stream", &
@@ -200,7 +218,8 @@ contains
                 key%generation = generation
                 return
             end if
-            close(unit)
+            close(unit,iostat=status,iomsg=message)
+            if (status /= 0) call fail_file_io("Close "//path,status,message)
             write(error_unit,*) rank_prefix(key%dimensions(4), key%dimensions(3))// &
                 "Rebuilding incompatible or incomplete angular cache: ", path
         end if
@@ -208,79 +227,72 @@ contains
 
     ! Announce a hit only after the communicator has agreed on a single generation.
     subroutine open_cache_file(path, key, save_cache, unit, available)
-        use input_error_handling, only: open_required_file
         use iso_fortran_env, only: output_unit
         character(*), intent(in) :: path
         type(angular_cache_key), intent(in) :: key
         logical, intent(in) :: save_cache, available
         integer, intent(inout) :: unit
-        logical :: orphan
-        integer :: stale, status
-        character(512) :: message
-
-        ! Lock only this shard, after generation agreement and outside MPI collectives.
-        ! Only the reserved staging name is ours; never glob older writers' timestamped files.
-        if (save_cache) then
-            inquire(file=path//".part.cols",exist=orphan)
-            if (orphan .or. .not.available) then
-                writer_lock = lock_state_files(path//".lock"//c_null_char,1_c_int)
-                if (writer_lock < 0) call fail_file_io("Locking "//path,0,"Cannot lock cache shard")
-                inquire(file=path//".part.cols",exist=orphan)
-                if (orphan) then
-                    open(newunit=stale,file=path//".part.cols",status="old",access="stream",form="unformatted", &
-                        action="read",iostat=status,iomsg=message)
-                    if (status /= 0) call fail_file_io("Opening interrupted cache "//path,status,message)
-                    close(stale,status="delete",iostat=status,iomsg=message)
-                    if (status /= 0) call fail_file_io("Removing interrupted cache "//path,status,message)
-                end if
-                if (available) call unlock_state_files(writer_lock)
-            end if
-        end if
+        integer :: status
+        type(stream_error) :: error
         if (available) then
-            if (.not.read_header(unit,key)) error stop "BIO-TRAN cache changed during reuse"
+            if (save_cache) call clean_staging(path,".part.cols",error)
+            if (error%code /= 0) call fail_file_io(error%operation,error%code,error%message)
+            if (.not.read_header(unit,key)) call fail_file_io("BIO-COLS changed during reuse",1,path)
             call write_line(output_unit, rank_prefix(key%dimensions(4), key%dimensions(3))// &
                 "Angular data read from file: "//path)
             return
         end if
         if (save_cache) then
-            cache_path = path
-            staging_path = path//".part.cols"
-            call open_required_file(unit, staging_path, action="readwrite", status="new", form="unformatted", &
-                access="stream")
+            call cache_output%open_staged(path,fixed_suffix=".part.cols")
         else
-            block
-                use input_error_handling, only: fail_file_io
-                integer :: file_status
-                character(512) :: file_message
-                open(newunit=unit,status="scratch",form="unformatted",access="stream", &
-                    action="readwrite", iostat=file_status, iomsg=file_message)
-                if (file_status /= 0) call fail_file_io("Opening scratch file", file_status, file_message)
-            end block
+            call cache_output%open_scratch()
         end if
-        write(unit) stream_magic,header_fields(key),key%basis,key%groups(:kappa_group_count), &
-            key%selection(:max(0,key%selection_count)),layout
-        ! Reject runtime byte swapping before a staging file can be published.
-        if (.not.read_header(unit,key)) error stop "BIO-TRAN requires native little-endian stream I/O"
-    end subroutine open_cache_file
+        call require_stream(cache_output)
+        unit = cache_output%handle()
+        allocate(cache_offsets(0:kappa_group_count,transition_block_count),stat=status)
+        if (status /= 0) call fail_cache_output("Cannot allocate BIO-COLS index",status)
+        call cache_output%append(stream_magic)
+        call cache_output%append(key%basis)
+        call cache_output%append(header_fields(key))
+        call cache_output%append(key%groups(:kappa_group_count))
+        call cache_output%append(key%selection(:max(0,key%selection_count)))
+        call cache_output%pad_align8()
+        call cache_output%flush_buffer()
+        call require_stream(cache_output)
+        call check_native_input(unit,error)
+        if (error%code /= 0) call fail_cache_output(error%message,error%code)
+        if (.not.read_header(unit,key)) call fail_cache_output("Invalid staged BIO-COLS header")
+    end subroutine
 
-    subroutine finish_cache_file(unit, key)
-        use input_error_handling, only: open_required_file
+    subroutine fail_cache_output(message,status)
+        character(*), intent(in) :: message
+        integer, optional, intent(in) :: status
+        call cache_output%fail("BIO-COLS",message,status)
+        call require_stream(cache_output)
+    end subroutine
+
+    subroutine start_cache_block(block_index,rows)
+        integer, intent(in) :: block_index,rows
+        cache_offsets(0,block_index) = cache_output%tell()
+        call cache_output%append(int(rows,int64))
+        call require_stream(cache_output)
+    end subroutine
+
+    subroutine finish_cache_file(unit,key)
         integer, intent(inout) :: unit
-        integer :: record_status
-        character(512) :: record_message
         type(angular_cache_key), intent(in) :: key
-        integer(int64) :: cursor
+        integer :: block_index
+        integer(int64) :: bytes
 
-        inquire(unit=unit,pos=cursor)
-        write(unit, iostat=record_status, iomsg=record_message) key%generation, cursor-1+footer_bytes
-        if (record_status /= 0) &
-            call fail_file_io("Writing angular cache completion record", record_status, record_message)
-        if (allocated(staging_path)) then
-            call publish_receipt(unit, staging_path, cache_path)
-            call open_required_file(unit, cache_path, action="read", status="old", form="unformatted", access="stream")
-            deallocate(staging_path,cache_path)
-            call unlock_state_files(writer_lock)
-        end if
-        if (.not.read_header(unit,key)) error stop "Cannot read newly written BIO-TRAN header"
-    end subroutine finish_cache_file
+        do block_index=1,transition_block_count
+            call cache_output%append(cache_offsets(:,block_index))
+        end do
+        deallocate(cache_offsets)
+        bytes = cache_output%tell()+footer_bytes
+        call cache_output%append(key%generation)
+        call cache_output%append(bytes)
+        call cache_output%finish_for_read(unit)
+        call require_stream(cache_output)
+        if (.not.read_header(unit,key)) call fail_file_io("Reopen BIO-COLS",1,"Invalid header")
+    end subroutine
 end module biorthogonal_angular_cache

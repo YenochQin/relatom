@@ -1,11 +1,14 @@
-! Version 1 CSF--ANG segmented angular sparse storage without content checksums.
+! ANG-CSFS segmented angular sparse storage without content checksums.
 module angular_sparse_storage
-    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64
+    use, intrinsic :: iso_fortran_env, only: int32, int64, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use binary_stream_writer, only: stream_writer
+    use binary_stream_codec, only: put_i32, put_i64, put_f64, get_i32, get_i64, get_f64, &
+        checked_add, checked_mul, checked_align8
     implicit none (type, external)
     private
 
-    public :: sparse_format_version, sparse_header_bytes, sparse_block_entry_bytes
+    public :: sparse_header_bytes, sparse_block_entry_bytes
     public :: sparse_footer_bytes, sparse_max_segment_capacity
     public :: sparse_magic, sparse_footer_magic, sparse_max_local_position
     public :: sparse_interaction_diagonal_only, sparse_interaction_first_order
@@ -17,29 +20,25 @@ module angular_sparse_storage
     public :: read_angular_sparse_segment, read_angular_sparse_block
     public :: sparse_segment_count, sparse_segment_length, sparse_segment_start
     public :: sparse_is_diagonal_position, sparse_position_column
-    public :: build_header_bytes, build_block_entry_bytes, build_directory_bytes, build_segment_payload
+    public :: build_header_bytes, build_block_entry_bytes, append_directory, append_segment
     public :: put_i32, put_i64, validate_directory_arrays, validate_block_metadata, validate_header_metadata
     public :: reset_sparse_order_state
 
-    integer, parameter :: sparse_format_version = 1
-    integer, parameter :: sparse_header_bytes = 160
+    integer, parameter :: sparse_header_bytes = 184
     integer, parameter :: sparse_block_entry_bytes = 88
     integer, parameter :: sparse_footer_bytes = 24
     integer, parameter :: sparse_max_segment_capacity = 65536
     integer, parameter :: sparse_interaction_diagonal_only = 1
     integer, parameter :: sparse_interaction_first_order = 2
     integer(int64), parameter :: sparse_max_local_position = 2147483646_int64
-    integer(int32), parameter :: sparse_endian_marker = 16909060_int32
-    character(len=*), parameter :: sparse_magic = "CSF--ANG"
+    character(len=*), parameter :: sparse_magic = "ANG-CSFS"
     character(len=*), parameter :: sparse_footer_magic = "ANG-DONE"
 
     type :: angular_sparse_header
-        integer(int32) :: version = sparse_format_version
-        integer(int32) :: endian_marker = sparse_endian_marker
         integer(int32) :: header_size = sparse_header_bytes
         integer(int32) :: block_entry_size = sparse_block_entry_bytes
         integer(int32) :: segment_capacity = sparse_max_segment_capacity
-        integer(int32) :: order_kind = 0
+        integer(int32) :: order_kind = 1
         integer(int32) :: rank = 0
         integer(int32) :: rank_count = 1
         integer(int32) :: orbital_radix = 215
@@ -50,7 +49,7 @@ module angular_sparse_storage
         integer(int64) :: orbital_count = 16
         integer(int64) :: electron_count = 2
         integer(int64) :: core_subshell_count = 0
-        integer(int8) :: basis_sha256(32) = 0_int8
+        character(64) :: basis_sha256 = ''
         integer(int64) :: block_table_start = sparse_header_bytes
         integer(int64) :: footer_start = 0
         real(real64) :: cutoff = 1.0e-10_real64
@@ -97,120 +96,10 @@ module angular_sparse_storage
 
 contains
 
-    ! ---- checked nonnegative int64 arithmetic ----
-
-    integer(int64) function checked_add(a, b) result(value)
-        integer(int64), intent(in) :: a, b
-        value = -1_int64
-        if (a < 0_int64 .or. b < 0_int64) return
-        if (a > huge(a) - b) return
-        value = a + b
-    end function checked_add
-
-    integer(int64) function checked_mul(a, b) result(value)
-        integer(int64), intent(in) :: a, b
-        value = -1_int64
-        if (a < 0_int64 .or. b < 0_int64) return
-        if (a == 0_int64 .or. b == 0_int64) then
-            value = 0_int64
-            return
-        end if
-        if (a > huge(a) / b) return
-        value = a * b
-    end function checked_mul
-
-    integer(int64) function checked_align8(value) result(aligned)
-        integer(int64), intent(in) :: value
-        aligned = -1_int64
-        if (value < 0_int64 .or. value > huge(value) - 7_int64) return
-        aligned = iand(value + 7_int64, not(7_int64))
-    end function checked_align8
-
-    ! ---- little-endian byte helpers ----
-
-    pure function put_i32(value) result(bytes)
-        integer(int32), intent(in) :: value
-        character(len=4) :: bytes
-        integer :: index
-        do index = 1, 4
-            bytes(index:index) = achar(int(iand(ishft(value, -8*(index-1)), 255_int32), int32))
-        end do
-    end function put_i32
-
-    pure function put_i64(value) result(bytes)
-        integer(int64), intent(in) :: value
-        character(len=8) :: bytes
-        integer :: index
-        do index = 1, 8
-            bytes(index:index) = achar(int(iand(ishft(value, -8*(index-1)), 255_int64), int32))
-        end do
-    end function put_i64
-
-    pure function put_f64(value) result(bytes)
-        real(real64), intent(in) :: value
-        character(len=8) :: bytes
-        bytes = put_i64(transfer(value, 0_int64))
-    end function put_f64
-
-    pure integer(int32) function get_i32(bytes, offset) result(value)
-        character(*), intent(in) :: bytes
-        integer, intent(in) :: offset
-        integer :: index
-        value = 0_int32
-        do index = 4, 1, -1
-            value = ior(ishft(value, 8), int(iachar(bytes(offset+index-1:offset+index-1)), int32))
-        end do
-    end function get_i32
-
-    pure integer(int64) function get_i64(bytes, offset) result(value)
-        character(*), intent(in) :: bytes
-        integer, intent(in) :: offset
-        integer :: index
-        value = 0_int64
-        do index = 8, 1, -1
-            value = ior(ishft(value, 8), int(iachar(bytes(offset+index-1:offset+index-1)), int64))
-        end do
-    end function get_i64
-
-    pure real(real64) function get_f64(bytes, offset) result(value)
-        character(*), intent(in) :: bytes
-        integer, intent(in) :: offset
-        value = transfer(get_i64(bytes, offset), 0.0_real64)
-    end function get_f64
-
     pure integer(int64) function align8(value) result(aligned)
         integer(int64), intent(in) :: value
         aligned = iand(value + 7_int64, not(7_int64))
     end function align8
-
-    pure function zero_bytes(count) result(bytes)
-        integer(int64), intent(in) :: count
-        character(len=:), allocatable :: bytes
-        if (count <= 0_int64) then
-            allocate(character(len=0) :: bytes)
-        else
-            allocate(character(len=int(count)) :: bytes)
-            bytes = repeat(achar(0), int(count))
-        end if
-    end function zero_bytes
-
-    pure function i8_array_char(values) result(text)
-        integer(int8), intent(in) :: values(:)
-        character(len=size(values)) :: text
-        integer :: index
-        do index = 1, size(values)
-            text(index:index) = achar(int(iand(int(values(index), int32), 255_int32), int32))
-        end do
-    end function i8_array_char
-
-    pure function char_to_i8_array(text) result(values)
-        character(*), intent(in) :: text
-        integer(int8) :: values(len(text))
-        integer :: index
-        do index = 1, len(text)
-            values(index) = transfer(text(index:index), 0_int8)
-        end do
-    end function char_to_i8_array
 
     pure logical function all_zero_chars(bytes) result(is_zero)
         character(*), intent(in) :: bytes
@@ -446,12 +335,8 @@ contains
         integer(int64) :: core_electrons
         layout_only = .false.
         text = ""
-        if (header%version /= sparse_format_version) then
-            text = "unsupported format version"
-            return
-        end if
-        if (header%endian_marker /= sparse_endian_marker) then
-            text = "unsupported endian marker"
+        if (verify(header%basis_sha256,"0123456789abcdef") /= 0) then
+            text = "invalid CSF basis SHA-256"
             return
         end if
         if (header%header_size /= sparse_header_bytes .or. header%block_entry_size /= sparse_block_entry_bytes) then
@@ -466,8 +351,8 @@ contains
             text = "segment_capacity out of range"
             return
         end if
-        if (header%order_kind /= 0 .and. header%order_kind /= 1) then
-            text = "order_kind must be 0 or 1"
+        if (header%order_kind /= 1) then
+            text = "ANG-CSFS requires canonical order"
             return
         end if
         if (header%rank_count < 1 .or. header%rank < 0 .or. header%rank >= header%rank_count) then
@@ -882,122 +767,36 @@ contains
 
     ! ---- byte-level builders ----
 
-    subroutine build_sparse_bytes(block, bytes, ok)
-        type(angular_sparse_block), intent(in) :: block
-        character(len=:), allocatable, intent(out) :: bytes
-        logical, intent(out) :: ok
-        integer(int64) :: logical_length, total_length
-        integer :: index, offset
-        ok = .false.
-        logical_length = checked_add(block%local_columns, 1_int64)
-        if (logical_length < 0_int64) return
-        logical_length = checked_add(logical_length, block%sparse_positions)
-        if (logical_length < 0_int64) return
-        logical_length = checked_mul(logical_length, 4_int64)
-        if (logical_length < 0_int64) return
-        total_length = checked_align8(logical_length)
-        if (total_length < 0_int64) return
-        if (total_length > int(huge(0), int64)) return
-        allocate(character(len=int(total_length)) :: bytes)
-        offset = 0
-        do index = 1, int(block%local_columns + 1_int64)
-            bytes(offset+1:offset+4) = put_i32(block%column_ends(index))
-            offset = offset + 4
-        end do
-        do index = 1, int(block%sparse_positions)
-            bytes(offset+1:offset+4) = put_i32(block%row_indices(index))
-            offset = offset + 4
-        end do
-        if (offset < len(bytes)) bytes(offset+1:) = zero_bytes(total_length - int(offset, int64))
-        ok = .true.
-    end subroutine build_sparse_bytes
+    ! Both the production writer and the in-memory fixture writer use these
+    ! exact serializers. Only the live portions of the buffers are emitted.
+    subroutine append_segment(out,positions,coefficients)
+        type(stream_writer), intent(inout) :: out
+        integer(int32), intent(in) :: positions(:)
+        real(real64), intent(in) :: coefficients(:)
+        call out%append(positions)
+        call out%pad_align8()
+        call out%append(coefficients)
+    end subroutine
 
-    subroutine build_directory_bytes(header, block, bytes, ok)
-        type(angular_sparse_header), intent(in) :: header
+    subroutine append_directory(out,block)
+        type(stream_writer), intent(inout) :: out
         type(angular_sparse_block), intent(in) :: block
-        character(len=:), allocatable, intent(out) :: bytes
-        logical, intent(out) :: ok
-        integer(int64) :: channels, logical_length, total_length, offset, term
-        integer :: index
-        ok = .false.
-        channels = int(header%max_multipole_rank, int64) + 2_int64
-        term = checked_add(channels, 1_int64)
-        if (term < 0_int64) return
-        logical_length = checked_mul(term, 8_int64)
-        if (logical_length < 0_int64) return
-        term = checked_add(block%group_count, 1_int64)
-        if (term < 0_int64) return
-        term = checked_mul(term, 8_int64)
-        if (term < 0_int64) return
-        logical_length = checked_add(logical_length, term)
-        if (logical_length < 0_int64) return
-        term = checked_mul(block%group_count, 4_int64)
-        if (term < 0_int64) return
-        logical_length = checked_add(logical_length, term)
-        if (logical_length < 0_int64) return
-        total_length = checked_align8(logical_length)
-        if (total_length < 0_int64) return
-        if (total_length > int(huge(0), int64)) return
-        allocate(character(len=int(total_length)) :: bytes)
-        offset = 0_int64
-        do index = 1, int(channels + 1_int64)
-            bytes(int(offset)+1:int(offset)+8) = put_i64(block%channel_offsets(index))
-            offset = offset + 8_int64
-        end do
-        do index = 1, int(block%group_count + 1_int64)
-            bytes(int(offset)+1:int(offset)+8) = put_i64(block%group_offsets(index))
-            offset = offset + 8_int64
-        end do
-        do index = 1, int(block%group_count)
-            bytes(int(offset)+1:int(offset)+4) = put_i32(block%labels(index))
-            offset = offset + 4_int64
-        end do
-        if (offset < total_length) bytes(int(offset)+1:int(total_length)) = &
-            zero_bytes(total_length - offset)
-        ok = .true.
-    end subroutine build_directory_bytes
-
-    subroutine build_segment_payload(block, first_contribution, count, payload, ok)
-        type(angular_sparse_block), intent(in) :: block
-        integer(int64), intent(in) :: first_contribution, count
-        character(len=:), allocatable, intent(out) :: payload
-        logical, intent(out) :: ok
-        integer(int64) :: position_length, aligned_position_length, total_length, offset
-        integer :: index
-        ok = .false.
-        if (.not. checked_segment_length(count, total_length)) return
-        if (total_length > int(huge(0), int64)) return
-        position_length = 4_int64 * count
-        aligned_position_length = align8(position_length)
-        allocate(character(len=int(total_length)) :: payload)
-        offset = first_contribution
-        do index = 1, int(count)
-            payload(4*(index-1)+1:4*index) = put_i32(block%positions(int(offset)))
-            offset = offset + 1_int64
-        end do
-        if (aligned_position_length > position_length) then
-            payload(int(position_length)+1:int(aligned_position_length)) = &
-                zero_bytes(aligned_position_length - position_length)
-        end if
-        offset = first_contribution
-        do index = 1, int(count)
-            payload(int(aligned_position_length)+8*(index-1)+1:int(aligned_position_length)+8*index) = &
-                put_f64(block%coefficients(int(offset)))
-            offset = offset + 1_int64
-        end do
-        ok = .true.
-    end subroutine build_segment_payload
+        call out%append(block%channel_offsets)
+        call out%append(block%group_offsets(:block%group_count+1))
+        call out%append(block%labels(:block%group_count))
+        call out%pad_align8()
+    end subroutine
 
     subroutine build_header_bytes(header, bytes)
         type(angular_sparse_header), intent(in) :: header
         character(len=:), allocatable, intent(out) :: bytes
-        bytes = sparse_magic // put_i32(header%version) // put_i32(header%endian_marker) // &
+        bytes = sparse_magic // header%basis_sha256 // &
             put_i32(header%header_size) // put_i32(header%block_entry_size) // put_i32(header%segment_capacity) // &
             put_i32(header%order_kind) // put_i32(header%rank) // put_i32(header%rank_count) // &
             put_i32(header%orbital_radix) // put_i32(header%max_multipole_rank) // &
             put_i64(header%generation) // put_i64(header%block_count) // put_i64(header%csf_count) // &
             put_i64(header%orbital_count) // put_i64(header%electron_count) // put_i64(header%core_subshell_count) // &
-            i8_array_char(header%basis_sha256) // put_i64(header%block_table_start) // &
+            put_i64(header%block_table_start) // &
             put_i64(header%footer_start) // put_f64(header%cutoff) // put_i32(header%interaction_flags) // &
             put_i32(header%angular_convention)
     end subroutine build_header_bytes
@@ -1009,7 +808,7 @@ contains
         bytes = put_i32(block%two_j) // put_i32(block%parity) // put_i64(block%csf_count) // &
             put_i64(block%cutoff) // put_i64(block%local_columns) // put_i64(block%sparse_positions) // &
             put_i64(block%group_count) // put_i64(block%contribution_count) // put_i64(sparse_offset) // &
-            put_i64(directory_offset) // put_i64(data_offset) // put_i64(block_end)
+            put_i64(data_offset) // put_i64(directory_offset) // put_i64(block_end)
     end subroutine build_block_entry_bytes
 
     subroutine decode_block_entry(entry, block, status, message)
@@ -1032,8 +831,8 @@ contains
         block%group_count = get_i64(entry, 41)
         block%contribution_count = get_i64(entry, 49)
         block%sparse_offset = get_i64(entry, 57)
-        block%directory_offset = get_i64(entry, 65)
-        block%data_offset = get_i64(entry, 73)
+        block%data_offset = get_i64(entry, 65)
+        block%directory_offset = get_i64(entry, 73)
         block%block_end = get_i64(entry, 81)
     end subroutine decode_block_entry
 
@@ -1047,15 +846,12 @@ contains
         character(*), intent(out) :: message
         logical, intent(in), optional :: allow_layout_fixture
         type(angular_sparse_header) :: output_header
-        integer(int64) :: block_count, sparse_offsets(size(blocks)), directory_offsets(size(blocks)), &
-            data_offsets(size(blocks)), block_ends(size(blocks)), footer_start, file_length, next_offset, &
-            sparse_length, directory_length, data_length, segment_count, segment_index, first_contribution, &
-            count, table_length, actual_size, total_csf
-        integer :: unit, io_status, block_index, table_offset
-        character(len=:), allocatable :: sparse_bytes, directory_bytes, segment_payload, table_bytes, &
-            footer_bytes, header_bytes, entry_bytes
+        type(stream_writer) :: out
+        integer(int64) :: block_count, sparse_offset, directory_offset, data_offset, first, last, total_csf, length
+        integer :: block_index
+        character(:), allocatable :: bytes
         character(len=512) :: text
-        logical :: allow_layout, layout_only, ok, write_ok
+        logical :: allow_layout, layout_only
 
         status = 0
         message = ""
@@ -1111,165 +907,34 @@ contains
             return
         end if
 
-        next_offset = checked_mul(block_count, int(sparse_block_entry_bytes, int64))
-        if (next_offset < 0_int64) then
-            call set_error(status, message, "block table length overflow")
-            return
-        end if
-        next_offset = checked_add(next_offset, int(sparse_header_bytes, int64))
-        if (next_offset < 0_int64) then
-            call set_error(status, message, "block table start overflow")
-            return
-        end if
-        do block_index = 1, size(blocks)
-            call compute_block_sparse_length(blocks(block_index), sparse_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": sparse length overflow")
-                return
-            end if
-            sparse_offsets(block_index) = next_offset
-        directory_offsets(block_index) = checked_add(next_offset, sparse_length)
-            if (directory_offsets(block_index) < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": directory offset overflow")
-                return
-            end if
-            call compute_block_directory_length(output_header, blocks(block_index), directory_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": directory length overflow")
-                return
-            end if
-                data_offsets(block_index) = checked_add(directory_offsets(block_index), directory_length)
-            if (data_offsets(block_index) < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": data offset overflow")
-                return
-            end if
-            call compute_block_data_length(output_header, blocks(block_index), data_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": data length overflow")
-                return
-            end if
-        block_ends(block_index) = checked_add(data_offsets(block_index), data_length)
-            if (block_ends(block_index) < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": block end overflow")
-                return
-            end if
-            next_offset = block_ends(block_index)
-        end do
-        footer_start = next_offset
-        file_length = checked_add(footer_start, int(sparse_footer_bytes, int64))
-        if (file_length < 0_int64) then
-            call set_error(status, message, "footer offset overflow")
-            return
-        end if
-        output_header%footer_start = footer_start
-
-        call build_header_bytes(output_header, header_bytes)
-        if (len(header_bytes) /= sparse_header_bytes) then
-            call set_error(status, message, "internal header byte count mismatch")
-            return
-        end if
-        table_length = checked_mul(block_count, int(sparse_block_entry_bytes, int64))
-        if (table_length < 0_int64) then
-            call set_error(status, message, "block table length overflow")
-            return
-        end if
-        if (table_length > int(huge(0), int64)) then
-            call set_error(status, message, "block table exceeds addressable size")
-            return
-        end if
-        allocate(character(len=int(table_length)) :: table_bytes)
-        do block_index = 1, size(blocks)
-            call build_block_entry_bytes(blocks(block_index), sparse_offsets(block_index), &
-                directory_offsets(block_index), data_offsets(block_index), block_ends(block_index), entry_bytes)
-            table_offset = (block_index-1)*sparse_block_entry_bytes
-            table_bytes(table_offset+1:table_offset+sparse_block_entry_bytes) = entry_bytes
-        end do
-        footer_bytes = put_i64(file_length) // put_i64(output_header%generation) // sparse_footer_magic
-
-        open(newunit=unit, file=trim(path), form="unformatted", access="stream", status="replace", &
-            action="readwrite", iostat=io_status)
-        if (io_status /= 0) then
-            call set_error(status, message, "cannot open output file: "//trim(path))
-            return
-        end if
-        write_ok = .true.
-        write(unit, iostat=io_status) header_bytes
-        if (io_status /= 0) write_ok = .false.
-        if (write_ok) then
-            write(unit, iostat=io_status) table_bytes
-            if (io_status /= 0) write_ok = .false.
-        end if
-        do block_index = 1, size(blocks)
-            if (.not. write_ok) exit
-            call build_sparse_bytes(blocks(block_index), sparse_bytes, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": sparse byte build failed")
-                close(unit)
-                return
-            end if
-            if (len(sparse_bytes) > 0) write(unit, iostat=io_status) sparse_bytes
-            if (io_status /= 0) then
-                write_ok = .false.
-                exit
-            end if
-            call build_directory_bytes(output_header, blocks(block_index), directory_bytes, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))//": directory byte build failed")
-                close(unit)
-                return
-            end if
-            write(unit, iostat=io_status) directory_bytes
-            if (io_status /= 0) then
-                write_ok = .false.
-                exit
-            end if
-            if (blocks(block_index)%contribution_count > 0_int64) then
-                segment_count = sparse_segment_count(output_header%segment_capacity, &
-                    blocks(block_index)%contribution_count)
-                do segment_index = 0_int64, segment_count - 1_int64
-                    first_contribution = segment_index*int(output_header%segment_capacity, int64) + 1_int64
-                    count = min(int(output_header%segment_capacity, int64), &
-                        blocks(block_index)%contribution_count - first_contribution + 1_int64)
-                    call build_segment_payload(blocks(block_index), first_contribution, count, &
-                        segment_payload, ok)
-                    if (.not. ok) then
-                        call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                            ": segment payload build failed")
-                        close(unit)
-                        return
-                    end if
-                    write(unit, iostat=io_status) segment_payload
-                    if (io_status /= 0) then
-                        write_ok = .false.
-                        exit
-                    end if
+        call out%open_staged(path)
+        call out%seek(sparse_header_bytes + block_count*sparse_block_entry_bytes)
+        do block_index=1,size(blocks)
+            if (out%error%code /= 0) exit
+            associate(b=>blocks(block_index))
+                sparse_offset = out%tell()
+                call out%append(b%column_ends)
+                call out%append(b%row_indices)
+                call out%pad_align8()
+                data_offset = out%tell()
+                do first=1,b%contribution_count,header%segment_capacity
+                    last = min(b%contribution_count,first+header%segment_capacity-1)
+                    call append_segment(out,b%positions(first:last),b%coefficients(first:last))
                 end do
-            end if
+                directory_offset = out%tell()
+                call append_directory(out,b)
+                call build_block_entry_bytes(b,sparse_offset,directory_offset,data_offset,out%tell(),bytes)
+                call out%write_at(sparse_header_bytes+(block_index-1_int64)*sparse_block_entry_bytes,bytes)
+            end associate
         end do
-        if (write_ok) then
-            write(unit, iostat=io_status) footer_bytes
-            if (io_status /= 0) write_ok = .false.
-        end if
-        if (write_ok) then
-            flush(unit, iostat=io_status)
-            if (io_status /= 0) write_ok = .false.
-        end if
-        if (write_ok) then
-            close(unit, iostat=io_status)
-            if (io_status /= 0) then
-                call set_error(status, message, "close failed for "//trim(path))
-                return
-            end if
-        else
-            close(unit)
-            call set_error(status, message, "write failed for "//trim(path))
-            return
-        end if
-        actual_size = -1_int64
-        inquire(file=trim(path), size=actual_size, iostat=io_status)
-        if (io_status /= 0 .or. actual_size /= file_length) then
-            call set_error(status, message, "written length differs from predicted length for "//trim(path))
-        end if
+        output_header%footer_start = out%tell()
+        call build_header_bytes(output_header,bytes)
+        call out%write_at(0_int64,bytes)
+        length = checked_add(output_header%footer_start,int(sparse_footer_bytes,int64))
+        call out%append([length,output_header%generation])
+        call out%append(sparse_footer_magic)
+        call out%finish_and_publish()
+        if (out%error%code /= 0) call set_error(status,message,out%error%operation//": "//out%error%message)
     end subroutine write_angular_sparse_file
 
     ! ---- reader ----
@@ -1335,28 +1000,26 @@ contains
             call abort_open(file)
             return
         end if
-        file%header%version = get_i32(header_bytes, 9)
-        file%header%endian_marker = get_i32(header_bytes, 13)
-        file%header%header_size = get_i32(header_bytes, 17)
-        file%header%block_entry_size = get_i32(header_bytes, 21)
-        file%header%segment_capacity = get_i32(header_bytes, 25)
-        file%header%order_kind = get_i32(header_bytes, 29)
-        file%header%rank = get_i32(header_bytes, 33)
-        file%header%rank_count = get_i32(header_bytes, 37)
-        file%header%orbital_radix = get_i32(header_bytes, 41)
-        file%header%max_multipole_rank = get_i32(header_bytes, 45)
-        file%header%generation = get_i64(header_bytes, 49)
-        file%header%block_count = get_i64(header_bytes, 57)
-        file%header%csf_count = get_i64(header_bytes, 65)
-        file%header%orbital_count = get_i64(header_bytes, 73)
-        file%header%electron_count = get_i64(header_bytes, 81)
-        file%header%core_subshell_count = get_i64(header_bytes, 89)
-        file%header%basis_sha256 = char_to_i8_array(header_bytes(97:128))
-        file%header%block_table_start = get_i64(header_bytes, 129)
-        file%header%footer_start = get_i64(header_bytes, 137)
-        file%header%cutoff = get_f64(header_bytes, 145)
-        file%header%interaction_flags = get_i32(header_bytes, 153)
-        file%header%angular_convention = get_i32(header_bytes, 157)
+        file%header%basis_sha256 = header_bytes(9:72)
+        file%header%header_size = get_i32(header_bytes, 73)
+        file%header%block_entry_size = get_i32(header_bytes, 77)
+        file%header%segment_capacity = get_i32(header_bytes, 81)
+        file%header%order_kind = get_i32(header_bytes, 85)
+        file%header%rank = get_i32(header_bytes, 89)
+        file%header%rank_count = get_i32(header_bytes, 93)
+        file%header%orbital_radix = get_i32(header_bytes, 97)
+        file%header%max_multipole_rank = get_i32(header_bytes, 101)
+        file%header%generation = get_i64(header_bytes, 105)
+        file%header%block_count = get_i64(header_bytes, 113)
+        file%header%csf_count = get_i64(header_bytes, 121)
+        file%header%orbital_count = get_i64(header_bytes, 129)
+        file%header%electron_count = get_i64(header_bytes, 137)
+        file%header%core_subshell_count = get_i64(header_bytes, 145)
+        file%header%block_table_start = get_i64(header_bytes, 153)
+        file%header%footer_start = get_i64(header_bytes, 161)
+        file%header%cutoff = get_f64(header_bytes, 169)
+        file%header%interaction_flags = get_i32(header_bytes, 177)
+        file%header%angular_convention = get_i32(header_bytes, 181)
         call validate_header_metadata(file%header, file%allow_layout_fixture, layout_only, text)
         if (len_trim(text) /= 0) then
             call set_error(status, message, "header: "//trim(text))
@@ -1471,27 +1134,7 @@ contains
                 call abort_open(file)
                 return
             end if
-            expected_directory = checked_add(file%blocks(block_index)%sparse_offset, sparse_length)
-            if (expected_directory < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory offset overflow")
-                call abort_open(file)
-                return
-            end if
-            if (file%blocks(block_index)%directory_offset /= expected_directory) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory offset is not contiguous")
-                call abort_open(file)
-                return
-            end if
-            call compute_block_directory_length(file%header, file%blocks(block_index), directory_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory region length overflow")
-                call abort_open(file)
-                return
-            end if
-            expected_data = checked_add(file%blocks(block_index)%directory_offset, directory_length)
+            expected_data = checked_add(file%blocks(block_index)%sparse_offset, sparse_length)
             if (expected_data < 0_int64) then
                 call set_error(status, message, "block "//trim(int_to_text(block_index))// &
                     ": data offset overflow")
@@ -1511,7 +1154,27 @@ contains
                 call abort_open(file)
                 return
             end if
-            expected_block_end = checked_add(file%blocks(block_index)%data_offset, data_length)
+            expected_directory = checked_add(file%blocks(block_index)%data_offset, data_length)
+            if (expected_directory < 0_int64) then
+                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                    ": directory offset overflow")
+                call abort_open(file)
+                return
+            end if
+            if (file%blocks(block_index)%directory_offset /= expected_directory) then
+                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                    ": directory offset is not contiguous")
+                call abort_open(file)
+                return
+            end if
+            call compute_block_directory_length(file%header, file%blocks(block_index), directory_length, ok)
+            if (.not. ok) then
+                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                    ": directory region length overflow")
+                call abort_open(file)
+                return
+            end if
+            expected_block_end = checked_add(file%blocks(block_index)%directory_offset, directory_length)
             if (expected_block_end < 0_int64) then
                 call set_error(status, message, "block "//trim(int_to_text(block_index))// &
                     ": block end overflow")
@@ -1959,7 +1622,7 @@ contains
             positions(index) = get_i32(payload, 4*(index-1)+1)
             coefficients(index) = get_f64(payload, int(aligned_position_length)+8*(index-1)+1)
         end do
-        if (present(order_state) .and. file%header%order_kind == 1) then
+        if (present(order_state)) then
             check_order = .true.
         else
             check_order = .false.

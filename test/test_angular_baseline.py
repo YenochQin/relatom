@@ -5,15 +5,14 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import os
 import shutil
-import struct
 import subprocess
-from test_angular_record_check import write_mc2
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from test_mcp_compare import write_sparse_master
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -89,26 +88,17 @@ class BaselineCaptureTests(unittest.TestCase):
         basis = digest(self.inputs / "case_desc.parquet")
         (self.inputs / "case_header.toml").write_text(f'csf_sha256 = "{basis}"\n', encoding="ascii")
         (self.inputs / "case.initial.wfn").write_bytes(b"wavefunction fixture\n")
-        self.serial_samples = write_mc2(self.root / "serial-samples", (2,), [], kmax=0)
-        for channel in self.serial_samples.iterdir():
-            channel.write_bytes(channel.read_bytes().replace(b"a" * 64, basis.encode()))
+        self.serial_samples = self.root / "serial-samples"
+        write_sparse_master(self.serial_samples / "case.spin-angular", [{"csf_count": 2, "columns": [[1], [2]]}],
+                            orbitals=4, basis=bytes.fromhex(basis))
         self.mpi_files = {}
         for name, ranks in (("single", 1), ("multi", 2)):
             directory = self.root / f"mpi-{name}-samples"
             for rank in range(ranks):
-                shard = directory / f"{rank:03d}" / f"mpi_{rank:03d}.spin-angular-index"
-                shard.parent.mkdir(parents=True)
-                # One block of two diagonal positions with empty T and V(0).
-                columns = list(range(rank + 1, 3, ranks))
-                n = len(columns)
-                offset = 297 + 8 * n
-                shard.write_bytes(
-                    struct.pack("<8s8i12q64s", b"GMCPIDX1", 1, 0x01020304, 4, 8, 8, 215, 1, 1,
-                                rank, ranks, 0, 1, 0, 2, 2, 4, 0, 7, offset, 0, basis.encode())
-                    + struct.pack("<8s11q", b"   1+   ", 2, 0, 297, n, n, 1, 1, 0, 0, 0, 0)
-                    + struct.pack(f"<{2*n}i", *range(1, n+1), *columns)
-                    + struct.pack("<8s3q", b"MCPDONE1", 7, offset, 0)
-                )
+                shard = directory / f"mpi_{rank:03d}.spin-angular"
+                columns = [[col] for col in range(rank + 1, 3, ranks)]
+                write_sparse_master(shard, [{"csf_count": 2, "columns": columns}], rank=rank,
+                                    rank_count=ranks, orbitals=4, basis=bytes.fromhex(basis))
             self.mpi_files[name] = directory
         self.config = {
             "source_repo": str(self.repository),
@@ -132,20 +122,20 @@ class BaselineCaptureTests(unittest.TestCase):
                 "cache_state": "cold",
             },
             "modes": {
-                "serial_mc2": {
-                    "layout": "mc2",
+                "serial": {
+                    "layout": "ANG-CSFS",
                     "binary": str(self.binary_serial),
                     "protocol_samples": str(self.serial_samples),
                 },
                 "mpi_single_rank": {
-                    "layout": "indexed",
+                    "layout": "ANG-CSFS",
                     "binary": str(self.binary_mpi),
                     "mpi_launcher": shutil.which("mpiexec") or "/usr/bin/mpiexec",
                     "ranks": 1,
                     "protocol_samples": str(self.mpi_files["single"]),
                 },
                 "mpi_multi_rank": {
-                    "layout": "indexed",
+                    "layout": "ANG-CSFS",
                     "binary": str(self.binary_mpi),
                     "mpi_launcher": shutil.which("mpiexec") or "/usr/bin/mpiexec",
                     "ranks": 2,
@@ -177,13 +167,13 @@ class BaselineCaptureTests(unittest.TestCase):
         self.assertEqual(manifest["inputs"]["descriptor"]["copy_sha256"],
                          digest(self.inputs / "case_desc.parquet"))
         self.assertTrue((output / manifest["inputs"]["descriptor"]["archive_path"]).is_file())
-        self.assertEqual(set(manifest["modes"]), {"serial_mc2", "mpi_single_rank", "mpi_multi_rank"})
-        serial = manifest["modes"]["serial_mc2"]
+        self.assertEqual(set(manifest["modes"]), {"serial", "mpi_single_rank", "mpi_multi_rank"})
+        serial = manifest["modes"]["serial"]
         multi = manifest["modes"]["mpi_multi_rank"]
-        self.assertEqual(serial["layout"], "mc2")
+        self.assertEqual(serial["layout"], "ANG-CSFS")
         self.assertEqual(serial["ranks"], 1)
         self.assertIsNone(serial["mpi_launcher"])
-        self.assertEqual(multi["layout"], "indexed")
+        self.assertEqual(multi["layout"], "ANG-CSFS")
         self.assertEqual(multi["ranks"], 2)
         self.assertIsNotNone(multi["mpi_launcher"])
         self.assertEqual(serial["build"]["cmake_cache"]["values"]["CMAKE_BUILD_TYPE"], "Release")
@@ -213,16 +203,16 @@ class BaselineCaptureTests(unittest.TestCase):
         del config["settings"]["nuclear_model"]
         cases.append(("missing-setting", config))
         config = copy.deepcopy(self.config)
-        del config["modes"]["serial_mc2"]
+        del config["modes"]["serial"]
         cases.append(("missing-serial", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["serial_mc2"]["mpi_launcher"] = "/usr/bin/mpiexec"
+        config["modes"]["serial"]["mpi_launcher"] = "/usr/bin/mpiexec"
         cases.append(("serial-launcher", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["serial_mc2"]["binary"] = str(self.binary_mpi)
+        config["modes"]["serial"]["binary"] = str(self.binary_mpi)
         cases.append(("serial-binary", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["serial_mc2"]["layout"] = "indexed"
+        config["modes"]["serial"]["layout"] = "mc2"
         cases.append(("serial-layout", config))
         config = copy.deepcopy(self.config)
         config["modes"]["mpi_single_rank"]["ranks"] = 2
@@ -231,13 +221,13 @@ class BaselineCaptureTests(unittest.TestCase):
         config["modes"]["mpi_multi_rank"]["ranks"] = 1
         cases.append(("multi-ranks", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["serial_mc2"]["protocol_samples"] = str(self.mpi_files["single"])
+        config["modes"]["serial"]["protocol_samples"] = str(self.mpi_files["single"])
         cases.append(("serial-samples", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["mpi_single_rank"]["protocol_samples"] = [str(self.serial_samples / "spin-angular.30")]
+        config["modes"]["mpi_single_rank"]["protocol_samples"] = [str(self.serial_samples / "case.spin-angular")]
         cases.append(("mpi-samples", config))
         config = copy.deepcopy(self.config)
-        config["modes"]["serial_mc2"]["protocol_samples"] = str(self.serial_samples / "spin-angular.30")
+        config["modes"]["serial"]["protocol_samples"] = str(self.serial_samples / "spin-angular.30")
         cases.append(("missing-channels", config))
         config = copy.deepcopy(self.config)
         config["modes"]["mpi_multi_rank"]["protocol_samples"] = str(self.mpi_files["single"])
@@ -266,7 +256,7 @@ class BaselineCaptureTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         summary = json.loads(result.stdout)
-        self.assertEqual(summary["modes"], ["mpi_multi_rank", "mpi_single_rank", "serial_mc2"])
+        self.assertEqual(summary["modes"], ["mpi_multi_rank", "mpi_single_rank", "serial"])
 
 
 if __name__ == "__main__":

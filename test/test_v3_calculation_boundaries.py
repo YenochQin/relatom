@@ -87,7 +87,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         files = sorted(work.glob("mpi_*.spin-angular" if mpiexec else "case.spin-angular"))
         assert len(files) == (2 if mpiexec else 1), files
         for path in files:
-            assert struct.unpack_from("<ii", path.read_bytes(), 160) == (two_j, parity)
+            assert struct.unpack_from("<ii", path.read_bytes(), 184) == (two_j, parity)
 
     # A full high-j peel shell follows the closed-shell path in the angular kernel.
     work = root / "full-6h"

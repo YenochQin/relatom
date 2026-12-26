@@ -27,7 +27,7 @@ program angular_budget_probe
     use memory_budget, only: mib
     use grasp_parameters, only: orbital_index_radix
     implicit none (type, external)
-    type(angular_writer) :: output
+    type(angular_writer), target :: output
     type(angular_dataset) :: published
     type(angular_parent) :: parent
     type(sparse_columns) :: structure
@@ -57,10 +57,10 @@ program angular_budget_probe
         grant = merge(64_int64,128_int64,scenario == 1)*mib
         output%sort_capacity = channel_capacity(9,1,0,1,policy,limits,grant,'host')
         output%adaptive = .true.
-        call initialize_channels(channels,output%staging_path,0,1,4096,.true.,output%sort_capacity,.true.)
+        call initialize_channels(channels,output%staging_path,0,1,4096,output%sort_capacity,.true.)
         channels(31)%sample_room => simulated_room
         samples = merge(0,10,scenario == 3)
-        call structure%initialize(1,0,1,2,3,output%unit,output%next_position+4_int64)
+        call structure%initialize(1,0,1,2,3,output%stream,output%next_position+4_int64)
         call structure%append(1,1,1)
         call structure%append(2,1,2)
         call structure%append(2,2,3)

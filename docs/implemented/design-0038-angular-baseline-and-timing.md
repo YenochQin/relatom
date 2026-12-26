@@ -24,11 +24,11 @@
 - `settings`：必须固定 `nuclear_model`、`zero_order_cutoff`、`orbital_order`、`asf`、`weights`、
   `threshold`（有限非负数值）、`damping`、`threads`（至少一项线程环境设置）、`binding`、`filesystem`、
   `cache_state`（`cold` 或 `warm`）。同时记录实际观测到的线程环境变量。
-- `modes`：必须分别给出 `serial_mc2`、`mpi_single_rank`、`mpi_multi_rank`，不能省略或用 MPI 单 rank 代替串行。
-  - `serial_mc2`：`layout` 必须为 `mc2`，不得提供 `mpi_launcher`，`ranks` 缺省或为 1；协议样本必须是串行
-    `spin-angular.NN` 且包含 `spin-angular.30`。
-  - MPI 两个模式：`layout` 必须为 `indexed`，提供 `mpi_launcher` 与 `ranks`（单 rank 为 1，多 rank 大于 1），
-    协议样本必须是 `mpi_*.spin-angular-index` 分片。串行与 MPI 单 rank 二进制路径和 SHA-256 都必须不同。
+- `modes`：必须分别给出 `serial`、`mpi_single_rank`、`mpi_multi_rank`，不能省略或用 MPI 单 rank 代替串行。
+  - `serial`：`layout` 必须为 `ANG-CSFS`，不得提供 `mpi_launcher`，`ranks` 缺省或为 1；协议样本必须是串行
+    `S.spin-angular`。
+  - MPI 两个模式：`layout` 必须为 `ANG-CSFS`，提供 `mpi_launcher` 与 `ranks`（单 rank 为 1，多 rank 大于 1），
+    协议样本必须是 `mpi_*.spin-angular` 分片。串行与 MPI 单 rank 二进制路径和 SHA-256 都必须不同。
   - 归档后解析完整协议，核对分片数、通道、基组标识、模式间元数据与两组 MPI 截断。头文件的
     `csf_sha256` 必须等于描述符摘要。修改过轨道基数的构建需在规范顶层给出 `keyorb`，默认 215。
   - 每个模式可给出 `target`、`run_directory`、`command`、`stdin`；若提供运行目录则记录挂载来源、文件系统类型、
@@ -41,6 +41,8 @@
 真实 Cd/Ni 生产基线需要相应构建与运行授权后单独采集；本实现没有悄悄运行或伪造生产基线。
 
 ## 2. 生成端与求解端阶段计时
+
+本节保留 `1e87f38` 的历史采样约定。现行 [ANG-CSFS](design-0034-cache-restart-mcp-names.md#ang-csfs) 的负载按每项 12 B 及物理段对齐填充统计。
 
 ### 生成端
 

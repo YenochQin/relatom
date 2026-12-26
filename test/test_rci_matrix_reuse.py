@@ -32,24 +32,24 @@ def matrices(work: Path, sizes: list[int]) -> tuple[list[np.ndarray], list[np.nd
     pattern = [np.zeros((n, n), dtype=bool) for n in sizes]
     for path in work.rglob("case.rci*.restart"):
         data = records(path)
-        assert data[0] == (b"CI-RST-M" if ".rank" in path.name else b"CI-RST-S")
-        electrons, csfs, orbitals, blocks, _, _, _ = struct.unpack("=5i16s64s", data[1])
+        assert data[0] == (b"RCI-DIST" if ".rank" in path.name else b"RCI-SERL")
+        _, electrons, csfs, orbitals, blocks, _, _ = struct.unpack("<64s5i16s", data[1])
         assert electrons > 0 and csfs == sum(sizes) and blocks == len(sizes)
         index = 7 + 2 * orbitals
         for b, n in enumerate(sizes):
-            count, cutoff, rank, ranks = struct.unpack("=4i", data[index])
+            count, cutoff, rank, ranks = struct.unpack("<4i", data[index])
             assert n == count and n == cutoff
             index += 1
             for row in range(rank, n, ranks):
                 payload = data[index]
                 index += 1
-                entries, shift = struct.unpack_from("=id", payload)
+                entries, shift = struct.unpack_from("<id", payload)
                 if row == 0:
                     shifts[b] = shift
                 assert np.isfinite(shift) and shift == (shifts[b] if rank == 0 else 0)
                 assert len(payload) == 12 + 12 * entries
-                vals = np.frombuffer(payload, "=f8", entries, 12)
-                cols = np.frombuffer(payload, "=i4", entries, 12 + 8 * entries) - 1
+                vals = np.frombuffer(payload, "<f8", entries, 12)
+                cols = np.frombuffer(payload, "<i4", entries, 12 + 8 * entries) - 1
                 assert cols[-1] == row and (cols >= 0).all() and (np.diff(cols) > 0).all()
                 values[b][row, cols] = values[b][cols, row] = vals
                 pattern[b][row, cols] = pattern[b][cols, row] = True
@@ -456,10 +456,10 @@ def run(root: Path, args: argparse.Namespace) -> None:
             altered = shutil.copytree(package, root / "altered-self-energy")
             blockfile = altered / "block-1.bin"
             data = bytearray(blockfile.read_bytes())
-            orbitals = struct.unpack("=5i16s64s", records(sealed / "case.rci.restart")[1])[2]
-            offset = struct.calcsize("=8s64s64s2d4i") + orbitals
-            (value,) = struct.unpack_from("=d", data, offset)
-            struct.pack_into("=d", data, offset, value + 0.1)
+            orbitals = struct.unpack("<64s5i16s", records(sealed / "case.rci.restart")[1])[3]
+            offset = struct.calcsize("<8s64s64s2d4i") + orbitals
+            (value,) = struct.unpack_from("<d", data, offset)
+            struct.pack_into("<d", data, offset, value + 0.1)
             blockfile.write_bytes(data)
             blockfile.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
             fallback, log = solve(
@@ -537,9 +537,9 @@ def run(root: Path, args: argparse.Namespace) -> None:
         left = records(file)
         right = records(corrected / file.relative_to(reference))
         # Independent MPI runs have distinct 128-bit IDs in the basis identity.
-        assert left[0] == right[0] == b"CI-RST-M"
-        assert left[1][:20] == right[1][:20] and left[1][36:] == right[1][36:]
-        assert left[1][20:36] != right[1][20:36]
+        assert left[0] == right[0] == b"RCI-DIST"
+        assert left[1][:84] == right[1][:84]
+        assert left[1][84:] != right[1][84:]
         assert left[2:] == right[2:]
 
     # Only the even block loses its common full shell. The odd block still reuses five pairs.

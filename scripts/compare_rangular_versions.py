@@ -202,9 +202,9 @@ def generation_independent_hash(path: Path) -> str:
     """Hash a validated sparse shard except for the two generation fields."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        digest.update(stream.read(48))
-        stream.seek(56)
-        remaining = path.stat().st_size - 72
+        digest.update(stream.read(104))
+        stream.seek(112)
+        remaining = path.stat().st_size - 128
         while remaining > 0:
             chunk = stream.read(min(remaining, 1024 * 1024))
             if not chunk:
@@ -387,7 +387,7 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
                 dataset = spin_angular_compare.Dataset(directory)
                 if dataset.header.basis_id != identities["descriptors"]["sha256"]:
                     raise ValueError("spin-angular basis identifier differs from the input descriptor")
-                if isinstance(dataset.shards[0], spin_angular_compare.IndexedShard):
+                if dataset.header.nprocs != 1 or dataset.paths[0].name.startswith("mpi_"):
                     raise ValueError(
                         "this runner requires serial spin-angular coefficient channels (no MPI/CSFG)"
                     )

@@ -15,7 +15,7 @@
 | 步骤 | 程序 | 主要交接文件 |
 | --- | --- | --- |
 | 1 | [`wfn-estimator`](wfn-estimator.md) | 读取核数据与 TOML 头文件，写 `name.initial.wfn`。 |
-| 2 | [`spin-angular` 或 `spin-angular_mpi`](spin-angular.md) | 读取描述符文件对，写串行通道或 MPI 角系数分片。 |
+| 2 | [`spin-angular` 或 `spin-angular_mpi`](spin-angular.md) | 读取描述符文件对，写串行角系数文件或 MPI 分片。 |
 | 3 | [`mcdhf` 或 `mcdhf_mpi`](mcdhf.md) | 读取前两步产物、描述符文件对和核数据，写 `name.wfn` 与 `name.mix`。 |
 | 4 | 可选的 [`ci-solver` 或 `ci-solver_mpi`](ci-solver.md) | 读取 `name.wfn`、目标描述符文件对和核数据，写 `name.cimix`。 |
 
@@ -75,7 +75,7 @@ set -gx MPI_TMP (realpath mpi_tmp)
 未设置 `MPI_TMP` 时会尝试 `/scratch/$USER`。需要分开设置时，在启动目录创建
 `disks` 文本文件，第一行为永久 I/O 目录，后面每个 rank 一行临时根目录，从 rank 0 开始。
 用单引号或双引号包住每个路径。永久目录建议写绝对路径，相对临时根目录以启动目录为基准。每个 rank 在其临时根下使用至少三位的编号子目录。
-例如上述配置中 rank 0 的角系数分片在 `mpi_tmp/000/mpi_000.spin-angular-index`。
+例如上述配置中 rank 0 的角系数分片在 `mpi_tmp/mpi_000.spin-angular`。
 自旋角系数、MCDHF 和 RCI 程序从永久 I/O 目录读取状态输入。自旋角系数与 MCDHF 日志
 写至启动目录。双正交和跃迁 MPI 程序从启动目录读取输入并把共享结果写回该目录。
 [缓存和续算文件位置](../docs/implemented/design-0034-cache-restart-mcp-names.md)

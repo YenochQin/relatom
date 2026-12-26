@@ -10,7 +10,7 @@
 
 [串行版本](../biorthtransform/README.md) · [rtransition_mpi](../transition_mpi/README.md)
 
-从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-TRAN` 二进制流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。读取器要求 κ 表和 J 选择之后有 `COLS` 标记；旧缓存自动重建。
+从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-COLS` 二进制流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。读取器核对基组摘要、对齐的 64 位计数、块和组偏移表。旧缓存自动重建。
 每个 rank 只保存本地负责的行。有效分片代次冲突时整侧重建。空转移组仍执行占据补偿。缓存身份不符、记录截尾或含对角标签时，程序从本侧输入重新生成。
 
 每次对一个 κ 组排序，按标签从小到大写出。排序按原序散布索引，同一轨道对内的求和顺序与发射顺序一致。
@@ -18,7 +18,7 @@
 预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../docs/archive/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
 
 `RELATOM_BIORTH_BATCH` 控制每个 κ 组的暂存批量及补偿阶段的读取窗口，以记录为单位，默认 4096，最小为 1。
-超过批量时按发射顺序写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。
+超过批量时按发射顺序将 bra、ket、标签和权重四列分批写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。
 每次保存使用分片专用的 `.lock` 和 `.part.cols`。中断后再次保存时持锁清理专用暂存文件，保留锁文件和旧版数字后缀文件。
 
 ## 计算流程

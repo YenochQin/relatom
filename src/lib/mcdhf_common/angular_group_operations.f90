@@ -1,4 +1,4 @@
-! Rank-local CSF--ANG traversal. Neither operation performs a reduction.
+! Rank-local ANG-CSFS traversal. Neither operation performs a reduction.
 module angular_group_operations
     use iso_fortran_env, only: int64, real64
     use angular_reader, only: decode_mcp_label
@@ -41,10 +41,12 @@ module angular_group_operations
     abstract interface
         function wall_clock() result(seconds)
             import real64
+            implicit none (type, external)
             real(real64) :: seconds
         end function
         subroutine channel_report(source,orbital,cursor)
             import channel_scan
+            implicit none (type, external)
             character(*), intent(in) :: source
             integer, intent(in) :: orbital
             type(channel_scan), intent(in) :: cursor

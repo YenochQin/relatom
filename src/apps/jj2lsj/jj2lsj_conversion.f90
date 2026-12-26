@@ -1,5 +1,7 @@
 ! Transform jj-coupled CSF expansions into LSJ expansions and write spectroscopic labels.
 module jj2lsj_conversion
+    use binary_stream_writer, only: stream_writer, require_stream
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
     use input_error_handling, only: flush_answer_prompt
@@ -180,6 +182,7 @@ module jj2lsj_conversion
     integer, private :: lsj_label_unit = -1
     integer, private :: ls_expansion_unit = -1
     integer, private :: transformation_cache_unit = -1
+    type(stream_writer), private :: transformation_writer
     integer, private :: unique_summary_unit = -1
     integer, private :: unique_label_unit = -1
 
@@ -358,12 +361,17 @@ contains
                         csf_total_j_code(jj_csf_index)-1)) then
                         if(transformation_output_mode <= 1)                                       &
                             transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-                        if(transformation_output_mode == 1) write(transformation_cache_unit)                             &
-                            jj_csf_index-first_csf_index+1,ls_csf_index,transformation_coefficient
+                        if (transformation_output_mode == 1) then
+                            call transformation_writer%append(jj_csf_index-first_csf_index+1)
+                            call transformation_writer%append(ls_csf_index)
+                            call transformation_writer%append(transformation_coefficient)
+                            call require_stream(transformation_writer)
+                        end if
                         if(transformation_output_mode == 2) then
                             read(transformation_cache_unit, iostat=cache_status) cached_jj_position, cached_ls_csf_index, &
                                 transformation_coefficient
                             if (cache_status /= 0) error stop "Incomplete JJ2LSJ transformation cache"
+                            if (.not.ieee_is_finite(transformation_coefficient)) error stop "Nonfinite JJ2LSJ coefficient"
                             if (cached_jj_position /= jj_csf_index-first_csf_index+1 .or. cached_ls_csf_index /= ls_csf_index) &
                                 error stop "Unexpected coefficient indices in JJ2LSJ transformation cache"
                         end if
@@ -391,7 +399,8 @@ contains
         end do
         ! A zero jj index terminates the variable-length list, including an empty block.
         if (transformation_output_mode == 1) then
-            write(transformation_cache_unit) 0
+            call transformation_writer%append(0)
+            call require_stream(transformation_writer)
         else if (transformation_output_mode == 2) then
             read(transformation_cache_unit, iostat=cache_status) cached_jj_position
             if (cache_status /= 0) error stop "Incomplete JJ2LSJ transformation block"
@@ -405,7 +414,9 @@ contains
         integer, allocatable :: cached_csf_mask(:)
 
         if (transformation_output_mode == 1) then
-            write(transformation_cache_unit) symmetry_block_index, retained_block_csf_mask
+            call transformation_writer%append(symmetry_block_index)
+            call transformation_writer%append(retained_block_csf_mask)
+            call require_stream(transformation_writer)
         else
             allocate(cached_csf_mask(size(retained_block_csf_mask)))
             read(transformation_cache_unit, iostat=cache_read_status) cached_block_index, cached_csf_mask
@@ -1687,17 +1698,18 @@ contains
         cache_path = trim(state_name)//".lsj.transform.cache"
         expected_dimensions = [electron_count, csf_count, orbital_count, transition_block_count]
         if (transformation_output_mode == 1) then
-            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", access="stream", &
-                status="new", action="write", &
-                iostat=cache_io_status)
-            if (cache_io_status /= 0) error stop "Cannot create JJ2LSJ transformation cache: "//cache_path
-            write(transformation_cache_unit) transformation_signature, loaded_csf_basis_id, d_shell_label_convention, &
-                expected_dimensions
+            call transformation_writer%open_staged(cache_path,exclusive_target=.true.)
+            call transformation_writer%append(transformation_signature)
+            call transformation_writer%append(loaded_csf_basis_id)
+            call transformation_writer%append(d_shell_label_convention)
+            call transformation_writer%append(expected_dimensions)
+            call require_stream(transformation_writer,"Cannot create JJ2LSJ transformation cache")
         else
             open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", access="stream", &
                 status="old", action="read", &
                 iostat=cache_io_status)
             if (cache_io_status /= 0) error stop "Cannot open JJ2LSJ transformation cache: "//cache_path
+            call require_angular_cache_encoding(transformation_cache_unit)
             read(transformation_cache_unit, iostat=cache_io_status) cached_signature, cached_basis_id, &
                 cached_label_convention, cached_metadata
             if (cache_io_status /= 0) error stop "Invalid JJ2LSJ transformation cache header: "//cache_path
@@ -1711,7 +1723,8 @@ contains
                 transition_level_counts_by_block(block_index), &
                 transition_two_j_by_block(block_index)+1]
             if (transformation_output_mode == 1) then
-                write(transformation_cache_unit) expected_block_record
+                call transformation_writer%append(expected_block_record)
+                call require_stream(transformation_writer)
             else
                 read(transformation_cache_unit, iostat=cache_io_status) cached_metadata
                 if (cache_io_status /= 0) error stop "Incomplete JJ2LSJ transformation cache directory: "//cache_path
@@ -1729,7 +1742,10 @@ contains
         character(len(transformation_completion_marker)) :: cached_completion_marker
 
         if (transformation_output_mode == 1) then
-            write(transformation_cache_unit) transformation_completion_marker
+            call transformation_writer%append(transformation_completion_marker)
+            call transformation_writer%finish_and_publish()
+            call require_stream(transformation_writer,"Cannot create JJ2LSJ transformation cache")
+            return
         else
             read(transformation_cache_unit, iostat=cache_read_status) cached_completion_marker
             if (cache_read_status /= 0) error stop "Missing JJ2LSJ transformation cache completion record"

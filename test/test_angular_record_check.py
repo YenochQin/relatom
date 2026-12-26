@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 try:
     import verify_angular_records as records_check
-    import spin_angular_compare
 except ModuleNotFoundError as exc:
     if exc.name and exc.name.split(".")[0] == "numpy":
         print("SKIP: angular record checker requires NumPy", file=sys.stderr)
@@ -28,71 +27,26 @@ ORBITALS = 4
 RADIX2 = KEY * KEY
 
 
-def ints(*values: int) -> bytes:
-    return struct.pack("<" + "i" * len(values), *values)
-
-
-def record(payload: bytes) -> bytes:
-    marker = struct.pack("<i", len(payload))
-    return marker + payload + marker
-
-
 def v_label(a: int, b: int, c: int, d: int) -> int:
     ac = min(a, c) * KEY + max(a, c)
     bd = min(b, d) * KEY + max(b, d)
     return min(ac, bd) * RADIX2 + max(ac, bd)
 
 
-def write_mc2(root: Path, block_csf: tuple[int, ...], terms: list[tuple], *, kmax: int = 1) -> Path:
-    """Write a minimal serial MC2 data set with sparse pairs derived from terms."""
-    root.mkdir(parents=True, exist_ok=True)
-    nblock = len(block_csf)
-    ncf_total = sum(block_csf)
-    basis = b"a" * 64
-    ids = b"".join(f"{block:4d}+   ".encode("ascii") for block in range(1, nblock + 1))
+def write_angular(root: Path, block_csf: tuple[int, ...], terms: list[tuple], *, kmax: int = 1) -> Path:
+    from test_mcp_compare import write_sparse_master
 
-    def common(unit: int) -> bytes:
-        return (
-            record(b"MC2" + ints(nblock, 0, 1))
-            + record(ints(2, ncf_total, ORBITALS, unit) + basis)
-            + record(ints(0, 0, 0))
-        )
-
-    outputs = {unit: common(unit) for unit in range(31, 33 + kmax)}
-    structure = record(ints(0, nblock, kmax)) + record(ints(*block_csf)) + record(ids) + common(30)
-    for block, ncf in enumerate(block_csf, 1):
-        block_terms = [term for term in terms if term[0] == block]
-        pairs: list[tuple[int, int]] = []
-        for column in range(1, ncf + 1):
-            rows = {column}
-            rows.update(row for _, _, _, col, row, _ in block_terms if col == column and row != column)
-            pairs.extend((column, row) for row in sorted(rows))
-        position = {pair: index for index, pair in enumerate(pairs, 1)}
-        ends = []
-        previous = 0
-        rows_all = []
-        for column in range(1, ncf + 1):
-            column_rows = [row for col, row in pairs if col == column]
-            rows_all.extend(column_rows)
-            previous += len(column_rows)
-            ends.append(previous)
-        structure += record(b"MCP" + ints(block, ncf)) + record(ints(len(pairs)))
-        structure += record(ints(*ends, *rows_all))
-        for unit in range(31, 33 + kmax):
-            selected = [term for term in block_terms if term[1] == unit]
-            outputs[unit] += record(b"MCP" + ints(block, ncf, len(selected)))
-            labels = sorted({term[2] for term in selected})
-            for label in labels:
-                group = [term for term in selected if term[2] == label]
-                outputs[unit] += record(ints(label, len(group)))
-                payload = b""
-                for _, _, _, column, row, value in group:
-                    payload += ints(column, position[(column, row)]) + struct.pack("<d", value)
-                outputs[unit] += record(payload)
-            outputs[unit] += record(ints(0, 0))
-    (root / "spin-angular.30").write_bytes(structure)
-    for unit, data in outputs.items():
-        (root / f"spin-angular.{unit}").write_bytes(data)
+    blocks = []
+    for block, n in enumerate(block_csf, 1):
+        selected = [term for term in terms if term[0] == block]
+        columns = [sorted({c} | {r for _, _, _, col, r, _ in selected if col == c}) for c in range(1, n + 1)]
+        pairs = [(col, row) for col, rows in enumerate(columns, 1) for row in rows]
+        groups = {}
+        for _, unit, label, col, row, value in selected:
+            groups.setdefault((unit - 31, label), []).append((1 + pairs.index((col, row)), value))
+        blocks.append({"csf_count": n, "columns": columns,
+                       "groups": [(slot, label, items) for (slot, label), items in sorted(groups.items())]})
+    write_sparse_master(root / "case.spin-angular", blocks, kmax=kmax, orbitals=ORBITALS)
     return root
 
 
@@ -148,7 +102,7 @@ class AngularRecordCheckTests(unittest.TestCase):
 
     def make_case(self, name: str, terms: list[tuple]) -> tuple[Path, Path]:
         root = self.root / name
-        dataset = write_mc2(root / "old", (3,), terms)
+        dataset = write_angular(root / "old", (3,), terms)
         witness = root / "records.csv"
         write_witness(witness, [(self.metadata, self.rows)])
         return dataset, witness
@@ -248,7 +202,7 @@ class AngularRecordCheckTests(unittest.TestCase):
         write_witness(witness, [(self.metadata, bad)])
         with self.assertRaisesRegex(records_check.RecordCheckError, "non-finite"):
             records_check.check(dataset, [witness], keyorb=KEY)
-        # A witness label that conflicts with the old sparse position layout.
+        # A witness label that conflicts with the stored sparse position layout.
         metadata = dict(self.metadata, initial_position=1)
         write_witness(witness, [(metadata, self.rows)])
         with self.assertRaisesRegex(records_check.RecordCheckError, "sparse positions"):
@@ -264,14 +218,14 @@ class AngularRecordCheckTests(unittest.TestCase):
         self.assertEqual(report["status"], "equal")
         self.assertEqual(report["duplicates"]["key_count"], 2)
         changed = [*self.t_terms[:2], (*self.t_terms[2][:-1], 0.75), *self.v_terms]
-        write_mc2(dataset, (3,), changed)
+        write_angular(dataset, (3,), changed)
         report = records_check.check(dataset, [partial], full_records=[full])
         self.assertEqual(report["retained_prefix_status"], "different")
         self.assertEqual(report["status"], "different")
 
     def test_cli_json_and_exit_codes(self) -> None:
         dataset, witness = self.make_case("cli", [*self.t_terms, *self.v_terms])
-        source = dataset / "spin-angular.30"
+        source = dataset / "case.spin-angular"
         original = source.read_bytes()
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
             records_check.main([str(dataset), str(witness), "--json", str(source)])
@@ -283,7 +237,7 @@ class AngularRecordCheckTests(unittest.TestCase):
                                        "--json", str(report_path)])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(report_path.read_text())["status"], "equal")
-        bad_dataset = write_mc2(
+        bad_dataset = write_angular(
             self.root / "cli-bad",
             (3,),
             [self.t_terms[0], self.t_terms[2], *self.v_terms],

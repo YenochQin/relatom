@@ -1,21 +1,16 @@
 # 自旋角系数二进制解析与 rangular 回归对比
 
-日期：2026-11-10。格式依据：源码基准 `e229657` 中普通串行/MPI 的
-`SETMCP`、`SETMCP2/SETMCPmpi`、`SETSDA`、`SORT/SORTMEM`，以及 RMCDHF 的读入路径。
+[spin_angular_compare.py](../../scripts/spin_angular_compare.py) 只读 [ANG-CSFS](design-0034-cache-restart-mcp-names.md#ang-csfs)。
+使用共享 Python 环境与 NumPy。检查器不运行原子计算。旧通道、旧索引分片及堆序文件不再参与解析或自动选择。
+历史测量应使用对应提交的独立工具重放。
 
-状态：已实现独立工具 [spin_angular_compare.py](../../scripts/spin_angular_compare.py)，
-不修改 `rangular` 或 RMCDHF。需要 Python >= 3.11、NumPy >= 1.24；
-工作区使用既有 `relatom-workflows/.venv`。不需要编译解析器，也不运行原子计算。
-2026-12-17 按 Plan 0023-1 A 扩展：支持显式串行主文件、版本 1 `.spin-angular`
-主文件与平铺 MPI 分片、按全局 rank 的路径映射、逐片原序导出，并将原序检查与全局物理比较分别报告。
-同时修复 `IndexedShard` 原序遍历/导出引用缺失 `shard.kmax` 的问题，统一使用数据集 `kmax`。
 排序前配对循环记录由独立检查器 [verify_angular_records.py](../../scripts/verify_angular_records.py) 处理，
 见 [排序前记录说明](design-0037-angular-presort-record-check.md)。
 
 ## 使用
 
 下列命令从本仓库根目录执行。`reference` 和 `candidate` 是分别保存原版和修改版输出的目录，
-各自保留完整的串行 `spin-angular.NN` 或临时根目录下的 MPI 分片 `RRR/mpi_RRR.spin-angular-index`（也支持整套旧平铺分片）。
+各自保留串行 `S.spin-angular` 或同一批次的 `mpi_RRR.spin-angular`。
 归档时保留生成自旋角系数的 CSF 输入和行序信息。
 
 ```fish
@@ -34,10 +29,10 @@
 ../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py dump \
   /path/to/reference --unit 33 --limit 20
 
-# 显式指定旧的串行主文件或新格式主文件（同目录有多个状态时必须显式指定）。
+# 显式指定串行主文件（同目录有多个状态时必须显式指定）。
 ../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py inspect state.spin-angular
 
-# 旧式分散的 MPI 分片布局按全局 rank 给出路径映射。
+# 分散的 MPI 分片按全局 rank 给出路径映射。
 ../relatom-workflows/.venv/bin/python scripts/spin_angular_compare.py compare \
   --rank-map reference-ranks.json /path/to/reference \
   --candidate-rank-map candidate-ranks.json /path/to/candidate
@@ -47,8 +42,7 @@
   state.spin-angular --records-only --start 1000 --limit 500
 ```
 
-`reference`/`candidate` 可以是旧 MC2 目录、旧平铺或编号目录 MPI 分片根目录、显式旧
-`spin-angular.30` 主文件、显式新 `<state>.spin-angular` 主文件、新平铺 MPI 分片根目录，
+`reference` 和 `candidate` 可指定串行文件、单状态目录、完整 MPI 分片目录，
 或包含全局 rank 到路径映射的 JSON 文件；也可以使用 `--rank-map`、`--candidate-rank-map`
 单独指定映射。同目录同时存在多种布局或存在多个新状态主文件时拒绝自动选择。
 `export` 先输出 `block`（含稀疏列末端和行号，保留空分区及无贡献对角）和 `channel`
@@ -64,15 +58,15 @@
 `compare` 和 `inspect` 在标准输出给出 JSON；`--json` 独占创建报告，目标已存在时返回 2 并保留原文件。
 `--max-diffs 20` 控制报告中的差异示例数量，不截断扫描和差异计数。
 
-比较前会核对 V3 Parquet SHA-256，支持串行 `MC2` 和 MPI 带目录格式之间的比较。
+比较前核对内嵌的 V3 Parquet SHA-256。不同 rank 数可以比较全局贡献。
 带目录格式记录轨道标签基数。串行通道默认按源码值 215 解码；
 两侧必须使用相同的标签基数，改过该常量时显式传入 `--keyorb`。
 
 ## 比较语义
 
 1. 比较电子数、轨道数、core、block 数量/标识/CSF 数量、KMAX、DIAG、ICCUT、LFORDR 等已存元数据。
-   原文件的全局 ICCUT 只保存第一个 block 的值，不能据此恢复所有交互输入。
-2. 解析带目录分片或 `spin-angular.30` 中的列界和行号，将每个局部存储位置还原成 `(column CSF, row CSF)`。
+   同时核对各块截断。
+2. 解析各块稀疏结构中的列界和行号，将每个局部存储位置还原成 `(column CSF, row CSF)`。
    比较完整稀疏结构，包括没有显式角系数的对角元素。
 3. 按 `(通道, block, 积分 LABEL, CSF 对)` 对齐贡献，作为全局物理身份比较。同一对有多个贡献时，默认按值排序后逐项比较，
    保留贡献数量。输出排序和 MPI 进程数变化不会单独造成数值差异。
@@ -96,20 +90,8 @@
 
 ## 格式及边界
 
-- 新版本 1 `.spin-angular` 主文件同时保存稀疏结构、积分组目录和分段角系数；
-  MPI 正式分片为平铺的 `mpi_RRR.spin-angular`。解析器独立核对头、块表、尾部、
-  稀疏列、组目录、分段填充、位置范围与有限性。字节协议见
-  [Plan 0023-1 第 5.2 节](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#52-版本-1-字节协议)。
-- 带目录的 `mpi_RRR.spin-angular-index` 为每 rank 一个流文件。目录按对称块和积分组定位稀疏数据与系数。
-  [格式契约](design-0020-rmcdhf-mcp-io.md#带目录格式第-1-版)
-- `spin-angular.30` 保存全局结构头、三个公共头记录、各 block 的自旋角系数头、NNONZ、IENDC/IROW。
-- `spin-angular.31` 保存 T 系数，`spin-angular.(32+k)` 保存 V(k)，包括空通道。
-- 串行各通道的第一条公共记录为 `MC2, NBlock, rank, nprocs`。第二条依次保存电子数、CSF 数、轨道数、文件通道号和 64 个小写十六进制字符的描述符 SHA-256。读入时核对文件后缀和整套通道的摘要。[串行格式实现](../../src/lib/core/serial_mcp_header.f90)
-- 系数 block 包含 `MCP, block, NCF, NCOEFF`；其后重复 `LABEL, NCONTR`
-  和交错的 `(ICLMN, INDEX, REAL*8 coefficient)` 数组，以 `(0,0)` 结束。
-- 自动识别大小端、4/8 字节记录标记和 4/8 字节 INTEGER/LOGICAL。
-  支持 GNU Fortran 对大数组记录采用的连续子记录，包括在数值内部切分。
-  小型头记录须未被切分；REAL 必须是 IEEE float64。
+- [文件布局](design-0034-cache-restart-mcp-names.md#ang-csfs)使用固定小端和 184 B 文件头。先读块表，再按偏移读取稀疏结构、段和后置目录。
+- 标签、基组 SHA-256、块分区、代次、段长及对齐填充必须符合契约。每组内位置非递减，重复位置保留原始次序。
 - 输入须覆盖所有 ranks 和通道。按结构头指定的多极阶数与进程数读取当前通道或分片。
   混放串行与 MPI 文件、缺 rank/文件、截断、尾随数据、计数不符、
   非法索引、重复稀疏位置、缺对角元素、无序积分标签和 NaN/Inf 都会拒绝。
@@ -118,10 +100,8 @@
 
 ## 性能与验证
 
-大数组由 NumPy 批量读取、校验、排序和比较，不逐系数构造 Python 对象。
-系数按积分标签流式处理；内存随全部稀疏结构和当前最大标签组增长，**不是恒定内存**。
-多 rank 时同一通道的各 rank 文件同时打开；超大 rank 数还受到系统文件描述符限制。
-如果单个积分标签本身有很大贡献列表，仍需足够内存容纳该组及排序临时数组。
+当前解析器把每个分片的稀疏结构、目录、位置与系数读入 NumPy 数组。峰值内存随全套分片的有效载荷增加。
+以下为旧工具的历史验收数据，不能用于估算现行读取器的资源需求。
 
 2026-11-10 的软件验证：
 

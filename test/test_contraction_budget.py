@@ -16,12 +16,12 @@ def fixture() -> bytes:
     entries, records = bytearray(), bytearray()
     for index in range(2):
         payload = b"".join(struct.pack("<i4xd", 2, x) for x in (0.125, -0.25, 0.5))
-        data = offset + len(sparse) + len(directory)
-        entries += BLOCK.pack(2 * index, 1, 2, 0, 2, 3, 1, 3, offset, offset + len(sparse), data, data + len(payload))
-        records += sparse + directory + payload
-        offset = data + len(payload)
-    header = HEADER.pack(b"CSF--ANG", 1, 0x01020304, 160, 88, 1, 1, 0, 1, 215, 1,
-                         42, 2, 4, 3, 2, 0, bytes(range(32)), 160, offset, 1e-10, 0, 1)
+        data = offset + len(sparse) + len(payload)
+        entries += BLOCK.pack(2 * index, 1, 2, 0, 2, 3, 1, 3, offset, offset + len(sparse), data, data + len(directory))
+        records += sparse + payload + directory
+        offset = data + len(directory)
+    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
+                         42, 2, 4, 3, 2, 0, HEADER.size, offset, 1e-10, 0, 1)
     return header + entries + records + FOOTER.pack(offset + FOOTER.size, 42, b"ANG-DONE")
 
 

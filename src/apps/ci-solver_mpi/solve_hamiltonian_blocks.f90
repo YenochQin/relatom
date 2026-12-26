@@ -31,6 +31,7 @@ contains
         use radial_wavefunctions, only: max_orbitals, current_radial_orbitals
         use rci_matrix_reuse, only: record_reuse_self_energy
         use ci_restart_units, only: restart_matrix_unit
+        use rci_restart_records, only: seal_restart, publish_restart
         use rci_prerun_settings, only: prerun_stage
         use scf_previous_eigenvectors, only: previous_csf_mixing_coefficients
         use csf_block_cutoffs, only: active_csf_cutoffs, csf_cutoff_by_block
@@ -64,6 +65,7 @@ contains
 
         ! Module dependencies
         use mpi_state, only: mpi_process_count, mpi_rank
+        use mpi_f08, only: mpi_barrier, mpi_comm_world, mpi_success
         use mpi_io_errors, only: fail_input_io_mpi, abort_input_mpi
         implicit none (type, external)
 
@@ -80,7 +82,7 @@ contains
             & self_energy_shift
         real(real64), pointer :: csf_self_energies(:), orbital_occupation_weights(:), corrected_level_energies(:)
         integer(int64) :: max_rank_stored_element_count
-        integer :: block_two_j_plus_one, block_parity_sign
+        integer :: block_two_j_plus_one, block_parity_sign, barrier_status
         integer :: level_index, orbital_index
         integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index
         ! Initialize the state shared by the symmetry blocks.
@@ -267,7 +269,14 @@ contains
         end do
         ! Finalize the CI mixing stream and close the local restart file.
         if (mpi_rank == 0) call close_mixing_stream(mixing_output_unit, abort_input_mpi)
-        close (restart_matrix_unit)
+        call seal_restart(restart_matrix_unit,abort_input_mpi)
+        if (.not.is_restart) then
+            call mpi_barrier(mpi_comm_world,barrier_status)
+            if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Seal RCI restart set")
+            call publish_restart()
+            call mpi_barrier(mpi_comm_world,barrier_status)
+            if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Publish RCI restart set")
+        end if
         ! ...Clean up
         if (associated(csf_counts_by_block)) then
             deallocate(csf_counts_by_block)

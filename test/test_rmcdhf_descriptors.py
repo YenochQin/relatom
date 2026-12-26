@@ -37,7 +37,7 @@ def main() -> None:
             result = subprocess.run(
                 [*prefix, str(angular)],
                 cwd=work,
-                input="rcsf\nn\n" if args.mpiexec else "rcsf\ny\n",
+                input="rcsf\nn\nn\n" if args.mpiexec else "rcsf\ny\n",
                 check=False,
                 capture_output=True,
                 text=True,
@@ -71,7 +71,7 @@ def main() -> None:
                 path = work / "mpi_001.spin-angular"
                 original = path.read_bytes()
                 data = bytearray(original)
-                struct.pack_into("<q", data, 80, 99)
+                struct.pack_into("<q", data, 136, 99)
                 path.write_bytes(data)
                 result = subprocess.run(
                     [*prefix, str(loader)],

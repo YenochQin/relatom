@@ -147,7 +147,7 @@ program rci_mpi_main
         call open_mixing_output_mpi (state_path_prefix, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         if (mpi_rank == 0) call write_run_stage("Configuration interaction")
-        call bind_matrix_run(restart_file_path, is_restart)
+        call bind_matrix_run(is_restart)
         if (mpi_rank == 0)  call write_input_summary
         call initialize_log_factorial_table
 

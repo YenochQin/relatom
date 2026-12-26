@@ -29,6 +29,9 @@ add_executable(test.shared_grid_capacity shared_grid_capacity.f90)
 target_link_libraries_Fortran(test.shared_grid_capacity PUBLIC grasp_shared)
 add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 
+add_executable(test.binary_writer binary_stream_writer_test.f90)
+target_link_libraries_Fortran(test.binary_writer PRIVATE core grasp_shared)
+add_executable(test.binary_reader binary_stream_reader.c)
 add_executable(test.angular_stream angular_stream.c)
 add_executable(test.biorthogonal_stream biorthogonal_stream.c)
 add_executable(test.isotope_stream ris4/isotope_stream.c)
@@ -540,6 +543,11 @@ endif()
 add_subdirectory(jj2lsj)
 add_subdirectory(standard_grasp)
 add_subdirectory(rwfnestimate)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME binary_stream_writer COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_binary_stream.py"
+        $<TARGET_FILE:test.binary_writer> $<TARGET_FILE:test.binary_reader>)
+endif()
+
 add_subdirectory(f2018)
 
 if(TARGET csf_descriptor_verify AND Python3_Interpreter_FOUND)

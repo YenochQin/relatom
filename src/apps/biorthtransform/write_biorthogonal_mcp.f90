@@ -16,7 +16,7 @@ contains
         use iso_fortran_env, only: int64, output_unit
         use grasp_parameters, only: max_orbitals
         use transition_basis_blocks, only: cumulative_csf_counts, transition_block_count
-        use iso_fortran_env, only: int32
+        use biorthogonal_angular_cache, only: start_cache_block, cache_offsets, cache_output
         use biorthogonal_subshell_layout,         only: kappa_group_count, max_biorthogonal_kappa_groups, &
             initial_kappa_group_by_orbital, final_kappa_group_by_orbital
         use csf_progress, only: csf_progress_reporter
@@ -33,7 +33,7 @@ contains
         ! Local declarations
         integer(int64) :: visited_pairs, angular_calls
         type(angular_cache_key) :: cache_key
-        integer :: coefficient_counts_by_group(max_biorthogonal_kappa_groups)
+        integer(int64) :: coefficient_counts_by_group(max_biorthogonal_kappa_groups)
         integer :: kappa_group_by_orbital(max_orbitals)
         integer :: block_csf_count, first_block_csf_index, symmetry_block_index, bra_csf_index
         logical :: cache_available
@@ -67,8 +67,9 @@ contains
                 call emit_transfer_row(state_side, first_block_csf_index, cumulative_csf_counts(symmetry_block_index), &
                     bra_csf_index, kappa_group_by_orbital, coefficient_counts_by_group, visited_pairs, angular_calls)
             end do
-            write(biorthogonal_angular_unit) int(block_csf_count,int32)
-            call sort_biorthogonal_mcp(coefficient_counts_by_group(:kappa_group_count), symmetry_block_index)
+            call start_cache_block(symmetry_block_index,block_csf_count)
+            call sort_biorthogonal_mcp(coefficient_counts_by_group(:kappa_group_count),symmetry_block_index, &
+                cache_output,cache_offsets(1:,symmetry_block_index))
             if (profile_enabled) call report_generation(symmetry_block_index, block_csf_count, visited_pairs, &
                 angular_calls, coefficient_counts_by_group(:kappa_group_count))
             first_block_csf_index = cumulative_csf_counts(symmetry_block_index) + 1

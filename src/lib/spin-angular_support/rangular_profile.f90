@@ -34,12 +34,18 @@ contains
 
         ! Local declarations
         integer :: open_status
+        logical :: exists
         detailed_stage_timing = .false.
         if (present(detailed)) detailed_stage_timing = detailed
         if (len_trim(filename) == 0) then
             if (detailed_stage_timing) error stop "--timing-detail requires --timings"
             return
         end if
+        ! Guard existing reports before STATUS="NEW"; a failed AOCC
+        ! output connection can otherwise unlink the existing path.
+        inquire(file=filename,exist=exists,iostat=open_status)
+        if (open_status /= 0) error stop "Cannot inspect report path"
+        if (exists) error stop "Cannot create timings file (it must not already exist)"
         open(newunit=profile_unit, file=filename, status="new", action="write", iostat=open_status)
         if (open_status /= 0) error stop "Cannot create timings file (it must not already exist)"
         profile_enabled = .true.

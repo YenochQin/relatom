@@ -1,15 +1,13 @@
-! One CSF--ANG writer per process. Keep only a block directory and one
-! physical segment in memory. Sorted bytes are staged until the directory
-! length is known, then copied unchanged behind the directory.
+! One ANG-CSFS writer per process. Write each segment exactly once; the
+! trailing group directory is known only after the final contribution.
 module angular_output
     use iso_fortran_env, only: int64, real64, file_storage_size
-    use iso_c_binding, only: c_null_char
+    use binary_stream_writer, only: stream_writer, require_stream
     use ieee_arithmetic, only: ieee_is_finite
-    use posix_services, only: rename_file
     use angular_sparse_storage
     use angular_reader, only: angular_dataset, angular_group, angular_threshold
     use angular_staging_config, only: segment_capacity, batch_capacity
-    use angular_runs, only: sorted_runs, stable_group, check_storage
+    use angular_runs, only: check_storage
     use angular_sort_budget, only: growth_room
     use rangular_profile, only: record_stage,stage_clock
     use input_error_handling, only: fail_file_io
@@ -29,7 +27,8 @@ module angular_output
         type(angular_sparse_block) :: current
         logical :: adaptive = .false.
         integer :: last_position = 0, sort_capacity = batch_capacity
-        integer :: unit = -1, scratch = -1, block = 0, pending = 0, channel = 0
+        type(stream_writer) :: stream
+        integer :: block = 0, pending = 0, channel = 0
         integer(int64) :: next_position, group_count = 0, total_csf = 0
         character(:), allocatable :: path, staging_path
     contains
@@ -48,10 +47,12 @@ module angular_output
     end type
 contains
     subroutine check(self,status,operation)
-        class(angular_writer), intent(in) :: self
+        class(angular_writer), intent(inout) :: self
         integer, intent(in) :: status
         character(*), intent(in) :: operation
-        if (status /= 0) call fail_file_io(operation,status,self%staging_path,self%block)
+        if (status == 0) return
+        call self%stream%abort()
+        call fail_file_io(operation,status,self%path,self%block)
     end subroutine
 
     ! Read only the old generation field. A missing or truncated file does
@@ -59,21 +60,18 @@ contains
     logical function generation_busy(path,generation) result(busy)
         character(*), intent(in) :: path
         integer(int64), intent(in) :: generation
-        character(32) :: suffix
         character(8) :: previous
         logical :: connected,exists
         integer :: unit,status,close_status
 
-        write(suffix,'(i0)') generation
-        inquire(file=path//".part-"//trim(suffix),exist=busy)
-        if (busy) return
+        busy = .false.
         inquire(file=path,exist=exists,opened=connected,number=unit)
         if (.not. exists) return
         if (.not. connected) then
             open(newunit=unit,file=path,status="old",form="unformatted",access="stream",action="read",iostat=status)
             if (status /= 0) return
         end if
-        read(unit,pos=49,iostat=status) previous
+        read(unit,pos=105,iostat=status) previous
         if (status == 0) busy = previous == put_i64(generation)
         if (.not. connected) then
             close(unit,iostat=close_status)
@@ -86,13 +84,9 @@ contains
         character(*), intent(in) :: path,basis
         integer, intent(in) :: rank,ranks,core,kmax,electrons,orbitals,sizes(:),flags
         integer(int64), intent(in) :: generation
-        character(32) :: suffix
         character(512) :: message
-        integer :: i,status
         logical :: layout
-        write(suffix,'(i0)') generation
         self%path = path
-        self%staging_path = path//".part-"//trim(suffix)
         if (file_storage_size /= 8 .or. storage_size(0) /= 32) call self%check(1,"Unsupported angular byte layout")
         if (kmax > 67) call self%check(1,"Unsupported multipole rank")
         associate(h=>self%header)
@@ -111,17 +105,14 @@ contains
             h%interaction_flags = flags
             h%cutoff = angular_threshold
             if (len_trim(basis) /= 64) call self%check(1,"Invalid basis identifier")
-            do i = 1, 32
-                read(basis(2*i-1:2*i),'(z2)',iostat=status) h%basis_sha256(i)
-                call self%check(status,"Decode basis identifier")
-            end do
+            h%basis_sha256 = basis
             call validate_header_metadata(h,.false.,layout,message)
             if (len_trim(message) /= 0) call self%check(1,message)
             self%next_position = 1+sparse_header_bytes+h%block_count*sparse_block_entry_bytes
         end associate
-        open(newunit=self%unit,file=self%staging_path,form="unformatted",access="stream", &
-            status="new",action="write",iostat=status)
-        call self%check(status,"Create angular output")
+        call self%stream%open_staged(path,fixed_suffix=".part")
+        call require_stream(self%stream)
+        self%staging_path = self%stream%staging_path()
     end subroutine
 
     subroutine begin_block(self,block,csfs,symmetry,cutoff)
@@ -146,49 +137,37 @@ contains
             b%channel_offsets = 0
             b%group_offsets(1) = 0
         end associate
-        open(newunit=self%scratch,file=self%staging_path//".segments",form="unformatted", &
-            access="stream",status="new",action="readwrite",iostat=status)
-        call self%check(status,"Create angular segment spool")
     end subroutine
 
     subroutine set_columns(self,ends,rows)
         class(angular_writer), intent(inout) :: self
         integer, allocatable, intent(inout) :: ends(:)
         integer, intent(in) :: rows
-        integer :: status,i
-        character(4), allocatable :: encoded(:)
+        integer :: status
         associate(b=>self%current)
             b%local_columns = size(ends)
             b%sparse_positions = rows
-            allocate(b%column_ends(size(ends)+1),encoded(size(ends)+1),stat=status)
+            allocate(b%column_ends(size(ends)+1),stat=status)
             call self%check(status,"Allocate angular column ends")
             b%column_ends(1) = 0
             b%column_ends(2:) = ends
             deallocate(ends)
-            do i = 1, size(encoded)
-                encoded(i) = put_i32(b%column_ends(i))
-            end do
-            write(self%unit,pos=b%sparse_offset+1,iostat=status) encoded
-            call self%check(status,"Write angular column ends")
-            b%directory_offset = b%sparse_offset+4*(b%local_columns+1+b%sparse_positions)
-            if (mod(b%directory_offset,8_int64) /= 0) then
-                write(self%unit,pos=b%directory_offset+1,iostat=status) put_i32(0)
-                call self%check(status,"Pad sparse structure")
-                b%directory_offset = b%directory_offset+4
-            end if
+            call self%stream%seek(b%sparse_offset)
+            call self%stream%append(b%column_ends)
+            call self%stream%seek(b%sparse_offset+4*(b%local_columns+1+b%sparse_positions))
+            call self%stream%pad_align8()
+            call require_stream(self%stream)
+            b%data_offset = self%stream%tell()
         end associate
     end subroutine
 
     subroutine flush_segment(self)
         class(angular_writer), intent(inout) :: self
-        character(:), allocatable :: payload
-        integer :: status
-        logical :: ok
         if (self%pending == 0) return
-        call build_segment_payload(self%current,1_int64,int(self%pending,int64),payload,ok)
-        if (.not. ok) call self%check(1,"Encode angular segment")
-        write(self%scratch,iostat=status) payload
-        call self%check(status,"Stage angular segment")
+        associate(b=>self%current)
+            call append_segment(self%stream,b%positions(:self%pending),b%coefficients(:self%pending))
+        end associate
+        call require_stream(self%stream)
         self%pending = 0
     end subroutine
 
@@ -216,22 +195,18 @@ contains
             if (.not. continuation) self%last_position = 0
             if (present(retained)) then
                 if (.not. present(parent)) call self%check(1,"Missing parent dataset")
-                if (parent%file%header%order_kind == 0) then
-                    call convert_parent_group(self,parent,retained)
-                else
-                    first = retained%offset
-                    remaining = retained%count
-                    do while (remaining > 0)
-                        n = int(min(remaining,int(segment_capacity-self%pending,int64)))
-                        start = self%pending+1
-                        call parent%read_values(first,b%positions(start:start+n-1),b%coefficients(start:start+n-1))
-                        self%last_position = b%positions(start+n-1)
-                        self%pending = self%pending+n
-                        if (self%pending == segment_capacity) call self%flush_segment()
-                        first = first+n
-                        remaining = remaining-n
-                    end do
-                end if
+                first = retained%offset
+                remaining = retained%count
+                do while (remaining > 0)
+                    n = int(min(remaining,int(segment_capacity-self%pending,int64)))
+                    start = self%pending+1
+                    call parent%read_values(first,b%positions(start:start+n-1),b%coefficients(start:start+n-1))
+                    self%last_position = b%positions(start+n-1)
+                    self%pending = self%pending+n
+                    if (self%pending == segment_capacity) call self%flush_segment()
+                    first = first+n
+                    remaining = remaining-n
+                end do
                 if (size(positions) > 0) then
                     if (positions(1) <= parent%current%sparse_positions) call self%check(1,"Overlapping LBL positions")
                 end if
@@ -279,79 +254,6 @@ contains
         end associate
     end subroutine
 
-    ! A heap parent has no emission ordinals. For each mapped label, stable
-    ! position order is sufficient only if every position occurs exactly once.
-    subroutine convert_parent_group(self,parent,group)
-        class(angular_writer), intent(inout) :: self
-        type(angular_dataset), intent(inout) :: parent
-        type(angular_group), intent(in) :: group
-        type(sorted_runs) :: runs
-        integer, allocatable :: columns(:),positions(:),keys(:)
-        real(real64), allocatable :: values(:)
-        integer :: capacity,status,n
-        integer(int64) :: consumed,room
-
-        capacity = int(min(group%count,int(self%sort_capacity,int64)))
-        if (self%adaptive .and. capacity > batch_capacity) then
-            room = growth_room()
-            if (room < 0) then
-                capacity = batch_capacity
-            else
-                capacity = int(min(int(capacity,int64),room/80))
-            end if
-            if (capacity < 1) call self%check(1,"Insufficient parent merge workspace")
-        end if
-        do
-            allocate(columns(capacity),positions(capacity),keys(capacity),values(capacity),stat=status)
-            if (status == 0 .or. capacity == 1) exit
-            if (allocated(columns)) deallocate(columns)
-            if (allocated(positions)) deallocate(positions)
-            if (allocated(keys)) deallocate(keys)
-            if (allocated(values)) deallocate(values)
-            capacity = capacity/2
-        end do
-        call self%check(status,"Allocate LBL conversion batch")
-        if (group%count > capacity) &
-            call runs%start(self%staging_path//".parent",self%block,self%channel,capacity)
-        consumed = 0
-        do while (consumed < group%count)
-            n = int(min(group%count-consumed,int(capacity,int64)))
-            call parent%read_values(group%offset+consumed,positions(:n),values(:n))
-            ! The validated parent structure is copied as a prefix. No column lookup is needed.
-            columns(:n) = 0
-            keys(:n) = positions(:n)
-            if (group%count > capacity) then
-                call runs%append(columns(:n),positions(:n),keys(:n),values(:n))
-            else
-                call stable_group(columns,positions,keys,values)
-                call emit_unique(n)
-            end if
-            consumed = consumed+n
-        end do
-        if (group%count <= capacity) return
-        call runs%finish(group%count)
-        do while (runs%offset < group%count)
-            call runs%next(columns,positions,keys,values,n)
-            call emit_unique(n)
-        end do
-    contains
-        subroutine emit_unique(length)
-            integer, intent(in) :: length
-            integer :: i
-            do i = 1,length
-                if (positions(i) == self%last_position) &
-                    call self%check(1,"Duplicate heap parent key. Rebuild parent with n")
-                if (positions(i) < self%last_position .or. positions(i) /= keys(i) .or. &
-                    positions(i) > parent%current%sparse_positions) call self%check(1,"Invalid LBL position order")
-                self%last_position = positions(i)
-                self%pending = self%pending+1
-                self%current%positions(self%pending) = positions(i)
-                self%current%coefficients(self%pending) = values(i)
-                if (self%pending == segment_capacity) call self%flush_segment()
-            end do
-        end subroutine
-    end subroutine
-
     subroutine end_channel(self,channel)
         class(angular_writer), intent(inout) :: self
         integer, intent(in) :: channel
@@ -364,9 +266,7 @@ contains
         class(angular_writer), intent(inout) :: self
         character(:), allocatable :: bytes
         character(512) :: message
-        integer :: status,n
-        integer(int64) :: length,offset,expected_length
-        logical :: ok
+        integer(int64) :: expected_length
         call self%flush_segment()
         if (self%channel /= self%header%max_multipole_rank+33) call self%check(1,"Missing angular channels")
         associate(b=>self%current)
@@ -376,38 +276,21 @@ contains
             if (len_trim(message) /= 0) call self%check(1,message)
             call validate_directory_arrays(self%header,b,.false.,message)
             if (len_trim(message) /= 0) call self%check(1,message)
-            call build_directory_bytes(self%header,b,bytes,ok)
-            if (.not. ok) call self%check(1,"Encode angular directory")
-            write(self%unit,pos=b%directory_offset+1,iostat=status) bytes
-            call self%check(status,"Write angular directory")
-            b%data_offset = b%directory_offset+len(bytes,kind=int64)
-            inquire(unit=self%scratch,size=length,iostat=status)
-            call self%check(status,"Measure angular payload")
+            b%directory_offset = self%stream%tell()
             expected_length = sparse_segment_length(int(segment_capacity,int64)) * (b%contribution_count/segment_capacity)
             if (mod(b%contribution_count,int(segment_capacity,int64)) /= 0) then
                 expected_length = expected_length + sparse_segment_length(mod(b%contribution_count,int(segment_capacity,int64)))
             end if
-            if (length /= expected_length) call self%check(1,"Angular segment length mismatch")
-            call check_storage(self%staging_path,length+sparse_footer_bytes,0,self%block)
-            deallocate(bytes)
-            allocate(character(1048576) :: bytes)
-            offset = 0
-            do while (offset < length)
-                n = int(min(length-offset,len(bytes,kind=int64)))
-                read(self%scratch,pos=offset+1,iostat=status) bytes(:n)
-                call self%check(status,"Read staged angular segment")
-                write(self%unit,iostat=status) bytes(:n)
-                call self%check(status,"Write angular segment")
-                offset = offset+n
-            end do
-            close(self%scratch,status="delete",iostat=status)
-            call self%check(status,"Close segment spool")
-            b%block_end = b%data_offset+length
+            if (b%directory_offset-b%data_offset /= expected_length) call self%check(1,"Angular segment length mismatch")
+            call check_storage(self%staging_path,12*b%group_count+8*(size(b%channel_offsets)+2)+sparse_footer_bytes, &
+                0,self%block)
+            call append_directory(self%stream,b)
+            b%block_end = self%stream%tell()
             self%next_position = b%block_end+1
             self%group_count = self%group_count+b%group_count
             call build_block_entry_bytes(b,b%sparse_offset,b%directory_offset,b%data_offset,b%block_end,bytes)
-            write(self%unit,pos=1+sparse_header_bytes+(self%block-1)*sparse_block_entry_bytes,iostat=status) bytes
-            call self%check(status,"Write angular block table")
+            call self%stream%write_at(sparse_header_bytes+(self%block-1_int64)*sparse_block_entry_bytes,bytes)
+            call require_stream(self%stream)
         end associate
         self%current = angular_sparse_block()
     end subroutine
@@ -415,41 +298,32 @@ contains
     subroutine prepare_completion(self)
         class(angular_writer), intent(inout) :: self
         character(:), allocatable :: bytes
-        integer :: status
-        integer(int64) :: length
         if (self%block /= self%header%block_count .or. self%total_csf /= self%header%csf_count) &
             call self%check(1,"Incomplete angular output")
         self%header%footer_start = self%next_position-1
         call build_header_bytes(self%header,bytes)
-        write(self%unit,pos=1,iostat=status) bytes
-        call self%check(status,"Write angular header")
-        flush(self%unit,iostat=status)
-        call self%check(status,"Flush angular payload before completion")
-        inquire(unit=self%unit,size=length,iostat=status)
-        call self%check(status,"Measure angular payload before completion")
-        if (length /= self%header%footer_start) call self%check(1,"Incomplete angular payload")
+        call self%stream%write_at(0_int64,bytes)
+        call self%stream%check_size(self%header%footer_start)
+        call require_stream(self%stream)
     end subroutine
 
+    ! MPI callers agree between preparation, sealing and publication.
     subroutine finish(self)
         class(angular_writer), intent(inout) :: self
-        integer :: status
         integer(int64) :: length
         if (self%header%footer_start /= self%next_position-1 .or. &
             self%header%footer_start > huge(length)-sparse_footer_bytes) call self%check(1,"Invalid angular footer offset")
         length = self%header%footer_start+sparse_footer_bytes
-        write(self%unit,pos=self%next_position,iostat=status) put_i64(length), &
-            put_i64(self%header%generation),sparse_footer_magic
-        call self%check(status,"Write angular completion")
-        close(self%unit,iostat=status)
-        call self%check(status,"Close angular output")
-        inquire(file=self%staging_path,size=length,iostat=status)
-        call self%check(status,"Check angular output size")
-        if (length /= self%header%footer_start+sparse_footer_bytes) call self%check(1,"Wrong angular file size")
+        call self%stream%append([length,self%header%generation])
+        call self%stream%append(sparse_footer_magic)
+        call self%stream%seal()
+        call require_stream(self%stream)
     end subroutine
 
     subroutine publish(self)
-        class(angular_writer), intent(in) :: self
-        call self%check(rename_file(self%staging_path//c_null_char,self%path//c_null_char),"Publish angular output")
+        class(angular_writer), intent(inout) :: self
+        call self%stream%publish()
+        call require_stream(self%stream)
     end subroutine
 
     ! The normal reader has already checked the block table, length and

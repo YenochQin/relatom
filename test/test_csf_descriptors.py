@@ -521,10 +521,10 @@ class DescriptorTests(unittest.TestCase):
                     self.assertFalse((run_directory / "rcsf.inp").exists())
                     shutil.copyfile(self.text_path, run_directory / "rcsf.inp")
                     shard = run_directory / "case.spin-angular"
-                    self.assertEqual(list(run_directory.glob("*.spin-angular*")), [shard])
+                    self.assertEqual([p for p in run_directory.glob("*.spin-angular*") if p.suffix != ".lock"], [shard])
                     data = shard.read_bytes()
-                    self.assertEqual(data[48:56], data[-16:-8])
-                    outputs = data[:48] + data[56:-16] + data[-8:]
+                    self.assertEqual(data[104:112], data[-16:-8])
+                    outputs = data[:104] + data[112:-16] + data[-8:]
                     if generated_directories:
                         self.assertEqual(outputs, generated_directories[0][1])
                     generated_directories.append((run_directory, outputs))

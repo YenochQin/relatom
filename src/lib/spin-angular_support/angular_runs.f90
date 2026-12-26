@@ -13,6 +13,7 @@ module angular_runs
     interface
         subroutine storage_available(path,bytes,descriptors) bind(c,name="angular_storage_available")
             import c_char,c_int64_t
+            implicit none (type, external)
             character(kind=c_char), intent(in) :: path(*)
             integer(c_int64_t), intent(out) :: bytes,descriptors
         end subroutine
@@ -79,20 +80,24 @@ contains
         if (status /= 0) call fail_file_io("Angular runs "//self%path,status,operation,self%block)
     end subroutine
 
-    subroutine create(self,path,unit)
+    ! Keep merge runs on the selected file system but unlink them immediately.
+    ! An interrupted MPI rank cannot leave named runs that block the next attempt.
+    subroutine create(self,unit)
+        use binary_stream_publish, only: stream_publication
+        use binary_stream_codec, only: stream_error
         class(sorted_runs), intent(in) :: self
-        character(*), intent(in) :: path
         integer, intent(out) :: unit
-        integer :: status
-        open(newunit=unit,file=path,status="new",action="readwrite",form="unformatted", &
-            access="stream",iostat=status)
-        call self%check(status,"Create merge stream")
+        type(stream_publication) :: file
+        type(stream_error) :: error
+        call file%create(self%path,unit,error)
+        call file%discard(error)
+        if (error%code /= 0) call self%check(error%code,error%operation//": "//error%message)
     end subroutine
 
     subroutine discard(self)
         class(sorted_runs), intent(in) :: self
         integer :: status
-        close(self%unit,status="delete",iostat=status)
+        close(self%unit,iostat=status)
         call self%check(status,"Remove merge stream")
     end subroutine
 
@@ -107,7 +112,7 @@ contains
         self%capacity = capacity
         if (capacity < 1 .or. capacity >= huge(0)) call self%check(1,"Invalid frame capacity")
         call check_storage(path,run_bytes(int(capacity,int64),capacity),1,block)
-        call self%create(path,unit)
+        call self%create(unit)
         self%unit = unit
     end subroutine
 
@@ -169,7 +174,7 @@ contains
         class(sorted_runs), intent(inout) :: self
         integer(int64), intent(in) :: expected
         type(frame) :: input(2),output
-        integer :: capacity,status,unit,i,side,n,pass
+        integer :: capacity,status,unit,i,side,n
         integer(int64) :: width,first,middle,last,offset,length,started
         logical :: left
         if (self%total /= expected .or. expected <= 0) call self%check(1,"Wrong number of contributions")
@@ -177,7 +182,6 @@ contains
         call record_stage_seconds("sort_run_frames",self%block,0.0_real64,self%ordering%calls,self%channel,"disk")
         capacity = self%capacity
         width = capacity
-        pass = 0
         if (expected > width) then
             do i = 1,2
                 call allocate_frame(input(i))
@@ -193,12 +197,7 @@ contains
             if (width >= expected) exit
             started = stage_clock()
             call check_storage(self%path,length,1,self%block)
-            pass = pass+1
-            if (mod(pass,2) == 1) then
-                call self%create(self%path//".merge",unit)
-            else
-                call self%create(self%path,unit)
-            end if
+            call self%create(unit)
             do first = 0_int64,expected-1,2*width
                 middle = min(expected,first+width)
                 last = min(expected,first+2*width)

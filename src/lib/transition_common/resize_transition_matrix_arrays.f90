@@ -1,4 +1,5 @@
 module resize_transition_matrix_arrays_interface
+    use transition_angular_cache, only: check_transition_allocation
     implicit none (type, external)
 
     ! Module interface
@@ -14,6 +15,7 @@ contains
         cached_forward_magnetic_elements, cached_reverse_magnetic_elements, lab, nptr, &
         matrix_element_capacity, resize_mode, populated)
         ! Module dependencies
+        use input_error_handling, only: fail_file_io
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         implicit none (type, external)
@@ -39,52 +41,64 @@ contains
         case (1)
             matrix_element_capacity = 1
             allocate(cached_first_orbital_indices(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_first_orbital_indices"
+            call check_transition_allocation(storage_status)
             allocate(cached_second_orbital_indices(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_second_orbital_indices"
+            call check_transition_allocation(storage_status)
             allocate(cached_forward_babushkin_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_forward_babushkin_elements"
+            call check_transition_allocation(storage_status)
             allocate(cached_reverse_babushkin_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_reverse_babushkin_elements"
+            call check_transition_allocation(storage_status)
             allocate(cached_forward_coulomb_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_forward_coulomb_elements"
+            call check_transition_allocation(storage_status)
             allocate(cached_reverse_coulomb_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_reverse_coulomb_elements"
+            call check_transition_allocation(storage_status)
             allocate(cached_forward_magnetic_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_forward_magnetic_elements"
+            call check_transition_allocation(storage_status)
             allocate(cached_reverse_magnetic_elements(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate cached_reverse_magnetic_elements"
+            call check_transition_allocation(storage_status)
             allocate(lab(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate lab"
+            call check_transition_allocation(storage_status)
             allocate(nptr(matrix_element_capacity), stat=storage_status)
-            if (storage_status /= 0) error stop "resize_transition_matrix_arrays: cannot allocate nptr"
+            call check_transition_allocation(storage_status)
         case (2)
+            if (matrix_element_capacity > shiftr(huge(0),1)) &
+                call fail_file_io("Grow transition angular workspace",1,"Integer capacity exceeded")
             new_capacity = 2*matrix_element_capacity
             used = matrix_element_capacity
             if (present(populated)) used = populated
-            allocate(resized_lab(new_capacity))
+            allocate(resized_lab(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             resized_lab(:used) = lab(:used)
             call move_alloc(resized_lab, lab)
-            allocate(resized_nptr(new_capacity))
+            allocate(resized_nptr(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             resized_nptr(:used) = nptr(:used)
             call move_alloc(resized_nptr, nptr)
             ! These work arrays are filled after storage for the incoming block is ready.
             deallocate(cached_first_orbital_indices)
-            allocate(cached_first_orbital_indices(new_capacity))
+            allocate(cached_first_orbital_indices(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_second_orbital_indices)
-            allocate(cached_second_orbital_indices(new_capacity))
+            allocate(cached_second_orbital_indices(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_forward_babushkin_elements)
-            allocate(cached_forward_babushkin_elements(new_capacity))
+            allocate(cached_forward_babushkin_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_reverse_babushkin_elements)
-            allocate(cached_reverse_babushkin_elements(new_capacity))
+            allocate(cached_reverse_babushkin_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_forward_coulomb_elements)
-            allocate(cached_forward_coulomb_elements(new_capacity))
+            allocate(cached_forward_coulomb_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_reverse_coulomb_elements)
-            allocate(cached_reverse_coulomb_elements(new_capacity))
+            allocate(cached_reverse_coulomb_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_forward_magnetic_elements)
-            allocate(cached_forward_magnetic_elements(new_capacity))
+            allocate(cached_forward_magnetic_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             deallocate(cached_reverse_magnetic_elements)
-            allocate(cached_reverse_magnetic_elements(new_capacity))
+            allocate(cached_reverse_magnetic_elements(new_capacity),stat=storage_status)
+            call check_transition_allocation(storage_status)
             matrix_element_capacity = new_capacity
         case (3)
             if (allocated(cached_first_orbital_indices)) then
@@ -139,7 +153,7 @@ contains
             end if
         case default
             write (error_unit, *) "resize_transition_matrix_arrays: Invalid resize_mode = ", resize_mode
-            stop
+            call fail_file_io("Resize transition arrays",1,"Invalid resize mode")
         end select
         return
     end subroutine resize_transition_matrix_arrays

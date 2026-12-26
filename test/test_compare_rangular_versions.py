@@ -79,7 +79,7 @@ class ComparisonRunnerTests(unittest.TestCase):
             f"""from pathlib import Path
 import shutil
 import sys
-for source in Path({str(data)!r}).glob('spin-angular.*'):
+for source in Path({str(data)!r}).glob('*.spin-angular'):
     shutil.copyfile(source, Path.cwd() / source.name)
 if '--timings' in sys.argv:
     Path(sys.argv[sys.argv.index('--timings')+1]).write_text(

@@ -10,13 +10,16 @@ add_library(core STATIC
     calculation_state_files.f90
     csf_descriptor_c_bindings.f90
     rmcdhf_csf_input.f90
-    serial_mcp_header.f90
     csf_full_basis_reader.f90
     csf_basis_merging.f90
     rci_csf_block_reader.f90
     csf_descriptor_reader.f90
     csf_quantum_queries.f90
     posix_services.f90
+    stream_files.c
+    binary_stream_codec.f90
+    binary_stream_publish.f90
+    binary_stream_writer.f90
     angular_coefficient_buffer.f90
     nonnegative_atan2.f90
     complex_gamma.f90
@@ -90,6 +93,6 @@ target_link_libraries(core PUBLIC csf_descriptor)
 target_link_libraries_Fortran(core PRIVATE grasp_shared)
 install(TARGETS core DESTINATION lib/)
 retire_fortran_modules("core"
-    calendar_clock file_open integer_vector_copy real_vector_initialization
+    serial_mcp_header calendar_clock file_open integer_vector_copy real_vector_initialization
     angular_recoupling_tables coulomb_tensor_rank_range csf_byte_packing subshell_parent_table
 )

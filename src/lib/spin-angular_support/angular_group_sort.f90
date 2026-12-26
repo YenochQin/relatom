@@ -21,7 +21,7 @@ contains
         type(angular_writer), intent(in) :: output
         type(angular_parent), intent(in) :: parent
         type(coefficient_channel), intent(in) :: channels(:)
-        integer(int64) :: previous,records,runs,merge_output,bytes,segments,directory,peak,largest
+        integer(int64) :: previous,records,runs,merge_output,bytes,segments,directory,peak
         integer :: i,status
         logical :: exists
         previous = 0
@@ -44,16 +44,6 @@ contains
         if (parent%block > 0) then
             associate(b=>parent%dataset%current)
                 records = checked_add(records,b%contribution_count)
-                if (parent%dataset%file%header%order_kind == 0) then
-                    largest = 0
-                    do i = 1,int(b%group_count)
-                        largest = max(largest,b%group_offsets(i+1)-b%group_offsets(i))
-                    end do
-                    ! Parent frames can shrink under pressure, down to one record.
-                    bytes = checked_product(2_int64,run_bytes(largest,1))
-                    if (bytes < 0) call fail_file_io("Angular storage",0,"Parent stream length overflow")
-                    merge_output = max(merge_output,bytes)
-                end if
             end associate
         end if
         if (records < 0) call fail_file_io("Angular storage",0,"Contribution count overflow")
@@ -61,15 +51,14 @@ contains
         segments = checked_add(segments,sparse_segment_length(mod(records,int(segment_capacity,int64))))
         directory = aligned_size(checked_add(12_int64*min(records,int(huge(0),int64)), &
             8_int64*(size(channels)+2)),8_int64)
-        peak = checked_add(previous,output%current%directory_offset)
+        peak = checked_add(previous,output%current%data_offset)
         peak = checked_add(peak,checked_add(runs,merge_output))
-        peak = checked_add(peak,checked_add(directory,checked_product(2_int64,segments)))
+        peak = checked_add(peak,checked_add(directory,segments))
         peak = checked_add(peak,int(sparse_footer_bytes,int64))
         if (peak < 0) call fail_file_io("Angular storage",0,"Disk peak overflow")
         call record_stage("sort_disk_bound_bytes",output%block,stage_clock(),peak,storage="rank_upper_bound")
         call record_stage("sort_run_bytes",output%block,stage_clock(),runs,storage="disk")
-        ! Avoid rejecting jobs on a worst-case estimate. The spool alone is
-        ! mandatory; check each merge and the final copy again at point of use.
+        ! Only the final segments are mandatory; check merges and directory separately.
         call check_storage(output%staging_path,segments,0,output%block)
     end subroutine
 

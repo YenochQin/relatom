@@ -299,7 +299,7 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
     }
     categories: dict[str, Any] = {
         "directory": {"status": "included_in_sparse_structure", "seconds": None,
-                      "reason": "CSF--ANG loads the column structure and directory together"},
+                      "reason": "ANG-CSFS loads the column structure and directory together"},
         "wait": {"status": "not_applicable", "seconds": None, "reason": "serial solver has no MPI wait"},
         "reduction": {"status": "not_applicable", "seconds": None,
                       "reason": "serial solver has no MPI reduction"},
@@ -384,7 +384,7 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
                 wall = number(row["wall_seconds"], f"{context} wall_seconds")
                 ranks.add(rank)
                 if phase == "channel":
-                    segmented |= row["reason"].startswith("CSF--ANG")
+                    segmented |= row["reason"].startswith("ANG-CSFS")
                     entry = channel_io.setdefault(source, {
                         "rows": 0, "groups_read": 0, "groups_skipped": 0,
                         "contributions": 0, "skipped_contributions": 0,
@@ -443,7 +443,7 @@ def trace_report(paths: list[Path]) -> dict[str, Any]:
     ]
     matrix_accumulate = detail.get("accumulate", {}).get("matrix", 0.0)
     contraction_accumulate = detail.get("accumulate", {}).get("contraction", 0.0)
-    # GMCPIDX1 channel totals include the directory, even for filtered groups.
+    # Historical timing logs charge the directory even for filtered groups.
     payload_bytes = segment_bytes if segmented else sum(16 * entry["contributions"] for entry in channel_io.values())
     total_bytes = sum(entry["bytes_read"] for entry in channel_io.values())
     require(total_bytes >= payload_bytes, "channel bytes smaller than contribution payload")

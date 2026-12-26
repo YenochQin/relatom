@@ -40,25 +40,24 @@ int main(int argc, char **argv) {
     int empty = strcmp(argv[4], "empty") == 0;
     char magic[8];
     check(fread(magic, 1, 8, file) == 8, "header");
-    check(memcmp(magic, op == 1 ? "ISO-ONEB" : "ISO-TWOB", 8) == 0, "signature");
-    indices(file, 0x01020304, op);
+    check(memcmp(magic, op == 1 ? "ISO-1ANG" : "ISO-2ANG", 8) == 0, "signature");
+    for (int i = 0; i < 64; ++i) check(fgetc(file) == 'a', "basis");
+    check(word(file, 4) == op, "operator");
     indices(file, 3, 4);
     check(word(file, 4) == (unsigned)atoi(argv[3]), "radix");
     number(file, 1e-10);
-    for (int i = 0; i < 64; ++i) check(fgetc(file) == 'a', "basis");
+    uint64_t footer = word(file, 8);
     if (!empty && op == 1) {
-        indices(file, 1, 1);
-        check(word(file, 4) == 0, "empty pair");
         indices(file, 1, 3);
-        check(word(file, 4) == 1, "transfer");
+        check(word(file, 8) == 1, "transfer");
         number(file, 0.125);
         indices(file, 4, 2);
         indices(file, 3, 3);
-        check(word(file, 4) == 2, "diagonal");
+        check(word(file, 8) == 2, "diagonal");
         number(file, 0.5);
-        indices(file, 1, 1);
         number(file, -0.25);
-        indices(file, 3, 3);
+        indices(file, 1, 3);
+        indices(file, 1, 3);
     } else if (!empty) {
         for (int i = 0; i < 2; ++i) {
             indices(file, 1, 2);
@@ -71,10 +70,11 @@ int main(int argc, char **argv) {
         indices(file, 4, 2);
         indices(file, 3, 1);
     }
-    check(word(file, 8) == (empty ? 0u : op == 1 ? 3u : 2u), "pairs");
+    check(footer == (uint64_t)ftell(file), "footer");
+    check(word(file, 8) == (empty ? 0u : 2u), "pairs");
     check(word(file, 8) == (empty ? 0u : 3u), "terms");
     uint64_t length = word(file, 8);
-    check(length == (empty ? 124u : op == 1 ? 208u : 220u), "size");
+    check(length == (empty ? 128u : op == 1 ? 208u : 224u), "size");
     check(length == (uint64_t)ftell(file) && fgetc(file) == EOF && feof(file), "end");
     return fclose(file) != 0;
 }

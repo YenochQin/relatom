@@ -326,7 +326,7 @@ Zn I AS1 的 14,551 个 CSF 分成四个偶宇称块，按统计权重优化七�
 | 同尺寸、第一块 CSF 异序 | 两种配置均进入求解，第一块终轮能量变为 −774.645360936 Ha | 两种配置均指出自旋角系数基组摘要与 V3 描述符不符。 |
 | 逐一混入另一基组的 `.30`、`.31`、`.32` 或 `.33` | 8 例全部进入求解。单换 `.32` 时第一块为 −774.642515836 Ha；单换 `.30` 时该夹具的能量碰巧相同。 | 8 例均定位通道间的摘要冲突。连同异序描述符的 2 例，全部在读取选根应答和开始 SCF 迭代前以状态码 1 退出。 |
 
-串行 `rangular` 将 V3 读取器已验证的 Parquet SHA-256 和通道号写入每个 `MC2` 公共头。`rmcdhf` 先核对各通道与结构通道 `.30` 的摘要，再核对实际加载的 V3 基组。两种配置也都拒绝修复前写出的无摘要通道，并提示用 `rangular` 重新生成。回归另验证已有 `.mix` 和 `.wfn` 在错误退出后保持逐字节一致。[公共通道头](../../src/lib/core/serial_mcp_header.f90) · [描述符核对](../../src/lib/core/rmcdhf_csf_input.f90) · [旧文件处置](../implemented/design-0034-cache-restart-mcp-names.md)
+串行 `rangular` 将 V3 读取器已验证的 Parquet SHA-256 和通道号写入每个 `MC2` 公共头。`rmcdhf` 先核对各通道与结构通道 `.30` 的摘要，再核对实际加载的 V3 基组。两种配置也都拒绝修复前写出的无摘要通道，并提示用 `rangular` 重新生成。回归另验证已有 `.mix` 和 `.wfn` 在错误退出后保持逐字节一致。[公共通道头](https://github.com/YenochQin/relatom/blob/9004772f638f925416063c268ddfc299e0289183/src/lib/core/serial_mcp_header.f90) · [描述符核对](../../src/lib/core/rmcdhf_csf_input.f90) · [旧文件处置](../implemented/design-0034-cache-restart-mcp-names.md)
 
 Check 和 Release 各通过 11 项相关 CTest。输入、构建脚本与日志保存在工作区 `temp/tests/serial-mcp.8PHam0/`；每种配置的 `*-baseline.log`、`*-final.log`、`*-angular-comparison.json` 和 `*-ctest.log` 分别记录复现、修复后矩阵、角系数对照和回归结果。跨格式抽查中，Release 生成的串行通道与另一套夹具归档的双 rank Release 索引分片逐项相同。Check 对这份 Release 归档有一项角系数差 `1.11e-16`，旧 Check 写端复现了同一位置和差值。
 

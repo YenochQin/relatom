@@ -47,7 +47,12 @@ def execute(
         result.returncode == 0 and "Calculation Completed :" in result.stdout + result.stderr
     ), result.stdout + result.stderr
     if native:
-        assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
+        # As in the state workflow, the machine-readable profile is one record.
+        profile = re.compile(
+            r"Davidson profile=(?:default|compact) direct_limit=\d+ initial_order=\d+ "
+            r"extra_columns=\d+ iterations_per_root=\d+"
+        )
+        assert all(len(line) <= 80 or profile.fullmatch(line) for line in result.stdout.splitlines()), result.stdout
         lines = result.stdout.splitlines()
         iterations = [i for i, line in enumerate(lines) if line.strip().startswith("Iteration number ")]
         assert lines.count("=" * 80) == 1 + len(iterations), result.stdout

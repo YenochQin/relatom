@@ -12,17 +12,19 @@ def probe(binary: Path, capacity: int, count: int, mode: str = "valid") -> None:
             [binary, mode], cwd=directory, input=f"{capacity} {count}\n",
             capture_output=True, text=True, timeout=20,
         )
-        if mode in {"valid", "canonical", "canonical-grow", "canonical-budget", "canonical-large", "multi-growth"}:
+        if mode in {"valid", "adaptive-callback", "canonical", "canonical-grow", "canonical-budget", "canonical-large", "multi-growth"}:
             assert result.returncode == 0 and "verified" in result.stdout, result
             assert not list(Path(directory).glob("*.batch.*"))
         else:
             assert result.returncode != 0 and "verified" not in result.stdout, result
-            marker = "Angular runs" if mode.startswith(("canonical", "storage-")) else "channel="
+            run_faults = {"header", "length", "sequence", "footer", "trailing", "short"}
+            marker = "Angular runs" if mode in run_faults or mode.startswith(("canonical", "storage-")) else "channel="
             assert marker in result.stderr + result.stdout, result
 
 
 if __name__ == "__main__":
     executable = Path(sys.argv[1]).resolve()
+    probe(executable, 1, 2, "adaptive-callback")
     for budget in (64, 128):
         probe(executable, budget, 300000, "canonical-budget")
     probe(executable, 128, 300000, "multi-growth")
@@ -46,7 +48,7 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run([Path(sys.argv[2]).resolve()], cwd=root, check=True, timeout=30)
-            outputs = sorted(root.iterdir())
+            outputs = sorted(p for p in root.iterdir() if p.suffix != ".lock")
             assert len(outputs) in (3, 4)
             assert [p.name for p in outputs] == [f"case{i}.spin-angular" for i in range(1, len(outputs) + 1)]
             reference = outputs[0].read_bytes()

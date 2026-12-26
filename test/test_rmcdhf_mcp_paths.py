@@ -204,7 +204,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
     execute([str(binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="orbitals")
     indexed = shutil.copytree(template, root / "indexed")
     execute([*launcher, str(binaries / "spin-angular_mpi")], indexed, "case\nn\nn\n", name="angular")
-    shards = sorted(indexed.glob("mpi_*.spin-angular*"))
+    shards = sorted(p for p in indexed.glob("mpi_*.spin-angular*") if p.suffix != ".lock")
     assert [p.name for p in shards] == ["mpi_000.spin-angular", "mpi_001.spin-angular"]
     raw = [parse_file(path) for path in shards]
     assert raw[1]["blocks"][1]["local_columns"] == 0
@@ -262,7 +262,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
                     first, end = block["channel_offsets"][channel:channel+2]
                     assert int(row["groups_read"]) == end - first
                     assert int(row["contributions"]) == block["group_offsets"][end] - block["group_offsets"][first]
-                    assert row["reason"].startswith("CSF--ANG batch_records=")
+                    assert row["reason"].startswith("ANG-CSFS batch_records=")
         assert {b"group", b"normalized", b"DA", b"YA", b"XA", b"H", b"H_shifted", b"multiplier", b"radial"} <= stages
     check_multiplier_sides(indexed, solver)
     for option in ("0", str(MAX_BATCH_RECORDS + 1), "-2", "2.5", "", "99999999999999999999"):
@@ -282,7 +282,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
             shutil.copyfile(shards[0], shard)
         elif name == "mixed":
             data = bytearray(shard.read_bytes())
-            data[48] ^= 1
+            data[104] ^= 1
             data[-16] ^= 1
             shard.write_bytes(data)
         elif name == "truncated":

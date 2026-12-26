@@ -8,7 +8,8 @@
 
 - 描述符读取器持有 V3 Rust 读取句柄。打开后读取轨道表和块目录，按块解码 CSF。Fortran 按每个 CSF 一列存放解码数据，闭核占据由轨道的 $2j+1$ 恢复。块读取失败时清空输出数组并关闭句柄。 [描述符读取器](csf_descriptor_reader.f90)
 - 核参数读取校验 `nucleus.nml` 的 `&isodata` 字段，再将核质量从 u 转为电子质量、Fermi 参数从 fm 转为 Bohr。零质量表示静止核，质量数为零选择点核。有限核的内部参数数组依次存放半密度半径和弥散度。 [核参数读取](nucleus_data_input.f90) · [核输入约定](../../apps/nucleus/README.md)
-- 径向流用 `RAD--WFN` 标识，轨道元数据之后依次存放共享网格及各轨道的 $P,Q$ 列，各列补齐到最长的轨道有效区间。ASF 混合流按块存放根号、能量及混合系数。写入期间标记为 `GRMIXTMP`，最后一块写完且文件字节数核对通过后写入 `CSF--MIX`。 [径向流](radial_wavefunction_format.f90) · [ASF 混合流](mixing_file_format.f90) · [二进制格式说明](../../../docs/reviews/evidence-0033-output-file-formats.md)
+- [二进制流写入器](binary_stream_writer.f90)统一字节缓冲、受检偏移、回填和[暂存发布](binary_stream_publish.f90)。各格式自行定义标签与载荷。[布局与恢复条件](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
+- 径向流用 `RAD--WFN` 标识，轨道元数据之后依次存放共享网格及各轨道的 $P,Q$ 列，各列补齐到最长的轨道有效区间。ASF 混合流按块存放根号、能量及混合系数。每轮写到独立暂存，最后一块写完、关闭并核对字节数后原子发布 `CSF--MIX`。 [径向流](radial_wavefunction_format.f90) · [ASF 混合流](mixing_file_format.f90) · [二进制格式说明](../../../docs/reviews/evidence-0033-output-file-formats.md)
 
 ## 径向网格、导数和求积
 

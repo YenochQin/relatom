@@ -255,12 +255,18 @@ def main() -> None:
         if args.reader:
             subprocess.run([args.reader, cache], check=True)
         assert transformation.startswith(b"LSJ-TRAN") and transformation.endswith(b"LSJ-DONE")
+        duplicate = subprocess.run([str(coefficients)], cwd=work, input=input_text("write"), text=True,
+                                   capture_output=True, timeout=30, check=False)
+        assert duplicate.returncode != 0 and "Cannot create JJ2LSJ" in duplicate.stderr
+        assert cache.read_bytes() == transformation
+        assert not list(work.glob("*.cache.part*"))
         digest_offset = len(b"LSJ-TRAN")
         assert set(transformation[digest_offset:digest_offset+64]) <= set(b"0123456789abcdef")
         first_digit = b"a" if transformation[digest_offset:digest_offset+1] != b"a" else b"b"
         foreign = transformation[:digest_offset] + first_digit + transformation[digest_offset+1:]
         for payload, diagnostic in [
             (foreign, "transformation cache CSF basis differs"),
+            (transformation[:280] + struct.pack("<d", float("nan")) + transformation[288:], "Nonfinite JJ2LSJ"),
             (struct.pack("<I", 92) + b"LSJTRN02" + transformation[8:], "Unsupported JJ2LSJ"),
             (transformation + b"x", "Unexpected records"),
             (transformation[:-12] + struct.pack("<i", 1) + transformation[-8:], "Unexpected JJ2LSJ transformation block length"),

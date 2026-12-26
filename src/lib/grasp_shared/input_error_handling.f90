@@ -9,6 +9,7 @@ module input_error_handling
     private
     public :: open_required_file, fail_file_io, close_output, register_file_abort
     public :: fail_input_io, fail_input_answer, abort_input
+    public :: track_staging, forget_staging, discard_staging
     public :: flush_answer_prompt, read_input_record, read_path_answer, check_path_length
 
     ! Procedure interfaces
@@ -18,9 +19,71 @@ module input_error_handling
         end subroutine abort_input
     end interface
 
+    ! One process can be writing a mixing pass and a restart shard together.
+    ! A fatal error in one path must not strand the other private output.
+    type :: staged_file
+        integer :: unit = -1
+        character(:), allocatable :: path
+    end type
+    type(staged_file), allocatable :: pending(:)
     procedure(abort_input), pointer :: file_abort_handler => null()
     integer :: file_rank = -1
 contains
+
+    ! Register only newly created staging files, never a borrowed unit or a
+    ! published target. Release the entry before CLOSE can recycle its unit.
+    subroutine track_staging(unit,path,status)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: path
+        integer, intent(out) :: status
+        type(staged_file), allocatable :: larger(:)
+        integer :: i,slot
+        if (.not.allocated(pending)) then
+            allocate(pending(2),stat=status)
+            if (status /= 0) return
+        end if
+        slot = findloc(pending%unit,-1,dim=1)
+        if (slot == 0) then
+            slot = size(pending)+1
+            allocate(larger(2*size(pending)),stat=status)
+            if (status /= 0) return
+            do i=1,size(pending)
+                larger(i)%unit = pending(i)%unit
+                call move_alloc(pending(i)%path,larger(i)%path)
+            end do
+            call move_alloc(larger,pending)
+        end if
+        allocate(character(len(path)) :: pending(slot)%path,stat=status)
+        if (status /= 0) return
+        pending(slot)%path = path
+        pending(slot)%unit = unit
+    end subroutine
+
+    subroutine forget_staging(unit)
+        integer, intent(in) :: unit
+        integer :: slot
+        if (.not.allocated(pending) .or. unit == -1) return
+        slot = findloc(pending%unit,unit,dim=1)
+        if (slot == 0) return
+        pending(slot)%unit = -1
+        deallocate(pending(slot)%path)
+    end subroutine
+
+    subroutine discard_staging()
+        integer :: i,status,unit
+        logical :: connected
+        if (.not.allocated(pending)) return
+        do i=1,size(pending)
+            if (pending(i)%unit == -1 .or. .not.allocated(pending(i)%path)) cycle
+            inquire(file=pending(i)%path,opened=connected,number=unit,iostat=status)
+            if (status /= 0) cycle
+            if (.not.connected) cycle
+            if (unit /= pending(i)%unit) cycle
+            close(unit,status="delete",iostat=status)
+            if (status /= 0) write(error_unit,'(2a)') "Cannot remove staging file ",pending(i)%path
+        end do
+        deallocate(pending)
+    end subroutine
 
     ! Common writers can be called from either serial programs or an MPI rank.
     subroutine register_file_abort(handler, rank)
@@ -39,6 +102,7 @@ contains
         if (present(block_index)) write(error_unit, "(a,i0)") "Symmetry block ", block_index
         if (file_rank >= 0) write(error_unit, "(a,i0)") "MPI rank ", file_rank
         flush(error_unit)
+        call discard_staging()
         if (associated(file_abort_handler)) call file_abort_handler()
         error stop 1
     end subroutine
@@ -104,6 +168,7 @@ contains
         if (actual <= capacity) return
         write(error_unit, "(2a,i0,a,i0,a)") source, " path is too long: ", actual, " bytes, capacity ", capacity, " bytes"
         flush(error_unit)
+        call discard_staging()
         if (present(abort_handler)) call abort_handler()
         error stop 1
     end subroutine check_path_length
@@ -138,6 +203,7 @@ contains
             write(error_unit, "(a,i0,a)") "Error [Input] Could not read "//trim(question)//" (iostat=", status, ")"
         end select
         flush(error_unit)
+        call discard_staging()
         if (present(abort_handler)) call abort_handler()
         error stop 1
     end subroutine fail_input_answer
@@ -180,6 +246,7 @@ contains
             end if
         end if
         flush(error_unit)
+        call discard_staging()
         if (present(abort_handler)) call abort_handler()
         error stop 1
     end subroutine fail_input_io

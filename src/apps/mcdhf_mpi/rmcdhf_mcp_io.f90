@@ -123,7 +123,7 @@ contains
         end if
         if (cursor%sparse_bytes > 0) call profile_sparse(source,orbital,cursor%block,cursor%sparse_bytes, &
             angular_input%current%local_columns,angular_input%current%sparse_positions)
-        write(detail,'("CSF--ANG batch_records=",I0," payload_reads=",I0)') read_batch_records,cursor%payload_reads
+        write(detail,'("ANG-CSFS batch_records=",I0," payload_reads=",I0)') read_batch_records,cursor%payload_reads
         call profile("channel",source,orbital,cursor%block,cursor%channel,0,cursor%groups_read,cursor%groups_skipped, &
             cursor%contributions,cursor%skipped_contributions,cursor%bytes_read,cursor%bytes_skipped, &
                 & cursor%largest_group_contribution_count, &
@@ -152,7 +152,7 @@ contains
                 0_int64,b%directory_offset-b%sparse_offset,0_int64,0.0_real64,0_int64,0_int64,0_int64,0_int64,"")
             call profile("channel","matrix_skip",0,symmetry_block_index,0,0,0_int64,b%group_count,0_int64, &
                 b%contribution_count,0_int64,b%block_end-b%directory_offset,0_int64,0.0_real64, &
-                0_int64,0_int64,0_int64,0_int64,"CSF--ANG")
+                0_int64,0_int64,0_int64,0_int64,"ANG-CSFS")
         end associate
     end subroutine profile_indexed_matrix_skip
 

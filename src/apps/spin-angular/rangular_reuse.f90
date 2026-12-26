@@ -48,10 +48,16 @@ contains
 
         ! Local declarations
         integer :: open_status
+        logical :: exists
         byte_limit = int(memory_mib,int64)*1048576_int64
         reuse_requested = memory_mib > 0
         if (len_trim(statistics_path) == 0) return
         if (.not. reuse_requested) error stop "--reuse-stats requires --reuse-cache-mib > 0"
+        ! Guard existing reports before STATUS="NEW"; a failed AOCC
+        ! output connection can otherwise unlink the existing path.
+        inquire(file=statistics_path,exist=exists,iostat=open_status)
+        if (open_status /= 0) error stop "Cannot inspect report path"
+        if (exists) error stop "Cannot create reuse statistics file (it must not already exist)"
         open(newunit=report_unit, file=statistics_path, status="new", action="write", iostat=open_status)
         if (open_status /= 0) error stop "Cannot create reuse statistics file (it must not already exist)"
         report_open = .true.

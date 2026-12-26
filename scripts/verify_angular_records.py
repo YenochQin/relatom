@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Independently verify pre-sort angular emission records against old spin-angular files.
+"""Independently verify pre-sort angular emission records against ANG-CSFS files.
 
 The witness files are written by spin-angular/spin-angular_mpi with
 --presort-records. This checker reconstructs canonical labels and sparse
 positions from the raw pair-loop fields and compares the exact coefficient
 bits, duplicates and intra-pair emission order with an independently decoded
-MC2 or GMCPIDX1 data set. It does not call producer label encoders, position
+ANG-CSFS data set. It does not call producer label encoders, position
 recovery or group traversal routines.
 
 See docs/implemented/design-0037-angular-presort-record-check.md for the
@@ -322,7 +322,7 @@ def validate_against_structure(
         raise RecordCheckError("retained sparse positions disagree with column boundary")
     if len(sparse.rows) != final_position:
         raise RecordCheckError(
-            f"rank {metadata.rank} block {metadata.block}: old sparse positions {len(sparse.rows)} "
+            f"rank {metadata.rank} block {metadata.block}: stored sparse positions {len(sparse.rows)} "
             f"differ from reconstructed {final_position}"
         )
     for (column, row), position in pair_positions.items():
@@ -331,11 +331,11 @@ def validate_against_structure(
         if not start < position <= int(sparse.ends[local]) or int(sparse.rows[position - 1]) != row:
             raise RecordCheckError(
                 f"rank {metadata.rank} block {metadata.block}: reconstructed position {position} "
-                f"for pair {(column, row)} disagrees with old sparse structure"
+                f"for pair {(column, row)} disagrees with stored sparse structure"
             )
 
 
-def old_records_by_block(dataset: spin_angular_compare.Dataset, keyorb: int) -> dict[tuple[int, int], list[Any]]:
+def stored_records_by_block(dataset: spin_angular_compare.Dataset, keyorb: int) -> dict[tuple[int, int], list[Any]]:
     records: dict[tuple[int, int], list[Any]] = defaultdict(list)
     for shard in dataset.shards:
         rank = shard.header.rank
@@ -458,7 +458,7 @@ def check(
             prefix = [item for item in emitted if item.local_position <= block.metadata.initial_position]
             reconstructed = prefix + reconstructed
         reconstructed_by_block[key] = reconstructed
-    old_by_block = old_records_by_block(dataset, keyorb)
+    old_by_block = stored_records_by_block(dataset, keyorb)
     differences: list[dict[str, Any]] = []
     difference_count = 0
     order_difference_count = 0
@@ -479,7 +479,7 @@ def check(
     for key in sorted(set(reconstructed_by_block) | set(old_by_block)):
         if key not in reconstructed_by_block:
             # Every block/rank has metadata from the producer; keep this guard explicit.
-            raise RecordCheckError(f"old data contains unverified rank/block {key}")
+            raise RecordCheckError(f"stored data contains unverified rank/block {key}")
         metadata = blocks[key].metadata
         reference = reconstructed_by_block[key]
         old_all = old_by_block.get(key, [])
@@ -558,7 +558,7 @@ def check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("dataset", type=Path, help="old MC2 directory/file or GMCPIDX1 root/rank map")
+    parser.add_argument("dataset", type=Path, help="ANG-CSFS file, directory or rank map")
     parser.add_argument("records", type=Path, nargs="+", help="presort record CSV file(s) or directories")
     parser.add_argument("--full-records", type=Path, nargs="+", help="same-layer full-generation witnesses")
     parser.add_argument("--keyorb", type=int, default=215)

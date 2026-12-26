@@ -1,9 +1,11 @@
-! ISO-ONEB and ISO-TWOB are independent, little-endian streams. See design-0034.
+! ISO-1ANG and ISO-2ANG are independent, little-endian streams. See design-0034.
 module open_isotope_shift_angular_cache_interface
-    use iso_fortran_env, only: int8, int32, int64, real64, file_storage_size, error_unit, output_unit, iostat_end
+    use iso_fortran_env, only: int32, int64, real64, error_unit, output_unit, iostat_end
+    use posix_services, only: check_target
     use iso_c_binding, only: c_null_char
-    use ieee_arithmetic, only: ieee_support_datatype, ieee_is_finite
-    use posix_services, only: rename_file
+    use binary_stream_codec, only: put_i64, check_native_input
+    use binary_stream_writer, only: stream_writer, stream_error
+    use ieee_arithmetic, only: ieee_is_finite
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use debug_output_settings, only: matrix_element_screening_cutoff
     use grasp_parameters, only: orbital_index_radix, max_orbitals
@@ -14,10 +16,9 @@ module open_isotope_shift_angular_cache_interface
     public :: write_one_body_pair, write_sms_term, next_one_body_pair, next_sms_term, set_cache_abort_handler
 
     character(*), parameter :: suffix(2) = [".isotope.one-body.angular.cache", ".isotope.two-body.angular.cache"]
-    character(8), parameter :: magic(2) = ["ISO-ONEB","ISO-TWOB"]
+    character(8), parameter :: magic(2) = ["ISO-1ANG","ISO-2ANG"]
     character(8), parameter :: description(2) = ["One-body","Two-body"]
-    integer(int32), parameter :: byte_order = int(z'01020304',int32)
-    integer(int64), parameter :: head_bytes = 100, tail_bytes = 24
+    integer(int64), parameter :: head_bytes = 104, tail_bytes = 24
 
     type :: cache_cursor
         integer(int64) :: pairs = 0, terms = 0
@@ -26,7 +27,8 @@ module open_isotope_shift_angular_cache_interface
     type :: cache_stream
         type(cache_cursor) :: cursor
         integer(int64) :: footer(3) = 0
-        character(:), allocatable :: path, staging
+        character(:), allocatable :: path
+        type(stream_writer) :: output
     end type
     ! As with the two application units, at most one stream per operator is open.
     type(cache_stream), save :: streams(2)
@@ -46,6 +48,7 @@ contains
     subroutine fail_cache(op, message)
         integer, intent(in) :: op
         character(*), intent(in) :: message
+        call streams(op)%output%abort()
         write(error_unit,'(a)') trim(message)//": "//streams(op)%path
         if (associated(abort_cache)) call abort_cache()
         error stop 1
@@ -56,9 +59,6 @@ contains
         integer, intent(in) :: op
         streams(op)%path = trim(name)//suffix(op)
         streams(op)%cursor = cache_cursor()
-        if (file_storage_size /= 8 .or. kind(0) /= int32 .or. storage_size('a') /= 8 .or. &
-            .not. ieee_support_datatype(0.0_real64) .or. any(transfer(byte_order,[0_int8]) /= [4,3,2,1])) &
-            call fail_cache(op,"Angular cache requires little-endian int32 and IEEE binary64")
     end subroutine
 
     function identity(op) result(fields)
@@ -72,13 +72,17 @@ contains
         integer, intent(out) :: status
         character(8) :: signature
         character(64) :: basis
-        integer(int8) :: marker(4)
+        type(stream_error) :: error
         integer(int32) :: fields(4)
-        integer(int64) :: cutoff
+        integer(int64) :: cutoff,footer_start,bytes
         valid = .false.
-        read(unit,pos=1,iostat=status) signature,marker,fields,cutoff,basis
+        call check_native_input(unit,error)
+        if (error%code /= 0) call fail_cache(op,error%message)
+        inquire(unit=unit,size=bytes,iostat=status)
         if (status /= 0) return
-        valid = signature == magic(op) .and. all(marker == [4,3,2,1]) .and. all(fields == identity(op)) .and. &
+        read(unit,pos=1,iostat=status) signature,basis,fields,cutoff,footer_start
+        if (status /= 0) return
+        valid = signature == magic(op) .and. footer_start == bytes-tail_bytes .and. all(fields == identity(op)) .and. &
             basis == loaded_csf_basis_id .and. cutoff == transfer(matrix_element_screening_cutoff,0_int64)
     end function
 
@@ -98,8 +102,8 @@ contains
         if (pairs < 0 .or. terms < 0 .or. streams(op)%footer(3) /= bytes) return
         payload = bytes - head_bytes - tail_bytes
         if (op == 1) then
-            if (pairs > payload/12) return
-            payload = payload - pairs*12
+            if (pairs > payload/16 .or. terms < pairs) return
+            payload = payload - pairs*16
             valid = mod(payload,16_int64) == 0 .and. terms == payload/16
         else
             valid = pairs <= terms .and. mod(payload,32_int64) == 0 .and. terms == payload/32
@@ -119,7 +123,7 @@ contains
             if (column /= cur%column .or. row /= cur%row) then
                 cur%pairs = cur%pairs + 1
             else if (op == 1) then
-                ! Each scalar CSF pair has exactly one header, even for zero terms.
+                ! Each nonempty one-body pair has exactly one header.
                 return
             end if
             cur%column = column
@@ -139,14 +143,16 @@ contains
         integer, intent(in) :: unit
         integer, intent(out) :: column,row,n,bra(:),ket(:),status
         real(real64), intent(out) :: weights(:)
-        integer :: i
+        integer(int64) :: count
         valid = .false.
-        read(unit,iostat=status) column,row,n
+        read(unit,iostat=status) column,row,count
         if (status /= 0) return
+        if (count < 1 .or. count > size(weights)) return
+        n = int(count)
         if (.not. accept_pair(1,column,row,n)) return
         if (streams(1)%cursor%terms > streams(1)%footer(2)) return
         if (n > min(size(weights),size(bra),size(ket))) return
-        if (n > 0) read(unit,iostat=status) (weights(i),bra(i),ket(i),i=1,n)
+        read(unit,iostat=status) weights(:n),bra(:n),ket(:n)
         if (status /= 0) return
         valid = valid_orbitals(bra(:n)) .and. valid_orbitals(ket(:n)) .and. all(ieee_is_finite(weights(:n)))
     end function
@@ -220,6 +226,9 @@ contains
         inquire(file=streams(op)%path,exist=exists,iostat=status)
         if (status /= 0) return
         if (.not. exists) then
+            ! Some runtimes report a directory as a missing file.
+            status = check_target(streams(op)%path//c_null_char)
+            if (status /= 0) return
             write(output_unit,*) description(op)//" angular file not available"
             return
         end if
@@ -279,70 +288,77 @@ contains
         character(*), intent(in) :: name
         integer, intent(in) :: op
         integer, intent(out) :: unit
-        integer(int64) :: ticks
-        integer :: status
-        character(32) :: stamp
         call initialize_stream(name,op)
-        call system_clock(ticks)
-        write(stamp,'(i0)') ticks
-        streams(op)%staging = streams(op)%path//".part."//trim(stamp)
-        open(newunit=unit,file=streams(op)%staging,status="new",action="readwrite", &
-            access="stream",form="unformatted",iostat=status)
-        if (status /= 0) call fail_cache(op,"Cannot create angular cache staging file")
-        write(unit,iostat=status) magic(op),byte_order,identity(op),transfer(matrix_element_screening_cutoff,0_int64), &
-            loaded_csf_basis_id
-        if (status /= 0) call abandon(unit,op)
-        if (.not. valid_header(unit,op,status)) call abandon(unit,op)
+        associate(out => streams(op)%output)
+            call out%open_staged(streams(op)%path)
+            unit = out%handle()
+            call out%append(magic(op))
+            call out%append(loaded_csf_basis_id)
+            call out%append(identity(op))
+            call out%append(matrix_element_screening_cutoff)
+            call out%append(0_int64)
+            call check_writer(op,unit)
+        end associate
+    end subroutine
+
+    subroutine check_writer(op,unit)
+        integer, intent(in) :: op,unit
+        associate(out => streams(op)%output)
+            if (out%error%code /= 0) call fail_cache(op,"Failed to write angular cache: "// &
+                out%error%operation//" "//out%error%message)
+            if (out%handle() /= unit) call fail_cache(op,"Wrong angular cache unit")
+        end associate
     end subroutine
 
     subroutine write_one_body_pair(unit,column,row,weights,bra,ket)
         integer, intent(in) :: unit,column,row,bra(:),ket(:)
         real(real64), intent(in) :: weights(:)
-        integer :: i,n,status
+        integer :: n
         n = size(weights)
-        if (size(bra) /= n .or. size(ket) /= n) call abandon(unit,1)
-        if (.not. accept_pair(1,column,row,n)) call abandon(unit,1)
-        if (.not. valid_orbitals(bra) .or. .not. valid_orbitals(ket) .or. &
-            .not. all(ieee_is_finite(weights))) call abandon(unit,1)
-        write(unit,iostat=status) column,row,n,(weights(i),bra(i),ket(i),i=1,n)
-        if (status /= 0) call abandon(unit,1)
+        if (size(bra) /= n .or. size(ket) /= n) call fail_cache(1,"Invalid angular cache array lengths")
+        ! Zero pairs contribute nothing. Ownership is computed from the absolute
+        ! column number, so omitting them does not shift MPI group assignment.
+        if (n == 0) return
+        if (.not.accept_pair(1,column,row,n)) call fail_cache(1,"Invalid one-body angular cache pair")
+        if (.not.valid_orbitals(bra) .or. .not.valid_orbitals(ket)) call fail_cache(1,"Invalid angular cache orbital")
+        associate(out => streams(1)%output)
+            call out%append([column,row])
+            call out%append(int(n,int64))
+            call out%append(weights)
+            call out%append(bra)
+            call out%append(ket)
+            call check_writer(1,unit)
+        end associate
     end subroutine
 
     subroutine write_sms_term(unit,column,row,weight,a,b,c,d)
         integer, intent(in) :: unit,column,row,a,b,c,d
         real(real64), intent(in) :: weight
-        integer :: status
-        if (.not. accept_pair(2,column,row,1)) call abandon(unit,2)
-        if (.not. valid_orbitals([a,c,b,d]) .or. .not. ieee_is_finite(weight)) call abandon(unit,2)
-        write(unit,iostat=status) column,row,weight,a,c,b,d
-        if (status /= 0) call abandon(unit,2)
-    end subroutine
-
-    subroutine abandon(unit,op)
-        integer, intent(in) :: unit,op
-        integer :: status
-        close(unit,status="delete",iostat=status)
-        call fail_cache(op,"Failed to write angular cache "//streams(op)%staging)
+        if (.not.accept_pair(2,column,row,1)) call fail_cache(2,"Invalid SMS angular cache pair")
+        if (.not.valid_orbitals([a,b,c,d])) call fail_cache(2,"Invalid SMS angular cache orbital")
+        associate(out => streams(2)%output)
+            call out%append([column,row])
+            call out%append(weight)
+            ! The two on-disk orbital pairs are (a,c) and (b,d).
+            call out%append([a,c,b,d])
+            call check_writer(2,unit)
+        end associate
     end subroutine
 
     subroutine finish_angular_cache(unit,op)
         integer, intent(in) :: unit,op
         integer :: status
-        integer(int64) :: pos,bytes
-        inquire(unit=unit,pos=pos,iostat=status)
-        if (status /= 0) call abandon(unit,op)
-        if (pos < 1 .or. pos > huge(pos)-tail_bytes) call abandon(unit,op)
-        bytes = pos-1+tail_bytes
-        write(unit,iostat=status) streams(op)%cursor%pairs,streams(op)%cursor%terms,bytes
-        if (status /= 0) call abandon(unit,op)
-        if (.not. valid_layout(unit,op,status)) call abandon(unit,op)
-        close(unit,iostat=status)
-        if (status /= 0) call fail_cache(op,"Cannot close angular cache staging file")
-        inquire(file=streams(op)%staging,size=pos,iostat=status)
-        if (status /= 0) call fail_cache(op,"Cannot check angular cache staging file")
-        if (pos /= bytes) call fail_cache(op,"Wrong size of angular cache staging file")
-        status = rename_file(streams(op)%staging//c_null_char,streams(op)%path//c_null_char)
-        if (status /= 0) call fail_cache(op,"Cannot publish "//streams(op)%staging)
-        deallocate(streams(op)%staging)
+        integer(int64) :: bytes
+        associate(out => streams(op)%output)
+            call check_writer(op,unit)
+            bytes = out%tell()+tail_bytes
+            call out%append([streams(op)%cursor%pairs,streams(op)%cursor%terms,bytes])
+            call out%write_at(head_bytes-8,put_i64(bytes-tail_bytes))
+            call out%check_size(bytes)
+            call check_writer(op,unit)
+            if (.not.valid_layout(unit,op,status)) call fail_cache(op,"Invalid staged angular cache")
+            call out%finish_and_publish()
+            call check_writer(op,-1)
+        end associate
     end subroutine
 end module open_isotope_shift_angular_cache_interface

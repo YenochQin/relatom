@@ -14,6 +14,7 @@ module rci_disk_product
     abstract interface
         subroutine sum_products(vectors)
             import :: real64
+            implicit none (type, external)
             real(real64), contiguous, intent(inout) :: vectors(:,:)
         end subroutine
     end interface
