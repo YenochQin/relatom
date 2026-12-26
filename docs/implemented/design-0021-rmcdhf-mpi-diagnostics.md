@@ -15,8 +15,8 @@
 对应上游目录为 `src/appl/rmcdhf90_mpi/`，核查范围限于这个原版 MPI 求解器。
 
 移除 NP 入口后的逐文件比较：116 个映射文件中 99 个完全相同、17 个有差异。116 个上游文件的
-哈希均与导入快照一致。四个程序的现行来源校验见 [RMCDHF 校验脚本](../../test/rmcdhf/check_upstream.py)。
-该检查保护来源，不是端到端数值或性能证明，也不覆盖全部共享库。
+哈希均与导入快照一致。原逐文件核对见[历史验收](../../test/archive/README.md)。
+现行的[来源与结构检查](design-0004-f2018-compatibility.md#来源校验)覆盖原始导入记录、共享实现归属和求解器构建范围。端到端数值和性能另行验证。
 
 EOL 主路径仍为：
 
@@ -140,9 +140,13 @@ CTest 注册名为 `mcdhf_mpi_sampler`。采样器首版通过 15 项 Python 回
 随后恢复普通 MPI 的原版核势入口。在独立 GNU 15 严格检查构建中，选定的 19 项
 CTest 当时全部通过，其中包括本采样器。未运行科学计算。
 
+在 RelAtom 根目录使用当前测试脚本和已配置的构建目录。
+
 ```fish
-../relatom-workflows/.venv/bin/python test/test_sample_rmcdhf_mpi.py
-../relatom-workflows/.venv/bin/python test/rmcdhf/check_upstream.py .
+set suite_venv (realpath ../relatom-workflows/.venv)
+"$suite_venv/bin/python" -B test/test_sample_rmcdhf_mpi.py
+set build_dir ../temp/tests/relatom-gf16
+ctest --test-dir "$build_dir" -R '^f2018_mcdhf_source_(layout|rejections)$' --no-tests=error --output-on-failure
 ```
 
 字段定义：[proc_pid_stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)、

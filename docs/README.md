@@ -46,7 +46,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [design-0019-rmcdhf-flow-and-state.md](implemented/design-0019-rmcdhf-flow-and-state.md) | 现行流程，静态核查完成；2026-11-10，基准 d181bf4；普通串行 rmcdhf 的矩阵/混合系数、径向积分、轨道改善、停止条件及共享状态；标出 EAL 定义路径待复核。未实施 OpenMP，未运行性能或物理验证。 |
 | [design-0021-rmcdhf-mpi-diagnostics.md](implemented/design-0021-rmcdhf-mpi-diagnostics.md) | 外部采样首版已实现，服务器验证待进行；2026-11-15，普通 MPI 原版流程与兼容修复核查；Linux PID 树、D/R 线程、I/O、缺页、PSI 和 cgroup 只读采样。模拟回归通过；真实开销及停顿根因未验证。 |
 | [adr-0001-retire-rmcdhf-orbopt.md](implemented/adr-0001-retire-rmcdhf-orbopt.md) | 已移除旧程序；2026-11-08 删除四个 rmcdhf_orbopt 目标/源码和专用驱动，记录 2026-11-08 的 orbopt 退役；strict/diag 后续也已移除，当前网格范围以共同参数说明为准。 |
-| [design-0004-f2018-compatibility.md](implemented/design-0004-f2018-compatibility.md) | 现行兼容性与接口；汇总标准 kind、共享库模块 API、MPI 重导出例外、输入/数值修复、来源校验与验证限制。 |
+| [design-0004-f2018-compatibility.md](implemented/design-0004-f2018-compatibility.md) | 标准 kind、共享库接口、MPI 重导出例外和输入与数值修复。[日常 MCDHF 来源与结构验收](implemented/design-0004-f2018-compatibility.md#来源校验)覆盖原始导入记录与现行构建。 |
 | [design-0008-core-library-naming.md](implemented/design-0008-core-library-naming.md) | 公共基础库的目录、静态库、Fortran 文件与模块命名对照。 |
 | [Core 计算公式](../src/lib/core/readme.md) | 公共基础库中的径向网格、求积、轨道、核势、角动量和矩阵运算公式。 |
 | [design-0009-core-variable-migration.md](implemented/design-0009-core-variable-migration.md) | `libcore` 变量与常量的逐作用域对应表，包含形参、保留名称与共享状态别名。 |
@@ -238,6 +238,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0012 · grasp_shared 角矩阵元旧字段核定](archive/plan-0012-grasp-shared-legacy-fields.md) | 2026-12-05 结项。模块已退役，下游使用范围、安装和调用方迁移均已核查。`inumb_int1` 和 `inumb_int2` 的历史语义待考。 |
 | [Plan 0011 · Suite 终端输出格式化](archive/plan-0011-terminal-output-formatting.md) | 2026-12-04 结项。覆盖 24 个应用的启动块、起止时间、问答留白和计算进度。独立提交版通过 10 项定向回归。 |
 | [Plan 0010 · Suite 应用与共享库源码注释清理](archive/plan-0010-application-comment-cleanup.md) | 2026-12-04 归档。已覆盖 19 个应用目录和 13 个共享库目录。完整警告配置矩阵待复核。 |
+| [Fortran 历史验收脚本](../test/archive/README.md) | 2026-12-26 将全库逐作用域核对和两项 MCDHF 迁移检查转入历史验收。分别在 `7a53c5b`、`1e87f38` 上复现。 |
 | [Plan 0009 · 普通 Fortran 变量语义重命名](archive/plan-0009-fortran-variable-naming.md) | 2026-12-05 命名核定与六项修复结项，覆盖 654 份源码、1,618 个作用域和 11,970 个实体。Check 和 Release 在 macOS arm64 + Netlib、Linux x86_64 + OpenBLAS（Open MPI 使用 `sysv`）均各通过 152/152 项。[Linux 复验结果](archive/plan-0009-fortran-variable-naming.md#linux-生产环境复验) |
 | [Plan 0008 · LBL 角系数与 ML 筛选 RCI 矩阵元复用](archive/plan-0008-cross-basis-csf-pair-reuse.md) | 2026-12-02 结项。串行/MPI 的中断、重试和后续消费已验证。Ni I 相邻 ML 轮次在本机 XFS 的单次目标端耗时缩短 7.97%，Zn I 小型 LBL 层的准备开销超过生成收益。 |
 | [应用共用 Fortran 过程迁库计划](archive/plan-0007-shared-application-procedures.md) | 五步迁移已完成。覆盖 126 组应用副本，以及跨家族的径向网格、轨道重叠、混合块、调试输出与文件服务。第五步通过 25 项串行和 MPI 回归以及 Rust CTest。 |
@@ -263,7 +264,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 已完成的 USE ONLY、格式整理、大小写/首批改名、模块化、输入/数值修复和 F2018 分批报告可从 Git 历史追溯。现行契约见
 [兼容性说明](implemented/design-0004-f2018-compatibility.md)和[原生输入说明](implemented/design-0001-native-csf-descriptors.md)。
-测试引用的来源快照、告警基线和仍供后续工作使用的清单继续保留。
+保留历史来源快照和逐作用域清单。日常验收使用[现行必测清单](../test/f2018/required.json)，Check 与 Audit 继续执行告警预算检查。
 
 后续计划完成时，将仍适用的接口、操作方式及验证限制并入现行说明，删除重复的过程记录并同步引用。
 仅当报告包含独立数值证据、未解决事项或必要历史背景时继续保留；写明日期和源码基准。

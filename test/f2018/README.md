@@ -170,8 +170,22 @@ the observed instability and does not certify physical convergence.
 and empty partitions and checks its MCP records. Only this diagnostic test
 compilation poisons local integers (`-finit-integer=-999999`) to catch the former
 uninitialized empty-rank index deterministically. The BLAS contract also checks
-SLAMCH/DLAMCH return types. The RMCDHF source checks verify reviewed hashes and
-reject changes to the source or its provenance records.
+SLAMCH/DLAMCH return types.
+
+The [common acceptance roster](required.json) includes two MCDHF checks for
+every build configuration, even when both application targets are disabled.
+
+- [`f2018_mcdhf_source_layout`](../rmcdhf/check_source_layout.py) verifies
+  the two original import records, retired solver names, shared module
+  ownership and the Fortran files compiled for each enabled solver target.
+- [`f2018_mcdhf_source_rejections`](../rmcdhf/test_source_layout.py) exercises
+  those rules on disposable fixtures. Each negative case requires a specific
+  diagnostic. Ordinary source edits and legitimate serial/MPI variants must pass.
+
+See the [source checks](../rmcdhf/README.md#source-checks) for focused commands.
+The [archived checks](../archive/README.md) preserve the Plan 0009 index and
+the whole-file MCDHF migration history at their respective revisions.
+Current development does not regenerate either historical baseline.
 
 The rejected strict/diagnostic solvers and their exclusive tests have been removed;
 see [retirement scope](../../docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md).

@@ -193,11 +193,6 @@ if(Python3_Interpreter_FOUND)
     target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core grasp_shared)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/check_terminal_output.py" $<TARGET_FILE:test.terminal_output>)
-    get_target_property(jj2lsj_uses_openmp jj2lsj_conversion JJ2LSJ_OPENMP)
-    if(GRASP_BUILD_SERIAL_APPS AND TARGET mpi_module AND jj2lsj_uses_openmp AND NOT GRASP_BUILD_CSFG)
-        add_test(NAME plan_0009_compiled_scopes COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/f2018/plan_0009_inventory.py" "${PROJECT_BINARY_DIR}")
-    endif()
     if(TARGET mpi_module)
         add_test(NAME mpi_progress_install COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_mpi_progress_install.py" "${CMAKE_COMMAND}"

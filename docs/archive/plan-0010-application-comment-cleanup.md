@@ -43,7 +43,7 @@
    注释导致的行号移动按已确认位置更新，保留原有警告预算和其他程序的记录。
    依据实测并审查后的差异更新基线。
    涉及完整配置矩阵时使用现有的候选基线流程。
-   [MCDHF 溯源检查](../../test/rmcdhf/check_upstream.py) · [注释清理快照](../reference/rmcdhf_app_comment_cleanup_snapshot.json) · [警告基线说明](../../test/f2018/README.md)
+   [当时的 MCDHF 溯源检查](../../test/archive/check_upstream.py) · [注释清理快照](../reference/rmcdhf_app_comment_cleanup_snapshot.json) · [警告基线说明](../../test/f2018/README.md)
 5. **构建并运行定向回归。** 用 GNU Fortran 16 构建本批修改的库或应用目标及所选测试的依赖。
    共享库按实际涉及的接口和数据路径选取直接单测与代表性消费者，在 `temp/tests/` 下运行相应的串行、MPI 和 OpenMP 现有用例。
    MPI 测试按现有用例采用对应 rank 数。

@@ -284,10 +284,10 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME f2018_bndinv_interfaces COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_bndinv_interface.py ${CMAKE_Fortran_COMPILER})
     endif()
-    add_test(NAME f2018_mcdhf_provenance COMMAND ${Python3_EXECUTABLE}
-        ${PROJECT_SOURCE_DIR}/test/rmcdhf/check_upstream.py ${PROJECT_SOURCE_DIR})
-    add_test(NAME f2018_numeric_provenance COMMAND ${Python3_EXECUTABLE}
-        ${PROJECT_SOURCE_DIR}/test/rmcdhf/check_upstream_tamper.py)
+    add_test(NAME f2018_mcdhf_source_layout COMMAND "${Python3_EXECUTABLE}" -B
+        "${PROJECT_SOURCE_DIR}/test/rmcdhf/check_source_layout.py" "${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
+    add_test(NAME f2018_mcdhf_source_rejections COMMAND "${Python3_EXECUTABLE}" -B
+        "${PROJECT_SOURCE_DIR}/test/rmcdhf/test_source_layout.py" -v)
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
         add_test(NAME f2018_qed_boundary COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_qed_boundary.py ${CMAKE_Fortran_COMPILER}

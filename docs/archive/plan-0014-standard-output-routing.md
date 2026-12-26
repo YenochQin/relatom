@@ -222,7 +222,7 @@ Linux，GNU Fortran 16.2.1，Open MPI 5.0.11，rcsfs 4.3.4。启用串行程序�
 ### 定向复跑
 
 34 项定向 CTest 分批通过。集中运行通过 33 项，串行和 MPI 角系数源文件的行号变动使
-[`plan_0009_compiled_scopes`](../../test/f2018/plan_0009_inventory.py) 的索引过期，更新后该项单独复跑通过。
+[`plan_0009_compiled_scopes`](../../test/archive/plan_0009_inventory.py) 的索引过期，更新后该项单独复跑通过。
 复验包含 [CI 完整与部分续算](../../test/test_rci_restart.py)、[双正交缓存](../../test/test_biorthogonal_states.py)、
 [帮助及 rank 1 子目录错误](../../test/rangular/test_mpi_descriptors.py)、共享与独立临时目录和 worker 重定向。
 目录测试并发运行时曾达到 60 秒时限，改用本机共享内存通信后单独和集中运行均在原时限内通过。

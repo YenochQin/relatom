@@ -151,7 +151,7 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 1. 每批记录起点与候选提交、改动文件、受影响目标、测试输入、输出、日志及未覆盖路径。
    复用 [F2018 检查](../../test/f2018/CMakeLists.txt)、[应用回归](../../test/CMakeLists.txt) 和
    [JJ2LSJ 测试](../../test/jj2lsj/CMakeLists.txt)。涉及来源校验的文件按
-   [现有校验链](../../test/rmcdhf/check_upstream.py)追加记录，保留旧清单。
+   [当时的校验链](../../test/archive/check_upstream.py)追加记录，保留旧清单。后续维护见[现行来源校验](../implemented/design-0004-f2018-compatibility.md#来源校验)。
 2. 构建、临时副本和测试产物均放在工作区 `temp/tests/`。科学计算和作业提交分别取得授权后执行。
    数值对照固定输入、基组、初始轨道、求解选项、进程和线程布局，各运行模式分别与自身基线比较。
 3. 对声明或存储整理，先逐位比较。若出现差异，报告首个差异位置、数量、最大偏差和原因。
@@ -233,7 +233,7 @@ GNU Fortran 16.2.1，`f2018-release`，串行、MPI 和 JJ2LSJ OpenMP。在实�
 - 归档前的第一次矩阵复用回归发现带修正项的完成记录误用普通签名，恢复 `GRASP-RCI-CORR-2` 后
   原用例通过。一次 LBL 用例与重新链接重叠导致执行权限失败，构建结束后已复跑通过。
   MPI 首次受限于沙箱套接字，独立对照另遇默认临时根不可写，调整本机运行环境后通过。
-- [MCDHF 来源校验](../../test/rmcdhf/check_upstream.py)追加
+- [MCDHF 来源校验](../../test/archive/check_upstream.py)追加
   [本轮快照](../reference/rmcdhf_f2018_source_portability_snapshot.json)，保留旧清单。
   编译作用域核查同时复现了原版缺少两处 MPI CI `is_restart` 说明，已补齐语义记录并更新索引。
 

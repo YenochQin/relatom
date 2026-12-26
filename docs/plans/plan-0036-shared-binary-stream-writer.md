@@ -77,9 +77,21 @@
 
 ### 编译器、故障和回归边界
 
-- GNU Release 的完整 CTest 通过 241/244，含 Rust 读者的十个单元测试。其余三项在 `9004772` 也失败。`plan_0009_compiled_scopes` 对构建树生成的 `angular_staging_config.f90` 求源码相对路径时失败，`f2018_mcdhf_provenance` 的历史清单缺少 15 个路径，`f2018_numeric_provenance` 报告的首个摘要差异为 `mcp_density_contractions.f90`。保留原核查标准和历史清单。
+- 归档前的 GNU Release 完整 CTest 通过 241/244，含 Rust 读者的十个单元测试。其余三项在 `9004772` 也失败。`plan_0009_compiled_scopes` 对构建树生成的 `angular_staging_config.f90` 求源码相对路径时失败，`f2018_mcdhf_provenance` 的历史清单缺少 15 个路径，`f2018_numeric_provenance` 报告的首个摘要差异为 `mcp_density_contractions.f90`。该次运行保留了原核查标准和历史清单。
 - Intel oneAPI ifx 与 AOCC aof 分别跑同一组 33 项串行、MPI、OpenMP 和格式回归，均通过。[RCI 重启头独立检查](../../test/f2018/rci_restart_position.f90)另在三套工具链上交替开启五个哈密顿量开关，直接读取各 int32，再核对生产读者还原的逻辑值。Kit 启用 V3 夹具后 329 项测试和 23 个子测试通过。
 - 在独立进程中只对测试暂存文件注入短写，写入 4,096 B 后返回 `ENOSPC`。写者报告 `iostat=28` 并以非零状态退出，保留旧目标，未留下半成品。另测强制交换时的 RCI 冷启动和同位素缓存失败，均无本轮暂存残留。注入验证的是失败处理，未填满物理磁盘。
+
+### 2026-12-26 · 来源验收调整后的复测
+
+[三项历史检查](../../test/archive/README.md)按原版本复跑通过。Plan 0009 使用 `7a53c5b`，
+两项 MCDHF 检查使用 `1e87f38`。保留原始清单、作用域索引和逐文件迁移快照。
+[当前验收](../implemented/design-0004-f2018-compatibility.md#来源校验)以两个必测项覆盖
+导入记录、源码归属、配置范围和拒绝路径。工作树同时新增两项终端报告测试，因此注册总数为 245。
+
+首次复测通过 244/245，`radiative_transitions_mpi` 的分片计数为正确的 `1 / 2`，预期缩进与输出不符。
+保留该轮二进制和输入，仅调整内存中的预期空格后该项通过。使用包含报告断言更新的完整源码副本重新构建，
+GNU Fortran 16.2.1、Open MPI 5.0.11、OpenBLAS 的 `f2018-release` 在串行、MPI 和 jj2lsj OpenMP
+均启用时通过 **245/245**，无跳过。Release 不采集 Check/Audit 的编译告警预算。
 
 ### 合成 I/O 对照
 

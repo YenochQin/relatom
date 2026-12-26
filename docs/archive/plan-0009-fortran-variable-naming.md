@@ -1,6 +1,8 @@
 # 普通 Fortran 变量语义重命名
 
-**2026-12-05 命名核定与修复已结项。** 以 Suite `fe0e2f3a` 加本次评审修复为结项版本。macOS arm64 使用 Netlib 后端，Check 和 Release 各通过 152/152 项。Linux x86_64 使用 OpenBLAS，Open MPI 共享内存后端设为 `sysv` 后，Check 和 Release 全量回归也各通过 152/152 项。[Linux 复验结果](#linux-生产环境复验) · [现行逐作用域清单](../reference/plan_0009_compiled_scopes.tsv) · [名称、语义及退役记录](../reference/plan_0009_reconciliation.json)
+**2026-12-05 命名核定与修复已结项。** 以 Suite `fe0e2f3a` 加本次评审修复为结项版本。macOS arm64 使用 Netlib 后端，Check 和 Release 各通过 152/152 项。Linux x86_64 使用 OpenBLAS，Open MPI 共享内存后端设为 `sysv` 后，Check 和 Release 全量回归也各通过 152/152 项。[Linux 复验结果](#linux-生产环境复验) · [历史逐作用域清单](../reference/plan_0009_compiled_scopes.tsv)
+
+2026-12-26 将 `plan_0009_compiled_scopes` 移出日常 CTest。保留结项时点的统计。后续索引在 `7a53c5b` 覆盖 655 份源码、1,684 个作用域，已按原版本复验。见[归档脚本及复现方法](../../test/archive/README.md)。 · [名称、语义及退役记录](../reference/plan_0009_reconciliation.json)
 
 ## 结项核定
 
@@ -12,7 +14,7 @@
 | 11,970 个作用域内实体 | 3,395 项有改名、拆分或引入记录，8,575 项核定保留。独立 Fortran 解析器复核了 11,919 项声明的位置，清单另列 51 个 `USE` 局部别名。 |
 | 与 19 份批次快照核对 | 补登 `csf_progress.f90`、`radial_integral_cache.f90`，逐一记录 58 个历史文件的退役提交，以及 3 个内部过程迁移后的宿主。在 232 个作用域补写 735 项定义，并补录 58 个过程或类型的源码引用。 |
 
-TSV 每行给出源码、编译目标、作用域全名、类型、导入该模块的生产源码、改名等核定结果，以及每个标识符的声明行与本作用域或宿主关联下的词法引用行。模块导入关系按该目标的模块搜索路径解析，区分不同可执行文件中的同名模块。派生类型成员在其类型定义下登记。查某个实体时，先按源码和作用域定位，再读对应批次的定义与本次补充说明。文中各历史批次的文件数和哈希保留其核定时点的值。[清单校验程序](../../test/f2018/plan_0009_inventory.py) · [语义补充与迁移记录](../reference/plan_0009_reconciliation.json)
+TSV 每行给出源码、编译目标、作用域全名、类型、导入该模块的生产源码、改名等核定结果，以及每个标识符的声明行与本作用域或宿主关联下的词法引用行。模块导入关系按该目标的模块搜索路径解析，区分不同可执行文件中的同名模块。派生类型成员在其类型定义下登记。查某个实体时，先按源码和作用域定位，再读对应批次的定义与本次补充说明。文中各历史批次的文件数和哈希保留其核定时点的值。[归档的清单校验程序](../../test/archive/plan_0009_inventory.py) · [语义补充与迁移记录](../reference/plan_0009_reconciliation.json)
 
 ### 六项评审修复
 
@@ -29,13 +31,13 @@ TSV 每行给出源码、编译目标、作用域全名、类型、导入该模�
 
 ### Check 和 Release 验收
 
-在同一台 macOS arm64 主机使用 GNU Fortran 16.2.0、Open MPI 5.0.11 和 FlexiBLAS 的 Netlib 后端，Check **152/152**、Release **152/152**。验收包含现行清单和安装后 MPI 进度报告器这两项新回归。首次 Check 使用本机默认后端（FlexiBLAS 配置为 `APPLE`）时，稀疏 MPI CI 的 1、2、4 rank 用例触发 `SIGILL`。相同的 Check 二进制保留浮点陷阱，切换 Netlib 后三项用例、中断重试及全套回归均通过。Release 在默认后端的首轮全套也通过。首次失败的回溯只有地址，具体触发例程和原因仍待定位。[CTest 注册](../../test/CMakeLists.txt) · [F2018 验收范围](../../test/f2018/required.json)
+在同一台 macOS arm64 主机使用 GNU Fortran 16.2.0、Open MPI 5.0.11 和 FlexiBLAS 的 Netlib 后端，Check **152/152**、Release **152/152**。验收包含当时的清单和安装后 MPI 进度报告器这两项新回归。首次 Check 使用本机默认后端（FlexiBLAS 配置为 `APPLE`）时，稀疏 MPI CI 的 1、2、4 rank 用例触发 `SIGILL`。相同的 Check 二进制保留浮点陷阱，切换 Netlib 后三项用例、中断重试及全套回归均通过。Release 在默认后端的首轮全套也通过。首次失败的回溯只有地址，具体触发例程和原因仍待定位。[CTest 注册](../../test/CMakeLists.txt) · [F2018 验收范围](../../test/f2018/required.json)
 
-在 Suite 根目录，针对按上述选项配置并已编译的两个构建目录，可分别复核清单并重跑验收。本机 Open MPI 的回环接口为 `lo0`。
+以下保留结项版本的本机命令，适用于当时的源码树和两个构建目录。Open MPI 的回环接口为 `lo0`。只复核清单可按[历史复现步骤](../../test/archive/README.md#replay)运行。
 
 ```fish
 for build_dir in ../temp/tests/p9fix/check ../temp/tests/p9fix/release
-    ../relatom-workflows/.venv/bin/python test/f2018/plan_0009_inventory.py "$build_dir"; or break
+    ctest --test-dir "$build_dir" -R '^plan_0009_compiled_scopes$' --no-tests=error --output-on-failure; or break
     env FLEXIBLAS=NETLIB OMPI_MCA_btl_tcp_if_include=lo0 ctest --test-dir "$build_dir" --output-on-failure; or break
 end
 ```

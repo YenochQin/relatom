@@ -1,9 +1,15 @@
 """Negative checks for the acceptance gate; no Fortran calculations."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
-from check import check_commands, check_feature_commands, check_junit, check_roster, requirements
+from check import (
+    check_commands,
+    check_feature_commands,
+    check_junit,
+    check_roster,
+    requirements,
+)
 
 
 class AcceptanceTests(unittest.TestCase):
@@ -15,6 +21,12 @@ class AcceptanceTests(unittest.TestCase):
                 check_roster(features, targets, tests - {"core_quadrature"})
             with self.assertRaises(ValueError):
                 check_roster(features, targets - {"grasp_shared"}, tests)
+
+    def test_mcdhf_source_checks_are_required_even_without_app_targets(self) -> None:
+        targets, tests = requirements(set())
+        for name in ("f2018_mcdhf_source_layout", "f2018_mcdhf_source_rejections"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
+                check_roster(set(), targets, tests - {name})
 
     def test_disabled_targets_and_empty_tests_are_rejected(self) -> None:
         targets, tests = requirements(set())

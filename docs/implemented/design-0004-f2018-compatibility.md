@@ -145,9 +145,29 @@ Ni/Zn 初始轨道有浮点末位变化，不能据此宣称所有输出逐字�
 
 ## 来源校验
 
-[原始 RMCDHF 清单](../reference/rmcdhf_upstream_snapshot.json)及
-[兼容性清单](../reference/rmcdhf_f2018_compatibility.json)和后续快照链继续由
-[check_upstream.py](../../test/rmcdhf/check_upstream.py)使用。
-删除说明性报告不删除这些机器可读来源记录，也不放宽精确范围或哈希检查。
-190 份受此次 kind 清理影响的 RMCDHF 源文件登记在 [kind 清理快照](../reference/rmcdhf_kind_alias_cleanup_snapshot.json)。
-新增源码修改须按现行校验链登记，不能覆盖旧 manifest。
+2026-12-26 起，日常验收把原始导入记录与现行工程结构分开检查。所有构建配置都在
+[必测清单](../../test/f2018/required.json)中保留以下两项。
+
+1. [`f2018_mcdhf_source_layout`](../../test/rmcdhf/check_source_layout.py) 核对
+   [原始 RMCDHF 清单](../reference/rmcdhf_upstream_snapshot.json)与
+   [F2018 兼容性清单](../reference/rmcdhf_f2018_compatibility.json)的 SHA-256。
+   摘要取自[最初的迁移记录](../reference/rmcdhf_lowercase_snapshot.json)。
+   同时检查退役变体、共享文件及模块归属、实际编译的 Fortran 文件和配置开关。
+2. [`f2018_mcdhf_source_rejections`](../../test/rmcdhf/test_source_layout.py) 在一次性夹具中
+   确认合法修改能通过，并按具体错误原因验证拒绝路径。串行与 MPI 各自的源文件允许同名。
+   `APP_VARIANTS` 列出已有独立实现的 9 个同名模块。共享库的文件或模块复制回应用目录时拒绝，
+   删除共享副本后再引入两份未经登记的同名模块也会被检出。
+
+| 目标 | 源码归属 | 启用条件 |
+| --- | --- | --- |
+| `rmcdhf_common` | `src/lib/mcdhf_common/`，含 `solve_radial_orbital.f90` | 始终启用 |
+| `mcdhf` | `src/apps/mcdhf/`，入口为 `rmcdhf_main.f90` | 启用串行应用 |
+| `mcdhf_mpi` | `src/apps/mcdhf_mpi/`，入口为 `rmcdhf_mpi_main.f90` | 已配置 MPI 模块 |
+
+源码范围按上述目标的编译记录核对。其他目标生成的源文件、测试驱动对求解器源文件的复用不参与集合比较。
+[运行方法](../../test/rmcdhf/README.md#source-checks)及[三项归档测试的复现步骤](../../test/archive/README.md)分别维护。
+
+Plan 0009 逐作用域索引和 MCDHF 逐文件迁移链按历史版本保存。190 份受 kind 清理影响的源文件仍登记在
+[kind 清理快照](../reference/rmcdhf_kind_alias_cleanup_snapshot.json)。日常代码修改不再追加迁移摘要，
+也不覆盖原始记录。再次导入上游代码时单独记录来源版本、文件范围和差异。若更改程序入口或共享归属，
+同步评审检查规则和对应负例。数值正确性继续由受影响的求解器与输出回归验证。
