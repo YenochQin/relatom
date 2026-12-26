@@ -22,7 +22,7 @@
 ### MCDHF 实施记录
 
 2026-12-23 · RelAtom `45dbfff2` 及已接入 T6 的工作树。`mcdhf` 与 `mcdhf_mpi` 已共享
-[报告模块](../../src/lib/mcdhf_common/scf_report.f90)和[终端字段排版](../../src/lib/core/terminal_output.f90)。
+[报告模块](../../src/apps/mcdhf/common/scf_report.f90)和[终端字段排版](../../src/lib/core/terminal_output.f90)。
 [使用说明](../../src/apps/mcdhf/README.md#terminal-report)记录实际布局。为兼容已归档的解析脚本，
 每轮沿用一个 `Iteration number` 标题，保留 `Average energy` 与 `Level … Energy = … Weight =` 前缀，
 将块号、J/宇称并入行尾，不另印重复的能量表。轨道表改为 `Match/Last`。诊断开关沿用现有 `s` 菜单。
@@ -158,17 +158,17 @@ MPI 模板用 2 和 4 ranks 验证，串行探针另以 F2018 严格编译选项
 - [x] **wfn-estimator** 将[网格问答](../../src/apps/wfn-estimator/read_calculation_options.f90)与确认摘要分开。
   轨道来源选择、缺失轨道和图例归入 `[Initial orbitals]`，在释放径向数组前打印正交化后的轨道表。
   写出后列初猜和本次创建的可选文件。文件摘要仍保留原来的来源图例和写出提示。
-- [x] **spin-angular、spin-angular_mpi** [共用输入与块报告](../../src/lib/spin-angular_support/rangular_input_summary.f90)。
+- [x] **spin-angular、spin-angular_mpi** [共用输入与块报告](../../src/apps/spin-angular/common/rangular_input_summary.f90)。
   原调试菜单仍不启用。串行截断问答或 MPI 头文件分区确认后显示输入。T/V 生成计数保留，
   新增的排序组数含保留组，MPI 为分片之和。输出列实际角数据、日志、可选摘要、计时、排序前记录和复用统计。
 - [x] **mcdhf、mcdhf_mpi** [根选择摘要](../../src/lib/core/block_level_selection.f90)只读求解器输入。
-  [EOL 权重](../../src/lib/mcdhf_common/eol_weights.f90)共用原有顺序和归一化规则，摘要使用独立数组。
+  [EOL 权重](../../src/apps/mcdhf/common/eol_weights.f90)共用原有顺序和归一化规则，摘要使用独立数组。
   `SCF radial_failure` 在默认 stdout 续行，详细模式保留完整记录。重试与失败走不同的 stderr 诊断。
-  [快照捕获](../../src/lib/mcdhf_common/scf_snapshot.f90)列目录及 `.wfn`、`.mix`、`.context`、`.ready` 模板，
+  [快照捕获](../../src/apps/mcdhf/common/scf_snapshot.f90)列目录及 `.wfn`、`.mix`、`.context`、`.ready` 模板，
   只读回放省略输出块。
-- [x] **ci-solver、ci-solver_mpi** [共享 CI 报告](../../src/lib/ci-solver_common/ci_report.f90)在续算和根选择后确认输入。
-  `Davidson profile=` 分为两行，保留全部参数。保留 CI 块标题、QED 提示和[逐 rank 续算行](../../src/apps/ci-solver_mpi/assemble_ci_matrix.f90)，
-  将[稀疏矩阵内部计数](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)改为逐块的下三角存储量和求解状态。
+- [x] **ci-solver、ci-solver_mpi** [共享 CI 报告](../../src/apps/ci-solver/common/ci_report.f90)在续算和根选择后确认输入。
+  `Davidson profile=` 分为两行，保留全部参数。保留 CI 块标题、QED 提示和[逐 rank 续算行](../../src/apps/ci-solver/mpi/assemble_ci_matrix.f90)，
+  将[稀疏矩阵内部计数](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)改为逐块的下三角存储量和求解状态。
   [续算回归](../../test/test_rci_restart.py)核对完整复用、部分分片补写及 `.source`、`.settings` 发布状态。
 
 **验证范围。** GNU Fortran 16.2.1、Open MPI 5.0.11，OpenMP 与 OpenBLAS 各 1 线程。
@@ -190,14 +190,14 @@ Release 定向回归共 25 个不同测试，覆盖串行与 MPI 工作流、轨
 - [x] **biorthtransform、biorthtransform_mpi** 完成 J 选择后再确认[双态输入](../../src/lib/core/biorthogonal_state_files.f90)。
   异态在 manifest 成功关闭后报告目录、两侧轨道和混合文件、manifest 和新写缓存。同态说明复用原文件，不列新产物。
 - [x] **transition、transition_mpi、transition_phase** 光速、网格、多极和不同 J 限制先于输入摘要。
-  [角系数报告](../../src/lib/transition_common/transition_angular_generation.f90)保留多极总数，增加各初末态块对的计数。
-  [CSV](../../src/lib/transition_common/transition_line_report.f90)关闭后列实际路径和新发布缓存，LSJ 输入提示不作为输出。
+  [角系数报告](../../src/apps/transition/common/transition_angular_generation.f90)保留多极总数，增加各初末态块对的计数。
+  [CSV](../../src/apps/transition/common/transition_line_report.f90)关闭后列实际路径和新发布缓存，LSJ 输入提示不作为输出。
 - [x] **gj、hyperfine、isotope 及各自 MPI 版本** 在[网格问答](../../src/lib/core/property_radial_grid.f90)和读取校验后，
   由 rank 0 一次报告已确认的状态、网格、微扰、计数和混合块。保留 CSF 进度。按来源列实际报告、非对角文件及调试文件。
   三个 MPI 入口拒绝非默认设置时仍提前停止，打印阶段告警，退出 0 且没有成功结束块。
 - [x] **isotope、isotope_mpi** 高阶场移在输入摘要前确认，保存问题保留在检查缓存之后。
-  [串行](../../src/apps/isotope/calculate_isotope_shifts.f90)与 [MPI](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90)
-  都只列[已发布的角缓存](../../src/apps/isotope/open_isotope_shift_angular_cache.f90)。分别检查两个算符，全命中时只列主报告。
+  [串行](../../src/apps/isotope/serial/calculate_isotope_shifts.f90)与 [MPI](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90)
+  都只列[已发布的角缓存](../../src/apps/isotope/common/open_isotope_shift_angular_cache.f90)。分别检查两个算符，全命中时只列主报告。
 - [x] **radial-density、radial-density_mpi** 在轨道排序确认后报告输入，统一列进度与完成提示。
   分 κ 保留密度矩阵、占据数和本征向量的科学表格及续行规则。结束时列实际密度报告与自然轨道路径。
 

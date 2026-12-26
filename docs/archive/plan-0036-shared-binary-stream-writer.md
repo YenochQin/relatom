@@ -52,13 +52,13 @@
 
 ### B · 角系数流
 
-- [x] **B1 双正交**。[排序暂存](../../src/lib/biorthogonal_common/biorthogonal_staging.f90)用四列批量溢出和恢复，跳过空批。[稳定排序](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90)保留同标签顺序，复用直方图存放边界。[分片读写](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90)核对关闭后的长度，按组窗口回读。整组排序仍需容纳该组的记录和 64 位排列索引。[C 读者](../../test/biorthogonal_stream.c)与[串行及 MPI 回归](../../test/test_biorthogonal_states.py)覆盖错代、缺片、损坏、锁竞争和重建。
-- [x] **B2 同位素**。[读写入口](../../src/apps/isotope/open_isotope_shift_angular_cache.f90)统一处理暂存、对头、项数及尾部。跳过零项一体对时保留绝对列号，固定归约组不变。二体明确保存轨道对 `(a,c)` 和 `(b,d)`。[C 读者](../../test/ris4/isotope_stream.c)和[反向夹具](../../test/ris4/check_cache_io.py)核对精确字节、损坏输入和跨 rank 数读取。
-- [x] **B3 自旋角系数**。[稀疏列](../../src/lib/spin-angular_support/angular_columns.f90)直接写行号，父层前缀分块按字节解码。[写者](../../src/lib/spin-angular_support/angular_output.f90)直接写最终位置及系数列，后置组目录。删除段暂存和回拷，因而无需 `copy_file_range`。外排只保留规范序归并，私有文件打开后即解链。显式绑定每个通道的压力检查回调，防止 AOCC 的动态数组成员在扩容时为空。[独立 C 读者](../../test/angular_sparse_c_reader.c)、[跨语言解析](../../test/test_angular_sparse_storage.py)、[空秩](../../test/f2018/sparse_empty_rank.f90)和 [LBL](../../test/rangular/test_lbl_angular.py)覆盖分段边界、重复位置、顺序及复用。
+- [x] **B1 双正交**。[排序暂存](../../src/apps/biorthtransform/common/biorthogonal_staging.f90)用四列批量溢出和恢复，跳过空批。[稳定排序](../../src/apps/biorthtransform/common/sort_biorthogonal_mcp.f90)保留同标签顺序，复用直方图存放边界。[分片读写](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90)核对关闭后的长度，按组窗口回读。整组排序仍需容纳该组的记录和 64 位排列索引。[C 读者](../../test/biorthogonal_stream.c)与[串行及 MPI 回归](../../test/test_biorthogonal_states.py)覆盖错代、缺片、损坏、锁竞争和重建。
+- [x] **B2 同位素**。[读写入口](../../src/apps/isotope/common/open_isotope_shift_angular_cache.f90)统一处理暂存、对头、项数及尾部。跳过零项一体对时保留绝对列号，固定归约组不变。二体明确保存轨道对 `(a,c)` 和 `(b,d)`。[C 读者](../../test/ris4/isotope_stream.c)和[反向夹具](../../test/ris4/check_cache_io.py)核对精确字节、损坏输入和跨 rank 数读取。
+- [x] **B3 自旋角系数**。[稀疏列](../../src/apps/spin-angular/common/angular_columns.f90)直接写行号，父层前缀分块按字节解码。[写者](../../src/apps/spin-angular/common/angular_output.f90)直接写最终位置及系数列，后置组目录。删除段暂存和回拷，因而无需 `copy_file_range`。外排只保留规范序归并，私有文件打开后即解链。显式绑定每个通道的压力检查回调，防止 AOCC 的动态数组成员在扩容时为空。[独立 C 读者](../../test/angular_sparse_c_reader.c)、[跨语言解析](../../test/test_angular_sparse_storage.py)、[空秩](../../test/f2018/sparse_empty_rank.f90)和 [LBL](../../test/rangular/test_lbl_angular.py)覆盖分段边界、重复位置、顺序及复用。
 
 ### C · 跃迁和 jj–LSJ
 
-- [x] [跃迁](../../src/lib/transition_common/transition_angular_cache.f90)保存和不保存路径使用同一编码，按逻辑偏移写尾部长度。排序前的私有流按 CSF 对分列写入，两次扫描共用受检解码。消费端只用局部变量接收块元数据，检查行号和有限值。保持原有排序以及命中、重建和空 rank 的共同归约顺序。联合多极生成仍归 [Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)。
+- [x] [跃迁](../../src/apps/transition/common/transition_angular_cache.f90)保存和不保存路径使用同一编码，按逻辑偏移写尾部长度。排序前的私有流按 CSF 对分列写入，两次扫描共用受检解码。消费端只用局部变量接收块元数据，检查行号和有限值。保持原有排序以及命中、重建和空 rank 的共同归约顺序。联合多极生成仍归 [Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)。
 - [x] [jj2lsj](../../src/apps/jj2lsj/jj2lsj_conversion.f90)模式 1 不覆盖既有文件。模式 2 校验身份、掩码、序号、系数、完成标记和 EOF。缓存模式继续串行计算，直接变换的 OpenMP 路径独立验证。
 - [x] [共用 C 读者](../../test/angular_stream.c)、[跃迁回归](../../test/test_radiative_transitions.py)、[变换回归](../../test/jj2lsj/check.py)覆盖缓存冷热路径、重复创建、单分片失败和不同线程数。
 
@@ -67,7 +67,7 @@
 - [x] **D1 混合流**。[混合系数](../../src/lib/core/mixing_file_format.f90)每轮独立暂存，分块写根号、能量和系数。快照检查读写状态并独占发布。[故障测试](../../test/f2018/check_mixing_output.py)要求首轮失败保留既有目标，重写失败保留上一轮完整结果。
 - [x] **D1 径向流**。[轨道](../../src/lib/core/radial_wavefunction_format.f90)按列写入共享网格和 P、Q，有效点做有限值检查，短列补零。估计、SCF、自然轨道、双正交和快照入口共享发布路径。
 - [x] **D2 角系数布局**。双正交使用 64 位计数、边界与块组偏移表。同位素使用 104 B 文件头和 16 B 一体对头。自旋角系数按稀疏结构、数据、目录排列。三者均按需对齐 8 字节。
-- [x] **D2 RCI**。[重启记录](../../src/lib/ci-solver_common/rci_restart_records.f90)将五个逻辑开关编码为 int32 的 0 或 1。冷启动在暂存文件中完成矩阵装配和回读，封存后发布。热启动要求完整记录边界。跨基组复用先校验本轮暂存头的摘要，再对已发布的矩阵、混合流和修正数据写完成记录。[矩阵验证](../../scripts/verify_rci_restart_matrix.py)与[跨轮准备](../../scripts/prepare_rci_matrix.py)同步切换。复用包头、修正开关、行偏移、矩阵项和[离线 LBL 前缀](../../scripts/prepare_lbl_angular.py)均显式按小端编码。覆盖串行、MPI 1/2/4 秩、断点补行、混合代次拒绝和[中断重试](../../test/test_cross_basis_retry.py)。
+- [x] **D2 RCI**。[重启记录](../../src/apps/ci-solver/common/rci_restart_records.f90)将五个逻辑开关编码为 int32 的 0 或 1。冷启动在暂存文件中完成矩阵装配和回读，封存后发布。热启动要求完整记录边界。跨基组复用先校验本轮暂存头的摘要，再对已发布的矩阵、混合流和修正数据写完成记录。[矩阵验证](../../scripts/verify_rci_restart_matrix.py)与[跨轮准备](../../scripts/prepare_rci_matrix.py)同步切换。复用包头、修正开关、行偏移、矩阵项和[离线 LBL 前缀](../../scripts/prepare_lbl_angular.py)均显式按小端编码。覆盖串行、MPI 1/2/4 秩、断点补行、混合代次拒绝和[中断重试](../../test/test_cross_basis_retry.py)。
 
 ## 4. 验证记录
 

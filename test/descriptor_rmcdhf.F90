@@ -1,5 +1,4 @@
 program descriptor_rmcdhf
-   use closed_core_subshells, only: closed_core_subshell_count
    use orbital_csf_basis, only: csf_count, orbital_count, csf_subshell_occupations
    use csf_coupling_data, only: csf_subshell_quantum_codes, csf_angular_codes
    use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
@@ -16,11 +15,12 @@ program descriptor_rmcdhf
    use load_csf_basis_data_interface, only: load_csf_basis_data
 #endif
    implicit none (type, external)
-   integer :: ncore, status, occupations_unit
+   integer :: closed_core_subshell_count, ncore, occupations_unit
    character(len=8) :: labels(max_symmetry_blocks)
    character(len=3) :: rank_text
    character(len=64) :: mcp_prefix, output_path
 #ifdef DESCRIPTOR_MPI
+   integer :: status
    call mpi_init(status)
    call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
    call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
@@ -34,9 +34,9 @@ program descriptor_rmcdhf
 #endif
    call connect_mcp_files(closed_core_subshell_count,max_symmetry_blocks,labels,trim(mcp_prefix))
 #ifdef DESCRIPTOR_MPI
-   call load_csf_basis_data_mpi("rcsf_desc.parquet",ncore,labels)
+   call load_csf_basis_data_mpi("rcsf_desc.parquet", closed_core_subshell_count, ncore, labels)
 #else
-   call load_csf_basis_data("rcsf_desc.parquet",ncore,labels)
+   call load_csf_basis_data("rcsf_desc.parquet", closed_core_subshell_count, ncore, labels)
 #endif
    if (ncore /= 1 .or. csf_count /= 10 .or. orbital_count /= 7) error stop "basis dimensions"
    if (symmetry_block_count /= 3 .or. lbound(csf_counts_by_block,1) /= 0) error stop "block bounds"

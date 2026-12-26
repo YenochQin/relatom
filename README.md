@@ -53,7 +53,7 @@ dependency is unavailable. Use a fresh build directory when switching toolchains
 | Directory | Contents |
 | --- | --- |
 | [`manual/`](manual/README.md) | Build instructions, calculation workflow, and program manuals. The manual is in Chinese. |
-| [`src/apps/`](src/apps/) | Application sources and implementation notes. |
+| [`src/apps/`](src/apps/) | Application families with [common, serial and MPI sources](docs/implemented/design-0047-application-layout.md). |
 | [`src/lib/`](src/lib/) | Shared numerical, I/O, and parallel libraries. |
 | [`rust/`](rust/) | Rust CSF reader, state file services and C ABI. |
 | [`docs/`](docs/README.md) | Technical designs, validation evidence, and development records. |

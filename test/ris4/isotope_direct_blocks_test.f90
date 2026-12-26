@@ -5,7 +5,7 @@ program isotope_direct_blocks_test
     use isotope_direct_blocks, only: isotope_direct_block_view
     use orbital_csf_basis, only: csf_count
     use selected_level_indices, only: active_level_count
-    use transition_basis_blocks, only: cumulative_csf_counts, transition_block_count
+    use csf_basis_blocks, only: cumulative_csf_counts, basis_block_count
     implicit none (type, external)
 
     type(isotope_direct_block_view) :: view
@@ -17,12 +17,12 @@ program isotope_direct_blocks_test
     csf_angular_codes(csf_total_j_slot,:) = 1_int8
     csf_angular_codes(csf_parity_slot,:) = 1_int8
 
-    transition_block_count = 1
+    basis_block_count = 1
     cumulative_csf_counts(1) = csf_count
     call verify([5], .true., 28)
 
     ! The stride can skip several short blocks between two columns on a rank.
-    transition_block_count = 4
+    basis_block_count = 4
     cumulative_csf_counts(:4) = [2, 3, 4, 7]
     csf_angular_codes(csf_parity_slot,3) = -1_int8
     csf_angular_codes(csf_total_j_slot,4) = 3_int8
@@ -65,7 +65,7 @@ contains
                     call view%column_bounds(column, block, last_row, level_range)
                     candidate_count = candidate_count + last_row-column+1
                     if (enabled .and. limit_levels) then
-                        expected_block = count(cumulative_csf_counts(:transition_block_count) < column) + 1
+                        expected_block = count(cumulative_csf_counts(:basis_block_count) < column) + 1
                         expected_first_level = 1
                         if (expected_block > 1) expected_first_level = level_ends(expected_block-1) + 1
                         if (any(level_range /= [expected_first_level, level_ends(expected_block)])) &

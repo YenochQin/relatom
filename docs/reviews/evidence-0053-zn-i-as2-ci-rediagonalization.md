@@ -15,8 +15,8 @@
 - 固定 ⁶⁷Zn I 奇宇称 AS2，30 个电子、24 条轨道、8332 个 CSF。核对原 `.cimix`、
   描述符与四份矩阵分片的基组摘要，检查分片编号、行数、递增列号、对角项和有限性。
   保留矩阵中的物理修正及闭壳层 Breit 位移，没有重新生成矩阵、优化轨道或追加自能估计。
-- [重启扫描](../../src/lib/ci-solver_common/rci_restart_records.f90)后调用
-  [MPI CI 生产块求解过程](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90)。
+- [重启扫描](../../src/apps/ci-solver/common/rci_restart_records.f90)后调用
+  [MPI CI 生产块求解过程](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)。
   以对角均值加闭壳层位移构造中心，按生产顺序还原总能量。
   从四份原始分片独立重建对称矩阵，检查逐根残差、正交性和最大重叠对应关系。
 - GNU Fortran 16.2.1 Release，Open MPI 5.0.11，本机 4 个进程，OpenBLAS LP64 单线程。

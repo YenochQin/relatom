@@ -10,7 +10,7 @@
 `83fccd878de5df280ea235d3e22995bf508aaf96eada5cff4ea65f465fc7e627`、
 `a2a29abb2a537205050c68304758778a8e103aa9f2e68e3a7c85b9ecb9c6c8a0`。
 
-临时副本允许非默认输入进入 assessment，保留快照、网格、角数据和密度校验，在 [projected_distance](../../src/lib/mcdhf_common/scf_radial_assessment.f90) 导出旧列、对齐试解和投影列。原入口拒绝非默认输入，983 默认点数也不能直接读取 G0，故 G0 用 590 容量，G1/G2 用 983 容量并显式给点数。未改方程。固定保存 CI 与 P/Q，按同一密度重建场和乘子，每列独立调用原径向求解器，不接纳。G0 正反序全部 18 列导出逐位相同，场和 Quality 行排序后相同，七根最大本征残差 2.78×10⁻¹⁷ Eh。这里的独立指列之间无写回，未引入第二套径向积分算法。
+临时副本允许非默认输入进入 assessment，保留快照、网格、角数据和密度校验，在 [projected_distance](../../src/apps/mcdhf/common/scf_radial_assessment.f90) 导出旧列、对齐试解和投影列。原入口拒绝非默认输入，983 默认点数也不能直接读取 G0，故 G0 用 590 容量，G1/G2 用 983 容量并显式给点数。未改方程。固定保存 CI 与 P/Q，按同一密度重建场和乘子，每列独立调用原径向求解器，不接纳。G0 正反序全部 18 列导出逐位相同，场和 Quality 行排序后相同，七根最大本征残差 2.78×10⁻¹⁷ Eh。这里的独立指列之间无写回，未引入第二套径向积分算法。
 
 ## 2. 哪部分阻断停止
 
@@ -39,7 +39,7 @@ G0 保存束缚能的区间相对缺陷为 1.521e−11、2.329e−11，13 点微
 
 G0 最小两步的 3p− Q 斜率为 −3.87627e−5、−3.87590e−5。三对 p− 闭壳层同时正交旋转在 h=0.001 时绝对斜率均不超过 1.4e−9，符合等占据对照。小步差分有总能消减噪声，G2 的 P 方向尤其要看外推。非零方向足以否定所测离散泛函的严格驻定性，不能推断完整梯度或连续极限。
 
-按[微分残差](../../src/lib/wavefunction_quality/radial_equation_defects.f90)的分量顺序，用 $2qc\langle d_Q R_P-d_P R_Q\rangle_W$ 投影。G0 两条 Q 种子分别得 −2.962e−5、−2.651e−5。再按[单电子导数项](../../src/lib/core/one_electron_radial_integral.f90)估计把双边变分合为单边时遗漏的
+按[微分残差](../../src/apps/mcdhf/common/radial_equation_defects.f90)的分量顺序，用 $2qc\langle d_Q R_P-d_P R_Q\rangle_W$ 投影。G0 两条 Q 种子分别得 −2.962e−5、−2.651e−5。再按[单电子导数项](../../src/lib/core/one_electron_radial_integral.f90)估计把双边变分合为单边时遗漏的
 $q c\langle -P Dd_Q+Q Dd_P+d_P DQ-d_Q DP\rangle_W$，分别为 −9.166e−6、−2.097e−6。两项之和接近能量差分。此处 D 用 13 点中心行，扰动支撑远离端点。该估计不能囊括生产原点拟合、交换及双电子求积差异。即使消去伴随差，方程投影自身仍非零。
 
 ## 4. 恢复和修改优先级

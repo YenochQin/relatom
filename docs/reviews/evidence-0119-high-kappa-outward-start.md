@@ -6,7 +6,7 @@
 
 ## 1. 首步矩阵与起点条件
 
-Ts 表示保留六点解到点 s，从 s 推到 s+1。令 $k=|\kappa|$，$J=dr/dt$，$Y$ 为最终轨道势，B 为正束缚能，$z=(P,Q)^T$。按[径向系数](../../src/lib/core/radial_dirac_coefficients.f90#L32)、[向外递推](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L35)及[非齐次源](../../src/lib/mcdhf_common/build_radial_inhomogeneous_terms.f90)，有
+Ts 表示保留六点解到点 s，从 s 推到 s+1。令 $k=|\kappa|$，$J=dr/dt$，$Y$ 为最终轨道势，B 为正束缚能，$z=(P,Q)^T$。按[径向系数](../../src/lib/core/radial_dirac_coefficients.f90#L32)、[向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L35)及[非齐次源](../../src/apps/mcdhf/common/build_radial_inhomogeneous_terms.f90)，有
 
 $$
 M_{i+1}z_{i+1}=(2I-M_i)z_i+S_i,\quad
@@ -41,7 +41,7 @@ $$
 
 近核窗口取 $t\le1.2$。忽略耦合的主分量因子为 $(r_i/r_{i+1})^k(1+D_i)/(1-D_{i+1})$。起始误差沿乘积传播，各段源误差还要乘 $M_{i+1}^{-1}$ 和后续乘积。必须同时看增益、余量及误差预算。
 
-在该窗口组装缩放后的块下双对角矩阵 L，右端旧列的[八阶修正](evidence-0114-cd-as0-defcor.md)为 C。固定起始值、场和 B，不阻尼时误差迭代矩阵为 $L^{-1}C$，谱半径小于 1 才对任意初始误差渐近收缩。旧列权重 w 时检查 $wI+(1-w)L^{-1}C$。该模型固定了原点振幅，实际[匹配](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L242)允许齐次解改变该振幅。
+在该窗口组装缩放后的块下双对角矩阵 L，右端旧列的[八阶修正](evidence-0114-cd-as0-defcor.md)为 C。固定起始值、场和 B，不阻尼时误差迭代矩阵为 $L^{-1}C$，谱半径小于 1 才对任意初始误差渐近收缩。旧列权重 w 时检查 $wI+(1-w)L^{-1}C$。该模型固定了原点振幅，实际[匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L244)允许齐次解改变该振幅。
 
 首个完整八阶区间的绝对缺陷以 $-H^9 u^{(9)}/5040$ 起始。对于固定点号的 $u\sim r^k$，k≤9 时相对强迫一般为 $O(H^{9-k})$，还受上述因子放大。后移起点改变系数，不能据此声称相对阶数提高。该估计不外推到 k>9。
 

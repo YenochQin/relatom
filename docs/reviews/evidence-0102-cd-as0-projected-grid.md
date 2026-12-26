@@ -21,7 +21,7 @@
 
 ## 2. 生产试解的近原点估计
 
-从 [SCF sample](../../src/lib/mcdhf_common/scf_diagnostics.f90) 取每次更新前和原始试解的 P/Q，按实际有效末点补零。
+从 [SCF sample](../../src/apps/mcdhf/common/scf_diagnostics.f90) 取每次更新前和原始试解的 P/Q，按实际有效末点补零。
 [有限核起始约定](../../src/lib/core/radial_origin_solution.f90#L63)下，$\kappa<0$ 取 $F=P$，$\kappa>0$ 取 $F=Q$。
 后者主导系数含 $(|\kappa|+\kappa)/(Z/c)$，同一轨道取相对差时该因子抵消。3p− 用 Q。
 避免将 WFN 原点参数一概解释为大分量第一点。

@@ -44,7 +44,7 @@ RelAtom 仅支持以下三种组合，其他组合请自行测试。
 | 目录 | 内容 |
 | --- | --- |
 | [`manual/`](manual/README.md) | 构建安装、计算流程和各程序的使用手册。 |
-| [`src/apps/`](src/apps/) | 应用程序源码和实现说明。 |
+| [`src/apps/`](src/apps/) | 应用程序的[公共实现、串行与 MPI 入口](docs/implemented/design-0047-application-layout.md)。 |
 | [`src/lib/`](src/lib/) | 公共数值计算、文件读写和并行运行库。 |
 | [`rust/`](rust/) | Rust CSF 读取库、状态文件服务和 C ABI。 |
 | [`docs/`](docs/README.md) | 技术设计、验证证据和开发记录。 |

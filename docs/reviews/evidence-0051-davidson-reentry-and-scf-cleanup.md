@@ -94,10 +94,10 @@ GNU 双进程[回放](../../test/f2018/davidson_mpi_replay.f90)用 449037 阶合
 
 ## D9 · 历史重置与工作区释放
 
-`4272dea` 的[串行入口](../../src/apps/mcdhf/run_scf_iterations.f90)只在乘子数大于零时释放
+`4272dea` 的[串行入口](../../src/apps/mcdhf/serial/run_scf_iterations.f90)只在乘子数大于零时释放
 CSF 占据表。将该版入口链接到本轮 GNU 夹具，首个零乘子例返回后仍为已分配状态。
-当前串行按实际分配释放占据表，[MPI](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
-独立释放对称性数组和共享 CSF 池。[共享清理过程](../../src/lib/grasp_shared/scf_iteration_state.f90)
+当前串行按实际分配释放占据表，[MPI](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)
+独立释放对称性数组和共享 CSF 池。[共享清理过程](../../src/apps/mcdhf/common/scf_iteration_state.f90)
 统一释放权重、乘子、势系数、混合向量、选根、阻尼和块偏移，清零相应计数与容量。
 受检查的模块指针初始为空。MCP 的 `0:B` 计数表仍由输入层持有。
 

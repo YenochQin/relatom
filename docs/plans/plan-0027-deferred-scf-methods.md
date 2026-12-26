@@ -27,7 +27,7 @@
   持续下降时减小权重。近零范数不计算夹角。预先固定窗口、触发条件、权重界和回退规则。
 
 **D4 暂缓开发。** 尚未验证跨轮定相、支撑和约束一致的多轨道联合残差能稳定反映质量变化。
-[同轮评价](../../src/lib/mcdhf_common/scf_radial_assessment.f90)会改写轨道能量参数及共享求积工作区。
+[同轮评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)会改写轨道能量参数及共享求积工作区。
 外推还需隔离试探状态、处理历史秩亏，并保证各 MPI rank 在拒绝试探后恢复到同一有效态。
 
 **D4 重启条件。** 仅当 D3 配对试验在同等质量下收益不足，仍能复现多轨道耦合慢收敛，
@@ -47,7 +47,7 @@
 
 ### 5.3 迭代范数修正
 
-- [ ] **暂缓迭代范数修正。** 方法 2、4 已用[变分源](../../src/lib/mcdhf_common/build_variation_source_term.f90)
+- [ ] **暂缓迭代范数修正。** 方法 2、4 已用[变分源](../../src/apps/mcdhf/common/build_variation_source_term.f90)
   和二次范数条件修正试解。若仍有可定位的尺度失配，再试验固定源、反复匹配的能量 Newton 步：
 
 $$
@@ -129,13 +129,13 @@ $$
 ## 6. E · 暂缓单轮跳过实验
 
 **暂缓理由。** 跳过单轨道求解后，局部轮仍需装配 Hamiltonian、对角化、更新密度并执行 MPI 集体通信。
-可省的墙钟占比尚未实测。现有[追加改善选择](../../src/lib/mcdhf_common/find_least_consistent_orbital.f90)
+可省的墙钟占比尚未实测。现有[追加改善选择](../../src/apps/mcdhf/common/find_least_consistent_orbital.f90)
 遍历全部变分轨道的误差，不能识别过期值。实施跳过还需同步各 rank 的调度状态、强制完整复核并重置
 `joint2` 连续计数。取得收益证据前只评估计时，不开发调度状态机。
 
 **重启条件。** [Zn 奇 AS2](../reviews/evidence-0055-zn-i-as2-scf-stopping.md) 的单次耗时
 不能外推到 Cd AS3。先查 Cd AS3 现有计时或 MPI trace，缺数据再单独申请测量。
-以[主循环分段](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)的全程墙钟为分母，报告
+以[主循环分段](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)的全程墙钟为分母，报告
 `orbital_update` 与 `extra_orbital_update` 的占比，再只累计符合 §6.1–6.2 的可跳过部分作为乐观上限。
 不叠加各 rank 时间或嵌套分项。仅当同布局重复计时表明，扣除筛选、重新激活、复核和额外完整轮的
 预计成本后，净节省仍可复现且超过计时波动，才启动 §6.3 的仅记录候选对照。确认全量更新轨迹
@@ -172,7 +172,7 @@ $$
 2. MPI 统一广播或核对更新集合、顺序和重新激活原因。任何进程出现分歧先同步处理，
    不允许单个进程自行跳过势场归约。保留原有无效数据和失败传播逻辑。
 3. 只在实际求解后推进对应的阻尼、方法和振荡历史。被跳过轨道的旧误差标记为过期。
-   [追加改善候选选择](../../src/lib/mcdhf_common/find_least_consistent_orbital.f90)不得读取过期值或将其当作零。
+   [追加改善候选选择](../../src/apps/mcdhf/common/find_least_consistent_orbital.f90)不得读取过期值或将其当作零。
    候选被正交化改动、占据或势显著变化、根身份异常时，取消跳过资格并安排完整复核。
 4. 局部轮仍重建 Hamiltonian、对角化、更新密度与 EOL 能量，照常消耗迭代预算。
    记录局部轮的能量变化，但该轮不得宣布收敛，联合连续计数归零。预算耗尽时保留真实退出原因。

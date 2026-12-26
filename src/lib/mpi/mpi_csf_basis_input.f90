@@ -12,7 +12,7 @@ module mpi_csf_basis_input
     use orbital_csf_basis, only: csf_count, orbital_count, orbital_principal_n, orbital_kappa, &
         orbital_l, orbital_two_j, orbital_symmetry_labels
     use atomic_calculation_state, only: electron_count
-    use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
+    use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
     implicit none (type, external)
 
     ! Module interface
@@ -54,13 +54,13 @@ contains
         end if
         call require_collective_success(descriptor_status)
         ! Broadcast the descriptor digest and dimensions with the original CSF order preserved.
-        if (mpi_rank == 0) root_basis_dimensions=[csf_count,orbital_count,electron_count,transition_block_count,core_subshell_count]
+        if (mpi_rank == 0) root_basis_dimensions=[csf_count,orbital_count,electron_count,basis_block_count,core_subshell_count]
         call MPI_Bcast(root_basis_dimensions,5,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         call MPI_Bcast(loaded_csf_basis_id,len(loaded_csf_basis_id),MPI_CHARACTER,0,MPI_COMM_WORLD,mpi_return_code)
         csf_count=root_basis_dimensions(1)
         orbital_count=root_basis_dimensions(2)
         electron_count=root_basis_dimensions(3)
-        transition_block_count=root_basis_dimensions(4)
+        basis_block_count=root_basis_dimensions(4)
         core_subshell_count=root_basis_dimensions(5)
         call MPI_Bcast(cumulative_csf_counts,size(cumulative_csf_counts),MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         call MPI_Bcast(orbital_principal_n,orbital_count,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
@@ -70,7 +70,7 @@ contains
         call MPI_Bcast(orbital_symmetry_labels,2*orbital_count,MPI_CHARACTER,0,MPI_COMM_WORLD,mpi_return_code)
         if (present(pool)) then
             pool%basis_ids(1) = loaded_csf_basis_id
-            pool%block_ends = cumulative_csf_counts(:transition_block_count)
+            pool%block_ends = cumulative_csf_counts(:basis_block_count)
             call pool%publish()
         else
             call publish_shared_csf()

@@ -51,8 +51,8 @@ CI 两根反例使用未注入故障的普通二进制。零向量对任意能�
 
 错误本征对本身的残差均为零，进程返回 0。磁盘路径也复现 `[3,1]` 错配。
 固定请求 `[2,1]`，直接解上限 2000 时，旧串行从 2000 阶到 2001 阶才出现错配。
-[串行 CI](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)现在与
-[MPI CI](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90)一样，从未被改写的求解结果
+[串行 CI](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)现在与
+[MPI CI](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)一样，从未被改写的求解结果
 逐项提取原根号对应的能量和向量。直接解从最小请求根起算，迭代解从第 1 根起算。
 
 ## D4 · 零阻尼的后续根仍需保持正交
@@ -72,7 +72,7 @@ $$
 该问题在二阶直接解中即可触发。首版临时串行夹具的 MCP 偏移有误，相关数据已剔除。
 纠正后先核对两轮平移能量 ±0.5 和第一轮向量，再检查第二轮输出。
 
-[共用阻尼过程](../../src/lib/mcdhf_common/ci_root_phase.f90)按根序处理。一旦前列参与阻尼，
+[共用阻尼过程](../../src/apps/mcdhf/common/ci_root_phase.f90)按根序处理。一旦前列参与阻尼，
 后续列即使不混入历史向量，也要对前列做 Schmidt 投影。上述第二列变为 $(-1,3)^T/\sqrt{10}$。
 全零阻尼仍保留原解。复测 `[0,0]`、`[0,0.5]`、`[0.5,0]`、`[0.5,0.5]`，
 由文件系数计算的最大绝对内积约为 4.38e−17。阻尼后检查范数与正交性，未要求阻尼向量仍是原矩阵的本征向量。
@@ -85,8 +85,8 @@ $$
 串行内存稀疏及 MPI 的磁盘、内存稀疏、稠密路径原已拒绝这两种错误。
 
 [串行共用入口](../../src/lib/core/sparse_eigensolver_initial_basis.f90)现在校验输入有限性、
-DSPEVX 状态、实际根数和结果有限性，再交付完整区间。[磁盘初猜](../../src/apps/ci-solver/initialize_sparse_eigenvectors.f90)、
-[稠密初猜](../../src/apps/ci-solver/initialize_dense_eigenvectors.f90)、内存稀疏初猜与串行直接解共用该入口。
+DSPEVX 状态、实际根数和结果有限性，再交付完整区间。[磁盘初猜](../../src/apps/ci-solver/serial/initialize_sparse_eigenvectors.f90)、
+[稠密初猜](../../src/apps/ci-solver/serial/initialize_dense_eigenvectors.f90)、内存稀疏初猜与串行直接解共用该入口。
 本轮复测中，每套串行和双进程 MPI 各拒绝 6 个注入用例，均未写出结果流。
 串行稠密辅助例程单独验证，未改变正常存储选择。本项只验证错误传播，未观察到数学库自然失败。
 

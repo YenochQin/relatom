@@ -85,8 +85,8 @@ A 和 B 均从当时实际存在的跟踪文件及未忽略的新文件复制，
 `id-differences.tsv` 定位全部 45 处条目差异。逐字节检查其中 44 个条目，变化仅落在以下运行标识内。
 
 - [角分片](../../test/test_angular_sparse_storage.py)的头部及尾部 generation。
-- [双正交角缓存](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90)尾部的 generation。
-- [MPI 续算](../../src/lib/ci-solver_common/rci_restart_records.f90)头部的 run ID。
+- [双正交角缓存](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90)尾部的 generation。
+- [MPI 续算](../../src/apps/ci-solver/common/rci_restart_records.f90)头部的 run ID。
 
 剩余一个条目是检查工具 `summary.json` 的 `elapsed_seconds` 和 `peak_rss_kib`。
 其他文件条目字节一致。该比较未要求原始终端日志跨目录、时刻和调度逐字节相同。

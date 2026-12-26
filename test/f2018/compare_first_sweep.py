@@ -111,9 +111,15 @@ def run(binary: Path, program: str, stdin: str, work: Path) -> dict[str, object]
     if program == "mcdhf":
         if re.findall(r"Iteration number\s+(\d+)", combined) != ["1"]:
             raise ValueError("Expected exactly one SCF iteration")
-        limit_messages = ("Maximum iterations in SCF Exceeded.", "Self-consistent field did not converge within maximum_scf_iterations")
-        if sum(combined.count(marker) for marker in limit_messages) != 1:
+        # The current driver prints both the legacy warning and the detailed
+        # limit message for the same stop. Neither may be duplicated.
+        legacy = combined.count("Maximum iterations in SCF Exceeded.")
+        detailed = combined.count("Self-consistent field did not converge within maximum_scf_iterations")
+        stops = re.findall(r"^SCF stop reason=(\S+) iteration=(\d+)", combined, re.MULTILINE)
+        if (legacy, detailed) not in {(1, 0), (0, 1), (1, 1)} or "Converged after" in combined:
             raise ValueError("Expected the fixed one-iteration limit, not a convergence claim")
+        if stops and stops != [("limit", "1")]:
+            raise ValueError(f"Unexpected SCF stop: {stops}")
     return {"returncode": result.returncode, "stdout": normalize(result.stdout), "stderr": normalize(result.stderr)}
 
 

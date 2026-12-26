@@ -23,9 +23,9 @@ class SourceLayoutTests(unittest.TestCase):
         for name in ("rmcdhf_upstream_snapshot.json", "rmcdhf_f2018_compatibility.json"):
             shutil.copyfile(REFERENCE / name, self.reference / name)
 
-        self.common = self.source / "src/lib/mcdhf_common"
-        self.serial = self.source / "src/apps/mcdhf"
-        self.mpi = self.source / "src/apps/mcdhf_mpi"
+        self.common = self.source / "src/apps/mcdhf/common"
+        self.serial = self.source / "src/apps/mcdhf/serial"
+        self.mpi = self.source / "src/apps/mcdhf/mpi"
         for folder in (self.common, self.serial, self.mpi):
             folder.mkdir(parents=True)
         self.solver = self.common / "solve_radial_orbital.f90"

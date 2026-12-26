@@ -9,7 +9,7 @@
 
 第一项测试用 4001 行跨过直接对角化上限。矩阵对角为 1、2、3、4、5、…、5，只有首尾之间的非对角耦合为 $c$。第一根的解析值为 $3-\sqrt{4+c^2}$。第二轮 $c=0.25$，期望值为 0.9844355629253627。在 macOS 上启用 `MallocScribble=1` 后，旧串行代码得到约 $-1.28\times10^{-39}$。该错误值依赖内存内容，回归判据只使用解析解、残差、相位和块边界。
 
-[串行入口](../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90)与 [MPI 入口](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)现在[共用初猜检查](../../src/lib/mcdhf_common/mcdhf_initial_basis.f90)。四次调用依次覆盖首次、跳号、零列、完整复用，期望热启动标志为 F、F、F、T。前三次重建完整初猜。将缺列填零仍然无法得到合法基。串行[稀疏初猜过程](../../src/lib/core/sparse_eigensolver_initial_basis.f90)还检查输入有限性、DSPEVX 状态、实际返回根数和结果有限性。
+[串行入口](../../src/apps/mcdhf/serial/diagonalize_hamiltonian_block.f90)与 [MPI 入口](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90)现在[共用初猜检查](../../src/apps/mcdhf/common/mcdhf_initial_basis.f90)。四次调用依次覆盖首次、跳号、零列、完整复用，期望热启动标志为 F、F、F、T。前三次重建完整初猜。将缺列填零仍然无法得到合法基。串行[稀疏初猜过程](../../src/lib/core/sparse_eigensolver_initial_basis.f90)还检查输入有限性、DSPEVX 状态、实际返回根数和结果有限性。
 
 ## 回归范围和未决问题
 

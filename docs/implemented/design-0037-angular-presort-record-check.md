@@ -5,8 +5,8 @@
 
 ## 生成端记录
 
-串行 [spin-angular](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) 和
-[spin-angular_mpi](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90) 支持
+串行 [spin-angular](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) 和
+[spin-angular_mpi](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90) 支持
 
 ```fish
 spin-angular --csf-descriptors case_desc.parquet --header case_header.toml \
@@ -20,7 +20,7 @@ MPI 版本沿用 `--timings` 的命名方式：文件名以 `.csv` 结尾时去�
 记录文件必须不存在（`status="new"`），与输入、头、计时、复用统计及保留角系数输出名冲突时拒绝执行。
 同一次复用运行的前后调用应使用不同的记录文件名；程序不会覆盖已有记录。
 
-[角系数发射记录模块](../../src/lib/spin-angular_support/angular_record_trace.f90) 在配对循环中、
+[角系数发射记录模块](../../src/apps/spin-angular/common/angular_record_trace.f90) 在配对循环中、
 系数已通过阈值和直接单极筛选之后、标签排序与暂存之前，直接写出原始字段。文件为 UTF-8/ASCII
 CSV 文本，首行固定为 `# angular-presort-records v1`，随后为列名：
 

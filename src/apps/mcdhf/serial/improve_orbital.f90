@@ -1,0 +1,152 @@
+! Update one radial orbital and its energy during the SCF iteration.
+module improve_orbital_interface
+    implicit none (type, external)
+
+    ! Module interface
+    private
+    public :: improve_orbital
+contains
+
+    subroutine improve_orbital(extended_optimal_level, orbital_index, sort_by_self_consistency, &
+        maximum_orbital_damping,trace,control)
+        ! Module dependencies
+        use scf_iteration_output, only: write_orbital_update
+        use scf_report, only: report_trial_failure, report_radial_issue, report_failure
+        use radial_status, only: radial_issue
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use scf_policy, only: detailed_scf
+        use scf_damping_control, only: damping_control
+        use scf_diagnostics, only: sweep_trace
+        use scf_iteration_state, only: orbital_updates_per_scf_iteration
+        use radial_grid_state, only: radial_point_count
+        use serial_mpi_context, only: mpi_rank
+        use orbital_csf_basis, only: orbital_count, orbital_energy_parameters
+        use scf_orthogonality_control, only: enforce_orbital_orthogonality
+        use scf_iteration_state, only: radial_solution_methods
+
+        ! Procedure interfaces
+        use build_orbital_potential_interface, only: build_orbital_potential
+        use calculate_deferred_corrections_interface, only: calculate_deferred_corrections
+        use radial_trial_control, only: solve_scf_trial, align_damped_trial, normalize_trial
+
+        ! Module dependencies
+        use radial_orbital_orthogonalization, only: orthogonalize_radial_orbitals
+
+        ! Procedure interfaces
+        use calculate_lagrange_multipliers_interface, only: calculate_lagrange_multipliers
+
+        ! Procedure interfaces
+        use evaluate_radial_self_consistency_interface, only: evaluate_radial_self_consistency
+        use damp_orbital_update_interface, only: damp_orbital_update
+        use orthogonalize_same_kappa_orbitals_interface, only: orthogonalize_same_kappa_orbitals
+        implicit none (type, external)
+
+        ! Arguments
+        type(sweep_trace), intent(inout) :: trace
+        type(damping_control), intent(inout) :: control
+        integer, intent(in) :: orbital_index
+        real(real64) , intent(inout) :: maximum_orbital_damping
+        logical, intent(in) :: extended_optimal_level
+        logical :: sort_by_self_consistency
+
+        ! Local constants
+        real(real64), parameter :: method_switch_norm_error_threshold = 2.0e-1_real64
+        real(real64), parameter :: method_switch_energy_change_threshold = 5.0e-3_real64
+        real(real64), parameter :: iteration_reduction_energy_threshold = 1.0e-4_real64
+
+        ! Local declarations
+        integer :: potential_grid_point_count, orbital_sign_reversal_count, matching_grid_index, &
+            & radial_node_count, orthogonalization_orbital_count
+        real(real64) :: old_orbital_energy, radial_norm, &
+            normalization_factor, relative_energy_change, normalization_error, orbital_damping_factor
+        logical :: solve_failed, recording, evaluated
+        type(radial_issue) :: issue
+
+
+        recording = detailed_scf .and. mpi_rank==0
+        if (recording) then
+            call trace%begin_update(orbital_index)
+        else
+            trace%update = trace%update+1
+        end if
+        do
+            if (recording) trace%attempt = trace%attempt+1
+            old_orbital_energy = orbital_energy_parameters(orbital_index)
+            ! Assemble the direct, exchange, and constraint terms for the radial equation.
+            potential_grid_point_count = radial_point_count
+            call build_orbital_potential (extended_optimal_level, orbital_index, potential_grid_point_count)
+            ! Calculate deferred corrections
+            call calculate_deferred_corrections (orbital_index)
+            ! Solve the Dirac equation
+            orbital_sign_reversal_count = 0
+            call solve_scf_trial(orbital_index,solve_failed,orbital_sign_reversal_count,matching_grid_index, &
+                radial_node_count,mpi_rank == 0,radial_norm,issue)
+            ! Upon failure issue message; take corrective action if possible
+            if (solve_failed) then
+                if (mpi_rank==0) call report_radial_issue(issue,trace%iteration,trace%update)
+                if (mpi_rank==0) control%exclude_cycle = .true.
+                if (recording.and.mpi_rank==0) write(*,'(4(a,i0))') "SCF failed iter=",trace%iteration," update=",trace%update, &
+                    " attempt=",trace%attempt," index=",orbital_index
+                if (mpi_rank==0) call report_trial_failure(orbital_index,radial_solution_methods(orbital_index))
+                if (radial_solution_methods(orbital_index) >= 3) then
+                    error stop "Invalid correlation orbital trial"
+                end if
+                if (radial_solution_methods(orbital_index) /= 2) then
+                    radial_solution_methods(orbital_index) = 2
+                    call orthogonalize_radial_orbitals
+                    call calculate_lagrange_multipliers (extended_optimal_level)
+                    cycle
+                else
+                    if (mpi_rank == 0) write (error_unit, '(/,/," ****** Error in SUBROUTINE improve_orbital ******"/,&
+                        &" Convergence not obtained"/)')
+                    error stop
+                end if
+            end if
+            ! Measure the orbital change using the square root of its occupation as a weight.
+
+            call evaluate_radial_self_consistency (orbital_index)
+            if (recording) call trace%raw_trial(orbital_index,radial_norm,matching_grid_index)
+            call normalize_trial(radial_norm)
+            ! Check if different method should be used or if improvement
+            ! count should be reduced
+            relative_energy_change = abs(1.0_real64 - old_orbital_energy/orbital_energy_parameters(orbital_index))
+            if (radial_solution_methods(orbital_index) == 1) then
+                normalization_factor = 1.0_real64/max(radial_norm,tiny(radial_norm))
+                normalization_error = max(abs(1.0_real64 - radial_norm),abs(normalization_factor - 1.0_real64))
+                if (relative_energy_change<method_switch_energy_change_threshold .and. &
+                    & normalization_error>method_switch_norm_error_threshold) then
+                    radial_solution_methods(orbital_index) = 2
+                    cycle
+                end if
+            else
+                if (relative_energy_change<iteration_reduction_energy_threshold .and. orbital_updates_per_scf_iteration>1) &
+                    orbital_updates_per_scf_iteration = orbital_updates_per_scf_iteration - 1
+            end if
+            exit
+        end do
+        call control%choose_weight(orbital_index,radial_norm,old_orbital_energy, &
+            orbital_damping_factor,evaluated)
+        if (recording) call trace%trial(orbital_index,radial_norm,orbital_damping_factor, &
+            old_orbital_energy,evaluated)
+        call align_damped_trial(orbital_index,orbital_damping_factor,orbital_sign_reversal_count, &
+            mpi_rank == 0)
+        call damp_orbital_update(orbital_index,orbital_sign_reversal_count,orbital_damping_factor,issue,recording)
+        if (recording.and.issue%stage=="") call trace%stage(orbital_index,"damped")
+        if (issue%stage=="".and.enforce_orbital_orthogonality) then
+            orthogonalization_orbital_count = orbital_count
+            call orthogonalize_same_kappa_orbitals(orthogonalization_orbital_count,orbital_index, &
+                sort_by_self_consistency,issue,recording,trace%before_update)
+        end if
+        if (issue%stage/="") then
+            if (mpi_rank==0) call report_radial_issue(issue,trace%iteration,trace%update)
+            if (mpi_rank==0) call report_failure("Invalid accepted orbital")
+            error stop "Invalid accepted orbital"
+        end if
+        if (recording.and.enforce_orbital_orthogonality) call trace%stage(orbital_index,"orthogonalized")
+        if (mpi_rank == 0) call write_orbital_update(orbital_index, radial_norm-1, &
+            orbital_damping_factor, matching_grid_index)
+        maximum_orbital_damping = max(maximum_orbital_damping,abs(orbital_damping_factor))
+
+        return
+    end subroutine improve_orbital
+end module improve_orbital_interface

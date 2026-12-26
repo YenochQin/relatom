@@ -19,8 +19,8 @@
 
 [输入说明](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)给出选项及所有诊断字段。
 普通输入保持原样。其余四组在状态名后的 `y` 之前增加两行 `s` 和模式名。
-[串行](../../src/apps/mcdhf/run_scf_iterations.f90)和 [MPI](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
-共用[停止决策](../../src/lib/grasp_shared/scf_stopping.f90)。本表时间取**最终未加快照采集器的生产程序**，
+[串行](../../src/apps/mcdhf/serial/run_scf_iterations.f90)和 [MPI](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)
+共用[停止决策](../../src/apps/mcdhf/common/scf_stopping.f90)。本表时间取**最终未加快照采集器的生产程序**，
 每种一次，包含 MPI 启停、I/O 和所选诊断，不能从单次差值估计诊断成本。
 
 | 输入 | 变分 EOL 规则 | 末轮 | 原因 | 末轮 EOL / Eh | 墙钟 / s |
@@ -41,7 +41,7 @@
 
 记 $t=1.5625\times10^{-8}$，$\bar E_k=\sum_i w_i E_{i,k}$。
 能量判据从第 2 轮开始检查 $|\bar E_k-\bar E_{k-1}|/|\bar E_k|<10^{-3}t$。
-轨道判据要求所有变分轨道末次的[原始自洽误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)
+轨道判据要求所有变分轨道末次的[原始自洽误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)
 $S_a=\sqrt{q_a}\max_j(|\Delta P_{a,j}|+|\Delta Q_{a,j}|)$ 均不超过 $t$。
 $q_a$ 为占据数，差值取归一化前试探解与更新前轨道的公共有效区间。两项在原规则中可以分别触发停止。
 
@@ -110,7 +110,7 @@ $\sum_i w_i|\Delta E_i|$ 为 1.81826e−7 Eh，最大单根变化为 7.77833e−
    最大接纳步长最低为第 56 轮的 2.3124e−12，最高为第 79 轮 5d− 的 3.6436e−10。
    这种局部反弹没有破坏联合条件。
 
-[径向诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)以实际径向网格作梯形求积，
+[径向诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)以实际径向网格作梯形求积，
 在副本上将旧轨道及归一化试探解都投影到其余同 κ 轨道的正交补并重新归一化。
 第 100 轮 6s 的试探范数偏离 1 约 −1.085e−7，归一化后步长 1.511e−8，投影后 1.215e−10，
 整轮接纳 6.807e−13。6p− 的三个步长依次为 3.396e−8、5.569e−13、7.720e−14。

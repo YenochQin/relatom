@@ -29,17 +29,17 @@ rCSFs 的 `match-csfs --manifest … --json` 校验并输出相邻 LBL 层的块
 
 ### LBL 自旋角系数
 
-复用条件是共同 CSF 的壳层身份、耦合和相位一致，已占据轨道的角量子数与标签可映射，且角系数阈值、相互作用规则以及所用 T/V(k) 通道的覆盖范围兼容。LBL 更新径向轨道的 P/Q 数值本身不影响纯角系数。若两层的最大多极阶数不同，逐通道证明旧对在新增阶上为零，或补算未覆盖的阶。遇到 bra/ket 顺序翻转时，只有已验证的标签与相位变换才可使用，否则重算该对。逐层前缀使共同对的相对顺序天然一致。[生成内核](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) · [现有串行块内缓存](../implemented/design-0018-rangular-angular-reuse.md)
+复用条件是共同 CSF 的壳层身份、耦合和相位一致，已占据轨道的角量子数与标签可映射，且角系数阈值、相互作用规则以及所用 T/V(k) 通道的覆盖范围兼容。LBL 更新径向轨道的 P/Q 数值本身不影响纯角系数。若两层的最大多极阶数不同，逐通道证明旧对在新增阶上为零，或补算未覆盖的阶。遇到 bra/ket 顺序翻转时，只有已验证的标签与相位变换才可使用，否则重算该对。逐层前缀使共同对的相对顺序天然一致。[生成内核](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) · [现有串行块内缓存](../implemented/design-0018-rangular-angular-reuse.md)
 
 旧层完整输出可作为输入。由旧稀疏位置还原 CSF 对，重映射轨道标签、矩阵位置与通道，保留带符号值、重复贡献及无显式系数的对角结构。前缀块的前 m 列下三角全部属于旧层，覆盖与选项校验通过后可整段跳过成对生成内核，其余列按原规则生成。串行输出完整的新通道，MPI 按目标列归属生成完整的新分片和批次标识。按块、列或积分标签分批读写，计入旧数据读入、排序和完整输出的实际成本。[成对比较语义](../implemented/design-0024-mcp-compare.md#比较语义) · [MPI 索引分片](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)
 
 ### ML 固定轨道 RCI
 
-首个可验收范围为固定轨道、全相互作用、常规 Dirac–Coulomb 装配。核对实际读入的径向轨道（含顺序、相位与 P/Q）、网格、核模型、物理常数、算符选项、数值阈值及装配约定。Tools 的 ML 流程在每轮 RCI 前准备轨道，来源文件名相同仍需核对当轮有效输入。启用依赖预计算混合系数的筛选时，首版走全量装配。[ML 计算入口](https://github.com/YenochQin/relatom-workflows/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/initialization_tools/generate_run_script.py#L456) · [RCI 装配与筛选](../../src/apps/ci-solver/assemble_hamiltonian_block.f90)
+首个可验收范围为固定轨道、全相互作用、常规 Dirac–Coulomb 装配。核对实际读入的径向轨道（含顺序、相位与 P/Q）、网格、核模型、物理常数、算符选项、数值阈值及装配约定。Tools 的 ML 流程在每轮 RCI 前准备轨道，来源文件名相同仍需核对当轮有效输入。启用依赖预计算混合系数的筛选时，首版走全量装配。[ML 计算入口](https://github.com/YenochQin/relatom-workflows/blob/2626fa18ce9d5594a908aa4b6b7fb407d956962f/ml_CSFs_selection_scripts/initialization_tools/generate_run_script.py#L456) · [RCI 装配与筛选](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 
-从完整旧矩阵按映射读取共同部分 H[C,C]，重排到本轮位置，计算 H[C,N]、H[N,N]。沿用 `.rci.restart` 对**源基组**的身份校验，在独立的跨基组复用入口读取合格的源行。校验源记录、完整性与计算设置后，重新构造目标块头、对角与能量位移、稀疏行和目标 rank 分片。目标作业在完整 H 上重新求解各根。旧混合系数最多可作为投影初猜，首轮验收使用相同求解器设置与全量装配对照。[续算记录读取器](../../src/lib/ci-solver_common/rci_restart_records.f90) · [MPI 块装配与平均能量](../../src/apps/ci-solver_mpi/assemble_ci_matrix_from_restart.f90)
+从完整旧矩阵按映射读取共同部分 H[C,C]，重排到本轮位置，计算 H[C,N]、H[N,N]。沿用 `.rci.restart` 对**源基组**的身份校验，在独立的跨基组复用入口读取合格的源行。校验源记录、完整性与计算设置后，重新构造目标块头、对角与能量位移、稀疏行和目标 rank 分片。目标作业在完整 H 上重新求解各根。旧混合系数最多可作为投影初猜，首轮验收使用相同求解器设置与全量装配对照。[续算记录读取器](../../src/apps/ci-solver/common/rci_restart_records.f90) · [MPI 块装配与平均能量](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90)
 
-**带修正的生产 ML 配置单独验收。** Breit 路径按当前整块 CSF 判定共同满壳层，并单列闭壳层能量位移。增删 CSF 可以改变此分类和对角元的存储分解。对每块重新判定分类与位移，只有能还原到同一物理矩阵元、又能按目标约定写回时才允许复用，首版对分类变化的块全量重算。逐项核对横向光子频率设置、核质量与质量位移、真空极化和自能参数，计入目标块的对角修正。生产 ML 所用组合通过对照后才声明支持。[Breit 分类及写出](../../src/apps/ci-solver_mpi/assemble_hamiltonian_block.f90) · [轨道自能积分](../../src/lib/ci-solver_common/self_energy_integral_tabulation.f90)
+**带修正的生产 ML 配置单独验收。** Breit 路径按当前整块 CSF 判定共同满壳层，并单列闭壳层能量位移。增删 CSF 可以改变此分类和对角元的存储分解。对每块重新判定分类与位移，只有能还原到同一物理矩阵元、又能按目标约定写回时才允许复用，首版对分类变化的块全量重算。逐项核对横向光子频率设置、核质量与质量位移、真空极化和自能参数，计入目标块的对角修正。生产 ML 所用组合通过对照后才声明支持。[Breit 分类及写出](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90) · [轨道自能积分](../../src/apps/ci-solver/common/self_energy_integral_tabulation.f90)
 
 ## 4. 实施顺序与验收
 
@@ -99,11 +99,11 @@ ML 回归使用实际发布的子集、NPY 和 JSON 绑定，逐块核对共同�
 
 ### 2026-12-02 · 带修正的生产 ML 轮次
 
-源码基线为 Suite `88caca9a` 加本阶段工作树修改，使用 GNU Fortran 16.2.1。源分片用完成记录绑定重启文件和算符元数据。后者包含每块在原装配内核实际判定的满壳层、有效自能截止及逐轨道自能积分。准备时核对所有 rank 的算符与批次，并验证源行的闭壳层位移在 rank 0 的同一块内恒定、其余 rank 为零。目标逐块比较实际物理头与算符元数据，对兼容的共同对按目标坐标写回原存储值。含 Breit 时重算每块 `(1,1)` 以生成目标位移，重用的对角元已含对应自能。[准备器](../../scripts/prepare_rci_matrix.py) · [Suite 读回与兼容校验](../../src/lib/ci-solver_common/rci_matrix_reuse.f90)
+源码基线为 Suite `88caca9a` 加本阶段工作树修改，使用 GNU Fortran 16.2.1。源分片用完成记录绑定重启文件和算符元数据。后者包含每块在原装配内核实际判定的满壳层、有效自能截止及逐轨道自能积分。准备时核对所有 rank 的算符与批次，并验证源行的闭壳层位移在 rank 0 的同一块内恒定、其余 rank 为零。目标逐块比较实际物理头与算符元数据，对兼容的共同对按目标坐标写回原存储值。含 Breit 时重算每块 `(1,1)` 以生成目标位移，重用的对角元已含对应自能。[准备器](../../scripts/prepare_rci_matrix.py) · [Suite 读回与兼容校验](../../src/apps/ci-solver/common/rci_matrix_reuse.f90)
 
 - **生产选项。** 按 Tools 的生成脚本，使用全相互作用、Breit 频率比例 1、真空极化、无质量位移、自能主量子数上限 5。在 Ni I 的 5→6 行子集上，串行和 MPI 2→4 各复用 9 对、补算 12 对。同一目标描述符独立全算的稀疏结构、物理矩阵元、块位移、两根能量和混合向量均相同。Release 中块位移为 0.594769826555347 Hartree。另用频率比例 `1e-6`、两类质量位移均开启、自能上限 3 的组合做串行→MPI 对照，并核对普通续算和把结果再次用作跨基组来源。
 - **回退验证。** 核质量、质量位移开关、真空极化、频率比例、自能开关/截止或有效逐轨道自能变化，均触发相应重算。Ni I 单行源有满占 `4s`，分类改变后目标 21 对全算，目标重启分片和混合文件与完整生产选项的冷启动逐字节相同。两电子双块控制只改变偶块满壳层分类，奇块仍复用 5 对。损坏的源修正元数据在准备时被拒绝。
-- **积分缺项。** 全算失败的两电子输入在 `max(2j)=1` 时请求第一类 Breit 径向阶 `k=2`。该类三角条件允许 `l=k-1`，预表和段末偏移已扩至 `max(2j)+1`。原输入和最小双 CSF 输入均可完成；增设空的 `j=3/2` 旁观轨道使原有预表范围覆盖 `k=2`，两种基组的物理矩阵元、能量和向量对照为零差异。[第一类 Breit 预表](../../src/lib/ci-solver_common/tabulate_breit_integrals_1.f90)
+- **积分缺项。** 全算失败的两电子输入在 `max(2j)=1` 时请求第一类 Breit 径向阶 `k=2`。该类三角条件允许 `l=k-1`，预表和段末偏移已扩至 `max(2j)+1`。原输入和最小双 CSF 输入均可完成；增设空的 `j=3/2` 旁观轨道使原有预表范围覆盖 `k=2`，两种基组的物理矩阵元、能量和向量对照为零差异。[第一类 Breit 预表](../../src/apps/ci-solver/common/tabulate_breit_integrals_1.f90)
 - **生成作业的本机验收。** 从 Suite 随附的 Ni I 五块 CSF 池（81、172、270、265、254 行）用 Tools 实际发布两份子集。源轮保留全池零基行号不能被 5 整除的行，目标轮保留不能被 7 整除的行，共 833→893 行。使用同一 `.wfn` 和核输入，按原生成作业执行 `mkdisks` 和 RCI 段，本机 MPI 替代 SLURM 启动；源用 2 个 rank，目标及其独立全算用 4 个 rank。目标五块复用对数为 1,539、7,020、17,204、16,652、15,224，共 57,639；补算 32,431 对。五块的稀疏结构、物理矩阵元、位移及每块前两根的能量和相位对齐向量逐项一致。最大归一化残差 `2.86e-17`，最大正交性误差 `1.12e-15`（向上取整）。最终一组复用与全算读取逐字节相同的目标 Parquet 和 header。单次目标作业段用时分别为 6.95 秒和 5.39 秒，含各自的准备、输出及脚本自带的 MPI 文件等待。受控抽样保留了生产算符和真实行绑定。阶段 4 还需在实际相邻训练轮次上测墙钟、I/O 和资源峰值。
 
 GNU Fortran 16.2.1 Release 的 9 项相关 CTest 全部通过，F2018 边界检查构建完成带实际 ML 绑定的全流程复验。Tools 的 94 项相关测试通过。Tools 的可选作业入口及分片保留规则见 [Suite 操作说明](../../scripts/README.md#固定轨道的-rci-子矩阵复用)。计算验证使用各自独立的目标全算，仅用于核对在给定有限基组和物理输入下的组装与求解。
@@ -127,7 +127,7 @@ GNU Fortran 16.2.1 Release 的 9 项相关 CTest 全部通过，F2018 边界检�
 
 另与原 GRASP 的 `.cm` 按态重叠匹配。第 2 轮四根能量差均为 0，最大系数差为 `9.33e-9`。第 3 轮的第 3 根能量相差 `2.274e-13` Hartree，另三根能量差为 0。第 3 根也是归档向量差最大的位置，最大分量差为 `1.977e-8`，超过 Suite 内部复用对照采用的 `1e-8` 向量容差。源计算使用的核、网格和轨道信息见 `protocol.json` 及两轮 header、`.wfn`、`isodata`。逐根结果在 `comparison.json`，来源绑定在 `packages/source/provenance.json`，各阶段采样在同名 `*-metrics.json` 与 `*-samples.jsonl`。
 
-汇总计数时，全局存储项数采用全部重启分片之和。`.cisum` 的 34,971,957 是各 rank 中的最大存储项数。其 MCBP 系数计数使用默认整数做 MPI 求和，本例已出现负数，因此性能统计采用实际复用和补算的 CSF 对计数。[MPI 块汇总](../../src/apps/ci-solver_mpi/assemble_ci_matrix_from_restart.f90)
+汇总计数时，全局存储项数采用全部重启分片之和。`.cisum` 的 34,971,957 是各 rank 中的最大存储项数。其 MCBP 系数计数使用默认整数做 MPI 求和，本例已出现负数，因此性能统计采用实际复用和补算的 CSF 对计数。[MPI 块汇总](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90)
 
 
 ### 2026-12-02 · 输出中断与冷启动重试验收
@@ -161,4 +161,4 @@ I/O 取 Linux 进程退出时的 `/proc/PID/io` 计数，包含已等待的子�
 
 主线移植以 `66dd36e` 为起点，并保留 `b47d281` 的 MPI MCDHF 更新。该移植的第二条记录在四个基组计数后写入自能截止和 16 字节运行标识，再写基组 SHA-256。普通续算继续检查原始标识。跨基组准备先核对源分片来自同一次运行，比较两次冷启动的物理头摘要时，仅将运行标识归零。上文 12 月 2 日的生产测量和逐字节对照对应当时的开发分支。独立的主线 MPI 冷启动各有自己的运行标识。
 
-GNU Fortran 16.2.1 运行时检查构建中，带实际 Tools 采样绑定的双块夹具分别执行了纯 Coulomb 和带 Breit、真空极化及自能的计算。两组复用结果的矩阵元、块位移、能量和相位对齐向量与各自全量装配的最大差均为 0。另将两个 MPI 作业的分片混合，并使完成记录中的批次字段相同；准备器和完成检查仍按原生运行标识拒绝该组合。[主线重启读写](../../src/lib/ci-solver_common/rci_restart_records.f90) · [移植回归](../../test/test_rci_matrix_reuse.py)
+GNU Fortran 16.2.1 运行时检查构建中，带实际 Tools 采样绑定的双块夹具分别执行了纯 Coulomb 和带 Breit、真空极化及自能的计算。两组复用结果的矩阵元、块位移、能量和相位对齐向量与各自全量装配的最大差均为 0。另将两个 MPI 作业的分片混合，并使完成记录中的批次字段相同；准备器和完成检查仍按原生运行标识拒绝该组合。[主线重启读写](../../src/apps/ci-solver/common/rci_restart_records.f90) · [移植回归](../../test/test_rci_matrix_reuse.py)

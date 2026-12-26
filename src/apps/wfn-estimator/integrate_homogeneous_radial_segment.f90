@@ -14,7 +14,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters, only: max_radial_points
         use radial_grid_state, only: radial_derivative_over_radius, transformed_grid_step
-        use radial_dirac_workspace, only: large_equation_coefficients, small_equation_coefficients
+        use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
         use orbital_csf_basis, only: orbital_kappa
         use radial_stepping_coefficients, only: starting_step_weights
         implicit none (type, external)

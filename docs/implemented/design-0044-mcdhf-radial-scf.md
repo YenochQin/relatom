@@ -8,16 +8,16 @@
 
 2026-12-24，`f06459a` 后续工作树。逐更新正交化的 EOL 关联轨道默认按更新前后的 P/Q 生产重叠定相，
 显式 `origin` 可复现原点规则。谱学轨道、冻结列及原始自洽误差判据不变。
-[生产定相](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)在阻尼、投影、正归一化与裁尾后，
+[生产定相](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)在阻尼、投影、正归一化与裁尾后，
 对共同有效区间上的 P、Q 作径向求积。目标列参考本次更新前的列，同 κ 伙伴参考各自投影前的列。
 重叠为负时同步翻转 P、Q 与原点参数。绝对重叠不超过 binary64 机器精度平方根时沿用原点规则并标记歧义。
 仅轮末正交或非 EOL 的路径省略策略时沿用 `origin`，显式 `overlap` 要求逐更新正交化 EOL。
 MPI 在各进程确认无失败后核对符号和歧义判定，分歧即停止。
 见[输入与兼容性](../../src/apps/mcdhf/README.md#关联轨道定相)和[独立模型回归](../plans/plan-0034-scf-acceleration-scheduling.md#job-153--cd-偶分层回归与默认定相)。
 
-[串行](../../src/apps/mcdhf/read_scf_options.f90)和 [MPI](../../src/apps/mcdhf_mpi/read_scf_options_mpi.f90) 在交互前初始化 ACCY，随后按实际网格步长 H 刷新自动默认值。记实际工作容差为 $\tau$。标准构建默认 $\tau=H^6$，显式输入优先。重现旧计算应核对网格和实际 ACCY。原点相对容差独立于这个值。改变 ACCY 仍会影响阻尼、裁尾和约束筛选。
+[串行](../../src/apps/mcdhf/serial/read_scf_options.f90)和 [MPI](../../src/apps/mcdhf/mpi/read_scf_options_mpi.f90) 在交互前初始化 ACCY，随后按实际网格步长 H 刷新自动默认值。记实际工作容差为 $\tau$。标准构建默认 $\tau=H^6$，显式输入优先。重现旧计算应核对网格和实际 ACCY。原点相对容差独立于这个值。改变 ACCY 仍会影响阻尼、裁尾和约束筛选。
 
-[默认模式](../../src/lib/grasp_shared/scf_policy.f90)为 `joint`。令 V 为变分列集合，$q_a$ 为广义占据，$I_a$ 为旧列和试解的共同支撑。对有效、非零当前能量，从第 2 个完整轮次起，[判据](../../src/lib/grasp_shared/scf_stopping.f90)为
+[默认模式](../../src/apps/mcdhf/common/scf_policy.f90)为 `joint`。令 V 为变分列集合，$q_a$ 为广义占据，$I_a$ 为旧列和试解的共同支撑。对有效、非零当前能量，从第 2 个完整轮次起，[判据](../../src/apps/mcdhf/common/scf_stopping.f90)为
 
 $$
 S_a=\sqrt{q_a}\max_{i\in I_a}(|P^{trial}_{ai}-P^{old}_{ai}|+|Q^{trial}_{ai}-Q^{old}_{ai}|),\qquad
@@ -25,7 +25,7 @@ S_a=\sqrt{q_a}\max_{i\in I_a}(|P^{trial}_{ai}-P^{old}_{ai}|+|Q^{trial}_{ai}-Q^{o
 \frac{|\bar E_n-\bar E_{n-1}|}{|\bar E_n|}<10^{-3}\tau .
 $$
 
-[原始 SC_error](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)在归一化、阻尼和同 κ 正交前测量。两项同轮成立即停止。第 0 轮为初始对角化，第 1 轮尚无有效能量比较。全冻结只进行一次完整检查。能量禁用、分母为零、非有限量和预算耗尽按[现行契约](design-0039-mcdhf-scf-contract.md)处理。
+[原始 SC_error](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)在归一化、阻尼和同 κ 正交前测量。两项同轮成立即停止。第 0 轮为初始对角化，第 1 轮尚无有效能量比较。全冻结只进行一次完整检查。能量禁用、分母为零、非有限量和预算耗尽按[现行契约](design-0039-mcdhf-scf-contract.md)处理。
 
 - `joint2` 要求相邻两轮分别双通过。`legacy` 允许任一项通过。`fixed` 运行至预算，不能把正常退出解释成收敛。
 - 核对[终端报告](../../src/apps/mcdhf/README.md#terminal-report)的 `SCF result`、`SCF stop reason=both` 和摘要的 `SCF radial DEFCOR=8 start=T6`。固定预算、失败和达到上限单列。保留现行模式名称。
@@ -35,19 +35,19 @@ $$
 
 1. **原点六点分块解。** [原点程序](../../src/lib/core/radial_origin_solution.f90)保留核模型、起始系数和六点部分积分权。对 $P/r^\gamma,Q/r^\gamma$ 消去已知点 1，点 2–6 共十个未知量。有限核 $\gamma=|\kappa|$。旧绝对变化量乘 $r_6^\gamma$ 后可掩盖次主分量误差，旧同步迭代在部分高 κ 组也不收缩。初猜程序仍用原估计路径。
 2. **独立相对精度。** [分块实现](../../src/lib/core/radial_origin_blocks.f90)用带主元的 LAPACK 求解各五阶对角块及六个右端，得到 $p=g_p+Uq,\ q=g_q+Vp$。设 $a=\|U\|_\infty,b=\|V\|_\infty$，要求 $ab<1$。若当前候选的两块映射增量范数为 $d_p,d_q$，则分别检查 $(d_p+a d_q)/(1-ab)$ 和 $(d_q+b d_p)/(1-ab)$ 相对于各自分量范数的比值，同时核验原系统 $Ax=f$ 的逐行相对残差 $|f-Ax|/(|A||x|+|f|)$。各项上限 1e−12，分母有浮点下限保护。最多 36 次更新，分解失败、无法确认收缩、非有限或超限均报告试解失败。
-3. **统一 T6。** [向外传播](../../src/lib/mcdhf_common/integrate_radial_outward.f90)保留全部六个起始点，第一次推进为 6→7。齐次、有源和适用的变分解共用该入口。匹配点必须在第 6 点之后，异常分母或非有限结果走失败路径。这样避开了第 3→4 点模板不足时对高 κ 主分量的相对误差放大。
-4. **八阶延迟修正。** [系数](../../src/lib/grasp_shared/radial_difference_coefficients.f90)和[调用](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90)使用上一列的有效样本。对 $d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，完整模板为 $C_8=(-d_7+14d_5-126d_3+315d_1)/840$。实现从 $C_6=(d_5-15d_3+40d_1)/120$ 减去七阶前向差分的 1/840。旧列末点为 L 时，6 至 L−4 使用八阶，L−3 在可用时保留六阶，末两段与起始区置零。八阶指平滑内区格式。
-5. **接纳和评价。** [匹配](../../src/lib/mcdhf_common/solve_radial_orbital.f90)后核查试解，再按[所选阻尼](design-0039-mcdhf-scf-contract.md#61-现行阻尼策略)更新并正交定相。工作区间内全量更新。[保存态评价](../../src/lib/mcdhf_common/scf_radial_assessment.f90)检查原点第 2–6 点，离散区间从 6→7 起算。13 点微分残差独立列示。文件检查、同轮重建和只读试解的权限及适用范围见[评价入口](design-0039-mcdhf-scf-contract.md#2-现有评价入口及独立性)。
+3. **统一 T6。** [向外传播](../../src/apps/mcdhf/common/integrate_radial_outward.f90)保留全部六个起始点，第一次推进为 6→7。齐次、有源和适用的变分解共用该入口。匹配点必须在第 6 点之后，异常分母或非有限结果走失败路径。这样避开了第 3→4 点模板不足时对高 κ 主分量的相对误差放大。
+4. **八阶延迟修正。** [系数](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)和[调用](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L44)使用上一列的有效样本。对 $d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，完整模板为 $C_8=(-d_7+14d_5-126d_3+315d_1)/840$。实现从 $C_6=(d_5-15d_3+40d_1)/120$ 减去七阶前向差分的 1/840。旧列末点为 L 时，6 至 L−4 使用八阶，L−3 在可用时保留六阶，末两段与起始区置零。八阶指平滑内区格式。
+5. **接纳和评价。** [匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90)后核查试解，再按[所选阻尼](design-0039-mcdhf-scf-contract.md#61-现行阻尼策略)更新并正交定相。工作区间内全量更新。[保存态评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)检查原点第 2–6 点，离散区间从 6→7 起算。13 点微分残差独立列示。文件检查、同轮重建和只读试解的权限及适用范围见[评价入口](design-0039-mcdhf-scf-contract.md#2-现有评价入口及独立性)。
 
 ### P1 边界检查
 
-`f06459a` 后续工作树采用[实际网格边界和统一故障记录](../../src/lib/grasp_shared/radial_status.f90)。
+`f06459a` 后续工作树采用[实际网格边界和统一故障记录](../../src/lib/core/radial_status.f90)。
 接点范围为第 7 至实际网格倒数第三点。无变号、无效主元、尾端未衰减或无效投影不得作为有效试解接纳。
-[向内积分](../../src/lib/mcdhf_common/integrate_radial_inward.f90)返回失败位置和原因。
+[向内积分](../../src/apps/mcdhf/common/integrate_radial_inward.f90)返回失败位置和原因。
 试解沿用原求积，极端幅值按二进制阶码缩放并传递线性范数。MPI 使用原点伙伴的去重并集。
 方法 3 关联轨道求解失败立即退出，无效候选不进入阻尼或正交化。保留谱学轨道原有的方法选择。
 `guarded` 仅在方法 3 已有有效候选时评估可选方法 4。若后者不合格，使用本次有效的方法 3 候选。
-[故障记录](../../src/lib/mcdhf_common/scf_report.f90)包含轨道、方法、阶段、原因、rank、轮次、更新号和网格点。
+[故障记录](../../src/apps/mcdhf/common/scf_report.f90)包含轨道、方法、阶段、原因、rank、轮次、更新号和网格点。
 MPI 同步失败归属，再由 rank 0 报告。另查标准错误中的 Davidson 分块错误。
 [结项审查](../reviews/evidence-0121-scf-stability-closeout.md)列出本次回归及其边界。
 

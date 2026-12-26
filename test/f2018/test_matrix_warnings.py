@@ -52,6 +52,9 @@ class MatrixWarningTests(unittest.TestCase):
                 self.assertEqual(budget["profile"], case["profile"])
                 self.assertEqual(budget["features"], case["features"])
                 self.assertIn("test/f2018/radial_orbital_interpolation_contracts.f90", budget["files"])
+                self.assertIn("<build>/src/apps/spin-angular/common/angular_staging_config.f90", budget["files"])
+                self.assertIn("relatom_base", budget["target_compilation_counts"])
+                self.assertNotIn("grasp_shared", budget["target_compilation_counts"])
                 self.assertEqual(budget["target_compilation_counts"]["test.radial_orbital_interpolation"], 1)
 
     def test_parser_never_silently_discards_output(self) -> None:
@@ -152,8 +155,9 @@ class MatrixWarningTests(unittest.TestCase):
     def test_records_must_cover_current_commands_sources_and_objects(self, _version) -> None:
         with tempfile.TemporaryDirectory(prefix="warning test ") as temp:
             source = Path(temp) / "source"
-            build = source / "build"
+            build = Path(temp) / "build"
             build.mkdir(parents=True)
+            source.mkdir()
             path = source / "unit.f90"
             path.write_text("end\n")
             obj = build / "CMakeFiles/demo.dir/unit.f90.o"
@@ -184,6 +188,22 @@ class MatrixWarningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Stale warning record"):
                 inventory(build)
             obj.write_bytes(b"object")
+            # A configured Fortran input may be generated outside the source tree.
+            generated = build / "src/apps/spin-angular/common/angular_staging_config.f90"
+            generated.parent.mkdir(parents=True)
+            generated.write_text("end\n")
+            command[-1] = str(generated)
+            filename, _, normalized = command_parts(command, build, source, build)
+            self.assertEqual(filename, "<build>/src/apps/spin-angular/common/angular_staging_config.f90")
+            commands[0]["file"] = str(generated)
+            (build / "compile_commands.json").write_text(json.dumps(commands))
+            write_json(record, {"source": filename, "object": object_name, "command": normalized,
+                "source_sha256": digest(generated), "object_sha256": digest(obj), "diagnostics": []})
+            self.assertEqual(inventory(build)["files"], {filename: digest(generated)})
+            generated.write_text("! changed\nend\n")
+            with self.assertRaisesRegex(ValueError, "Stale warning record"):
+                inventory(build)
+            generated.write_text("end\n")
             commands[0]["arguments"].append("-g")
             (build / "compile_commands.json").write_text(json.dumps(commands))
             with self.assertRaisesRegex(ValueError, "Stale warning record"):

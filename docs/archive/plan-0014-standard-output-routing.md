@@ -60,7 +60,7 @@
 - 能级表通过 `energy-levels --output FILE` 导出。Workflows 的 MCDHF、CI 和 ML 调用显式导出，保留程序消息和能级表组成的合并日志。
   [能级表契约](../implemented/design-0025-rlevels.md)
 - 串行 CI 汇总对照发现，后估自能校正的附表读取了上游遗留的未初始化模式值。串行与 MPI 统一选择仅列绝对能量的模式，主本征能量表继续列出两种能级间隔。
-  [能量表](../../src/lib/ci-solver_common/rci_level_energies.f90) · [状态工作流](../../test/test_state_workflow.py)
+  [能量表](../../src/apps/ci-solver/common/rci_level_energies.f90) · [状态工作流](../../test/test_state_workflow.py)
 
 使用 GNU Fortran 16.2.1 验证。串行和双进程 MPI 状态夹具各有 28 份轨道、混合、汇总和标签文件与基准逐字节一致。
 管道交互在回答前收到完整的对称块表和第二块提示，无效回答从标准错误报告并非零退出。
@@ -118,8 +118,8 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
   `initialize_mpi_runtime_with_status` 保留所有进程的标准输出。使用它的五个程序是
   `spin-angular_mpi`、`mcdhf_mpi`、`ci-solver_mpi`、`biorthtransform_mpi` 和 `transition_mpi`。
   [主机与目录汇总](../../src/lib/mpi/mpi_run_logging.f90) 第 25–28 行由全体进程参加收集，只有 rank 0 打印。
-- [gj_mpi](../../src/apps/gj/gj_mpi.f90)、[hyperfine_mpi](../../src/apps/hyperfine/hyperfine_mpi_main.f90)、
-  [isotope_mpi](../../src/apps/isotope/isotope_mpi_main.f90) 和 [radial-density_mpi](../../src/apps/radial-density/density_parallel_mpi.f90)
+- [gj_mpi](../../src/apps/gj/mpi/gj_mpi.f90)、[hyperfine_mpi](../../src/apps/hyperfine/mpi/hyperfine_mpi_main.f90)、
+  [isotope_mpi](../../src/apps/isotope/mpi/isotope_mpi_main.f90) 和 [radial-density_mpi](../../src/apps/radial-density/mpi/density_parallel_mpi.f90)
   调用 `start_mpi_application` 并传入 `quiet_workers=.true.`。第 56–65 行把 worker 的 `output_unit`
   转到 `/dev/null`。正常情况下共享读入过程中的波函数提示和混合表只在 rank 0 可见。
   `error_unit` 仍可见，重定向失败也会由对应 worker 报警。
@@ -130,12 +130,12 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 
 | 程序 | 写出位置与文本 | 触发条件与后续处理 |
 | --- | --- | --- |
-| `mcdhf_mpi` | [solve_radial_orbital.f90](../../src/lib/mcdhf_common/solve_radial_orbital.f90) 第 123 行，`Returned hydrogenic function for … with effective charge …` | [improve_orbital_mpi](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90) 第 163–164 行在各 rank 求解。直接返回类氢轨道时，各 rank 都会写出。建议仅限制这条提示的写出，保留所有 rank 的轨道求值、`Match = 0` 和返回。 |
-| `spin-angular_mpi` | [rangular_mpi_input.f90](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90) 第 101–112 行，`--help` | [主程序](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90) 第 67 行先解析选项，第 72 行才初始化 MPI。双进程各打印一套七行帮助。 |
-| `ci-solver_mpi` | [rci_matrix_reuse.f90](../../src/lib/ci-solver_common/rci_matrix_reuse.f90) 第 65–67 行，`Options: [--save-matrix-source] [--reuse-matrix DIR]` | [主程序](../../src/apps/ci-solver_mpi/rci_mpi_main.f90) 第 71–72 行也先解析选项。双进程各打印一次。两处帮助都不能直接使用尚未初始化的 `mpi_rank`。需保留无输入文件、无工作目录配置时的帮助和退出行为。 |
-| `biorthtransform_mpi` | [prepare_biorthogonal_subshells.f90](../../src/apps/biorthtransform_mpi/prepare_biorthogonal_subshells.f90) 第 243–247 行，`Normal orbital ordering` 或 `Reverse orbital ordering` | [主程序](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90) 第 172 行各 rank 都调用。每次排序判断保留一条结果。 |
-| `biorthtransform_mpi` | [初态波函数](../../src/lib/biorthogonal_common/biorthogonal_initial_wavefunction_input.f90) 第 55、152 行和[末态波函数](../../src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90) 第 53、151 行，`Reading radial wavefunctions …`、`Finished reading radial wavefunctions …` | 主程序第 176–177 行全体读入。四条进度信息没有 rank 条件。初态、末态的开始和结束分别保留一次，兼顾串行调用。 |
-| `biorthtransform_mpi` | [read_state_mixing_coefficients.f90](../../src/apps/biorthtransform_mpi/read_state_mixing_coefficients.f90) 第 42、59 行，`Reading mixing coefficients`、`Finished reading mixing coefficients.` | 主程序第 221、229 行分别处理初末态。[读端](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90) 第 132–135 行逐块调用。按状态和块保留每对提示，不能把全部块合并成一次。 |
+| `mcdhf_mpi` | [solve_radial_orbital.f90](../../src/apps/mcdhf/common/solve_radial_orbital.f90) 第 123 行，`Returned hydrogenic function for … with effective charge …` | [improve_orbital_mpi](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90) 第 163–164 行在各 rank 求解。直接返回类氢轨道时，各 rank 都会写出。建议仅限制这条提示的写出，保留所有 rank 的轨道求值、`Match = 0` 和返回。 |
+| `spin-angular_mpi` | [rangular_mpi_input.f90](../../src/apps/spin-angular/mpi/rangular_mpi_input.f90) 第 101–112 行，`--help` | [主程序](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90) 第 67 行先解析选项，第 72 行才初始化 MPI。双进程各打印一套七行帮助。 |
+| `ci-solver_mpi` | [rci_matrix_reuse.f90](../../src/apps/ci-solver/common/rci_matrix_reuse.f90) 第 65–67 行，`Options: [--save-matrix-source] [--reuse-matrix DIR]` | [主程序](../../src/apps/ci-solver/mpi/rci_mpi_main.f90) 第 71–72 行也先解析选项。双进程各打印一次。两处帮助都不能直接使用尚未初始化的 `mpi_rank`。需保留无输入文件、无工作目录配置时的帮助和退出行为。 |
+| `biorthtransform_mpi` | [prepare_biorthogonal_subshells.f90](../../src/apps/biorthtransform/mpi/prepare_biorthogonal_subshells.f90) 第 243–247 行，`Normal orbital ordering` 或 `Reverse orbital ordering` | [主程序](../../src/apps/biorthtransform/mpi/biorthtransform_mpi_main.f90) 第 172 行各 rank 都调用。每次排序判断保留一条结果。 |
+| `biorthtransform_mpi` | [初态波函数](../../src/apps/biorthtransform/common/biorthogonal_initial_wavefunction_input.f90) 第 55、152 行和[末态波函数](../../src/apps/biorthtransform/common/biorthogonal_final_wavefunction_input.f90) 第 53、151 行，`Reading radial wavefunctions …`、`Finished reading radial wavefunctions …` | 主程序第 176–177 行全体读入。四条进度信息没有 rank 条件。初态、末态的开始和结束分别保留一次，兼顾串行调用。 |
+| `biorthtransform_mpi` | [read_state_mixing_coefficients.f90](../../src/apps/biorthtransform/mpi/read_state_mixing_coefficients.f90) 第 42、59 行，`Reading mixing coefficients`、`Finished reading mixing coefficients.` | 主程序第 221、229 行分别处理初末态。[读端](../../src/apps/biorthtransform/mpi/read_biorthogonal_mcp.f90) 第 132–135 行逐块调用。按状态和块保留每对提示，不能把全部块合并成一次。 |
 
 在已有的两轮 SCF 重置回归中，双进程的 `Returned hydrogenic function` 共 10 行，rank 0 和 rank 1
 各 5 行，轨道表中有 5 条 `Match = 0` 记录。对应的 `reset to lower_trial_energy_bound` 属于另一事件，第 109 行已受
@@ -147,10 +147,10 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 
 | 程序 | 位置 | 需要保留的信息 |
 | --- | --- | --- |
-| `ci-solver_mpi` | [assemble_ci_matrix.f90](../../src/apps/ci-solver_mpi/assemble_ci_matrix.f90) 第 63–72 行 | `… (total …) rows read from restart file` 是本进程的恢复行数和分配行数，当前未标 rank。[重启回归](../../test/test_rci_restart.py) 第 149 行要求每 rank 一条。 |
-| `ci-solver_mpi` | [diagonalize_hamiltonian_block.f90](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) 第 291–298 行 | 稀疏内存模式下 `Rank … stored_matrix_element_count` 专由非零 rank 写出，与 rank 0 的存储模式报告互补。 |
-| `spin-angular_mpi`、`ci-solver_mpi` | [LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/lbl_angular_reuse.f90) 第 163–168 行、[RCI](../../src/lib/ci-solver_common/rci_matrix_reuse.f90) 第 296–302 行调用[共享计数输出](../../src/lib/core/terminal_output.f90) | `reused_pairs`、`regular_pair_visits` 和 `computed_pairs` 已含块号和 rank。[计数解析器](../../test/reuse_output.py)需要各 rank 的贡献。 |
-| `biorthtransform_mpi`、`transition_mpi` | [双正交缓存](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) 第 73、77 行和[跃迁缓存](../../src/lib/transition_common/transition_angular_cache.f90) 第 70、74 行 | 命中向标准输出写 `Angular data read from file`，失效向标准错误写 `Rebuilding incompatible or incomplete …`。同名文件可能位于不同 rank 目录。[双正交测试](../../test/test_biorthogonal_states.py) 第 329 行和[跃迁测试](../../test/test_radiative_transitions.py) 第 371 行在各自样例中要求命中次数为 `2 * ranks`。 |
+| `ci-solver_mpi` | [assemble_ci_matrix.f90](../../src/apps/ci-solver/mpi/assemble_ci_matrix.f90) 第 63–72 行 | `… (total …) rows read from restart file` 是本进程的恢复行数和分配行数，当前未标 rank。[重启回归](../../test/test_rci_restart.py) 第 149 行要求每 rank 一条。 |
+| `ci-solver_mpi` | [diagonalize_hamiltonian_block.f90](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) 第 291–298 行 | 稀疏内存模式下 `Rank … stored_matrix_element_count` 专由非零 rank 写出，与 rank 0 的存储模式报告互补。 |
+| `spin-angular_mpi`、`ci-solver_mpi` | [LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/lbl_angular_reuse.f90) 第 163–168 行、[RCI](../../src/apps/ci-solver/common/rci_matrix_reuse.f90) 第 296–302 行调用[共享计数输出](../../src/lib/core/terminal_output.f90) | `reused_pairs`、`regular_pair_visits` 和 `computed_pairs` 已含块号和 rank。[计数解析器](../../test/reuse_output.py)需要各 rank 的贡献。 |
+| `biorthtransform_mpi`、`transition_mpi` | [双正交缓存](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90) 第 73、77 行和[跃迁缓存](../../src/apps/transition/common/transition_angular_cache.f90) 第 70、74 行 | 命中向标准输出写 `Angular data read from file`，失效向标准错误写 `Rebuilding incompatible or incomplete …`。同名文件可能位于不同 rank 目录。[双正交测试](../../test/test_biorthogonal_states.py) 第 329 行和[跃迁测试](../../test/test_radiative_transitions.py) 第 371 行在各自样例中要求命中次数为 `2 * ranks`。 |
 
 ### 条件性诊断和调试输出
 
@@ -158,15 +158,15 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 
 | 范围 | 标准错误或调试写出位置 | 触发场景 |
 | --- | --- | --- |
-| MCDHF 径向求解 | [solve_radial_orbital.f90](../../src/lib/mcdhf_common/solve_radial_orbital.f90) 第 136、148–155、158–170 行 | `limited to 2*c^2`、节点计数时能量上下界异常、求解失败详情。外层失败摘要有 rank 0 判断，内层诊断没有。保留方法、迭代、能量、匹配点、实际与期望节点数。 |
-| MCDHF 匹配及回退 | [匹配点](../../src/lib/core/radial_dirac_coefficients.f90) 第 53 行、[向内积分](../../src/lib/mcdhf_common/integrate_radial_inward.f90) 第 79–82 行、[类氢轨道](../../src/lib/core/dirac_coulomb_radial_orbital.f90) 第 43–68、167 行 | 未找到匹配点、制表范围不足、量子数或电荷异常、径向网格不足。 |
+| MCDHF 径向求解 | [solve_radial_orbital.f90](../../src/apps/mcdhf/common/solve_radial_orbital.f90) 第 136、148–155、158–170 行 | `limited to 2*c^2`、节点计数时能量上下界异常、求解失败详情。外层失败摘要有 rank 0 判断，内层诊断没有。保留方法、迭代、能量、匹配点、实际与期望节点数。 |
+| MCDHF 匹配及回退 | [匹配点](../../src/lib/core/radial_dirac_coefficients.f90) 第 53 行、[向内积分](../../src/apps/mcdhf/common/integrate_radial_inward.f90) 第 79–82 行、[类氢轨道](../../src/lib/core/dirac_coulomb_radial_orbital.f90) 第 43–68、167 行 | 未找到匹配点、制表范围不足、量子数或电荷异常、径向网格不足。 |
 | MCDHF 和 CI 的 Davidson 路径 | [求解器](../../src/lib/davidson_eigensolver/davidson_eigensolver.f90) 第 77 行、[控制过程](../../src/lib/davidson_eigensolver/davidson_solver_control.f90) 第 119–124 行 | 缺少初始估计、初始向量过多或不足。核对各 rank 的输入和错误状态一致后再决定是否合并。 |
-| CI 求解失败 | [CI 对角化](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) 第 490–494 行 | Davidson 返回非零状态后写出错误码并停止。与前面的 rank 0 迭代统计分开判断。 |
-| 双正交和跃迁的点核输入 | 双正交初态第 78–82 行、末态第 75–79 行，见上方波函数读入链接。跃迁[初态](../../src/lib/transition_common/transition_initial_wavefunction_input.f90)和[末态](../../src/lib/transition_common/transition_final_wavefunction_input.f90)第 57–61 行 | `Imaginary gamma parameter` 诊断包含具体轨道和核电荷。关闭常规读入进度不会关闭这些错误。 |
-| 四个属性程序 | [径向记录](../../src/lib/core/radial_wavefunction_records.f90) 第 40 行、[径向输入](../../src/lib/core/radial_wavefunction_input.f90) 第 26–27 行、[混合表](../../src/lib/core/terminal_output.f90) 第 65–81 行 | 各进程执行读入时，`Reading radial wavefunctions` 和混合表受 worker 标准输出重定向影响，缺失轨道的标准错误仍可能重复。另保留 [径向密度错误](../../src/apps/radial-density/density_parallel_mpi.f90) 第 80 行的 rank 信息。 |
-| LBL 和 RCI 复用 | [LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/lbl_angular_reuse.f90) 第 38、79、133、157 行、[RCI](../../src/lib/ci-solver_common/rci_matrix_reuse.f90) 第 94、110、183、277 行 | 区分全局设置不支持复用、块回退与单列或单行损坏。后者可能只在一个 worker 出现。 |
-| MPI 初始化、工作目录和异常退出 | [工作目录](../../src/lib/mpi/mpi_work_paths.f90) 第 101、105、114–116 行、[MPI 运行时](../../src/lib/mpi/mpi_runtime.f90) 第 47、66 行、[输入失败](../../src/lib/grasp_shared/input_error_handling.f90) 第 57–68 行 | `error161`、`error183` 由失败进程报告，`error201` 先逐 rank 写状态再由 rank 0 汇总。保留 worker 独有的失败，不能跳过通信、屏障或终止流程。 |
-| 双正交和跃迁调试 | [轨道变换](../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90)、[CI 变换](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90)、[跃迁贡献](../../src/lib/transition_common/transition_csf_contraction.f90) 第 61–67、101–121 行 | 追踪级别或调试标志打开后可能打印矩阵和局部贡献，不能计作默认重复提示。跃迁常规进度已由 [report_here](../../src/lib/transition_common/transition_strengths.f90) 或[显式关闭读入提示](../../src/apps/transition_mpi/read_transition_options.f90)控制。 |
+| CI 求解失败 | [CI 对角化](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) 第 490–494 行 | Davidson 返回非零状态后写出错误码并停止。与前面的 rank 0 迭代统计分开判断。 |
+| 双正交和跃迁的点核输入 | 双正交初态第 78–82 行、末态第 75–79 行，见上方波函数读入链接。跃迁[初态](../../src/apps/transition/common/transition_initial_wavefunction_input.f90)和[末态](../../src/apps/transition/common/transition_final_wavefunction_input.f90)第 57–61 行 | `Imaginary gamma parameter` 诊断包含具体轨道和核电荷。关闭常规读入进度不会关闭这些错误。 |
+| 四个属性程序 | [径向记录](../../src/lib/core/radial_wavefunction_records.f90) 第 40 行、[径向输入](../../src/lib/core/radial_wavefunction_input.f90) 第 26–27 行、[混合表](../../src/lib/core/terminal_output.f90) 第 65–81 行 | 各进程执行读入时，`Reading radial wavefunctions` 和混合表受 worker 标准输出重定向影响，缺失轨道的标准错误仍可能重复。另保留 [径向密度错误](../../src/apps/radial-density/mpi/density_parallel_mpi.f90) 第 80 行的 rank 信息。 |
+| LBL 和 RCI 复用 | [LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/spin-angular_support/lbl_angular_reuse.f90) 第 38、79、133、157 行、[RCI](../../src/apps/ci-solver/common/rci_matrix_reuse.f90) 第 94、110、183、277 行 | 区分全局设置不支持复用、块回退与单列或单行损坏。后者可能只在一个 worker 出现。 |
+| MPI 初始化、工作目录和异常退出 | [工作目录](../../src/lib/mpi/mpi_work_paths.f90) 第 101、105、114–116 行、[MPI 运行时](../../src/lib/mpi/mpi_runtime.f90) 第 47、66 行、[输入失败](../../src/lib/relatom_base/input_error_handling.f90) 第 57–68 行 | `error161`、`error183` 由失败进程报告，`error201` 先逐 rank 写状态再由 rank 0 汇总。保留 worker 独有的失败，不能跳过通信、屏障或终止流程。 |
+| 双正交和跃迁调试 | [轨道变换](../../src/apps/biorthtransform/mpi/transform_orbital_sets.f90)、[CI 变换](../../src/apps/biorthtransform/mpi/transform_ci_coefficients.f90)、[跃迁贡献](../../src/apps/transition/common/transition_csf_contraction.f90) 第 61–67、101–121 行 | 追踪级别或调试标志打开后可能打印矩阵和局部贡献，不能计作默认重复提示。跃迁常规进度已由 [report_here](../../src/apps/transition/common/transition_strengths.f90) 或[显式关闭读入提示](../../src/apps/transition/mpi/read_transition_options.f90)控制。 |
 
 ### 追加验收要求
 
@@ -182,15 +182,15 @@ env TMPDIR="$PWD/../temp/tests" RCSFS_TEST_CLI="$PWD/../relatom-workflows/.venv/
 2026-12-13，以 `f96151a` 为修改前对照。对全体 rank 执行的同一次求解或读入，只限制常规消息的写出。
 单个 rank 的缓存、分片、复用计数和异常仍由该进程报告。未合并上文列出的条件性诊断和调试输出。
 
-- [径向求解](../../src/lib/mcdhf_common/solve_radial_orbital.f90)沿用调用方传入的 `report_energy_reset`。
+- [径向求解](../../src/apps/mcdhf/common/solve_radial_orbital.f90)沿用调用方传入的 `report_energy_reset`。
   每次能量重置仍在标准错误报告。如果这次重置直接返回类氢轨道，标准输出再报告一次回退。
   所有进程仍求值、设置 `matching_grid_index = 0` 并返回。见 [MCDHF 源码快照](../reference/rmcdhf_mpi_output_snapshot.json)。
-- [双正交变换](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90)只由 rank 0 报告排序、初末态径向读入和逐块混合系数读入。
+- [双正交变换](../../src/apps/biorthtransform/mpi/biorthtransform_mpi_main.f90)只由 rank 0 报告排序、初末态径向读入和逐块混合系数读入。
   共享径向读入过程默认保留串行提示。`report_progress` 不影响错误处理。
 - [MPI 帮助入口](../../src/lib/mpi/mpi_utilities.f90)仅在选项解析器识别到 `--help` 时初始化 MPI、由 rank 0 打印并集体结束 MPI。
   不启动计算计时，不读 `disks` 或计算输入，不创建工作目录。串行 CI 共用同一条帮助文本。
-- [CI 续算](../../src/apps/ci-solver_mpi/assemble_ci_matrix.f90)为每个进程的恢复行数和分配行数添加 rank，汇总文件格式保持不变。
-  [双正交](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90)与[跃迁](../../src/lib/transition_common/transition_angular_cache.f90)在多进程时为缓存命中和失效添加 rank。命中走标准输出，重建告警走标准错误。
+- [CI 续算](../../src/apps/ci-solver/mpi/assemble_ci_matrix.f90)为每个进程的恢复行数和分配行数添加 rank，汇总文件格式保持不变。
+  [双正交](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90)与[跃迁](../../src/apps/transition/common/transition_angular_cache.f90)在多进程时为缓存命中和失效添加 rank。命中走标准输出，重建告警走标准错误。
 
 ### 同输入、同进程数对照
 

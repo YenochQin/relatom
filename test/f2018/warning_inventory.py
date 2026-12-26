@@ -18,7 +18,7 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-BASELINE = Path(__file__).resolve().parents[2] / "docs/reference/f2018/gfortran16-warning-baseline.json"
+BASELINE = Path(__file__).resolve().parents[2] / "docs/reference/f2018/gfortran16-application-layout.json"
 AXES = ("serial", "mpi", "csfg", "openmp")
 
 
@@ -53,12 +53,19 @@ def case_id(profile: str, features: dict) -> str:
     return result
 
 
+def source_label(path: Path, source: Path, build: Path) -> str:
+    """Keep generated inputs distinct, including when the build is under the source tree."""
+    if path.is_relative_to(build):
+        return "<build>/" + path.relative_to(build).as_posix()
+    return path.relative_to(source).as_posix()
+
+
 def command_parts(args: list[str], cwd: Path, source: Path, build: Path) -> tuple[str, str, list[str]]:
     if "-c" not in args or "-o" not in args:
         raise ValueError("Expected a Fortran compilation with -c and -o")
     input_file = (cwd / args[args.index("-c") + 1]).resolve()
     output_file = (cwd / args[args.index("-o") + 1]).resolve()
-    relative_source = input_file.relative_to(source).as_posix()
+    relative_source = source_label(input_file, source, build)
     relative_object = output_file.relative_to(build).as_posix()
     # Paths in -I/-J can be embedded in a flag. Longest prefix first.
     replacements = sorted(((str(source), "<source>"), (str(build), "<build>")),
@@ -154,7 +161,7 @@ def capture(source: Path, build: Path, compiler: Path, command: list[str], diagn
     if diagnostics:
         print(json.dumps(diagnostics, ensure_ascii=False), file=sys.stderr)
     write_json(record, {"schema_version": 1, "source": filename, "object": obj,
-                       "command": normalized, "source_sha256": digest(source / filename),
+                       "command": normalized, "source_sha256": digest(cwd / compiler_command[compiler_command.index("-c") + 1]),
                        "object_sha256": digest(build / obj), "diagnostics": diagnostics})
     return 0
 
@@ -195,7 +202,8 @@ def inventory(build: Path) -> dict:
         if not path.is_file():
             raise ValueError(f"Missing warning record: {filename} ({obj}); rebuild with the strict launcher")
         record = json.loads(path.read_text())
-        if (record["command"] != normalized or record["source_sha256"] != digest(source / filename)
+        input_file = Path(entry["directory"]) / args[args.index("-c") + 1]
+        if (record["source"] != filename or record["command"] != normalized or record["source_sha256"] != digest(input_file)
                 or record["object_sha256"] != digest(build / obj)):
             raise ValueError(f"Stale warning record: {filename} ({obj}); rebuild")
         records.append(obj)
@@ -216,7 +224,8 @@ def inventory(build: Path) -> dict:
                     location = caret.get("file", filename)
                     if location.startswith("<"):
                         location = filename
-                    location = (source / location).resolve().relative_to(source).as_posix()
+                    else:
+                        location = source_label((source / location).resolve(), source, build)
                     message = diagnostic["message"].replace(str(build), "<build>").replace(str(source), "<source>")
                     item = {"file": location, "target": target_match.group(1), "line": caret.get("line", 0),
                             "column": caret.get("column", 0), "option": diagnostic.get("option", ""),
@@ -301,14 +310,14 @@ def render_report(baseline: dict, baseline_path: Path, output: Path) -> None:
         by_file.setdefault(diagnostic["file"], {})[key] = diagnostic
     baseline_link = Path(os.path.relpath(baseline_path.resolve(), output.resolve().parent)).as_posix()
     lines = [f"# GNU Fortran {baseline['compiler_version'].split('.')[0]} 逐文件警告基线", "",
-             f"编译器：{baseline['compiler_version']}；配置数：{len(baseline['cases'])}。", "",
+             f"使用 GNU Fortran {baseline['compiler_version']} 编译，覆盖 {len(baseline['cases'])} 个诊断配置。", "",
              f"机器可读清单见 [{baseline_path.name}]({baseline_link})。",
              "该表由 `test/f2018/warning_inventory.py report` 生成，包含无警告源文件。",
-             "唯一诊断按目标/文件/行/列/选项/消息区分；O0/O2 次数为已登记 Check/Audit 配置中的预算最大次数，",
-             "包含同一源文件编入多个目标的重复。正确性复核项尚未逐条解决，登记不是豁免。", "",
-             "“未初始化”指变量或数组元素被读取时尚未获得确定值；Fortran 声明本身不保证零值。",
+             "唯一诊断按目标、文件、行、列、选项和消息区分。O0/O2 次数为已登记 Check/Audit 配置中的预算最大次数，",
+             "包含同一源文件编入多个目标的重复。正确性复核项尚未逐条解决，仍需独立检查。", "",
+             "“未初始化”指变量或数组元素被读取时尚未获得确定值。Fortran 声明本身不保证零值。",
              "`-Wmaybe-uninitialized` 也可能表示编译器无法证明赋值路径或分支不可达，须结合代码和有效输入复核。",
-             "诊断数不等于变量数或已确认缺陷数；修复须符合实际数据契约，不能统一补零消除告警。", "",
+             "一项问题可能触发多条诊断。修复时应核实数据契约和赋值路径。", "",
              "| 文件 | 唯一诊断 | 正确性复核 | 过时标准语法 | 一般 | O0 最大次数 | O2 最大次数 |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     source = Path(__file__).resolve().parents[2]
@@ -316,8 +325,13 @@ def render_report(baseline: dict, baseline_path: Path, output: Path) -> None:
         categories = Counter(item["category"] for item in items.values())
         maxima = [max((sum(case["counts"].get(key, 0) for key in items) for case in baseline["cases"].values()
                        if case["profile"] == profile), default=0) for profile in ("f2018-check", "f2018-audit")]
-        link = Path(os.path.relpath(source / name, output.resolve().parent)).as_posix()
-        lines.append(f"| [{name}]({link}) | {len(items)} | {categories['correctness-review']} | "
+        # Configured sources live in the build tree. Link the checked-in template.
+        if name.startswith("<build>/"):
+            path, label = source / (name.removeprefix("<build>/") + ".in"), f"`{name}`"
+        else:
+            path, label = source / name, name
+        link = Path(os.path.relpath(path, output.resolve().parent)).as_posix()
+        lines.append(f"| [{label}]({link}) | {len(items)} | {categories['correctness-review']} | "
                      f"{categories['obsolescent-standard']} | {categories['general']} | {maxima[0]} | {maxima[1]} |")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(lines) + "\n")

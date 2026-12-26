@@ -37,14 +37,14 @@ $c(Q_b^T M P_a-P_b^T M Q_a)$。没有对两个最终积分求平均。
 
 ## 3. 默认值和可恢复的历史策略
 
-[双变分乘子](../../src/lib/core/orbital_multiplier.f90)采用[两种交叉投影](../reference/design-0035-mcdhf-orbital-multipliers.md)。
+[双变分乘子](../../src/apps/mcdhf/common/orbital_multiplier.f90)采用[两种交叉投影](../reference/design-0035-mcdhf-orbital-multipliers.md)。
 令 $\eta=|q_a-q_b|/\max(q_a,q_b)$。在 $\eta\le0.1$ 时用和式，在 $\eta\ge0.2$
 时用差式。中间令 $t=(\eta-0.1)/0.1$，差式权重为 $t^2(3-2t)$。
 分别求积后再混合，避免对原点拟合作线性假设。两端斜率连续。
 0.1 沿用原保护界，0.2 取一个同宽过渡区，属于本轮工程选择，未经全体系最优性标定。
 单边冻结分支不变。MPI 仅将公共一电子项按进程数分摊，最终归约秩局部投影。
 
-[共享配置](../../src/lib/grasp_shared/scf_policy.f90)把默认组合设为 `smooth/relative/scaled`。
+[共享配置](../../src/apps/mcdhf/common/scf_policy.f90)把默认组合设为 `smooth/relative/scaled`。
 旧串行组合为 `hybrid/relative/scaled`，旧 MPI 组合为 `sum/consecutive/extended`。
 这会改变历史 MPI 默认行为。选回旧组合仍会使用新的原点求积。
 [永久双根回归](../../test/f2018/check_scf_stopping.py)在首轮占据差跨过 0.1 时，

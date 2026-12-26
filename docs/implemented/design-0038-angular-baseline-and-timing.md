@@ -46,8 +46,8 @@
 
 ### 生成端
 
-两端使用 [angular_scratch](../../src/lib/spin-angular_support/angular_scratch.f90) 写出通道 30，
-通过 [pair_loop_profile](../../src/lib/spin-angular_support/rangular_profile.f90) 汇总各块计时。
+两端使用 [angular_scratch](../../src/apps/spin-angular/common/angular_scratch.f90) 写出通道 30，
+通过 [pair_loop_profile](../../src/apps/spin-angular/common/rangular_profile.f90) 汇总各块计时。
 [angular_diagnostics](../../test/rangular/test_angular_diagnostics.py) 使用合成记录核对通道字段、计数开关、
 重复项对内序号、跨块重置以及负零位模式。
 

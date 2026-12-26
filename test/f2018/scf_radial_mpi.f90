@@ -6,11 +6,12 @@ program scf_radial_mpi
     use mpi_radial_status, only: agree_radial_issue,check_phase_codes
     use radial_status, only: radial_issue
     use mpi_origin_partners, only: gather_origin_partners
-    use scf_iteration_state, only: direct_coefficient_count, direct_coefficient_capacity, direct_coefficients, &
-        direct_orbital_indices, reserve_potential_coefficients
+    use potential_coefficient_storage, only: reserve_potential_coefficients
     implicit none (type, external)
     type(radial_issue) :: issue
-    integer :: example, invalid
+    integer :: example, invalid, direct_coefficient_count, direct_coefficient_capacity
+    integer, allocatable :: direct_orbital_indices(:)
+    real(real64), allocatable :: direct_coefficients(:)
     character(choice_length) :: settings(size(policy_defaults))
 
     call mpi_init()
@@ -43,8 +44,12 @@ program scf_radial_mpi
     call check_phase_codes([1+mpi_rank,0],issue)
     if (issue%orbital/=1) error stop "lost ambiguity mismatch"
     direct_coefficient_capacity = 0
+    direct_coefficient_count = 0
+    call gather_origin_partners(1, .false., direct_orbital_indices, direct_coefficients, &
+        direct_coefficient_count, direct_coefficient_capacity)
+    if (allocated(direct_orbital_indices) .or. allocated(direct_coefficients)) error stop "allocated empty union"
     call reserve_potential_coefficients(direct_orbital_indices,direct_coefficients,direct_coefficient_capacity,2)
-    do example=1,5
+    do example=1,6
         direct_coefficient_count = 2
         direct_orbital_indices(:2) = [1,2]
         direct_coefficients(:2) = [1,2]+2*mpi_rank
@@ -52,13 +57,26 @@ program scf_radial_mpi
         case (1)
             direct_coefficient_count = 0
         case (2)
-            if (mpi_rank==0) direct_coefficient_count = 0
+            if (mpi_rank == 0) then
+                direct_coefficient_count = 0
+                direct_coefficient_capacity = 0
+                deallocate(direct_orbital_indices, direct_coefficients)
+            end if
         case (4)
             if (mpi_rank==1) direct_orbital_indices(:2) = [2,3]
         case (5)
             if (mpi_rank==1) direct_orbital_indices(:2) = [3,4]
+        case (6)
+            ! Cancellation distinguishes a rank-ordered fold from a locally pre-summed merge.
+            direct_orbital_indices(:2) = 1
+            if (mpi_rank == 0) then
+                direct_coefficients(:2) = [2.0_real64**54, 1.0_real64]
+            else
+                direct_coefficients(:2) = [-2.0_real64**54, 1.0_real64]
+            end if
         end select
-        call gather_origin_partners(1,mpi_rank==0)
+        call gather_origin_partners(1, mpi_rank == 0, direct_orbital_indices, direct_coefficients, &
+            direct_coefficient_count, direct_coefficient_capacity)
         select case (example)
         case (1)
             if (direct_coefficient_count/=0) error stop "empty union"
@@ -70,6 +88,8 @@ program scf_radial_mpi
             call check_table([1,5,4])
         case (5)
             call check_table([1,2,3,4])
+        case (6)
+            call check_table([1])
         end select
     end do
     if (mpi_rank==0) print *, "PASS: radial failure and origin partners"

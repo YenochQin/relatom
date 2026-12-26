@@ -27,11 +27,11 @@
 | 每轮最大扩展宽度 | 内存 1，CI 磁盘为最高根号 | 取值不变，共用计算过程 |
 
 记 $N$ 为单块 CSF 数，$m$ 为最高根号。
-[串行 CI](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)和
-[MPI CI](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90)使用
+[串行 CI](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)和
+[MPI CI](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)使用
 $\max(200m,\lfloor N/10\rfloor)$。
-[串行 MCDHF](../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90)和
-[MPI MCDHF](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)使用
+[串行 MCDHF](../../src/apps/mcdhf/serial/diagonalize_hamiltonian_block.f90)和
+[MPI MCDHF](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90)使用
 $\min(200m,N)$。是否保留两种块阶数项需另行评价。
 本次未改变 LAPACK 的 `ABSTOL`、矩阵分片与存储选择、SCF 停止规则或混合流格式。
 
@@ -48,13 +48,13 @@ $(2N+2L+11)L+m$ 个元素。以 $m=30$ 为例，[尺寸回归](../../test/f2018/
 | 80 | 140 | 7 669 438 | 7 669 439 |
 
 默认配置可能拒绝旧版能够预检通过的大块。可以显式选用 `compact`，不会静默降级。
-[MPI 势缓存估算](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90)使用相同的初猜阶数、
+[MPI 势缓存估算](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)使用相同的初猜阶数、
 子空间上限及工作区尺寸。非法环境值在四个 GNU 生产程序上均触发非零退出。
 [文件保护夹具](../../test/f2018/check_solver_dimensions.py)还验证预检失败时原有混合文件不变。
 
 CI 的最高可选根号随冷初猜上限升至 4000。原三位字段会把第 4000 根写成 `***`。
 [摘要夹具](../../test/f2018/rci_matrix_summary.f90)在修改前报 `unreadable root label`。
-[共用标签](../../src/lib/grasp_shared/angular_symmetry_labels.f90)借用一个分隔空格，保留 1–999 的原有对齐。
+[共用标签](../../src/lib/relatom_base/angular_symmetry_labels.f90)借用一个分隔空格，保留 1–999 的原有对齐。
 CI、SCF 的能量与间隔表及 CI 主成分表均能输出 4000。
 CI 自能表也按原根号标注，计算仍按所选列的位置取混合向量。
 

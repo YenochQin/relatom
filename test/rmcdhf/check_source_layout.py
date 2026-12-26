@@ -16,9 +16,9 @@ IMPORT_DIGESTS = {
 RETIRED = re.compile(r"rmcdhf(?:_mpi)?|r?mcdhf(?:90|_orbopt|_mem|_strict|_diag|_csfg)(?:_.*)?", re.IGNORECASE)
 
 OWNERS = {
-    "rmcdhf_common": ("src/lib/mcdhf_common", "solve_radial_orbital.f90"),
-    "mcdhf": ("src/apps/mcdhf", "rmcdhf_main.f90"),
-    "mcdhf_mpi": ("src/apps/mcdhf_mpi", "rmcdhf_mpi_main.f90"),
+    "rmcdhf_common": ("src/apps/mcdhf/common", "solve_radial_orbital.f90"),
+    "mcdhf": ("src/apps/mcdhf/serial", "rmcdhf_main.f90"),
+    "mcdhf_mpi": ("src/apps/mcdhf/mpi", "rmcdhf_mpi_main.f90"),
 }
 # These interfaces deliberately select different implementations per executable.
 # A newly split shared module needs an explicit ownership decision.

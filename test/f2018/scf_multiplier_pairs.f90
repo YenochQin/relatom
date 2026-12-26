@@ -3,7 +3,6 @@ program test_multiplier_pairs
     use iso_fortran_env, only: real64
     use grasp_parameters, only: orbital_index_radix
     use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_two_j
-    use closed_core_subshells, only: closed_core_subshell_count
     use fixed_orbital_flags, only: is_orbital_fixed
     use scf_iteration_state, only: orbital_occupation_weights, first_multiplier_call
     use scf_orbital_order, only: orbital_update_order
@@ -21,7 +20,6 @@ program test_multiplier_pairs
     character(32) :: request
 
     orbital_count = 4
-    closed_core_subshell_count = 3
     orbital_kappa(:4) = [-1,-1,1,-1]
     orbital_two_j(:4) = 1
     working_tolerance = 1.0e-6_real64
@@ -73,7 +71,6 @@ program test_multiplier_pairs
 
     ! At the threshold, both signs and both directions must survive partitioning.
     orbital_count = 2
-    closed_core_subshell_count = 2
     orbital_update_order(:2) = [2,1]
     orbital_occupation_weights(:2) = [1.0_real64,2.0_real64]
     is_orbital_fixed(:2) = .false.

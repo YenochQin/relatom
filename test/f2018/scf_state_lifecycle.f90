@@ -9,7 +9,8 @@ program scf_state_lifecycle
         direct_orbital_indices, exchange_coefficient_labels, y_potential_coefficient_labels, &
         direct_coefficient_count, exchange_coefficient_count, y_potential_coefficient_count
     use orbital_csf_basis, only: previous_orbital_energy_changes
-    use atomic_calculation_state, only: level_average_weights, selected_level_count, highest_requested_level_index
+    use scf_iteration_state, only: level_average_weights, highest_requested_level_index
+    use atomic_calculation_state, only: selected_level_count
     use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels, lagrange_multiplier_values
     use block_mean_energies, only: mean_energy_by_block
@@ -18,10 +19,11 @@ program scf_state_lifecycle
     use hamiltonian_symmetry_blocks, only: csf_counts_by_block
     use debug_output_settings, only: rmcdhf_debug_flags, angular_debug_unit
     use atomic_calculation_state, only: working_tolerance
-    use atomic_calculation_state, only: requested_level_indices, requested_level_weights
+    use atomic_calculation_state, only: requested_level_indices
+    use scf_iteration_state, only: requested_level_weights
     use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, highest_selected_level_by_block
     use scf_damping_factors, only: mixing_damping_factors
-    use transition_block_indices, only: level_block_indices
+    use eol_level_blocks, only: level_block_indices
     use radial_grid_state, only: radial_point_count, asymptotic_grid_step, transformed_grid_step, radial_grid_scale
     use radial_grid_setup, only: initialize_radial_grid
     use radial_stencil_weights, only: initialize_radial_stencil_weights

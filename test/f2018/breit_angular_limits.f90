@@ -9,7 +9,7 @@ program breit_angular_limits
     use build_breit_bessel_kernels_interface, only: build_breit_bessel_kernels
     use breit_frequency_scale, only: transverse_photon_frequency_scale
     use orbital_csf_basis, only: orbital_energy_parameters
-    use bessel_function_workspace, only: breit_phi_minus_one, breit_psi_minus_one
+    use breit_bessel_workspace, only: breit_phi_minus_one, breit_psi_minus_one
     use atomic_calculation_state, only: speed_of_light_au, working_tolerance
     use radial_grid_state, only: radial_grid, radial_point_count
     use debug_output_settings, only: rmcdhf_debug_flags

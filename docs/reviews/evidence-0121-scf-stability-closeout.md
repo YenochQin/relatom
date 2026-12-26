@@ -9,9 +9,9 @@
 
 | 发现 | 整理及验证 |
 |---|---|
-| Fortran 逻辑表达式不保证短路，非有限范数、跳量或分母可能在错误上报前触发有序比较异常。 | [共享检查](../../src/lib/grasp_shared/radial_status.f90)先判有限，再与原边界比较。覆盖阻尼、积分、匹配与诊断。用 [NaN、阈值等号及普通值](../../test/f2018/radial_boundaries.f90)检查浮点标志。 |
-| 探针数字读入失败后仍可能引用未定义的整数。 | [MPI 选择器](../../src/apps/mcdhf_mpi/scf_phase_probe_mpi.f90)只在解析成功后验证轨道顺序，保留[超长整数和无效选择器测试](../../test/f2018/scf_phase.f90)。 |
-| 按更新数量声明的相位数组却按轨道编号寻址。部分更新顺序可能越界。 | [正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)使用实参数组长度，在修改轨道前核查索引上界。[夹具](../../test/f2018/correlation_phase.f90)覆盖单项前缀指向第 2 列及缓冲区不足。正式路径原本传完整排列。 |
+| Fortran 逻辑表达式不保证短路，非有限范数、跳量或分母可能在错误上报前触发有序比较异常。 | [共享检查](../../src/lib/core/radial_status.f90)先判有限，再与原边界比较。覆盖阻尼、积分、匹配与诊断。用 [NaN、阈值等号及普通值](../../test/f2018/radial_boundaries.f90)检查浮点标志。 |
+| 探针数字读入失败后仍可能引用未定义的整数。 | [MPI 选择器](../../src/apps/mcdhf/mpi/scf_phase_probe_mpi.f90)只在解析成功后验证轨道顺序，保留[超长整数和无效选择器测试](../../test/f2018/scf_phase.f90)。 |
+| 按更新数量声明的相位数组却按轨道编号寻址。部分更新顺序可能越界。 | [正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)使用实参数组长度，在修改轨道前核查索引上界。[夹具](../../test/f2018/correlation_phase.f90)覆盖单项前缀指向第 2 列及缓冲区不足。正式路径原本传完整排列。 |
 | 阻尼和正交化模块重复导入容量常量。 | 统一从 grasp_parameters 导入，未修改容量。 |
 
 ## 任务要求与验收审查

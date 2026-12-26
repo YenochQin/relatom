@@ -69,13 +69,13 @@ $D$ 为先对每个块的 H 减去共同零角 H，再用保存的 CI 向量收�
 对 24 个角点的 $D(\theta)-G(\theta)$ 取二次谐波 $C\cos 2\theta+S\sin 2\theta$。
 1179 点上有清晰的二次谐波，不能用零角重复噪声解释。用以下方式从存档独立预测该谐波。
 
-[对角项组装](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L119)按轨道序号从小到大取一对，
+[对角项组装](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L119)按轨道序号从小到大取一对，
 [Slater 积分](../../src/lib/core/slater_radial_integral.f90#L33)用第二条密度构造 Y，第一条密度作外积分。
-[势系数](../../src/lib/mcdhf_common/angular_potential_replay.f90#L82)和
-[直接势](../../src/apps/mcdhf/build_direct_radial_potential.f90#L46)则用当前轨道的伙伴构造 Y。
+[势系数](../../src/apps/mcdhf/common/angular_potential_replay.f90#L82)和
+[直接势](../../src/apps/mcdhf/serial/build_direct_radial_potential.f90#L46)则用当前轨道的伙伴构造 Y。
 在离散网格上写 $B(x,y)=\int x(r)Y^0_y(r)\,dr/r$，$L_j(x)=B(\rho_j,x)-B(x,\rho_j)$，
 其中 $\rho_i=P_i^2+Q_i^2$，$x=P_aP_b+Q_aQ_b$。变分序号 $a<b$，冻结满占据伙伴为 $j$。
-按[直接角系数](../../src/lib/mcdhf_common/direct_angular_coefficient.f90)的占据乘积，
+按[直接角系数](../../src/apps/mcdhf/common/direct_angular_coefficient.f90)的占据乘积，
 该伙伴给出以下贡献，$q_i$ 为原态广义占据。
 
 $$

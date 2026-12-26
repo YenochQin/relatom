@@ -10,19 +10,29 @@ import tempfile
 def check(app: str, executable: str, make: str, modules: Path, archives: Path, fc: str, mpifc: str, lapack: str) -> None:
     lib = Path(__file__).resolve().parents[1] / "src/lib"
     original = lib.parent / "apps" / app
+    # Both serial transition drivers share a directory and have separate Make rules.
+    phase = executable == "transition_phase"
+    makefile = "Makefile.phase" if phase else "Makefile"
+    config_name = "BUILDCONF.phase.sh" if phase else "BUILDCONF.sh"
     # Regeneration must keep every application source that CMake compiles.
-    build_config = (original / "BUILDCONF.sh").read_text()
+    build_config = (original / config_name).read_text()
     assert f"EXE={executable}\n" in build_config
     config = build_config.split('FILES="', 1)[1].split('"', 1)[0]
     sources = re.sub(r"#[^\n]*", "", config).split()
-    cmake_sources = re.findall(r"^\s+(\w+\.f90)$", (original / "CMakeLists.txt").read_text(), re.M)
+    cmake = (original / "CMakeLists.txt").read_text()
+    definition = re.search(rf"add_executable\({re.escape(executable)}\s+([^)]+)\)", cmake)
+    assert definition, executable
+    cmake_sources = re.findall(r"\b\w+\.f90\b", definition[1])
     assert sources == cmake_sources, (app, sources, cmake_sources)
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temporary:
         root = Path(temporary)
         src = root / "src/apps" / app
         src.mkdir(parents=True)
         (root / "src/lib").symlink_to(lib)
-        for filename in ["Makefile", *sources]:
+        common = original.parent / "common"
+        if common.is_dir():
+            (src.parent / "common").symlink_to(common, target_is_directory=True)
+        for filename in [makefile, *sources]:
             shutil.copyfile(original / filename, src / filename)
         installed = root / "prefix/lib"
         installed.mkdir(parents=True)
@@ -37,15 +47,15 @@ def check(app: str, executable: str, make: str, modules: Path, archives: Path, f
                                     "build_subshell_transformation_matrix_interface"),
             "transition_mpi": ("sort_transition_angular_coefficients_interface", "transition_lsj_probability"),
         }
-        command = [make, "-j4", f"GRASP={installed.parent}", f"FC={fc}", f"FC_MPI={mpifc}", f"LAPACK_LIBS={lapack}"]
+        command = [make, "-f", makefile, "-j4", f"GRASP={installed.parent}", f"FC={fc}", f"FC_MPI={mpifc}", f"LAPACK_LIBS={lapack}"]
         subprocess.run(command, cwd=src, check=True)
-        if app in retired:
+        if executable in retired:
             marker = src / "unrelated.mod"
             marker.write_bytes(b"keep")
-            for name in retired[app]:
+            for name in retired[executable]:
                 (src / f"{name}.mod").write_bytes(b"obsolete module")
             subprocess.run(command, cwd=src, check=True)
-            assert all(not (src / f"{name}.mod").exists() for name in retired[app])
+            assert all(not (src / f"{name}.mod").exists() for name in retired[executable])
             assert marker.read_bytes() == b"keep"
         assert (installed.parent / "bin" / executable).is_file()
         subprocess.run([*command, "-q"], cwd=src, check=True)

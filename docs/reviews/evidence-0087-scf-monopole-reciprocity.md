@@ -44,9 +44,9 @@
 | 变分列 | 1.705e−13 | 3.411e−13 | 7.701e−11 |
 | 冻结列 | 1.901e−8 | 1.901e−8 | 1.903e−8 |
 
-[对角组装](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L119)使用
+[对角组装](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L119)使用
 [Slater 积分](../../src/lib/core/slater_radial_integral.f90#L33)的有向内外层。
-[直接势](../../src/apps/mcdhf/build_direct_radial_potential.f90#L46)始终从伙伴密度生成 Y。
+[直接势](../../src/apps/mcdhf/serial/build_direct_radial_potential.f90#L46)始终从伙伴密度生成 Y。
 记 $B(x,y)$ 是用 y 构造 Y、以 x 做外积分的数值双线性形式，$x=P_aP_b+Q_aQ_b$，
 $\rho_j=P_j^2+Q_j^2$。令 $w_{ij}$ 为原 CI 的占据乘积期望，$I_i$ 表示该项的 H 外层取冻结伙伴 j。
 对每个伙伴，交换次序造成的方向差预测为
@@ -120,10 +120,10 @@ Zn 分别为 −2.80e−11 和 +2.97e−11 Eh/rad。68 组来源上两套交错 
 1.05e−13 以内。三种次序的场完全相同，仅交换 H 中 F⁰ 次序无法消除这一信号。
 
 **以下为回传后追加的离线归因，仍需程序内独立验证。** 利用 control.wfn、原 MIX、占据及记录的
-$K_{ba},K_{ab}$，检查[对角交换项](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L144)与
-[交换源](../../src/apps/mcdhf/build_exchange_radial_potential.f90#L70)的内外积分方向。
+$K_{ba},K_{ab}$，检查[对角交换项](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L144)与
+[交换源](../../src/apps/mcdhf/serial/build_exchange_radial_potential.f90#L70)的内外积分方向。
 对冻结伙伴 j，令 $z=\phi_a\cdot\phi_j$，$v=\phi_b\cdot\phi_j$，
-$g_{ij}^k$ 为[交换角系数](../../src/lib/mcdhf_common/exchange_angular_coefficient.f90)的 EOL 期望。
+$g_{ij}^k$ 为[交换角系数](../../src/apps/mcdhf/common/exchange_angular_coefficient.f90)的 EOL 期望。
 在固定线性外层权重下，该对角交换部分的平均方向差为
 $(g_{aj}^k+g_{bj}^k)[B_k(z,v)-B_k(v,z)]$。单电子动能部分取
 $-(q_a+q_b)(K_{ba}-K_{ab})$ 的角平均。单独计入两条变分列互相交换的均值项。

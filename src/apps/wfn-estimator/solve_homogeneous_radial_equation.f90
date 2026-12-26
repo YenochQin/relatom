@@ -15,7 +15,7 @@ contains
         use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_kappa, orbital_principal_n
-        use scf_radial_potentials, only: orbital_y_potential
+        use radial_potential, only: orbital_y_potential
         use radial_quadrature_workspace, only: radial_workspace_a, integration_last_index
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use radial_dirac_coefficients, only: calculate_radial_dirac_coefficients

@@ -39,8 +39,8 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 | `mcprrr.(32+k)` | 显式二电子 V(k) 角系数，按四轨道标签分组，`k=0…KMAX` | Slater 径向积分数值 |
 
 依据：[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)，
-[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)，
-[SETHAM](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)。
+[MCPMPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)，
+[SETHAM](../../src/apps/mcdhf/mpi/assemble_hamiltonian_block.f90)。
 
 生成端按 `JA=rank+1, rank+1+P, …` 分配 CSF 列，内层只遍历 `JB=1…JA`。
 `npos` 是当前 rank、当前 block 的稀疏位置编号；每列保留对角位置，非对角位置只在有保存贡献时出现。
@@ -57,7 +57,7 @@ MCP 保存的是构造 Dirac–Coulomb 矩阵所需的**角系数及其稀疏位
 无贡献的 k 也写合法空 block；不能直接删除。最高 k 是否为空取决于实际轨道集合，不能一律减掉 KMAX。
 源码依据：[SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)、
 [轨道量子数解析](https://github.com/YenochQin/relatom/blob/caaf3a51ce12ec8e85e30622fc854c9e2a070683/src/lib/lib9290/prsrsl.f90)、
-[block 主循环](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)。
+[block 主循环](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90)。
 
 ## 2. 二进制布局
 
@@ -89,7 +89,7 @@ DIAG, ICCUT(1), LFORDR
 注意公共头只记录第一个 block 的 `ICCUT`；它不是全部交互设置的完整 provenance。
 `KEYORB` 也未写入文件；当前标签基数为 215。源码：
 [SETMCP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/connect_mcp_files.f90)、
-[SETMCPMPI](../../src/apps/spin-angular_mpi/open_mcp_outputs_mpi.f90)。
+[SETMCPMPI](../../src/apps/spin-angular/mpi/open_mcp_outputs_mpi.f90)。
 
 `.30` 随后为每个 block 追加：
 
@@ -116,7 +116,7 @@ LABEL, NCONTR
 `ICLMN=JA`，`INDEX=npos`，`COEFF` 为 double。T 的标签是 `min(a,b)*KEYORB+max(a,b)`；
 V 的标签把规范化后的四轨道号以 KEYORB 为基数打包。k 在文件编号中，不再逐项保存。
 排序仅保证 LABEL 递增，**不保证同一 LABEL 中 INDEX 有序**。
-源码：[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)、
+源码：[MCPMPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)、
 [SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
 
 以 4 字节整数/标记为例，n 个贡献的 payload 是 `16n` 字节；
@@ -140,7 +140,7 @@ V 的标签把规范化后的四轨道号以 KEYORB 为基数打包。k 在文�
 但这是修改临时读写接口后的理论收益，尚未实现或测量。
 大模型可考虑有界缓冲与分段外排序；只改最终输出容器不会消除此瓶颈。
 依据：[SETTMP](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)、
-[MCPMPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
+[MCPMPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)。
 
 ## 4. 本轮已有文件测量
 
@@ -186,8 +186,8 @@ Zstd 为无损算法；等级是压缩速度/体积的取舍，并非保留浮�
 
 普通 `rmcdhf_mpi` 每次装配矩阵重绕 MCP；为每个待优化轨道构造系数时又反复扫描，
 并按标签跳过不需要的贡献记录，二电子各 k 还会重绕 `.30`。
-依据：[MATRIXMPI](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)、
-[SETCOF](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90)。因此：
+依据：[MATRIXMPI](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90)、
+[SETCOF](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90)。因此：
 
 - `.zst/.gz` 改名为 MCP 不能读取；旧 Fortran READ 没有解码器。
 - 普通解压管道不能无修改支持 `REWIND`；每次从头解压还可能抵消 I/O 收益。
@@ -197,12 +197,12 @@ Zstd 为无损算法；等级是压缩速度/体积的取舍，并非保留浮�
 
 当前 `SETMCP` 强制要求文件头 `MYID/NPROCS` 与运行相同，结构也按同样列分工读取。
 所以不能直接改头、改文件名、拼接文件来改变 rank 数。
-[检查位置](../../src/apps/mcdhf_mpi/connect_mcp_files.f90)。
+[检查位置](../../src/apps/mcdhf/mpi/connect_mcp_files.f90)。
 
 普通 RCI/RCI_MPI 直接调用 `ONESCALAR/RKCO_GG` 构造角系数，不消费这套 rangular MCP；
 此次 MCP 格式适配的调用方是 RMCDHF 求解器。
-依据：[RCI SETHAM](../../src/apps/ci-solver/assemble_hamiltonian_block.f90)、
-[RCI_MPI SETHAM](../../src/apps/ci-solver_mpi/assemble_hamiltonian_block.f90)。
+依据：[RCI SETHAM](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)、
+[RCI_MPI SETHAM](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90)。
 
 ## 6. 可选措施及边界
 

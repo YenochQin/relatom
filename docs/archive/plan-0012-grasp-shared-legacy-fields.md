@@ -3,7 +3,7 @@
 **Plan 0012 已于 2026-12-05 完成并归档。** 在 Suite `f633c5c3` 核查了退役前后的使用情况，并验证了安装和外部调用方迁移。Suite 现有程序均未使用该模块，退役不影响其计算流程。两个整数的历史语义仍待考。
 2026-12-04 从 Plan 0009 分出的两个字段随 `angular_matrix_element_workspace` 在 `fe0f0984` 中移除。
 Suite 继续维持这项退役决定，新版 `grasp_shared` 不提供旧模块或其链接符号。
-[退役提交](https://github.com/YenochQin/relatom/commit/fe0f09846466724a963700047f85e81804fb150a) · [构建与安装清理规则](../../src/lib/grasp_shared/CMakeLists.txt) · [Plan 0009 旧字段复核](plan-0009-fortran-variable-naming.md#旧字段复核)
+[退役提交](https://github.com/YenochQin/relatom/commit/fe0f09846466724a963700047f85e81804fb150a) · [构建与安装清理规则](../../src/lib/relatom_base/CMakeLists.txt) · [Plan 0009 旧字段复核](plan-0009-fortran-variable-naming.md#旧字段复核)
 
 ## 字段证据
 

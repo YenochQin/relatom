@@ -67,9 +67,9 @@ P 差从第 14 轮 8.47e−13 到第 15 轮 4.59e−11。非等权组第 11 轮�
 - Zn 非等权串行与单 rank MPI 的 63 对 MIX 和 WFN 均逐字节相同。改为 48 rank 后，第 0 轮
   加回平移的对角值和非对角指纹相同，但 μ 和求解结果已有差异。跨布局第 0 轮 μ 差最大
   Zn 9.09e−13、Cd 1.09e−11 Eh。第 1 轮进入 P/Q。跨布局全程 P 差最大 Zn 2.81e−10、Cd 2.22e−10。
-- 核对[列归属](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)、
+- 核对[列归属](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90)、
   [初始子矩阵](../../src/lib/mpi/mpi_initial_eigenvectors.f90)、
-  [迭代对角向量](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)和根广播均通过。
+  [迭代对角向量](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90)和根广播均通过。
   48 rank 局部求和与跨 rank 归并对均值的最大差分别为 9.10e−13、1.82e−12 Eh 以内。
   [矩阵向量积](../../src/lib/mpi/mpi_sparse_matrix_product.f90)公共探针和首次实际 Davidson 乘积首列，
   相对各 rank 部分积的 fsum 最大差为 7.11e−15、8.89e−16 以内。此检查不涵盖全部乘积。
@@ -88,7 +88,7 @@ Cd 的 2 种布局 × 3 种方法共 6 条跨权重比较在第 4–15 轮出现
 第 20 轮约 0.999990。该独立指标不替代程序求积。
 
 第 4 轮 6s、5p、5p− 的阻尼权重由标准组的 0 变成非等权组的 0.1。以 48 rank base 的 6s 为例，
-连续相对能量变化乘积为 −5.913e−5 和 −1.268e−4，只有后者低于[阈值 −1e−4](../../src/lib/grasp_shared/scf_policy.f90#L247)。
+连续相对能量变化乘积为 −5.913e−5 和 −1.268e−4，只有后者低于[阈值 −1e−4](../../src/apps/mcdhf/common/scf_policy.f90#L247)。
 同布局同权重下，三种累加的阻尼权重序列、更新路径及每轮判断保持一致。
 
 ## 5. 边界

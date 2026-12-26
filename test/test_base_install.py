@@ -1,0 +1,91 @@
+"""Upgrade the old library names in a disposable prefix and link an external Fortran caller."""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def check(cmake: str, build: Path, compiler: str) -> None:
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
+        work = Path(temp)
+        prefix = work / "install"
+        lib = prefix / "lib"
+        retired = {
+            "grasp_shared": [
+                "grasp_parameters",
+                "scf_stopping",
+                "active_symmetry_block",
+            ],
+            "wavefunction_quality": [
+                "radial_equation_defects",
+                "quality_report_format",
+            ],
+        }
+        for name, modules in retired.items():
+            directory = lib / name
+            directory.mkdir(parents=True)
+            (lib / f"lib{name}.a").write_bytes(b"old archive")
+            for module in [*modules, "unrelated"]:
+                (directory / f"{module}.mod").write_bytes(b"old interface")
+        subprocess.run(
+            [cmake, "--install", build, "--prefix", prefix],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        for name, modules in retired.items():
+            assert not (lib / f"lib{name}.a").exists()
+            assert all(
+                not (lib / name / f"{module}.mod").exists() for module in modules
+            )
+            assert (lib / name / "unrelated.mod").read_bytes() == b"old interface"
+        for module, owner in (
+            ("grasp_parameters", "relatom_base"),
+            ("radial_status", "core"),
+            ("scf_stopping", "rmcdhf_common"),
+            ("radial_equation_defects", "rmcdhf_common"),
+            ("breit_frequency_scale", "rci_common"),
+            ("transition_matrix_workspace", "transition_common"),
+            ("biorthogonal_subshell_layout", "biorthogonal_common"),
+            ("jj_tensor_coupling_tables", "spin_angular"),
+        ):
+            assert list(lib.glob(f"*/{module}.mod")) == [
+                lib / owner / f"{module}.mod"
+            ], module
+        (work / "consumer.f90").write_text("""program consumer
+    use iso_fortran_env, only: real64
+    use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
+    use grasp_parameters, only: max_radial_points
+    use radial_status, only: match_problem
+    use scf_stopping, only: scf_energy_test, energy_passed
+    implicit none (type, external)
+    integer :: status
+    call allocate_radial_orbital_set(current_radial_orbitals, 1, status)
+    if (status /= 0) error stop "allocation"
+    if (size(current_radial_orbitals%large_components,1) /= max_radial_points) error stop "capacity"
+    if (match_problem(0,12) /= "no_sign_change") error stop "matching"
+    if (scf_energy_test(2,1.0_real64,1.0_real64,1.e-8_real64) /= energy_passed) error stop "stopping"
+end program consumer
+""")
+        subprocess.run(
+            [
+                compiler,
+                f"-I{lib}/relatom_base",
+                f"-I{lib}/core",
+                f"-I{lib}/rmcdhf_common",
+                "consumer.f90",
+                f"-L{lib}",
+                "-lrmcdhf_common",
+                "-lcore",
+                "-lrelatom_base",
+                "-o",
+                "consumer",
+            ],
+            cwd=work,
+            check=True,
+        )
+        subprocess.run([work / "consumer"], cwd=work, check=True)
+
+
+if __name__ == "__main__":
+    check(sys.argv[1], Path(sys.argv[2]).resolve(), sys.argv[3])

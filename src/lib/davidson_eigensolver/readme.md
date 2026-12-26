@@ -134,7 +134,7 @@ $$
 
 ### CI 逐根残差日志
 
-在 RelAtom `7a53c5b` 基础上，`solve_davidson_eigenpairs` 新增可选参数 `report_residuals`，默认关闭。[串行 CI](../../apps/ci-solver/diagonalize_hamiltonian_block.f90) 和 [MPI CI](../../apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) 的 Davidson 路径打开此选项，MPI 仅由 rank 0 输出。串行 MCDHF 沿用默认值。MPI MCDHF 在详细输出或下述检查开启时报告残差。
+在 RelAtom `7a53c5b` 基础上，`solve_davidson_eigenpairs` 新增可选参数 `report_residuals`，默认关闭。[串行 CI](../../apps/ci-solver/serial/diagonalize_hamiltonian_block.f90) 和 [MPI CI](../../apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) 的 Davidson 路径打开此选项，MPI 仅由 rank 0 输出。串行 MCDHF 沿用默认值。MPI MCDHF 在详细输出或下述检查开启时报告残差。
 
 `Davidson initial` 记录首轮，`Davidson restart` 记录子空间压缩后的保留列数，`Davidson final` 记录返回的近似解，包括达到迭代上限（状态码 `2048`）的情况。同一轮只输出一组，最终结果优先。每组逐根写入标准输出并刷新。这里的 `restart` 指迭代内部的子空间重启，与从磁盘恢复 Hamiltonian 矩阵行相互独立。
 

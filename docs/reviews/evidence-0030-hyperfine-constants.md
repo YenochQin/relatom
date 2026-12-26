@@ -17,7 +17,7 @@
 
 ## Ni I 九根、根顺序和相位
 
-固定库内 Ni I 的 28 个电子、16 个轨道、1,042 个 CSF，偶宇称的 J=0、1、2、3、4 块各取 2、1、3、1、2 根。使用夹具指定的 I=1、μ=1 核磁子、Q=1 barn。所测量的是这组给定核矩和电子波函数的性质。分别读取 MCDHF `.mix`、同轨道纯 Coulomb 和 Coulomb+Breit RCI 的 `.cimix`。Breit 算例将横向光子频率缩放为 `1e-6`，关闭真空极化、质量位移和自能。[核参数](../../data/isodata) · [CI 选项与描述符摘要](evidence-0029-lande-g-factors.md)
+固定库内 Ni I 的 28 个电子、16 个轨道、1,042 个 CSF，偶宇称的 J=0、1、2、3、4 块各取 2、1、3、1、2 根。使用夹具指定的 I=1、μ=1 核磁子、Q=1 barn。所测量的是这组给定核矩和电子波函数的性质。分别读取 MCDHF `.mix`、同轨道纯 Coulomb 和 Coulomb+Breit RCI 的 `.cimix`。Breit 算例将横向光子频率缩放为 `1e-6`，关闭真空极化、质量位移和自能。[核参数](https://github.com/YenochQin/relatom/blob/3812644b921c4645a90b922520ef75e98ad8a2cd/data/isodata) · [CI 选项与描述符摘要](evidence-0029-lande-g-factors.md)
 
 - **MCDHF 与纯 Coulomb CI**。每个 J、宇称块内以绝对向量重叠匹配根，再将每个矩阵元乘以两端向量重叠的符号。最小绝对重叠为 0.9999999999999998。七个 J>0 态的对角 A、B 均复现仓库参考值。计入非对角常数，A、B 最大绝对差分别为 2.0e−9、4.0e−9 MHz。报告中共有 76 个 F 分辨矩阵元，其中 55 个为非对角元，最大绝对差为 1.0e−18 Hartree。27 组非对角态对覆盖 ΔJ=0、1、2，同 J 态对另核对了两个方向的厄米对称性。[对角参考](../../data/test.h) · [态对与 F 分量参考](../../data/test.hoffd)
 - **改变存储顺序和相位**。把真实 Coulomb CI 的各块根行逆序，只对 J=2 第 3 根的整个向量变号。它与 J=1 第 1 根之间 F=1 的矩阵元由 −3.3078567821e−8 变为 +3.3078567821e−8 Hartree。串行和双 rank 的报告均在相位对齐后恢复原值。回归比较所有态与态对，使用绝对容差 2e−7 MHz、2e−17 Hartree 及相对容差 2e−10，包含接近零的矩阵元。[匹配及符号回归](../../test/test_hyperfine_constants.py)
@@ -25,13 +25,13 @@
 
 ## 零自旋与工作区
 
-对合法的 I=0、μ=Q=0 输入，原程序在 A 的 MHz 换算及磁偶极约化核矩中均除以 I。Check 的串行及 MPI 1/2/4 ranks 异常退出，Release 返回成功但写出 NaN。共用的换算过程现将零自旋核的超精细作用置零。两种构建的四种布局均给出有限的零 A、B 和空的 F 矩阵元表，电子 Landé 因子仍可读。负自旋输入单独给出诊断。串行例程现在也在返回前释放两块按能级对分配的 Landé 工作数组。[核矩换算](../../src/apps/hyperfine/hyperfine_nuclear_factors.f90) · [串行工作区](../../src/apps/hyperfine/calculate_hyperfine_matrix_elements.f90)
+对合法的 I=0、μ=Q=0 输入，原程序在 A 的 MHz 换算及磁偶极约化核矩中均除以 I。Check 的串行及 MPI 1/2/4 ranks 异常退出，Release 返回成功但写出 NaN。共用的换算过程现将零自旋核的超精细作用置零。两种构建的四种布局均给出有限的零 A、B 和空的 F 矩阵元表，电子 Landé 因子仍可读。负自旋输入单独给出诊断。串行例程现在也在返回前释放两块按能级对分配的 Landé 工作数组。[核矩换算](../../src/apps/hyperfine/common/hyperfine_nuclear_factors.f90) · [串行工作区](../../src/apps/hyperfine/serial/calculate_hyperfine_matrix_elements.f90)
 
 ## MPI 归约与复验
 
 对单电子、Ni I MCDHF 和两种固定轨道 CI，在 Check、Release 上各运行串行及 MPI 1/2/4 ranks，共 32 组非零自旋计算。每组的对角和态对报告均与修复前同构建、同布局的报告逐字节相同。跨布局的 A、B 和 F 分量在报告精度内一致。
 
-在另外 24 次观测中，串行及 MPI 2/4 ranks 的临时二进制额外记录了归约前后的五路电子约化矩阵元。用 `math.fsum` 重加局部贡献，与 rank 0 归约结果的最大绝对差如下。与串行最远的一项为 Ni I MCDHF 的 J=4 第 2 根对角电四极元，绝对差 1.24e−14。单电子算例分配到四个 rank 时，最后一个 rank 的所有局部贡献为零。插桩前后的全部报告逐字节相同。[MPI 累加与归约](../../src/apps/hyperfine/calculate_hyperfine_matrix_elements_mpi.f90)
+在另外 24 次观测中，串行及 MPI 2/4 ranks 的临时二进制额外记录了归约前后的五路电子约化矩阵元。用 `math.fsum` 重加局部贡献，与 rank 0 归约结果的最大绝对差如下。与串行最远的一项为 Ni I MCDHF 的 J=4 第 2 根对角电四极元，绝对差 1.24e−14。单电子算例分配到四个 rank 时，最后一个 rank 的所有局部贡献为零。插桩前后的全部报告逐字节相同。[MPI 累加与归约](../../src/apps/hyperfine/mpi/calculate_hyperfine_matrix_elements_mpi.f90)
 
 | 归约分量 | 最大绝对差（归一化前） |
 | --- | ---: |

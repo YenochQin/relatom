@@ -14,11 +14,11 @@
 全部为 48 rank，10 条已观察的开发轨迹，7,980 次变分轨道更新。未启动原子计算。
 两次作业分开评分，不拼成延长轨迹，不做串行对照或跨作业逐位复现声明。
 
-对[原始试解](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)逐点重建
+对[原始试解](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)逐点重建
 S = √q maxᵢ(|ΔPᵢ|+|ΔQᵢ|)，核对峰值点、误差和原双判据连续计数。保持原占据、ACCY = 1.5625e−8、
 能量判据和连续两轮要求。逐步比较原尺度、试解归一与定相、两侧同一梯形内积归一、
 再将新旧两侧分别投影到冻结同 κ 空间的正交补后归一和定相。投影采用两遍正交的冻结基，
-核对[已有 projected_l2](../../src/lib/mcdhf_common/scf_diagnostics.f90)，另算共同支撑和补零全网格峰值。
+核对[已有 projected_l2](../../src/apps/mcdhf/common/scf_diagnostics.f90)，另算共同支撑和补零全网格峰值。
 只接受每个 κ 一条变分轨道且每轮每条一次更新的记录。试解在阻尼前取得，不用已被压小的接受更新作停止量。
 这不是独立的轮末同场方程残差。
 

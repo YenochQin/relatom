@@ -9,7 +9,7 @@
 ## 1. 判据和分母
 
 每个完整轮次取所有变分轨道的 $a_k=\max_a\epsilon_{A,a,k}^\perp$ 和 $h_k=\max_a\eta_{a,k}$。
-两列允许由不同轨道主导，不乘占据权重。保留[实际能量条件](../../src/lib/grasp_shared/scf_stopping.f90)
+两列允许由不同轨道主导，不乘占据权重。保留[实际能量条件](../../src/apps/mcdhf/common/scf_stopping.f90)
 $E_k=[|\bar E_k-\bar E_{k-1}|/|\bar E_k|<10^{-3}\tau]$ 的生产记录。
 第 1 轮没有能量通过资格。令
 

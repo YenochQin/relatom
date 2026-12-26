@@ -11,6 +11,9 @@
 /lib/*
 !/lib/.gitkeep
 
+.transition*.lsj-modules*
+.transition*.lsj-linked*
+
 # Ignore user CMake configuration files
 CMakeLists.user
 

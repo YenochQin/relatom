@@ -8,7 +8,7 @@
 
 ## 1. 两种方法求解的对象
 
-[径向求解入口](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L99)先估计束缚能参数，
+[径向求解入口](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L101)先估计束缚能参数，
 对同一势和源分别积分齐次解 $h$ 和非齐次解 $b$。设 $J$ 为匹配点上小分量的向内值减向外值。
 当 $J(h)\ne0$ 时，连续试探解为
 
@@ -16,12 +16,12 @@ $$
 u=b-\frac{J(b)}{J(h)}h .
 $$
 
-方法 3 直接将 $u$ 交回[轨道改善过程](../../src/apps/mcdhf/improve_orbital.f90#L99)。
+方法 3 直接将 $u$ 交回[轨道改善过程](../../src/apps/mcdhf/serial/improve_orbital.f90#L99)。
 调用方先记录归一化前的 `SC_error`，然后除以 $N=\sqrt{\langle u,u\rangle}$，再阻尼和正交化。
 方法 3 和 4 均统计节点，但都不走方法 1、2 的谱学节点与首振荡重试路径。
 
-[方法 4](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L228)另解一对向外和向内的变分方程，
-匹配后得到 $v$。按[实际赋值](../../src/lib/mcdhf_common/build_variation_source_term.f90#L23)，
+[方法 4](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L230)另解一对向外和向内的变分方程，
+匹配后得到 $v$。按[实际赋值](../../src/apps/mcdhf/common/build_variation_source_term.f90#L23)，
 源来自本次更新前已接纳的 `current_radial_orbitals`，取 $(-Q,P)$ 乘网格雅可比与 $h_{\rm grid}/(2c)$，
 再合并相邻项。它没有直接使用刚拼出的 $u$。因而不能将 $v$ 当作任意状态下 $u$ 的精确能量导数。
 
@@ -33,7 +33,7 @@ A=\langle v,v\rangle,\quad B=2\langle u,v\rangle,\quad C=N^2-1 .
 $$
 
 若 $A>0$ 且 $N<1$，两根异号。代码用稳定的二次公式和
-[峰值位置的相位判断](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L351)选根。
+[峰值位置的相位判断](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L352)选根。
 `energy_step` 用于修改试探 P、Q 和原点参数，未直接加到本轮保存的轨道束缚能上。
 当 $B^2-4AC\le0$ 时，代码采用顶点 $-B/(2A)$。负判别式下顶点并不能达到单位范数。
 Zn I 全轨道试用方法 4 的诊断中，4f 首轮判别式约 −45.88，修正后范数约 1.6732。
@@ -56,12 +56,12 @@ GNU Fortran 16.2.1、ifx 2026.0、AOCC 6.0 的本机 Release 串行和双进程 
 
 每个布局内，后两种包含谱学 1s 的设置生成逐字节相同的波函数和混合文件。
 首轮 1s 第一次试解的节点数已经为零，首振荡为负。方法 3 接受范数约 0.136811 的试探解。
-方法 1 通过[首振荡与节点联合检查](../../src/lib/mcdhf_common/update_trial_orbital_energy.f90#L47)
+方法 1 通过[首振荡与节点联合检查](../../src/apps/mcdhf/common/update_trial_orbital_energy.f90#L47)
 重求能量，接受范数约 1.04125 的解。只改 1s 求解方法即可复现相应谱学对照，
 只改正交分类或整体翻号不足以消除失稳。原反例的额外 1s 节点在第 17 轮才出现。
 
-对上一轮交替误差 $x_j=(-1)^j$，[延迟修正](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90#L21)
-的系数为 $(-2-30-80)/120=-14/15$。[向外递推](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L58)
+对上一轮交替误差 $x_j=(-1)^j$，[延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)
+的系数为 $(-2-30-80)/120=-14/15$。[向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L58)
 中相邻点的主差分系数为 −2。在未阻尼的平滑内区忽略相邻系数变化，再经过归一化，
 局部增益绝对值约为 $G=7/(15N)$。首轮只在 1s 大分量的第 80–270 点注入交替信号，
 幅值分别为 $10^{-10},-10^{-10},10^{-12}$。第二轮预测 4.164877，
@@ -105,7 +105,7 @@ $4.74\times10^{-9}$ Eh/rad。步长 $10^{-4}$ 时增长型约 $2.50\times10^{-8}
 对应的 `.wfn`、`.mix` 与各自正式程序逐字节一致。Ni I、Ge I 在本次设置中为谱学对照，
 并不检验关联轨道误触发率。对 Zn I 全部方法 3 更新均试用方法 4 时，两套输入均限步 100 轮。
 
-[当前调用方](../../src/apps/mcdhf/improve_orbital.f90#L78)遇到径向求解失败可能转到方法 2，
+[当前调用方](../../src/apps/mcdhf/serial/improve_orbital.f90#L78)遇到径向求解失败可能转到方法 2，
 这会引入谱学节点约束。原型为可选的第二候选单独设置拒绝路径。MPI 由 rank 0 广播决定，
 任一进程拒绝则全体丢弃候选。故意使 GNU 的选根返回失败，以及仅让 rank 1 拒绝时，
 4∶1 的最终文件均与未切换对照逐字节一致。该对照本身会失稳，回退只证明未引入额外污染。
@@ -114,7 +114,7 @@ $4.74\times10^{-9}$ Eh/rad。步长 $10^{-4}$ 时增长型约 $2.50\times10^{-8}
 ## 5. 只靠切换无法处理的阻尼相消
 
 固定旧轨道权重 0.5 时，首轮 1s 的归一化试探解与旧轨道的重叠约 −0.9990968。
-[线性混合](../../src/lib/mcdhf_common/damp_orbital_update.f90#L40)后的范数约为
+[线性混合](../../src/apps/mcdhf/common/damp_orbital_update.f90#L40)后的范数约为
 $\sqrt{(1+S)/2}=0.02125$。两候选均在相消后才触发，24 轮仍限步。
 临时在阻尼前把负重叠的试探解整体翻相，持续型第 19 轮由能量退出，增长型仍限步。
 只翻相而不切换也限步。同一组从首轮直接试用方法 4 则第 14 轮由能量退出。
@@ -125,9 +125,9 @@ $\sqrt{(1+S)/2}=0.02125$。两候选均在相消后才触发，24 轮仍限步�
 ## 6. 可选保护与正式入口回归
 
 在 `4272dea` 基础上给两个入口增加[关联轨道保护](../../src/apps/mcdhf/README.md#关联轨道保护)，通过 `p` 对话的第四项选择 `guarded`，
-默认 `standard`。本轮采用持续型触发条件。每条轨道的[独立历史](../../src/lib/grasp_shared/scf_iteration_state.f90)
+默认 `standard`。本轮采用持续型触发条件。每条轨道的[独立历史](../../src/apps/mcdhf/common/scf_iteration_state.f90)
 随 SCF 入口重置。首次接受后每次仍先保存方法 3 解，再从同一势和原束缚能参数重新试用方法 4。
-在[候选选择](../../src/lib/mcdhf_common/radial_trial_control.f90)后才计算 SC_error、更新阻尼历史及正交化。
+在[候选选择](../../src/apps/mcdhf/common/radial_trial_control.f90)后才计算 SC_error、更新阻尼历史及正交化。
 拒绝时恢复试探 P/Q、原点参数、能量、末点、匹配点、节点及相位计数。MPI 由 rank 0
 发布重试或翻相决定，任一进程拒绝候选时统一回退。
 

@@ -6,7 +6,7 @@ program scf_phase
     use scf_phase_analysis, only: parse_probe,valid_probe,phase_sign,label_sign,finite_ratio,energy_condition, &
         report_match, report_propagation
     use radial_grid_state, only: transformed_grid_step,radial_derivative_over_radius
-    use radial_dirac_workspace, only: large_equation_coefficients,small_equation_coefficients
+    use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
     use orbital_csf_basis, only: orbital_kappa
     implicit none (type,external)
     integer, parameter :: order(*) = [26,28,27,21,20,23,22,25,24]

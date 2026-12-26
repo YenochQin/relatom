@@ -21,7 +21,7 @@
   自定义值 `100000` 在旧的 `F16.10` 字段中溢出，现在显示为 `100000.0000000000`。
   定点数超过剩余 44 列时改用科学计数法。[交互预览](../../src/apps/wfn-estimator/write_initial_wavefunction_summary.f90)
   按制表符展开后的列数折行，保留完整来源文件名。
-- [SCF 标题](../../src/lib/mcdhf_common/scf_iteration_output.f90)保留一至三位迭代号的对齐方式。
+- [SCF 标题](../../src/apps/mcdhf/common/scf_iteration_output.f90)保留一至三位迭代号的对齐方式。
   从第 1000 轮开始按实际位数显示，避免出现 `Iteration number ***`。
 
 以下两组计数分别取自 OpenMP 转换和双进程 MPI 启动。
@@ -106,7 +106,7 @@ MPI 版由 rank 0 报告试探能量下限重置。具体样例和验收要求�
 | --- | --- | --- |
 | 一 | 统一启动时间、输入模板、实际 CSF 路径和分隔线。保留结束时间与耗时，兼容旧日志。 | [共享终端输出](../../src/lib/core/terminal_output.f90)和[状态工作流](../../test/test_state_workflow.py)覆盖长状态名、结束状态和失败分支。 |
 | 二 | 整理角系数统计和混合文件表。MCDHF 与 CI 的对称块总表只列一次，逐块读取 ASF。 | [选态过程](../../src/lib/core/block_level_selection.f90)与管道测试核对读前刷新、顺序和输入校验。[属性工作流](../../test/test_descriptor_pipeline.py)核对初末态标签。 |
-| 三 | 调整核模型、网格、初始轨道摘要和每轮 SCF 更新表。保留实际求解和节点诊断。 | [初始轨道测试](../../test/rwfnestimate/default_grid.py)覆盖点核、有限核和复用波函数。[SCF 表](../../src/lib/mcdhf_common/scf_iteration_output.f90)已纳入[源码快照](../reference/rmcdhf_program_stdout_adjustments_snapshot.json)。 |
+| 三 | 调整核模型、网格、初始轨道摘要和每轮 SCF 更新表。保留实际求解和节点诊断。 | [初始轨道测试](../../test/rwfnestimate/default_grid.py)覆盖点核、有限核和复用波函数。[SCF 表](../../src/apps/mcdhf/common/scf_iteration_output.f90)已纳入[源码快照](../reference/rmcdhf_program_stdout_adjustments_snapshot.json)。 |
 | 四 | 核对各入口的 80 列行宽、能级计数与文件导出。 | [能级测试](../../test/energy-levels/regression.py)覆盖单文件、多文件、宽字符路径、长构型和数值进位。 |
 
 普通能级表的终端内容和导出文件逐字节相同。超长记录仅在终端使用 `  | ` 续行，去掉换行及续行前缀后与导出内容相同。
@@ -363,7 +363,7 @@ matrix_vector_product_count    = 26
  Iteration number   4
 ```
 
-**轨道更新表**。在[共享 SCF 输出过程](../../src/lib/mcdhf_common/scf_iteration_output.f90)中使用单行表头。
+**轨道更新表**。在[共享 SCF 输出过程](../../src/apps/mcdhf/common/scf_iteration_output.f90)中使用单行表头。
 每次轨道更新只占一行。轨道标签左对齐，数值右对齐。`Meth` 列左右各留两个空格，其余列间各留一个空格。
 
 ```text
@@ -386,8 +386,8 @@ Orb.      Energy_(Eh)  Meth  Origin_par.   SC_error   Norm_-_1  Damp Match  Last
 用于追踪相位选择。后者是试探轨道大分量的节点数，径向方法 1 和 2 用它与预期节点数的差更新试探能量。
 保留求解中的相位处理和节点计数，以及径向调试和求解失败时的实际节点数与预期节点数输出。
 
-**试探能量下限重置**。在 `4d2bfad` 中，各 rank 均从 [`improve_orbital_mpi`](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)
-调用 [`solve_radial_orbital`](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。后者在重置分支直接向
+**试探能量下限重置**。在 `4d2bfad` 中，各 rank 均从 [`improve_orbital_mpi`](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90)
+调用 [`solve_radial_orbital`](../../src/apps/mcdhf/common/solve_radial_orbital.f90)。后者在重置分支直接向
 `error_unit` 写入 `reset to lower_trial_energy_bound`，多个 rank 同时触发时会重复报告。
 仅限制这条诊断的写出。串行照常报告，MPI 由 rank 0 保留轨道标签、重置前能量和原因。
 所有 rank 照常重置能量并继续求解。后续迭代、额外轨道更新或重试再次触发时，分别报告。

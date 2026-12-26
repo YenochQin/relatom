@@ -4,7 +4,7 @@
 
 ## 两套轨道和独立对照
 
-取仓库的镍-58 有限核数据，保留两个电子。偶态只含 `1s²`，选 `J=0⁺` 第 1 根并优化 `1s`。奇态含 `1s 2p₁/₂`、`2s 2p₁/₂` 两个 CSF，选 `J=1⁻` 第 1 根，优化 `1s` 和 `2p₁/₂`，固定 `2s`。两态在独立目录分别运行 `rwfnestimate`（Thomas–Fermi 初猜）、`rangular` 和串行 `rmcdhf`。网格均为 590 点，`H=0.05`，`RNT=2×10⁻⁶/28` Bohr。偶、奇态分别在第 5、3 轮收敛，能量为 −774.691616542794 和 −488.784604156654 Ha。四组对照逐文件核对并复用同一份 SCF 输出，常规 CTest 则从头生成两态。[核数据](../../data/isodata) · [混合流读取器](../../test/mixing_stream.py) · [径向流读取器](../../test/rmcdhf/compare_rwfn.py)
+取仓库的镍-58 有限核数据，保留两个电子。偶态只含 `1s²`，选 `J=0⁺` 第 1 根并优化 `1s`。奇态含 `1s 2p₁/₂`、`2s 2p₁/₂` 两个 CSF，选 `J=1⁻` 第 1 根，优化 `1s` 和 `2p₁/₂`，固定 `2s`。两态在独立目录分别运行 `rwfnestimate`（Thomas–Fermi 初猜）、`rangular` 和串行 `rmcdhf`。网格均为 590 点，`H=0.05`，`RNT=2×10⁻⁶/28` Bohr。偶、奇态分别在第 5、3 轮收敛，能量为 −774.691616542794 和 −488.784604156654 Ha。四组对照逐文件核对并复用同一份 SCF 输出，常规 CTest 则从头生成两态。[核数据](https://github.com/YenochQin/relatom/blob/3812644b921c4645a90b922520ef75e98ad8a2cd/data/isodata) · [混合流读取器](../../test/mixing_stream.py) · [径向流读取器](../../test/rmcdhf/compare_rwfn.py)
 
 令 `g` 为偶态的 1s，`a,b,p` 为奇态的 1s、2s、2p₁/₂，`v = c₁a + c₂b`。固定角耦合后，偶态和奇态的独立径向乘积分别为 `c₀ g⊗g` 和 `v⊗p`，相应交换项由反对称性确定。独立读取两分量 P、Q，以对数坐标的积分权重 `H(r+RNT)` 计算重叠，并比较变换前后双电子径向乘积的加权 L² 范数差。交叉重叠与矩形单位阵的逐元绝对误差、补偿后的态误差均要求低于 `1e−10`。
 
@@ -28,7 +28,7 @@
 
 ## MPI 归约与复验
 
-普通 MPI 报告提供线强。在两个构建的临时观测副本中，另记录两次 `MPI_Allreduce` 的本地输入与归约后带符号振幅，并在串行相位入口记录舍入前的约化矩阵元。插桩前后的正式报告逐字节一致。按原顺序只有 rank 0 有非零贡献。再把奇态的两个 CSF 与系数一起逆序，并先读奇态，非零贡献全部移到 rank 1。两次归约中各 rank 的结果与本地贡献之和相同，换序后两规范都复现正式报告的六位有效数字。交换读入方向时，未舍入的 Coulomb 矩阵元变化 `5.08e−9` a.u.，Babushkin 变化小于 `2e−17` a.u.。[MPI 角系数分配](../../src/lib/transition_common/transition_angular_generation.f90) · [归约入口](../../src/apps/transition_mpi/rtransition_mpi_main.f90)
+普通 MPI 报告提供线强。在两个构建的临时观测副本中，另记录两次 `MPI_Allreduce` 的本地输入与归约后带符号振幅，并在串行相位入口记录舍入前的约化矩阵元。插桩前后的正式报告逐字节一致。按原顺序只有 rank 0 有非零贡献。再把奇态的两个 CSF 与系数一起逆序，并先读奇态，非零贡献全部移到 rank 1。两次归约中各 rank 的结果与本地贡献之和相同，换序后两规范都复现正式报告的六位有效数字。交换读入方向时，未舍入的 Coulomb 矩阵元变化 `5.08e−9` a.u.，Babushkin 变化小于 `2e−17` a.u.。[MPI 角系数分配](../../src/apps/transition/common/transition_angular_generation.f90) · [归约入口](../../src/apps/transition/mpi/rtransition_mpi_main.f90)
 
 本机环境为 macOS arm64、GNU Fortran 16.2.0、Open MPI 5.0.11、OpenBLAS 0.3.34 LP64，线程数为 1。工作区 `temp/tests/be.UGfXEG/` 中，`inputs/{even,odd}/` 保存独立 SCF 输入和日志，`inputs/SHA256SUMS` 保存 9 份冻结文件的摘要，该清单自身的 SHA-256 为 `dc79473b4edcdb4fc250af1841cb797faa91596bf847f8e1778c84b1a088137d`。各构建与布局目录中的 `comparison.json` 保存测量结果，`probe-{check,release}/` 保存 MPI 正向及换序归约，`phase-{check,release}/elements.json` 保存串行相位与共同轨道的高精度对照。
 

@@ -65,15 +65,16 @@ contains
         use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
         use orbital_csf_basis, only: orbital_count, csf_count, orbital_energy_parameters, orbital_origin_exponents
         use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
-        use csf_block_cutoffs, only: csf_cutoff_by_block
+        use rci_csf_cutoffs, only: csf_cutoff_by_block
         use qed_orbital_cutoffs, only: self_energy_max_principal_n
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use nuclear_potential_state, only: negative_radius_times_potential, first_grid_index_beyond_fermi_c
         use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
             radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use radial_wavefunctions, only: orbitals => current_radial_orbitals, allocate_radial_orbital_set
-        use hamiltonian_correction_flags, only: use_first_order_csf_perturbation, include_normal_mass_shift, &
-            include_specific_mass_shift, include_transverse_interaction, include_vacuum_polarization
+        use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
+        use hamiltonian_correction_flags, only: include_normal_mass_shift, include_specific_mass_shift, &
+            include_transverse_interaction, include_vacuum_polarization
         use breit_frequency_scale, only: transverse_photon_frequency_scale
         character(*), parameter :: path = "rci-header.test"
         integer(int64), parameter :: generation(2) = [7_int64,9_int64]

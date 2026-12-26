@@ -1,6 +1,6 @@
 ! File handoff between the biorthogonal transform and radiative transitions.
 module biorthogonal_state_files
-    use run_report, only: terminal_report, stage_input, stage_biorthogonal
+    use run_report, only: terminal_report, stage_input
     use, intrinsic :: iso_c_binding, only: c_int, c_null_char
     use, intrinsic :: iso_fortran_env, only: iostat_end
     use calculation_state_files, only: state_name_length, state_files, mixing_input_path, files_for_state, orbital_input_path
@@ -27,14 +27,11 @@ module biorthogonal_state_files
 
 contains
     subroutine report_pair_inputs(report, pair, names, include_transformed)
-        use biorthogonal_transition_selection, only: restrict_j_symmetries_flag, selected_initial_two_j_plus_one, &
-            selected_final_two_j_plus_one, selected_initial_j_count, selected_final_j_count
         type(terminal_report), intent(inout) :: report
         type(biorthogonal_pair), intent(in) :: pair
         character(*), intent(in) :: names(2)
         logical, intent(in) :: include_transformed
         character(7), parameter :: roles(2) = [character(7) :: "Initial", "Final"]
-        character(512) :: text
         integer :: side
 
         call report%stage(stage_input)
@@ -57,16 +54,6 @@ contains
                 call report%field(trim(roles(side))//" biorth WFN", pair%transition_files(side)%orbitals)
                 call report%field(trim(roles(side))//" biorth MIX", pair%transition_files(side)%mixing)
             end do
-        else
-            if (restrict_j_symmetries_flag == 0) then
-                call report%field("J symmetries", "All")
-            else
-                write(text, "(*(i0,1x))") selected_initial_two_j_plus_one(:selected_initial_j_count)-1
-                call report%field("Initial 2J", text)
-                write(text, "(*(i0,1x))") selected_final_two_j_plus_one(:selected_final_j_count)-1
-                call report%field("Final 2J", text)
-            end if
-            call report%stage(stage_biorthogonal)
         end if
     end subroutine report_pair_inputs
 

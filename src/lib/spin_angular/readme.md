@@ -24,9 +24,9 @@ H_{LR}^{\mathrm{DC}}=
 +\sum_{abcd,k}V_{LR}^{k}(abcd)\,R^k(abcd).
 $$
 
-$T$ 对应 `shell_coefficients` 输出的单电子权重，$V^k$ 对应 `buffer_mcp_coefficient` 接收的 Coulomb 角向贡献。$I$ 是单电子积分，$R^k$ 是 Slater 双电子径向积分。Coulomb 的 $V^k$ 已含单轨道球张量因子。Breit 由 `collect_breit_angular_coefficient` 按径向积分类型收集。 [RMCDHF 矩阵装配](../../apps/mcdhf/assemble_hamiltonian_block.f90) · [RCI 的 Coulomb/Breit 装配](../../apps/ci-solver/assemble_hamiltonian_block.f90)
+$T$ 对应 `shell_coefficients` 输出的单电子权重，$V^k$ 对应 `buffer_mcp_coefficient` 接收的 Coulomb 角向贡献。$I$ 是单电子积分，$R^k$ 是 Slater 双电子径向积分。Coulomb 的 $V^k$ 已含单轨道球张量因子。Breit 由 `collect_breit_angular_coefficient` 按径向积分类型收集。 [RMCDHF 矩阵装配](../../apps/mcdhf/serial/assemble_hamiltonian_block.f90) · [RCI 的 Coulomb/Breit 装配](../../apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 
-生成 MCP 时，非对角单电子转移的 $T$ 放入通道 31，用排序后的轨道对打包标签。$V^k$ 放入通道 `32+k`，将 $(a,c)$ 和 $(b,d)$ 各自排序，再对两组标签排序并打包。通道 30 保存稀疏结构。串行每块与 MPI 每块每 rank 用各自的稀疏位置索引贡献。 [串行 MCP](../../apps/spin-angular/README.md#串行-mcp-格式) · [MPI MCP](../../apps/spin-angular_mpi/README.md#mpi-mcp-分片格式)
+生成 MCP 时，非对角单电子转移的 $T$ 放入通道 31，用排序后的轨道对打包标签。$V^k$ 放入通道 `32+k`，将 $(a,c)$ 和 $(b,d)$ 各自排序，再对两组标签排序并打包。通道 30 保存稀疏结构。串行每块与 MPI 每块每 rank 用各自的稀疏位置索引贡献。 [串行 MCP](../../apps/spin-angular/README.md#存储和暂存) · [MPI MCP](../../apps/spin-angular/mpi/README.md#存储和暂存)
 
 ## 三角选择、Racah 与 Wigner 符号
 

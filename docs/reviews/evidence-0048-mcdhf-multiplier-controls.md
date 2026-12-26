@@ -84,7 +84,7 @@ Ni I 的 14 份快照中也有至少一个方向越过该边界，但相应原�
 - 实验组按 `3s,3d-,3d,4s` 顺序变分，均为谱学轨道。新增 3s–4s 双变分约束，
   1s–4s 和 2s–4s 保持单边投影。初始广义占据约 2 与 1.458，原串行选择差式。
 - 比较同一串行程序的原分支和固定和式。固定阻尼 0、0.25、0.5 表示每次更新
-  [旧轨道的权重](../../src/lib/mcdhf_common/damp_orbital_update.f90)，不含混合系数阻尼。
+  [旧轨道的权重](../../src/apps/mcdhf/common/damp_orbital_update.f90)，不含混合系数阻尼。
   每轮四条轨道各更新一次，再额外更新一条。固定预算副本只延后正常停止，
   逐轮核对正常退出之前的共同轨迹。独立观察组与未加快照的对照组最终文件逐字节一致。
 
@@ -120,8 +120,8 @@ P/Q 最大差 1.94e−6、8.34e−8。向量比较采用相同 CSF 编号下的�
 
 ## 3. MPI 的额外轨道更新是一项独立控制条件
 
-当全部变分轨道均为谱学轨道时，[串行](../../src/apps/mcdhf/read_eol_average_options.f90#L110)
-初始额外次数为 $\lfloor N_v/4\rfloor$，[MPI](../../src/apps/mcdhf_mpi/read_eol_average_options_mpi.f90#L150)
+当全部变分轨道均为谱学轨道时，[串行](../../src/apps/mcdhf/serial/read_eol_average_options.f90#L111)
+初始额外次数为 $\lfloor N_v/4\rfloor$，[MPI](../../src/apps/mcdhf/mpi/read_eol_average_options_mpi.f90#L150)
 多 4 次。存在变分关联轨道时两者都置零。以下两端都用和式，同一行内固定相同的轨道阻尼。
 左侧保留 MPI 默认额外次数，右侧临时对齐到串行。首轮实际总更新次数从 9 降至 5。
 比较的是各自正常退出时的结果。

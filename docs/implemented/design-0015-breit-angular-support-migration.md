@@ -20,8 +20,8 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 
 映射适用于 [库模块及接口](../../src/lib/breit_angular_support/breit_angular_coefficient_buffer.f90)、
 [静态库默认收集过程](../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90)、
-[串行 RCI 实现](../../src/lib/ci-solver_common/collect_breit_angular_coefficient.f90)和 [MPI RCI 实现](../../src/lib/ci-solver_common/collect_breit_angular_coefficient.f90)。
-轨道命名沿用 [SPEAK](../../src/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/assemble_hamiltonian_block.f90)
+[串行 RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)和 [MPI RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)。
+轨道命名沿用 [SPEAK](../../src/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 按以下顺序读取缓冲区标签，并按类型码选用相应的 Breit 径向积分。
 
 | 原名 | 迁移后 | 含义 |
@@ -39,7 +39,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 ## `CXK`
 
 映射适用于 [共享的径向积分系数模块过程](../../src/lib/breit_angular_support/breit_radial_weights.f90)。
-形参的含义来自原 RCI 实现，以及构造轨道索引和 `2κ` 数组的 [闭芯 Breit 过程](../../src/lib/ci-solver_common/accumulate_closed_shell_breit.f90)。
+形参的含义来自原 RCI 实现，以及构造轨道索引和 `2κ` 数组的 [闭芯 Breit 过程](../../src/apps/ci-solver/common/accumulate_closed_shell_breit.f90)。
 
 | 原名 | 迁移后 | 含义 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 本节及后面两个初次验证小节记录的是仍含旧外部入口的历史迁移版本。
 
 - 使用 GNU Fortran 15.3.0 构建启用 MPI 的 Release 和 Check 配置。Release 全部 110 项 CTest 通过。
-  Check 通过 109 项，`rci_mpi_breit` 在 [ZKF](../../src/lib/ci-solver_common/evaluate_breit_hartree_z.f90#L102) 触发 `SIGFPE`。
+  Check 通过 109 项，`rci_mpi_breit` 在 [ZKF](../../src/apps/ci-solver/common/evaluate_breit_hartree_z.f90) 触发 `SIGFPE`。
   用同一 Check 配置重新链接迁移前的 RCI MPI `TALK` 和 `CXK` 后，复现相同位置的异常。
 - 使用现有 7 个 Ni I `J=0+` CSF 的回归夹具，对照迁移前后的 Release 串行和双进程 MPI 程序。
   Breit 启用和关闭的四组对照中，各自的 `case.cm` 逐字节一致。

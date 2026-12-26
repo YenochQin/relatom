@@ -12,7 +12,8 @@ from pathlib import Path
 from mixing_stream import read_stream
 import struct
 from native_fixture import descriptors
-from test_csf_descriptors import Record, Shell, text_record
+from rci_stream import records
+from test_csf_descriptors import Record, Shell, basic_blocks, text_record, write_fixture
 
 ISODATA = Path(__file__).resolve().parents[1] / "data" / "nucleus.nml"
 
@@ -61,6 +62,42 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         else:
             assert result.returncode != 0 and failure in output, output
         return output
+
+    # Vary the variational subset by block. The restart header, individual
+    # matrix records and the actual retained partners must agree on each cutoff.
+    work = root / "partitions"
+    cutoffs = [1, 2, 2]
+    blocks = basic_blocks()
+    descriptor, _, _ = write_fixture(
+        work, ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], blocks, zero_order_counts=cutoffs
+    )
+    shutil.copyfile(ISODATA, work / "nucleus.nml")
+    run("wfn-estimator", work, "csfs\ny\n2\n*\n")
+    shutil.copyfile(work / "csfs.initial.wfn", work / "csfs.wfn")
+    # MPI reads zero_order_counts from the header. Serial reads the same cutoffs interactively.
+    selection = "y\ncsfs\ny\n" if mpiexec else "n\ncsfs\nn\nn\ny\n1\n2\n2\n"
+    run("ci-solver", work, selection + "n\n" * 6 + "1\n" * len(blocks))
+    levels = read_stream(work / "csfs.cimix", descriptor)
+    assert [(b.csf_count, b.roots) for b in levels] == [(len(block), [1]) for block in blocks]
+    shards = sorted(work.rglob("csfs.rci*.restart"))
+    assert len(shards) == (2 if mpiexec else 1)
+    for rank, shard in enumerate(shards):
+        fields = records(shard)
+        orbitals, = struct.unpack_from("<i", fields[1], 72)
+        assert struct.unpack_from("<4i", fields[5], 8) == (1, *cutoffs)
+        cursor = 7 + 2 * orbitals
+        for block, cutoff in zip(blocks, cutoffs, strict=True):
+            assert struct.unpack("<4i", fields[cursor]) == (len(block), cutoff, rank, len(shards))
+            cursor += 1
+            for row in range(rank + 1, len(block) + 1, len(shards)):
+                payload = fields[cursor]
+                cursor += 1
+                count, = struct.unpack_from("<i", payload)
+                partners = struct.unpack_from(f"<{count}i", payload, 12 + 8 * count)
+                assert partners[-1] == row and all(col <= cutoff for col in partners[:-1])
+                if len(block) == 3 and row == 3:
+                    assert 2 in partners, "the second variational CSF was lost after switching blocks"
+        assert cursor == len(fields)
 
     angular_answers = "case\nn\n" if mpiexec else "case\ny\n"
     for orbital, q, two_j, parity in [("5g", 3, 9, 1), ("6h", 11, 11, -1)]:

@@ -9,10 +9,9 @@ contains
     subroutine initialize_property_radial_grid
         use, intrinsic :: iso_fortran_env, only: input_unit, output_unit, real64
         use grasp_parameters, only: max_radial_points
-        use hamiltonian_correction_flags, only: use_first_order_csf_perturbation
         use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au
         use calculation_input_defaults, only: nondefault_options_flag
-        use first_order_csf_cutoffs, only: first_order_csf_cutoff
+        use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
         use radial_grid_state, only: radial_point_count, radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use yes_no_input, only: read_yes_no

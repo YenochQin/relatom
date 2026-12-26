@@ -3,7 +3,7 @@ program biorthogonal_occupation
     use grasp_parameters, only: max_orbitals
     use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
     use biorthogonal_occupations, only: apply_occupation_factor, occupation_table, prepare_occupations
-    use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
+    use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
     use biorthogonal_subshell_layout, only: kappa_by_group, kappa_group_count, initial_orbitals_by_group, &
         final_orbitals_by_group, initial_core_counts_by_group, final_core_counts_by_group, &
         initial_orbital_counts_by_group, final_orbital_counts_by_group
@@ -43,7 +43,7 @@ program biorthogonal_occupation
     selected_final_two_j_plus_one(1) = 3
     input(:,1) = [1,2,3]
     input(:,2) = [-1,0,-3]
-    transition_block_count = 2
+    basis_block_count = 2
     cumulative_csf_counts(:2) = [2,5]
     kappa_group_count = 1
     initial_core_counts_by_group(1) = 0

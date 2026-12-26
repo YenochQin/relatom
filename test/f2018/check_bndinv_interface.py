@@ -37,7 +37,7 @@ end program bndinv_contract
 
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
-    implementation = root / "src/lib/biorthogonal_common/invert_banded_matrix.f90"
+    implementation = root / "src/apps/biorthtransform/common/invert_banded_matrix.f90"
     source = implementation.read_text()
     # GNU's procedure association check does not compare explicit bounds.
     for name in ("matrix", "inverse_workspace"):

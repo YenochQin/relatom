@@ -42,7 +42,7 @@
 
 #### F1 · 离线回放
 
-MPI 2 均正常结束并写出两个 SUM1 文件。包内脚本要求每个 rank 在合并日志中打印一次 `F1_VERIFIED_ZERO`，但 [MPI 入口](../../src/apps/isotope/isotope_mpi_main.f90) 启用安静工作进程，[启动例程](../../src/lib/mpi/mpi_utilities.f90#L79) 将非根标准输出重定向至 `/dev/null`。四组各见一条，断言阻止后续 MPI 4 启动。服务器未完成 NumPy 回放。本地使用发送包回放器直接读取已有二进制文件，8 组对照均通过。全零事件在探针内检查部分和位型不变后省略，非根零事件计数无法从日志恢复。
+MPI 2 均正常结束并写出两个 SUM1 文件。包内脚本要求每个 rank 在合并日志中打印一次 `F1_VERIFIED_ZERO`，但 [MPI 入口](../../src/apps/isotope/mpi/isotope_mpi_main.f90) 启用安静工作进程，[启动例程](../../src/lib/mpi/mpi_utilities.f90#L79) 将非根标准输出重定向至 `/dev/null`。四组各见一条，断言阻止后续 MPI 4 启动。服务器未完成 NumPy 回放。本地使用发送包回放器直接读取已有二进制文件，8 组对照均通过。全零事件在探针内检查部分和位型不变后省略，非根零事件计数无法从日志恢复。
 
 | 输入 | 模式 | 非零逐级更新 | MPI 2 对串行不同值 / 总数 | 拟合不同值 / 总数 |
 | --- | --- | ---: | ---: | ---: |
@@ -66,9 +66,9 @@ MPI 1 对串行全部逐位一致。MPI 2 的每项贡献一致，逐次局部�
 
 **真实算例统一使用 Ge I。** A–G 和第 11 节的小规模逐项验证采用 VV2 MCDHF 的 o2（奇宇称，2,809 CSF、5 块、16 根）和 e2（偶宇称，600 CSF、3 块、5 根）。以 o2 为主，e2 用于补充和谱线配对。大规模性能测试仅使用第 2 节的 P3 CV+VV AS5 偶宇称 e-RCI。基线与候选版本使用同一组描述符、波函数、混合向量和核参数。
 
-[主程序](../../src/apps/isotope/isotope_mpi_main.f90)读取有序 CSF 基组、径向轨道和混合向量。[计算入口](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90)在构造径向积分表后探测两类缓存。基准使用独立工作目录，两份缓存均缺失，选择不保存，确认两类算符都进入分布式直算。仅关闭保存仍可能命中已有缓存。
+[主程序](../../src/apps/isotope/mpi/isotope_mpi_main.f90)读取有序 CSF 基组、径向轨道和混合向量。[计算入口](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90)在构造径向积分表后探测两类缓存。基准使用独立工作目录，两份缓存均缺失，选择不保存，确认两类算符都进入分布式直算。仅关闭保存仍可能命中已有缓存。
 
-MPI 在两类缓存都缺失且不保存时执行全部直算。仅一类命中且不保存时，下表的直算改造只作用于缺失的算符。需要保存任一类时，[根进程处理两类算符](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90)，使用串行生成或串行回读。所有阶段均保留该分工。
+MPI 在两类缓存都缺失且不保存时执行全部直算。仅一类命中且不保存时，下表的直算改造只作用于缺失的算符。需要保存任一类时，[根进程处理两类算符](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90)，使用串行生成或串行回读。所有阶段均保留该分工。
 
 | 阶段 | MPI 分布式直算 | 串行生成及 MPI 根写 | 回读及其他调用者 |
 | --- | --- | --- | --- |
@@ -121,18 +121,18 @@ B1、B2、C1 和 D 的预期收益仅计入分布式直算，单列公共预处�
 
 ### B1 · 限制行范围
 
-改造前，[普通一体](../../src/apps/isotope/calculate_field_shift_factors_mpi.f90)、[Seltzer](../../src/apps/isotope/calculate_seltzer_field_shift_factors_mpi.f90)和 [SMS](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90)均先遍历全局下三角，再检查总 J 与宇称。这些算符是偶宇称标量，只连接相同 $J^\pi$。基组读者已[构造块末端](../../src/lib/core/csf_full_basis_reader.f90#L81)，MPI 已[广播累计 CSF 数](../../src/lib/mpi/mpi_csf_basis_input.f90#L65)。
+改造前，[普通一体](../../src/apps/isotope/mpi/calculate_field_shift_factors_mpi.f90)、[Seltzer](../../src/apps/isotope/mpi/calculate_seltzer_field_shift_factors_mpi.f90)和 [SMS](../../src/apps/isotope/mpi/calculate_specific_mass_shift_mpi.f90)均先遍历全局下三角，再检查总 J 与宇称。这些算符是偶宇称标量，只连接相同 $J^\pi$。基组读者已[构造块末端](../../src/lib/core/csf_full_basis_reader.f90#L81)，MPI 已[广播累计 CSF 数](../../src/lib/mpi/mpi_csf_basis_input.f90#L65)。
 
 **块内一致性的来源。** [混合文件校验](../../src/lib/core/mixing_file_format.f90#L425)仅比较每块第一个 CSF 的对称性。V3 基组则由[根进程读取](../../src/lib/mpi/mpi_csf_basis_input.f90#L51)，[Fortran 批读取](../../src/lib/core/csf_descriptor_reader.f90#L393)经 [FFI](../../rust/src/descriptor_ffi.rs#L429) 调用 [Rust 逐行校验](../../rust/src/descriptor_reader.rs#L635)，每行的总 2J 与宇称必须匹配块目录。B1 和 B2 共用这一前提。
 
-- [x] 根进程检查目录长度、严格递增的累计边界以及 CSF 和根的总数。使用混合文件和 V3 读取阶段的逐块对应及逐行校验，构造[块视图](../../src/apps/isotope/isotope_direct_blocks.f90)并广播块数及累计根数。各 rank 复用基组读取时广播的累计 CSF 数。
+- [x] 根进程检查目录长度、严格递增的累计边界以及 CSF 和根的总数。使用混合文件和 V3 读取阶段的逐块对应及逐行校验，构造[块视图](../../src/apps/isotope/mpi/isotope_direct_blocks.f90)并广播块数及累计根数。各 rank 复用基组读取时广播的累计 CSF 数。
 - [x] B1 实施时 rank $r$ 处理 $c=r+1+kP$，按全局列推进块游标，可连续跨过多个短块。只有每个 $(2J+1,\pi)$ 在目录中恰好出现一次时才将行上限改为块末端。相邻或分离的重复对称性均回退到原遍历，保留跨块连接。
 - [x] [描述符块长](../../src/lib/core/csf_descriptor_reader.f90#L188)和[混合目录的 CSF 数及根数](../../src/lib/core/mixing_file_format.f90#L386)均须为正。相等的相邻累计边界、零根块、块内混合对称性、维度或身份不匹配由原输入路径拒绝。
 - [x] 合成测试逐 rank 核对原对称性筛选后的有序 $(c,i)$ 序列，覆盖单块、多块、重复对称性、块首列与 rank 不对齐，以及进程数超过列数。无列可处理的 rank 参与归约。
 
 ### B2 · 限制能级范围
 
-[混合文件读者](../../src/apps/isotope/read_mixing_blocks.f90)先清零全局矩阵，再填入各块系数。改造前，[SMS](../../src/apps/isotope/sms_contraction.f90)对全部能级生成权重并逐项收缩，[Seltzer](../../src/apps/isotope/calculate_seltzer_field_shift_factors_mpi.f90)还逐级更新近核剖面。Ge I e-RCI 偶宇称 $J=1$ 块仅 1 个相关能级，原循环遍历 5 个。
+[混合文件读者](../../src/apps/isotope/common/read_mixing_blocks.f90)先清零全局矩阵，再填入各块系数。改造前，[SMS](../../src/apps/isotope/common/sms_contraction.f90)对全部能级生成权重并逐项收缩，[Seltzer](../../src/apps/isotope/mpi/calculate_seltzer_field_shift_factors_mpi.f90)还逐级更新近核剖面。Ge I e-RCI 偶宇称 $J=1$ 块仅 1 个相关能级，原循环遍历 5 个。
 
 - [x] 复用块视图，以累计 CSF 数和累计根数确定起止位置，沿用全局数组、能量平移和根编号。隔离版单独启用 B2 时保留原行遍历和对称性筛选。
 - [x] 混合矩阵先全量清为正零，[读者](../../src/lib/core/mixing_file_format.f90#L532)再按全局步长写入块内系数。输入校验和累计根数确定写入边界，块外保持结构零。块内数值为零的系数仍参与原有运算。
@@ -159,7 +159,7 @@ C1 已实现对角对直接返回。可在 Ge I 输入中识别全基组恒定�
 | 普通与 Seltzer 一体 | 对角，或 $D=2$ 且两个变化轨道各相差 1、$\kappa_a=\kappa_b$ | 同占据的非对角对沿用现有一体排除规则 |
 | SMS | $D\in\{0,2,4\}$ 且每个轨道占据差不超过 2 | $D=0$ 的不同耦合 CSF 仍可有二体贡献 |
 
-- [x] C1 在[应用层预筛](../../src/apps/isotope/isotope_pair_filter.f90)按轨道次序记录列减行的有符号占据差、绝对差之和及转移电子数。对角对直接通过。[普通一体](../../src/apps/isotope/calculate_field_shift_factors_mpi.f90#L62)和 [Seltzer](../../src/apps/isotope/calculate_seltzer_field_shift_factors_mpi.f90#L65)在角生成前检查两个变化轨道的 κ。[SMS](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90#L61)保留同占据不同耦合及异 κ 转移。各算符在超过自身上限时提前返回。
+- [x] C1 在[应用层预筛](../../src/apps/isotope/mpi/isotope_pair_filter.f90)按轨道次序记录列减行的有符号占据差、绝对差之和及转移电子数。对角对直接通过。[普通一体](../../src/apps/isotope/mpi/calculate_field_shift_factors_mpi.f90#L62)和 [Seltzer](../../src/apps/isotope/mpi/calculate_seltzer_field_shift_factors_mpi.f90#L65)在角生成前检查两个变化轨道的 κ。[SMS](../../src/apps/isotope/mpi/calculate_specific_mass_shift_mpi.f90#L61)保留同占据不同耦合及异 κ 转移。各算符在超过自身上限时提前返回。
 - [x] C2 追踪[一体筛选](../../src/lib/core/one_electron_csf_filter.f90)、[二体筛选](../../src/lib/core/two_electron_csf_filter.f90)和[量子数准备](../../src/lib/core/csf_pair_quantum_numbers.f90#L25)。若有 m 个轨道占据变化，每个非零整数差至少贡献 1，故 $m\le D\le4$。外层还逐轨道保证 $|\Delta q_p|\le2$，因此通过 SMS 外层检查的对必然通过共享二体占据筛选。只在显式已验证入口省去被蕴含的检查，不反向推断。其他调用者保留完整检查并共享计算核心。
 - [x] core 由双方均满占据的壳层组成，双方均空的壳层跳过，其他进入 peel。保持轨道次序及其到 peel 位置的映射。每个 CSF 仍独立读取 seniority、子壳量子数和中间耦合。检查重耦合暂存的恢复，禁止直接共享可变工作数组。保留 [core 模式异常](../../src/lib/spin_angular/two_electron_angular_coefficients.f90#L257)和[不支持的占据模式](../../src/lib/spin_angular/two_electron_angular_coefficients.f90#L305)的诊断、输出目标与返回行为。若提前筛选会掩盖诊断，调试模式走原入口。
 
@@ -192,9 +192,9 @@ C1 已实现对角对直接返回。可在 Ge I 输入中识别全基组恒定�
 
 ### D1 实施和合成验证
 
-基线为 `7d8ef54` 加工作树 B1/B2/C1/C2。仅分布式直算在收缩前构建一次[组索引](../../src/apps/isotope/isotope_group_index.f90)。根进程用代表 CSF 引用共享描述符中的完整键，按对称性枚举不重复的无序组对。两类算符均需直算时，从一次 SMS 占据差得到一体允许性。暂存合格边并统计度数，再写入共享的压缩邻接表。每组区间依次为自身、一体允许邻组和其余 SMS 邻组。一体仅取自身的列对角，SMS 取自身全部合法行。组内不同 CSF 独立进入 C2 的角计算。
+基线为 `7d8ef54` 加工作树 B1/B2/C1/C2。仅分布式直算在收缩前构建一次[组索引](../../src/apps/isotope/mpi/isotope_group_index.f90)。根进程用代表 CSF 引用共享描述符中的完整键，按对称性枚举不重复的无序组对。两类算符均需直算时，从一次 SMS 占据差得到一体允许性。暂存合格边并统计度数，再写入共享的压缩邻接表。每组区间依次为自身、一体允许邻组和其余 SMS 邻组。一体仅取自身的列对角，SMS 取自身全部合法行。组内不同 CSF 独立进入 C2 的角计算。
 
-[行遍历](../../src/apps/isotope/isotope_direct_rows.f90)以每个邻组的二分下界初始化最小堆。各 rank 按分到的递增全局列处理，保留分段同对称性间的连接。多共享域、无重复键、预算不足或索引分配失败时统一走 C2。可用 `RELATOM_ISOTOPE_INDEX_MIB` 限制索引预算，0 关闭索引。`RELATOM_MEMORY_REPORT=summary` 输出预算、组数、非连续组数、最大组长、边数、最大度、访问量与构造和释放耗时。
+[行遍历](../../src/apps/isotope/mpi/isotope_direct_rows.f90)以每个邻组的二分下界初始化最小堆。各 rank 按分到的递增全局列处理，保留分段同对称性间的连接。多共享域、无重复键、预算不足或索引分配失败时统一走 C2。可用 `RELATOM_ISOTOPE_INDEX_MIB` 限制索引预算，0 关闭索引。`RELATOM_MEMORY_REPORT=summary` 输出预算、组数、非连续组数、最大组长、边数、最大度、访问量与构造和释放耗时。
 
 **空间。** 先用 Plan 0024 的节点协调器预留各 rank 初始角缓冲和 SMS 权重，再保守地以各 rank 弹性额度的最小值约束整个索引峰值，另受显式上限约束。令 N 为 CSF 数，G 为组数，L 为不同组间的无序边数，P 为进程数，d 为最大度。共享窗口含 $2N+4G+2+2L$ 个默认整数。构造阶段分别核算哈希数组、边扩容时同时存在的两份缓冲和发布时的暂存及窗口，取最大值，再加 P 份各 d 个双整数条目的堆。偏移超过默认整数容量时回退。
 
@@ -206,11 +206,11 @@ C1 已实现对角对直接返回。可在 Ge I 输入中识别全基组恒定�
 
 ### D2 删除电子索引和合成验证
 
-以 `7d8ef54` 加工作树 B1/B2、C1/C2、D1 为对照。[MPI 选路](../../src/apps/isotope/isotope_direct_rows.f90#L56)默认使用 `d1`，设置 `RELATOM_ISOTOPE_INDEX=d2` 启用 D2。各 rank 统一检查选项。D2 在每组只有一个 CSF 时也可减少组对查找。两种方法共用内存预算和 C2 回退，`RELATOM_ISOTOPE_INDEX_MIB=0` 关闭索引。
+以 `7d8ef54` 加工作树 B1/B2、C1/C2、D1 为对照。[MPI 选路](../../src/apps/isotope/mpi/isotope_direct_rows.f90#L56)默认使用 `d1`，设置 `RELATOM_ISOTOPE_INDEX=d2` 启用 D2。各 rank 统一检查选项。D2 在每组只有一个 CSF 时也可减少组对查找。两种方法共用内存预算和 C2 回退，`RELATOM_ISOTOPE_INDEX_MIB=0` 关闭索引。
 
-[构造过程](../../src/apps/isotope/isotope_group_index.f90#L189)仅对占据非零的轨道枚举删除位置。单独一体移除一个电子，SMS 或联合建表移除两个，允许从同一轨道移除两个电子。固定电子数为 N 时，两组逐轨道公共占据的总数为 $N-D/2$。因此 $D=2$ 且 $N\ge 2$ 的组对可同时删去一个相同的旁观电子，联合建表仍能找到所有一体连接。单电子时改用一次删除，保留原 SMS 访问序列。同组连接由 D1 的自身区间处理。
+[构造过程](../../src/apps/isotope/mpi/isotope_group_index.f90#L189)仅对占据非零的轨道枚举删除位置。单独一体移除一个电子，SMS 或联合建表移除两个，允许从同一轨道移除两个电子。固定电子数为 N 时，两组逐轨道公共占据的总数为 $N-D/2$。因此 $D=2$ 且 $N\ge 2$ 的组对可同时删去一个相同的旁观电子，联合建表仍能找到所有一体连接。单电子时改用一次删除，保留原 SMS 访问序列。同组连接由 D1 的自身区间处理。
 
-剩余占据的哈希只生成候选。按当前组号标记已访问的此前组，即使有多个旁观电子，每个无序组对最多核对一次。用实际 J、宇称和 [C1 占据筛选](../../src/apps/isotope/isotope_pair_filter.f90)排除碰撞和不允许的连接，沿用原邻接发布、行归并及角项收缩。若有 R 条删除记录，桶头和记录共需 4R 个默认整数，去重标记复用构造暂存。计入边扩容的共存峰值，发布共享表前释放删除索引。
+剩余占据的哈希只生成候选。按当前组号标记已访问的此前组，即使有多个旁观电子，每个无序组对最多核对一次。用实际 J、宇称和 [C1 占据筛选](../../src/apps/isotope/mpi/isotope_pair_filter.f90)排除碰撞和不允许的连接，沿用原邻接发布、行归并及角项收缩。若有 R 条删除记录，桶头和记录共需 4R 个默认整数，去重标记复用构造暂存。计入边扩容的共存峰值，发布共享表前释放删除索引。
 
 **合成回归。** GNU Fortran 16.2.1、`-O2`，八项 CTest 通过。[定向行序测试](../../test/ris4/isotope_direct_rows_test.f90)另经 `-std=f2018 -O0 -fcheck=all` 双进程检查。四电子夹具中 6 个组产生 27 条双删除记录，15 个异组对中仅检查 6 对，覆盖多个旁观电子、同轨道双删除及预算不足。单电子夹具两种场模式的 SMS 均为零。
 
@@ -227,7 +227,7 @@ D1 和 D2 共 32 组同布局对照，含普通、Seltzer、MPI 1/2/4/8、空 ra
 
 ## 7. E · SMS 仅生成最终秩一贡献
 
-[MPI 直算 SMS](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90#L69) 显式传入 `interaction_type=1` 选择 Coulomb，另用 `output_rank=1` 选择最终输出秩。[通用生成器](../../src/lib/spin_angular/two_electron_angular_coefficients.f90#L11)省略输出秩时保留全秩。E1 在[缓冲写入前](../../src/lib/core/mcp_coefficient_output.f90#L35)筛选，沿用各分支原有角代数和 SMS 末端的阈值、标签检查。E2 在各 Coulomb 最终秩循环内提前跳过不匹配的角计算。
+[MPI 直算 SMS](../../src/apps/isotope/mpi/calculate_specific_mass_shift_mpi.f90#L69) 显式传入 `interaction_type=1` 选择 Coulomb，另用 `output_rank=1` 选择最终输出秩。[通用生成器](../../src/lib/spin_angular/two_electron_angular_coefficients.f90#L11)省略输出秩时保留全秩。E1 在[缓冲写入前](../../src/lib/core/mcp_coefficient_output.f90#L35)筛选，沿用各分支原有角代数和 SMS 末端的阈值、标签检查。E2 在各 Coulomb 最终秩循环内提前跳过不匹配的角计算。
 
 总算符为标量，单电子动量张量的秩为 1。目标是保留通用生成器的最终 $k=1$ 序列。若某项经重耦合得到 $A_1=\sum_K W_{1K}R_K$，内部 $K$ 仍取所有允许值。特别是[固定占据交换项](../../src/lib/spin_angular/fixed_occupations.f90#L256)读取多秩预计算表，不能只构造表的第 1 秩。
 
@@ -242,7 +242,7 @@ D1 和 D2 共 32 组同布局对照，含普通、Seltzer、MPI 1/2/4/8、空 ra
 | [单转移](../../src/lib/spin_angular/single_transfer.f90)及[旁观电子](../../src/lib/spin_angular/spectator_transfer.f90) | 覆盖三次作用在同一子壳层的两种排列，保留旁观壳层和闭壳重排 |
 | [三壳层](../../src/lib/spin_angular/two_electron_three_shell_transfer.f90)与[四壳层](../../src/lib/spin_angular/two_electron_four_shell_transfer.f90) | 逐条追踪直接、交换及 12–34、13–24、14–23 排列。单个排列不允许秩一时，仍检查其他排列 |
 
-- [x] E3 用合成夹具验证[逐项 SMS 收缩](../../src/apps/isotope/sms_contraction.f90#L34)。对标签 $(a,b,c,d)$ 分别核对 $V_{ac}V_{bd}$ 和 $(\widetilde V_{ac}V_{bd}+\widetilde V_{bd}V_{ac})/2$。保留负号、双径向乘积均为零时的跳过、原阈值比较与逐项更新。不得把径向零项判据移入共享角系数生成或缓存发射。
+- [x] E3 用合成夹具验证[逐项 SMS 收缩](../../src/apps/isotope/common/sms_contraction.f90#L34)。对标签 $(a,b,c,d)$ 分别核对 $V_{ac}V_{bd}$ 和 $(\widetilde V_{ac}V_{bd}+\widetilde V_{bd}V_{ac})/2$。保留负号、双径向乘积均为零时的跳过、原阈值比较与逐项更新。不得把径向零项判据移入共享角系数生成或缓存发射。
 - [x] E3 真实输入验收。Ge I VV2 双宇称与两种场模式下逐项核对径向因子、权重、贡献和部分和，见[作业 149](#job149)。
 - [x] E4 合成回归已完成，覆盖两类冷写缓存、分布式直算发射、重复项、径向零项及缓冲峰值，见[合成验证](#e4-synthetic)。
 - [x] E4 真实输入验收。用 G6（`72dd20c`）为同一 Ge I 样本生成参照文件。固定输入、构建和筛选条件，普通及 Seltzer 各自冷写的 ISO-ONEB、ISO-TWOB 必须与 G6 对应文件逐字节一致。另将启用 E 的各 rank 发射序列按全局列恢复，与 G6 解码后秩一序列逐项逐位核对，含重复项和径向零项。若根写仍走通用路径，文件一致只覆盖写入回归，必须另验实际启用 E 的生成器。比较峰值缓冲容量时单独计量。见[作业 149](#job149)。
@@ -436,11 +436,11 @@ MPI 2 仅合并两个部分和，首差已经出现。MPI 4 的 10 元素归约�
 <a id="production-384"></a>
 ### 生产版固定 384 组（2026-12-21）
 
-基于 `3588bdd` 正式采用 B=384 作为新的逐位基线。串行及 MPI 根写按全局列顺序处理，分布式直算和回读按 `mod(mod(c-1,384),P)` 确定列归属。[固定组模块](../../src/apps/isotope/isotope_fixed_groups.f90)为每组保留九个逐级量和可选近核剖面。空组保留正零。相邻组按步长 1、2、4、…、256 合并，奇数尾组直接晋级，合并后才拟合。
+基于 `3588bdd` 正式采用 B=384 作为新的逐位基线。串行及 MPI 根写按全局列顺序处理，分布式直算和回读按 `mod(mod(c-1,384),P)` 确定列归属。[固定组模块](../../src/apps/isotope/common/isotope_fixed_groups.f90)为每组保留九个逐级量和可选近核剖面。空组保留正零。相邻组按步长 1、2、4、…、256 合并，奇数尾组直接晋级，合并后才拟合。
 
-[分布式收集](../../src/apps/isotope/isotope_group_collectives.f90)在根进程原地执行 MPI_Gatherv，按组号映射到接收区，避免额外的全量重排副本。串行和根进程的组载荷为 `384 × 8 × 根数 × (9 + 剖面点数)` 字节，其他 rank 只存本地组。计数越界、已知预算不足或分配失败时显式报错。D1/D2 的索引回退只改变候选行查找。
+[分布式收集](../../src/apps/isotope/mpi/isotope_group_collectives.f90)在根进程原地执行 MPI_Gatherv，按组号映射到接收区，避免额外的全量重排副本。串行和根进程的组载荷为 `384 × 8 × 根数 × (9 + 剖面点数)` 字节，其他 rank 只存本地组。计数越界、已知预算不足或分配失败时显式报错。D1/D2 的索引回退只改变候选行查找。
 
-[一体收缩](../../src/apps/isotope/field_shift_contraction.f90)统一普通及 Seltzer、生成及回读的权重与整对筛选。沿用 F3 的 MPI 阈值和比较方式，包括 Seltzer 剖面检查。串行和根写也会略去 F2 反例中全部矩阵元均不超过阈值的项。角缓存仍在径向筛选之前写入，可沿用既有定宽流。G6 和 F3 B=0 仅作历史对照，SUM1 工具适用于原列轮转基线。
+[一体收缩](../../src/apps/isotope/common/field_shift_contraction.f90)统一普通及 Seltzer、生成及回读的权重与整对筛选。沿用 F3 的 MPI 阈值和比较方式，包括 Seltzer 剖面检查。串行和根写也会略去 F2 反例中全部矩阵元均不超过阈值的项。角缓存仍在径向筛选之前写入，可沿用既有定宽流。G6 和 F3 B=0 仅作历史对照，SUM1 工具适用于原列轮转基线。
 
 本轮只构建和测试合成输入。GNU Fortran 16.2.1、`-O2` 下覆盖串行、MPI 1/2/3/4/5/8、D1/D2、空 rank、400 列跨周期、根写、回读及单缓存命中。120 次对照共 12,870 个 binary64 值及对应报告与同输入同模式的新版串行逐位一致，140 份受检缓存与旧版字节一致。400 列筛选反例采用原 MPI 1 的 B=384 结果作参照。另对照 F2 隔离原型，6 列边界夹具用具有相同有效树的 B=64 参照。首次 MPI 5 测试发现跨周期列跳转错误，修正后通过[布局单测](../../test/ris4/isotope_fixed_groups_test.f90)和[五进程收集](../../test/ris4/isotope_group_collectives_test.f90)。14 项合成 CTest 通过。F3 的 Ge I 时间和数值属于隔离原型。正式版结果见下节。
 
@@ -484,7 +484,7 @@ P3 e-RCI 48 ranks 每种配置正反序各一次。表内为端到端墙钟秒�
 
 ### G1 · 从顺序记录切换到定宽流
 
-迁移前的探测器依靠 Fortran 顺序记录、短记录 `-1`、文件尾 `RISANG01` 身份及 `backspace` 定位。旧读者把读头失败当作循环结束。[新流](../../src/apps/isotope/open_isotope_shift_angular_cache.f90)改用 `access="stream", form="unformatted"`，从头校验身份，按文件长度和尾部计数界定有效载荷。删除旧格式的生产读写分支，不接受旧文件改签名或改名复用，继续忽略 `.ris4`。
+迁移前的探测器依靠 Fortran 顺序记录、短记录 `-1`、文件尾 `RISANG01` 身份及 `backspace` 定位。旧读者把读头失败当作循环结束。[新流](../../src/apps/isotope/common/open_isotope_shift_angular_cache.f90)改用 `access="stream", form="unformatted"`，从头校验身份，按文件长度和尾部计数界定有效载荷。删除旧格式的生产读写分支，不接受旧文件改签名或改名复用，继续忽略 `.ris4`。
 
 小端、有符号定宽整数、IEEE 754 binary64，字段紧邻，无 Fortran 记录标记、隐式填充或字符串尾 NUL。下表以字节为单位，从 0 计偏移。Fortran 的 `pos=` 使用偏移加 1，位置和长度计算全程 int64。读写前检查存储单元、字段宽度和浮点表示，按原始字节核对字节序标记，避免运行库自动换序掩盖不兼容文件。
 
@@ -519,9 +519,9 @@ P3 e-RCI 48 ranks 每种配置正反序各一次。表内为端到端墙钟秒�
 ### G2 · 完整切换生产者与消费者
 
 - [x] 在 [isotope 共用构建](../../src/apps/isotope/CMakeLists.txt)中统一实现探测、创建、写对头、写贡献、完成与发布、打开与校验、逐项读取及放弃。同步核对[独立测试目标](../../test/CMakeLists.txt#L152)。每个算符持有自己的文件单元和计数，明确关闭责任，避免完成后重复关闭。无缓存且不保存时不创建暂存文件。
-- [x] 切换[串行主流程](../../src/apps/isotope/calculate_isotope_shifts.f90#L169)及 [MPI 探测、根写和各 rank 重开](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L194)。根进程完整验证后再确认命中。重开时重新核对身份、长度和完成信息，消费时核对结构，禁止从头部当作第一对读取。读错不能作为正常结束。避免错误分支使其他 rank 卡在屏障或归约。
-- [x] 同步改造[普通一体](../../src/apps/isotope/calculate_field_shift_factors.f90#L98)、[高阶一体](../../src/apps/isotope/calculate_seltzer_field_shift_factors.f90#L111)和[串行 SMS](../../src/apps/isotope/calculate_specific_mass_shift.f90#L80)的实际写入。核对三个 MPI 直算例程中残留的写语句及调用者，清除旧顺序写法，禁止开启并行写同一文件。SMS 必须在依赖径向值的跳过条件之前决定发射。
-- [x] 同步迁移六个读者。普通一体[串行](../../src/apps/isotope/read_field_shift_factors.f90)和 [MPI](../../src/apps/isotope/read_field_shift_factors_mpi.f90)，Seltzer [串行](../../src/apps/isotope/read_seltzer_field_shift_factors.f90)和 [MPI](../../src/apps/isotope/read_seltzer_field_shift_factors_mpi.f90)，SMS [串行](../../src/apps/isotope/read_specific_mass_shift.f90#L34)和 [MPI](../../src/apps/isotope/read_specific_mass_shift_mpi.f90#L34)。保留一体逐对清零、二体逐项收缩以及 MPI 先扫描再按列取用的分工。
+- [x] 切换[串行主流程](../../src/apps/isotope/serial/calculate_isotope_shifts.f90#L170)及 [MPI 探测、根写和各 rank 重开](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90#L195)。根进程完整验证后再确认命中。重开时重新核对身份、长度和完成信息，消费时核对结构，禁止从头部当作第一对读取。读错不能作为正常结束。避免错误分支使其他 rank 卡在屏障或归约。
+- [x] 同步改造[普通一体](../../src/apps/isotope/common/calculate_field_shift_factors.f90#L98)、[高阶一体](../../src/apps/isotope/common/calculate_seltzer_field_shift_factors.f90#L111)和[串行 SMS](../../src/apps/isotope/common/calculate_specific_mass_shift.f90#L80)的实际写入。核对三个 MPI 直算例程中残留的写语句及调用者，清除旧顺序写法，禁止开启并行写同一文件。SMS 必须在依赖径向值的跳过条件之前决定发射。
+- [x] 同步迁移六个读者。普通一体[串行](../../src/apps/isotope/common/read_field_shift_factors.f90)和 [MPI](../../src/apps/isotope/mpi/read_field_shift_factors_mpi.f90)，Seltzer [串行](../../src/apps/isotope/common/read_seltzer_field_shift_factors.f90)和 [MPI](../../src/apps/isotope/mpi/read_seltzer_field_shift_factors_mpi.f90)，SMS [串行](../../src/apps/isotope/common/read_specific_mass_shift.f90#L34)和 [MPI](../../src/apps/isotope/mpi/read_specific_mass_shift_mpi.f90#L34)。保留一体逐对清零、二体逐项收缩以及 MPI 先扫描再按列取用的分工。
 - [x] 每份文件仅在要求保存时写入同目录唯一暂存路径，写完尾部并检查写入、关闭与长度后原子替换目标。中断或失败不发布残件，不破坏另一算符的有效文件。缺失、不兼容或截断按原可重算策略处理，权限或设备错误明确报错。命中后若重开校验失败或中途读取失败，全体终止该次消费，禁止用部分和继续重算。
 
 <a id="cache-acceptance"></a>
@@ -547,7 +547,7 @@ P3 e-RCI 48 ranks 每种配置正反序各一次。表内为端到端墙钟秒�
 
 ### G6 · 统一 SMS 收缩与新基线（2026-12-20）
 
-**统一收缩提交 `72dd20c`，改动前基线 `371697a`。** [串行生成](../../src/apps/isotope/calculate_specific_mass_shift.f90#L83)、[MPI 生成](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90#L81)、[串行回读](../../src/apps/isotope/read_specific_mass_shift.f90#L46)和 [MPI 回读](../../src/apps/isotope/read_specific_mass_shift_mpi.f90#L47)均调用 [contract_sms_term](../../src/apps/isotope/sms_contraction.f90#L22)。对每个秩一项先算两个径向乘积，反冲对称和先除以 2，二者同时为零时跳过。将负角系数分别乘入两项后，再乘以该对各能级的混合权重，逐项原序累加。权重按原 MPI 的顺序计算，即先将对角权 1 或非对角权 2 乘到列系数，再乘行系数。每次遍历独立保存最近一对的权重。写者仍在径向零值判断前发射角项。
+**统一收缩提交 `72dd20c`，改动前基线 `371697a`。** [串行生成](../../src/apps/isotope/common/calculate_specific_mass_shift.f90#L83)、[MPI 生成](../../src/apps/isotope/mpi/calculate_specific_mass_shift_mpi.f90#L81)、[串行回读](../../src/apps/isotope/common/read_specific_mass_shift.f90#L46)和 [MPI 回读](../../src/apps/isotope/mpi/read_specific_mass_shift_mpi.f90#L47)均调用 [contract_sms_term](../../src/apps/isotope/common/sms_contraction.f90#L22)。对每个秩一项先算两个径向乘积，反冲对称和先除以 2，二者同时为零时跳过。将负角系数分别乘入两项后，再乘以该对各能级的混合权重，逐项原序累加。权重按原 MPI 的顺序计算，即先将对角权 1 或非对角权 2 乘到列系数，再乘行系数。每次遍历独立保存最近一对的权重。写者仍在径向零值判断前发射角项。
 
 - [x] 作业 147、148 已建立 `72dd20c` 的 VV2 双宇称冷直算基线。串行及 MPI 1/2/3/4、普通和 Seltzer 共 20 组，对应的 factors.bin、适用的 fit.bin 及报告跨作业逐字节一致。缓存路径同版本对照已通过，见[作业 149](#job149)。
 
@@ -655,7 +655,7 @@ RelAtom 在拟合不可积时调用 [bounded_origin](../../src/lib/core/radial_q
 
 **接近 −1 的反例。** 在 r = 0,1,…,5 上令 f = r(1−br²)，b = (2−t)/(8−t)，t = 2^σ。首对比值为 t，原点仍是正则一次幂。后面四个区间构成一个完整面板。σ = −0.999999 时，解析全积分为 −18.74999422，现行两点幂律给出约 +799980.84。σ = −1 时有界回退给出 −18.80，解析值为 −18.75。该构造只检查求积器的条件性，不能据此给 Ge I 设置新的指数截断值。
 
-**起始段的独立复现。** 取有限核 κ = 1 的无源齐次方程，令势函数 Y 和束缚能为零，Q = Br，P = 2cBr²/3。用 Z = 32、B = 180、起始尺度 2e−6/Z。[原点迭代](../../src/lib/core/radial_origin_solution.f90#L146)从 P/r = 0 开始，首轮积分得到 P/r² ≈ cB，恰为解析系数的 1.5 倍。现行停止量乘以第 6 点半径后低于 h⁶，首轮即可退出。[向外递推](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L36)保留第 3 点，从第 4 点起覆盖原点解，13 点差分横跨这个接点。
+**起始段的独立复现。** 取有限核 κ = 1 的无源齐次方程，令势函数 Y 和束缚能为零，Q = Br，P = 2cBr²/3。用 Z = 32、B = 180、起始尺度 2e−6/Z。[原点迭代](../../src/lib/core/radial_origin_solution.f90#L146)从 P/r = 0 开始，首轮积分得到 P/r² ≈ cB，恰为解析系数的 1.5 倍。现行停止量乘以第 6 点半径后低于 h⁶，首轮即可退出。[向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L36)保留第 3 点，从第 4 点起覆盖原点解，13 点差分横跨这个接点。
 
 在该模型下，设前一轮 $P/r=A_nr$。由原点积分方程可得 $A_{n+1}=cB-A_n/2$，不动点为 $2cB/3$，初始 $A_0=0$。首轮停止量约为 $cBr_6^2$。当 h = 0.05 时，该量约为 $7.77\times10^{-12}$，远小于默认的 $h^6=1.5625\times10^{-8}$，即使系数仍有 50% 的相对偏差。
 
@@ -687,7 +687,7 @@ h = 0.05 时将 B 放大 10⁵ 倍，原式第 2 点 P 的比值变为 1.00781�
 | e2 | 4f 两个分支 | 49 / 49 | 均通过 | 196 / 196 | 6.20e−8 |
 | o2 | 4f 两个分支 | 165 / 165 | 均通过 | 660 / 660 | 2.73e−11 |
 
-**两种收敛判据必须分开。** 原点内迭代只决定前六点初解。外层 SCF 的[轨道误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90#L30)在阻尼和正交化前评价。AS0 两版末轮能量均通过，轨道阈值为 1.5625e−8。e0 最大误差均约 8.063e−8，位于 2p₁/₂，o0 均约 1.758e−7，位于 4d₃/₂。最后 20 轮最大误差都已停滞。末轮实际接受的轨道变化很小，两版各轨道 L² 变化最大约 1.08e−14。应进一步核对试探解、阻尼及同 κ 投影各步残差，不能据能量或接受后的变化量追认 AS0 收敛。AS1/2 阈值为 1e−6，所有后代的 `chain_converged` 仍为 false。
+**两种收敛判据必须分开。** 原点内迭代只决定前六点初解。外层 SCF 的[轨道误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90#L30)在阻尼和正交化前评价。AS0 两版末轮能量均通过，轨道阈值为 1.5625e−8。e0 最大误差均约 8.063e−8，位于 2p₁/₂，o0 均约 1.758e−7，位于 4d₃/₂。最后 20 轮最大误差都已停滞。末轮实际接受的轨道变化很小，两版各轨道 L² 变化最大约 1.08e−14。应进一步核对试探解、阻尼及同 κ 投影各步残差，不能据能量或接受后的变化量追认 AS0 收敛。AS1/2 阈值为 1e−6，所有后代的 `chain_converged` 仍为 false。
 
 #### 11.7.1 原点迭代的适用范围
 
@@ -711,7 +711,7 @@ $k=1$ 时误差交替缩小，$k\ge 2$ 时该模态交替放大。后一情形�
 
 #### 11.7.2 第 3→4 点的递推接续
 
-用 $u=P/r^{l+1}$ 或 $Q/r^{\tilde l+1}$，记录 $J_{34}=|u_4-u_3|/\max(|u_3|,|u_4|)$。两版全部跟踪记录中，[向外递推](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L36)均保留第 2、3 点。第 4 点起覆盖初解。以 e0 最后一次 2p₁/₂ 非齐次求解为例，Base 的 P/r² 从第 3 点 24952.875 接到第 4 点 18244.416，覆盖前第 4 点为 24952.874。Scaled 相应为 16635.247875、16635.248133 和 16635.248148。该次非齐次接续的相对跳量由 0.268845 降至 1.55e−8，齐次接续由 0.243507 降至 0.002734。最终轨道与单次试探解分开评价。
+用 $u=P/r^{l+1}$ 或 $Q/r^{\tilde l+1}$，记录 $J_{34}=|u_4-u_3|/\max(|u_3|,|u_4|)$。两版全部跟踪记录中，[向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L36)均保留第 2、3 点。第 4 点起覆盖初解。以 e0 最后一次 2p₁/₂ 非齐次求解为例，Base 的 P/r² 从第 3 点 24952.875 接到第 4 点 18244.416，覆盖前第 4 点为 24952.874。Scaled 相应为 16635.247875、16635.248133 和 16635.248148。该次非齐次接续的相对跳量由 0.268845 降至 1.55e−8，齐次接续由 0.243507 降至 0.002734。最终轨道与单次试探解分开评价。
 
 | AS2 输出轨道 | 分量 | e2 Base → Scaled | o2 Base → Scaled |
 | --- | --- | ---: | ---: |
@@ -775,7 +775,7 @@ Base 共 35,254 次，均在第 1 轮通过绝对判据。e1 多跑一轮导致�
 
 #### 11.8.3 第 3→4 点接续
 
-沿用第 11.7.2 节的相对跳量 J₃₄。全部记录均确认[向外递推](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L36)没有改写第 2、3 点。下表为**最终保存的 e2 轨道**，两候选在所列精度上一致。
+沿用第 11.7.2 节的相对跳量 J₃₄。全部记录均确认[向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L36)没有改写第 2、3 点。下表为**最终保存的 e2 轨道**，两候选在所列精度上一致。
 
 | 轨道 | 正则化分量 | Base | Direct | Relax |
 | --- | --- | ---: | ---: | ---: |
@@ -962,9 +962,9 @@ Start7 保留了准确的第 4 点，但其 6→7 跳量接近 Direct 同区间�
 
 #### 11.11.1 共享路径与已有证据
 
-[径向求解](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L195)在匹配前调用原点初始化和向外递推。改变接续会改变试探轨道，可能进一步影响阻尼、正交投影、SCF 停止轮次及下一层初猜。反过来，改变 MCDHF 更新顺序、阻尼、同 κ 投影、裁尾或父层放行条件，会改变性质程序使用的 P/Q 和混合向量。即使 NMS 代码不变，导数、接触密度和场因子也可能变化。仅离线重读固定文件、调整结果展示或提高报告传递精度不会反向改变已保存的轨道。
+[径向求解](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L197)在匹配前调用原点初始化和向外递推。改变接续会改变试探轨道，可能进一步影响阻尼、正交投影、SCF 停止轮次及下一层初猜。反过来，改变 MCDHF 更新顺序、阻尼、同 κ 投影、裁尾或父层放行条件，会改变性质程序使用的 P/Q 和混合向量。即使 NMS 代码不变，导数、接触密度和场因子也可能变化。仅离线重读固定文件、调整结果展示或提高报告传递精度不会反向改变已保存的轨道。
 
-**作业 154 的补充核查。** 取六组 AS0 末轮中最大残差轨道的最后一次更新。原始 [SC_error](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90#L30) 是试探解与旧轨道的逐点最大分量差之和乘占据权重平方根，在[阻尼和正交化前](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90#L112)计算。下表后三列为[阶段日志](../../src/lib/mcdhf_common/scf_diagnostics.f90#L218)对本次更新前轨道的 P/Q 联合 L² 距离。两类指标的定义不同，不能直接相除作为改善倍数。
+**作业 154 的补充核查。** 取六组 AS0 末轮中最大残差轨道的最后一次更新。原始 [SC_error](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90#L30) 是试探解与旧轨道的逐点最大分量差之和乘占据权重平方根，在[阻尼和正交化前](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90#L112)计算。下表后三列为[阶段日志](../../src/apps/mcdhf/common/scf_diagnostics.f90#L219)对本次更新前轨道的 P/Q 联合 L² 距离。两类指标的定义不同，不能直接相除作为改善倍数。
 
 | 轨道与轮次 | 原始 SC_error | 归一化试探 L² | 阻尼后 L² | 正交化后 L² 范围 |
 | --- | ---: | ---: | ---: | ---: |
@@ -973,7 +973,7 @@ Start7 保留了准确的第 4 点，但其 6→7 跳量接近 Direct 同区间�
 
 六组都出现原始误差超限、正交化后更新很小的现象。e0 的有效末点从阻尼后的 393 变成正交化后的 391，o0 两阶段均为 422。需分离归一化、同 κ 投影及有效末点变化。仅凭这些记录无法断定平台完全由投影引起。尤其 o0 采用 0.72 的旧轨道权重，实际阻尼后再正交的结果不能代替 P3a 所需的同场、未阻尼、固定 CI 与伙伴的独立试解。保留历史 `joint2` 停止标签。原点振幅指标、相邻网格点跳量和全域轨道响应分别评价，不互相替代。
 
-**诊断口径。** [现有区间缺陷](../../src/lib/wavefunction_quality/radial_equation_defects.f90#L64)从第 3 点起按原梯形方程及延迟修正重建。对 P38、S38，面板区和过渡区的该值只能表示与旧方程的差异。另报面板原方程残差、平滑区加权方程残差及恢复原递推后的区间缺陷，并保留独立导数检查。若探针和生产路径使用不同的原点或递推方案，须标明差别。
+**诊断口径。** [现有区间缺陷](../../src/apps/mcdhf/common/radial_equation_defects.f90#L65)从第 3 点起按原梯形方程及延迟修正重建。对 P38、S38，面板区和过渡区的该值只能表示与旧方程的差异。另报面板原方程残差、平滑区加权方程残差及恢复原递推后的区间缺陷，并保留独立导数检查。若探针和生产路径使用不同的原点或递推方案，须标明差别。
 
 #### 11.11.2 合并前的对照顺序
 
@@ -989,7 +989,7 @@ Start7 保留了准确的第 4 点，但其 6→7 跳量接近 Direct 同区间�
 
 ### 12.1 误差定位
 
-[串行写者](../../src/apps/isotope/calculate_isotope_shifts.f90#L241)和 [MPI 根写者](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90#L355) 把 binary64 写成 `ES20.9E3`，即 10 位有效数字。[读取例程](../../src/apps/isotope/isotope_line_shift_main.f90#L1036)已使用 real64，带显式小数点的输入不会因 `E20.10` 的 10 再丢一位。被写者舍弃的数字无法由读者恢复。随后 [谱线输出](../../src/apps/isotope/isotope_line_shift_main.f90#L120) 的波数为 F12.2，参数与位移为 ES18.7E3，形成第二次量化。
+[串行写者](../../src/apps/isotope/serial/calculate_isotope_shifts.f90#L242)和 [MPI 根写者](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90#L356) 把 binary64 写成 `ES20.9E3`，即 10 位有效数字。[读取例程](../../src/apps/isotope/isotope_line_shift_main.f90#L1036)已使用 real64，带显式小数点的输入不会因 `E20.10` 的 10 再丢一位。被写者舍弃的数字无法由读者恢复。随后 [谱线输出](../../src/apps/isotope/isotope_line_shift_main.f90#L120) 的波数为 F12.2，参数与位移为 ES18.7E3，形成第二次量化。
 
 例：Ge I 接触密度约 31661 a.u.，10 位有效数字的相邻间隔为 1e−5 a.u.。在 Z=32、Δ⟨r²⟩=0.2 fm² 下，一个密度末位相当于约 314.95 Hz。两态相减会暴露各自的舍入误差。第 11.10 节中约 320 Hz 是两份已打印谱线结果之差。
 

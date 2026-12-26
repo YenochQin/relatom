@@ -1,13 +1,8 @@
-add_executable(spin-angular
-    rangular_reuse.f90
-    rangular_input.f90
-    read_calculation_options.f90
-    write_mcp_sparsity_summary.f90
-    compute_mcp_angular_coefficients.f90
-    configure_debug_output.f90
-    open_mcp_outputs.f90
-    rangular_main.f90
-)
-target_link_libraries_Fortran(spin-angular PUBLIC rangular_support spin_angular breit_angular_support core grasp_shared)
-install(TARGETS spin-angular DESTINATION bin/)
-setup_fortran_modules(spin-angular)
+add_subdirectory(common)
+
+if(GRASP_BUILD_SERIAL_APPS)
+    add_subdirectory(serial)
+endif()
+if(TARGET mpi_module)
+    add_subdirectory(mpi)
+endif()

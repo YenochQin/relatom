@@ -14,8 +14,8 @@
 算法 7.1 第 2(e) 步检查组合前的 $|j_P|$。组合后连续只能核对构造。第 3 步看最大 DMAX，书中定义没有占据权重。
 EOL 还要在更新 CI 后核对同一保存态。相邻两轮确认及本项目容差均由 RelAtom 另行研究。
 
-[径向求解器](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L242)的 sourced_jump、homogeneous_jump、factor 对应首次组合。
-[回放输出](../../src/lib/mcdhf_common/scf_radial_assessment.f90#L163)的 jump_q 已计入适用的变分修正和反相。
+[径向求解器](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L244)的 sourced_jump、homogeneous_jump、factor 对应首次组合。
+[回放输出](../../src/apps/mcdhf/common/scf_radial_assessment.f90#L164)的 jump_q 已计入适用的变分修正和反相。
 内迭代会覆盖匹配记录。改变特解为 $u^{(P)}+cu^{(H)}$ 时，$j_P$ 增加 $cj_H$ 而 $\alpha$ 减少 $c$，组合解不变。
 故须固定原点主导系数、源项和能量参数约定，另记方法、匹配点和 $j_H$ 的可分辨性。
 
@@ -38,7 +38,7 @@ EOL 还要在更新 CI 后核对同一保存态。相邻两轮确认及本项目
 
 $A$ 是 WFN 中的原点系数，$N$ 是最终试解归一化前范数。无反相时，方法 1、3 给出
 $\delta_A=(1+\alpha)/N-1=[\alpha-(N-1)]/N$。最后一种写法减少相近数相减的额外损失。
-方法 2、4 分子还需加 $\Delta\epsilon\,\alpha_{\rm var}$，参见[原点写回](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L335)。
+方法 2、4 分子还需加 $\Delta\epsilon\,\alpha_{\rm var}$，参见[原点写回](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L336)。
 缺项不能置零。这里的 $\alpha$ 与旧轨道混合权重无关。
 
 令 $v=u_{\rm trial}/N$，$U$ 为当前轨道以外的同 κ 伙伴，$b=U^TWv$ 为日志中的带符号重叠。
@@ -57,7 +57,7 @@ $\eta=\|(v-Uc)/N_\perp-\phi/N_{\rm old}\|_W$ 取原回放的 eta_full，另查 e
 本批可恢复记录均一次内迭代、无反相、定相为正。近零 $A$、投影秩亏或相位不明时不可沿用相对量。
 Ni 同组变分伙伴在此单列检查中也暂时固定，不能替代联合旋转检查。
 
-[实际投影](../../src/lib/mcdhf_common/scf_radial_assessment.f90#L209)先构造正交基再两遍去除伙伴。
+[实际投影](../../src/apps/mcdhf/common/scf_radial_assessment.f90#L210)先构造正交基再两遍去除伙伴。
 生产求积的起点和原点幂次随被积函数变化，Gram 解是离线近似。复核中最大 Gram 元素偏差 2.38e−13，
 $\sqrt{b^Tc}$ 与 removed_l2 除以 $N$ 的最大绝对差 2.22e−16。
 将系数近似为 $b$、旧范数置一并用日志移除距离复原投影范数，振幅修正最大差 7.11e−15。

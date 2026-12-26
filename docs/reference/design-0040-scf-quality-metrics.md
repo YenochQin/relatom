@@ -36,11 +36,11 @@ $$
   原始网格构造参数或已冻结的轨道列表。
 - [混合文件格式](../../src/lib/core/mixing_file_format.f90)保存基组 SHA-256、块目录、根号、能量和系数。
   `read_mixing_levels` 读回绝对能量。文件没有完整 EOL 权重和轨道哈希，基组一致也不能证明两文件来自同一轮。
-- [串行求解](../../src/apps/mcdhf/run_scf_iterations.f90)和 [MPI 求解](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
-  先保存更新后的轨道再进行块求解。[块求解过程](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)
+- [串行求解](../../src/apps/mcdhf/serial/run_scf_iterations.f90)和 [MPI 求解](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)
+  先保存更新后的轨道再进行块求解。[块求解过程](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)
   可能对本征向量做混合阻尼、定相和 Schmidt 正交化后才写出。必须区分保存态和原始本征对。
 
-[现有快照](../../src/lib/mcdhf_common/scf_snapshot.f90)以 `.context` 绑定文件，以 `.ready` 标记完成。
+[现有快照](../../src/apps/mcdhf/common/scf_snapshot.f90)以 `.context` 绑定文件，以 `.ready` 标记完成。
 下表是长期核验清单，并非现有版本的字段表。本轮只补非默认回放所需控制。新增字段须按版本解析，
 长度和容量先校验再分配，旧档未知项不填默认值。保持 `.wfn`、`.mix` 布局不变。
 
@@ -112,29 +112,29 @@ $$
 ### 4.2 从保存态重建权重、密度和约束
 
 权重按所有目标根全局归一化，不能在各块单独归一。统计权重采用 $2J+1$，等权和用户权重走各自原路径。
-复用[权重读取](../../src/apps/mcdhf/read_eol_level_weights.f90)和
-[权重解析与占据数计算](../../src/apps/mcdhf_mpi/update_scf_mixing_mpi.f90)中的数值部分，剥离交互与打印。
+复用[权重读取](../../src/apps/mcdhf/serial/read_eol_level_weights.f90)和
+[权重解析与占据数计算](../../src/apps/mcdhf/mpi/update_scf_mixing_mpi.f90)中的数值部分，剥离交互与打印。
 
 $$
 D^{(b)}_{rs}=\sum_{k\in b}w_{bk}c_{rk}c_{sk},
 \qquad q_a=\sum_{b,r}D^{(b)}_{rr}\,n_a(r).
 $$
 
-复用 [csf_density_matrix_element](../../src/lib/mcdhf_common/csf_density_matrix_element.f90) 的块内行号、
+复用 [csf_density_matrix_element](../../src/apps/mcdhf/common/csf_density_matrix_element.f90) 的块内行号、
 全局向量偏移和生产收缩次序。按需取元素或分块收缩，不能分配全局稠密 $N_{\rm CSF}^2$ 密度矩阵。
 核对权重和、各块迹、轨道占据数和电子数，闭芯单独计入且只计一次。保留角系数中已有的对称因子，
 不能在密度和收缩两端重复乘二。零占据或过小占据导致除法病态时标记并报告原值，不能用任意小量替代。
 
 1. 按保存的约束轨道对重新计算乘子。检查生产程序首次调用生成轨道对的逻辑，记录实际对表及摘要。
    复原时优先使用原表，避免末轮占据数改变首次建表条件。参考
-   [串行乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)和
-   [MPI 乘子](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)。
+   [串行乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)和
+   [MPI 乘子](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90)。
 2. 对每条变分轨道从同一 $(\Phi,C)$ 计算直接势、交换源、拉格朗日项和非对角项。
-   复用[串行势构造](../../src/apps/mcdhf/build_orbital_potential.f90)与
-   [MPI 势构造](../../src/apps/mcdhf_mpi/build_orbital_potential_mpi.f90)。
+   复用[串行势构造](../../src/apps/mcdhf/serial/build_orbital_potential.f90)与
+   [MPI 势构造](../../src/apps/mcdhf/mpi/build_orbital_potential_mpi.f90)。
    MPI 中按现有约定在局部态对核势和公共约束进行缩放，归约后只保留一份。
-3. MPI 每个快照启动独立的 [density epoch](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90)，
-   只在密度、基组和分区均相同时复用。保留[轨道改善过程](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)
+3. MPI 每个快照启动独立的 [density epoch](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)，
+   只在密度、基组和分区均相同时复用。保留[轨道改善过程](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90)
    中对原点解所需直接系数的归并。记录各 rank 数量、全局唯一伙伴数、实际传入的有效数。
    现行 `maxval(gathered_rank_coefficient_counts)` 与归并后唯一数可能不同，要构造不相交伙伴夹具核查。
    若确有不一致，标记后端重建差异并另立正确性修复，禁止只在一组阻尼实验中改变算法。
@@ -146,10 +146,10 @@ $$
 把同一份冻结快照记为 $X=(\Phi,C,\lambda,\mathrm{controls})$。
 “冻结快照”指一次检查中不接纳任何试解，和模型中固定某条轨道的物理约束分别记录。
 
-1. 从 [improve_orbital](../../src/apps/mcdhf/improve_orbital.f90) 与
-   [improve_orbital_mpi](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90) 提取公共试解阶段。
-   在快照副本上为轨道 $a$ 构造势、[延迟修正](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90)、
-   能量初值和界，执行一次[径向求解](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。
+1. 从 [improve_orbital](../../src/apps/mcdhf/serial/improve_orbital.f90) 与
+   [improve_orbital_mpi](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90) 提取公共试解阶段。
+   在快照副本上为轨道 $a$ 构造势、[延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90)、
+   能量初值和界，执行一次[径向求解](../../src/apps/mcdhf/common/solve_radial_orbital.f90)。
    一次外层试解允许原方法内部的能量和匹配迭代，所有尝试都计数。
 2. 记录方法、能量、匹配点、端点、节点、反相、内迭代和失败原因。主指标使用快照指定的方法。
    需要换方法、重算乘子或退回氢样解时，先标记原试解失败。可另做恢复探针，结果单列。
@@ -157,7 +157,7 @@ $$
 3. 对候选 $u_a$ 先报告原始范数。以同 $\kappa$ 下其余占据或相关轨道构成列矩阵 $U_{-a}$，
    只纳入该试解必须保持正交的方向。用积分内积构成 Gram 矩阵，求解线性方程实施投影，
    不显式求逆。评估全体其余轨道固定时的变化，另记录投影前后差值和被投影掉的范数。
-   生产的[同 κ 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)
+   生产的[同 κ 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)
    会按顺序处理多条轨道，不能直接让它修改下一条探针的输入。
 4. 按以下公式计算投影轨道和固定点偏差。
 
@@ -183,8 +183,8 @@ $$
    用正序、逆序、重复同一轨道及单独进程对照，输入哈希和受保护状态应保持不变。
 
 $\eta_a$ 衡量一次指定更新映射的固定点偏差，依赖方法和约束。生产 `SC_error`
-在[归一化前](../../src/apps/mcdhf/improve_orbital.f90)以占据数平方根加权，并只比较公共支撑，
-见[实现](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)。三者分别报告
+在[归一化前](../../src/apps/mcdhf/serial/improve_orbital.f90)以占据数平方根加权，并只比较公共支撑，
+见[实现](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)。三者分别报告
 试探误差、已接纳步长和独立无阻尼偏差。强阻尼可以压小已接纳步长，不能靠它宣布收敛。
 
 **联合实验的逐轨道记录。** 同时保留生产试解的 $S_a$ 和 $N_a=|\|u_a\|_r-1|$、相邻完整轮末
@@ -196,8 +196,8 @@ $A_a$ 末端外补零，包含同 κ 伙伴引起的间接变化。首轮复用 
 **P0 · 区分保存支撑和试解裁尾。** [作业 111](../reviews/evidence-0076-cd-i-as1-exchange-pair.md)只评价第 100 轮。
 三态最大自身 η 约 2.50e−10，统一裁尾后为 1.23e−13 至 2.62e−13。这个终点不能替代候选停止轮的独立测量。
 
-- **当时已完成** · [共享只读评价](../../src/lib/mcdhf_common/scf_radial_assessment.f90)保留原 `Quality fixed_point` 的 η。
-  [分解例程](../../src/lib/mcdhf_common/scf_eta_decomposition.f90)对保存轨道、试解和同 κ 伙伴按各自有效末点补零，
+- **当时已完成** · [共享只读评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)保留原 `Quality fixed_point` 的 η。
+  [分解例程](../../src/apps/mcdhf/common/scf_eta_decomposition.f90)对保存轨道、试解和同 κ 伙伴按各自有效末点补零，
   取并集末点 $N$。用上式的同一个 $d=s_a\widehat u_a-\widehat\phi_a$，令 $c_i$ 为
   [生产求积](../../src/lib/core/radial_quadrature.f90)对 $d_P^2+d_Q^2$ 的逐点贡献，$N_s$ 为保存末点。
 
@@ -233,8 +233,8 @@ $$
 
 第一项实现为**离散方程缺陷**，直接将保存的 P/Q 代回生产离散方程，不运行轨道试解。
 第二项用独立导数模板交叉核对。先对照[积分系数](../../src/lib/core/radial_dirac_coefficients.f90)、
-[非齐次源](../../src/lib/mcdhf_common/build_radial_inhomogeneous_terms.f90)和
-[向外积分](../../src/lib/mcdhf_common/integrate_radial_outward.f90)逐项确认符号。
+[非齐次源](../../src/apps/mcdhf/common/build_radial_inhomogeneous_terms.f90)和
+[向外积分](../../src/apps/mcdhf/common/integrate_radial_outward.f90)逐项确认符号。
 
 记 $h$ 为变换坐标步长，$r'_i=dr/dt$，$d_i=r'_i/r_i$，
 $k_i=h\kappa_a d_i/2$。以 `orbital_y_potential` 为 $Y_i$，
@@ -259,7 +259,7 @@ e^Q_i=(1-k_{i+1})Q_{i+1}+B_{i+1}P_{i+1}
       -(1+k_i)Q_i+B_iP_i-S_i .
 $$
 
-- 用 $i=3$ 到匹配点前一个区间验证向外递推。对照[向内求解的五带系统](../../src/lib/mcdhf_common/integrate_radial_inward.f90)
+- 用 $i=3$ 到匹配点前一个区间验证向外递推。对照[向内求解的五带系统](../../src/apps/mcdhf/common/integrate_radial_inward.f90)
   单独验证另一侧每一行、首末边界行和匹配点。未经对照的区间不能套用内部公式后宣称覆盖全域。
   分别报告原点条件、匹配缺陷、内部缺陷、尾端截断和被排除区间。不得在 $r=0$ 直接除以半径。
 - 设 $z_i=(P_i,Q_i)^T$，把上式写成 $M^+_{i+1}z_{i+1}-M^-_iz_i-b_i=e_i$。
@@ -267,7 +267,7 @@ $$
   $\rho_a=\|e\|_2/(\|M^+z\|_2+\|M^-z\|_2+\|b\|_2)$，三项分别按区间堆叠。
   另存分子与分母。全零分母或没有有效区间标为不可评价。该量随网格和尺度变化，只在共同离散化下直接比较。
 - 保存的轨道能量参数来自改善过程，阻尼和正交化后可能已不适配最终势。分别用文件参数和
-  [在最终势下重估的参数](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90)求残差，报告两者差值。
+  [在最终势下重估的参数](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90)求残差，报告两者差值。
   重估只在副本进行。两种残差都保留，不能取更小值代替原结果。
 
 **独立导数检查。** 使用[径向导数模板](../../src/lib/core/radial_wavefunction_derivatives.f90)。
@@ -295,10 +295,10 @@ $\Phi_v^TW\delta\Phi_v+\delta\Phi_v^TW\Phi_v=0$。在小模型上选取外空间
 
 ### 4.5 MCDHF 本征对和根追踪
 
-逐块读取原始 $C_b,E_b$。从[串行块求解](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)和
-[MPI 块求解](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)抽取“构造稀疏结构、
-清零、组装、返回平移量”的独立接口。复用[串行组装](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)和
-[MPI 组装](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)，不启动对角化、不写生产输出。
+逐块读取原始 $C_b,E_b$。从[串行块求解](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)和
+[MPI 块求解](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90)抽取“构造稀疏结构、
+清零、组装、返回平移量”的独立接口。复用[串行组装](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)和
+[MPI 组装](../../src/apps/mcdhf/mpi/assemble_hamiltonian_block.f90)，不启动对角化、不写生产输出。
 使用[串行稀疏乘法](../../src/lib/core/sparse_symmetric_matvec.f90)和
 [MPI 稀疏乘法](../../src/lib/mpi/mpi_sparse_matrix_product.f90)按根分批计算
 
@@ -314,7 +314,7 @@ $$
 - 各根报告 $\|r_k\|_2$（Eh）、相对值、最大分量及 CSF 行号、$\mu_k-E_k$、
   $\|H_bc_k-\mu_kc_k\|_2$ 和块内 $\max|C_b^TC_b-I|$。记录 $\sum w_kE_k$ 和
   $\sum w_k\mu_k$。能量和向量经不同后处理时可据此区分能量配对问题和向量本身的偏差。
-- 若需区分 Davidson 误差和系数阻尼，在[原有定相](../../src/lib/mcdhf_common/ci_root_phase.f90)、
+- 若需区分 Davidson 误差和系数阻尼，在[原有定相](../../src/apps/mcdhf/common/ci_root_phase.f90)、
   阻尼和 Schmidt 处理前另存小规模诊断用本征对。保存态始终是主报告，不能用重新求得的向量替换它。
 - 同一正交轨道基组中用绝对重叠矩阵做一对一匹配，并核对块号、根号、LSJ 主成分。近简并根簇报告
   子空间主角和 $\|(I-QQ^T)H_bQ\|_F$，$Q$ 为该簇正交基。不同权重的近简并态仍须核对权重归属。
@@ -400,8 +400,8 @@ $$
 
 ## 2. A · 分解非零平台
 
-[每次改善](../../src/apps/mcdhf/improve_orbital.f90)先求解试探轨道，再测量
-[原始误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)，随后归一化、阻尼和正交化。
+[每次改善](../../src/apps/mcdhf/serial/improve_orbital.f90)先求解试探轨道，再测量
+[原始误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)，随后归一化、阻尼和正交化。
 以 $z$ 为更新前轨道，$u$ 为未归一化试探解，$n$ 为生产求积范数，$v=u/n$。
 保持生产符号时有
 
@@ -414,14 +414,14 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
 两项峰值可能位于不同网格点，不能按峰值比给出误差贡献百分比。两条 6p 在同 κ 投影后步长下降四至五个数量级，
 应单独查明被消除的方向。第 31 轮只是统计窗口起点。
 
-- **当时待验** · **补齐一次改善的中间量。** 在[串行](../../src/apps/mcdhf/improve_orbital.f90)和
-  [MPI](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)按运行、轮次、更新序号、轨道键、试解次数记录。
+- **当时待验** · **补齐一次改善的中间量。** 在[串行](../../src/apps/mcdhf/serial/improve_orbital.f90)和
+  [MPI](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90)按运行、轮次、更新序号、轨道键、试解次数记录。
   区分常规更新、追加改善、方法重试、拒绝和最终接纳。方法 3 估计能量并匹配后单独记录原始范数，
   方法 4 另记变分归一化和回退原因。重复更新不能覆盖前次记录。
 - **当时待验** · **在同一网格点分解误差。** 保留原始公共区间的峰值索引、半径、P/Q 带符号差、占据数及两个分解项，
   在该点重建原始误差。另在补零并集上报告相位对齐后的未加权二范数和最大点差。
   原相位、反相操作及低占据轨道单列，避免相位对齐掩盖生产翻相。
-- **当时待验** · **跟踪约束与裁尾。** 逐个记录[同 κ 伙伴](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)、
+- **当时待验** · **跟踪约束与裁尾。** 逐个记录[同 κ 伙伴](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)、
   投影系数、被移除分量范数、实际正交化顺序和投影前后 Gram 矩阵。比较生产求积和诊断梯形求积。
   保存阻尼后、再归一化后、裁尾前后和整轮末的有效末点、尾部概率与变化量。
   同 κ 多轨道变分时单列由其他轨道改善引起的间接改动。
@@ -433,8 +433,8 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
 
 ### B1. 绑定文件与物理状态
 
-- **当时待验** · 在[串行主循环](../../src/apps/mcdhf/run_scf_iterations.f90)和
-  [MPI 主循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)中，等本轮末次正交化、
+- **当时待验** · 在[串行主循环](../../src/apps/mcdhf/serial/run_scf_iterations.f90)和
+  [MPI 主循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)中，等本轮末次正交化、
   全部块混合写出和密度更新都完成后，先关闭或同步写入，再于下一轮覆盖前发布独立副本。
   初始对角化记作第 0 轮。不能把初始混合流与第 1 轮径向文件配对。
 - **当时待验** · 沿用 Plan 0019 §3.4 的清单。绑定运行和轮次、文件摘要、核模型、完整网格及雅可比、光速、
@@ -449,10 +449,10 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
 
 | 顺序 | 实施位置 | 必须对照的量 |
 | --- | --- | --- |
-| 1 | [串行混合更新](../../src/apps/mcdhf/update_scf_mixing.f90)、[MPI 混合更新](../../src/apps/mcdhf_mpi/update_scf_mixing_mpi.f90) | 用实际交付的系数重建 EOL 权重、逐块密度、占据数、电子数及加权能量，核对根顺序 |
-| 2 | [串行乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)、[MPI 乘子](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 沿用首次建表的约束对，用轮末轨道和占据重算乘子。分别检查冻结–变分、双变分、近等占据和零乘子 |
-| 3 | [串行势](../../src/apps/mcdhf/build_orbital_potential.f90)、[MPI 势](../../src/apps/mcdhf_mpi/build_orbital_potential_mpi.f90) | 按轨道核对直接势 $Y$、交换源 $X^P,X^Q$、拉格朗日项和非对角项。MPI 使用归约后数组，公共项只计一次 |
-| 4 | [密度收缩缓存](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) | 切换快照时重置缓存、文件游标、块尺寸和工作区。空分片也按相同次序参加集体调用 |
+| 1 | [串行混合更新](../../src/apps/mcdhf/serial/update_scf_mixing.f90)、[MPI 混合更新](../../src/apps/mcdhf/mpi/update_scf_mixing_mpi.f90) | 用实际交付的系数重建 EOL 权重、逐块密度、占据数、电子数及加权能量，核对根顺序 |
+| 2 | [串行乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)、[MPI 乘子](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90) | 沿用首次建表的约束对，用轮末轨道和占据重算乘子。分别检查冻结–变分、双变分、近等占据和零乘子 |
+| 3 | [串行势](../../src/apps/mcdhf/serial/build_orbital_potential.f90)、[MPI 势](../../src/apps/mcdhf/mpi/build_orbital_potential_mpi.f90) | 按轨道核对直接势 $Y$、交换源 $X^P,X^Q$、拉格朗日项和非对角项。MPI 使用归约后数组，公共项只计一次 |
+| 4 | [密度收缩缓存](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90) | 切换快照时重置缓存、文件游标、块尺寸和工作区。空分片也按相同次序参加集体调用 |
 
 - **当时待验** · 增加同一轮末状态的只读场导出作参照。不得拼接生产顺序改善时各轨道使用过的不同势。
   从文件重建后逐数组报告最大差、位置及相对范数。先核对同布局，再比较串行与 MPI 1、2、4 进程。
@@ -461,7 +461,7 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
 
 ## 4. C · 对同一个保存态进行三项检查
 
-2026-12-19 已实现[径向评价](../../src/lib/mcdhf_common/scf_radial_assessment.f90)和稀疏逐根复核。
+2026-12-19 已实现[径向评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)和稀疏逐根复核。
 见[微型回归](../reviews/evidence-0060-scf-snapshot-assessment.md)。保存态检查覆盖两套能量的内部残差、
 原点第 2、3 点。T6 接入后检查第 2–6 点，离散区间从第 6→7 点起算。试解单独记录匹配与积分外端。原生产改善的单侧历史、更多失败反例、变分方向和
 实际原子上的阈值仍未验收。保留下文完整验收要求。
@@ -471,8 +471,8 @@ $1.9136\times10^{-9}$。6p 对应两值为 $1.1783\times10^{-9}$ 和 $4.1637\tim
 
 | 检查 | 输入与方法 | 待补的输出和判读 |
 | --- | --- | --- |
-| 无阻尼固定点偏差 $\eta_a$ | 保持其余轨道、根及场不变，单独调用[试解](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。在副本上投影到允许的同 κ 正交补、归一化并对齐相位 | 记录原始、归一化、投影后变化及投影损失。保留无权重的逐轨道最大值。严禁写回轨道或更新阻尼历史 |
-| 离散区间缺陷 $\rho_a$ | 在保存的 P/Q 上调用[残差内核](../../src/lib/wavefunction_quality/radial_equation_defects.f90)。按[原离散系数](../../src/lib/core/radial_dirac_coefficients.f90)核对，使用被检轨道重算[延迟修正](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90) | 区间左端 $3\ldots N-1$。分别报告两分量、分子、尺度、相对值、峰值区间及半径。最后两个区间没有延迟修正 |
+| 无阻尼固定点偏差 $\eta_a$ | 保持其余轨道、根及场不变，单独调用[试解](../../src/apps/mcdhf/common/solve_radial_orbital.f90)。在副本上投影到允许的同 κ 正交补、归一化并对齐相位 | 记录原始、归一化、投影后变化及投影损失。保留无权重的逐轨道最大值。严禁写回轨道或更新阻尼历史 |
+| 离散区间缺陷 $\rho_a$ | 在保存的 P/Q 上调用[残差内核](../../src/apps/mcdhf/common/radial_equation_defects.f90)。按[原离散系数](../../src/lib/core/radial_dirac_coefficients.f90)核对，使用被检轨道重算[延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90) | 区间左端 $3\ldots N-1$。分别报告两分量、分子、尺度、相对值、峰值区间及半径。最后两个区间没有延迟修正 |
 | 导数残差 $R_a$ | 用 13 点中心模板计算 $f=(D_{13}z)/(h r')-F$，$F$ 为连续方程右端。检查 $c\sqrt{\int(f_P^2+f_Q^2)\,dr}$ 和相对值 | 中心 $7\ldots N-6$，积分仅覆盖有效中心。连续方程不加延迟修正。核对步长、雅可比、光速和两个交换源的符号 |
 
 $N$ 是轨道有效末点。两类方程残差都直接代入保存值，不依赖试解结果。
@@ -480,11 +480,11 @@ $N$ 是轨道有效末点。两类方程残差都直接代入保存值，不依�
 两者共享输入场，文件可单独计算的模板差不能替代任何一项方程残差。
 
 - **当时待验** · **分离束缚能滞后。** 对同一份 P/Q 和场，先代入文件参数，再在副本中按
-  [轨道积分](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90)重估参数。保存两个参数、差值和两套完整残差，
+  [轨道积分](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90)重估参数。保存两个参数、差值和两套完整残差，
   核对 $c\,\delta f=(Q,-P)^T\delta\epsilon$。不得只发布较小的一套。
 - **当时待验** · **补足边界。** 分开检验点核和有限核的[原点展开](../../src/lib/core/radial_origin_solution.f90)，
-  在匹配点保留[向外](../../src/lib/mcdhf_common/integrate_radial_outward.f90)与
-  [向内](../../src/lib/mcdhf_common/integrate_radial_inward.f90)的单侧 P/Q 和组合后的连续性。
+  在匹配点保留[向外](../../src/apps/mcdhf/common/integrate_radial_outward.f90)与
+  [向内](../../src/apps/mcdhf/common/integrate_radial_inward.f90)的单侧 P/Q 和组合后的连续性。
   分开记录求解外边界、裁尾末点与网格外端。不能把保存时的末点当成原始向内积分的零边界。
   明列被排除区间，缺单侧数据时仅报告可核验的内部行。
 - **当时待验** · **补足反例。** 在已有[内核测试](../../test/f2018/radial_defects.f90)上增加量纲和符号错误、

@@ -10,11 +10,11 @@
 
 ## 生产行为与兼容边界（原 Plan 0022 §1）
 
-- [共享停止决策](../../src/lib/grasp_shared/scf_stopping.f90)和[配置](../../src/lib/grasp_shared/scf_policy.f90)
+- [共享停止决策](../../src/apps/mcdhf/common/scf_stopping.f90)和[配置](../../src/apps/mcdhf/common/scf_policy.f90)
   已支持 `legacy`、`joint`、`joint2`、`fixed`。当前串行和 MPI 变分 EOL 默认使用 `joint`。
   [历史实验](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)中第 9 轮退出对应 `legacy`，
   `joint` 和 `joint2` 分别在第 18、19 轮退出。复现实验须显式指定模式，勿用“默认”代替实际值。
-- [现有诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)已记录原始试探范数和自洽误差、
+- [现有诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)已记录原始试探范数和自洽误差、
   归一化及投影步长、整轮接纳的 P/Q 变化、逐根能量、混合后本征残差与判据状态。
 - [证据 0056](../reviews/evidence-0056-zn-i-as2-radial-defects.md)已复读第 9–100 轮的 460 次更新，
   并用[制造解及生产积分器](../../test/f2018/radial_defects.f90)检查了给定场的内部残差。
@@ -61,10 +61,10 @@
 
 ### 6.1 现行阻尼策略
 
-`4272dea` 已把两种自适应规则并入[共享 SCF 策略](../../src/lib/grasp_shared/scf_policy.f90)的 `update_damping`。
-[串行](../../src/apps/mcdhf/check_orbital_damping.f90)和 [MPI](../../src/apps/mcdhf_mpi/check_orbital_damping.f90)
+`4272dea` 已把两种自适应规则并入[共享 SCF 策略](../../src/apps/mcdhf/common/scf_policy.f90)的 `update_damping`。
+[串行](../../src/apps/mcdhf/serial/check_orbital_damping.f90)和 [MPI](../../src/apps/mcdhf/mpi/check_orbital_damping.f90)
 的 `check_orbital_damping` 只是该过程的别名。单轨道变化存于轨道基组模块，上次触发的轨道及其变化存于
-[SCF 历史](../../src/lib/grasp_shared/scf_iteration_state.f90)。在状态名后的 `Default settings?` 处回答 `p`
+[SCF 历史](../../src/apps/mcdhf/common/scf_iteration_state.f90)。在状态名后的 `Default settings?` 处回答 `p`
 即可选择策略。MPI 由 rank 0 读取并广播，非默认回答写入 `.rmcdhf.log`，见
 [程序说明](../../src/apps/mcdhf/README.md#scf-数值策略)。草案中的 `--orbital-damping` 开关、
 `orbital_damping_policy` 模块和按程序映射的 `legacy` 不再实施。对照时只切换**轨道阻尼**，
@@ -82,11 +82,11 @@ D1、D2 只在 `orbital_self_consistency_errors(i) > working_tolerance` 时进�
 
 D2 的“连续”按实际进入判断的事件计，不能替换为相邻 SCF 轮次。D1 恰好等于阈值时走衰减分支，
 D2 同轨道乘积恰为零时走增强分支。负系数仍表示固定阻尼，自适应规则不改变它。生产应用以 $d=|D_i'|$
-作旧轨道权重，按[更新过程](../../src/lib/mcdhf_common/damp_orbital_update.f90)同步原点参数、归一化、
+作旧轨道权重，按[更新过程](../../src/apps/mcdhf/common/damp_orbital_update.f90)同步原点参数、归一化、
 反相与尾端裁剪，随后照常正交化。只有 $d>0.01\,\mathrm{working\_tolerance}$ 才执行混合，
 否则直接取归一化试解。事件记录分开保存历史系数、当次传入值、实际混合分支及接纳前后差值。
 
-**默认反弹恢复。** `f06459a` 及后续工作树增加 [adaptive](../../src/lib/mcdhf_common/scf_damping_control.f90)。
+**默认反弹恢复。** `f06459a` 及后续工作树增加 [adaptive](../../src/apps/mcdhf/common/scf_damping_control.f90)。
 串行与 MPI 默认 `adaptive`，显式 `relative` 仅使用 D1。默认路径从 D1 开始，对可调的变分方法 3 关联轨道，按整轮最大原始误差及其同次试解范数判断，
 包括追加更新。已有五轮历史时，若误差达到前五轮最小值与工作容差两者较大者的 64 倍，且同次范数至少为 10，
 下一轮开始使用 0.50 旧列权重。清空检测历史，保持至少 20 轮后再次满足条件可升至 0.75。

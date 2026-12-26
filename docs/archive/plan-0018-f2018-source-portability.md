@@ -66,11 +66,11 @@ P0 是已确认的标准超限。其余项目按实际用途处理，不能从�
 | 基线 | 处理与限制 |
 | --- | --- |
 | 7 个文件共 9 个无后缀实常量，均为 `0.0` | 核对赋值目标后补 `_real64`。覆盖 CI 求解和 MCDHF 迭代的串行与 MPI 版本、同位素线移、JJ2LSJ、稀疏点积。 |
-| 2 处 `float(transfer_order)` | 同步修改[串行](../../src/apps/biorthtransform/transform_ci_coefficients.f90)和 [MPI](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90) 的逆阶乘更新，使用 `real(transfer_order, kind=real64)`。 |
+| 2 处 `float(transfer_order)` | 同步修改[串行](../../src/apps/biorthtransform/serial/transform_ci_coefficients.f90)和 [MPI](../../src/apps/biorthtransform/mpi/transform_ci_coefficients.f90) 的逆阶乘更新，使用 `real(transfer_order, kind=real64)`。 |
 | 112 个文件中 448 次 `dble` 调用 | 按共享库、应用及对应并行路径分批核对，目标为 `real64` 时改用显式 KIND 转换。核查转换发生在乘法、除法或求和之前还是之后，另记可能的整数溢出。 |
 | `dsqrt`、`dabs`、`dlog` 等专用内在函数及 11 个 `_real32` 常量 | 核对实参类型、结果 KIND、泛型解析和中间表达式。等价时用泛型函数，有意使用的精度保留并说明。 |
 
-保留 [SLAMCH 的 real32 返回接口](../../src/lib/grasp_shared/blas_lapack_interfaces.f90)、
+保留 [SLAMCH 的 real32 返回接口](../../src/lib/relatom_base/blas_lapack_interfaces.f90)、
 DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f90)。
 不要借精度整理改变运算次序、阈值、累加顺序或数值算法。确需改变中间精度时单列数值变更与对照。
 
@@ -85,11 +85,11 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 
 1. 按必需输入、正式输出、可重建缓存和临时文件列出打开、读写、定位、关闭及发布路径。
    结合后续读写确定 `action`，保留追加、回绕、覆盖和续算语义。先处理
-   [CI 摘要](../../src/apps/ci-solver/open_summary_file.f90)和
+   [CI 摘要](../../src/apps/ci-solver/serial/open_summary_file.f90)和
    [串行稀疏结构追加](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/write_mcp_sparsity.f90)。
 2. 补齐需要捕获的 `iostat`、`iomsg` 和即时状态检查。仅失败时使用错误消息，报告操作、路径、
    块或通道以及适用的 rank。检查延迟到关闭时才暴露的写入失败，避免发布不完整文件。
-3. 复用[输入错误处理](../../src/lib/grasp_shared/input_error_handling.f90)和
+3. 复用[输入错误处理](../../src/lib/relatom_base/input_error_handling.f90)和
    [MPI I/O 错误处理](../../src/lib/mpi/mpi_io_errors.f90)。把致命错误分支中的普通 `stop`
    改为可识别的失败退出。保留正常退出、预期 EOF 和可选缓存失效后的重算路径。
 
@@ -99,11 +99,11 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 
 ## P1c · 集中外部接口与平台操作
 
-- 将[自然轨道模块](../../src/apps/radial-density/natural_orbitals.f90)的 `DSYEV` 接口移入
-  [blas_lapack_interfaces](../../src/lib/grasp_shared/blas_lapack_interfaces.f90)，调用方用 `only` 导入。
+- 将[自然轨道模块](../../src/apps/radial-density/common/natural_orbitals.f90)的 `DSYEV` 接口移入
+  [blas_lapack_interfaces](../../src/lib/relatom_base/blas_lapack_interfaces.f90)，调用方用 `only` 导入。
   保留 LP64 默认整数、实数精度、数组形状、参数属性和工作区查询。检查串行与 MPI 共同调用路径。
 - 对照 [posix_services](../../src/lib/core/posix_services.f90) 盘点
-  [运行标识的随机源](../../src/apps/ci-solver_mpi/read_ci_options.f90)、worker 的空输出设备和
+  [运行标识的随机源](../../src/apps/ci-solver/mpi/read_ci_options.f90)、worker 的空输出设备和
   [MPI 初始化](../../src/lib/mpi/mpi_runtime.f90)的条件分支。将散落的设备路径依赖收敛到平台或 MPI 服务层，
   保留运行标识生成方式、重定向和启动器显式设置。核心数值过程不引入厂商宏。
 
@@ -119,7 +119,7 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 | 对象 | 计划与验证 |
 | --- | --- |
 | [径向差分权重](../../src/lib/core/radial_stencil_weights.f90)、[约化系数表](../../src/lib/spin_angular/jj_reduced_cfp_j_nine_halves.f90) | 确认无后续写入和可写别名后改为 `parameter`。核对形状、列主序、下界和逐项值。首次调用会修改的表单独处理。 |
-| [串行拉格朗日乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)及 [MPI 实现](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 明确首次调用标志和约束轨道对的共同生命周期。核对轨道阻尼历史、延迟修正初始化及新模型重置。保留各版本既有更新逻辑。 |
+| [串行拉格朗日乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)及 [MPI 实现](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90) | 明确首次调用标志和约束轨道对的共同生命周期。核对轨道阻尼历史、延迟修正初始化及新模型重置。保留各版本既有更新逻辑。 |
 | [Davidson 控制过程](../../src/lib/davidson_eigensolver/davidson_solver_control.f90)的 1 条整过程 `SAVE` | 追踪每个返回点和恢复入口，列出跨调用仍需读取的工作区索引及迭代量。改用具名保存列表或求解实例状态。覆盖首次、继续、提前返回后重启和连续独立求解。 |
 | [JJ2LSJ 控制过程](../../src/apps/jj2lsj/jj2lsj_conversion.f90)的 16 条整过程 `SAVE` | 分离串行控制状态和每次调用的临时量。核对 OpenMP 调用链、线程私有缓存、连续换块和重复变换。 |
 | [Hartree 径向幂缓存](../../src/lib/core/hartree_yz_functions.f90) | 当前仅以张量阶数索引，依赖固定网格。核实网格重建入口，切换网格时显式失效或绑定网格实例。用同阶不同网格及切回原网格的结果对照独立冷启动。 |
@@ -136,9 +136,9 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
 | 文件 | 现状与后续工作 |
 | --- | --- |
 | [Mixing](../../src/lib/core/mixing_file_format.f90) 和[波函数](../../src/lib/core/radial_wavefunction_format.f90) | 已使用 Stream。分别核对宽度、字节序、长度和截断检测，保留现有布局。 |
-| [串行自旋角通道](../../src/apps/mcdhf/connect_mcp_files.f90) | 顺序无格式记录。若需要跨环境传递，设计版本化布局，协调 `spin-angular` 写入、`mcdhf` 读取和比较工具。保留通道号及基组摘要。 |
+| [串行自旋角通道](../../src/apps/mcdhf/serial/connect_mcp_files.f90) | 顺序无格式记录。若需要跨环境传递，设计版本化布局，协调 `spin-angular` 写入、`mcdhf` 读取和比较工具。保留通道号及基组摘要。 |
 | [MPI 自旋角索引](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90) | 已使用 `GMCPIDX1` Stream。保留分片目录、偏移、批次、rank 布局和完成标记，排序临时文件单独评估。 |
-| [CI 续算](../../src/lib/ci-solver_common/rci_restart_records.f90) | 串行和 MPI 仍依赖顺序记录 ABI。明确跨环境恢复需求，保留签名、基组、运行标识、核模型、轨道、矩阵及分片一致性检查。 |
+| [CI 续算](../../src/apps/ci-solver/common/rci_restart_records.f90) | 串行和 MPI 仍依赖顺序记录 ABI。明确跨环境恢复需求，保留签名、基组、运行标识、核模型、轨道、矩阵及分片一致性检查。 |
 | 角向缓存和临时文件 | 可重建缓存明确拒绝或重算条件。同次运行内部的临时文件可保留现有顺序布局。 |
 
 **交付与验收**　先形成逐格式决策表。需要改变磁盘布局时，另写设计，约定版本、字段宽度、
@@ -173,7 +173,7 @@ DLAMCH 的 real64 接口和[默认类型探测](../../test/f2018/storage_bytes.f
   `dsqrt`、`dabs`、`dmax1`、`idnint` 已按目标表达式转换。生产实常量均带 `_real64`，
   `SLAMCH` 仍返回 `real32`。20 个生产常量通过本值、相邻值和不同尺度下的比较检查。
 - 保留原有整数运算边界。例如[双壳层重耦合](../../src/lib/spin_angular/two_subshell_recoupling.f90)
-  和 [Breit 径向积分](../../src/lib/ci-solver_common/transverse_radial_integral.f90)
+  和 [Breit 径向积分](../../src/apps/ci-solver/common/transverse_radial_integral.f90)
   先计算角量子数的整数乘积，再转换为实数。若将来扩大角动量上限，须重新核定乘积范围。
   本次未将默认整数整体提升为 64 位。
 
@@ -241,8 +241,8 @@ GNU Fortran 16.2.1，`f2018-release`，串行、MPI 和 JJ2LSJ OpenMP。在实�
 
 2026-12-14，四进程多块计算暴露了最初回归未覆盖的条件写入问题。某个 rank 遇到的第一对
 非对角 CSF 可以没有保留贡献。原来的单行 IF 跳过了临时通道 30 的写入，随后仍读取未定义的
-`record_status`，会误报 I/O 失败。[串行](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)
-和 [MPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)
+`record_status`，会误报 I/O 失败。[串行](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90)
+和 [MPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)
 现将写入和状态检查放在同一个 IF 块内。保留原有对角项和非零贡献筛选条件。
 
 修正后用相同的基组、AS0 种子和进程布局对照 `69945677496c`。奇偶宇称各两层的四进程计算

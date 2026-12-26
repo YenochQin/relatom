@@ -8,7 +8,7 @@ program rci_matrix_summary
     use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm
     use block_mean_energies, only: mean_energy_by_block
     use level_symmetry_metadata, only: packed_block_symmetries
-    use transition_block_indices, only: level_block_indices
+    use eol_level_blocks, only: level_block_indices
     use selected_level_indices, only: active_level_count, active_level_indices
     use orbital_csf_basis, only: csf_count
     use rci_level_energies, only: write_level_energies

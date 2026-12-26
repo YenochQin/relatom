@@ -5,5 +5,5 @@ add_library(breit_angular_support STATIC
     collect_breit_angular_coefficient.f90
 )
 setup_fortran_modules(breit_angular_support)
-target_link_libraries_Fortran(breit_angular_support PRIVATE grasp_shared core)
+target_link_libraries_Fortran(breit_angular_support PRIVATE relatom_base core)
 install(TARGETS breit_angular_support DESTINATION lib/)

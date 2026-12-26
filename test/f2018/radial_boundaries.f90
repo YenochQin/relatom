@@ -4,12 +4,13 @@ program radial_boundaries
     use ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_negative_inf
     use ieee_exceptions, only: ieee_get_flag, ieee_invalid, ieee_overflow, ieee_divide_by_zero
     use grasp_parameters, only: n=>max_radial_points
-    use radial_status, only: positive_finite,radial_issue,match_problem,binding_problem,check_occupations
+    use radial_status, only: positive_finite, radial_issue, match_problem, binding_problem
+    use scf_occupations, only: check_occupations
     use radial_grid_state, only: radial_grid,radial_grid_derivative,radial_derivative_over_radius, &
         radial_point_count,transformed_grid_step
-    use radial_dirac_workspace, only: large_equation_coefficients,small_equation_coefficients, &
-        large_radial_source,small_radial_source,trial_large_component,trial_small_component, &
-        trial_orbital_last_grid_index,trial_large_origin_parameter
+    use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
+    use radial_dirac_workspace, only: large_radial_source, small_radial_source, trial_large_component, trial_small_component, &
+        trial_orbital_last_grid_index, trial_large_origin_parameter
     use atomic_calculation_state, only: working_tolerance,speed_of_light_au
     use orbital_csf_basis, only: orbital_kappa,orbital_count,orbital_energy_parameters
     use fixed_orbital_flags, only: is_orbital_fixed
@@ -54,7 +55,7 @@ program radial_boundaries
     if (raised) error stop "overflow"
 contains
     subroutine check_tail()
-        use scf_radial_potentials, only: orbital_y_potential
+        use radial_potential, only: orbital_y_potential
         use radial_dirac_coefficients, only: calculate_radial_dirac_coefficients
         use integrate_radial_inward_interface, only: integrate_radial_inward
         use integrate_radial_outward_interface, only: integrate_radial_outward

@@ -101,11 +101,11 @@
 | 关 | 关 | 关 | 55/55 | 55/55 | 55/55 | 239 / 86 | 270 / 105 | 10 → 0 | 17 → 0 |
 | **合计** | | | **788/788** | **788/788** | **788/788** | **3,136 / 988** | **3,568 / 1,300** | **80 → 0** | **180 → 0** |
 
-对 11,040 份严格编译记录，按编译命令、目标与候选源码摘要配对，从原始诊断重算各组清单以及候选汇总。3 个跃迁 `mixing_file`、6 个 RMCDHF 主分量 `ia` 和其余 19 个边界身份合计由 260 次降至 0 次。对每组启用的目标均核对了实际编译记录，识别时也检查了行号移动、重复消息及编译器临时量编号变化。同机两轮相比，每个严格配置的源码清单都新增 `ci_root_phase.f90` 和 `strict_warning_boundaries.f90`。[相位与归一化例程](../../src/lib/mcdhf_common/ci_root_phase.f90) · [边界回归](../../test/f2018/strict_warning_boundaries.f90)
+对 11,040 份严格编译记录，按编译命令、目标与候选源码摘要配对，从原始诊断重算各组清单以及候选汇总。3 个跃迁 `mixing_file`、6 个 RMCDHF 主分量 `ia` 和其余 19 个边界身份合计由 260 次降至 0 次。对每组启用的目标均核对了实际编译记录，识别时也检查了行号移动、重复消息及编译器临时量编号变化。同机两轮相比，每个严格配置的源码清单都新增 `ci_root_phase.f90` 和 `strict_warning_boundaries.f90`。[相位与归一化例程](../../src/apps/mcdhf/common/ci_root_phase.f90) · [边界回归](../../test/f2018/strict_warning_boundaries.f90)
 
 全部告警由 7,012 降至 6,704 次，正确性告警由 2,548 降至 2,288 次。另减少的 48 次一般告警来自文本解析器的两个未使用导入和径向变分求解器的一处实数比较。按目标、源文件、告警选项和消息逐组比较，未发现新增类别或次数上升。剩余 220 个正确性身份可分别配对到上轮的 103 项“当前路径可解释”和 117 项“依赖输入或调用约束”，每项在每个配置中的次数相同。[逐项审查表](../reference/f2018/ec4e727f-correctness-review.tsv)
 
-剩余正确性诊断中有 20 个身份因报告位置变化而更换。19 项仍指向原语句。另 1 项是 MPI CI 测试目标的 `column_ends.dim[0].ubound`（原 `20b013d8feb4918effb1`，现 `3cf748282e68c08b68d4`）。原位置是稀疏读取的数组切片，现位置是初始化 `column_ends(0)`。固定候选的列数经过索引验证，分配范围包含第 0 项，紧邻赋值前的分配失败分支终止计算。该项保留原调用路径解释。[收缩工作区](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) · [输入失败处理](../../src/lib/grasp_shared/input_error_handling.f90)
+剩余正确性诊断中有 20 个身份因报告位置变化而更换。19 项仍指向原语句。另 1 项是 MPI CI 测试目标的 `column_ends.dim[0].ubound`（原 `20b013d8feb4918effb1`，现 `3cf748282e68c08b68d4`）。原位置是稀疏读取的数组切片，现位置是初始化 `column_ends(0)`。固定候选的列数经过索引验证，分配范围包含第 0 项，紧邻赋值前的分配失败分支终止计算。该项保留原调用路径解释。[收缩工作区](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90) · [输入失败处理](../../src/lib/relatom_base/input_error_handling.f90)
 
 8 组 Release 通过原矩阵。16 组 Check/Audit 均在运行 CTest 前记录 `Warning source coverage changed`。用候选自带的同一历史预算独立比较，逐组复现该判定。随后在原构建树补跑的完整 CTest 全部通过。此次原矩阵记录 `full_matrix_acceptance=false`。[矩阵与告警预算流程](../../test/f2018/README.md)
 

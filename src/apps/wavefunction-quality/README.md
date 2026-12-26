@@ -70,12 +70,12 @@ wavefunction-quality inspect --state 017 --input-dir "$snapshot_dir" --output-di
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`wavefunction_quality_main.f90`](wavefunction_quality_main.f90) | 程序入口，执行命令并以评价结果的退出码结束。 |
-| [`wavefunction_quality_command.f90`](wavefunction_quality_command.f90) | 解析参数，检查输入和输出路径，新建报告目录，前后计算输入摘要，调用库中的检查，汇总状态和退出码，最后发布 `summary.json`。 |
+| [`wavefunction_quality_command.f90`](wavefunction_quality_command.f90) | 解析参数，检查输入和输出路径，新建报告目录，前后计算输入摘要，调用轨道和混合文件检查过程，汇总状态和退出码，最后发布 `summary.json`。 |
 | [`inspect_report_tables.f90`](inspect_report_tables.f90) | 按文件顺序写出四张 CSV 表，不可用的值留空。 |
-| [`../../lib/wavefunction_quality/radial_snapshot_inspection.f90`](../../lib/wavefunction_quality/radial_snapshot_inspection.f90) | 读取轨道文件，做逐轨道和网格检查，选择积分方法，计算范数、重叠、径向矩和节点。 |
-| [`../../lib/wavefunction_quality/radial_grid_identification.f90`](../../lib/wavefunction_quality/radial_grid_identification.f90) | 推断核电荷，重建两种默认网格并逐位比较，成功时留下生产网格、导数和求积权重。 |
-| [`../../lib/wavefunction_quality/mixing_snapshot_inspection.f90`](../../lib/wavefunction_quality/mixing_snapshot_inspection.f90) | 逐块读取根号、能量和系数，计算 Gram 误差、范数和主分量。 |
-| [`../../lib/wavefunction_quality/quality_report_format.f90`](../../lib/wavefunction_quality/quality_report_format.f90) | 数值、字符串和 JSON 文档的格式化。 |
+| [`radial_snapshot_inspection.f90`](radial_snapshot_inspection.f90) | 读取轨道文件，做逐轨道和网格检查，选择积分方法，计算范数、重叠、径向矩和节点。 |
+| [`radial_grid_identification.f90`](radial_grid_identification.f90) | 推断核电荷，重建两种默认网格并逐位比较，成功时留下生产网格、导数和求积权重。 |
+| [`mixing_snapshot_inspection.f90`](mixing_snapshot_inspection.f90) | 逐块读取根号、能量和系数，计算 Gram 误差、范数和主分量。 |
+| [`quality_report_format.f90`](quality_report_format.f90) | 数值、字符串和 JSON 文档的格式化。 |
 
 测试见 [`test/wavefunction_quality/test_inspect.py`](../../../test/wavefunction_quality/test_inspect.py)，
 CTest 名称为 `wavefunction_quality_inspect`。

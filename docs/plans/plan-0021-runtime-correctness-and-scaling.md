@@ -86,14 +86,14 @@ $13!=6227020800$。默认 32 位整数在转成浮点数之前已经无法表示
 - [x] 固定有效核电荷与网格，以 $n_r=11,12,13,14$ 覆盖边界。包括 13s/14s、同一 $n$ 的
   $p_{1/2}$ 与 $p_{3/2}$，以及较大 $|\kappa|$ 的安全对照。另测 $n_r=0$。
 - [x] 分别走[氢样估计](../../src/apps/wfn-estimator/estimate_hydrogenic_orbitals.f90)和
-  [径向求解回退](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。在正交化前捕获两径向分量、
+  [径向求解回退](../../src/apps/mcdhf/common/solve_radial_orbital.f90)。在正交化前捕获两径向分量、
   原点系数与截尾位置，避免后续重归一化掩盖错误。核对失败轨道不会被标记为已初始化。
 - [x] 用独立高精度表达式核对归一化。分开评估阶乘溢出、级数相消和网格误差。
   比较缩放递推与对数 Gamma 比值，确认适用范围后选择实现。仅扩大整数位宽仍有下一个溢出点。
 
 ### B. 容量、下标与通信计数
 
-[串行 CI](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)修复前沿用上游
+[串行 CI](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)修复前沿用上游
 `rci90/maneig.f90` 的工作区表达式。下例固定原 CI 额外 60 列的历史参数。设单块阶数为 $N$、最高目标根号为 $m$，
 $L=\min(N,2m+60)$，需要 $W=2NL+2L^2+11L+m$ 个实数元素。取 $m=30$ 时，
 $N=8\,947\,722$ 对应 $W=2\,147\,483\,430$，下一行使 $W=2\,147\,483\,670$，
@@ -102,7 +102,7 @@ $N=8\,947\,722$ 对应 $W=2\,147\,483\,430$，下一行使 $W=2\,147\,483\,670$�
 - [x] 先提取无分配的尺寸检查。用独立整数算术覆盖上述相邻两点及更大值，无需构造千万行矩阵。
   对照选根 `[1,2]`、`[1,30]`、`[1,…,30]`，区分实际输出列数与求解跨度。
 - [x] 从[描述符](../../src/lib/core/csf_descriptor_reader.f90)追踪到
-  [块偏移](../../src/lib/grasp_shared/symmetry_block_offsets.f90)、串行与 MPI 的混合数组、
+  [块偏移](../../src/apps/mcdhf/common/symmetry_block_offsets.f90)、串行与 MPI 的混合数组、
   稀疏列末地址和重启记录。构造各块合法但 $\sum_b N_b r_b$ 超限的例子，$r_b$ 为该块保留根数。
   用小型带哨兵的多块数据验证读写只落在目标区间。
 - [x] 对照 [MPI 工作区](../../src/lib/mpi/mpi_davidson.f90)和[通信计数](../../src/lib/mpi/mpi_element_counts.f90)。
@@ -111,16 +111,16 @@ $N=8\,947\,722$ 对应 $W=2\,147\,483\,430$，下一行使 $W=2\,147\,483\,670$�
 
 ### C. 高 l、轨道容量与 Breit 缓存
 
-[共同参数](../../src/lib/grasp_shared/cal_constants.f90)中的固定基数 215 与
-[Breit 第 3–6 类积分](../../src/lib/ci-solver_common/breit_integral_tables.f90)的动态基数
+[共同参数](../../src/lib/relatom_base/cal_constants.f90)中的固定基数 215 与
+[Breit 第 3–6 类积分](../../src/apps/ci-solver/common/breit_integral_tables.f90)的动态基数
 $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+aB^3+bB^2+cB+d$。
 
 - [x] 枚举第 1–6 类积分各自允许的阶数、轨道四元组、重排对称性和实际键类型。对合法元组验证无意外碰撞、
   排序和查找一致，抽查缓存命中与直接计算。分别在同进程更换轨道顺序、轨道数和径向数据，检查缓存失效。
-- [x] 对照旧容量表与[新计数预检](../../src/lib/ci-solver_common/breit_table_layout.f90)，
+- [x] 对照旧容量表与[新计数预检](../../src/apps/ci-solver/common/breit_table_layout.f90)，
   在最大单电子 $2j=11,19,21$ 时分别测 114、100、90 个轨道的前后边界，并测公共容量 127 的边界。
   高阶与大轨道数先用纯索引夹具，避免全量枚举四轨道积分。
-- [x] 核对[串行](../../src/apps/ci-solver/rci_main.f90)和 [MPI](../../src/apps/ci-solver_mpi/rci_mpi_main.f90)
+- [x] 核对[串行](../../src/apps/ci-solver/serial/rci_main.f90)和 [MPI](../../src/apps/ci-solver/mpi/rci_mpi_main.f90)
   在预制积分表之后才进入容量检查的路径。验证启用与关闭 Breit、首次与续算的差异。保留必要限制，
   将可由输入确定的失败提前，检查退出码、诊断和输出文件完整性。
 
@@ -186,16 +186,16 @@ $B=N_{\rm orb}+1$ 分开核定。后者还编码径向阶数 $k$，键为 $kB^4+
   默认保持原方法选择，只有显式启用时才重试或翻相。
 - [ ] 在更大关联空间复核保护策略、反复回退时的稳定性、目标态身份及独立径向方程残差。
 
-- [x] **E1 · 共享停止决策。** [串行 SCF](../../src/apps/mcdhf/run_scf_iterations.f90)和
-  [MPI SCF](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)的变分 EOL 默认在同一轮联合达标时停止。
+- [x] **E1 · 共享停止决策。** [串行 SCF](../../src/apps/mcdhf/serial/run_scf_iterations.f90)和
+  [MPI SCF](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)的变分 EOL 默认在同一轮联合达标时停止。
   [可选模式](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)保留传统单项停止、连续两轮联合和固定预算。
   区分收敛、预算耗尽、固定预算完成与异常，覆盖首轮、全冻结、近零分母及非有限输入。
-- [x] **E2 · 逐轮诊断。** [详细输出](../../src/lib/mcdhf_common/scf_diagnostics.f90)记录逐根能量、权重、
+- [x] **E2 · 逐轮诊断。** [详细输出](../../src/apps/mcdhf/common/scf_diagnostics.f90)记录逐根能量、权重、
   混合后本征残差、变分轨道试探范数及原始误差、阻尼、未阻尼归一化与投影变化、整轮接纳的 P、Q 变化和判据状态。
 - [x] **E3 · Zn I 奇宇称 AS2 对照。** [证据 0055](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)
   确认当时默认的 `legacy` 第 9 轮结果逐字节不变，第 18 轮首次联合达标，第 19 轮连续两次达标。核对每个停止点的混合与径向文件。
 - [x] **E4 · 平台与内部残差。** [证据 0056](../reviews/evidence-0056-zn-i-as2-radial-defects.md)
-  分析原始试探尺度、同 κ 投影和整轮接纳的差异。[只读内核](../../src/lib/wavefunction_quality/radial_equation_defects.f90)
+  分析原始试探尺度、同 κ 投影和整轮接纳的差异。[只读内核](../../src/apps/mcdhf/common/radial_equation_defects.f90)
   对给定场计算离散缺陷和独立导数残差。制造解与生产积分器行检查通过。
 - [ ] **E4 · 平台分解与快照重建。** 按 [Plan 0019 §3.4](plan-0019-wavefunction-quality-and-orbital-damping.md#34-同轮快照与恢复)
   逐次记录试探、归一化、同 κ 投影和裁尾的影响。沿用 [Plan 0019](plan-0019-wavefunction-quality-and-orbital-damping.md)
@@ -223,8 +223,8 @@ MPI 角系数临时通道的跨编译器性能、读写配对改造和下游数�
 [Plan 0023](plan-0023-fortran-performance-portability-and-angular-io.md)。此处继续跟踪重启、缓存身份和损坏恢复。
 
 - [ ] 以完整冷算为参照，依次在块头前、块间、行间和记录内部截断副本。覆盖长记录、零本地行、
-  连续两次续算与重复读回。检查[重启扫描](../../src/lib/ci-solver_common/rci_restart_records.f90)
-  和[当前块定位](../../src/lib/ci-solver_common/rci_matrix_file_position.f90)，确认已完成块不变，缺行只追加一次。
+  连续两次续算与重复读回。检查[重启扫描](../../src/apps/ci-solver/common/rci_restart_records.f90)
+  和[当前块定位](../../src/apps/ci-solver/common/rci_matrix_file_position.f90)，确认已完成块不变，缺行只追加一次。
 - [ ] 改变基组身份、轨道顺序、物理修正或进程布局，对照[现行复用条件](../implemented/design-0034-cache-restart-mcp-names.md)。
   对可恢复的完整记录边界验证重建结果，对损坏、错配和不支持的组合验证明确拒绝。
   按全局 CSF 对比较 MCP、Hamiltonian 和混合块，沿用 [Plan 0003](plan-0003-rmcdhf-mpi-stall-diagnostics.md)
@@ -288,7 +288,7 @@ MPI 角系数临时通道的跨编译器性能、读写配对改造和下游数�
 - [ ] 逐项核对归档 `.rmcdhf.log`、`.rmcdhf.summary`、启动日志和实际输入。旧程序于 12 月 14 日
   在第 28 轮报告收敛，末轮八条 `SC_error` 均大于上述容差，8g− 约 1.476e−5，8d− 约 1.004e−5。
   将第 28 轮当作观察点。当前 `legacy` 只恢复旧停止逻辑，不能恢复旧版全部求积、求解器和阻尼行为。
-- [ ] 核对 [MPI 自旋角系数](../../src/apps/spin-angular_mpi/README.md)的基组、批次、进程数和 48 份完成记录。
+- [ ] 核对 [MPI 自旋角系数](../../src/apps/spin-angular/mpi/README.md)的基组、批次、进程数和 48 份完成记录。
   缺失或不兼容时另行授权，按相同描述符重新生成一次完整 AS5 角系数并核验。各组复用同一批只读内容。
   区分角系数分片和 CI 的重启矩阵，二者不能互换。各组从独立目录启动，保留原始输入摘要和回答记录。
 - [ ] 预先核对单节点总内存、最大块工作区、临时盘、快照保留量和墙钟预算。历史 MCDHF 用时 36169 秒，
@@ -312,11 +312,11 @@ M-F、M-L、M-J 固定相同的 MPI 诊断开关。M-P 关闭详细 SCF 和 MPI 
 M-L、M-J 用于实测退出路径，离线推演不能代替独立启动。若资源不足以完成 240 轮，另记实际预算与终止原因，
 只评价已取得的公共区间。若 M-F 在轨道失败或内层超限后中止，保留失败现场，不将最后一个文件视为收敛态。
 
-- [ ] [SCF 循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)的第 0 轮为初始对角化，
+- [ ] [SCF 循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)的第 0 轮为初始对角化，
   第 1 轮仅记录能量变化。令 $t$ 为实际轨道容差，从第 2 轮开始检查
   $|\bar E_k-\bar E_{k-1}|/|\bar E_k|<0.001t$，轨道条件为八条末次自洽误差的最大值不超过 $t$。
   用全精度值核对能量、轨道、联合标志和连续轮数。分母为零不能通过能量条件，失败轮重置连续计数。
-  均按[共享决策](../../src/lib/grasp_shared/scf_stopping.f90)区分 `both`、`energy`、`orbital`、`limit`、`fixed` 和异常。
+  均按[共享决策](../../src/apps/mcdhf/common/scf_stopping.f90)区分 `both`、`energy`、`orbital`、`limit`、`fixed` 和异常。
 - [ ] 对齐 M-F、M-L、M-J 的公共轮次，比较实际停止前的逐块能量、系数、轨道更新和诊断数值。
   除模式与停止动作外，确定性环境内应复现相同前缀。若有偏差，定位首个不同的初猜、乘积、投影、试解、
   正交化或密度更新，不能先把差异归给多算了几轮。
@@ -344,7 +344,7 @@ M-F 若同时用于 E4 的同轮评价，须在逐轮采集路径就绪后启动
    P/Q 最大点差、范数、同 κ 重叠和尾部变化。核对冻结轨道在加载后各轮之间是否逐位不变。
 2. 仅在同轮场重建通过后，从同一个冻结状态重建密度、占据、乘子、直接势和完整交换源，
    比较无阻尼固定点偏差、离散缺陷与导数残差。文件束缚能和重估束缚能分别计算，
-   分开核对原点、匹配及尾端。现有[给定场内核](../../src/lib/wavefunction_quality/radial_equation_defects.f90)
+   分开核对原点、匹配及尾端。现有[给定场内核](../../src/apps/mcdhf/common/radial_equation_defects.f90)
    不能只凭两个二进制文件完成这项验收。缺场时标为未评价，仍可报告 E1–E3 和文件漂移。
 3. 检查 Zn I 的平台解释在 Ge I 是否成立。分别分析归一化、同 κ 约束、裁尾和内层精度。
    固定轨迹末轮只作数值参照。当前单一网格不能关闭 F，改变步长或外端的实验另行定义和授权。

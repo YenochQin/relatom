@@ -14,9 +14,9 @@ contains
         use atomic_calculation_state, only: working_tolerance, speed_of_light_au
         use radial_grid_state, only: radial_point_count, radial_grid_derivative, radial_derivative_over_radius, &
             transformed_grid_step
-        use radial_dirac_workspace,           only: large_equation_coefficients, small_equation_coefficients
+        use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
         use orbital_csf_basis, only: orbital_energy_parameters
-        use scf_radial_potentials,          only: orbital_y_potential
+        use radial_potential, only: orbital_y_potential
         implicit none (type, external)
 
         ! Arguments

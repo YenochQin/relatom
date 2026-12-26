@@ -10,9 +10,9 @@
 
 检查两组各 101 份快照的标记、文件和分片摘要、径向方法、七根能量与日志。相邻轮和两组同轮均核对
 同块混合向量双向最大绝对内积，未发现归属冲突。冻结轨道相位对齐后不变。
-[原始诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)在共同支持内取 $|ΔP|+|ΔQ|$ 最大点。
+[原始诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)在共同支持内取 $|ΔP|+|ΔQ|$ 最大点。
 记试解范数为 n，P 尺度项为 $(n-1)P$，形状项为 $n(P_{trial}/n-P)$。
-在无实际混合的轮次，以形状项除以 n，再减去[生产正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)
+在无实际混合的轮次，以形状项除以 n，再减去[生产正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)
 依次记录的投影系数乘该点冻结伙伴 P 的总和。余量是重新归一、裁尾之前的单点差，与全轨道 η 不同。
 
 | 修复后第 100 轮 | 峰值点 / 匹配点 | 原始 S | P 尺度项 | P 形状项 | 冻结投影和 | 余量 |

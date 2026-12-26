@@ -110,7 +110,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 
 以下为原记录中未决的分支。
 
-- [逐轮诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)已记录更新序号、相对变化历史、旧新能量及是否实际混合。
+- [逐轮诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)已记录更新序号、相对变化历史、旧新能量及是否实际混合。
   仍需补充 D2 的跨轨道历史和独立的事件表。每一事件须保存轮次、更新序号、常规或追加更新、
   轨道 ID、方法和重试次数、旧能量、试探能量、前一轨道及历史有效性、变化量及乘积、带符号旧系数、新系数、
   实际 $d$、原 `SC_error`、归一化前后范数、接纳前后差异和能量重置。区分“没有调用判断”“进入后算得零”和
@@ -124,7 +124,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 
 ### 6.2 停止判据与独立评价分离
 
-[Plan 0021 E1](../plans/plan-0021-runtime-correctness-and-scaling.md)已在[共享停止决策](../../src/lib/grasp_shared/scf_stopping.f90)
+[Plan 0021 E1](../plans/plan-0021-runtime-correctness-and-scaling.md)已在[共享停止决策](../../src/apps/mcdhf/common/scf_stopping.f90)
 中实现四种模式，见[程序说明](../../src/apps/mcdhf/README.md#停止模式和逐轮诊断)。当时串行和 MPI 的变分 EOL 默认采用 `joint2`。
 `joint2` 要求原始 $S$ 和能量连续两轮同时通过。候选 `assessed2` 只回答是否值得继续当前 SCF 迭代。
 **移除 $\rho$ 的在线否决条件。** $S,N,\rho,R$、边界精度和允许方向导数按代码版本、网格和方法离线检查。
@@ -242,7 +242,7 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 - **当时已完成** · [作业 117](../reviews/evidence-0083-ni-rotation-stationarity.md)已归档。原顺序下仅补 3s–2s 将 |G| 降低约 129 倍，
   补 1s、2s 两项降低约 191 倍，并将 3s 离散缺陷降至 3.64e−12。单独反序正交虽能降低 |G|，
   仍保留大冻结投影。单独交换更新顺序几乎不改末态。补两项后 B90 的 R5 四档仍提前确认。
-- **当时已完成** · 新启动轨迹采用[共享乘子配对](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)，
+- **当时已完成** · 新启动轨迹采用[共享乘子配对](../../src/apps/mcdhf/common/scf_multiplier_pairs.f90)，
   按完整更新顺序检查冻结标志、κ 和占据。用分摊前系数筛选约束源，保留原停止、裁尾和正交顺序。
 - **当时已完成** · [实验 118，SLURM 122](../reviews/evidence-0084-scf-multiplier-pairs.md)已归档。
   Ge 3s/5s、3p−/4p− 补齐配对后 |G| 分别降至原值的约 1/979、1/165，首轨道裁尾后 η 变化很小。
@@ -338,8 +338,8 @@ AS0 的 3p−、4p− 均参与变分，AS1 中它们已冻结。两层的误差
 
 以下只保留 `22f48d3` 至 P1（`2e0e252`）的历史基线；后续执行细节归入 `docs/reviews/`，现状见 §8 表。
 
-**P0 · 变分 EOL 的写出时点。** 以 `22f48d3` 的[串行主循环](../../src/apps/mcdhf/run_scf_iterations.f90)为准，
-[MPI 主循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)顺序相同，只由 rank 0 写文件。
+**P0 · 变分 EOL 的写出时点。** 以 `22f48d3` 的[串行主循环](../../src/apps/mcdhf/serial/run_scf_iterations.f90)为准，
+[MPI 主循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)顺序相同，只由 rank 0 写文件。
 第 k 轮依次改善轨道、正交化、覆盖写出 `.wfn`、逐块求解并重写 `.mix`、更新密度，最后判断是否停止。
 
 | 时点 | `.wfn` | `.mix` | 能否配成同轮快照 |

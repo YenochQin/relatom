@@ -30,19 +30,19 @@ import tomllib
 
 SUITE_GRID_FILES = (
     "src/apps/wfn-estimator/read_calculation_options.f90",
-    "src/apps/ci-solver/read_ci_options.f90",
-    "src/apps/ci-solver_mpi/read_ci_options.f90",
-    "src/apps/biorthtransform/configure_radial_grid.f90",
-    "src/apps/biorthtransform_mpi/configure_radial_grid.f90",
-    "src/lib/transition_serial/read_transition_options.f90",  # rtransition and rtransition_phase
-    "src/apps/transition_mpi/read_transition_options.f90",
-    "src/apps/mcdhf/read_scf_options.f90",
-    "src/apps/mcdhf_mpi/read_scf_options_mpi.f90",
+    "src/apps/ci-solver/serial/read_ci_options.f90",
+    "src/apps/ci-solver/mpi/read_ci_options.f90",
+    "src/apps/biorthtransform/serial/configure_radial_grid.f90",
+    "src/apps/biorthtransform/mpi/configure_radial_grid.f90",
+    "src/apps/transition/serial/read_transition_options.f90",  # rtransition and rtransition_phase
+    "src/apps/transition/mpi/read_transition_options.f90",
+    "src/apps/mcdhf/serial/read_scf_options.f90",
+    "src/apps/mcdhf/mpi/read_scf_options_mpi.f90",
     "src/lib/core/property_radial_grid.f90",  # hyperfine, gj, isotope and radial-density (serial and MPI)
 )
-SUITE_RESTART_FILES = ("src/lib/ci-solver_common/rci_restart_records.f90",)  # shared by the serial and MPI CI solvers
-SUITE_CONFIG_FILE = "src/lib/grasp_shared/cal_constants.f90"
-SUITE_EXPORT_FILE = "src/lib/grasp_shared/grasp_parameters.f90"
+SUITE_RESTART_FILES = ("src/apps/ci-solver/common/rci_restart_records.f90",)  # shared by the serial and MPI CI solvers
+SUITE_CONFIG_FILE = "src/lib/relatom_base/cal_constants.f90"
+SUITE_EXPORT_FILE = "src/lib/relatom_base/grasp_parameters.f90"
 PATCHABLE_FILES = (SUITE_CONFIG_FILE, *SUITE_GRID_FILES, *SUITE_RESTART_FILES)
 SUITE_PARAMETER_NAMES = (
     "orbital_index_radix",
@@ -372,12 +372,12 @@ def plan(
     # inspect reconstructs historical grids for comparison with stored radii.
     # These assignments are not production defaults to patch.
     inspection_assignments = {
-        "src/lib/wavefunction_quality/radial_grid_identification.f90": {
+        "src/apps/wavefunction-quality/radial_grid_identification.f90": {
             "radial_grid_scale = charge_scale/nuclear_charge",
             "transformed_grid_step = grid_step",
             "asymptotic_grid_step = 0.0_real64",
         },
-        "src/lib/wavefunction_quality/radial_snapshot_inspection.f90": {
+        "src/apps/wavefunction-quality/radial_snapshot_inspection.f90": {
             "working_tolerance = snapshot%node_working_tolerance",
         },
     }

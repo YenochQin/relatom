@@ -176,19 +176,19 @@
 
 | 边界 | 当前实现与必须保持的约定 |
 | --- | --- |
-| 输入与布局 | [主流程](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)逐块分配和加载 CSF。[工作目录](../../src/lib/mpi/mpi_work_paths.f90)先读 `disks`，缺失再查 `MPI_TMP` 和默认位置。每个 rank 进入独立子目录。记录实际进入的位置，不能只看配置文件。 |
+| 输入与布局 | [主流程](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90)逐块分配和加载 CSF。[工作目录](../../src/lib/mpi/mpi_work_paths.f90)先读 `disks`，缺失再查 `MPI_TMP` 和默认位置。每个 rank 进入独立子目录。记录实际进入的位置，不能只看配置文件。 |
 | 共享描述符 | [mpi_shared_csf_descriptors](../../src/lib/mpi/mpi_shared_csf_descriptors.f90)在单进程域分配本地数组，多进程域由域内 rank 0 提供共享窗口。核对域、发布同步与释放点，内存物理归属须另测。 |
 | 通道初始化 | [open_temporary_mcp_channels](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/open_temporary_mcp_channels.f90)按块打开 30 至 32+最大多极阶的顺序非格式化文件，头为 `"MCP", block`，当前无显式跨记录合并。 |
-| 常规生成 | [配对循环](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L109)保留对角位置，非对角首次保留贡献才分配位置。非对角调用单电子标量核，通过限制的对调用双电子核。保留阈值、径向标签规范化、基数、乘法扩宽及溢出检查。 |
+| 常规生成 | [配对循环](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90#L109)保留对角位置，非对角首次保留贡献才分配位置。非对角调用单电子标量核，通过限制的对调用双电子核。保留阈值、径向标签规范化、基数、乘法扩宽及溢出检查。 |
 | 稀疏位置 | 同一文件第 119、213 行分别写旧列重放和新生成的 30 通道。三元组为全局块内列、行、rank 局部累计位置。每个保留的矩阵元只写一次，可有多个贡献。 |
-| 角系数 | [store_contribution](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L300)为 T 和各 V(k) 分别计数，写列、位置、打包标签及 real64 系数。每对内部的角系数工作区与磁盘通道缓冲分开计量。 |
+| 角系数 | [store_contribution](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)为 T 和各 V(k) 分别计数，写列、位置、打包标签及 real64 系数。每对内部的角系数工作区与磁盘通道缓冲分开计量。 |
 | 稀疏回读 | [write_mcp_sparsity](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90)读头和记录，构造本地拥有列的累计末端和行号。原生前缀先取旧行，再读新增行，空 rank 保留空切片。 |
 | 系数回读 | [sort_mcp_coefficients](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90)逐通道分配四个数组，读头和记录，按积分标签堆排序，伴随移动列、位置和系数，随后按组输出。不得无意改变等标签排列。 |
-| 两条复用路径 | [原生 LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/native_lbl_reuse.f90)按同布局校验前缀并合并旧组。[旧版列重放](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90#L112)从 offsets 重建位置并经过临时通道。两者分别统计，不可双计或跳过新增列。 |
+| 两条复用路径 | [原生 LBL](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/native_lbl_reuse.f90)按同布局校验前缀并合并旧组。[旧版列重放](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90#L112)从 offsets 重建位置并经过临时通道。两者分别统计，不可双计或跳过新增列。 |
 | 最终分片 | [mpi_indexed_mcp](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)负责稀疏区、分组、目录、头、刷新、完成尾标、关闭、屏障和重命名。各 rank 的发布不是一个跨文件原子事务，读者仍须检查同一代次及分片完整性。 |
 | 下游读取 | [计算入口](../../src/lib/mpi/mpi_mcp_calculation_input.f90)及 [MCDHF MCP 契约](../implemented/design-0020-rmcdhf-mcp-io.md)定义完整布局。禁止改变基组身份、旧布局回退规则、`.lbl-source` 校验及续算语义。 |
 
-串行 [compute_mcp_angular_coefficients](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90#L351)
+串行 [compute_mcp_angular_coefficients](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90)
 已有通道内存数组、增长及转磁盘逻辑。先量化它的预算与失败路径。不能直接将每进程保留整块的方案乘以 48。
 共享的筛选与重耦合例程还可能被 CI、Breit 等调用，修改之前列出所有直接和间接调用者。
 
@@ -233,8 +233,8 @@
   忙碌率用忙碌毫秒增量除以间隔毫秒数，平均队列用加权毫秒增量除以间隔毫秒数。
   不累加同一设备的多层数据。同步记录 Dirty、Writeback、I/O PSI、内存峰值和实际可见的 RAID 层次。
   对共享设备注明背景流量。退出后的回写如需测量另列，不能混入程序墙钟。
-- [ ] 用现有 [分段计时](../../src/lib/spin-angular_support/rangular_profile.f90) 和
-  [MPI 入口](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90)的 `--timings`。
+- [ ] 用现有 [分段计时](../../src/apps/spin-angular/common/rangular_profile.f90) 和
+  [MPI 入口](../../src/apps/spin-angular/mpi/rangular_mpi_input.f90)的 `--timings`。
   每次生成全新的逐 rank CSV。核对 `stage,block,channel,wall_seconds,records,storage`，
   按实际最大多极阶推导通道数，不把 Ni 的 122 行硬编码到其他体系。记录头读入、初始化、分配、
   广播、生成、释放、稀疏输出、每通道排序输出、最终目录发布和退出。当前综合计时没有单独给出所有子阶段，
@@ -311,7 +311,7 @@
 - [ ] 先提交独立回放、旧实现输出和失败样例。按 B 结果比较三种候选。第一种只利用运行库缓冲，改动小但可能
   影响其他 unit；第二种在应用层按通道分批，兼顾记录调用和系统调用；第三种仅在有明确内存预算时试验整通道
   驻留及回退。先评估前两种。若运行库方案足够且应用批量无可复核收益，记录理由后可终止格式试验。
-- [ ] 应用层首选原型放在 [spin-angular_mpi 目标](../../src/apps/spin-angular_mpi/CMakeLists.txt) 内，
+- [ ] 应用层首选原型放在 [spin-angular_mpi 目标](../../src/apps/spin-angular/mpi/CMakeLists.txt) 内，
   将临时写者和读者一起切换，保留参考构建。每个 rank、每个对称性块拥有一份局部状态，明确传递，
   不用带隐式 SAVE 的过程局部计数器。避免把生产程序变成多套永久运行模式。
 - [ ] 每个通道持有逻辑编号、实际 unit、块、记录类型、容量、有效长度、累计追加数、累计落入文件数、
@@ -366,7 +366,7 @@
   系统调用、每次字节、耗时、峰值内存和临时盘峰值。完整作业只保留有依据的候选。按实测决定统一容量、
   按字节分配或懒分配。若分配失败，在首条写入前缩小或明确失败。不得中途无标记地切换编码。
 - [ ] 保持打开、头写、满批、尾批、刷新、回绕、回读、关闭及删除的 `iostat/iomsg` 检查。
-  诊断包含 rank、块、通道、操作、期望与实读条数。沿用[文件失败处理](../../src/lib/grasp_shared/input_error_handling.f90)
+  诊断包含 rank、块、通道、操作、期望与实读条数。沿用[文件失败处理](../../src/lib/relatom_base/input_error_handling.f90)
   和 MPI 中止路径。单 rank 出错时避免其余进程挂在释放共享窗口、归约或屏障上，明确区分可恢复分配失败和
   不可恢复的部分写入。不得让其他 rank 等待只有失败者才会调用的新集合操作。
 - [ ] 写入最终索引失败时不生成虚假的完整标志或有效来源。分别测试发布前与部分重命名后中断。
@@ -444,10 +444,10 @@
 
 | 顺序与范围 | 需要分离的开销 | 固定条件与核验 |
 | --- | --- | --- |
-| F1 · [MCDHF](../../src/apps/mcdhf/README.md) 与 [MPI](../../src/apps/mcdhf_mpi/README.md) | MCP 目录解析、稀疏读入、Hamiltonian 组装、EOL 收缩、径向积分、轨道更新、对角化、同步与输出 | 先让同一求解器分别读取两套已验收分片，再固定分片比较求解器。分别测冷读、重复扫描、固定轮数和真实停止。复用 [MPI MCP 证据](../reviews/evidence-0034-cd-rmcdhf-mcp-cold-repeat.md)。 |
-| F2 · [CI](../../src/apps/ci-solver/README.md) 与 [MPI](../../src/apps/ci-solver_mpi/README.md) | 矩阵组装、稀疏读写、矩阵向量积、MPI 归约、重启扫描、目录与校验开销 | 先固定同一个 Hamiltonian，区分内存、磁盘、冷算、完整重放和缺行恢复。核对对角元、行顺序、能量修正、矩阵摘要及每根残差。遵循 [Plan 0020](plan-0020-mpi-davidson-consistency.md) 的 CI-R/C/S/X 边界。 |
+| F1 · [MCDHF](../../src/apps/mcdhf/README.md) 与 [MPI](../../src/apps/mcdhf/mpi/README.md) | MCP 目录解析、稀疏读入、Hamiltonian 组装、EOL 收缩、径向积分、轨道更新、对角化、同步与输出 | 先让同一求解器分别读取两套已验收分片，再固定分片比较求解器。分别测冷读、重复扫描、固定轮数和真实停止。复用 [MPI MCP 证据](../reviews/evidence-0034-cd-rmcdhf-mcp-cold-repeat.md)。 |
+| F2 · [CI](../../src/apps/ci-solver/README.md) 与 [MPI](../../src/apps/ci-solver/mpi/README.md) | 矩阵组装、稀疏读写、矩阵向量积、MPI 归约、重启扫描、目录与校验开销 | 先固定同一个 Hamiltonian，区分内存、磁盘、冷算、完整重放和缺行恢复。核对对角元、行顺序、能量修正、矩阵摘要及每根残差。遵循 [Plan 0020](plan-0020-mpi-davidson-consistency.md) 的 CI-R/C/S/X 边界。 |
 | F3 · [Davidson](../../src/lib/davidson_eigensolver/davidson_eigensolver.f90) | 稀疏乘法、正交化、投影、子空间变换、重启、集合通信等待及 BLAS | 同一矩阵、目标根和初猜，分别测固定次数乘法与完整收敛，记录冷/热启动、迭代数、拒绝数及真实乘积数。保持现行直接解边界和预算，防止换根或少迭代造成假提速。 |
-| F4 · [双正交](../../src/apps/biorthtransform_mpi/README.md)与[跃迁](../../src/apps/transition_mpi/README.md) | 两套描述符、轨道变换、大数组复制、临时文件、角向累加、分片通信 | 固定初末态顺序和相位，比较变换后轨道、CI 向量、重叠、带符号矩阵元、各规范跃迁率和异常重试。串行、MPI 分别对照。 |
+| F4 · [双正交](../../src/apps/biorthtransform/mpi/README.md)与[跃迁](../../src/apps/transition/mpi/README.md) | 两套描述符、轨道变换、大数组复制、临时文件、角向累加、分片通信 | 固定初末态顺序和相位，比较变换后轨道、CI 向量、重叠、带符号矩阵元、各规范跃迁率和异常重试。串行、MPI 分别对照。 |
 | F5 · [径向密度](../../src/apps/radial-density/README.md)、径向积分和共享轨道例程 | 数组切片、隐式临时量、归约、向量化、原点和远尾分支 | 固定网格、模型和轨道，检查弱形式、有向积分、归一化、节点、正交性、P/Q、近零项和非有限值。保留 [Plan 0021 的数值保护](../reviews/evidence-0049-scf-policy-and-origin-quadrature.md)。 |
 
 - [ ] 对共享运行库或全局编译选项的改动，将 `wfn-estimator`、`nucleus`、能级、`gj`、同位素、
@@ -465,7 +465,7 @@
 ### 8.1 按计算目标迁移顺序非格式化文件
 
 2026-12-19 源码清点，基于 `6017756` 及当日工作树，各批进度见下表。沿用 0023 的子计划编号。
-[文件打开封装](../../src/lib/grasp_shared/input_error_handling.f90#L55)默认顺序访问。清点包括显式打开、封装调用、私有 scratch 和真实消费者。
+[文件打开封装](../../src/lib/relatom_base/input_error_handling.f90#L55)默认顺序访问。清点包括显式打开、封装调用、私有 scratch 和真实消费者。
 当时已使用 stream 的波函数、混合文件、`CSF--ANG`、CI 独立矩阵复用文件不在本轮格式迁移范围。
 后续公共写入器和 `ANG-CSFS` 布局见[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md)，当前读写依据[文件格式规范](../implemented/design-0034-cache-restart-mcp-names.md)。
 
@@ -489,7 +489,7 @@
 
 #### 何时重新评估共享实现
 
-本轮不新建通用存储库、角系数库或共享 CSR 接口。现有 [coefficient_staging](../../src/lib/spin-angular_support/coefficient_staging.f90)、[angular_runs](../../src/lib/spin-angular_support/angular_runs.f90)、[angular_sort_budget](../../src/lib/spin-angular_support/angular_sort_budget.f90) 和 [angular_storage.c](../../src/lib/spin-angular_support/angular_storage.c) 于 2026-12-18 首次提交，预算实现 12-19 仍有更新。继续使用已有 core 工具。至少两个实际使用者各有峰值、容量不足、溢写或外排收益证据，且顺序和生命周期相容时，再单独评估抽取相同操作。三个 CSR 数组相似不足以建立跨程序依赖。
+本轮不新建通用存储库、角系数库或共享 CSR 接口。现有 [coefficient_staging](../../src/apps/spin-angular/common/coefficient_staging.f90)、[angular_runs](../../src/apps/spin-angular/common/angular_runs.f90)、[angular_sort_budget](../../src/apps/spin-angular/common/angular_sort_budget.f90) 和 [angular_storage.c](../../src/apps/spin-angular/common/angular_storage.c) 于 2026-12-18 首次提交，预算实现 12-19 仍有更新。继续使用已有 core 工具。至少两个实际使用者各有峰值、容量不足、溢写或外排收益证据，且顺序和生命周期相容时，再单独评估抽取相同操作。三个 CSR 数组相似不足以建立跨程序依赖。
 
 五批不改 spin-angular，不以其全算、LBL 或 MCDHF 回归为前置条件。未来若改动生成器，先按同布局比较全算与 LBL 的文件字节，单列代次字段。仅生成器变化且输入产物逐字节一致时可省略下游复跑，记录未执行。字节有差异时先定位，再用同一冻结的 MCDHF 构建、运行库与设置分别消费，避免混入 0019/0022 停止逻辑变化。读者本身有改动时独立回归。
 
@@ -543,7 +543,7 @@
   交叉检查。涉及共享 CI 或 Breit 时补 `ci-solver_matrix_reuse` 与 `ci-solver_mpi_breit`。
 - [ ] LBL 采用同一次拆分产生的相邻层及匹配的 rank 布局。比较全算、全算并保存、复用并保存与旧版列重放。
   先保留来源的可验证副本，在独立分支目录中执行会替换分片的步骤。不同 rank 的旧版重放与原生相邻层复用
-  分开评价。拒绝错序、缺失、过期来源及不支持的分区组合，核对[现行入口](../../src/apps/spin-angular_mpi/README.md)。
+  分开评价。拒绝错序、缺失、过期来源及不支持的分区组合，核对[现行入口](../../src/apps/spin-angular/mpi/README.md)。
 
 下面是后续实施的 fish 示例，从 RelAtom 根目录运行。每套构建使用新目录。先列出实际注册项，再按对应授权执行。
 `ctest -N` 只列清单。候选与参考目录由实际算例提供，示例不启动生产计算或提交作业。

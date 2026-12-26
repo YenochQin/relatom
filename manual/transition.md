@@ -36,4 +36,4 @@ MPI 只累计重建分片的系数。全部复用时没有新的排序计数。
 `transition_phase` 写 `初态.末态.mcdhf.transition.phase.csv` 或
 `初态.末态.ci.transition.phase.csv`，增加带符号的 `matrix_element_C` 和
 `matrix_element_B`。比较带符号结果时，应核对两套计算的能级相位约定。
-[相位列与矩阵元说明](../src/apps/transition_phase/README.md)
+[相位列与矩阵元说明](../src/apps/transition/serial/phase.md)

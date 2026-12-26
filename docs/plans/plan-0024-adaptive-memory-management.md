@@ -23,11 +23,11 @@
 
 | 路径 | 已有行为 | 待解决问题 |
 | --- | --- | --- |
-| [角系数排序](../../src/lib/spin-angular_support/angular_sort_budget.f90) | 每块读取 Linux 可用内存和可见 cgroup v2 祖先余量，取一半按共享域进程数均分，默认每 rank 再限 64 MiB | 采样与排序耦合，余量充足时仍受固定上限约束，扩容前缺少复核 |
-| [通道暂存](../../src/lib/spin-angular_support/coefficient_staging.f90)与[外排](../../src/lib/spin-angular_support/angular_runs.f90) | 按需倍增，超限或扩容失败后封批，两路稳定归并 | 按通道等分会闲置冷通道份额。需计入新旧数组重叠、排序副本、父层转换和归并峰值 |
-| [MCDHF 收缩表](../../src/lib/mcdhf_common/angular_contractions.f90)与[稀疏密度](../../src/lib/mcdhf_common/sparse_density.f90) | 表与位置缓存共享固定预算，默认 64 MiB/rank。已支持整块、逐项和按需重算 | 未按设备余量决策，需保证缓存不挤占后继矩阵和求解空间 |
-| [MPI 工作区估算](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90)与[矩阵装配](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) | 已有 `record_solver_workspace`，在分配 Hamiltonian 后记录估算 | 需要在分配前决策，区分根进程、工作进程以及不同阶段同时存活的对象 |
-| [CI 分块对角化](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) | 已有稀疏、磁盘、打包稠密等分支 | 各分支独立估算，先保留现有选择及重启语义 |
+| [角系数排序](../../src/apps/spin-angular/common/angular_sort_budget.f90) | 每块读取 Linux 可用内存和可见 cgroup v2 祖先余量，取一半按共享域进程数均分，默认每 rank 再限 64 MiB | 采样与排序耦合，余量充足时仍受固定上限约束，扩容前缺少复核 |
+| [通道暂存](../../src/apps/spin-angular/common/coefficient_staging.f90)与[外排](../../src/apps/spin-angular/common/angular_runs.f90) | 按需倍增，超限或扩容失败后封批，两路稳定归并 | 按通道等分会闲置冷通道份额。需计入新旧数组重叠、排序副本、父层转换和归并峰值 |
+| [MCDHF 收缩表](../../src/apps/mcdhf/common/angular_contractions.f90)与[稀疏密度](../../src/apps/mcdhf/common/sparse_density.f90) | 表与位置缓存共享固定预算，默认 64 MiB/rank。已支持整块、逐项和按需重算 | 未按设备余量决策，需保证缓存不挤占后继矩阵和求解空间 |
+| [MPI 工作区估算](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)与[矩阵装配](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90) | 已有 `record_solver_workspace`，在分配 Hamiltonian 后记录估算 | 需要在分配前决策，区分根进程、工作进程以及不同阶段同时存活的对象 |
+| [CI 分块对角化](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) | 已有稀疏、磁盘、打包稠密等分支 | 各分支独立估算，先保留现有选择及重启语义 |
 
 **手动参照。** H 本机运行 `20261218-171437-all-8_nb5s52` 使用 Ge I 奇宇称 AS1–AS3。108 次正常计算与 G 规范序基线逐位一致，12 次诊断的中间位记录一致。AS1、AS2、AS3 分别在第 40、116、34 轮双收敛。该结果只验证当时的实现。
 
@@ -116,7 +116,7 @@ deficit_s = max(0, mandatory_s - A_s)
 
 ### I3 · 角系数生成与外排
 
-- [x] 在[串行](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)及 [MPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90) 共用同一预算接口。自动策略允许超过 64 MiB，仍按需求分配。保留 `GRASP_ANGULAR_BATCH` 的初始批长语义。
+- [x] 在[串行](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90)及 [MPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90) 共用同一预算接口。自动策略允许超过 64 MiB，仍按需求分配。保留 `GRASP_ANGULAR_BATCH` 的初始批长语义。
 - [x] 首版以现有保守公式 `floor(E_rank / (20 × (N_channel + 5)))` 作为每通道容量上限。五个额外批覆盖子层输出、父层转换和两入一出的归并数组。以真实寿命复核倍增时的旧数组、新数组、排序副本和目录扩容。后续再评估冷通道份额共享。
 - [x] 在不越过承诺上限时增长。超预算、压力上升或扩容失败时把已有批次稳定写出，首批落盘后保持帧宽，等键优先较早源区间。首版维持两路归并，最低缓冲都放不下时失败。
 - [x] 估计外排磁盘峰值，包括旧正式文件、暂存主文件、段文件、各通道有序批和同时存在的归并输出。检查目标文件系统、描述符限制和写入错误。保留 H 的完成屏障、发布复核和失败后全算规则。
@@ -124,14 +124,14 @@ deficit_s = max(0, mandatory_s - A_s)
 **超出旧上限的合成边界。** 9 个通道时，每条容量按 `20 × (9+5) = 280` 字节计。64 MiB 上限允许 239,674 条，128 MiB 允许 479,349 条。准备一个含 300,000 条贡献的通道，验证同一输入在固定 64 MiB 下外排、在自动获授 128 MiB 时驻留，且顺序逐位一致。这个用例验证策略切换，不能证明真实数组已使用超过 64 MiB。另用多通道同时增长及大收缩表核对实际容量字节。
 
 **I3 实施记录（工作树基于 `6ac3120`）。** [串行](../../src/apps/spin-angular/README.md)默认 `auto`，小块优先驻留。
-[MPI](../../src/apps/spin-angular_mpi/README.md)在 I3 阶段默认 `report`，I6 收尾后默认使用 I2 协调的 `auto` 额度。
+[MPI](../../src/apps/spin-angular/mpi/README.md)在 I3 阶段默认 `report`，I6 收尾后默认使用 I2 协调的 `auto` 额度。
 `fixed` 保留 64 MiB 默认上限并做安全检查。I3 仅接入角系数排序，MCDHF 缓存见 I4。
 
 - 以 `B` 为每通道条数上限，`C` 为通道数。生成时扩容旧数组或稳定排序副本至多额外一帧。
   输出时子层、父层转换和父层两入一出最多再用五帧，各帧至多 `20B` 字节。通道落盘后固定帧宽。
   目录从 `D` 组倍增时旧、新数组合计 `36D+16` 字节，按需另行检查。块预留覆盖行缓冲、列末端替换、
   物理段及复制窗口。无法由这些数组推断整个程序的 RSS 峰值。
-- [磁盘上界](../../src/lib/spin-angular_support/angular_group_sort.f90)合并旧文件、暂存前缀、所有有序批、归并输出、
+- [磁盘上界](../../src/apps/spin-angular/common/angular_group_sort.f90)合并旧文件、暂存前缀、所有有序批、归并输出、
   目录、段文件和最终副本。旧文件已计入文件系统占用，仅对实际新增申请复核余量。
   Linux 检查文件描述符余量，保留写入、长度、完成屏障和发布复核。该上界按单个进程、单个块报告，
   未协调共享文件系统上其他作业的并发写入。
@@ -158,9 +158,9 @@ deficit_s = max(0, mandatory_s - A_s)
 - [x] 释放映射与密度时同步归还额度。若表会跨入下一阶段，则预留其共存空间，或在可重建边界释放。不得让部分收缩结果被当作完整表复用。
 - [x] 保持选根、权重、对角与非对角乘加次序、MPI 归约位置和 SCF 双收敛条件不变。逐项对照收缩值、势、乘子及矩阵。
 
-**I4 实施记录（工作树基于 `d276c63`）。** [收缩预算](../../src/lib/mcdhf_common/contraction_budget.f90)
+**I4 实施记录（工作树基于 `d276c63`）。** [收缩预算](../../src/apps/mcdhf/common/contraction_budget.f90)
 使用与排序相同的[配置和本地余量采样](../../src/lib/core/memory_settings.f90)。
-[串行](../../src/apps/mcdhf/README.md)默认 `auto`，[MPI](../../src/apps/mcdhf_mpi/README.md)在 I4 阶段默认 `report`，I6 收尾后默认 `auto`。
+[串行](../../src/apps/mcdhf/README.md)默认 `auto`，[MPI](../../src/apps/mcdhf/mpi/README.md)在 I4 阶段默认 `report`，I6 收尾后默认 `auto`。
 MPI 在公共 SCF 边界协调，EAL 复用同一周期，EOL 更新混合后重新评估。轨道覆盖变化只在原有额度内重建。
 求解前沿用原有释放点，未改动选根、归约和停止判据。
 
@@ -179,7 +179,7 @@ MPI 在公共 SCF 边界协调，EAL 复用同一周期，EOL 更新混合后重
 
 ### I5 · Hamiltonian 与 Davidson 分配前预检
 
-- [x] 统一[串行 MCDHF](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)、[MPI MCDHF](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) 和 [CI 串行](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90)、MPI 对应分支的需求描述。先算矩阵装配峰值，再算求解峰值，二者以存活对象为准。
+- [x] 统一[串行 MCDHF](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)、[MPI MCDHF](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90) 和 [CI 串行](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)、MPI 对应分支的需求描述。先算矩阵装配峰值，再算求解峰值，二者以存活对象为准。
 - [x] 对当前 MPI 稀疏矩阵，`n` 为当前块 CSF 数，`P` 为本地位置数，`L` 为本地列数。值和行号为 `12P`，全块偏移 `8(n+1)`，装配时另有本地列末端 `4(L+1)`。检查读取器自身缓存是否同时存在。不能把局部矩阵大小再除以 rank 数。
 - [x] 直接调用 [davidson_workspace_size](../../src/lib/core/solver_dimensions.f90)，与实际分配共用参数，不复制近似公式。返回零时沿用尺寸非法或溢出的失败语义。根数以实际求解范围为准，保留占位根，不能只数最终输出的能级。
 - [x] 对照 [mpi_davidson](../../src/lib/mpi/mpi_davidson.f90) 的根进程完整子空间和工作 rank 的 `limit=0` 工作区。两者均计输入、乘积及诊断副本，根进程另计选择和整数工作数组。覆盖单 CSF、直接求解、冷启动、热启动、打包初猜和 LAPACK 临时工作区。
@@ -191,11 +191,11 @@ MPI 在公共 SCF 边界协调，EAL 复用同一周期，EOL 更新混合后重
 求解器默认保留原执行策略，报告开关默认关闭。显式 `auto`、`fixed` 才对已知安全余量缺口实施提前拒绝。
 估算后资源仍会变化，未知余量时记录缺测并保留原分配检查。矩阵分支、CSF、根范围和收敛参数不随余量改变。
 
-- [MCDHF 块预检](../../src/lib/mcdhf_common/mcdhf_solver_memory.f90)先检查混合数组及后续轮次的上一轮副本，
+- [MCDHF 块预检](../../src/apps/mcdhf/common/mcdhf_solver_memory.f90)先检查混合数组及后续轮次的上一轮副本，
   每块在装配前核算独立的读取器、稀疏矩阵、物理段和解码窗口。热启动使用已验证的完整向量集合，
   否则保留完整的冷初猜。单 CSF 跳过 Davidson。MPI 的诊断比较副本在更新混合系数前另行检查。
 - CI 在装配前检查描述符和行缓冲，取得实际存储量后在对角化前复核当前分支。串行迭代沿用稀疏或磁盘选择。
-  [MPI CI](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90)的打包分支按本地循环列长度求和，
+  [MPI CI](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)的打包分支按本地循环列长度求和，
   直接解的完整三角矩阵每个 rank 各持一份。预运行副本在求解完成后、写出结果前检查。
 - `assembly_B`、`initial_B`、`iteration_B`、`results_B` 取最大值作为 `private_peak_B`。
   显式数组按元素和类型估算，包含 DSPEVX 数组、MPI 输入与乘积、可选参考副本、重启检查差矩阵和 Gram 工作区。

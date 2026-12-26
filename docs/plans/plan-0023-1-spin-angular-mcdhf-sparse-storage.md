@@ -63,10 +63,10 @@ A 基线为 `4a7cae5`，B 与 D 的生成器、求解器切换提交为 `a96a1e6
 
 | 入口 | 已有实现 | 实施时必须覆盖 |
 | --- | --- | --- |
-| [spin-angular](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) | 30 临时通道，T/V 通道可驻留内存，容量不足时逐通道转磁盘。内存和磁盘各有堆排序入口 | [CSF 对缓存](../../src/apps/spin-angular/rangular_reuse.f90)、旧列回放仅作历史对照、容量增长、部分通道溢出、[MC2 输出](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/connect_mcp_files.f90) |
-| [spin-angular_mpi](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90) | 每 rank 每块写 30、31、32+k 顺序临时文件，重绕读回，按标签排序后发布分片 | [原生 LBL 复用](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/native_lbl_reuse.f90)、旧列回放、空 rank、共同完成和重试 |
-| [mcdhf](../../src/apps/mcdhf/connect_mcp_files.f90) | 读取整套 MC2 通道。[矩阵组装](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)逐组读取，[轨道势](../../src/apps/mcdhf/assemble_orbital_potential_coefficients.f90)重绕、跳过和重复收缩 | [块求解](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)、[乘子两侧](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)、常规与追加更新、[SCF 收尾](../../src/apps/mcdhf/run_scf_iterations.f90) |
-| [mcdhf_mpi](../../src/apps/mcdhf_mpi/rmcdhf_mcp_io.f90) | 目录每批 256 组，贡献默认每批至多 65,536 条，读取止于组末。[密度收缩](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90)已按混合系数与权重更新周期缓存 | [矩阵](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)、组筛选、缓存失效、位置检查、MPI 等待与归约 |
+| [spin-angular](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) | 30 临时通道，T/V 通道可驻留内存，容量不足时逐通道转磁盘。内存和磁盘各有堆排序入口 | [CSF 对缓存](../../src/apps/spin-angular/serial/rangular_reuse.f90)、旧列回放仅作历史对照、容量增长、部分通道溢出、[MC2 输出](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/connect_mcp_files.f90) |
+| [spin-angular_mpi](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90) | 每 rank 每块写 30、31、32+k 顺序临时文件，重绕读回，按标签排序后发布分片 | [原生 LBL 复用](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/native_lbl_reuse.f90)、旧列回放、空 rank、共同完成和重试 |
+| [mcdhf](../../src/apps/mcdhf/serial/connect_mcp_files.f90) | 读取整套 MC2 通道。[矩阵组装](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)逐组读取，[轨道势](../../src/apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90)重绕、跳过和重复收缩 | [块求解](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)、[乘子两侧](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)、常规与追加更新、[SCF 收尾](../../src/apps/mcdhf/serial/run_scf_iterations.f90) |
+| [mcdhf_mpi](../../src/apps/mcdhf/mpi/rmcdhf_mcp_io.f90) | 目录每批 256 组，贡献默认每批至多 65,536 条，读取止于组末。[密度收缩](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)已按混合系数与权重更新周期缓存 | [矩阵](../../src/apps/mcdhf/mpi/assemble_hamiltonian_block.f90)、组筛选、缓存失效、位置检查、MPI 等待与归约 |
 
 以[串行格式和比较语义](../implemented/design-0024-mcp-compare.md)、[历史 MPI 契约](../implemented/design-0020-rmcdhf-mcp-io.md)
 及[路径兼容规则](../implemented/design-0034-cache-restart-mcp-names.md)为迁移起点。
@@ -165,12 +165,12 @@ $$
   `(a,c)` 和 `(b,d)`。检查所有编号属于 `1…N_orbital`，重编码必须得到同一标签。
   轨道对的规范表示与径向积分例程的实参次序分开验证，特别是[现行 T 解码](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)
   先取余再取商，原序对照必须保留实际调用次序。
-- 逐对执行[串行](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)和
-  [MPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)相同的筛选规则。
+- 逐对执行[串行](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90)和
+  [MPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)相同的筛选规则。
   T 仅保留非对角 CSF 对、不同轨道且通过阈值的贡献。V 保留通过阈值的贡献，但排除
   `k=0 且 a=c 且 b=d` 的直接单极项。闭壳层参与方式、对角单电子项、另行组装的直接和交换项
   以原内核及配套 MCDHF 为参照，不能重复加入或漏算。位置即使没有贡献也须按对角保留规则写出。
-- [当前阈值](../../src/lib/spin-angular_support/mcp_generation_options.f90)为 `1.0e-10`，
+- [当前阈值](../../src/apps/spin-angular/common/mcp_generation_options.f90)为 `1.0e-10`，
   按 binary64 比较 `abs(value)>cutoff`。文件存原始角系数，不做非对角加倍、占据归一化或径向积分乘法。
   生产正例与仅验证浮点位的正负零、阈值边界夹具分开。
 - `angular_convention` 独立于 `format_version` 和 `order_kind`。改变相位、算符、核项分工、
@@ -181,9 +181,9 @@ $$
 
 - [core](../../src/lib/core/CMakeLists.txt) 放与 MPI 无关的布局、块目录、结构检查、段缓冲及读写状态。
   传入所有者信息和错误上下文。串行目标在关闭 MPI 的构建中独立链接。
-- [rangular_support](../../src/lib/spin-angular_support/CMakeLists.txt) 共用稀疏列构建、分组、内存预算及溢出归并。
+- [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 共用稀疏列构建、分组、内存预算及溢出归并。
   两个应用负责现有选项、CSF 对的生成和复用映射。保留原有产出记录的物理判断。
-- [rmcdhf_common](../../src/lib/mcdhf_common/CMakeLists.txt) 共用组遍历、稀疏密度和局部收缩。
+- [rmcdhf_common](../../src/apps/mcdhf/common/CMakeLists.txt) 共用组遍历、稀疏密度和局部收缩。
   应用仍负责轨道更新、缓存失效、矩阵装配和归约时机。
 - [mpi_module](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90) 负责路径、代次、跨 rank 身份检查、失败传播和发布。
   原始流操作不要求 MPI 初始化。每个阶段同步核对 CMake 和仍支持的构建入口。
@@ -242,12 +242,12 @@ $$
 ### 4.2 B · 先改生成端暂存
 
 **以下为 B 独立原型的历史记录。** D 版本已移除容量 0 与 MC2 回退。当前
-[构建参数](../../src/lib/spin-angular_support/CMakeLists.txt)为 `GRASP_ANGULAR_BATCH=4096` 和
+[构建参数](../../src/apps/spin-angular/common/CMakeLists.txt)为 `GRASP_ANGULAR_BATCH=4096` 和
 `GRASP_ANGULAR_SEGMENT=65536`，取值均为 1–65536。两端共用直接建列和分通道暂存。
 
 B 原型基于 A 提交 `4a7cae5`。当时默认 `GRASP_ANGULAR_BATCH=0` 保留原暂存。
-设置为 1–65536 时启用[逐块列构建器](../../src/lib/spin-angular_support/angular_columns.f90)
-和[分通道暂存](../../src/lib/spin-angular_support/coefficient_staging.f90)。两端在原配对循环为每对保留一个位置，
+设置为 1–65536 时启用[逐块列构建器](../../src/apps/spin-angular/common/angular_columns.f90)
+和[分通道暂存](../../src/apps/spin-angular/common/coefficient_staging.f90)。两端在原配对循环为每对保留一个位置，
 列末对角触发列结束。串行按三角上界预判能否一次写出 MC2 组合记录，超出行号预算则报告并走旧通道 30。
 MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最后回填列末端。父层前缀也按段验证与传输。
 
@@ -288,8 +288,8 @@ MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最�
   规范顺序、多段、多通道夹具，容量边界（1、3、65536 及 `cap±1`、`2cap±1`），跨段顺序、正负零、损坏输入、
   超过 2 GiB 的稀疏元数据和最大局部位置检查；底层流式段读取接口与 `angular_sparse_storage` 测试已接入 CMake。
 - D1b 取消。生成器直接从已加载的 V3 描述符和当前交互设置取得元数据，逐块保存零阶截止。
-- [x] D2 已接入[共享写者](../../src/lib/spin-angular_support/angular_output.f90)、
-  [堆排序与父层合并](../../src/lib/spin-angular_support/angular_group_sort.f90)和
+- [x] D2 已接入[共享写者](../../src/apps/spin-angular/common/angular_output.f90)、
+  [堆排序与父层合并](../../src/apps/spin-angular/common/angular_group_sort.f90)和
   [分段读取器](../../src/lib/core/angular_reader.f90)。两端直接访问新文件，缺失、损坏或错基组时失败。
   MPI 保留同 rank 布局的相邻层复用。旧版预制列及来源凭据选项退出生成器。
 
@@ -321,7 +321,7 @@ MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最�
 | 新版再对齐追加更新 | 3 / 3 | 4 / 15 | 2.51760e-4 | `limit`，能量通过、轨道未过 | 0 |
 
 **判读。** 相同标准输入可因默认追加次数变化而产生不同迭代轨迹。两次 3 轮运行只改了追加次数。
-当前 [joint2 判据](../../src/lib/grasp_shared/scf_stopping.f90)要求连续两轮同时满足 EOL 加权平均能量相对变化
+当前 [joint2 判据](../../src/apps/mcdhf/common/scf_stopping.f90)要求连续两轮同时满足 EOL 加权平均能量相对变化
 小于 `1e-9`、最大变分轨道误差不超过 `1e-6`。第 3 轮轨道误差仍约为容差的 252 倍。
 本例证明指定轮次的输出可复现，不能据此认定历史结果满足当前收敛条件或证明物理精度。
 
@@ -529,12 +529,12 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
   包括平移前 `H`、`group`、`XA/YA`、径向势、乘子两侧势及乘子。新增 `H_shifted` 和 `normalized` 未参加 D/E 对照，
   本例无 `DA` 记录。以上结论只覆盖小样本数值复现，未测得可推广的加速比。
 
-- [共享遍历](../../src/lib/mcdhf_common/angular_group_operations.f90) 取组剩余记录、当前物理段余量和读取窗口的交集。
+- [共享遍历](../../src/apps/mcdhf/common/angular_group_operations.f90) 取组剩余记录、当前物理段余量和读取窗口的交集。
   组末才提交收缩值。矩阵每组求一次径向积分，势收缩仍逐项调用 CSF 密度函数。没有引入 F 的按位置预计算。
-- [收缩表](../../src/lib/mcdhf_common/angular_contractions.f90) 在密度周期首次请求势时建立，按本地全部组数预留标签和值。
+- [收缩表](../../src/apps/mcdhf/common/angular_contractions.f90) 在密度周期首次请求势时建立，按本地全部组数预留标签和值。
   每组预留 12 B，另需每块每通道 16 B 的索引和一份轨道需求掩码。串行覆盖乘子双方，MPI 维持原筛选和调试例外。
   轨道请求集合或平均模式改变时重建。SCF 入口重置，下一轮块求解前释放，混合与权重更新后开始新周期，退出时释放。
-- [势系数回放](../../src/lib/mcdhf_common/angular_potential_replay.f90) 共用 T/V 回放和系数合并。
+- [势系数回放](../../src/apps/mcdhf/common/angular_potential_replay.f90) 共用 T/V 回放和系数合并。
   每次请求重新计算对角项，按当时的轨道占据权重归一化。MPI 归约留在各应用的原有位置。
   `contraction_scan` 只计建表，`potential_coefficients` 单独计回放和势系数构造。
 - [ ] 用独立参照核对 `H_shifted`、`normalized` 和含非空 `DA` 的样本，补串行中间量对照。
@@ -547,14 +547,14 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
   `radial_integral * coefficient`。跨段沿用该组状态。维持原有求解、能量平移和根选择逻辑。
 - [x] 串行按显式目录跳块。MPI 保留本地列循环分配、块内位置、
   归约与屏障的现有语义。无选根块沿用各入口规则，矩阵跳块不能自动推广到密度收缩。
-- [ ] 在 [MPI 块求解](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) 和串行对应位置，
+- [ ] 在 [MPI 块求解](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90) 和串行对应位置，
   补齐能量平移后、送入 Davidson 前的局部矩阵对照。
 
 **先固定逐项密度求值。** E 将求解器的局部组遍历和收缩操作共用化，保持原先的逐贡献密度调用。
 在读取器与求解器之间显式传递块、通道、组、段内交集和是否到达组末。分别验收以下五项。
 
 1. **建表顺序。** 允许按块、通道、标签生成 `Q_g`，以 `(block, channel)` 范围索引已完成的组。
-   只缓存未归一化的 `Q_g`。在[轨道势消费点](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90)
+   只缓存未归一化的 `Q_g`。在[轨道势消费点](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90)
    执行原式 `0.5 × Q_g / current_orbital_weight`。同一组供不同轨道使用时分别取其当前权重。
 2. **回放顺序。** T 先按块、标签访问，V 先按多极阶、块、标签访问。保留重复轨道出现次数、
    伙伴轨道合并顺序和各乘子所需侧。不得直接按物理段顺序跨块累加轨道势。加一组多块、多 k、
@@ -562,19 +562,19 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 3. **失效时机。** 需要的组集合发生变化时重建对应访问计划和组表。混合系数及权重更新或求解重入时
    丢弃旧收缩。只有轨道变化而密度状态未变时重算径向积分，继续使用仍有效的组值。
 4. **串行接入。** 先把按轨道重复扫描和按组收缩拆开，以 D 的逐项收缩结果为参照建立每次密度更新的收缩表。
-   接入[混合更新](../../src/apps/mcdhf/update_scf_mixing.f90)、乘子、常规更新与追加更新。
+   接入[混合更新](../../src/apps/mcdhf/serial/update_scf_mixing.f90)、乘子、常规更新与追加更新。
    串行现有乘子会分别请求两侧势，先覆盖全部实际请求，不能照搬 MPI 对冻结侧的筛选。
    保留直接项、交换项、归一化与原系数插入顺序。首轮、阻尼、失败重试与再次进入都核实缓存寿命。
-5. **MPI 接入。** 沿用 [begin_density_epoch 的调用](../../src/apps/mcdhf_mpi/update_scf_mixing_mpi.f90)
-   和 [SCF 释放点](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)，复用现有 `prepare_contractions`。
+5. **MPI 接入。** 沿用 [begin_density_epoch 的调用](../../src/apps/mcdhf/mpi/update_scf_mixing_mpi.f90)
+   和 [SCF 释放点](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)，复用现有 `prepare_contractions`。
    E 只替换组读取，F 再替换局部密度求值，保留变分侧、调试输出例外及未选块的既有求值规则。
    分开记录局部收缩、势系数构造和 MPI 归约，防止重复缓存或重复归约。
 
 ### 6.3 F · 稀疏密度预计算
 
 **2026-12-18 实施记录。** 以 `3868b10` 的 E 为基准。两端共用
-[按位置求值](../../src/lib/mcdhf_common/sparse_density.f90)、[组内累加](../../src/lib/mcdhf_common/angular_group_operations.f90)
-和[缓存预算](../../src/lib/mcdhf_common/angular_contractions.f90)。只改变势收缩中的密度取得方式。
+[按位置求值](../../src/apps/mcdhf/common/sparse_density.f90)、[组内累加](../../src/apps/mcdhf/common/angular_group_operations.f90)
+和[缓存预算](../../src/apps/mcdhf/common/angular_contractions.f90)。只改变势收缩中的密度取得方式。
 矩阵装配、文件协议、积分标签、选根、SCF 策略和 MPI 归约位置不变。
 
 | `RELATOM_DENSITY_MODE` | 求值与生存期 | 每进程当前块的可选数组 |
@@ -609,7 +609,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 - [x] 默认、逐项、仅密度超限、收缩表超限、零预算及分配失败见第 7.5 节。
 - [ ] 另验未选根块、受限作业内存压力及 Zn I MR+CC AS5 完整 SCF 性能。
 
-1. **固定运算次序。** 沿用 [CSF 密度函数](../../src/lib/mcdhf_common/csf_density_matrix_element.f90)
+1. **固定运算次序。** 沿用 [CSF 密度函数](../../src/apps/mcdhf/common/csf_density_matrix_element.f90)
    的选根顺序及权重运算。按稀疏列构造 `density(p)=D(row,column)`，用列结束位置确认对角，
    或在构建时生成位图。对每条贡献先求 `x=density(p)*coefficient`，非对角再执行 `x=x+x`，
    按当前被测路径规定的组内次序累加。禁止把加倍提前、合并重复项或在段边界改变求和树。
@@ -641,7 +641,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 - AS1→AS2 和 AS2→AS3 分别复用 6180 和 249250 对。规范内存 AS3 生成中位数从 2.011 降至 1.956 s。
   两个父层均无同键重复项，0→1 成功，旧实验版 1→0 按预期拒绝。重复键拒绝仍待合成样本覆盖。
 
-**切换后已在 H 中复验，见第 7.4 节。** [排序预算](../../src/lib/spin-angular_support/angular_sort_budget.f90)
+**切换后已在 H 中复验，见第 7.4 节。** [排序预算](../../src/apps/spin-angular/common/angular_sort_budget.f90)
 每块按 `RELATOM_ANGULAR_SORT_MIB`（默认 64 MiB/rank）及 Linux MemAvailable、可见 cgroup v2 祖先余量
 的较小值控制。系统余量只用一半，按本地共享域 rank 数均分。无法确定时限制在初始批长内。
 `N` 个通道按 `20×(N+5)` 字节折算每通道容量上限，五个额外批包括子层输出、父层转换和三路归并缓冲。
@@ -660,10 +660,10 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
   MPI 对照分片排序标识。父子 1→1 直接拼接经验证的前缀，不再生成原序子层。
   0→1 在轨道严格递增映射后，逐组用原位置作键，按下述同一算法重排。跨批保留上一个位置，
   同组位置相等则要求用 `n` 和模式 1 重算父层。当前入口不接受外部发射次序证明。
-- [生成器](../../src/lib/spin-angular_support/angular_group_sort.f90)先检查每通道输入位置非递减，再对正整数标签做四轮 8 位稳定基数排序，
+- [生成器](../../src/apps/spin-angular/common/angular_group_sort.f90)先检查每通道输入位置非递减，再对正整数标签做四轮 8 位稳定基数排序，
   以固定 256 个计数槽替代动态标签散列表，计时名 `sort_stable_order`。
   两端直接使用各通道 `appended` 的 i64 计数，只有驻留批次进入整数组窄接口。
-- [有序段](../../src/lib/spin-angular_support/angular_runs.f90)按实际帧宽 `B` 限制每路条数。
+- [有序段](../../src/apps/spin-angular/common/angular_runs.f90)按实际帧宽 `B` 限制每路条数。
   不超过 B 时留在内存。超过后逐批排序，完整批及尾批使用私有无标记流。每批头记录块、通道、
   源区间、输出偏移、贡献数、批内组数和字节长度，另有尾标。每批 `72+20n` B，按偏移定位，不保留段表。
   两路按源区间顺序归并，相等时取左路，奇数尾段原样传递。每轮在两个文件之间交替，
@@ -764,8 +764,8 @@ G 只有在生成、溢出、归并、读回、复用和独立比较器均验证
 
 ### 7.2 只决定是否复用上一层
 
-**串行。** [串行生成器](../../src/apps/spin-angular/rangular_main.f90)仅计算当前层，保留本层 CSF 对缓存。
-不询问 LBL，不读父层，不保存来源。移除[旧串行 LBL 选项](../../src/apps/spin-angular/rangular_input.f90)
+**串行。** [串行生成器](../../src/apps/spin-angular/serial/rangular_main.f90)仅计算当前层，保留本层 CSF 对缓存。
+不询问 LBL，不读父层，不保存来源。移除[旧串行 LBL 选项](../../src/apps/spin-angular/serial/rangular_input.f90)
 和相应调用链。串行旧脚本指定 `--save-lbl-source` 或 `--lbl-reuse` 时给出迁移提示并停止。
 串行求解器只读取对应状态的 `.spin-angular`，不探测 MC2 通道。
 
@@ -784,7 +784,7 @@ MPI 单 rank 也遵循此规则。zero-first 和其他不支持的受限相互�
 遇到旧选项给出迁移提示。没有额外的“是否保存”问题，也不需要写入 LBL 来源资格位。
 `n/y` 决定本次如何生成，不决定下一层能否读取。
 
-**判定父层。** 以下条件按[原生复用入口](../../src/apps/spin-angular_mpi/angular_parent_input.f90)
+**判定父层。** 以下条件按[原生复用入口](../../src/apps/spin-angular/mpi/angular_parent_input.f90)
 和 [V3 父子关系检查](../../rust/src/lbl_header.rs)落实，保留原来的描述符身份检查。
 
 1. 本作业已完成上一层的生成与求解。各 rank 按各自正式路径打开父层，只读头、块表、尾部及实际消费的区域，
@@ -808,8 +808,8 @@ MPI 单 rank 也遵循此规则。zero-first 和其他不支持的受限相互�
 
 ### 7.3 仅暂存当前输出，失败后全算
 
-**2026-12-18 H 实施记录。** [写者](../../src/lib/spin-angular_support/angular_output.f90)
-将载荷就绪与写尾分开。[MPI 入口](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90)增加写尾前同步，
+**2026-12-18 H 实施记录。** [写者](../../src/apps/spin-angular/common/angular_output.f90)
+将载荷就绪与写尾分开。[MPI 入口](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90)增加写尾前同步，
 改名后通过[共享读取器](../../src/lib/mpi/mpi_mcp_calculation_input.f90)重新检查整套身份。
 串行与 MPI 均将正式文件的头字段和组数与当前写者核对，不重扫全部贡献。故障注入与恢复结果见第 7.4 节。
 

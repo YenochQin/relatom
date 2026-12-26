@@ -1,6 +1,6 @@
 # 双正交变换的单电子态与角缓存验收
 
-2026-11-27，以 Suite `5e2320a8` 为基准，对照本批工作树的 `rbiotransform` 和 `rbiotransform_mpi`。四种合法布局均保持了单电子态。基准串行程序复用同维度错误基组的角缓存时，轨道交叉重叠仍满足双正交条件，但单位算符矩阵元偏差达到 0.126。候选程序识别该缓存并重算，恢复了冷启动的输出。[生产入口回归](../../test/test_biorthogonal_states.py) · [共享缓存实现](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90)
+2026-11-27，以 Suite `5e2320a8` 为基准，对照本批工作树的 `rbiotransform` 和 `rbiotransform_mpi`。四种合法布局均保持了单电子态。基准串行程序复用同维度错误基组的角缓存时，轨道交叉重叠仍满足双正交条件，但单位算符矩阵元偏差达到 0.126。候选程序识别该缓存并重算，恢复了冷启动的输出。[生产入口回归](../../test/test_biorthogonal_states.py) · [共享缓存实现](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90)
 
 ## 夹具和判据
 
@@ -30,7 +30,7 @@
 | 旧版本生成的缓存、截断文件尾、错误块头、MPI 分片放错 rank | 候选重算受影响的分片。用基准实际生成的旧缓存重放后，再次运行命中新格式缓存。 |
 | 缩小 J 选择、切回全部 J、读取 CI 混合流、关闭角文件保存 | 各 rank 收到相同的 J 选择并按选择重建缓存。CI 夹具的 `.cbm` 与相同输入向量的 `.bm` 相同。无已有缓存且关闭保存时，临时角记录能完成补偿，运行后无 `.TB`。两侧 J 计数越界的输入均被拒绝。 |
 
-缓存末记录包含格式标识、当前描述符 SHA-256、维数、κ 分组、所选 J 和进程布局，写完角记录后才追加。读取同时校验首块维数。该格式校验覆盖身份和文件是否写完；角系数载荷没有逐字节校验和。MPI 的共享 `.bw` 现在由 rank 0 写出，基准双 rank 日志中初末态各有两次写出，候选各有一次。[MPI 主程序](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90)
+缓存末记录包含格式标识、当前描述符 SHA-256、维数、κ 分组、所选 J 和进程布局，写完角记录后才追加。读取同时校验首块维数。该格式校验覆盖身份和文件是否写完；角系数载荷没有逐字节校验和。MPI 的共享 `.bw` 现在由 rank 0 写出，基准双 rank 日志中初末态各有两次写出，候选各有一次。[MPI 主程序](../../src/apps/biorthtransform/mpi/biorthtransform_mpi_main.f90)
 
 ## 复验与范围
 

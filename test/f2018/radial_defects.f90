@@ -135,7 +135,7 @@ contains
     end subroutine
 
     subroutine check_correction()
-        use radial_difference_coefficients, only: deferred_correction
+        use calculate_deferred_corrections_interface, only: deferred_correction
         real(real64) :: z(12), t(12), want
         integer :: i,n
 
@@ -154,12 +154,13 @@ contains
 
     subroutine check_integrators()
         use grasp_parameters, only: n=>max_radial_points
-        use atomic_calculation_state, only: speed_of_light_au,working_tolerance,large_deferred_correction, &
-            small_deferred_correction
+        use atomic_calculation_state, only: speed_of_light_au, working_tolerance
+        use radial_dirac_workspace, only: large_deferred_correction, small_deferred_correction
         use radial_grid_state, only: radial_point_count,transformed_grid_step,radial_derivative_over_radius, &
             radial_grid_derivative
         use orbital_csf_basis, only: orbital_kappa,orbital_energy_parameters
-        use scf_radial_potentials, only: orbital_y_potential,large_exchange_source,small_exchange_source
+        use radial_potential, only: orbital_y_potential
+        use scf_radial_potentials, only: large_exchange_source, small_exchange_source
         use radial_status, only: radial_issue
         use radial_dirac_coefficients, only: calculate_radial_dirac_coefficients
         use build_radial_inhomogeneous_terms_interface, only: build_radial_inhomogeneous_terms

@@ -30,7 +30,7 @@ add_library(mpi_module STATIC
     mpi_make_directory.f90
 )
 setup_fortran_modules(mpi_module)
-target_link_libraries_Fortran(mpi_module PRIVATE grasp_shared core davidson_eigensolver)
+target_link_libraries_Fortran(mpi_module PRIVATE relatom_base core davidson_eigensolver)
 target_link_libraries(mpi_module PUBLIC MPI::MPI_Fortran)
 
 set_source_files_properties(mpi_runtime.f90 PROPERTIES Fortran_PREPROCESS ON)

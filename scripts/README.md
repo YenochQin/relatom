@@ -1,7 +1,7 @@
 # GRASP 辅助脚本
 
 2026-11-16：网格工具同时识别原版及语义变量名，命令行/TOML 参数保持不变。
-`atomic-suite` 覆盖登记的网格入口和两个 RCI 续算入口。串行 `rtransition` 与 `rtransition_phase` 共用 [transition_serial 的网格入口](../src/lib/transition_serial/read_transition_options.f90)。`hyperfine`、`gj`、`isotope`、`radial-density` 的串行和 MPI 版共用 [core 的性质计算网格入口](../src/lib/core/property_radial_grid.f90)。
+`atomic-suite` 覆盖登记的网格入口和两个 RCI 续算入口。串行 `rtransition` 与 `rtransition_phase` 共用 [transition_serial 的网格入口](../src/apps/transition/serial/read_transition_options.f90)。`hyperfine`、`gj`、`isotope`、`radial-density` 的串行和 MPI 版共用 [core 的性质计算网格入口](../src/lib/core/property_radial_grid.f90)。
 集中配置及 `grasp_parameters` 转导的正式名称见[共同参数说明](../docs/implemented/design-0003-shared-grid-parameters.md)。
 
 大规模 RMCDHF MPI 停顿采样使用 [sample_rmcdhf_mpi.py](sample_rmcdhf_mpi.py)，
@@ -225,7 +225,7 @@ end
 
 ## 跨基组 LBL 角系数复用
 
-同一次 `csfs-split` 的相邻层可以使用[生产入口的交互复用](../src/apps/spin-angular_mpi/README.md#全相互作用-lbl-复用)。
+同一次 `csfs-split` 的相邻层可以使用[生产入口的交互复用](../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)。
 要求全相互作用、相同进程布局、相邻描述符和上一层的 `ANG-CSFS` 分片。第一层选择 `n`，下一层选择 `y`。
 旧的 `--save-lbl-source` 和 `--lbl-reuse` 选项已移除。
 
@@ -280,7 +280,7 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
 
 `patch_grasp_grid.py` 根据脚本文件的实际位置找到与 `scripts/` 同级的 `src/`。
 要修改某个 RelAtom 副本，请运行该副本 `scripts/` 中的脚本。命令行 `--nnnp` 和 TOML
-`nnnp` 都设置 [cal_constants.f90](../src/lib/grasp_shared/cal_constants.f90)
+`nnnp` 都设置 [cal_constants.f90](../src/lib/relatom_base/cal_constants.f90)
 中的编译期容量 `max_radial_points`。工作区容量按 `max_radial_points + 10` 自动派生。
 只传容量时，脚本只修改该中央定义。有限核默认点数引用 `max_radial_points`，因此会随容量改变。
 如需指定有限核运行时的默认点数，使用 `--n` 或 TOML `n`。

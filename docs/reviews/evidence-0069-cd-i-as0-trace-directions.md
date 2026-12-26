@@ -13,7 +13,7 @@
 
 沿用[方法配对](evidence-0065-cd-i-as0-radial-methods.md)的两个末轮快照及原输入。¹¹⁴Cd I 偶宇称，
 H=0.05，590 点，ACCY=1e−12，节点截止 1%。临时程序只接受对应的输入和上下文摘要。
-每个角度用独立进程恢复保存态，在[组装哈密顿矩阵](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90#L130)
+每个角度用独立进程恢复保存态，在[组装哈密顿矩阵](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90#L130)
 之前施加扰动，读取平移前的对角元。没有接纳轨道、更新 SCF 或重新对角化。
 
 四块维数 2/2/2/1，各取全根，块内权重 $w_b=(2J_b+1)/25$。
@@ -59,7 +59,7 @@ $F=\sum_b w_b\operatorname{Tr}H_b$ 评价能量。用保存的块平移和相对
 
 ## 3. 残差投影的符号
 
-采用[13 点模板的残差定义](../../src/lib/wavefunction_quality/radial_equation_defects.f90#L113)，
+采用[13 点模板的残差定义](../../src/apps/mcdhf/common/radial_equation_defects.f90#L114)，
 按文件束缚能和导出的势、交换源计算 $f_P,f_Q$。对实轨道、占据数 $q_a$，表中内区列取
 
 $$

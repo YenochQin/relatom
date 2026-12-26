@@ -1,4 +1,11 @@
 add_library(spin_angular STATIC
+    angular_recoupling_backup.f90
+    high_j_subshell_term_data.f90
+    subshell_term_multiplicities.f90
+    jj_reduced_coefficients.f90
+    jj_reduced_coefficients_9.f90
+    jj_reduced_coefficients_11.f90
+    jj_tensor_coupling_tables.f90
     racah_coefficients_scott_fischer.f90
     packed_integer_digit.f90
     jj_subshell_term_decoding.f90
@@ -89,7 +96,7 @@ add_library(spin_angular STATIC
     two_electron_angular_coefficients.f90
 )
 setup_fortran_modules(spin_angular)
-target_link_libraries_Fortran(spin_angular PRIVATE grasp_shared core breit_angular_support)
+target_link_libraries_Fortran(spin_angular PRIVATE relatom_base core breit_angular_support)
 install(TARGETS spin_angular DESTINATION lib/)
 retire_fortran_modules("spin_angular"
     jj_reduced_w_from_cfp

@@ -35,8 +35,8 @@ strict/diag 后续也已[移除](../implemented/adr-0002-retire-strict-and-diagn
 ## 参数唯一来源
 
 与 RMCDHF 相同，所有程序继续 `USE grasp_parameters`，由
-[`grasp_parameters.f90`](../../src/lib/grasp_shared/grasp_parameters.f90) 转导
-[`cal_constants.f90`](../../src/lib/grasp_shared/cal_constants.f90) 的六个共享容量与打包常量：
+[`grasp_parameters.f90`](../../src/lib/relatom_base/grasp_parameters.f90) 转导
+[`cal_constants.f90`](../../src/lib/relatom_base/cal_constants.f90) 的六个共享容量与打包常量：
 
 | 参数 | suite 默认值 |
 | --- | --- |

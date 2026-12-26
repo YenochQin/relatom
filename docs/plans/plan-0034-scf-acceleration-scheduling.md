@@ -22,7 +22,7 @@
 ## 默认阻尼切换
 
 2026-12-24，RelAtom `f06459a` 和 Workflows `17dff73` 后续工作树。按用户决定，在稳定性开发结项后
-将串行与 MPI [共享策略](../../src/lib/grasp_shared/scf_policy.f90)的轨道阻尼默认值由 `relative` 改为 `adaptive`。
+将串行与 MPI [共享策略](../../src/apps/mcdhf/common/scf_policy.f90)的轨道阻尼默认值由 `relative` 改为 `adaptive`。
 保留 `smooth`、`scaled`、`standard`、`joint`，逐更新正交化 EOL 关联轨道默认 `overlap`。
 未改变 ASF 混合、原始误差、阈值、径向求解、定相或失败退出规则。
 
@@ -50,7 +50,7 @@
 
 ## 阻尼 V1 复盘与改进顺序
 
-2026-12-24，源码参照 `9476cb55` 加工作树中的 [adaptive V1](../../src/lib/mcdhf_common/scf_damping_control.f90)。
+2026-12-24，源码参照 `9476cb55` 加工作树中的 [adaptive V1](../../src/apps/mcdhf/common/scf_damping_control.f90)。
 V1 复盘时默认 `relative`，当时由用户选择 `adaptive`。现行入口见[默认阻尼切换](#默认阻尼切换)。生产 LBL 每层对每个 ℓ 最多新增一个 n，
 同一 nℓ 的两个相对论伙伴可同时优化。旧层保留在累积 CSF 空间并冻结。后续不研究同一层联合变分
 nℓ 和 (n+1)ℓ 的情形，不以其失败调整通用阈值。该范围约定不改变求解器接受的轨道组合。
@@ -182,25 +182,25 @@ Job 160 后曾在开发工作树中试验十阶耦合原点重试，仅做了合
 
 ### 已核实的调用顺序和默认值
 
-- [MPI 初始化](../../src/apps/mcdhf_mpi/read_scf_options_mpi.f90#L160)默认方法 3 且抑制首波瓣反号。
-  [指定光谱轨道](../../src/apps/mcdhf_mpi/read_eol_average_options_mpi.f90#L129)后另设方法 1 和相位标志。
+- [MPI 初始化](../../src/apps/mcdhf/mpi/read_scf_options_mpi.f90#L161)默认方法 3 且抑制首波瓣反号。
+  [指定光谱轨道](../../src/apps/mcdhf/mpi/read_eol_average_options_mpi.f90#L129)后另设方法 1 和相位标志。
   方法 3 计算一次束缚能、求齐次与有源解并匹配，计节点但不按节点数调整能量，也不走方法 2、4 的变分修正。
-  增加内部迭代预算不能修复该路径。[求解出口](../../src/lib/mcdhf_common/solve_radial_orbital.f90)
-- [策略默认值](../../src/lib/grasp_shared/scf_policy.f90#L10)为 `adaptive`、`standard`、`joint`。逐更新正交化的 EOL 关联轨道默认 `overlap`。
-  Job 160 选了 `adaptive`，保持 `standard`。[误差排序默认关闭](../../src/lib/grasp_shared/scf_policy.f90#L24)。
-  [同 κ 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90#L54)先将冻结列移到前面，
+  增加内部迭代预算不能修复该路径。[求解出口](../../src/apps/mcdhf/common/solve_radial_orbital.f90)
+- [策略默认值](../../src/apps/mcdhf/common/scf_policy.f90#L10)为 `adaptive`、`standard`、`joint`。逐更新正交化的 EOL 关联轨道默认 `overlap`。
+  Job 160 选了 `adaptive`，保持 `standard`。[误差排序默认关闭](../../src/apps/mcdhf/common/scf_policy.f90#L24)。
+  [同 κ 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90#L54)先将冻结列移到前面，
   其他列保留 `orbital_update_order` 的相对次序。只有打开排序才分光谱、关联两组并按各自指标排序。
-- [扫描循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L192)在轮首准备密度、计算乘子，逐条更新轨道，
+- [扫描循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L193)在轮首准备密度、计算乘子，逐条更新轨道，
   轮末才重解 Hamiltonian 和更新混合。后续轨道会读取前面已更新的径向列。
   Job 160 的正交化第 46 行设置的 `check` 未参与符号判断，P1 清理了这个未用变量。
-  [历史原点规则](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90#L272)按投影后原点参数选择归一化符号。
+  [历史原点规则](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90#L272)按投影后原点参数选择归一化符号。
   现行关联列默认按生产内积定相，见 [Job 153](#job-153--cd-偶分层回归与默认定相)。它独立于径向求解与阻尼阶段的反号开关。扫描中未见同步变换 CI 系数或已收缩密度的步骤。
 
 ### 已有日志中的反号和下界重置
 
 按 Job 160 的 `as1/scf.stdout`、`as2/scf.stdout` 和 Job 159 各策略的 `stdout.log` 分别统计。
 用 `SCF update` 的轮次和更新序号绑定其后的记录，以 `SCF accepted` 对应轨道标签。
-[phase](../../src/lib/mcdhf_common/scf_diagnostics.f90#L73) 是相对更新前轨道的梯形内积符号。
+[phase](../../src/apps/mcdhf/common/scf_diagnostics.f90#L74) 是相对更新前轨道的梯形内积符号。
 只有目标列同时满足阻尼后 `phase=1`、`SCF trim` 的 `renormalize<0` 和正交化后 `phase=-1` 才计为反号。
 只看 `phase=-1` 无法判定在哪一步翻转。记录的 `l2` 已对齐相位，不能直接用来衡量固定 CI 表示下的符号冲击。
 下表中“有前序反号”要求同轮严格更早的更新已反号。
@@ -237,26 +237,26 @@ AS2 另有第 2、4、10、11、14、17 轮反号而无重置。第 13 轮可查
 基于 `f06459a` 和 Job 160 后的工作树。以下改动只处理明确的数值边界和故障定位。新增检查可能让异常轨迹
 提前失败。没有引入状态回退，没有改变相位选择、排序规则、阻尼阈值、原始 S 或双收敛判据。
 
-1. **接点。** [共享检查](../../src/lib/grasp_shared/radial_status.f90)与[选点](../../src/lib/core/radial_dirac_coefficients.f90)
+1. **接点。** [共享检查](../../src/lib/core/radial_status.f90)与[选点](../../src/lib/core/radial_dirac_coefficients.f90)
    要求 $6<m\le N_{\rm grid}-2$。向内积分首行读 $m+1$，下一行读 $m+2$。
    无变号、落入原点区或尾部无余量分别报告，不使用编译容量中点。实际 220 点、容量 590 点时，原中点 295 无效。
    [初猜器](../../src/apps/wfn-estimator/solve_homogeneous_radial_equation.f90)也检查选点结果，保留估计失败的处理流程。
-2. **传播和截尾。** [向外](../../src/lib/mcdhf_common/integrate_radial_outward.f90)和
-   [向内](../../src/lib/mcdhf_common/integrate_radial_inward.f90)入口分别复查实际网格。
+2. **传播和截尾。** [向外](../../src/apps/mcdhf/common/integrate_radial_outward.f90)和
+   [向内](../../src/apps/mcdhf/common/integrate_radial_inward.f90)入口分别复查实际网格。
    Crout 消元在使用主元前检查有限非零，校验右端、尾幅与回代值。只有连续两个尾幅之和达到原容差才接纳，
    不再按容量倒数第二点放行。耗尽实际网格返回 `tail_exhausted`，由上层按求解阶段处理。
    行尺度主元比、局部消元增长和回代残差只用于诊断，未凭经验阈值拒绝有限小主元。
-3. **正交化。** [同 κ 投影](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)检查重叠量、
+3. **正交化。** [同 κ 投影](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)检查重叠量、
    投影后范数平方、归一化后原点和两分量，以及排序时的能量平方分母。裁尾循环保护最小索引。
    完全线性相关或裁空时退出，保留有限小范数的投影比、原点和 Gram 偏差记录。
-4. **范数与支撑。** [试解及归一化](../../src/lib/mcdhf_common/radial_trial_control.f90#L90)传递线性范数。
+4. **范数与支撑。** [试解及归一化](../../src/apps/mcdhf/common/radial_trial_control.f90#L90)传递线性范数。
    峰值二进制阶码绝对值不超过 450 时沿用原求积顺序，超出时仅缩放求积输入，平方根后还原尺度。
-   原始试解仍用于[共同支撑误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)。
-   [全支撑诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)另报补零步长及延展区概率。Job 160 AS2
+   原始试解仍用于[共同支撑误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)。
+   [全支撑诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)另报补零步长及延展区概率。Job 160 AS2
    第 13 轮 5f 的 413–442 点不参与原始 S 取峰，已记录峰在 406。极端动态范围的处理不保证所有中间量可表示。
-5. **占据和束缚能。** 每轮乘子计算前检查可变轨道占据，在[势场](../../src/lib/mcdhf_common/angular_potential_replay.f90)
-   与[约束](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90)除法前复查正有限性，不人为抬高小占据。
-   [束缚能](../../src/lib/mcdhf_common/solve_radial_orbital.f90)先拒绝非有限原值，保留原有有限负值下界处理，
+5. **占据和束缚能。** 每轮乘子计算前检查可变轨道占据，在[势场](../../src/apps/mcdhf/common/angular_potential_replay.f90)
+   与[约束](../../src/apps/mcdhf/common/apply_lagrange_constraints.f90)除法前复查正有限性，不人为抬高小占据。
+   [束缚能](../../src/apps/mcdhf/common/solve_radial_orbital.f90)先拒绝非有限原值，保留原有有限负值下界处理，
    检查传播能量为正，方法 3、4 对 $B\ge 2c^2$ 报告无衰减尾解，不截断。
 6. **MPI 失败。** `standard` 和 `guarded` 共用[失败汇总](../../src/lib/mpi/mpi_radial_status.f90)。
    在首个失败同步点选择最小失败 rank，广播其轨道、阶段、原因和网格点，rank 0 补充方法、轮次、更新序号。
@@ -341,7 +341,7 @@ P1 在本次 Zn 分层数值回归范围内结项，不要求为消除跨主机�
 
 - [详细记录](../../src/apps/mcdhf/README.md#p2-扫描诊断)覆盖每次目标更新的三阶段有符号重叠、
   方法 3 的五项束缚能、相消指标、实际能量与接点、向外条件数和齐次传递增益、接点单侧量及组合相消指标。
-- [MPI 同现场对照](../../src/apps/mcdhf_mpi/README.md#p2-同现场相位对照)默认关闭。显式选择轮次、常规更新和
+- [MPI 同现场对照](../../src/apps/mcdhf/mpi/README.md#p2-同现场相位对照)默认关闭。显式选择轮次、常规更新和
   一个或两个前序轨道；双轨道请求同时比较各自反号与共同反号。三路只重建当前目标列的场和原始束缚能。
   A 重新收缩未改相位的场，B 仅改变径向因子的符号，C 在 B 上按两个 CSF 的真实占据变换密度，
   并对约束乘子作相应变换。所有分支绕过缓存的收缩结果，不改轨道和 CI 状态。随后使用生产路径正常更新。
@@ -356,9 +356,9 @@ P1 在本次 Zn 分层数值回归范围内结项，不要求为消除跨主机�
 **问题。** 若只对实轨道 $a$ 翻号，同一物理态的 CSF 系数应按占据变换
 $C'_{Ir}=(-1)^{n_{Ia}}C_{Ir}$，多轨道取符号乘积。给整根 CI 向量统一翻号不能代替此变换。
 在同一更新状态上，冻结旧 CI 而只改变部分轨道的符号，可能使后续场和轨道的相位约定不一致。
-[交换源](../../src/apps/mcdhf_mpi/build_exchange_radial_potential.f90#L72)的各项随翻号轨道出现次数的奇偶性改变；
-[非对角单电子项](../../src/lib/mcdhf_common/apply_off_diagonal_integrals.f90#L31)、直接势和约束项也须分别核对。
-不能推出 [piece1](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90#L25) 整体反号。
+[交换源](../../src/apps/mcdhf/mpi/build_exchange_radial_potential.f90#L72)的各项随翻号轨道出现次数的奇偶性改变；
+[非对角单电子项](../../src/apps/mcdhf/common/apply_off_diagonal_integrals.f90#L31)、直接势和约束项也须分别核对。
+不能推出 [piece1](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90#L26) 整体反号。
 Job 159、160 的日志没有五项分量，既不能给 $K_E$ 指定数量级，也不能由这些日志排除求积和归约误差。
 
 1. **固定同一更新现场。** 以 AS1 第 4 轮更新 1、AS2 第 3 轮更新 2、第 13 轮更新 4/5 和第 27 轮更新 4
@@ -373,7 +373,7 @@ Job 159、160 的日志没有五项分量，既不能给 $K_E$ 指定数量级�
    若甲乙之间的差异不能解释负值或明显跌落，则降低相位假设优先级。若能解释，再独立评估
    与旧列重叠定相的连续扫描，保留近零重叠、节点、正交性和根身份检查。不可直接删除原点定相。
 3. **量化首差。** 逐更新记录五项 $B_j$、$B_{\rm raw}=\sum B_j$、$K_E=\sum|B_j|/|B_{\rm raw}|$、
-   $q_a$、分组有符号和与绝对值和、归约前后差异。对角单极系数来自[占据对计数](../../src/lib/mcdhf_common/direct_angular_coefficient.f90#L24)，
+   $q_a$、分组有符号和与绝对值和、归约前后差异。对角单极系数来自[占据对计数](../../src/apps/mcdhf/common/direct_angular_coefficient.f90#L24)，
    不普遍等于固定常数乘 $q_a$。非对角分子按 $\sqrt{q_a}$ 缩放只是特定组态主导时的估计。
    只有定位到明显相消的组后才比较局部补偿求和。无有效分母时标记不可估。
 4. **能量和接点。** 当 $B_{\min}>0$，$B_{\rm raw}\le0$ 被重置到下界，$0<B_{\rm raw}<B_{\min}$ 却保留原值并下调下界。
@@ -439,11 +439,11 @@ C 同步变换表示后回到 A。第 13 轮 B 为双翻。行号为各层 `scf.
 目标是让一次扫描中交给后续势场构造的关联列保持与更新前表示连续。只改变相位选择，
 不同时变换冻结 CI、重建乘子或改变径向匹配。三路对照的 C 分支是协变性检查，不能直接用作生产修正。
 
-- [共享策略](../../src/lib/grasp_shared/scf_policy.f90)新增独立选项 `f`。实施初期默认 `origin`，用作 Job 149 对照，
+- [共享策略](../../src/apps/mcdhf/common/scf_policy.f90)新增独立选项 `f`。实施初期默认 `origin`，用作 Job 149 对照，
   `overlap` 仅用于逐更新正交化的变分 EOL。Workflows 通过 `mcdhf.correlation_phase` 选择。
   保留谱学轨道的节点和原有定相、冻结列、阻尼权重、原始 S、停止容差及失败退出规则。
-- [算法](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)对每条参与正交化的关联列单独判定。
-  目标列使用[阻尼交换](../../src/lib/mcdhf_common/damp_orbital_update.f90)保留的更新前 P/Q；
+- [算法](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)对每条参与正交化的关联列单独判定。
+  目标列使用[阻尼交换](../../src/apps/mcdhf/common/damp_orbital_update.f90)保留的更新前 P/Q；
   其余同 κ 变分关联列各取投影前副本。按正归一化、裁尾后的列与旧列做生产径向求积，
   $S=\int(P_{old}P_{new}+Q_{old}Q_{new})\,dr$，共同有效区间之外按零处理。
   $S<0$ 时整体翻转 P、Q 和原点参数。若 $|S|\le\sqrt{\epsilon_{64}}$，将判据视为不明确，
@@ -760,7 +760,7 @@ Cd 偶 AS1–AS4 回放保留 28 条逐层根记录，两个 J=2 态的根序为
 ### P2 · 匹配表示与相消（已接入诊断，替代方案待验证）
 
 在相同势、能量、网格、接点、**相同尾端边界与支撑**下，按线性离散方程的精确解分析。
-[当前匹配](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L300)的齐次解 $h$ 和有源解 $s$ 共用旧原点参数。
+[当前匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L301)的齐次解 $h$ 和有源解 $s$ 共用旧原点参数。
 设 $p$ 为保持物理源项、齐次初值为零的特解，$J$ 为接点 $Q_{\rm in}-Q_{\rm out}$，则
 
 $$
@@ -784,9 +784,9 @@ $|J_h|/(|Q_h^{in}|+|Q_h^{out}|)$ 和有源对应量、组合相消比 $(\|s\|+|\
 
 - 仅当实测主元增长或回代残差异常，才对照同一尾端的带主元带状求解。正交性实测丢失时再对照二次正交。
   不恢复已移除的十阶失败重试，不全局提高精度。
-- [八阶内区修正](../../src/lib/grasp_shared/radial_difference_coefficients.f90#L22)的冻结标量高频增益为
+- [八阶内区修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)的冻结标量高频增益为
   [19/35](../reviews/evidence-0114-cd-as0-defcor.md#L42)，尾部部分区间仍为六阶。显式
-  [guarded](../../src/lib/mcdhf_common/radial_trial_control.f90#L30) 沿用 7/15 小范数筛查。
+  [guarded](../../src/apps/mcdhf/common/radial_trial_control.f90#L30) 沿用 7/15 小范数筛查。
   这影响保护启用时的高频风险识别，不能解释 Job 160 的大范数事件。先验证完整传播和误报率，暂不换阈值。
 - P1 的边界夹具不代替生产轨迹对照。
   按[逐位一致性与数值验收](#逐位一致性与数值验收)区分改动类型。P2、P3 单因素改变算法时，逐项比较首差、原始 S、实际接纳步长、

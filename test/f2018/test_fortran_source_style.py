@@ -14,7 +14,7 @@ class SparseChannelTests(unittest.TestCase):
         # guards only the WRITE and leaves its following IOSTAT check unguarded.
         apps = Path(__file__).resolve().parents[2] / "src/apps"
         for suffix in ("", "_mpi"):
-            path = apps / f"spin-angular{suffix}" / f"compute_mcp_angular_coefficients{suffix}.f90"
+            path = apps / "spin-angular" / ("mpi" if suffix else "serial") / f"compute_mcp_angular_coefficients{suffix}.f90"
             with self.subTest(path=path):
                 code = [(line, re.sub(r"\s+", "", text.lower())) for line, text in statements(path.read_text())]
                 for (line, current), (_, following) in zip(code, code[1:]):

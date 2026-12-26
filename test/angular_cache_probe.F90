@@ -24,7 +24,7 @@ program angular_cache_probe
         density_epoch, contracted_values, contracted_labels, on_demand, table_bytes
     use sparse_density, only: block_density, density_policy, cache_budget
     use orbital_csf_basis, only: orbital_count
-    use atomic_calculation_state, only: level_average_weights
+    use scf_iteration_state, only: level_average_weights
     use fixed_orbital_flags, only: is_orbital_fixed
     implicit none (type, external)
 #ifdef CACHE_WRAP_MALLOC
@@ -138,7 +138,6 @@ contains
         use scf_iteration_state, only: orbital_occupation_weights,direct_coefficients,direct_coefficient_count
         use symmetry_block_offsets, only: csf_offsets_by_block
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
-        use mcp_file_metadata, only: max_mcp_file_multipole_rank
         real(real64), intent(in) :: off_diagonal(2)
         real(real64) :: original,sums(2,2),expected
         integer, parameter :: flip(2) = [1,0]
@@ -146,7 +145,7 @@ contains
         allocate(csf_offsets_by_block(2),csf_subshell_occupations(3,4))
         csf_offsets_by_block = [0,2]
         symmetry_block_count = 2
-        max_mcp_file_multipole_rank = 0
+        if (angular_input%file%header%max_multipole_rank /= 1) error stop "unexpected fixture channel layout"
         orbital_kappa(:3) = -1
         orbital_two_j(:3) = 1
         orbital_occupation_weights(:3) = 0.5_real64

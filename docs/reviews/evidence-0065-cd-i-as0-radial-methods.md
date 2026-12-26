@@ -26,7 +26,7 @@
 
 ## 2. 范数修正改变了哪些量
 
-预期[方法 2 的变分修正](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L268)会减小试解的尺度偏差。
+预期[方法 2 的变分修正](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L269)会减小试解的尺度偏差。
 检验保存态是否也改善，需要看约束投影、整轮接纳量 A 和后续漂移。下表均取全轨道最大值。
 
 | 指标 | 方法 1 | 方法 2 |
@@ -43,9 +43,9 @@
 降至投影后 1.03e−14，方法 2 对应两项均约 1.03e−14。方法 2 前八轮由 5s 主导，第 9–100 轮由 6s 主导；
 6s 的 S 在第 20、50、100 轮依次为 2.88e−10、4.89e−11、2.55e−12，仍在下降。
 
-**阻尼输入相同，实际混合分支不同。** [改善过程](../../src/apps/mcdhf/improve_orbital.f90#L136)
+**阻尼输入相同，实际混合分支不同。** [改善过程](../../src/apps/mcdhf/serial/improve_orbital.f90#L136)
 在没有策略级 `fixed_weight` 时，仅对 $S_a>\mathrm{ACCY}$ 的轨道使用原输入指定的旧权重 0.5，
-其余取零。[混合和裁尾](../../src/lib/mcdhf_common/damp_orbital_update.f90#L50)随之变化。
+其余取零。[混合和裁尾](../../src/apps/mcdhf/common/damp_orbital_update.f90#L50)随之变化。
 两组前八轮全部混合，方法 2 从第 9 轮开始部分关闭，第 26–100 轮仅 6s 混合。两组均无全轮关闭记录。
 末轮 2p−、2p、3s、4d−、4d、5s 在方法 2 下均多保留一个网格点。
 

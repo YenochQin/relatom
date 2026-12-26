@@ -17,7 +17,8 @@ and application copies of shared Fortran files or modules. Serial and MPI may
 use the same local filenames. The nine module names in `APP_VARIANTS` have
 separate implementations in the two programs. Review any new split explicitly
 so removing the shared copy cannot hide an accidental duplicate. The shared
-radial solver stays in `src/lib/mcdhf_common`.
+radial solver lives in `src/apps/mcdhf/common/`. The two driver directories
+are `src/apps/mcdhf/serial/` and `src/apps/mcdhf/mpi/`.
 
 The configured target list and feature switches determine which applications
 are enabled. For each enabled solver and for `rmcdhf_common`, the sources in

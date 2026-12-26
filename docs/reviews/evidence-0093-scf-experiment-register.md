@@ -159,7 +159,7 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
 [114](../reviews/evidence-0079-scf-strong-damping-transfer.md) 的 Ni-B、B50、B90 均允许 3s–4s 旋转。
 [115](../reviews/evidence-0080-scf-eta-and-ni-rotation.md) 复核三组末态导数约 −7.48e−7 Eh/rad，
 [116](../reviews/evidence-0082-scf-tail-stages.md) 观察到 3s 受冻结 2s 投影、4s 受变分 3s 投影影响。
-在该输入中，3s 属于非活跃核层但参与径向变分。原[配对循环](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)
+在该输入中，3s 属于非活跃核层但参与径向变分。原[配对循环](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90)
 从闭壳层之后枚举后一条轨道，114 清单有 4s 对 1s、2s、3s 的乘子，未显式列出 3s 对 1s、2s 的乘子。
 两条冻结轨道仍参与正交化。该差别提供待检验的机制，尚不能认定为程序错误。
 
@@ -184,9 +184,9 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
 
 ### 1.7 作业 118 的跨体系乘子回归
 
-- **当时已完成** · 串行与 MPI 共享[配对构造](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)。
+- **当时已完成** · 串行与 MPI 共享[配对构造](../../src/apps/mcdhf/common/scf_multiplier_pairs.f90)。
   保持打包方向和原有满占据容差，新增闭壳层内的冻结–变分同 κ 配对。回放按原清单恢复并拒绝重复对。
-  [小量筛选](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90)按分摊前的完整系数执行，
+  [小量筛选](../../src/apps/mcdhf/common/apply_lagrange_constraints.f90)按分摊前的完整系数执行，
   保留已入选源的浮点乘法次序。原生产停止判据、Schmidt 次序、径向容差和两次裁尾保持不变。
 - **当时已完成** · [合成回归](../../test/f2018/scf_multiplier_pairs.f90)覆盖 24 种排列、16 种冻结组合、
   16 种占据组合、边界两侧及等于阈值时的正负源，检查重复和跨轮重选。GNU 16 的
@@ -247,8 +247,8 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
   自适应与完整 13 点插值对照。1179 点将同一供体隔点抽样再插回，比较插值误差与重求引起的形状变化。
   共 68 个来源组合、204 组积分顺序对照，含 8 次供体采集共 5120 次调用。
 - **当时已完成** · 先查原态场和逐角能量、供体首态 WFN、节点、根身份、末段漂移和替换后 Gram。对每个冻结伙伴，
-  由[对角项](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L119)和
-  [直接势](../../src/apps/mcdhf/build_direct_radial_potential.f90#L46)分别核验能量与场。对照作业 125
+  由[对角项](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L119)和
+  [直接势](../../src/apps/mcdhf/serial/build_direct_radial_potential.f90#L46)分别核验能量与场。对照作业 125
   的二次谐波预测，分列外层均匀、奇偶、四点周期与边界余量。varied 下该类项的方向修正应为零，
   仍需检验实测导数差。另列全部对角单极项和总 H 的余差，防止不同项抵消。
 - **当时已完成** · 固定来源比较三种积分次序，固定次序比较轨道来源，再取两者的交互差。单独更换同网格优化轨道
@@ -270,8 +270,8 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
   原始末点复现使用原序号 H。共同末点使用与 126 相同的变分密度在外对照，按各自次序配对零角。
   基线每组 48 点加重复零角，另有 12 次原末点。36 份来源各设四组 24 点加重复零角的对照。
   共 212 组、6,944 次独立回放。单节点按申请的 CPU 数调度，默认 48 个并发槽。
-- **当时已完成** · 在私有副本记录[矩阵对角交换项](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L144)
-  和[场交换项](../../src/apps/mcdhf/build_exchange_radial_potential.f90#L70)的实际系数、双向积分与支撑区。
+- **当时已完成** · 在私有副本记录[矩阵对角交换项](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L144)
+  和[场交换项](../../src/apps/mcdhf/serial/build_exchange_radial_potential.f90#L70)的实际系数、双向积分与支撑区。
   当前轨道对均有 j=1/2，按允许的 k=0–3 分伙伴统计，两个变分位置彼此只计一次。角文件组和合并系数余量单列。
   [单电子积分](../../src/lib/core/one_electron_radial_integral.f90)分别记录导数、质量、κ 项和核势。
 - **当时已完成** · 在[径向求积](../../src/lib/core/radial_quadrature.f90#L35)记录首对非零同号点、拟合幂次、
@@ -325,10 +325,10 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
 - **当时已完成** · 制作 `SCF-Precision-123`。沿用 36 组 joint，固定保存态、CI、EOL 权重和算子。
   原 48 点加交错 48 点和重复零角，共 3,492 次独立回放。三套网格已编译，合成矩阵及离线报表
   检查通过。旧角点重建覆盖 36 组。
-- **当时已完成** · 先核对 1,764 条旧角点及重复零角。按[五类对角项](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)
-  和[两类角文件项](../../src/lib/mcdhf_common/angular_group_operations.f90)分列实际增量、
+- **当时已完成** · 先核对 1,764 条旧角点及重复零角。按[五类对角项](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)
+  和[两类角文件项](../../src/apps/mcdhf/common/angular_group_operations.f90)分列实际增量、
   先舍入乘积与高精度乘积的累加差，区分冻结项、活动项和非对角项。检查分项遗漏与角度无关的常量。
-- **当时已完成** · 核对[平移前后](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)的对角值。区分本次块均值与
+- **当时已完成** · 核对[平移前后](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)的对角值。区分本次块均值与
   回放实际使用的保存平移量，对比先平移、补偿累加及延迟舍入。逐根分拆固定 CI 矩阵差、
   乘加归一化和根间加权误差。独立核对场重建差。
 - **当时已完成** · 比较原 48 点、交错 48 点、全 96 点和原两套 24 点的均值、二次谐波余弦与正弦系数、峰值。
@@ -351,7 +351,7 @@ D3 在线调权与 D4 联合外推按 [Plan 0019 §7.3](../plans/plan-0019-wavef
 - **当时已完成** · 36 组 joint 保存态各 96 角和重复零角，共 3,492 次。相同输入与保存平移下三路分别用
   DSYEV 求完整谱。复查 143 的原矩阵与低位差、固定 CI 方向差、残差、竞争根和相位对齐的向量。
 - **当时已完成** · 常规径向算子下，从 12 组相同初猜各走三条独立的 100 轮 fixed 轨迹。选定的对角值进入
-  [原求解路径](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)，1×1 块保留零移位本征值约定。
+  [原求解路径](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)，1×1 块保留零移位本征值约定。
   比较阻尼前后 CI、所选子空间、能量、逐轮 MIX/WFN、更新方法和 P/Q，并记录首差。
   区分同输入累加差和分轨后的径向反馈。固定预算用尽不能证明收敛，暂不改变生产停止判据和裁尾。
 - **当时已完成** · [实验 124，SLURM 144](../reviews/evidence-0092-scf-neumaier-downstream.md)全部报表重建一致。143 的 27 处差异来自十进制离线复算破坏中点取整。

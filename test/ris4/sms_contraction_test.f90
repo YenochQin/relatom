@@ -1,7 +1,8 @@
 program sms_contraction_test
     use iso_fortran_env, only: real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_positive_inf
-    use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_set_flag, ieee_invalid
+    use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_set_flag, ieee_invalid, &
+        ieee_get_halting_mode, ieee_set_halting_mode
     use grasp_parameters, only: max_orbitals
     use orbital_csf_basis, only: csf_count
     use selected_level_indices, only: active_level_count
@@ -13,7 +14,7 @@ program sms_contraction_test
     type(sms_pair_weights) :: pair, full_pair, bounded_pair
     real(real64) :: v(max_orbitals,max_orbitals), corrected(max_orbitals,max_orbitals)
     real(real64) :: expected_leading(2), expected_total(2)
-    logical :: invalid
+    logical :: invalid, stop_on_invalid
 
     csf_count = 2
     active_level_count = 2
@@ -72,6 +73,10 @@ program sms_contraction_test
 
     ! A nonfinite term for the same pair needs weights for all levels,
     ! including the structural zeros whose products trigger IEEE invalid.
+    ! Observe the expected 0 * Inf flag even under -ffpe-trap=invalid.
+    ! Restore the caller's trap mode before testing ordinary terms.
+    call ieee_get_halting_mode(ieee_invalid, stop_on_invalid)
+    call ieee_set_halting_mode(ieee_invalid, .false.)
     v(1,2) = ieee_value(0.0_real64, ieee_positive_inf)
     call ieee_set_flag(ieee_invalid, .false.)
     call contract_sms_term(bounded_pair, 2, 2, 0.5_real64, 1, 2, 2, 1, v, corrected, [2, 2])
@@ -80,6 +85,7 @@ program sms_contraction_test
     if (.not. ieee_is_nan(leading_sms_by_level(1)) .or. .not. ieee_is_nan(total_sms_by_level(1))) &
         error stop "nonfinite term did not use the full range"
     call ieee_set_flag(ieee_invalid, .false.)
+    call ieee_set_halting_mode(ieee_invalid, stop_on_invalid)
 
     call check_distinct_labels()
     call check_emission_order()

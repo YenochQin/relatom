@@ -405,7 +405,7 @@ contains
         ! The descriptor digest identifies the input basis. Also check the mixing block layout and symmetries.
         use atomic_calculation_state, only: electron_count
         use orbital_csf_basis, only: csf_count, orbital_count
-        use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
+        use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
 
         type(mixing_file), intent(in) :: file
@@ -414,10 +414,10 @@ contains
         integer :: block_index, preceding_csf_count
 
         if (file%electron_count /= electron_count .or. file%orbital_count /= orbital_count .or. &
-            file%csf_count /= csf_count .or. file%block_count /= transition_block_count) &
+            file%csf_count /= csf_count .or. file%block_count /= basis_block_count) &
             call fail_input_io(0, file%unit, "Mixing dimensions do not match the loaded CSF basis", abort_handler)
         preceding_csf_count = 0
-        do block_index = 1, transition_block_count
+        do block_index = 1, basis_block_count
             if (file%block_directory(3,block_index) /= cumulative_csf_counts(block_index)-preceding_csf_count) &
                 call fail_input_io(0, file%unit, "Mixing block does not match the CSF partition", abort_handler)
             if (file%block_directory(1,block_index)+1 /= csf_total_j_code(preceding_csf_count+1) .or. &

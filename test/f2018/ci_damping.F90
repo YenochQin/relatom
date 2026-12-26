@@ -6,12 +6,12 @@ program ci_damping
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use ci_root_phase, only: orient_ci_root
     use scf_damping_factors, only: mixing_damping_factors
-    use atomic_calculation_state, only: electron_count, requested_level_indices, selected_level_count, highest_requested_level_index
+    use atomic_calculation_state, only: electron_count, requested_level_indices, selected_level_count
+    use scf_iteration_state, only: highest_requested_level_index
     use debug_output_settings, only: general_debug_flags
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block, eigenvector_counts_by_block, &
         highest_selected_level_by_block
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
-    use mcp_file_metadata, only: max_mcp_file_multipole_rank
     use calculation_file_units, only: mixing_output_unit
     use orbital_csf_basis, only: csf_count, orbital_count
     use symmetry_block_offsets, only: total_csf_count, mixing_coefficient_storage_size, csf_offsets_by_block, &
@@ -66,7 +66,8 @@ program ci_damping
     end select
     symmetry_block_count=1; csf_count=2; total_csf_count=2; orbital_count=1; selected_level_count=2
     highest_requested_level_index=2
-    mixing_coefficient_storage_size=8; max_mcp_file_multipole_rank=1
+    mixing_coefficient_storage_size=8
+    angular_input%file%header%max_multipole_rank=1
     general_debug_flags=.false.; packed_block_symmetries=1
     allocate(csf_counts_by_block(1), eigenvector_counts_by_block(1), highest_selected_level_by_block(1), &
         csf_offsets_by_block(1), eigenvalue_offsets_by_block(1), mixing_offsets_by_block(1), mean_energy_by_block(1))

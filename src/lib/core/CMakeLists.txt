@@ -1,4 +1,14 @@
 add_library(core STATIC
+    potential_coefficient_storage.f90
+    radial_potential.f90
+    radial_equation_coefficients.f90
+    radial_difference_coefficients.f90
+    radial_status.f90
+    radial_derivative_stencil.f90
+    radial_stepping_coefficients.f90
+    radial_quadrature_weights.f90
+    radial_node_count_settings.f90
+    log_factorial_cache.f90
     memory_budget.f90
     memory_snapshot.f90
     memory_settings.f90
@@ -67,7 +77,6 @@ add_library(core STATIC
     property_report.f90
     property_debug_output.f90
     one_electron_radial_integral.f90
-    orbital_multiplier.f90
     physical_constants.f90
     csf_basis_loader.f90
     nucleus_data_input.f90
@@ -92,7 +101,7 @@ add_library(core STATIC
 set_source_files_properties(program_banners.f90 PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-ffree-line-length-none>")
 setup_fortran_modules(core)
 target_link_libraries(core PUBLIC csf_descriptor)
-target_link_libraries_Fortran(core PRIVATE grasp_shared)
+target_link_libraries_Fortran(core PRIVATE relatom_base)
 install(TARGETS core DESTINATION lib/)
 retire_fortran_modules("core"
     serial_mcp_header calendar_clock file_open integer_vector_copy real_vector_initialization

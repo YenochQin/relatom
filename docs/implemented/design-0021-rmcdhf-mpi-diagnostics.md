@@ -31,9 +31,9 @@ MPI 启动、自旋角系数/CSF/核与网格/初猜输入
   → 原有收敛判定或迭代上限
 ```
 
-[SCFmpi](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)、
-[IMPROVmpi](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)、
-[SETLAGmpi](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)、SETHAM、NEWCOmpi 源文件与原版一致。
+[SCFmpi](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)、
+[IMPROVmpi](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90)、
+[SETLAGmpi](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90)、SETHAM、NEWCOmpi 源文件与原版一致。
 普通 MPI 的停止条件包括自洽量及相对加权能量变化，不能套用串行说明或退役变体的判据。
 SETCOF 仍扫描自旋角系数文件；Davidson 的 SPICMVmpi 仍按 rank 分配列并归约完整结果向量。
 共享库相关路径的显式接口修改没有把它改成 OpenMP 或另一种并行算法。

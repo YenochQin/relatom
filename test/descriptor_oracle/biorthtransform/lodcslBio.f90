@@ -32,7 +32,7 @@
       use csf_text_oracle_coupling_data, only: csf_coupling_quantum_codes, csf_subshell_quantum_codes, left_coupling_codes, &
           left_subshell_quantum_codes
       use subshell_term_table,          only: state_offsets => term_offsets_by_row, state_values => term_quantum_triples
-      use transition_basis_blocks,            only: transition_block_count, cumulative_csf_counts
+      use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
       use csf_text_oracle_coupling_data, only: grow_oracle_codes
       use, intrinsic :: iso_fortran_env, only: iostat_end, int8
       use input_error_handling, only: fail_input_io
@@ -182,7 +182,7 @@
 !   specifications easily interpreted by the user
 !
       csf_count = 0
-      transition_block_count = 0
+      basis_block_count = 0
     3 continue
       csf_count = csf_count + 1
 !
@@ -193,8 +193,8 @@
 !
       if (ios == 0) then
          if (record(1:2) == " *") then
-            transition_block_count = transition_block_count + 1
-            cumulative_csf_counts(transition_block_count) = csf_count -1
+            basis_block_count = basis_block_count + 1
+            cumulative_csf_counts(basis_block_count) = csf_count -1
             read (csf_input_unit, "(A)", iostat=ios) record
          end if
       end if
@@ -563,8 +563,8 @@
       end if
 
 
-      transition_block_count = transition_block_count + 1
-      cumulative_csf_counts(transition_block_count) = csf_count
+      basis_block_count = basis_block_count + 1
+      cumulative_csf_counts(basis_block_count) = csf_count
 !
       return
 !

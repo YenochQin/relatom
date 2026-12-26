@@ -8,13 +8,13 @@
 
 ## 文件名和标识符
 
-- 审查确认，串行和 MPI 双正交程序均在 `prepare_biorthogonal_subshells` 中检查初、末态轨道顺序。[串行检查](../../src/apps/biorthtransform/prepare_biorthogonal_subshells.f90#L190) · [MPI 检查](../../src/apps/biorthtransform_mpi/prepare_biorthogonal_subshells.f90#L190)
-- 串行和 MPI 的 `tabulate_slater_integrals` 将原 `n` 和 `key` 改为 `slater_integral_count` 和 `orbital_index_base`。基数仍为 `orbital_count + 1`。串行主程序和 MPI 归约包装过程中的计数名称也已同步。[串行 Slater 积分表](../../src/lib/ci-solver_common/tabulate_slater_integrals.f90#L27) · [MPI Slater 积分表](../../src/lib/ci-solver_common/tabulate_slater_integrals.f90#L27) · [MPI 归约](../../src/apps/ci-solver_mpi/tabulate_slater_integrals_mpi.f90#L27)
+- 审查确认，串行和 MPI 双正交程序均在 `prepare_biorthogonal_subshells` 中检查初、末态轨道顺序。[串行检查](../../src/apps/biorthtransform/serial/prepare_biorthogonal_subshells.f90#L190) · [MPI 检查](../../src/apps/biorthtransform/mpi/prepare_biorthogonal_subshells.f90#L190)
+- 串行和 MPI 的 `tabulate_slater_integrals` 将原 `n` 和 `key` 改为 `slater_integral_count` 和 `orbital_index_base`。基数仍为 `orbital_count + 1`。串行主程序和 MPI 归约包装过程中的计数名称也已同步。[串行 Slater 积分表](../../src/apps/ci-solver/common/tabulate_slater_integrals.f90#L27) · [MPI Slater 积分表](../../src/apps/ci-solver/common/tabulate_slater_integrals.f90#L27) · [MPI 归约](../../src/apps/ci-solver/mpi/tabulate_slater_integrals_mpi.f90#L27)
 - `rwfnestimate` 将原 `b1` 至 `b4` 改为表示当前点及沿积分方向前三个已知点的权重名称。声明旁说明这些权重作用于径向大、小分量采样值，导数权重来自 `starting_step_weights`。[径向传播常量](../../src/apps/wfn-estimator/integrate_homogeneous_radial_segment.f90#L34)
 
 ## 源码注释
 
-- 普通串行和 MPI RMCDHF 的 SCF 循环将旧的 `.rwf` 注释改为说明每轮写入调用方选定的输出路径。命名计算使用 `name.wfn`，空状态名使用 `rwfn.out`。相应的导入源码注释快照已同步。[串行循环](../../src/apps/mcdhf/run_scf_iterations.f90#L203) · [MPI 循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L226) · [状态路径](../../src/lib/core/calculation_state_files.f90#L32)
+- 普通串行和 MPI RMCDHF 的 SCF 循环将旧的 `.rwf` 注释改为说明每轮写入调用方选定的输出路径。命名计算使用 `name.wfn`，空状态名使用 `rwfn.out`。相应的导入源码注释快照已同步。[串行循环](../../src/apps/mcdhf/serial/run_scf_iterations.f90#L204) · [MPI 循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L227) · [状态路径](../../src/lib/core/calculation_state_files.f90#L32)
 
 ## README 与实现的差异
 
@@ -29,7 +29,7 @@
 ### CSF 编码和共享库过程名
 
 - Core README 已改用 V3 字段顺序和编码。总 `2J+1` 与宇称分别写入 `csf_total_j_slot` 和 `csf_parity_slot`，查询函数直接读取各槽位。原先的带符号合并编码描述已替换。[Core README](../../src/lib/core/readme.md#L349) · [V3 字段定义](../../rust/src/descriptor_transport.rs#L19) · [Fortran 安装槽位](../../src/lib/core/csf_descriptor_reader.f90#L280) · [查询函数](../../src/lib/core/csf_quantum_queries.f90#L76)
-- Core、Davidson 和自旋角库 README 已更新旧过程名，包括 `radgrd` 对应的 `initialize_radial_grid`、`mgs_nrm` 对应的 `orthonormalize_davidson_vectors`，以及 `onescalar`、`oneparticlejj` 对应的两个单电子系数入口。共享库 README 中的旧 Slater 制表名称也已更新。[Core README](../../src/lib/core/readme.md#L9) · [Davidson README](../../src/lib/davidson_eigensolver/readme.md#L5) · [自旋角库 README](../../src/lib/spin_angular/readme.md#L5) · [共享库 README](../../src/lib/grasp_shared/readme.md#L9)
+- Core、Davidson 和自旋角库 README 已更新旧过程名，包括 `radgrd` 对应的 `initialize_radial_grid`、`mgs_nrm` 对应的 `orthonormalize_davidson_vectors`，以及 `onescalar`、`oneparticlejj` 对应的两个单电子系数入口。共享库 README 中的旧 Slater 制表名称也已更新。[Core README](../../src/lib/core/readme.md#L9) · [Davidson README](../../src/lib/davidson_eigensolver/readme.md#L5) · [自旋角库 README](../../src/lib/spin_angular/readme.md#L5) · [共享库 README](../../src/lib/relatom_base/readme.md#L9)
 
 ### 顶层贡献指南的文件命名
 

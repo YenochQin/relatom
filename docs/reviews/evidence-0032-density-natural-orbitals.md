@@ -8,7 +8,7 @@
 
 - 简并夹具用两个正交根张成与 `(1,1,1)` 垂直的平面。解析占据为 `0, 1/2, 1/2`，用该平面的投影矩阵比较简并子空间。候选在串行及 MPI 1/2/4 ranks 的最大投影元素误差为 `2.22e-16`，读回轨道的径向 Gram 矩阵相对单位阵最大误差为 `9.02e-16`。四 ranks 时第四个 rank 无 CSF 列，仍参加矩阵归约。
 - 候选的单机串行和 MPI 1/2/4 ranks 共计算 12 组，每组的 `.d` 和 `.nw` 共 24 份文件均与各自的基准同布局结果逐字节相同。Ni I 不同布局间的矩阵和占据数最大绝对差各为 `1.78e-15`，读回后的自然轨道 P/Q 最大差均为零。这里使用固定波函数，跨节点和其他活性空间另行验收。
-- MPI 根进程用 `MPI_IN_PLACE` 直接归约二维矩阵。各 rank 仍以宽整数计算元素数再检查窄化。自然轨道求解前检查对称性，并在分配之前验证 `DSYEV` 返回的工作区大小。原有排序、位相和返回状态继续由单元回归检查。[MPI 归约](../../src/apps/radial-density/density_parallel_mpi.f90) · [自然轨道求解](../../src/apps/radial-density/natural_orbitals.f90)
+- MPI 根进程用 `MPI_IN_PLACE` 直接归约二维矩阵。各 rank 仍以宽整数计算元素数再检查窄化。自然轨道求解前检查对称性，并在分配之前验证 `DSYEV` 返回的工作区大小。原有排序、位相和返回状态继续由单元回归检查。[MPI 归约](../../src/apps/radial-density/mpi/density_parallel_mpi.f90) · [自然轨道求解](../../src/apps/radial-density/common/natural_orbitals.f90)
 
 ## RIS4 和 FICAL
 

@@ -1,7 +1,7 @@
 program array_memory
     use, intrinsic :: iso_fortran_env, only: real64
     use atomic_calculation_state, only: requested_level_indices, resize_requested_levels
-    use scf_iteration_state, only: reserve_potential_coefficients
+    use potential_coefficient_storage, only: reserve_potential_coefficients
     implicit none (type, external)
     integer, allocatable :: labels(:)
     real(real64), allocatable :: coefficients(:)

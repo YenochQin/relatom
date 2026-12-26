@@ -22,8 +22,9 @@ contains
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
-        use transition_basis_blocks,            only: transition_level_counts_by_block, transition_csf_counts_by_block, &
-            transition_two_j_by_block, transition_block_count, cumulative_csf_counts
+        use jj2lsj_basis_blocks, only: mixing_level_counts_by_block, mixing_csf_counts_by_block, &
+            mixing_two_j_by_block
+        use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
         implicit none (type, external)
 
         ! Arguments and local declarations
@@ -48,7 +49,7 @@ contains
         block_count = input_file%block_count
 
         if (mix_electron_count /= electron_count .or. total_csf_count /= csf_count .or. &
-            mix_orbital_count < orbital_count .or. block_count /= transition_block_count) then
+            mix_orbital_count < orbital_count .or. block_count /= basis_block_count) then
             error stop "JJ2LSJ mixing header does not match descriptor basis"
         end if
         if (total_level_count < 1 .or. total_level_count > csf_count) error stop "JJ2LSJ invalid mixing level count"
@@ -93,9 +94,9 @@ contains
                     error stop "JJ2LSJ mixing block does not match descriptor symmetry"
                 end if
             end if
-            transition_level_counts_by_block(block_index) = block_level_count
-            transition_csf_counts_by_block(block_index) = block_csf_count
-            transition_two_j_by_block(block_index) = two_j_plus_one - 1
+            mixing_level_counts_by_block(block_index) = block_level_count
+            mixing_csf_counts_by_block(block_index) = block_csf_count
+            mixing_two_j_by_block(block_index) = two_j_plus_one - 1
 
             if (block_level_count > 0) then
 

@@ -51,13 +51,13 @@ EOL 加权三个阶段的最大贡献依次为 2.41e−8、0.00118、0.000563 �
 
 ### 对角累加与平移
 
-[组装过程](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)先累加五类对角贡献，再加入
-[角文件项](../../src/lib/mcdhf_common/angular_group_operations.f90)。对每次更新记录实际写入增量、
+[组装过程](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)先累加五类对角贡献，再加入
+[角文件项](../../src/apps/mcdhf/common/angular_group_operations.f90)。对每次更新记录实际写入增量、
 先取双精度的乘积和 real128 乘积。累加项包含实际更新与单独舍入乘积之间的差，不能仅凭此区分融合乘加。
 Cd 1179 grid 零角第一块第一对角元约 −5593.30 Eh，双精度间距约 9.09e−13 Eh。
 全组单元累加差最大约 1.07e−11 Eh。较小的贡献加入大对角值时，误差会随角度改变。
 
-[回放路径](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)以保存块均值覆盖新算的当前均值。
+[回放路径](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)以保存块均值覆盖新算的当前均值。
 当前均值的求和误差最大 7.28e−13 Eh 以内，但没有用于此次平移。独立读取 Cell123、Shift123，
 用精确有理数验证 68,094 次对角减法，全部满足 pre − saved = post。高精度重建报表中极小的
 非零 shift 来自有限位数复算。减法本身精确，无法恢复此前累加时已丢失的低位。

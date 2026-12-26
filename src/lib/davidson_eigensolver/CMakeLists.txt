@@ -12,7 +12,7 @@ add_library(davidson_eigensolver STATIC
     davidson_eigensolver.f90
 )
 setup_fortran_modules(davidson_eigensolver)
-target_link_libraries_Fortran(davidson_eigensolver PRIVATE core grasp_shared)
+target_link_libraries_Fortran(davidson_eigensolver PRIVATE core relatom_base)
 install(TARGETS davidson_eigensolver DESTINATION lib/)
 retire_fortran_modules("davidson_eigensolver"
     davidson_sparse_initial_estimates

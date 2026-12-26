@@ -26,7 +26,7 @@
 <a id="ang-csfs"></a>
 ## 自旋角系数流 ANG-CSFS
 
-[写者](../../src/lib/spin-angular_support/angular_output.f90)和[读者](../../src/lib/core/angular_sparse_storage.f90)共用下表。串行与 MPI 采用相同布局。文件头占 184 B。
+[写者](../../src/apps/spin-angular/common/angular_output.f90)和[读者](../../src/lib/core/angular_sparse_storage.f90)共用下表。串行与 MPI 采用相同布局。文件头占 184 B。
 
 | 偏移 | 类型 | 字段 |
 | ---: | --- | --- |
@@ -53,7 +53,7 @@
 
 ### TRN--ANG
 
-[跃迁缓存](../../src/lib/transition_common/transition_angular_cache.f90)沿用原文件名。旧 `RADKT001`、身份不符或尾部不完整时按原保存选项重新生成。串行、相位和 MPI 共用布局。
+[跃迁缓存](../../src/apps/transition/common/transition_angular_cache.f90)沿用原文件名。旧 `RADKT001`、身份不符或尾部不完整时按原保存选项重新生成。串行、相位和 MPI 共用布局。
 
 | 顺序 | 字段 |
 | --- | --- |
@@ -64,7 +64,7 @@
 
 有符号多极代码为算符宇称乘以阶数。标签为初态轨道编号乘以构建时的 `orbital_index_radix` 加末态轨道编号。初态块为外循环，末态块为内循环，读到文件尾前 16 字节为止。长度检查不提供内容校验和。
 
-不保存时使用相同格式的临时流。另一个[排序前临时流](../../src/lib/transition_common/transition_angular_generation.f90)每个块对单独创建，无头尾。每个 CSF 对写块内初末行号、项数，随后依次写全部 int32 打包标签与全部 double 系数。每对为 `12 + 12n` B，直到 EOF。
+不保存时使用相同格式的临时流。另一个[排序前临时流](../../src/apps/transition/common/transition_angular_generation.f90)每个块对单独创建，无头尾。每个 CSF 对写块内初末行号、项数，随后依次写全部 int32 打包标签与全部 double 系数。每对为 `12 + 12n` B，直到 EOF。
 
 ### LSJ-TRAN
 
@@ -98,7 +98,7 @@
 - 二体流每项写两个 int32（列、行）、一个 double 系数、四个 int32 轨道号（**a、c、b、d**）。每项 32 B。相同轨道标签的重复项保留原次序。
 - 最后 24 B 为三个 int64，依次为对数 P、贡献数 K、含尾部的总长度 L。一体 `L = 128 + 16P + 16K`，二体 `L = 128 + 32K`。二体的 P 按连续相同列行计数。空流长 128 B。
 
-[Fortran 探测与读写](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) · [独立 C 读者](../../test/ris4/isotope_stream.c) · [反向构造与损坏测试](../../test/ris4/check_cache_io.py)
+[Fortran 探测与读写](../../src/apps/isotope/common/open_isotope_shift_angular_cache.f90) · [独立 C 读者](../../test/ris4/isotope_stream.c) · [反向构造与损坏测试](../../test/ris4/check_cache_io.py)
 
 <a id="bio-tran"></a>
 ## 双正交非对角转移流 BIO-COLS
@@ -123,12 +123,12 @@
 
 紧随最后一组的是 B × (G+1) 个 int64 偏移。每块先列块起点，再列 G 个组起点，均相对文件开头。最后 24 B 为两个 int64 代次字和一个 int64 完整长度。多 rank 分片代次必须一致且不能全零。探测时核对偏移、全部组边界、索引和有限值。写者持有 `.lock` 时才能清理或写入 `.part.cols`。内部溢出暂存每批按 bra、ket、标签、权重四列读写，批量不影响正式文件。
 
-[头部与校验](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) · [稳定排序](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90) · [独立 C 读者](../../test/biorthogonal_stream.c)
+[头部与校验](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90) · [稳定排序](../../src/apps/biorthtransform/common/sort_biorthogonal_mcp.f90) · [独立 C 读者](../../test/biorthogonal_stream.c)
 
 <a id="rci-restart"></a>
 ## RCI 重启文件的记录布局与取舍
 
-冷启动先创建同目录 `.part`，在暂存上完成矩阵装配和磁盘回读，所有分片封存后再逐片替换。MPI 发布前后同步。热启动按现有新签名检查点的完整记录边界续写。跨轮复用在矩阵行写出前对本轮的暂存头计算摘要，完成后才发布 `.settings` 和 `.source`。所有五个逻辑开关明确编码为 int32 的 0 或 1，其他值拒读。[Fortran](../../src/lib/ci-solver_common/rci_restart_records.f90) · [Rust 摘要](../../rust/src/state_file_ffi.rs) · [Python 校验](../../scripts/verify_rci_restart_matrix.py)
+冷启动先创建同目录 `.part`，在暂存上完成矩阵装配和磁盘回读，所有分片封存后再逐片替换。MPI 发布前后同步。热启动按现有新签名检查点的完整记录边界续写。跨轮复用在矩阵行写出前对本轮的暂存头计算摘要，完成后才发布 `.settings` 和 `.source`。所有五个逻辑开关明确编码为 int32 的 0 或 1，其他值拒读。[Fortran](../../src/apps/ci-solver/common/rci_restart_records.f90) · [Rust 摘要](../../rust/src/state_file_ffi.rs) · [Python 校验](../../scripts/verify_rci_restart_matrix.py)
 
 Suite 串行和 MPI 共用以下布局。采用无标记 Stream，下表各字段连续排列，长度由固定宽度、轨道数、径向点数及行内项数决定。文件的前 8 字节直接为签名。MPI 即使只有一个进程也使用 MPI 标签，rank 编号仍放在块头。带标记和无标记的旧 `ci-restart` 均拒绝读入。小端布局中，除运行标识的两个 int64 外，整数和文件内的逻辑值各占 4 字节，实数为 binary64。C 读取器应显式解码各字段，尤其是稀疏行中从偏移 4 开始的实数。
 
@@ -143,10 +143,10 @@ Suite 串行和 MPI 共用以下布局。采用无标记 Stream，下表各字�
 | 每对称块 1 条块头 | 本块 CSF 数、相互作用截止、rank、rank 总数（16 B） | 确定下三角行的循环分配。普通续算需要原 rank 布局；跨基组准备可按目标布局重排 |
 | 每个本地行 1 条 | 项数 `k`、闭壳层 Breit 位移、`k` 个矩阵元、`k` 个从 1 起算的列号。载荷 `12 + 12k` B | 行号由块和 rank 推出。列号严格递增，对角项居末。已完成的行可直接用于求解，在完整记录边界中断时从下一行补算 |
 
-自能截止 `−1` 表示不把自能加入哈密顿量，`0…8` 表示启用并只计入主量子数不超过截止值的轨道。对于 CSF `i`，写出的对角元已包含各轨道自能积分乘以该 CSF 占据数之和。完整矩阵重新对角化时直接使用这些值；从部分矩阵恢复时，组装器需要同一截止来生成余下行。普通续算恢复文件内的数值并检查用户选择的自能开关，MPI 还检查各分片的数值一致。跨基组复用检查目标作业的截止及实际轨道积分；改变设置会触发重算。[自能积分](../../src/lib/ci-solver_common/self_energy_integral_tabulation.f90) · [按 CSF 加权](../../src/apps/ci-solver_mpi/solve_hamiltonian_blocks.f90) · [稀疏行写出](../../src/apps/ci-solver_mpi/assemble_hamiltonian_block.f90)
+自能截止 `−1` 表示不把自能加入哈密顿量，`0…8` 表示启用并只计入主量子数不超过截止值的轨道。对于 CSF `i`，写出的对角元已包含各轨道自能积分乘以该 CSF 占据数之和。完整矩阵重新对角化时直接使用这些值；从部分矩阵恢复时，组装器需要同一截止来生成余下行。普通续算恢复文件内的数值并检查用户选择的自能开关，MPI 还检查各分片的数值一致。跨基组复用检查目标作业的截止及实际轨道积分；改变设置会触发重算。[自能积分](../../src/apps/ci-solver/common/self_energy_integral_tabulation.f90) · [按 CSF 加权](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90) · [稀疏行写出](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90)
 
 在 Suite 的 Ni I 六行、两根全量 RCI 夹具中，固定同一描述符、轨道、核输入以及 Breit 和真空极化设置，将截止从 3 提高到 5。重新读取两个冷启动文件，非对角元差为 0，最大对角元差为 `2.608 × 10⁻⁴ Ha`。按态重叠对应的两根能量分别增加约 `2.548 × 10⁻⁴` 和 `1.213 × 10⁻⁴ Ha`。两种截止之间若没有对目标 CSF 有贡献的新增轨道，修正可以恰好相同。[夹具与对照配置](../../test/test_rci_matrix_reuse.py)
 
 **容量与访问方式。** 下三角稀疏行适合顺序写入、断点补行和磁盘矩阵向量乘。旧格式 Ni I 第 3 轮的归档样本有 279,631,323 个存储项，8 份分片合计 3,362,049,280 B。仅矩阵值与列号就占 **99.81%**。即使把每行的 Breit 位移移至块头，160,215 行至多节省约 1.28 MB（0.038%）；删除自能截止在 8 个分片上总共只能省 32 B。新格式每条稀疏行减少 8 字节并保留 Breit 位移。每个 MPI 分片保存一份核、网格和轨道数据，使各 rank 可以独立读回；很多小矩阵分片的固定开销占比应按该算例单独统计。[归档样本](../archive/plan-0008-cross-basis-csf-pair-reuse.md)
 
-**块定位。** 每个进程在组装或扫描时保存当前块头的 64 位位置。磁盘乘法通过 `POS=` 重读块头，再按原稀疏行顺序读取。只有位于完整边界的 EOF 才能续写。无标记格式没有旧的首尾长度交叉检查，仍校验行项数、列序、对角位置和数值有限性。[文件定位](../../src/lib/ci-solver_common/rci_matrix_file_position.f90) · [磁盘矩阵向量乘](../../src/lib/ci-solver_common/rci_disk_product.f90)
+**块定位。** 每个进程在组装或扫描时保存当前块头的 64 位位置。磁盘乘法通过 `POS=` 重读块头，再按原稀疏行顺序读取。只有位于完整边界的 EOF 才能续写。无标记格式没有旧的首尾长度交叉检查，仍校验行项数、列序、对角位置和数值有限性。[文件定位](../../src/apps/ci-solver/common/rci_matrix_file_position.f90) · [磁盘矩阵向量乘](../../src/apps/ci-solver/common/rci_disk_product.f90)

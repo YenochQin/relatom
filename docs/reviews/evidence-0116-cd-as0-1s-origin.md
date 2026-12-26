@@ -16,9 +16,9 @@ $$
 r_6^\gamma\max_{j=2,\dots,6}\max(|\Delta(P_j/r_j^\gamma)|,|\Delta(Q_j/r_j^\gamma)|)\le\mathrm{ACCY}.
 $$
 
-有限核 1s 的有源解首步变化 3.1760e−10，H 组退出，S 组第 10 步为 6.2032e−13 才退出。均未回退。首轮原始 Q(3) 分别为 −4.35471e−11 和 −2.90031e−11。向外传播重写点 4 起的样本。另一个循环是[匹配后的能量重试](../../src/lib/mcdhf_common/update_trial_orbital_energy.f90#L57)，节点正确时同时要求相对修正至少 1e−5、绝对修正至少 1e−3 才重试。两基线 1s 均只解一次，不能把原点迭代次数当成匹配重试次数。
+有限核 1s 的有源解首步变化 3.1760e−10，H 组退出，S 组第 10 步为 6.2032e−13 才退出。均未回退。首轮原始 Q(3) 分别为 −4.35471e−11 和 −2.90031e−11。向外传播重写点 4 起的样本。另一个循环是[匹配后的能量重试](../../src/apps/mcdhf/common/update_trial_orbital_energy.f90#L57)，节点正确时同时要求相对修正至少 1e−5、绝对修正至少 1e−3 才重试。两基线 1s 均只解一次，不能把原点迭代次数当成匹配重试次数。
 
-[径向求解入口](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L108)在生成新试解之前从旧列估计 B。[第五项](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90)为
+[径向求解入口](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L110)在生成新试解之前从旧列估计 B。[第五项](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90)为
 
 $$
 B_5=\frac cH\mathcal Q(A),\quad A_j=P_j(DQ)_j-Q_j(DP)_j,
@@ -39,7 +39,7 @@ D 是已经乘步长的 13 点微分，头六行使用单边模板。[求积](..
 
 固定 H 组第 100 轮末 CI、P/Q 和场，只对 1s 的 B₅ 保留原拟合前缀并从第 2 点铺权，B 由 987.550082733157 降到 987.550082726933 Eh，变化约 −6.224e−9 Eh。共同区间重建峰值由 1.48875e−8 降到 1.47874e−11。反向在 S 组冻结态从第 4 点铺权，峰值由 1.04530e−11 增至 1.49085e−8。仅收紧 H 冻结态当次原点迭代仍为 1.48884e−8，因为旧列和本次能量估计未变。冻结值与逐列更新时的数值分开记录。
 
-[方法 1](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L236)在点 277 组合有源解与齐次解，$\alpha=-\Delta Q_s/\Delta Q_h$。H 组第 100 轮两个跳量为 −1.24788e−11、−7.06538e−3，得到 α=−1.76619e−9，该例的试解范数减 1 也约为 −1.76619e−9。二者并非一般恒等式。[原始峰值](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90#L26)在点 262，$\sqrt2(|-8.92661e{-9}|+|1.60185e{-9}|)=1.48895e{-8}$。该点归一化后 P/Q 差只剩 −3.55e−15、+9.99e−16。
+[方法 1](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L238)在点 277 组合有源解与齐次解，$\alpha=-\Delta Q_s/\Delta Q_h$。H 组第 100 轮两个跳量为 −1.24788e−11、−7.06538e−3，得到 α=−1.76619e−9，该例的试解范数减 1 也约为 −1.76619e−9。二者并非一般恒等式。[原始峰值](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90#L26)在点 262，$\sqrt2(|-8.92661e{-9}|+|1.60185e{-9}|)=1.48895e{-8}$。该点归一化后 P/Q 差只剩 −3.55e−15、+9.99e−16。
 
 ## 3. 分支隔离
 
@@ -59,6 +59,6 @@ D 是已经乘步长的 13 点微分，头六行使用单边模板。[求积](..
 | 仅 1s 径向 B₅ 从点 2 铺权 / S 从点 4 铺权 | 7.92740e−12 / 1.48898e−8 |
 | 仅 CI 单电子导数项从点 2 铺权 / S 从点 4 铺权 | 1.48876e−8 / 1.14031e−11 |
 
-[向内积分](../../src/lib/mcdhf_common/integrate_radial_inward.f90#L47)、[混合](../../src/lib/mcdhf_common/damp_orbital_update.f90#L50)和[正交后裁尾](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90#L189)使用 0.01 ACCY。整组切换使 H 的末点从 385 恢复到 413，S 反向缩至 385，平台没有交换。[阻尼](../../src/apps/mcdhf/improve_orbital.f90#L136)作用于峰值测量之后，H 组末轮从 0 改成 0.5 仍保留平台。本例 1s 固定排在同 κ 首位，无伙伴向它投影。H 基线的再归一化因子最大偏离 1 仅 2.22e−16。末轮阻尼后到正交后 1s 距离从 8.53e−11 降至 7.99e−16，主要是移除短尾，不能把它当作峰点 262 的来源。
+[向内积分](../../src/apps/mcdhf/common/integrate_radial_inward.f90#L47)、[混合](../../src/apps/mcdhf/common/damp_orbital_update.f90#L50)和[正交后裁尾](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90#L189)使用 0.01 ACCY。整组切换使 H 的末点从 385 恢复到 413，S 反向缩至 385，平台没有交换。[阻尼](../../src/apps/mcdhf/serial/improve_orbital.f90#L136)作用于峰值测量之后，H 组末轮从 0 改成 0.5 仍保留平台。本例 1s 固定排在同 κ 首位，无伙伴向它投影。H 基线的再归一化因子最大偏离 1 仅 2.22e−16。末轮阻尼后到正交后 1s 距离从 8.53e−11 降至 7.99e−16，主要是移除短尾，不能把它当作峰点 262 的来源。
 
 **限制。** 强制铺权只为因果检验，保留原前缀与改变后区间并不构成通用求积公式。H 冻结态只改铺权后投影距离 η 仍约 7.36e−11。三次迭代只是本例触发分支变化的观察值。应分别检验原点精度与求积权重起点，不能把固定次数或固定点 2 直接推广到其他轨道。未改正式求解器或停止判据，未进行物理性质验收。

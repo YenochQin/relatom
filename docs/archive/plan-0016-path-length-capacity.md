@@ -19,7 +19,7 @@
 
 实施前存在两个独立的限制。
 
-1. [MCDHF MPI 入口](../../src/apps/mcdhf_mpi/rmcdhf_mpi_main.f90)原先为启动目录分配 128 个字符。
+1. [MCDHF MPI 入口](../../src/apps/mcdhf/mpi/rmcdhf_mpi_main.f90)原先为启动目录分配 128 个字符。
    [MPI 当前目录查询](../../src/lib/mpi/mpi_current_directory.f90)将该缓冲区传给
    [POSIX 包装过程](../../src/lib/core/posix_services.f90)，后者只为 C 字符串另留一个终止字节。
    即使 `MPI_TMP` 很短，过长的启动目录仍会失败。
@@ -28,9 +28,9 @@
 
 ## 统一约定
 
-- 在 [cal_constants.f90](../../src/lib/grasp_shared/cal_constants.f90) 唯一定义并公开
+- 在 [cal_constants.f90](../../src/lib/relatom_base/cal_constants.f90) 唯一定义并公开
   `integer, parameter :: max_path_length = 1024`，由
-  [grasp_parameters.f90](../../src/lib/grasp_shared/grasp_parameters.f90) 原名导出。
+  [grasp_parameters.f90](../../src/lib/relatom_base/grasp_parameters.f90) 原名导出。
   应用使用 `character(len=max_path_length)`，接收调用方路径的过程优先使用 `character(*)`。
 - 1024 表示定长入口能保存的有效路径长度。当前 GNU Fortran 环境按字节核对，C 端结尾的空字符另计。
   对 UTF-8 路径按编码后长度验收。终端的 80 列换行只影响显示。
@@ -51,8 +51,8 @@
 | --- | --- | --- |
 | 一 | 共享常量、POSIX 接口、MPI 初始化与日志 | 统一容量。核对 `getcwd`、目录创建和切换、`disks`、`MPI_TMP`、`/scratch/$USER`。发送、接收和[日志汇集](../../src/lib/mpi/mpi_run_logging.f90)均按实际约定的缓冲区长度传递。任一 rank 失败时确保整体退出，无进程阻塞。 |
 | 二 | `spin-angular`、`mcdhf`、`ci-solver` 及各自 MPI 版 | 追踪启动目录、永久 I/O 目录和临时根目录，检查角系数分片、LBL 复用、矩阵缓存、重启文件及输出。保留[按 rank 分目录及旧平铺布局读取规则](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90)。 |
-| 三 | `biorthtransform`、`transition` 及各自 MPI 版、`transition_phase` | 检查双态路径、临时文件和报告。同步处理双正交 MCP [读端](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90)和[写端](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90)的固定 128 字符形参。 |
-| 四 | `wfn-estimator`、`nucleus`、`jj2lsj_omp`、`energy-levels` | 检查交互输入、文件选项、导出、摘要和调试文件。同步检查[波函数输入路径](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90)及[来源记录](../../src/lib/grasp_shared/initial_orbital_source.f90)，保证多文件同名时仍能完整区分路径。 |
+| 三 | `biorthtransform`、`transition` 及各自 MPI 版、`transition_phase` | 检查双态路径、临时文件和报告。同步处理双正交 MCP [读端](../../src/apps/biorthtransform/mpi/read_biorthogonal_mcp.f90)和[写端](../../src/apps/biorthtransform/mpi/write_biorthogonal_mcp.f90)的固定 128 字符形参。 |
+| 四 | `wfn-estimator`、`nucleus`、`jj2lsj_omp`、`energy-levels` | 检查交互输入、文件选项、导出、摘要和调试文件。同步检查[波函数输入路径](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90)及[来源记录](../../src/apps/wfn-estimator/initial_orbital_source.f90)，保证多文件同名时仍能完整区分路径。 |
 | 五 | `gj`、`hyperfine`、`isotope`、`radial-density` 及各自 MPI 版、`isotope-line-shift` | 逐项核对混合文件、属性报告、共享调试输出和失败诊断，清除下游仍会截短路径的局部变量。 |
 
 实施后同步[工作目录说明](../../manual/workflow.md)、[MPI 变量说明](../implemented/design-0011-mpi-variable-migration.md)、
@@ -79,7 +79,7 @@
 ## 实施与验收记录
 
 统一容量由 `cal_constants` 定义，`grasp_parameters` 导出。网格脚本校验该名称的唯一定义和公开导出。
-[共享输入过程](../../src/lib/grasp_shared/input_error_handling.f90)读取完整记录，区分用户填写的文件名和程序生成的默认路径。
+[共享输入过程](../../src/lib/relatom_base/input_error_handling.f90)读取完整记录，区分用户填写的文件名和程序生成的默认路径。
 MPI 启动时取得完整工作目录，先检查长度再复制。配置记录先按整行长度分配解码空间，保留单引号和双引号，
 拒绝可能被列表输入当作分隔符的未加引号路径。配置错误通过 MPI 中止处理，目录创建失败报告完整路径和等待状态。
 
@@ -165,8 +165,8 @@ LBL 系数最大绝对差为零，CI 矩阵和能量与各自独立计算一致�
 四进程 `descriptor_input_mcdhf_mpi` 在筛选单电子贡献时触发浮点异常。
 [标量系数过程](../../src/lib/spin_angular/one_electron_scalar_coefficients.f90)拒绝一对 CSF 时，
 可能只定义第一个轨道索引并令其为零。Fortran 的 `.and.` 允许求值其余条件。
-[串行](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90)和
-[MPI](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)
+[串行](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90)和
+[MPI](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)
 现在先单独检查该索引，再读取另一索引和系数。双电子分支、阈值和 MCP 格式不变。
 仅对两个调用方分别加 `-finit-real=snan` 并链接原 Check 构建的其他对象，
 [描述符夹具](../../test/test_rmcdhf_descriptors.py)在修复前串行和 MPI 都复现异常，
@@ -185,8 +185,8 @@ LBL 系数最大绝对差为零，CI 矩阵和能量与各自独立计算一致�
 - 相对旧预算，520 项次仅位置变化。新增的 32 项次来自 6 条诊断。
   串行及 MPI 的 `improve_orbital` 在 `681cb0a` 将轨道行输出移到 `write_orbital_update` 后，
   仍导入未使用的 `current_radial_orbitals`，共 16 项次。
-  [串行](../../src/apps/biorthtransform/transform_orbital_sets.f90)及
-  [MPI](../../src/apps/biorthtransform_mpi/transform_orbital_sets.f90)的 Audit 编译对
+  [串行](../../src/apps/biorthtransform/serial/transform_orbital_sets.f90)及
+  [MPI](../../src/apps/biorthtransform/mpi/transform_orbital_sets.f90)的 Audit 编译对
   `initial_rotation_offset`、`final_rotation_offset` 发出可能未初始化的告警，共 16 项次。
   两处循环都从第 1 组开始，首轮将两个偏移量设为 1，后续才累加前一组的轨道数平方。
   本次未发现先读后写的路径，保留这些诊断供后续审查。

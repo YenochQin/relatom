@@ -6,7 +6,7 @@
 
 ## 1. 从现行式到八阶内区格式
 
-[DEFCOR](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90) 对保存态 P、Q 独立施加同一线性算子，作为[非齐次源](../../src/lib/mcdhf_common/build_radial_inhomogeneous_terms.f90)加入新试解。设 $t_i=(i-1)H$，$d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，奇数 j 的点对关于区间中点对称。定义 $\Delta u_i=u_{i+1}-u_i$，A 为两端平均。现行式为
+[DEFCOR](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90) 对保存态 P、Q 独立施加同一线性算子，作为[非齐次源](../../src/apps/mcdhf/common/build_radial_inhomogeneous_terms.f90)加入新试解。设 $t_i=(i-1)H$，$d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，奇数 j 的点对关于区间中点对称。定义 $\Delta u_i=u_{i+1}-u_i$，A 为两端平均。现行式为
 
 $$
 C_6=(d_5-15d_3+40d_1)/120,\quad

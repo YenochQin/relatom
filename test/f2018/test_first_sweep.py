@@ -40,6 +40,10 @@ else:
     Path('sweep.rmcdhf.summary').write_text('Energy '+('2.0' if mode=='energy' else '1.0')+'\n')
     print('Iteration number '+('2' if mode=='iteration' else '1'))
     print('Maximum iterations in SCF Exceeded.')
+    if mode=='duplicate': print('Maximum iterations in SCF Exceeded.')
+    if mode in ('detailed','wrong_reason'):
+        print('Self-consistent field did not converge within maximum_scf_iterations = 1')
+        print('SCF stop reason='+('joint' if mode=='wrong_reason' else 'limit')+' iteration=1 energy=first')
     if mode=='nan': print('diagnostic NaN')
     if mode=='warning': print('WARNING: changed diagnostic')
     if mode=='truncated': Path('sweep.mix').write_bytes(b'bad')
@@ -88,6 +92,8 @@ class FirstSweepTests(unittest.TestCase):
         for mode in ('good', 'time'):
             result = self.compare(mode)
             self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.compare("detailed", both=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotEqual(normalize('time step 1\n'), normalize('time step 2\n'))
         first = ("Date and Time: 2026-11-24 10:00:00.010 +0800\n"
                  "Finish Date and Time: 2026-11-24 10:00:03.030 +0800\n"
@@ -104,7 +110,7 @@ class FirstSweepTests(unittest.TestCase):
                 self.assertNotEqual(self.compare(mode).returncode, 0)
 
     def test_matching_invalid_or_incomplete_outputs_fail(self) -> None:
-        for mode in ('named_mcp', 'retired_programs', 'nan', 'missing', 'empty', 'extra', 'truncated', 'unfinished', 'missing_record', 'digest', 'mcp_digest', 'signature'):
+        for mode in ('duplicate', 'wrong_reason', 'named_mcp', 'retired_programs', 'nan', 'missing', 'empty', 'extra', 'truncated', 'unfinished', 'missing_record', 'digest', 'mcp_digest', 'signature'):
             with self.subTest(mode=mode):
                 self.assertNotEqual(self.compare(mode, both=True, optimized=True).returncode, 0)
 

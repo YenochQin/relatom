@@ -11,10 +11,10 @@ D5–D9、E1–E2 工作树核对。本文解释固定基组、实值、普通 E
 同一个乘子不能消除非零的旋转导数。只看乘子大小、总能量变化或正交误差都无法判定驻定性。
 
 **2026-12-20 实施补充。** 新启动的串行与 MPI 轨迹由
-[共享例程](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)在首次构造乘子时遍历完整更新序列。
+[共享例程](../../src/apps/mcdhf/common/scf_multiplier_pairs.f90)在首次构造乘子时遍历完整更新序列。
 CSF 非活跃核中的满占据轨道仍可参与径向变分。对同 κ 的冻结与变分列保留单边约束，
 包括二者都满占据的情况。两列均冻结或均变分且均满占据时跳过。首次选择后不因后续占据波动重排。
-[约束源](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90)用 $|\lambda/(q_i c)|$ 对比
+[约束源](../../src/apps/mcdhf/common/apply_lagrange_constraints.f90)用 $|\lambda/(q_i c)|$ 对比
 $0.01\,\mathrm{ACCY}$，等于阈值时保留。筛选依据不含进程数，通过后才按原乘法次序累加各进程份额。
 此举去掉显式的进程数依赖，无法消除浮点归约差。历史快照沿用原配对标签；
 要复现旧版本的分摊后筛选，需使用对应旧程序。参见
@@ -26,7 +26,7 @@ $0.01\,\mathrm{ACCY}$，等于阈值时保留。筛选依据不含进程数，�
 固定本轮归一化的 ASF 系数和权重，记泛函为
 $\mathcal F=\sum_k w_k c_k^T H[\Phi]c_k$。以下只讨论同一 $\kappa$ 的两个轨道
 $\phi_a=(P_a,Q_a)^T$ 和 $\phi_b$，内积为对两分量点积做 $dr$ 积分。
-$q_a,q_b$ 为[广义占据数](../../src/apps/mcdhf/update_scf_mixing.f90#L59)，
+$q_a,q_b$ 为[广义占据数](../../src/apps/mcdhf/serial/update_scf_mixing.f90#L60)，
 来自密度矩阵对角与 CSF 占据的收缩。它们通常不同于输入的能级权重。
 EOL、势和占据的定义见 [Li 等，2023，式 (6)–(14)](https://www.mdpi.com/2218-2004/11/1/12)。
 
@@ -43,17 +43,17 @@ $$
 `lagrange_multiplier_values`。在各自除以占据的径向方程中，两个系数为
 $\lambda/q_a$ 和 $\lambda/q_b$。交换轨道标签时要同时交换占据、投影与所有有向积分。
 
-[约束源](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90#L36)对轨道 $a$ 加入
+[约束源](../../src/apps/mcdhf/common/apply_lagrange_constraints.f90#L36)对轨道 $a$ 加入
 $\Delta X^P_a=r\lambda Q_b/(cq_a)$、$\Delta X^Q_a=-r\lambda P_b/(cq_a)$。
 MPI 每个进程再除以进程数，随后求和。用不含本次约束的
-[直接势](../../src/apps/mcdhf/build_direct_radial_potential.f90#L46)和交换源定义
+[直接势](../../src/apps/mcdhf/serial/build_direct_radial_potential.f90#L46)和交换源定义
 
 $$
 A=\int\frac{Y_a(P_bP_a+Q_bQ_a)+c(P_bX_a^Q-Q_bX_a^P)}{r}\,dr,\qquad
 B=A\big|_{a\leftrightarrow b}.
 $$
 
-这里的 $X$ 已含[非对角一电子项](../../src/lib/mcdhf_common/apply_off_diagonal_integrals.f90)。
+这里的 $X$ 已含[非对角一电子项](../../src/apps/mcdhf/common/apply_off_diagonal_integrals.f90)。
 把约束源代入，$A$ 的变化恰为 $-\lambda/q_a$，因为 $\langle b|b\rangle=1$。
 实际代码还会跳过低于小量阈值的源。上述两式按未截断的连续方程书写。
 
@@ -118,14 +118,14 @@ $$
 
 ## 3. 统一前的程序分支和适用边界
 
-- [轨道对筛选](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)在首次调用建立列表。
+- [轨道对筛选](../../src/apps/mcdhf/common/scf_multiplier_pairs.f90)在首次调用建立列表。
   不同 $\kappa$、两条都冻结、两条都可变且均满占据等情形跳过。判满容差为工作容差的 0.01 倍。
-- [一条冻结](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90#L93)时只对可变轨道求变分。
+- [一条冻结](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90#L95)时只对可变轨道求变分。
   冻结 $b$ 用 $u$，冻结 $a$ 用 $v$。此时两轨道旋转不属于允许方向。
-- [旧串行策略 hybrid](../../src/lib/grasp_shared/scf_policy.f90)计算
+- [旧串行策略 hybrid](../../src/apps/mcdhf/common/scf_policy.f90)计算
   $\eta=|q_a-q_b|/\max(q_a,q_b)$。只有 $\eta>0.1$ 时用差式，等于阈值时仍用和式。
   相对于和式，差式对同量级分子误差的放大比为 $(2-\eta)/\eta$，在切换点为 19。
-- [旧 MPI 策略 sum](../../src/lib/core/orbital_multiplier.f90)始终用和式。
+- [旧 MPI 策略 sum](../../src/apps/mcdhf/common/orbital_multiplier.f90)始终用和式。
   每个进程计算自己的势贡献，公共 $2K_{ba}$ 除以进程数，再归约乘子。单进程 MPI 仍走这一分支。
   上游 GRASP 的 `rmcdhf90/setlag.f90` 与 `rmcdhf90_mpi/setlagmpi.f90` 已存在相同区别。
 - 离散实现的和式用 $2K_{ba}$ 代替 $K_{ba}+K_{ab}$，差式直接消去公共项。

@@ -32,7 +32,7 @@ $$
 
 ## 2. 第一个传播区间为何敏感
 
-[向外积分](../../src/lib/mcdhf_common/integrate_radial_outward.f90#L36)从点 3 读 P/Q，重写点 4–6。基线临时八阶修正需要 $u_{i-3},\ldots,u_{i+4}$，因没有第 0 点，区间 3 只能使用[原六阶式](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90#L32)。原点求解和两端匹配是不同位置。
+[向外积分](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L36)从点 3 读 P/Q，重写点 4–6。基线临时八阶修正需要 $u_{i-3},\ldots,u_{i+4}$，因没有第 0 点，区间 3 只能使用[原六阶式](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)。原点求解和两端匹配是不同位置。
 
 规则首项满足 $du/dt=kJu/r$。令 $D_i=HkJ_i/(2r_i)$，主分量首项的自洽离散式为
 

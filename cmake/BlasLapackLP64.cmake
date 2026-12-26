@@ -57,7 +57,7 @@ function(grasp_verify_lp64 component)
     set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
     try_compile(linked
         SOURCES
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/lib/grasp_shared/blas_lapack_interfaces.f90"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/lib/relatom_base/blas_lapack_interfaces.f90"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/blas_lapack_lp64_probe.F90"
         COMPILE_DEFINITIONS "-DGRASP_${component}_PROBE"
         LINK_LIBRARIES ${ARGN}
@@ -86,7 +86,7 @@ function(grasp_verify_lp64 component)
 endfunction()
 
 grasp_verify_lp64(BLAS BLAS::BLAS)
-# FindLAPACK's target already carries BLAS. Use the same ordering as grasp_shared.
+# FindLAPACK's target already carries BLAS. Use the same ordering as relatom_base.
 grasp_verify_lp64(LAPACK LAPACK::LAPACK)
 set(selected_libraries "${LAPACK_LIBRARIES}")
 list(REMOVE_DUPLICATES selected_libraries)

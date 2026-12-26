@@ -296,15 +296,15 @@ warning to the wrong file. `check.py` rejects missing/stale records; after enabl
 capture on an older build, use a fresh directory or rebuild with `--clean-first`.
 The launcher adds only diagnostic-format flags, preserving numerical options.
 
-The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-warning-baseline.json)
-records the 16 Check and Audit configurations built with GNU Fortran 16.2.1
-on Linux x86_64 for [Plan 0016](../../docs/archive/plan-0016-path-length-capacity.md#linux-补验).
-The working tree based on `f96151a` covers 10,200 compilations and 715 files.
-The [per-file index](../../docs/reference/f2018/evidence-0019-gnu16-warning-baseline.md)
-includes zero-warning compilations. The four MPI Audit budgets retain the
-`column_ends` diagnostic previously observed in `test.f2018_ci_mcdhf_mpi`
-on the [same source and target](../../docs/reviews/evidence-0038-candidate-matrix.md#2224205d-严格告警预算定向复验).
-The current Linux builds did not emit it.
+The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-application-layout.json)
+covers 12,400 compilations of 829 inputs across 16 Check and Audit configurations
+using GNU Fortran 16.2.1 on Linux x86_64. See the [per-file report](../../docs/reference/f2018/evidence-0124-gnu16-application-layout.md)
+and the [Plan 0037 comparison](../../docs/archive/plan-0037-grasp-shared-module-ownership.md#results).
+The inventory hashes configured Fortran inputs under `<build>/` and links to their
+templates in the report. Diagnostic builds also compile the optional Davidson replay
+driver listed in the compilation database. This does not launch a replay.
+The [Plan 0016 budget](../../docs/reference/f2018/gfortran16-warning-baseline.json)
+retains the historical `column_ends` warning for the former MPI implementation.
 
 Diagnostic identity includes target, source, position, warning option and message;
 counts are separate for each configuration. A new diagnostic cannot be offset by
@@ -358,7 +358,7 @@ without running atomic calculations.
 
 ```fish
 ../relatom-workflows/.venv/bin/python test/f2018/warning_inventory.py report \
-  --output docs/reference/f2018/evidence-0019-gnu16-warning-baseline.md
+  --output docs/reference/f2018/evidence-0124-gnu16-application-layout.md
 ```
 
 ## Production CI damping branch

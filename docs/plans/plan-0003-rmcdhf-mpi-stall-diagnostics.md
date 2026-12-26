@@ -53,13 +53,13 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 | 2 | -1.7654349109E+003 | 132 | 134 |
 | 3 | -1.7651766285E+003 | 140 | 142 |
 
-按 Relatom `a7f7c851`，EOL 在第一轮轨道更新前按对称性块求初始 CI 本征对。每条统计对应一个调用 Davidson 的块。`400` 是该次迭代上限，`2` 是该块所选能级的最高序号。在 `Calling` 与统计行之间，各 rank 用已组装的稀疏 Hamiltonian 做矩阵向量乘，按列分工，再对结果向量求和归约。rank 0 从求解器返回后才打印 `140 loops; 142 matrix-vector multiplies.`。[SCF 入口](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90) · [Davidson 调用和输出](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) · [MPI 矩阵向量乘](../../src/lib/mpi/mpi_sparse_matrix_product.f90)
+按 Relatom `a7f7c851`，EOL 在第一轮轨道更新前按对称性块求初始 CI 本征对。每条统计对应一个调用 Davidson 的块。`400` 是该次迭代上限，`2` 是该块所选能级的最高序号。在 `Calling` 与统计行之间，各 rank 用已组装的稀疏 Hamiltonian 做矩阵向量乘，按列分工，再对结果向量求和归约。rank 0 从求解器返回后才打印 `140 loops; 142 matrix-vector multiplies.`。[SCF 入口](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90) · [Davidson 调用和输出](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90) · [MPI 矩阵向量乘](../../src/lib/mpi/mpi_sparse_matrix_product.f90)
 
 第三条统计的紧邻下一行是 `Average energy = -1.7640614508E+003 Hartrees`。这是下一求解块的 Hamiltonian 对角元均值。两行之间按以下顺序执行：
 
 1. 各 rank 复制上一块所选本征对并统一本征向量符号。rank 0 将能级和混合系数写入 `.mix`。
-2. 各 rank 从各自的 MCP 分片读取下一块的稀疏结构和自旋角系数，用径向积分乘以角系数，累加到本地 Hamiltonian 矩阵元，随后计算本地对角元之和。[矩阵组装](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90)
-3. 各 rank 进入 `MPI_Barrier`，随后用一次标量 `MPI_Allreduce` 对本地对角和求和。rank 0 将总和除以该块的 CSF 数并打印上述均值。该块的对角化在这行之后开始。[分块求解与均值输出](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)
+2. 各 rank 从各自的 MCP 分片读取下一块的稀疏结构和自旋角系数，用径向积分乘以角系数，累加到本地 Hamiltonian 矩阵元，随后计算本地对角元之和。[矩阵组装](../../src/apps/mcdhf/mpi/assemble_hamiltonian_block.f90)
+3. 各 rank 进入 `MPI_Barrier`，随后用一次标量 `MPI_Allreduce` 对本地对角和求和。rank 0 将总和除以该块的 CSF 数并打印上述均值。该块的对角化在这行之后开始。[分块求解与均值输出](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90)
 
 核对约 50% 的低占用时，应对照下一块各 rank 的 `matrix_assembly`、`matrix_barrier` 和 `matrix_reduction` 耗时。先到达屏障的 rank 会等待后到的 rank。若屏障等待较长，需结合到达时间和分片读取情况，判断时间花在组装、等待慢 rank 还是集合通信本身。
 
@@ -67,8 +67,8 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 
 `Include Lagrange multipliers between:` 列出 16 对同 κ 的正交约束：`2p–10p` 至 `9p–10p` 共 8 对，`2p-–10p-` 至 `9p-–10p-` 共 8 对。随后的 `Lagrange multipliers:` 由 rank 0 在逐对求值**之前**打印。此时两遍轨道对筛选和列表输出已完成。到第一条带数值的 `2p  10p` 之间，程序执行：
 
-1. 初始 CI 更新已打开新的密度轮次并清空收缩表。首次构造轨道势系数时，各 rank 的 `prepare_contractions` 扫描各自自旋角系数（MCP）分片的所有块和通道，按需读取稀疏结构及积分组正文，用当前 CSF 密度矩阵加权角系数，建立本轮后续轨道共用的收缩表。[密度轮次与收缩扫描](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) · [势系数入口](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90)
-2. 程序用收缩表组装所需轨道的势系数，构造直接势、交换势并加入非对角积分项。若内层轨道冻结、仅变分 `10p` 和 `10p-`，且未打开双侧势调试输出，则第一对只构造 `10p` 侧势，后续七对复用它。切换到 `2p-  10p-` 时才构造 `10p-` 侧势，并复用同一密度收缩表。每一对仍要做径向积分，并将各 rank 的乘子贡献用一次标量 `MPI_Allreduce` 求和，随后 rank 0 打印该对数值。[轨道对、势复用、积分与输出](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)
+1. 初始 CI 更新已打开新的密度轮次并清空收缩表。首次构造轨道势系数时，各 rank 的 `prepare_contractions` 扫描各自自旋角系数（MCP）分片的所有块和通道，按需读取稀疏结构及积分组正文，用当前 CSF 密度矩阵加权角系数，建立本轮后续轨道共用的收缩表。[密度轮次与收缩扫描](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90) · [势系数入口](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90)
+2. 程序用收缩表组装所需轨道的势系数，构造直接势、交换势并加入非对角积分项。若内层轨道冻结、仅变分 `10p` 和 `10p-`，且未打开双侧势调试输出，则第一对只构造 `10p` 侧势，后续七对复用它。切换到 `2p-  10p-` 时才构造 `10p-` 侧势，并复用同一密度收缩表。每一对仍要做径向积分，并将各 rank 的乘子贡献用一次标量 `MPI_Allreduce` 求和，随后 rank 0 打印该对数值。[轨道对、势复用、积分与输出](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90)
 
 这两项均为现场 CPU 读数。本次摘录缺少与 CPU 采样对齐的 stdout 时间戳（含第一条乘子数值）、运行版本和同期逐 rank 采样。要区分读分片、计算和归约等待，可将 stdout 时间与同次作业的每 rank 阶段、线程状态及设备读量对齐。第二处可优先核对 `contraction_scan`、`potential_coefficients`、`multiplier_radial` 和 `multiplier_reduction`。首次 `potential_coefficients` 已包含 `contraction_scan` 的时间。具体等待原因及当时是否出现 D 状态仍待同次作业数据核实。
 
@@ -76,15 +76,15 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 
 ### 2.1 诊断必须覆盖完整计算链
 
-[SCFmpi](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90) 在 EOL 路径先执行 MATRIX/NEWCO，
+[SCFmpi](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90) 在 EOL 路径先执行 MATRIX/NEWCO，
 每轮再执行 SETLAG、按顺序更新未冻结轨道、输出轨道，随后重新构造矩阵和更新 CI。
-[IMPROVmpi](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90) 包含系数/势构造、系数收集及径向求解。
+[IMPROVmpi](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90) 包含系数/势构造、系数收集及径向求解。
 因此应覆盖加载自旋角系数、矩阵构造、初猜/对角化、SETLAG、轨道更新和输出，
 不能把最后一行 stdout 当作所有 rank 的当前执行位置，也不能仅围绕一次观察加计时。
 
 ### 2.2 SETLAG 的冻结侧势构造
 
-改动前的 [SETLAGmpi](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) 先为轨道对 J、M
+改动前的 [SETLAGmpi](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90) 先为轨道对 J、M
 执行 `SETCOF → YPOT → XPOT → DACON`，保存两侧势，再根据 `LFIX` 选择公式。
 
 - 当 J 冻结、M 可变时，最终分支只使用 M 侧势；J 侧势已经构造，但不参与该分支的最终表达式。
@@ -95,7 +95,7 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 
 作业 47 的 12 轮均有 64 对一侧冻结、一侧变分的约束。按现有相邻轨道复用和轨道更新顺序推算，每个 rank 每轮的势系数构造可由 87 次降至 23 次，仍求全部 64 个乘子。作业 52 的逐 rank 记录中，这 64 次冻结侧调用仅从收缩表构造势系数的部分就累计用时 351.39–363.72 秒。作业 53 验证了每 rank 的 23 次构造，并测得完整 SCF 比作业 50 首轮少用 451.24 秒。[调用计数与计时范围](../reviews/evidence-0040-cd-rmcdhf-d-state.md#冻结侧势的调用和读盘范围)
 
-现行普通 MPI 路径仅构造公式所需侧的势，保留冻结轨道的波函数、单电子积分、占据因子、正交约束和各乘子归约。`prepare_contractions` 只读取含变分轨道的积分组正文。直接势或交换势调试输出需要展示冻结侧时，仍构造乘子两侧势并读入相应组。按作业 46 的目录推算，本例密度收缩每轮至少可跳过 81,225,304 组的系数正文（31.99%），矩阵组装仍需要全部相应贡献。作业 53 实测密度收缩阶段少调用 117,778,669 次正文读取，完整 SCF 的进程读盘量减少 3.75%。[密度收缩筛选](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) · [乘子分支分析](../reviews/evidence-0011-rmcdhf-mcp-precontraction.md#对-setlag-的精确限制)
+现行普通 MPI 路径仅构造公式所需侧的势，保留冻结轨道的波函数、单电子积分、占据因子、正交约束和各乘子归约。`prepare_contractions` 只读取含变分轨道的积分组正文。直接势或交换势调试输出需要展示冻结侧时，仍构造乘子两侧势并读入相应组。按作业 46 的目录推算，本例密度收缩每轮至少可跳过 81,225,304 组的系数正文（31.99%），矩阵组装仍需要全部相应贡献。作业 53 实测密度收缩阶段少调用 117,778,669 次正文读取，完整 SCF 的进程读盘量减少 3.75%。[密度收缩筛选](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90) · [乘子分支分析](../reviews/evidence-0011-rmcdhf-mcp-precontraction.md#对-setlag-的精确限制)
 
 每对乘子先完成一个标量 `MPI_Allreduce`，再由 rank 0 输出数值。
 因此该行只证明 rank 0 已返回这次归约，不等于所有进程已经离开调用，也不定位下一次等待。
@@ -106,15 +106,15 @@ Linux 的 D 表示不可中断等待，常见于 I/O 路径；仅看此状态不
 ### 2.3 自旋角系数扫描与系数收缩
 
 在上述源码基线，SETCOF 反复扫描自旋角系数记录，按轨道筛选贡献并收缩。在当前
-[`mcdhf_mpi`](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90) 中，
+[`mcdhf_mpi`](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90) 中，
 应分别记录索引分片读取、收缩表重建及复用阶段的耗时，并与出现 D 状态的时间对齐。
 
 ### 2.4 Davidson 与重复工作
 
 | 源码事实 | 含义及待验证边界 |
 | --- | --- |
-| [MANEIGmpi](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) 每 rank 分配 `LWORK = 2*NCF*LIM + 2*LIM*LIM + 11*LIM + NVECT`，`LIM=min(NCF,2*NVECT+80)` | 工作区不随 rank 数自动均分；NCF 是当前 block 的规模，NVECT 是该 block 所选根的最高编号。不能把总 CSF 数和根数量直接代入 |
-| [MATRIXmpi](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) 的 EMT/IROW 按本 rank 的 NELMNT 分配 | 不能说每个 rank 都保存完整稀疏 Hamiltonian；向量/工作区复制和矩阵分片是两回事 |
+| [MANEIGmpi](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90) 每 rank 分配 `LWORK = 2*NCF*LIM + 2*LIM*LIM + 11*LIM + NVECT`，`LIM=min(NCF,2*NVECT+80)` | 工作区不随 rank 数自动均分；NCF 是当前 block 的规模，NVECT 是该 block 所选根的最高编号。不能把总 CSF 数和根数量直接代入 |
+| [MATRIXmpi](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90) 的 EMT/IROW 按本 rank 的 NELMNT 分配 | 不能说每个 rank 都保存完整稀疏 Hamiltonian；向量/工作区复制和矩阵分片是两回事 |
 | [SPICMVmpi](../../src/lib/mpi/mpi_sparse_matrix_product.f90) 按列轮转分工，但每次清零完整结果并归约 `N*M` 个 double | N=200 万、M=1 时应用缓冲区为 16 MB；这不是实际互连传输总量。列数相近也不保证非零元/计算量相近 |
 | [gdsummpi](../../src/lib/mpi/mpi_utilities.f90) 分配临时 y、初始化、Allreduce 后复制回 x | 可测量临时缓冲与拷贝开销；原位归约等改写需独立回归，不能预先承诺收益 |
 | [INIESTmpi](../../src/lib/mpi/mpi_initial_eigenvectors.f90) 合并初猜矩阵后各 rank 分别调用 DSPEVX；调用方上限为 4000 | 有重复求解候选，可评估单 rank 求解后广播，保留状态/错误传播；只解释相关初猜阶段，不能外推全程 |
@@ -137,7 +137,7 @@ Open MPI 的具体 transport 依版本与构建配置而异，不能直接套用
 [Open MPI affinity](https://docs.open-mpi.org/en/v5.0.x/tuning-apps/affinity.html)。
 
 直接把全程序改成 OpenMP 需要重做状态所有权和并发写入，不能只加编译开关：
-[TA/TB 工作区](../../src/lib/grasp_shared/radial_quadrature_workspace.f90) 等模块状态共享，
+[TA/TB 工作区](../../src/lib/relatom_base/radial_quadrature_workspace.f90) 等模块状态共享，
 [DMERGE](../../src/lib/core/sparse_dot_and_scatter.f90) 会累加 `DC(IDY(I))`，直接并行外层列循环存在写冲突。
 轨道更新顺序、归约顺序和 MPI 调用线程约束也须保留或明确重新验收。
 未来可选择局部线程内核、减少 rank 并共享 Davidson 工作区等方案；
@@ -188,7 +188,7 @@ collective 内的时间包含等待慢 rank 的可能性，不能全记成通信
 在核实实际线程控制后，可比较 12/24/48 ranks 或先做 24/48 ranks；该矩阵尚未执行。
 
 **每个 rank 配置须重新生成或使用经验证的工具重新分片自旋角系数，并核对内容。**
-[SETMCP](../../src/apps/mcdhf_mpi/connect_mcp_files.f90) 检查文件头的 MYID/NPROCS，
+[SETMCP](../../src/apps/mcdhf/mpi/connect_mcp_files.f90) 检查文件头的 MYID/NPROCS，
 不能直接复用 48-rank 文件测试 24 ranks。
 固定输入与初始轨道，记录初次读取和缓存已热的运行条件，分别报告，避免靠清系统缓存制造对照。
 

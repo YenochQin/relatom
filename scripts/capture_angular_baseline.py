@@ -161,24 +161,25 @@ def build_metadata(build_dir: Path, target: str, binary: Path) -> dict[str, Any]
     require(commands_path.is_file(), f"missing compile_commands.json in {build_dir}")
     commands = json.loads(commands_path.read_text(encoding="utf-8"))
     selected = []
-    marker = f"/apps/{target}/"
-    target_dir = f"CMakeFiles/{target}.dir"
+    # CMake records object paths relative to the build root. Source directories
+    # can also contain the other driver and shared objects for this family.
+    link_paths: set[Path] = set()
+    target_dir = f"{target}.dir"
     for entry in commands:
-        source = str(entry.get("file", ""))
-        output_name = str(entry.get("output", ""))
-        command = str(entry.get("command", ""))
-        if marker in source or target_dir in output_name or target_dir in command:
-            selected.append({
-                "directory": entry.get("directory"),
-                "file": entry.get("file"),
-                "output": entry.get("output"),
-                "command": entry.get("command"),
-            })
+        output = build_dir / entry.get("output", "")
+        owner = next((p for p in output.parents if p.name == target_dir and p.parent.name == "CMakeFiles"), None)
+        if owner is None:
+            continue
+        link_paths.add(owner / "link.txt")
+        selected.append({
+            "directory": entry.get("directory"),
+            "file": entry.get("file"),
+            "output": entry.get("output"),
+            "command": entry.get("command"),
+        })
     require(bool(selected), f"compile_commands.json has no entries for target {target}")
-    link_candidates = sorted(
-        build_dir.glob(f"src/apps/{target}/CMakeFiles/{target}.dir/link.txt")
-    )
-    require(bool(link_candidates), f"missing link.txt for target {target}")
+    link_candidates = sorted(link_paths)
+    require(all(path.is_file() for path in link_candidates), f"missing link.txt for target {target}")
     links = [
         {"path": str(path.resolve()), "command": path.read_text(encoding="utf-8").strip()}
         for path in link_candidates

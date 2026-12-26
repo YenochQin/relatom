@@ -175,7 +175,7 @@ MCDHF 的应答记录、重跑输入和写入专用文件单元的内容按原�
 | 起止与运行条件 | 由 `run_timer` 在启动输入清单后写 `Start Calculation :`，在正常结束时写 `Calculation Completed :`，日期时间均使用 `YYYY-MM-DD HH:MM:SS.mmm ±HHMM`，冒号两侧各一个空格。继续报告工作目录、进程/线程数、墙钟和已有自动化消费的完成标记。 |
 | 阶段与进度 | `[Input]`、`[MCP]`、`[SCF]`、`[CI]`、`[Output]` 等标题各占一行，仅在进入相应阶段时写出。新增说明行用两个空格缩进，短标签按段对齐。列出已知的 block、CSF 数或轮次，沿用数值列的单位和有效位。纯日志程序的一般消息走 stdout，数据型 stdout 只写数据。 |
 | SCF 结束原因 | 在现有收敛分支后写一条带轮次的状态。达到上限时使用已有告警行。失败时以错误诊断交代原因。`Execution complete.` 继续表示程序按正常路径退出。终止判据、迭代次数和退出码语义沿用现行逻辑。 |
-| 应用告警与错误 | stderr 使用 `Warning [阶段]` 或 `Error [阶段]`，附适用的状态、文件、`iostat` 或 rank。接入已有 [`fail_input_io`](../../src/lib/grasp_shared/input_error_handling.f90) 和 [MPI I/O 错误处理](../../src/lib/mpi/mpi_io_errors.f90)。失败诊断在退出前刷新。 |
+| 应用告警与错误 | stderr 使用 `Warning [阶段]` 或 `Error [阶段]`，附适用的状态、文件、`iostat` 或 rank。接入已有 [`fail_input_io`](../../src/lib/relatom_base/input_error_handling.f90) 和 [MPI I/O 错误处理](../../src/lib/mpi/mpi_io_errors.f90)。失败诊断在退出前刷新。 |
 | 并行输出 | 全局阶段、汇总与结束信息由 rank 0 或 OpenMP 串行控制层写出。保留独有的 worker 诊断并标明来源。沿用已有归并，格式化本身无需新增 MPI 集合通信或在并行内核逐项写出。 |
 
 新增说明采用显式格式和普通换行。段间空一行，长路径完整写出。终端、重定向和 SLURM 日志使用同一份纯文本，

@@ -38,7 +38,7 @@ end program
 
 def main(compiler: str) -> None:
     src = Path(__file__).resolve().parents[2] / "src/lib"
-    shared = src / "grasp_shared"
+    shared = src / "relatom_base"
     with tempfile.TemporaryDirectory(prefix="required-files-") as directory:
         work = Path(directory)
         platform = (src / "core/posix_services.f90").read_text()

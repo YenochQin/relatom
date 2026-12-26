@@ -46,26 +46,26 @@ Damp（0.000）、Match 和 Last 各自打印不变。S 约为容差的 2.68、1
 
 核对工作树基线 `e79a84c` 与 `330d95d`，两个 MCDHF 应用、`mcdhf_common` 和 `grasp_shared` 路径无差异。
 
-1. [MPI 主循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)在轮首计算乘子，再依次改善轨道。
+1. [MPI 主循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)在轮首计算乘子，再依次改善轨道。
    日志列出 15 对约束。6s 对 1s–5s，5p−、5p 分别对相同 κ 的 2p–4p 分量，5d−、5d 分别对
    3d、4d 对应分量。4f 两条没有同 κ 伙伴。所有变分 κ 互异，
-   [乘子](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90)走冻结与变分配对分支，
+   [乘子](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90)走冻结与变分配对分支，
    此处不进入双变分对的平滑插值。仍须核对乘子值、符号、更新时点和 MPI 求和。
-2. [串行](../../src/apps/mcdhf/improve_orbital.f90)和 [MPI](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90)
-   构造势和延迟修正。[方法 3](../../src/lib/mcdhf_common/solve_radial_orbital.f90)估计束缚能参数，
+2. [串行](../../src/apps/mcdhf/serial/improve_orbital.f90)和 [MPI](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90)
+   构造势和延迟修正。[方法 3](../../src/apps/mcdhf/common/solve_radial_orbital.f90)估计束缚能参数，
    以齐次和非齐次解的 Q 跳变比组合匹配解，跳过方法 2、4 的范数变分。
-   [试解控制](../../src/lib/mcdhf_common/radial_trial_control.f90)返回的范数为 $n$，表中打印 $n-1$。
-3. 对更新前轨道 $z$ 及未归一化成功试解 $u$，[原始误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)为
+   [试解控制](../../src/apps/mcdhf/common/radial_trial_control.f90)返回的范数为 $n$，表中打印 $n-1$。
+3. 对更新前轨道 $z$ 及未归一化成功试解 $u$，[原始误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)为
    $S=\sqrt q\max_{1\le j\le\min(N_z,N_u)}(|u_{P,j}-z_{P,j}|+|u_{Q,j}-z_{Q,j}|)$。
    在同一峰值点逐分量拆开 $u-z=(n-1)z+n(u/n-z)$。第 99 轮文件缺失，不能以第 100 轮保存值冒充旧轨道。
 4. 归一化后决定阻尼，必要时混合再归一化和裁尾。
-   [同 κ 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)按生产求积逐个减去投影，
-   重新定号、归一化并按大分量裁尾。[详细诊断](../../src/lib/mcdhf_common/scf_diagnostics.f90)
+   [同 κ 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)按生产求积逐个减去投影，
+   重新定号、归一化并按大分量裁尾。[详细诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)
    则在副本上用梯形内积投影旧轨道和归一化试解，另以轮首和轮末计算接纳步长。作业 100 未输出这些详细行。
    [Zn I 证据](evidence-0056-zn-i-as2-radial-defects.md)表明稳定的非零 S 可以伴随很小的接纳步长，
    Cd 仍需分步测量。
-5. 追加改善结束后取[变分轨道末次误差最大值](../../src/lib/mcdhf_common/find_least_consistent_orbital.f90)与 $t$ 比较。
-   写出轨道、更新混合及密度后，[停止逻辑](../../src/lib/grasp_shared/scf_stopping.f90)要求
+5. 追加改善结束后取[变分轨道末次误差最大值](../../src/apps/mcdhf/common/find_least_consistent_orbital.f90)与 $t$ 比较。
+   写出轨道、更新混合及密度后，[停止逻辑](../../src/apps/mcdhf/common/scf_stopping.f90)要求
    $\max S\le t$ 且 $|\Delta\bar E|/|\bar E|<10^{-3}t$ 连续两轮同时成立。轨道不通过即清零。
    [决策回归](../../test/f2018/scf_decisions.f90)使用末轮七项误差及已知能量状态，另将 5p− 误差置零验证
    5d− 仍阻止通过。此项只测试选择与停止决策。
@@ -73,9 +73,9 @@ Damp（0.000）、Match 和 Last 各自打印不变。S 约为容差的 2.68、1
 ## 3. 打印为零时的阻尼
 
 5d− 第 3 轮和 5p− 第 5 轮均打印 0.100，随后分别出现 0.050、0.025。
-[relative 规则](../../src/lib/grasp_shared/scf_policy.f90)只在 S 超限时更新历史，增强时旧轨道权重变为
+[relative 规则](../../src/apps/mcdhf/common/scf_policy.f90)只在 S 超限时更新历史，增强时旧轨道权重变为
 $0.1+0.9d$，否则减半。未超限时当次取零，保留历史。因此 5d− 的第 12、13 轮不能计作两次减半。
-[实际混合](../../src/lib/mcdhf_common/damp_orbital_update.f90)仅在 $d>0.01t$ 时执行。
+[实际混合](../../src/apps/mcdhf/common/damp_orbital_update.f90)仅在 $d>0.01t$ 时执行。
 
 按零初值、每轨道每轮一次更新、上述增强后无再增强推演，两条轨道第 15 轮均为
 $0.1/2^{10}=9.765625\times10^{-5}$，第 34、35 轮约为 1.86e−10、9.31e−11，

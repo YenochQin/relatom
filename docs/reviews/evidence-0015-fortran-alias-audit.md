@@ -36,9 +36,9 @@ Fortran 源码中的 **1,014 处 `=>` 有 959 处是 `USE, ONLY` 导入别名，
 | `csf_pair_angular_state` | 175 | 10 | `bra_occupations => nq1` |
 | `angular_symmetry_labels` | 79 | 3 | `right_justified_j_labels => jlbr` |
 
-`USE, ONLY` 的左侧是当前作用域访问右侧模块实体时使用的名字。例如，`setqna` 通过 `bra_occupations => nq1` 写入当前 CSF 对的 bra 占据数，`onescalar2` 读取同一数组并计算转移相位。`perko2` 同样通过模块数组把活动子壳层的数据传给角系数例程。这些名称明确了物理角色，共享数组的读写顺序仍由调用链决定。[CSF 对工作区](../../src/lib/grasp_shared/csf_pair_angular_state.f90) · [CSF 对量子数准备](../../src/lib/core/csf_pair_quantum_numbers.f90) · [标量转移系数](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90) · [活动子壳层准备](../../src/lib/spin_angular/jj_active_subshell_states.f90)
+`USE, ONLY` 的左侧是当前作用域访问右侧模块实体时使用的名字。例如，`setqna` 通过 `bra_occupations => nq1` 写入当前 CSF 对的 bra 占据数，`onescalar2` 读取同一数组并计算转移相位。`perko2` 同样通过模块数组把活动子壳层的数据传给角系数例程。这些名称明确了物理角色，共享数组的读写顺序仍由调用链决定。[CSF 对工作区](../../src/lib/relatom_base/csf_pair_angular_state.f90) · [CSF 对量子数准备](../../src/lib/core/csf_pair_quantum_numbers.f90) · [标量转移系数](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90) · [活动子壳层准备](../../src/lib/spin_angular/jj_active_subshell_states.f90)
 
-`jj_tensor_coupling_tables` 的 16 个映射在 15 个过程中整组导入。按过程检查 `USE` 列表之外的标识符引用，其中 95 处导入无引用。`onescalar2` 单个过程的 27 处导入别名中有 16 处无引用，包括第三、第四个活动子壳层的数据和编码。该过程调用 `perko2` 时指定两个活动子壳层，随后也只使用前两个子壳层的张量数据。[张量数组定义](../../src/lib/grasp_shared/jj_tensor_coupling_tables.f90) · [onescalar2](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90)
+`jj_tensor_coupling_tables` 的 16 个映射在 15 个过程中整组导入。按过程检查 `USE` 列表之外的标识符引用，其中 95 处导入无引用。`onescalar2` 单个过程的 27 处导入别名中有 16 处无引用，包括第三、第四个活动子壳层的数据和编码。该过程调用 `perko2` 时指定两个活动子壳层，随后也只使用前两个子壳层的张量数据。[张量数组定义](../../src/lib/spin_angular/jj_tensor_coupling_tables.f90) · [onescalar2](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90)
 
 ## RCI 串行和 MPI 的同名导入冲突
 
@@ -49,7 +49,7 @@ Fortran 源码中的 **1,014 处 `=>` 有 959 处是 `USE, ONLY` 导入别名，
 | `vacuum_polarization_integral_indices` | `indoei` | `indvpi` |
 | `vacuum_polarization_integral_values` | `valoei` | `valvpi` |
 
-清理前两版过程只在导入列表中使用这两个名称。使用当时的模块和 GNU Fortran 15.3.0 验证时，仅导入的例程通过了语法检查，引用两个名称的例程分别报出 `ambiguous reference`。[串行 RCI](../../src/lib/ci-solver_common/prepare_correction_integral_tables.f90) · [MPI RCI](../../src/lib/ci-solver_common/prepare_correction_integral_tables.f90)
+清理前两版过程只在导入列表中使用这两个名称。使用当时的模块和 GNU Fortran 15.3.0 验证时，仅导入的例程通过了语法检查，引用两个名称的例程分别报出 `ambiguous reference`。[串行 RCI](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90) · [MPI RCI](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90)
 
 在工作区根目录下创建 `temp/tests/fortran-arrow-rci/`，将以下程序保存为其中的 `rci_import_probe.f90`。
 
@@ -84,15 +84,15 @@ end
 
 ## 指针与块内名称关联
 
-- RMCDHF 先分配新占据数组并读取全部描述符块，成功后才释放旧数组，通过 `csf_subshell_occupations => new_occupations` 让模块指针指向新数组。共享的 `ralloc` 例程则先把需保留的数据复制到新数组，再释放旧存储并切换指针。两类关联都承担数组替换。[RMCDHF 描述符输入](../../src/lib/core/rmcdhf_csf_input.f90) · [数组存储管理](../../src/lib/grasp_shared/array_memory_management.f90)
-- Davidson 的 `iniest` 把 7 个局部指针关联到可分配工作数组，之后都直接用可分配数组执行 LAPACK 调用或访问数据。这 7 个指针在建立关联后均无引用。[稀疏 Davidson 初始估计](../../src/lib/davidson_eigensolver/davidson_sparse_initial_estimates.f90)
+- RMCDHF 先分配新占据数组并读取全部描述符块，成功后才释放旧数组，通过 `csf_subshell_occupations => new_occupations` 让模块指针指向新数组。共享的 `ralloc` 例程则先把需保留的数据复制到新数组，再释放旧存储并切换指针。两类关联都承担数组替换。[RMCDHF 描述符输入](../../src/lib/core/rmcdhf_csf_input.f90) · [数组存储管理](https://github.com/YenochQin/relatom/blob/fd5eeba78327987b177dfa9b0cf8a96f113e42eb/src/lib/grasp_shared/array_memory_management.f90)
+- Davidson 的 `iniest` 把 7 个局部指针关联到可分配工作数组，之后都直接用可分配数组执行 LAPACK 调用或访问数据。这 7 个指针在建立关联后均无引用。[稀疏 Davidson 初始估计](https://github.com/YenochQin/relatom/blob/fd5eeba78327987b177dfa9b0cf8a96f113e42eb/src/lib/davidson_eigensolver/davidson_sparse_initial_estimates.f90)
 - `rlevels` 的 `associate (entry => entries(index_in_table))` 在块内简写数组元素。对 `entry%configuration` 的赋值更新原数组中的能级记录。[rlevels](../../src/apps/energy-levels/energy_levels_main.f90)
 
 ## 审计时确定的清理范围
 
-1. RCI 两个版本可移除造成冲突且无引用的导入项。5 处同名映射也可直接简写为普通 `ONLY` 项，其中 `orbital_count => orbital_count` 有 2 处，`electron_count => electron_count` 有 3 处。[MPI 角向输入](../../src/apps/spin-angular_mpi/rangular_mpi_input.f90) · [描述符读取](../../src/lib/core/csf_descriptor_reader.f90) · [描述符对照测试](../../test/descriptor_oracle/csf_descriptor_verify.f90)
-2. 角向过程可先移除无引用的导入项，再评估把表中反复出现的物理名称移到共享模块的定义端。具备多种用途的工作数组需要按上下文判断。`radial_quadrature_workspace` 中的 `ta` 在求积过程里表示加权被积函数，在其他过程中还会暂存系数或径向导数。[径向求积工作区](../../src/lib/grasp_shared/radial_quadrature_workspace.f90) · [径向源项](../../src/lib/core/radial_origin_solution.f90)
-3. Davidson 的局部清理可针对上述 7 个指针及其关联。涉及实际替换存储的指针需要核对分配、失败和释放路径。共享容量模块中的 6 个旧名称是兼容接口，包含 `nnnw => max_orbitals`。[共享容量重导出](../../src/lib/grasp_shared/grasp_parameters.f90) · [共同参数契约](../implemented/design-0003-shared-grid-parameters.md)
+1. RCI 两个版本可移除造成冲突且无引用的导入项。5 处同名映射也可直接简写为普通 `ONLY` 项，其中 `orbital_count => orbital_count` 有 2 处，`electron_count => electron_count` 有 3 处。[MPI 角向输入](../../src/apps/spin-angular/mpi/rangular_mpi_input.f90) · [描述符读取](../../src/lib/core/csf_descriptor_reader.f90) · [描述符对照测试](../../test/descriptor_oracle/csf_descriptor_verify.f90)
+2. 角向过程可先移除无引用的导入项，再评估把表中反复出现的物理名称移到共享模块的定义端。具备多种用途的工作数组需要按上下文判断。`radial_quadrature_workspace` 中的 `ta` 在求积过程里表示加权被积函数，在其他过程中还会暂存系数或径向导数。[径向求积工作区](../../src/lib/relatom_base/radial_quadrature_workspace.f90) · [径向源项](../../src/lib/core/radial_origin_solution.f90)
+3. Davidson 的局部清理可针对上述 7 个指针及其关联。涉及实际替换存储的指针需要核对分配、失败和释放路径。共享容量模块中的 6 个旧名称是兼容接口，包含 `nnnw => max_orbitals`。[共享容量重导出](../../src/lib/relatom_base/grasp_parameters.f90) · [共同参数契约](../implemented/design-0003-shared-grid-parameters.md)
 
 以上结论来自清理前的静态检查与 RCI 最小编译复现。
 
@@ -120,9 +120,9 @@ end
 
 正式过程支持关键字、过程实参和过程指针。Breit 测试分别验证新的外部收集入口和直接存储路径。[公开过程测试](../../test/f2018/library_modules.f90) · [Breit 链接替换测试](../../test/f2018/breit_procedure_hooks.f90)
 
-RCI 两版均已移除重名的积分表导入。Davidson 直接使用可分配工作数组。RMCDHF 在全部描述符块读入成功后切换占据数组的指针关联。[径向求积工作区](../../src/lib/grasp_shared/radial_quadrature_workspace.f90) · [RCI 积分表准备](../../src/lib/ci-solver_common/prepare_correction_integral_tables.f90) · [Davidson 初始估计](../../src/lib/davidson_eigensolver/davidson_sparse_initial_estimates.f90) · [RMCDHF 描述符读取](../../src/lib/core/rmcdhf_csf_input.f90)
+RCI 两版均已移除重名的积分表导入。Davidson 直接使用可分配工作数组。RMCDHF 在全部描述符块读入成功后切换占据数组的指针关联。[径向求积工作区](../../src/lib/relatom_base/radial_quadrature_workspace.f90) · [RCI 积分表准备](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90) · [Davidson 初始估计](https://github.com/YenochQin/relatom/blob/fd5eeba78327987b177dfa9b0cf8a96f113e42eb/src/lib/davidson_eigensolver/davidson_sparse_initial_estimates.f90) · [RMCDHF 描述符读取](../../src/lib/core/rmcdhf_csf_input.f90)
 
-应用命名按公式和数据流核对。例如，RIS4 的旧 `dint2` 在生产过程中接收含相对论修正的总正常质量位移积分，旧 `dint7` 接收首项，现名分别为 `total_nms_integrals` 和 `leading_nms_integrals`。两者的区别可以从径向例程的赋值以及输出报告中“总量减首项”的修正量复核。RMCDHF 中原先分时存放权重和、占据数和、加权能量的累加变量拆成了三个变量。原子角动量记号、标准线性代数例程、输入字段及外部链接钩子按各自约定命名。[RIS4 径向公式](../../src/apps/isotope/normal_mass_shift_radial_integral.f90) · [RIS4 积分表与输出](../../src/apps/isotope/calculate_isotope_shifts.f90) · [RMCDHF 混合系数更新](../../src/apps/mcdhf/update_scf_mixing.f90)
+应用命名按公式和数据流核对。例如，RIS4 的旧 `dint2` 在生产过程中接收含相对论修正的总正常质量位移积分，旧 `dint7` 接收首项，现名分别为 `total_nms_integrals` 和 `leading_nms_integrals`。两者的区别可以从径向例程的赋值以及输出报告中“总量减首项”的修正量复核。RMCDHF 中原先分时存放权重和、占据数和、加权能量的累加变量拆成了三个变量。原子角动量记号、标准线性代数例程、输入字段及外部链接钩子按各自约定命名。[RIS4 径向公式](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90) · [RIS4 积分表与输出](../../src/apps/isotope/serial/calculate_isotope_shifts.f90) · [RMCDHF 混合系数更新](../../src/apps/mcdhf/serial/update_scf_mixing.f90)
 
 | 第一批验证 | 结果 |
 | --- | --- |

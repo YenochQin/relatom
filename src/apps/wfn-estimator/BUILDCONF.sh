@@ -1,7 +1,10 @@
 EXE=wfn-estimator
-LIBRARIES="spin_angular core grasp_shared"
+LIBRARIES="spin_angular core relatom_base"
 LAPACK=true
 FILES="
+hydrogenic_screening.f90
+initial_orbital_selection.f90
+initial_orbital_source.f90
 wfn_estimator_input.f90
 integrate_radial_tail.f90
 integrate_homogeneous_radial_segment.f90
@@ -38,7 +41,7 @@ endif()
 CMAKE
 
 # Make links static archives directly, including spin_angular's Breit dependency.
-LIBRARIES="spin_angular breit_angular_support core grasp_shared"
+LIBRARIES="spin_angular breit_angular_support core relatom_base"
 LEGACY_MAKE_RULES=../../lib/legacy-application.mk
 . ../../lib/generate_legacy_makefile.sh || return
 cat >> "$MAKEFILE" <<'MAKE'
@@ -49,6 +52,11 @@ else ifeq ($(shell uname -s),Linux)
 APP_LDFLAGS += -Wl,--gc-sections
 endif
 
+set_hydrogenic_screening.o estimate_hydrogenic_orbitals.o: hydrogenic_screening.o
+estimate_hydrogenic_orbitals.o estimate_from_saved_orbitals.o estimate_thomas_fermi_orbitals.o: initial_orbital_selection.o initial_orbital_source.o
+generate_initial_radial_wavefunctions.o: initial_orbital_selection.o initial_orbital_source.o
+print_uninitialized_orbitals.o: initial_orbital_selection.o
+write_initial_wavefunction_summary.o: initial_orbital_source.o
 solve_homogeneous_radial_equation.o: integrate_homogeneous_radial_segment.o integrate_radial_tail.o
 estimate_thomas_fermi_orbitals.o: solve_homogeneous_radial_equation.o
 generate_initial_radial_wavefunctions.o: build_thomas_fermi_potential.o print_uninitialized_orbitals.o \

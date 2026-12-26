@@ -11,7 +11,7 @@ def main(cmake: str, ar: str, build: Path, common: Path, serial_enabled: bool) -
     obsolete_modules = (*readers, "write_lsj_transition_probability_interface.mod")
     writer = "transition_line_report.mod"
     old_common_modules = (*obsolete_modules, "transition_lsj_probability.mod", "transition_input_summary.mod")
-    entries = ("transition_common", "transition_serial") if serial_enabled else ("transition_common",)
+    entries = ("common", "serial") if serial_enabled else ("common",)
     for entry in entries:
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
             prefix = Path(directory)
@@ -30,7 +30,7 @@ def main(cmake: str, ar: str, build: Path, common: Path, serial_enabled: bool) -
                 (former / retired).write_bytes(b"retired interface")
             keep = former / "unrelated.mod"
             keep.write_bytes(b"keep")
-            install = [cmake, "--install", str(build / "src/lib" / entry), "--prefix", directory]
+            install = [cmake, "--install", str(build / "src/apps/transition" / entry), "--prefix", directory]
             if not serial_enabled:
                 rejected = subprocess.run(install, capture_output=True, text=True)
                 assert rejected.returncode and "GRASP_BUILD_SERIAL_APPS=ON" in rejected.stderr

@@ -13,8 +13,8 @@ contains
         use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use nucleus_data_format, only: nucleus_data_filename
-        use atomic_calculation_state, only: working_tolerance, max_radial_points, nuclear_charge, speed_of_light_au, &
-            vacuum_speed_of_light_au
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au
+        use grasp_parameters, only: max_radial_points
         use calculation_input_defaults, only: nondefault_options_flag
         use radial_grid_state, only: radial_grid_scale, transformed_grid_step, asymptotic_grid_step, radial_point_count
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count

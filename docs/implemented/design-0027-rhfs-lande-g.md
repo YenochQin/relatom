@@ -211,7 +211,7 @@ DGJPART = -(κ1 + κ2 -1) * CLRX * OVLFAC
 ## 4. CSF 基底上的矩阵元构造
 
 当前串行入口在矩阵元计算前用 `load_angular_csf_basis` 安装组态和耦合数据。
-[RHFS 入口](../../src/apps/hyperfine/hyperfine_main.f90#L114) · [V3 数组契约](design-0001-native-csf-descriptors.md)
+[RHFS 入口](../../src/apps/hyperfine/serial/hyperfine_main.f90#L115) · [V3 数组契约](design-0001-native-csf-descriptors.md)
 
 对应的上游内核记法包括：
 

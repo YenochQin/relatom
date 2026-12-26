@@ -102,7 +102,7 @@ retire_fortran_modules("rtransition;rtransition_phase"
 
 # Plan 0007, step 4.
 retire_fortran_modules("core"
-    rci_restart_records
+    orbital_multiplier rci_restart_records
 )
 retire_fortran_modules("grasp_shared"
     breit_bessel_cache_keys breit_core_occupations breit_integral_tables breit_rank_offsets coulomb_integral_table
@@ -153,4 +153,53 @@ retire_fortran_modules("rtransition_mpi"
     read_transition_angular_coefficients_interface write_transition_angular_coefficients_interface
     write_transition_csf_weights_interface write_transition_level_energies_interface
     read_final_radial_wavefunctions_interface read_initial_radial_wavefunctions_interface sort_transition_angular_coefficients_interface
+)
+
+# Installed archive names and module lists are part of the public Fortran interface.
+# Only retire files owned by this suite. Other libraries can share the prefix.
+function(retire_static_library name)
+    set(archive "${CMAKE_STATIC_LIBRARY_PREFIX}${name}${CMAKE_STATIC_LIBRARY_SUFFIX}")
+    file(REMOVE "${PROJECT_BINARY_DIR}/lib/${archive}")
+    install(CODE "file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/lib/${archive}\")")
+    retire_fortran_modules("${name}" ${ARGN})
+endfunction()
+
+# Plan 0037. Last published interfaces under the former library names.
+retire_static_library(grasp_shared
+    active_symmetry_block angular_coefficient_buffer_state angular_recoupling_backup angular_symmetry_labels
+    atomic_calculation_state bessel_function_workspace biorthogonal_orbital_sets biorthogonal_subshell_layout
+    biorthogonal_transition_selection blas_lapack_interfaces block_mean_energies breit_frequency_scale cal_constants
+    calculation_file_units calculation_input_defaults closed_core_subshells correlation_orbital_flags
+    csf_block_cutoffs csf_coupling_data csf_pair_angular_state debug_output_settings eigenstate_expansions
+    expected_orbital_nodes first_order_csf_cutoffs fixed_orbital_flags grasp_parameters hamiltonian_correction_flags
+    hamiltonian_symmetry_blocks high_j_subshell_term_data hydrogenic_screening initial_orbital_selection
+    initial_orbital_source input_error_handling isotope_properties jj_reduced_coefficients jj_reduced_coefficients_11
+    jj_reduced_coefficients_9 jj_tensor_coupling_tables level_symmetry_metadata log_factorial_cache
+    ls_jj_subshell_terms mcp_file_metadata nuclear_model_parameters_state nuclear_potential_state numeric_constants
+    orbital_csf_basis orbital_inversion_flags orbital_lagrange_multipliers radial_derivative_stencil
+    radial_difference_coefficients radial_dirac_workspace radial_grid_state radial_node_count_settings
+    radial_quadrature_weights radial_quadrature_workspace radial_status radial_stepping_coefficients
+    radial_wavefunctions rmcdhf_mcp_options scf_damping_factors scf_iteration_state scf_orbital_order
+    scf_orthogonality_control scf_policy scf_radial_potentials scf_stopping selected_level_indices
+    sparse_hamiltonian_storage subshell_term_multiplicities symmetry_block_offsets transition_basis_blocks
+    transition_block_indices transition_matrix_workspace transition_off_diagonal_flags
+)
+retire_static_library(wavefunction_quality
+    radial_equation_defects quality_report_format radial_grid_identification
+    radial_snapshot_inspection mixing_snapshot_inspection
+)
+
+# Upgrades from intermediate Plan 0037 builds.
+retire_fortran_modules("relatom_base"
+    active_symmetry_block angular_recoupling_backup bessel_function_workspace biorthogonal_subshell_layout
+    biorthogonal_transition_selection block_mean_energies breit_frequency_scale closed_core_subshells
+    correlation_orbital_flags csf_block_cutoffs expected_orbital_nodes fixed_orbital_flags hamiltonian_correction_flags
+    high_j_subshell_term_data hydrogenic_screening initial_orbital_selection initial_orbital_source
+    jj_reduced_coefficients jj_reduced_coefficients_11 jj_reduced_coefficients_9 jj_tensor_coupling_tables
+    log_factorial_cache ls_jj_subshell_terms mcp_file_metadata orbital_inversion_flags orbital_lagrange_multipliers
+    radial_derivative_stencil radial_difference_coefficients radial_dirac_workspace radial_node_count_settings
+    radial_quadrature_weights radial_status radial_stepping_coefficients rmcdhf_mcp_options scf_damping_factors
+    scf_iteration_state scf_orbital_order scf_orthogonality_control scf_policy scf_radial_potentials scf_stopping
+    subshell_term_multiplicities symmetry_block_offsets transition_basis_blocks transition_block_indices
+    transition_matrix_workspace transition_off_diagonal_flags
 )

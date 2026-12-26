@@ -9,11 +9,11 @@
 
 ## 1. 分支及可复现实例
 
-[势系数回放](../../src/lib/mcdhf_common/angular_potential_replay.f90) 的 `case (2)` 先区分两个槽位
+[势系数回放](../../src/apps/mcdhf/common/angular_potential_replay.f90) 的 `case (2)` 先区分两个槽位
 是否相距 2。相距 2 时，两次出现在同一个径向乘积中，可以合并。另一分支在第 309–340 行仅按
 `first_matching_slot` 构造交换标签，已有标签累加和新标签写入都把 `contracted_coefficient` 加两次。
-作业包与当前该文件逐字节相同，[串行](../../src/apps/mcdhf/assemble_orbital_potential_coefficients.f90)
-及 [MPI](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90) 均调用它。实测只覆盖 MPI。
+作业包与当前该文件逐字节相同，[串行](../../src/apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90)
+及 [MPI](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90) 均调用它。实测只覆盖 MPI。
 
 以 $R^k(a,i,i,d)$ 为例，轨道对为 $(a,i)$、$(i,d)$。对 i 变分时，两个交换源分别以 d 和 a
 为伙伴，配套的 Y 分别来自 $(a,i)$ 和 $(i,d)$。令 $w$ 为固定 CI 收缩后的四元组权重，

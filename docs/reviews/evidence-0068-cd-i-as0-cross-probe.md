@@ -17,8 +17,8 @@ Release、单线程 OpenBLAS。未推进 SCF。
 
 旧 `RELATOM-EOL-1` 缺少完整的非默认选项。临时程序限制为 `RELATOM_SCF_ASSESS`，
 按两份 `.context` 的 SHA-256 限定对应的 `scf.in`；驱动核验原输入及快照摘要并将该输入传入标准输入。
-保留[快照恢复与密度核对](../../src/lib/mcdhf_common/scf_snapshot.f90)。每个轨道在
-[计算延迟修正之后](../../src/lib/mcdhf_common/scf_radial_assessment.f90#L41)临时指定试解方法，
+保留[快照恢复与密度核对](../../src/apps/mcdhf/common/scf_snapshot.f90)。每个轨道在
+[计算延迟修正之后](../../src/apps/mcdhf/common/scf_radial_assessment.f90#L42)临时指定试解方法，
 随即恢复方法和束缚能参数。场在各自保存态上重建，两份保存态之间不共用场。
 该实验复用生产数值核，未开放通用非默认回放。
 

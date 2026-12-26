@@ -9,7 +9,7 @@ program sms_cache_contraction_test
     use eigenstate_expansions, only: csf_mixing_coefficients
     use debug_output_settings, only: matrix_element_screening_cutoff, angular_debug_flags, angular_coefficient_debug_flag
     use log_factorial_table, only: initialize_log_factorial_table
-    use calculation_file_units, only: two_body_cache_unit
+    use open_isotope_shift_angular_cache_interface, only: two_body_cache_unit
     use isotope_fixed_groups, only: start_serial_groups, release_groups
     use isotope_shift_options, only: leading_sms_by_level, total_sms_by_level
     use open_isotope_shift_angular_cache_interface, only: create_angular_cache, reopen_angular_cache, next_sms_term

@@ -42,7 +42,8 @@ class BaselineCaptureTests(unittest.TestCase):
 
         self.build = self.root / "build"
         for target in ("spin-angular", "spin-angular_mpi"):
-            directory = self.build / "src" / "apps" / target / "CMakeFiles" / f"{target}.dir"
+            variant = "mpi" if target.endswith("_mpi") else "serial"
+            directory = self.build / "src/apps/spin-angular" / variant / "CMakeFiles" / f"{target}.dir"
             directory.mkdir(parents=True)
             (directory / "link.txt").write_text(
                 f"gfortran -o bin/{target} obj.o -lopenblas\n", encoding="ascii"
@@ -63,15 +64,16 @@ class BaselineCaptureTests(unittest.TestCase):
         )
         commands = []
         for target, source_file in (
-            ("spin-angular", "/src/apps/spin-angular/rangular_main.f90"),
-            ("spin-angular_mpi", "/src/apps/spin-angular_mpi/rangular_mpi_main.f90"),
+            ("spin-angular", "/src/apps/spin-angular/serial/rangular_main.f90"),
+            ("spin-angular_mpi", "/src/apps/spin-angular/mpi/rangular_mpi_main.f90"),
         ):
             commands.append({
                 "directory": str(self.build),
                 "command": f"/usr/bin/gfortran -O3 -c {self.repository}{source_file} -o "
                            f"CMakeFiles/{target}.dir/rangular_main.f90.o",
                 "file": f"{self.repository}{source_file}",
-                "output": f"CMakeFiles/{target}.dir/rangular_main.f90.o",
+                "output": f"src/apps/spin-angular/{'mpi' if target.endswith('_mpi') else 'serial'}/"
+                          f"CMakeFiles/{target}.dir/rangular_main.f90.o",
             })
         (self.build / "compile_commands.json").write_text(json.dumps(commands), encoding="utf-8")
 
@@ -196,6 +198,23 @@ class BaselineCaptureTests(unittest.TestCase):
         self.assertEqual(listed["manifest.json"], digest(output / "manifest.json"))
         for relative, expected in listed.items():
             self.assertEqual(digest(output / relative), expected)
+
+    def test_capture_excludes_sibling_objects_and_stale_build_paths(self) -> None:
+        stale = self.build / "src/apps/spin-angular/CMakeFiles/spin-angular.dir"
+        stale.mkdir(parents=True)
+        (stale / "link.txt").write_text("obsolete link command")
+        commands = self.build / "compile_commands.json"
+        entries = json.loads(commands.read_text())
+        entries.append({
+            "directory": str(self.build),
+            "file": "/src/apps/spin-angular/common/angular_output.f90",
+            "output": "src/apps/spin-angular/common/CMakeFiles/rangular_support.dir/angular_output.f90.o",
+        })
+        commands.write_text(json.dumps(entries))
+        metadata = baseline.build_metadata(self.build, "spin-angular", self.binary_serial)
+        self.assertEqual(metadata["compile_commands"]["entries"], entries[:1])
+        self.assertEqual(len(metadata["link_commands"]), 1)
+        self.assertNotIn("obsolete", metadata["link_commands"][0]["command"])
 
     def test_rejects_incomplete_or_misleading_baselines(self) -> None:
         cases = []

@@ -7,8 +7,8 @@
 
 ## 参数归属
 
-[`cal_constants.f90`](../../src/lib/grasp_shared/cal_constants.f90) 是容量常量的唯一来源；
-[`grasp_parameters.f90`](../../src/lib/grasp_shared/grasp_parameters.f90) 用 `USE cal_constants, ONLY: ...`
+[`cal_constants.f90`](../../src/lib/relatom_base/cal_constants.f90) 是容量常量的唯一来源；
+[`grasp_parameters.f90`](../../src/lib/relatom_base/grasp_parameters.f90) 用 `USE cal_constants, ONLY: ...`
 直接转导六个原版容量名称及 RelAtom 的路径容量。共享库和各串行/MPI 程序继续 `USE grasp_parameters`，
 修改配置不需要逐个修改调用方。网格和轨道默认值与参考原版相同。
 网格的 `radial_grid_defaults` 集中初始化模块不使用，各入口保留原版初始化。
@@ -87,7 +87,7 @@ ctest --test-dir build-upstream-parameters --output-on-failure
 使用 `build-upstream-parameters/bin/` 下的本次产物，或自行安装后核实可执行文件路径。
 Linux 服务器需在服务器上重新编译。`shared_grid_capacity` 检查共享数组编译容量一致；
 网格脚本回归覆盖 Suite 登记的网格入口、两个续算入口的预览、应用、重复应用、备份与恢复。
-登记的网格入口对应十份源码。两个串行跃迁入口由 [transition_serial/read_transition_options.f90](../../src/lib/transition_serial/read_transition_options.f90) 更新，RHFS、RIS、`radial-density` 的网格由 [core/property_radial_grid.f90](../../src/lib/core/property_radial_grid.f90) 更新。
+登记的网格入口对应十份源码。两个串行跃迁入口由 [transition/serial/read_transition_options.f90](../../src/apps/transition/serial/read_transition_options.f90) 更新，RHFS、RIS、`radial-density` 的网格由 [core/property_radial_grid.f90](../../src/lib/core/property_radial_grid.f90) 更新。
 工程测试不能代替生产模型的收敛验证；候选网格仍按
 [网格实验方案](../plans/plan-0001-radial-grid-validation.md) 验收。
 

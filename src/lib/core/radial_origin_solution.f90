@@ -7,7 +7,8 @@ module radial_origin_solution
     public :: solve_radial_origin
 contains
     subroutine solve_radial_origin(orbital_index, radial_equation_type, origin_slope_parameter, large_component_values, &
-        & small_component_origin_coefficient, small_component_values, fallback, initial_estimate)
+        & small_component_origin_coefficient, small_component_values, fallback, initial_estimate, &
+        direct_coefficient_count, direct_orbital_indices, direct_coefficients, large_exchange_source, small_exchange_source)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
@@ -16,8 +17,7 @@ contains
         use radial_grid_state, only: radial_grid, radial_grid_derivative
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_kappa, orbital_origin_exponents
-        use scf_radial_potentials, only: orbital_y_potential, large_exchange_source, small_exchange_source
-        use scf_iteration_state,           only: direct_coefficient_count, direct_orbital_indices, direct_coefficients
+        use radial_potential, only: orbital_y_potential
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         implicit none (type, external)
 
@@ -26,6 +26,10 @@ contains
         integer, intent(in) :: radial_equation_type
         logical, optional, intent(out) :: fallback
         logical, optional, intent(in) :: initial_estimate
+        ! Only the inhomogeneous equation needs the current orbital's sources.
+        ! Empty tables may be unallocated, which passes absent optional arrays.
+        integer, optional, intent(in) :: direct_coefficient_count, direct_orbital_indices(:)
+        real(real64), optional, intent(in) :: direct_coefficients(:), large_exchange_source(:), small_exchange_source(:)
         real(real64), intent(in) :: origin_slope_parameter
         real(real64), intent(out) :: small_component_origin_coefficient
         real(real64), intent(inout) :: large_component_values(max_radial_points)
@@ -72,6 +76,16 @@ contains
                 large_equation_source = 0.0_real64
                 small_equation_source = 0.0_real64
             else
+                if (.not.present(direct_coefficient_count) .or. .not.present(large_exchange_source) .or. &
+                    .not.present(small_exchange_source)) error stop "Missing inhomogeneous origin sources"
+                if (direct_coefficient_count < 0 .or. min(size(large_exchange_source), size(small_exchange_source)) < 6) &
+                    error stop "Invalid inhomogeneous origin source dimensions"
+                if (direct_coefficient_count > 0) then
+                    if (.not.present(direct_orbital_indices) .or. .not.present(direct_coefficients)) &
+                        error stop "Missing direct origin partners"
+                    if (direct_coefficient_count > min(size(direct_orbital_indices), size(direct_coefficients))) &
+                        error stop "Invalid direct origin partner count"
+                end if
                 large_origin_source_sum = 0.0_real64
                 small_origin_source_sum = 0.0_real64
                 do direct_coefficient_index = 1, direct_coefficient_count

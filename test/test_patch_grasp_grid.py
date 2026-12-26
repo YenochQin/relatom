@@ -582,7 +582,7 @@ class PatchGridTests(unittest.TestCase):
     def test_inspection_rebuild_is_not_a_production_grid(self) -> None:
         root = Path(self.temporary.name) / "suite-fixture"
         fixture(root)
-        path = root / "src/lib/wavefunction_quality/radial_grid_identification.f90"
+        path = root / "src/apps/wavefunction-quality/radial_grid_identification.f90"
         path.parent.mkdir(exist_ok=True)
         path.write_text(
             "use radial_grid_state\n"
@@ -672,18 +672,19 @@ class PatchGridTests(unittest.TestCase):
     def test_suite_capacity_edit_reaches_reexports_and_shared_arrays(self) -> None:
         root = Path(self.temporary.name) / "suite-fixture"
         fixture(root)
-        source = SCRIPT.parents[1] / "src/lib/grasp_shared"
         module_names = [
-            "cal_constants.f90",
-            "grasp_parameters.f90",
-            "radial_grid_state.f90",
-            "scf_radial_potentials.f90",
-            "radial_quadrature_workspace.f90",
+            grid.SUITE_CONFIG_FILE,
+            grid.SUITE_EXPORT_FILE,
+            "src/lib/relatom_base/radial_grid_state.f90",
+            "src/lib/core/radial_potential.f90",
+            "src/apps/mcdhf/common/scf_radial_potentials.f90",
+            "src/lib/relatom_base/radial_quadrature_workspace.f90",
         ]
         for name in module_names:
-            destination = root / "src/lib/grasp_shared" / name
+            destination = root / name
             if not destination.exists():
-                shutil.copyfile(source / name, destination)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(SCRIPT.parents[1] / name, destination)
         for capacity in (590, 1990):
             with self.subTest(capacity=capacity):
                 changes = grid.plan(root, grid.Settings(nnnp=capacity))
@@ -698,7 +699,7 @@ class PatchGridTests(unittest.TestCase):
                         FORTRAN_COMPILER,
                         "-o",
                         str(build / "capacity"),
-                        *(str(root / "src/lib/grasp_shared" / name) for name in module_names),
+                        *(str(root / name) for name in module_names),
                         str(SCRIPT.parents[1] / "test/shared_grid_capacity.f90"),
                     ],
                     cwd=build,
@@ -799,7 +800,7 @@ class PatchGridTests(unittest.TestCase):
         rmcdhf_text = next(
             change.after.decode()
             for change in reconfigured
-            if change.relative == "src/apps/mcdhf/read_scf_options.f90"
+            if change.relative == "src/apps/mcdhf/serial/read_scf_options.f90"
         )
         self.assertEqual(rmcdhf_text.count("working_tolerance = 1d-10"), 2)
         restoration = grid.restore_plan(backup, self.root)

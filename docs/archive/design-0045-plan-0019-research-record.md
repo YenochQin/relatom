@@ -98,8 +98,8 @@ EOL、选根本征残差、单根、间隔、P/Q 和目标性质。见[指标定
 导出径向方程。EOL 的广义权重依赖 CI 向量，式 (7.4.1) 与 (7.4.6) 须在同一状态上成立。
 §7.6、§7.9 的 Fe XXIII 示例采用权重固定的 EAL。算法 7.1 分别检查单轨道匹配和所有轨道中最大的
 $\mathrm{DMAX}=\max_i(|\delta P_i|+|\delta Q_i|)$。书中该式未乘 $\sqrt{q_a}$，也没有规定 EOL 连续两轮联合停止。
-RelAtom 在[逐轨道更新](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90#L112)中取 $S_a$，
-随后[轮末更新 CI 与密度](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L265)。即使所有 $S_a$ 达标，
+RelAtom 在[逐轨道更新](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90#L112)中取 $S_a$，
+随后[轮末更新 CI 与密度](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L266)。即使所有 $S_a$ 达标，
 各列末次试解使用的场也可能不同，须另验轮末保存态。
 
 ### 2.1 分层变分空间与误差来源
@@ -219,7 +219,7 @@ Cd 的 AS0 与 AS1 分开评价。[机制与历史对照](../archive/design-0041
 | `joint2` | `energy_orbital2` | 相邻两个完整轮次内，能量和轨道每轮均达标 |
 | `fixed` | `fixed` | 按固定轮数迭代，达标后仍继续至预算结束 |
 
-本次命名不改变判据、容差或默认模式。当前[程序输入](../../src/lib/grasp_shared/scf_policy.f90#L185)仍使用左列名称，
+本次命名不改变判据、容差或默认模式。当前[程序输入](../../src/apps/mcdhf/common/scf_policy.f90#L185)仍使用左列名称，
 默认值为 `joint`。历史实验和本页涉及现行实现的对照保留原名，便于核对输入和日志。
 
 ### 5.1 约束平台与强阻尼对照
@@ -371,14 +371,14 @@ RelAtom 将能量与轨道的任选其一改为连续两轮联合通过后，原
 | 轨道与能量 | `appl/rmcdhf90/consis.f90` 33–40、`scf.f90` 175–229、`appl/rmcdhf90_mpi/scfmpi.f90` 201–249 | 最差轨道过线可置收敛，随后 EOL 相对能量过线也可直接置收敛 |
 | 其他控制 | `appl/rmcdhf90/` 下 `improv.f90` 152、`dampor.f90` 52、`orthy.f90` 73、`orthor.f90` 62、`lagcon.f90` 50、`setlag.f90` 85 | 阻尼判断用 ACCY，混合、正交、约束源筛选及满占据识别等还使用 $0.01\,\mathrm{ACCY}$。直接改 ACCY 可能改变轨迹甚至乘子清单 |
 
-RelAtom [串行输入](../../src/apps/mcdhf/read_scf_options.f90#L81)和
-[MPI 输入](../../src/apps/mcdhf_mpi/read_scf_options_mpi.f90#L82)保留上述初始化顺序。
+RelAtom [串行输入](../../src/apps/mcdhf/serial/read_scf_options.f90#L82)和
+[MPI 输入](../../src/apps/mcdhf/mpi/read_scf_options_mpi.f90#L83)保留上述初始化顺序。
 T6 接入后在 ACCY 提示前再按实际 $H$ 刷新 `working_tolerance`。记实际工作容差为 $\tau$，
 分别保存默认 $H_0$、实际 $H$、$H^6$、实际 $\tau$ 及其来源。整轮使用同一标量阈值，
 轨道占据权重可以随密度更新。不能从最终网格反推输入容差。
 
 令 $u_a=(P_a,Q_a)^T$，$q_a$ 为广义占据，$I_a$ 为新旧有效网格的交集。
-[原始轨道误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)和能量条件分别为
+[原始轨道误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)和能量条件分别为
 
 $$
 S_a=\sqrt{q_a}\max_{i\in I_a}(|P^{\rm trial}_{a,i}-P_{a,i}|+|Q^{\rm trial}_{a,i}-Q_{a,i}|),
@@ -387,7 +387,7 @@ E_k=\left[\frac{|\bar E_k-\bar E_{k-1}|}{|\bar E_k|}<10^{-3}\tau\right].
 $$
 
 在能量检查有效、分母非零且有变分轨道的普通 EOL 轮次，上游允许 $T_k\lor E_k$。
-[RelAtom 停止决策](../../src/lib/grasp_shared/scf_stopping.f90#L84)的默认 `joint` 要求 $T_k\land E_k$，可选 `joint2` 要求
+[RelAtom 停止决策](../../src/apps/mcdhf/common/scf_stopping.f90#L84)的默认 `joint` 要求 $T_k\land E_k$，可选 `joint2` 要求
 $(T_{k-1}\land E_{k-1})\land(T_k\land E_k)$。初轮、全冻结、禁用能量、无效数据和预算退出沿用实现约定。
 原始 $S_a$ 在归一化、阻尼、正交及轮末密度更新之前取值。它不同于轮末同场响应 $\eta_a$，
 也不同于实际接受步 $A_a$。上游能量路径可绕过平台，尚无证据证明这是设计该路径的原始动机。
@@ -404,7 +404,7 @@ u_{i+1}-u_i=\frac H2(f_{i+1}+f_i)+D_i[u^{\rm old}],\qquad
 D_i[v]=\frac{(v_{i+3}-v_{i-2})-15(v_{i+2}-v_{i-1})+40(v_{i+1}-v_i)}{120}.
 $$
 
-上式是六阶基线。[现行延迟修正](../../src/lib/grasp_shared/radial_difference_coefficients.f90)以内区七阶差分消去七阶区间项，见[八阶推导](../reviews/evidence-0114-cd-as0-defcor.md)。
+上式是六阶基线。[现行延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)以内区七阶差分消去七阶区间项，见[八阶推导](../reviews/evidence-0114-cd-as0-defcor.md)。
 推导局部一致性时将同一光滑精确解代入全部位置。实际迭代还存在
 $D_i[u^{\rm old}]-D_i[u]$，未自洽时不能将该项归入网格截断误差。
 
@@ -538,9 +538,9 @@ $$
 | 方程与旋转 | 保存态在允许方向的径向方程缺陷通过独立核验。多列还须覆盖同组旋转，见 §6.2 | 若 $\eta$ 很小但仍能分辨超预算的一阶变化，查固定点偏差、离散方程、乘子和求积 |
 | 原始超限归因 | 对每条 $S_{a,k}>\tau$ 的轨道，回到决定 $T_k$ 的生产更新，逐项解释尺度和冻结投影，复核剩余形状、支撑变化与实测峰值 | 有未解释的超限则不确认。仅做归一化、投影或减去拟合平台均不足以放行 |
 
-**为什么需要两份证据。** [逐列扫描与追加改善](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L227)
+**为什么需要两份证据。** [逐列扫描与追加改善](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L228)
 会在一轮中多次改变同一条轨道或它的伙伴。原始 $S$ 取自各次归一化前的生产试解。
-[轮末保存态](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L259)已完成正交化和 CI 更新。
+[轮末保存态](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L260)已完成正交化和 CI 更新。
 在轮末场上重做一次试解，无法复原较早更新时的旧轨道、占据与势。即使轨道键相同，也不能相互代填。
 
 - **生产侧。** 对每个运行、轮次 $k$、轨道索引及 $(n,\kappa)$，按实际顺序保存尝试号、更新序号、
@@ -615,10 +615,10 @@ $\tau_\eta$ 从 $10^{-5}$ 到 $10^{-8.5}$ 得到相同确认轮。由此优先�
 含冻结列的 LBL 未必允许所有轨道同时伸缩，不能用总维里比替代逐列约束检查。
 以下量是项目的离散诊断定义。
 
-[生产误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)为
+[生产误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)为
 $S_a=\sqrt{q_a}\max_{i\in I_{\rm common}}(|\Delta P_i|+|\Delta Q_i|)$。
-[MPI 单轨道更新](../../src/apps/mcdhf_mpi/improve_orbital_mpi.f90#L110)先取原始试解差，再归一化、阻尼及正交化。
-[轮末 CI 更新](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90#L259)还会改变场。
+[MPI 单轨道更新](../../src/apps/mcdhf/mpi/improve_orbital_mpi.f90#L110)先取原始试解差，再归一化、阻尼及正交化。
+[轮末 CI 更新](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90#L260)还会改变场。
 每条记录标明更新序号、势和乘子的来源轮次。生产试解、轮末固定场探针和下一轮接纳量分列。
 同一组以实际变分标志计数，不能从 CSF 闭芯标签或轨道主量子数推断。零变分列只核对冻结身份和正交性。
 
@@ -691,7 +691,7 @@ $1.225\times10^{-14}$，但[外空间方向导数](../reviews/evidence-0069-cd-i
 #### 6.2.1 共同内积的验证与方向覆盖
 
 **为什么要验证 $W$。** 上述投影式用到固定、对称、正定的双线性内积。
-[生产重叠](../../src/lib/mcdhf_common/scf_radial_assessment.f90#L107)将 P/Q 乘积与雅可比送入
+[生产重叠](../../src/apps/mcdhf/common/scf_radial_assessment.f90#L108)将 P/Q 乘积与雅可比送入
 [径向求积](../../src/lib/core/radial_quadrature.f90#L33)。该例程随被积函数选择首对非零同号样点，
 由样点比值拟合原点幂次，并以选中的起点排列后续五点权重。即使每次积分都有有限值，
 这些积分也未必来自同一个与输入无关的 $W$。
@@ -761,7 +761,7 @@ $$
 
 此时 $\widetilde u^{(P)}+\widetilde\alpha u^{(H)}=u$。组合解完全相同，匹配前跳量却可改变。
 这个重参数化一般也会改变特解的原点振幅。Grant 附录 B.6.13（书页 755）以相同的主导系数 $A$
-固定特解与齐次解的起始约定。[生产径向求解](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L155)
+固定特解与齐次解的起始约定。[生产径向求解](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L157)
 在每次内迭代开始读入当前轨道的原点参数。比较 $j_P$ 时须记录起始 $A$、能量参数、源项定义、
 匹配点和方法，并在相同约定下逐轨道跟踪。跨约定不可仅凭跳量大小排列质量。
 
@@ -771,9 +771,9 @@ $s=\pm1$ 表示求解器反相的净符号。下表的归一化振幅均指阻�
 
 | 方法或阶段 | 振幅关系 | 记录与限制 |
 | --- | --- | --- |
-| 首次连续组合 | $A_{\rm comb}=A(1+\alpha)$ | [首次组合](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L252)保存的 `factor` 是这里的 $\alpha$。检查 $j_P+\alpha j_H$，容许已核实的数值舍入 |
+| 首次连续组合 | $A_{\rm comb}=A(1+\alpha)$ | [首次组合](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L254)保存的 `factor` 是这里的 $\alpha$。检查 $j_P+\alpha j_H$，容许已核实的数值舍入 |
 | 方法 1、3 | $A_{\rm norm}=sA(1+\alpha)/N$ | 在成功、无重置、同一起始约定下，用末次匹配、`reversals` 和 `norm` 推算，与可用的归一化后记录核对 |
-| 方法 2、4 | $A_{\rm norm}=sA(1+\alpha+\Delta\epsilon\,\alpha_{\rm var})/N$ | [变分修正](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L285)另算 $\alpha_{\rm var}$，并在[写回振幅](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L335)时乘 `energy_step`。使用修正后的范数 |
+| 方法 2、4 | $A_{\rm norm}=sA(1+\alpha+\Delta\epsilon\,\alpha_{\rm var})/N$ | [变分修正](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L286)另算 $\alpha_{\rm var}$，并在[写回振幅](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L336)时乘 `energy_step`。使用修正后的范数 |
 
 在 $A$ 和 $N$ 均可分辨时比较 $A_{\rm norm}/A$ 与带符号振幅差，近零 $A$ 仅报告绝对差。
 若 $N$ 无效或试解重置，不推算归一化振幅。另列生产混合、正交化后的保存值及其快照来源。
@@ -781,11 +781,11 @@ $s=\pm1$ 表示求解器反相的净符号。下表的归一化振幅均指阻�
 仅有这些记录时，方法 2、4 的最终试解振幅标为缺测，不能以零修正、首次 `factor` 或下一轮保存值代替。
 此缺项限制振幅归因，不能自动解释为方程失败。若将来需要补采，应按相同内迭代号同时记录两个系数与实际能量步。
 
-1. **复用已有记录。** 从[独立回放输出](../../src/lib/mcdhf_common/scf_radial_assessment.f90#L163)按快照和轨道提取
+1. **复用已有记录。** 从[独立回放输出](../../src/apps/mcdhf/common/scf_radial_assessment.f90#L164)按快照和轨道提取
    `sourced_jump`、`homogeneous_jump`、`factor` 和 `jump_q`，分别对应 $j_P,j_H,\alpha$ 与最终试解跳量。
    前三项属于首次组合，末项已计入适用的变分修正和反相，不能把两次组合的系数混用。
    同列记录方法、束缚能、匹配点、内迭代次数、反相、范数和端点。
-   [求解器](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L242)每次内迭代都会覆盖匹配记录，
+   [求解器](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L244)每次内迭代都会覆盖匹配记录，
    方法 2/4 还会追加变分修正。多次内迭代时仅能核对末次值，轮末固定场试解也不能代替下一轮顺序更新。
 2. **检验辨别能力。** 在 §5.1 的正常、平台和强阻尼轨迹上，逐轨道对照 $|j_P|$、$|\alpha|$、$\eta$、允许方向缺陷及后续漂移。
    检查 `jump_q` 已近零时前两量能否区分仍在改善与长期停滞。按方法、源强度及匹配点分组，分列起始、组合、归一化与保存振幅。
@@ -863,7 +863,7 @@ P3 只在阻尼妨碍双收敛或造成误判时做归因与必要的稳定性�
 
 [Froese Fischer、Gaigalas 与 Ralchenko（2006）§2–3、5](https://doi.org/10.1016/j.cpc.2006.07.023)
 讨论 EOL 占据与乘子、关联轨道对角参数的赝态解释，以及 GRASP92 的初始阻尼。
-[现行 D1/D2](../../src/lib/grasp_shared/scf_policy.f90#L228)分别用单轨道相对能量参数变化和连续触发事件的
+[现行 D1/D2](../../src/apps/mcdhf/common/scf_policy.f90#L228)分别用单轨道相对能量参数变化和连续触发事件的
 带符号变化调权。能量参数变号或趋稳能否代表径向形状的振荡或收敛，须按轨道类型核实。
 文献没有给出本项目的调权公式或阈值。
 
@@ -1437,9 +1437,9 @@ Ni 同 κ 乘子缺对的诊断。[方案与结果](../reviews/evidence-0093-scf
 - [x] 标准权重与模式 9 逐块保持相同权重和。后者用 Zn 的 3、1 / 9、5、5、5 / 11、9
   以及 Cd 的 3、1 / 7、5 / 11、9 / 14。每组比较 base、平移后合并补偿 late、real128 累加
   已舍入乘积的 wide。串行及多 rank 全覆盖，另设 Zn 非等权单 rank MPI。27 条固定 20 轮轨迹。
-- [x] 核查[分列组装和块均值](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90)、
+- [x] 核查[分列组装和块均值](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90)、
   [初始子矩阵](../../src/lib/mpi/mpi_initial_eigenvectors.f90)、
-  [Davidson 对角向量](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)
+  [Davidson 对角向量](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90)
   与[矩阵向量积归并](../../src/lib/mpi/mpi_sparse_matrix_product.f90)。分开比较同次组装的三套候选值、
   不同布局的第 0 轮和后续含轨道反馈的矩阵。核对实际迭代次数、乘积数及热启动。
 - [x] 比较双向重叠、选根子空间、残差、阻尼前后 CI、密度作用、占据数与逐轮 P/Q。

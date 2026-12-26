@@ -68,7 +68,7 @@ if(value/=1.0_real64) error stop 'RATDEN controlled ratio'
 enddo
 end program
 """
-    rci_sources = root / "src/lib/ci-solver_common"
+    rci_sources = root / "src/apps/ci-solver/common"
     with tempfile.TemporaryDirectory(prefix="qed-boundary-") as temporary:
         work = Path(temporary)
         (work / "support.f90").write_text(support)

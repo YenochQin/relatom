@@ -11,7 +11,7 @@
 ## 独立对照
 
 1. 固定同轮 CI、权重、根身份和其他轨道。重建原场、约束乘子、Gram、原点与外端。沿归一化和同 κ 正交的 P、Q 方向及成对旋转作正负扰动。重装能量时更新 Hamiltonian 和场，不把冻结场的单边响应当作总导数。
-2. 对照[动能积分](../../src/lib/core/one_electron_radial_integral.f90)与[径向束缚能](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90)中导数项的符号、双边变分和实际求积起点。分列加权微分的伴随差、原点拟合、端点项、周期权重与动态起点平移。分别看单电子积分、根能和加权和的消减误差。
+2. 对照[动能积分](../../src/lib/core/one_electron_radial_integral.f90)与[径向束缚能](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90)中导数项的符号、双边变分和实际求积起点。分列加权微分的伴随差、原点拟合、端点项、周期权重与动态起点平移。分别看单电子积分、根能和加权和的消减误差。
 3. 用[单极链](../reviews/evidence-0087-scf-monopole-reciprocity.md)、[交换与动能](../reviews/evidence-0089-scf-exchange-kinetic.md)和[共同内积](../reviews/evidence-0090-scf-discrete-adjoint.md)复核 Slater 内外层互换。按张量阶、直接和交换、支撑及尾部修正列出互易差。交换两对密度后复核方向导数，不能只检查对角能量。
 4. 对照完整能量差分、逐积分差分及解析重构。步长减半，单列分支跳变与分辨率。等权或固定起点仅作诊断。若实际改变能量或轨道更新，重新取得完整轨迹。
 

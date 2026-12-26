@@ -14,7 +14,8 @@ program shared_grid_capacity
     use grasp_parameters, only: max_radial_points, radial_workspace_capacity, orbital_index_radix, max_orbitals, &
         max_orbitals_minus_one, max_orbitals_minus_two, csf_total_j_slot, csf_parity_slot, csf_angular_code_count
     use radial_grid_state, only: radial_grid, radial_grid_derivative, radial_derivative_over_radius
-    use scf_radial_potentials, only: large_exchange_source, small_exchange_source, orbital_y_potential
+    use scf_radial_potentials, only: large_exchange_source, small_exchange_source
+    use radial_potential, only: orbital_y_potential
     use radial_quadrature_workspace, only: radial_workspace_a, radial_workspace_b
     implicit none (type, external)
 

@@ -64,8 +64,8 @@ $$
 
 [合成回归](../../test/f2018/hydrogenic_limits.f90)对 12 组轨道分别调用
 [估计程序](../../src/apps/wfn-estimator/estimate_hydrogenic_orbitals.f90)和
-[SCF 回退](../../src/lib/mcdhf_common/solve_radial_orbital.f90)。后者用零试探波函数、零源项和初始能量下界触发，
-检查无匹配点。另将同一轨道传给 [CI 自能密度比](../../src/lib/ci-solver_common/radial_density_ratio.f90)，
+[SCF 回退](../../src/apps/mcdhf/common/solve_radial_orbital.f90)。后者用零试探波函数、零源项和初始能量下界触发，
+检查无匹配点。另将同一轨道传给 [CI 自能密度比](../../src/apps/ci-solver/common/radial_density_ratio.f90)，
 核对自比为 1，此项只检查接口一致性。Check 中 24 次对照的原点、P、Q、结合能最大相对误差依次为
 $3.8\times10^{-15}$、$7.1\times10^{-14}$、$3.0\times10^{-14}$、$4.5\times10^{-16}$ 以内，
 范数平方最大绝对误差小于 $1.5\times10^{-14}$。截尾索引完全一致。

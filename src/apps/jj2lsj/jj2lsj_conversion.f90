@@ -1408,7 +1408,8 @@ contains
         use orbital_csf_basis,           only: csf_count, orbital_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
-        use transition_basis_blocks, only: transition_level_counts_by_block, transition_block_count
+        use jj2lsj_basis_blocks, only: mixing_level_counts_by_block
+        use csf_basis_blocks, only: basis_block_count
         use csf_pair_angular_state,             only: core_orbital_count
         use calculation_state_files, only: state_name_length, read_state_name, lsj_label_path, lsj_output_stem
         use jj2lsj_profile, only: profile_open
@@ -1440,7 +1441,7 @@ contains
         integer, allocatable :: requested_block_levels(:)
 
         allocate(requested_block_levels(max_selected_levels))
-        transition_block_count = 0
+        basis_block_count = 0
         call read_state_name(state_name)
         ! Load the configuration state functions from the descriptor pair.
         csf_read_start = profile_time()
@@ -1490,10 +1491,10 @@ contains
             write_csf_list = 0
             write_ls_expansion = 0
             transformation_output_mode = 0
-            do block_index = 1, transition_block_count
-                level_counts_by_block(block_index) = transition_level_counts_by_block(block_index)
-                if(transition_level_counts_by_block(block_index) /= 0) then
-                    do block_level_index = 1, transition_level_counts_by_block(block_index)
+            do block_index = 1, basis_block_count
+                level_counts_by_block(block_index) = mixing_level_counts_by_block(block_index)
+                if(mixing_level_counts_by_block(block_index) /= 0) then
+                    do block_level_index = 1, mixing_level_counts_by_block(block_index)
                         global_level_index = global_level_index + 1
                         selected_global_levels(block_index,block_level_index) = global_level_index
                     end do
@@ -1508,10 +1509,10 @@ contains
             write (output_unit,*)
             if (reply_yes) then
                 global_level_index = 0
-                do block_index = 1, transition_block_count
-                    level_counts_by_block(block_index) = transition_level_counts_by_block(block_index)
-                    if(transition_level_counts_by_block(block_index) /= 0) then
-                        do block_level_index = 1, transition_level_counts_by_block(block_index)
+                do block_index = 1, basis_block_count
+                    level_counts_by_block(block_index) = mixing_level_counts_by_block(block_index)
+                    if(mixing_level_counts_by_block(block_index) /= 0) then
+                        do block_level_index = 1, mixing_level_counts_by_block(block_index)
                             global_level_index = global_level_index + 1
                             selected_global_levels(block_index,block_level_index) = global_level_index
                         end do
@@ -1520,8 +1521,8 @@ contains
             else
                 level_counts_by_block = 0
                 preceding_level_counts(1) = 0
-                do block_index = 1, transition_block_count-1
-                    preceding_level_counts(block_index+1) = transition_level_counts_by_block(block_index) + &
+                do block_index = 1, basis_block_count-1
+                    preceding_level_counts(block_index+1) = mixing_level_counts_by_block(block_index) + &
                         preceding_level_counts(block_index)
                 end do
                 write (output_unit, "(a,i0)") "Maximum number of ASFs: ", active_level_count
@@ -1531,7 +1532,7 @@ contains
                     call flush_answer_prompt()
                     read (*, "(I2)", iostat=io_status) requested_block
                     if (io_status /= 0) call fail_input_answer(io_status, "block number")
-                    if (requested_block < 1 .or. requested_block > transition_block_count) then
+                    if (requested_block < 1 .or. requested_block > basis_block_count) then
                         call run%report%error(stage_input, "Block number outside the mixing table")
                         error stop 1, quiet=.true.
                     end if
@@ -1656,7 +1657,7 @@ contains
             run%unique_summary = unique_summary_path
         end if
         if (transformation_output_mode /= 0) run%cache = trim(state_name)//".lsj.transform.cache"
-        call run%begin_conversion(state_name, mixing_file_kind == 0, level_counts_by_block(:transition_block_count), &
+        call run%begin_conversion(state_name, mixing_file_kind == 0, level_counts_by_block(:basis_block_count), &
             max_omitted_percent, coefficient_threshold, reporting_weight_threshold, d_shell_label_convention, &
             transformation_output_mode)
         if (transformation_output_mode /= 0) call open_transformation_cache(run%cache, transformation_output_mode)
@@ -1689,8 +1690,9 @@ contains
         use atomic_calculation_state, only: electron_count
         use csf_descriptor_reader, only: loaded_csf_basis_id
         use orbital_csf_basis, only: csf_count, orbital_count
-        use transition_basis_blocks, only: transition_block_count, transition_csf_counts_by_block, &
-            transition_level_counts_by_block, transition_two_j_by_block
+        use csf_basis_blocks, only: basis_block_count
+        use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block, mixing_level_counts_by_block, &
+            mixing_two_j_by_block
 
         character(*), intent(in) :: cache_path
         integer, intent(in) :: transformation_output_mode
@@ -1700,7 +1702,7 @@ contains
             cached_metadata(4)
 
         call require_angular_cache_encoding()
-        expected_dimensions = [electron_count, csf_count, orbital_count, transition_block_count]
+        expected_dimensions = [electron_count, csf_count, orbital_count, basis_block_count]
         if (transformation_output_mode == 1) then
             call transformation_writer%open_staged(cache_path,exclusive_target=.true.)
             call transformation_writer%append(transformation_signature)
@@ -1722,10 +1724,10 @@ contains
             if (cached_label_convention /= d_shell_label_convention .or. any(cached_metadata /= expected_dimensions)) &
                 error stop "JJ2LSJ transformation cache convention or dimensions differ: "//cache_path
         end if
-        do block_index = 1, transition_block_count
-            expected_block_record = [block_index, transition_csf_counts_by_block(block_index), &
-                transition_level_counts_by_block(block_index), &
-                transition_two_j_by_block(block_index)+1]
+        do block_index = 1, basis_block_count
+            expected_block_record = [block_index, mixing_csf_counts_by_block(block_index), &
+                mixing_level_counts_by_block(block_index), &
+                mixing_two_j_by_block(block_index)+1]
             if (transformation_output_mode == 1) then
                 call transformation_writer%append(expected_block_record)
                 call require_stream(transformation_writer)
@@ -1857,7 +1859,8 @@ contains
         use orbital_csf_basis,           only: csf_count
         use selected_level_indices,          only: active_level_indices, active_level_count
         use numeric_constants, only: zero
-        use transition_basis_blocks, only: transition_csf_counts_by_block, transition_block_count
+        use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block
+        use csf_basis_blocks, only: basis_block_count
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use half_integer_format, only: format_half_integer
         implicit none (type, external)
@@ -1895,13 +1898,13 @@ contains
             transformation_output_mode,run)
         allocate(retained_csf_mask(csf_count))
         csf_count_int64 = csf_count
-        do  symmetry_block_index = 1, transition_block_count
+        do  symmetry_block_index = 1, basis_block_count
             if(symmetry_block_index == 1) then
                 first_csf_index = 1
-                last_csf_index = transition_csf_counts_by_block(symmetry_block_index)
+                last_csf_index = mixing_csf_counts_by_block(symmetry_block_index)
             else
                 first_csf_index = last_csf_index + 1
-                last_csf_index = first_csf_index + transition_csf_counts_by_block(symmetry_block_index) - 1
+                last_csf_index = first_csf_index + mixing_csf_counts_by_block(symmetry_block_index) - 1
             end if
             if (level_counts_by_block(symmetry_block_index) == 0) cycle
             phase_start=profile_time()
@@ -1973,7 +1976,7 @@ contains
                     write (output_unit, "(a)") repeat(" . ", 26)
                     write (output_unit, "(a,i0)") " Block                       = ", symmetry_block_index, &
                         " Eigenvectors                = ", level_counts_by_block(symmetry_block_index), &
-                        " CSFs (jj-coupling)          = ", transition_csf_counts_by_block(symmetry_block_index), &
+                        " CSFs (jj-coupling)          = ", mixing_csf_counts_by_block(symmetry_block_index), &
                         " CSFs (LS-coupling)          = ", asf_set_ls%csf_set_ls%ls_csf_count
                 else
                     write (output_unit, *)  " "

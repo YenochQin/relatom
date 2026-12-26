@@ -144,7 +144,7 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="new application directory")
     args = parser.parse_args()
     src, dst = args.source.resolve(), args.output.resolve()
-    if (src / "isotope_fixed_groups.f90").exists():
+    if any((folder / "isotope_fixed_groups.f90").exists() for folder in (src, src / "common")):
         parser.error("SUM1 requires a pre-grouping source tree such as G6 (72dd20c)")
     if src == dst or src in dst.parents:
         parser.error("output must be outside the original application")

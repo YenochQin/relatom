@@ -9,21 +9,21 @@
 ## 1. 计算目标和文件责任
 
 `ci-solver` 与 `ci-solver_mpi` 要恢复同一物理设置和同一个下三角矩阵，保持选根、矩阵乘积和本征解轨迹。
-[串行入口](../../src/apps/ci-solver/connect_ci_restart_file.f90#L35)和 [MPI 入口](../../src/apps/ci-solver_mpi/connect_ci_restart_file.f90#L48)在冷算时也开文件。
+[串行入口](../../src/apps/ci-solver/serial/connect_ci_restart_file.f90#L35)和 [MPI 入口](../../src/apps/ci-solver/mpi/connect_ci_restart_file.f90#L48)在冷算时也开文件。
 保留 `<state>.rci.restart` 与各进程的 `<state>.rci.rankRRR.restart`。它们承载计算进度，不能按可丢弃角缓存处理。
-[矩阵复用](../../src/lib/ci-solver_common/rci_matrix_reuse.f90#L149)的 stream 文件和 `.cimix` 分开回归，保持各自格式。
+[矩阵复用](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L150)的 stream 文件和 `.cimix` 分开回归，保持各自格式。
 
 | 路径 | 现行行为 | 对照对象 |
 | --- | --- | --- |
-| [头与扫描](../../src/lib/ci-solver_common/rci_restart_records.f90#L147) | 恢复核模型、径向参数、轨道和修正选项。[扫描本地行](../../src/lib/ci-solver_common/rci_restart_records.f90#L337)恢复计数及能移 | 逐字段及位模式、首个缺失行、对角和、末次闭壳 Breit 位移 |
-| [串行组装](../../src/apps/ci-solver/assemble_hamiltonian_block.f90#L354)和 [MPI 组装](../../src/apps/ci-solver_mpi/assemble_hamiltonian_block.f90#L340) | 每行写项数、位移、值、索引。[已有行](../../src/apps/ci-solver/assemble_ci_matrix.f90#L61)跳过 | 分离积分、筛选、编码、写盘和同步 |
-| [块定位](../../src/lib/ci-solver_common/rci_matrix_file_position.f90#L18)与读盘 | 初猜和磁盘乘法按保存的块头位置直接重读 | 记录定位次数、每批读量、实际向量数和归约等待 |
-| [串行分支](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90#L104)和 [MPI 分支](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90#L70) | 直接解、稀疏内存、MPI 稠密内存、磁盘迭代有独立规则 | 固定内存判据、直接解上限和初猜，落到不同分支即拆成独立试验 |
+| [头与扫描](../../src/apps/ci-solver/common/rci_restart_records.f90#L148) | 恢复核模型、径向参数、轨道和修正选项。[扫描本地行](../../src/apps/ci-solver/common/rci_restart_records.f90#L339)恢复计数及能移 | 逐字段及位模式、首个缺失行、对角和、末次闭壳 Breit 位移 |
+| [串行组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90#L355)和 [MPI 组装](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L341) | 每行写项数、位移、值、索引。[已有行](../../src/apps/ci-solver/serial/assemble_ci_matrix.f90#L60)跳过 | 分离积分、筛选、编码、写盘和同步 |
+| [块定位](../../src/apps/ci-solver/common/rci_matrix_file_position.f90#L18)与读盘 | 初猜和磁盘乘法按保存的块头位置直接重读 | 记录定位次数、每批读量、实际向量数和归约等待 |
+| [串行分支](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90#L104)和 [MPI 分支](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90#L70) | 直接解、稀疏内存、MPI 稠密内存、磁盘迭代有独立规则 | 固定内存判据、直接解上限和初猜，落到不同分支即拆成独立试验 |
 
 <a id="sparse-row-contract"></a>
 ## 2. 基线与修复
 
-按[母计划](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)独立推进。在 [rci_common](../../src/lib/ci-solver_common/CMakeLists.txt#L73) 内管理完整行和续算游标。与 jj–LSJ 仅有行起点、列号和值数组相似，不抽取跨程序接口。
+按[母计划](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)独立推进。在 [rci_common](../../src/apps/ci-solver/common/CMakeLists.txt#L77) 内管理完整行和续算游标。与 jj–LSJ 仅有行起点、列号和值数组相似，不抽取跨程序接口。
 
 固定 CSF 顺序、核与径向输入、修正选项、选根和布局。同一构建内分别验收冷算、完整重放与缺行补写。串行按估算字数、MPI 按最大本地项数选择存储分支。强制低上限只用于覆盖磁盘路径。
 
@@ -40,11 +40,11 @@ Workflows `684c1eb` 的 `ml_CSFs_selection_scripts/run_script/run_reusable_rci.p
 
 ### 2.2 收益判断与局部改造（历史格式）
 
-- [x] 统一[块头及完整行读写](../../src/lib/ci-solver_common/rci_restart_records.f90#L217)。恢复扫描、直接装载、稀疏装载、磁盘初猜和[两套磁盘乘法](../../src/lib/ci-solver_common/rci_disk_product.f90#L69)都经过同一行校验。仅恢复扫描允许缺失下一记录。第一阶段保留物理设置和原行布局，取消块尾逐条回退。
-- [x] 核实[串行](../../src/apps/ci-solver/solve_hamiltonian_blocks.f90#L173)与 [MPI](../../src/apps/ci-solver_mpi/solve_hamiltonian_blocks.f90#L165)的生产入口都传入 268435456，单位分别为存储字和最大本地元素数。已有内存预检不替代这两个判据。启用 `RELATOM_MEMORY_REPORT=detail` 时记录分支、上限和磁盘乘法分段耗时，参见[串行](../../src/apps/ci-solver/README.md)及 [MPI 说明](../../src/apps/ci-solver_mpi/README.md)。
+- [x] 统一[块头及完整行读写](../../src/apps/ci-solver/common/rci_restart_records.f90#L219)。恢复扫描、直接装载、稀疏装载、磁盘初猜和[两套磁盘乘法](../../src/apps/ci-solver/common/rci_disk_product.f90#L69)都经过同一行校验。仅恢复扫描允许缺失下一记录。第一阶段保留物理设置和原行布局，取消块尾逐条回退。
+- [x] 核实[串行](../../src/apps/ci-solver/serial/solve_hamiltonian_blocks.f90#L174)与 [MPI](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90#L165)的生产入口都传入 268435456，单位分别为存储字和最大本地元素数。已有内存预检不替代这两个判据。启用 `RELATOM_MEMORY_REPORT=detail` 时记录分支、上限和磁盘乘法分段耗时，参见[串行](../../src/apps/ci-solver/README.md)及 [MPI 说明](../../src/apps/ci-solver/mpi/README.md)。
 - [x] GNU 16.2.1 下用[合成分片](../../test/f2018/rci_restart_position.f90)验证部分恢复、重读、跨块和记录互读。合成 512 行旧新写法逐字节一致。[重复乘积](../../test/f2018/rci_storage.F90#L187)覆盖串行与四进程空分片，[初猜故障夹具](../../test/f2018/ci_initial_failure.F90)覆盖串行和两进程。这六项定向 CTest 使用合成数据。
 - [x] 改造前 Zn I 奇宇称 AS2 的四进程强制磁盘诊断中，每个 rank 共 47 批乘法，合计 168785 次回退。定位与读头平均 168.28 ms，占乘法 73.65%。默认存储配置下没有磁盘迭代块。该诊断只作为选择改造方向的证据。
-- [x] 在新块写入或已有块扫描时记录本进程当前块的 int64 起点。[读块头](../../src/lib/ci-solver_common/rci_restart_records.f90#L259)使用一次绝对定位，随后按原行序读取。保持单行内容、四字节首尾长度、运行标识、签名和校验工具不变，正常结束一块后再进入下一块。冷算推迟到写新头时才截断旧尾。
+- [x] 在新块写入或已有块扫描时记录本进程当前块的 int64 起点。[读块头](../../src/apps/ci-solver/common/rci_restart_records.f90#L261)使用一次绝对定位，随后按原行序读取。保持单行内容、四字节首尾长度、运行标识、签名和校验工具不变，正常结束一块后再进入下一块。冷算推迟到写新头时才截断旧尾。
 - [x] GNU 16.2.1 串行与 MPI 构建和六项合成测试通过，包括大于 2 GiB 的块起点、连续多块、长行、空 rank、重复乘积及损坏记录。点核串行和有限核带运行标识的合成文件与独立顺序写法逐字节相同，Python 读取通过。对 100 字节合成块的全部 101 个前缀，四个完整边界接受，其余 97 个拒绝。未覆盖多子记录或不同字节序。
 - [x] 手动完成 Zn I 新旧版本同矩阵重放，核对恢复行数、乘积工作量、残差、能量及混合向量。详见第 2.3 节。
 

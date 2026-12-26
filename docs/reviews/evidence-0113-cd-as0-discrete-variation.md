@@ -21,14 +21,14 @@ F(z)=HJ\begin{pmatrix}
 \end{pmatrix}.
 $$
 
-记 $A f_i=(f_i+f_{i+1})/2$，$\Delta z_i=z_{i+1}-z_i$。由[系数](../../src/lib/core/radial_dirac_coefficients.f90)、[源项](../../src/lib/mcdhf_common/build_radial_inhomogeneous_terms.f90)与[延迟修正](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90)得到
+记 $A f_i=(f_i+f_{i+1})/2$，$\Delta z_i=z_{i+1}-z_i$。由[系数](../../src/lib/core/radial_dirac_coefficients.f90)、[源项](../../src/apps/mcdhf/common/build_radial_inhomogeneous_terms.f90)与[延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90)得到
 
 $$
 e_i(z;u)=\Delta z_i-AF(z)_i-C_i[u],\qquad
 C_i[u]=\frac{u_{i+3}-u_{i-2}-15(u_{i+2}-u_{i-1})+40(u_{i+1}-u_i)}{120}.
 $$
 
-$u$ 为保存列。C 只在 3 至保存末点减 3 使用中心式。[向外](../../src/lib/mcdhf_common/integrate_radial_outward.f90)从点 4 用前一区间的源，逐点求解二阶矩阵。[向内](../../src/lib/mcdhf_common/integrate_radial_inward.f90)从匹配点建立消元行，固定匹配 P 和外端 Q，回代得到另一侧。[方法 1](../../src/lib/mcdhf_common/solve_radial_orbital.f90#L189)组合齐次与有源解，消去 Q 跳。最末网格点的小分量源表达式使用了大分量交换源，但向内消元在索引达到网格点数时先报错，向外至多用到前一区间。本例未读该值，不能归因为此处。
+$u$ 为保存列。C 只在 3 至保存末点减 3 使用中心式。[向外](../../src/apps/mcdhf/common/integrate_radial_outward.f90)从点 4 用前一区间的源，逐点求解二阶矩阵。[向内](../../src/apps/mcdhf/common/integrate_radial_inward.f90)从匹配点建立消元行，固定匹配 P 和外端 Q，回代得到另一侧。[方法 1](../../src/apps/mcdhf/common/solve_radial_orbital.f90#L191)组合齐次与有源解，消去 Q 跳。最末网格点的小分量源表达式使用了大分量交换源，但向内消元在索引达到网格点数时先报错，向外至多用到前一区间。本例未读该值，不能归因为此处。
 
 取组合后未归一化试解 $v$，分别计算 $e(v;u)$ 和 $e(u;u)$。G0 的区间分量欧氏范数如下，向外从区间 3 至匹配点前一段，向内从匹配点至试解末点前一段。
 
@@ -37,7 +37,7 @@ $u$ 为保存列。C 只在 3 至保存末点减 3 使用中心式。[向外](..
 | 3p− | 327 | 1.53e−15 | 2.60e−16 | 2.73e−10 |
 | 4p− | 344 | 9.03e−16 | 4.50e−16 | 2.50e−10 |
 
-三档试解两段最大 1.80e−15。[归一化与正交](../../src/apps/mcdhf/improve_orbital.f90#L113)改变试解，冻结的非齐次源不会随之缩放。以 $L=\Delta-AF_{\rm linear}$ 表示固定场的线性部分，则 $e(u;u)=e(v;u)+L(u-v)$。按尺度、伙伴和剩余分解 $u-v$，在 G0 3p− P 上分别贡献 −4.988e−7、−7.508e−9、−2.68e−13 Eh/rad，4p− P 上分别为 −3.542e−7、−2.286e−8、+5.65e−14。两条 Q 方向的尺度贡献为 +3.182e−7、+3.550e−7。该分解解释的是同场试解与保存列的差，不能反推某一轮具体阻尼操作的独立贡献。
+三档试解两段最大 1.80e−15。[归一化与正交](../../src/apps/mcdhf/serial/improve_orbital.f90#L113)改变试解，冻结的非齐次源不会随之缩放。以 $L=\Delta-AF_{\rm linear}$ 表示固定场的线性部分，则 $e(u;u)=e(v;u)+L(u-v)$。按尺度、伙伴和剩余分解 $u-v$，在 G0 3p− P 上分别贡献 −4.988e−7、−7.508e−9、−2.68e−13 Eh/rad，4p− P 上分别为 −3.542e−7、−2.286e−8、+5.65e−14。两条 Q 方向的尺度贡献为 +3.182e−7、+3.550e−7。该分解解释的是同场试解与保存列的差，不能反推某一轮具体阻尼操作的独立贡献。
 
 ## 2. DEFCOR 消去三、五阶项，留下七阶区间项
 
@@ -87,7 +87,7 @@ $$
 
 [Slater 积分](../../src/lib/core/slater_radial_integral.f90)把 (b,d) 送入 [Hartree Y](../../src/lib/core/hartree_yz_functions.f90)，再与 (a,c) 外层求积。令 $B(f,g)=\sum_i H W_i J_i f_i Y[g]_i/r_i$，f、g 是径向密度。内层变分实际为 $B(f,\delta g)$，场收缩按互易性写成 $B(\delta g,f)$。按源程序的四条间隔为 4 的积分链分别传播密度扰动，外层使用保存的 Y，乘实际角系数后取两者差。对角单极链的目标列尾修正最大 5.12e−13，小于工作容差，未触发扣减。G0 3p− P 的异轨道内层直接项 −9.041e−8，交换项 +3.923e−9，自项约 −1.00e−9。改用等权对照后 12 组互易差绝对值最大 1.28e−14。该对照复用已有 Y，限于本次支撑与分支。
 
-[装配](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)中本例每块全取根、块内等权，固定 CI 的加权和化为各块迹乘 0.04、0.12、0.20、0.28。对目标闭壳层逐项差分单电子导数、质量、κ、核势及直接、自、交换积分。取 0.0005、0.00025 rad 的中心差分作二阶 Richardson 外推，以 0.001、0.0005 检查步长敏感性。另保留完整 weighted_mu 差分，防止分项遗漏。G0 如下，单位 Eh/rad，按显示精度舍入。
+[装配](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)中本例每块全取根、块内等权，固定 CI 的加权和化为各块迹乘 0.04、0.12、0.20、0.28。对目标闭壳层逐项差分单电子导数、质量、κ、核势及直接、自、交换积分。取 0.0005、0.00025 rad 的中心差分作二阶 Richardson 外推，以 0.001、0.0005 检查步长敏感性。另保留完整 weighted_mu 差分，防止分项遗漏。G0 如下，单位 Eh/rad，按显示精度舍入。
 
 | 方向 | 传播格式 | 保存列区间缺陷 | 动能伴随差 | 双电子互易差 | 解析重构 | 逐积分差分 |
 |---|---:|---:|---:|---:|---:|---:|

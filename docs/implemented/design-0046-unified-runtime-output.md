@@ -130,8 +130,8 @@ wavefunction-quality
 ### 2.4 SCF 阶段的可读性设计
 
 串行和 MPI 共用
-[阶段报告](../../src/lib/mcdhf_common/scf_report.f90)、[迭代表](../../src/lib/mcdhf_common/scf_iteration_output.f90)
-和[停止状态](../../src/lib/grasp_shared/scf_stopping.f90)。普通 EOL 路径按以下顺序输出。
+[阶段报告](../../src/apps/mcdhf/common/scf_report.f90)、[迭代表](../../src/apps/mcdhf/common/scf_iteration_output.f90)
+和[停止状态](../../src/apps/mcdhf/common/scf_stopping.f90)。普通 EOL 路径按以下顺序输出。
 
 1. 块选择前列出 J/宇称和逐块 CSF 数。主要问答后，`[Input]` 报告状态、输入文件、网格、径向求解器、
    轮数上限、容差、变分轨道、选中能级总数、Davidson 设置和 SCF 策略。按块列出 J/宇称、CSF 数、块内根号和归一化 EOL 权重。
@@ -145,7 +145,7 @@ wavefunction-quality
    `Levels` 保留 `Level … Energy = … Weight =`，能量行右侧附块号和 J/宇称，允许跨块同号根。
    `Energies` 中的 `Weighted average energy` 是优化目标。保留原行顺序和数值格式。
 5. 默认在 EOL 结果处集中显示 ASF 主成分和带轨道标签的占据数。要在相同的默认停止条件下查看逐轮明细，
-   在[现有菜单](../../src/lib/grasp_shared/scf_policy.f90)中选择 `s`、`joint`。
+   在[现有菜单](../../src/apps/mcdhf/common/scf_policy.f90)中选择 `s`、`joint`。
    详细诊断写 stdout，允许保留可解析的长记录。没有 `--scf-detail` 选项。
 6. `SCF result` 区分 `Converged after …`、`Fixed SCF budget completed`、`Iteration limit reached`
    和已接入失败报告的 `Failed`。正常停止时列出原因、已完成轮数和容差，按适用条件显示非冻结轨道最大误差、
@@ -165,16 +165,16 @@ wavefunction-quality
 | --- | ---: | --- | --- |
 | [`nucleus`](../../src/apps/nucleus/nucleus_main.f90) | 1 | `[Input]` → `[Output]` | 报告确认后的点核或有限核参数，文件写入和关闭成功后列出 `nucleus.nml`。 |
 | [`wfn-estimator`](../../src/apps/wfn-estimator/wfn_estimator_main.f90) | 1 | `[Input]` → `[Initial orbitals]` → `[Output]` | 轨道阶段含来源与正交化后轨道表，最后列初猜、实际生成的摘要及调试文件。 |
-| [`spin-angular`](../../src/apps/spin-angular/rangular_main.f90)、[`spin-angular_mpi`](../../src/apps/spin-angular_mpi/rangular_mpi_main.f90) | 2 | `[Input]` → `[Spin-angular coefficients]` → `[Output]` | 分块报告 J/宇称、CSF 数、密度、T/V 计数和排序组数。列角数据、日志和启用的附加文件。 |
-| [`mcdhf`](../../src/apps/mcdhf/rmcdhf_main.f90)、[`mcdhf_mpi`](../../src/apps/mcdhf_mpi/rmcdhf_mpi_main.f90) | 2 | `[Input]` → `[Spin-angular coefficients]` → `[Self-consistent field iterations]` → `[Output]` | 见 §2.4，回放省略输出清单。 |
-| [`ci-solver`](../../src/apps/ci-solver/rci_main.f90)、[`ci-solver_mpi`](../../src/apps/ci-solver_mpi/rci_mpi_main.f90) | 2 | `[Input]` → `[Configuration interaction]` → `[Output]` | 确认根选择，保留块 BEGIN/END 和 QED 提示。列混合、摘要、日志、新建或补写的检查点和实际发布的复用文件。 |
-| [`biorthtransform`](../../src/apps/biorthtransform/biorthtransform_main.f90)、[`biorthtransform_mpi`](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90) | 2 | 异态 `[Input]` → `[Biorthogonal transformation]` → `[Output]` | 异态列目录、两侧变换文件、manifest 和新写缓存。同态只显示 `[Input]` 与复用提示。 |
-| [`transition`](../../src/apps/transition/rtransition_main.f90)、[`transition_mpi`](../../src/apps/transition_mpi/rtransition_mpi_main.f90)、[`transition_phase`](../../src/apps/transition_phase/rtransition_phase_main.f90) | 3 | `[Input]` → `[Transition]` → `[Output]` | 确认多极与筛选，按块对报告排序计数。普通和带相位的串行入口共用[驱动](../../src/lib/transition_serial/transition_serial_driver.f90)，列实际 CSV 和新写缓存。 |
-| [`gj`](../../src/apps/gj/gj.f90)、[`gj_mpi`](../../src/apps/gj/gj_mpi.f90) | 2 | `[Input]` → `[Landé g factors]` → `[Output]` | 根据混合来源列 `.gj` 或 `.cigj`。 |
-| [`hyperfine`](../../src/apps/hyperfine/hyperfine_main.f90)、[`hyperfine_mpi`](../../src/apps/hyperfine/hyperfine_mpi_main.f90) | 2 | `[Input]` → `[Hyperfine structure]` → `[Output]` | 列主报告和非对角报告，保留原有矩阵元进度。 |
-| [`isotope`](../../src/apps/isotope/isotope_main.f90)、[`isotope_mpi`](../../src/apps/isotope/isotope_mpi_main.f90) | 2 | `[Input]` → `[Isotope shifts]` → `[Output]` | 高阶场移选择进入输入摘要，按需询问缓存保存。列主报告与本次发布的一体、二体缓存。 |
+| [`spin-angular`](../../src/apps/spin-angular/serial/rangular_main.f90)、[`spin-angular_mpi`](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90) | 2 | `[Input]` → `[Spin-angular coefficients]` → `[Output]` | 分块报告 J/宇称、CSF 数、密度、T/V 计数和排序组数。列角数据、日志和启用的附加文件。 |
+| [`mcdhf`](../../src/apps/mcdhf/serial/rmcdhf_main.f90)、[`mcdhf_mpi`](../../src/apps/mcdhf/mpi/rmcdhf_mpi_main.f90) | 2 | `[Input]` → `[Spin-angular coefficients]` → `[Self-consistent field iterations]` → `[Output]` | 见 §2.4，回放省略输出清单。 |
+| [`ci-solver`](../../src/apps/ci-solver/serial/rci_main.f90)、[`ci-solver_mpi`](../../src/apps/ci-solver/mpi/rci_mpi_main.f90) | 2 | `[Input]` → `[Configuration interaction]` → `[Output]` | 确认根选择，保留块 BEGIN/END 和 QED 提示。列混合、摘要、日志、新建或补写的检查点和实际发布的复用文件。 |
+| [`biorthtransform`](../../src/apps/biorthtransform/serial/biorthtransform_main.f90)、[`biorthtransform_mpi`](../../src/apps/biorthtransform/mpi/biorthtransform_mpi_main.f90) | 2 | 异态 `[Input]` → `[Biorthogonal transformation]` → `[Output]` | 异态列目录、两侧变换文件、manifest 和新写缓存。同态只显示 `[Input]` 与复用提示。 |
+| [`transition`](../../src/apps/transition/serial/rtransition_main.f90)、[`transition_mpi`](../../src/apps/transition/mpi/rtransition_mpi_main.f90)、[`transition_phase`](../../src/apps/transition/serial/rtransition_phase_main.f90) | 3 | `[Input]` → `[Transition]` → `[Output]` | 确认多极与筛选，按块对报告排序计数。普通和带相位的串行入口共用[驱动](../../src/apps/transition/serial/transition_serial_driver.f90)，列实际 CSV 和新写缓存。 |
+| [`gj`](../../src/apps/gj/serial/gj.f90)、[`gj_mpi`](../../src/apps/gj/mpi/gj_mpi.f90) | 2 | `[Input]` → `[Landé g factors]` → `[Output]` | 根据混合来源列 `.gj` 或 `.cigj`。 |
+| [`hyperfine`](../../src/apps/hyperfine/serial/hyperfine_main.f90)、[`hyperfine_mpi`](../../src/apps/hyperfine/mpi/hyperfine_mpi_main.f90) | 2 | `[Input]` → `[Hyperfine structure]` → `[Output]` | 列主报告和非对角报告，保留原有矩阵元进度。 |
+| [`isotope`](../../src/apps/isotope/serial/isotope_main.f90)、[`isotope_mpi`](../../src/apps/isotope/mpi/isotope_mpi_main.f90) | 2 | `[Input]` → `[Isotope shifts]` → `[Output]` | 高阶场移选择进入输入摘要，按需询问缓存保存。列主报告与本次发布的一体、二体缓存。 |
 | [`isotope-line-shift`](../../src/apps/isotope/isotope_line_shift_main.f90) | 1 | `[Input]` → `[Output]` | 列输入报告、来源、模式、单位、参数和实际采用的 LSJ 标签文件。数值表只写 `.fi` 或 `.cifi`。 |
-| [`radial-density`、`radial-density_mpi`](../../src/apps/radial-density/radial_density_main.f90) | 2 | `[Input]` → `[Radial density]` → `[Output]` | 确认轨道排序。[密度计算](../../src/apps/radial-density/density_calculation.f90)复用 CSF 进度，按 κ 报告矩阵与占据数，列密度和自然轨道文件。 |
+| [`radial-density`、`radial-density_mpi`](../../src/apps/radial-density/common/radial_density_main.f90) | 2 | `[Input]` → `[Radial density]` → `[Output]` | 确认轨道排序。[密度计算](../../src/apps/radial-density/common/density_calculation.f90)复用 CSF 进度，按 κ 报告矩阵与占据数，列密度和自然轨道文件。 |
 | [`jj2lsj_omp`](../../src/apps/jj2lsj/jj2lsj_main.f90) | 1 | `[Input]` → `[LS coupling conversion]` → `[Output]` | 先预览混合块，确认选项后由[运行报告](../../src/apps/jj2lsj/jj2lsj_report.f90)汇总输入、线程配置和实际产物。[转换过程](../../src/apps/jj2lsj/jj2lsj_conversion.f90)按块报告 LS 行进度和权重告警。 |
 | [`energy-levels`](../../src/apps/energy-levels/energy_levels_main.f90) | 1 | `[Input]` → `[Results]` 或 `[Output]` | 确认全部文件后汇总混合数据。终端表和文件导出互斥，保留 `Date and Time:`。 |
 | [`wavefunction-quality`](../../src/apps/wavefunction-quality/wavefunction_quality_command.f90) | 1 | `[Input]` → `[Checks]` → `[Results]` → `[Output]` | 无计时块。摘要发布后列目录和五个文件，参数与路径错误可提前返回。 |
@@ -192,7 +192,7 @@ wavefunction-quality
 | [property_report](../../src/lib/core/property_report.f90) | 统一性质程序的实际网格、微扰选项、混合块摘要和报告文件关闭。双态程序复用网格字段。 |
 | [csf_progress](../../src/lib/core/csf_progress.f90) | 按 CSF 规模选择 1、5、10 或 20 秒间隔，另有完成提示。角系数、跃迁及多种属性程序已经使用，不要求再增加一套百分比进度。 |
 | [mpi_utilities](../../src/lib/mpi/mpi_utilities.f90)、[mpi_run_logging](../../src/lib/mpi/mpi_run_logging.f90) | rank 0 启动和结束、节点和工作目录汇总、按程序选用的 worker 静默。应用内部负责选择报告时机。 |
-| [yes_no_input](../../src/lib/core/yes_no_input.f90)、[input_error_handling](../../src/lib/grasp_shared/input_error_handling.f90) | 问答、刷新、部分 `Error [Input]` 及失败处理。文件写入诊断可由调用方定制，清理和退出仍由公共层执行。SCF 的阶段常量、告警和错误另见 §2.4。 |
+| [yes_no_input](../../src/lib/core/yes_no_input.f90)、[input_error_handling](../../src/lib/relatom_base/input_error_handling.f90) | 问答、刷新、部分 `Error [Input]` 及失败处理。文件写入诊断可由调用方定制，清理和退出仍由公共层执行。SCF 的阶段常量、告警和错误另见 §2.4。 |
 
 ### 4.2 输出文件清单
 

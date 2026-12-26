@@ -22,10 +22,10 @@ TSV 每行给出源码、编译目标、作用域全名、类型、导入该模�
 | --- | --- |
 | MPI 进度报告器迁移 | 外部调用方使用安装后的模块重新编译，按 `-lmpi_module -lcore` 的顺序链接。rank 0 传入 `distributed=.true.` 后输出保留 `(rank 0)`。独立调用方的编译、链接和输出已纳入 CTest。[迁移示例](../implemented/design-0010-mpi-library-naming.md) |
 | 逐作用域清单 | 两份构建均从真实编译命令生成同一份清单。校验器遇到新增且未经核定的声明时会报告源码、作用域和名称。文件退出构建时也必须与退役清单一致。[编译清单](../reference/plan_0009_compiled_scopes.tsv) |
-| Breit 径向乘积 | `ac_radial_product` 和 `bd_radial_product` 随各自的轨道对传入 Coulomb 型和横向积分。两者起始分别为 `P_a Q_c` 和 `P_b Q_d`，第三类积分按分支加上交换项。`ac_last_grid_index` 和 `bd_last_grid_index` 标明两对轨道的网格终点。[积分构造](../../src/lib/ci-solver_common/breit_radial_integral.f90) |
-| Breit 核与波数 | 缓存 `breit_phi_minus_one` 和 `breit_psi_minus_one` 保存归一化无量纲核 Φₖ(kr)−1 和 Ψₖ(kr)−1。`breit_photon_wave_numbers` 保存经频率比例缩放的轨道能量差绝对值除以光速，单位为 bohr⁻¹。[核生成与公式](../../src/lib/ci-solver_common/build_breit_bessel_kernels.f90) |
-| 闭壳层 Breit 权重 | 将 9 个缩写改为其实际物理量，涵盖占据数乘积、Wigner 3-j 符号值、简并度平方、ν(ν+1)、直接项权重和带相位的交换项系数。过程内的 40 项声明均有单独定义。[闭壳层系数](../../src/lib/ci-solver_common/accumulate_closed_shell_breit.f90) |
-| CI 内存阈值 | 串行关键字 `in_memory_storage_word_limit` 比较估算存储字数 N + ⌈N/2⌉ + CSF 数 + 1，N 为已存矩阵元数。MPI 关键字 `per_rank_matrix_element_limit` 比较各 rank 已存矩阵元数的最大值。两个调用方均已迁移。[串行判断](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90) · [MPI 判断](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) |
+| Breit 径向乘积 | `ac_radial_product` 和 `bd_radial_product` 随各自的轨道对传入 Coulomb 型和横向积分。两者起始分别为 `P_a Q_c` 和 `P_b Q_d`，第三类积分按分支加上交换项。`ac_last_grid_index` 和 `bd_last_grid_index` 标明两对轨道的网格终点。[积分构造](../../src/apps/ci-solver/common/breit_radial_integral.f90) |
+| Breit 核与波数 | 缓存 `breit_phi_minus_one` 和 `breit_psi_minus_one` 保存归一化无量纲核 Φₖ(kr)−1 和 Ψₖ(kr)−1。`breit_photon_wave_numbers` 保存经频率比例缩放的轨道能量差绝对值除以光速，单位为 bohr⁻¹。[核生成与公式](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90) |
+| 闭壳层 Breit 权重 | 将 9 个缩写改为其实际物理量，涵盖占据数乘积、Wigner 3-j 符号值、简并度平方、ν(ν+1)、直接项权重和带相位的交换项系数。过程内的 40 项声明均有单独定义。[闭壳层系数](../../src/apps/ci-solver/common/accumulate_closed_shell_breit.f90) |
+| CI 内存阈值 | 串行关键字 `in_memory_storage_word_limit` 比较估算存储字数 N + ⌈N/2⌉ + CSF 数 + 1，N 为已存矩阵元数。MPI 关键字 `per_rank_matrix_element_limit` 比较各 rank 已存矩阵元数的最大值。两个调用方均已迁移。[串行判断](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90) · [MPI 判断](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) |
 
 将 10 份修改过的 Fortran 源码按名称映射与基线逐条比对，1,890 条逻辑语句的运算顺序、常量和字符字面量一致。本次 GNU 16 警告基线只更新这 10 份源码的摘要。Check 实测的 514 条诊断均在既有预算内。[警告预算](../reference/f2018/gfortran16-warning-baseline.json)
 
@@ -89,11 +89,11 @@ end
 | --- | --- | --- |
 | 上游 `rnucleus` 的核参数生成职责 | `nucleus` | [`nucleus`](../../src/apps/nucleus/CMakeLists.txt) |
 | `rwfnestimate90`、`rwfnestimate`、`wfn-estimate` | `wfn-estimator` | [`wfn-estimator`](../../src/apps/wfn-estimator/CMakeLists.txt) |
-| `rangular90`、`rangular90_mpi`，后为 `rangular`、`rangular_mpi` | `spin-angular`、`spin-angular_mpi` | [串行](../../src/apps/spin-angular/CMakeLists.txt) · [MPI](../../src/apps/spin-angular_mpi/CMakeLists.txt) |
-| `rmcdhf`、`rmcdhf_mpi` | `mcdhf`、`mcdhf_mpi` | [串行](../../src/apps/mcdhf/CMakeLists.txt) · [MPI](../../src/apps/mcdhf_mpi/CMakeLists.txt) |
-| `rci90`、`rci90_mpi`，后为 `rci`、`rci_mpi` 及 `csfs-interact`、`csfs-interact_mpi` | `ci-solver`、`ci-solver_mpi` | [串行](../../src/apps/ci-solver/CMakeLists.txt) · [MPI](../../src/apps/ci-solver_mpi/CMakeLists.txt) |
-| `rbiotransform90`、`rbiotransform90_mpi`，后为 `rbiotransform`、`rbiotransform_mpi` | `biorthtransform`、`biorthtransform_mpi` | [串行](../../src/apps/biorthtransform/CMakeLists.txt) · [MPI](../../src/apps/biorthtransform_mpi/CMakeLists.txt) |
-| `rtransition`、`rtransition_phase`、`rtransition_mpi` 及其带 `90` 的早期名称 | `transition`、`transition_phase`、`transition_mpi` | [串行](../../src/apps/transition/CMakeLists.txt) · [phase](../../src/apps/transition_phase/CMakeLists.txt) · [MPI](../../src/apps/transition_mpi/CMakeLists.txt) |
+| `rangular90`、`rangular90_mpi`，后为 `rangular`、`rangular_mpi` | `spin-angular`、`spin-angular_mpi` | [串行](../../src/apps/spin-angular/CMakeLists.txt) · [MPI](../../src/apps/spin-angular/mpi/CMakeLists.txt) |
+| `rmcdhf`、`rmcdhf_mpi` | `mcdhf`、`mcdhf_mpi` | [串行](../../src/apps/mcdhf/CMakeLists.txt) · [MPI](../../src/apps/mcdhf/mpi/CMakeLists.txt) |
+| `rci90`、`rci90_mpi`，后为 `rci`、`rci_mpi` 及 `csfs-interact`、`csfs-interact_mpi` | `ci-solver`、`ci-solver_mpi` | [串行](../../src/apps/ci-solver/CMakeLists.txt) · [MPI](../../src/apps/ci-solver/mpi/CMakeLists.txt) |
+| `rbiotransform90`、`rbiotransform90_mpi`，后为 `rbiotransform`、`rbiotransform_mpi` | `biorthtransform`、`biorthtransform_mpi` | [串行](../../src/apps/biorthtransform/CMakeLists.txt) · [MPI](../../src/apps/biorthtransform/mpi/CMakeLists.txt) |
+| `rtransition`、`rtransition_phase`、`rtransition_mpi` 及其带 `90` 的早期名称 | `transition`、`transition_phase`、`transition_mpi` | [串行](../../src/apps/transition/CMakeLists.txt) · [phase](../../src/apps/transition/serial/CMakeLists.txt) · [MPI](../../src/apps/transition/mpi/CMakeLists.txt) |
 | `gj90`、`gj90_mpi` | `gj`、`gj_mpi` | [`gj`](../../src/apps/gj/CMakeLists.txt) |
 | `rhfs90`，后为 `rhfs`、`rhfs_mpi` | `hyperfine`、`hyperfine_mpi` | [`hyperfine`](../../src/apps/hyperfine/CMakeLists.txt) |
 | `ris4`、`ris4_mpi` | `isotope`、`isotope_mpi` | [`isotope`](../../src/apps/isotope/CMakeLists.txt) |
@@ -121,7 +121,7 @@ end
 
 | 历史源码目录 | 现行主要源码目录 | 现行 CMake 链接目标 |
 | --- | --- | --- |
-| `libmod` | [`src/lib/grasp_shared`](../../src/lib/grasp_shared/CMakeLists.txt) | `grasp_shared` |
+| `libmod` | [`src/lib/grasp_shared`](../../src/lib/relatom_base/CMakeLists.txt) | `grasp_shared` |
 | `lib9290` | [`src/lib/core`](../../src/lib/core/CMakeLists.txt) | `core` |
 | `libdvd90` | [`src/lib/davidson_eigensolver`](../../src/lib/davidson_eigensolver/CMakeLists.txt) | `davidson_eigensolver` |
 | `libmcp90` | [`src/lib/breit_angular_support`](../../src/lib/breit_angular_support/CMakeLists.txt) | `breit_angular_support` |
@@ -131,16 +131,16 @@ end
 角矩阵元工作区随 `fe0f0984` 退出 `grasp_shared` 的构建和安装。[下游使用范围](../archive/plan-0012-grasp-shared-legacy-fields.md#下游使用范围)
 
 历史应用副本迁入共享库后，按现行定义作用域登记一次，再列出各变体的消费关系。
-角系数、CI、MCDHF 的共享目录分别为 [`spin-angular_support`](../../src/lib/spin-angular_support/CMakeLists.txt)、
-[`ci-solver_common`](../../src/lib/ci-solver_common/CMakeLists.txt) 和 [`mcdhf_common`](../../src/lib/mcdhf_common/CMakeLists.txt)，
+角系数、CI、MCDHF 的共享目录分别为 [`spin-angular_support`](../../src/apps/spin-angular/common/CMakeLists.txt)、
+[`ci-solver_common`](../../src/apps/ci-solver/common/CMakeLists.txt) 和 [`mcdhf_common`](../../src/apps/mcdhf/common/CMakeLists.txt)，
 链接目标仍分别为 `rangular_support`、`rci_common` 和 `rmcdhf_common`。
-双正交与跃迁分别核对 [`biorthogonal_common`](../../src/lib/biorthogonal_common/CMakeLists.txt)、
-[`transition_common`](../../src/lib/transition_common/CMakeLists.txt) 和 [`transition_serial`](../../src/lib/transition_serial/CMakeLists.txt)。
+双正交与跃迁分别核对 [`biorthogonal_common`](../../src/apps/biorthtransform/common/CMakeLists.txt)、
+[`transition_common`](../../src/apps/transition/common/CMakeLists.txt) 和 [`transition_serial`](../../src/apps/transition/serial/CMakeLists.txt)。
 生产 CSF 输入按现行 V3 描述符和 Fortran 调用端核对，Rust 端保留现行 FFI 契约。[共用过程迁库记录](../archive/plan-0007-shared-application-procedures.md) · [现行 CSF 输入](../implemented/design-0001-native-csf-descriptors.md)
 
 原计划列出的四份 RMCDHF `setcof.f90` 对应现行的
-[`mcdhf` 轨道势组装](../../src/apps/mcdhf/assemble_orbital_potential_coefficients.f90) 和
-[`mcdhf_mpi` 轨道势组装](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90)，两份实现已随应用批次核定。
+[`mcdhf` 轨道势组装](../../src/apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90) 和
+[`mcdhf_mpi` 轨道势组装](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90)，两份实现已随应用批次核定。
 留存但未列入现行 CMake 构建的普通源码另行标注其使用状态。
 
 ## grasp_shared 批次
@@ -152,9 +152,9 @@ end
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [双正交 J 筛选](../../src/lib/grasp_shared/biorthogonal_transition_selection.f90) · [κ 分组](../../src/lib/grasp_shared/biorthogonal_subshell_layout.f90) | 区分初、末态的选择数、`2J+1` 数组和筛选标志，明确未配对 κ 块的轨道及 CI 旋转矩阵。 |
-| [LS–jj 项与系数](../../src/lib/grasp_shared/ls_jj_subshell_terms.f90) · [jj 子壳层项（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/subshell_term_table.f90) | 区分 LS 项和低、高 $j$ 伙伴的双倍量子数，明确整数倍率、分子和分母，以及每行项数、偏移和量子数三元组。 |
-| [调试选项](../../src/lib/grasp_shared/debug_output_settings.f90) · [径向节点诊断](../../src/lib/grasp_shared/radial_node_count_settings.f90) | 区分闭壳层 Breit、角系数和通用日志选项，明确节点诊断的轨道序号及 rank。 |
+| [双正交 J 筛选](../../src/apps/biorthtransform/common/biorthogonal_transition_selection.f90) · [κ 分组](../../src/apps/biorthtransform/common/biorthogonal_subshell_layout.f90) | 区分初、末态的选择数、`2J+1` 数组和筛选标志，明确未配对 κ 块的轨道及 CI 旋转矩阵。 |
+| [LS–jj 项与系数](../../src/apps/jj2lsj/ls_jj_subshell_terms.f90) · [jj 子壳层项（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/subshell_term_table.f90) | 区分 LS 项和低、高 $j$ 伙伴的双倍量子数，明确整数倍率、分子和分母，以及每行项数、偏移和量子数三元组。 |
+| [调试选项](../../src/lib/relatom_base/debug_output_settings.f90) · [径向节点诊断](../../src/lib/core/radial_node_count_settings.f90) | 区分闭壳层 Breit、角系数和通用日志选项，明确节点诊断的轨道序号及 rank。 |
 | [数组重分配（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/array_memory_management.f90) · [CSF 匹配（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/csf_match_workspace.f90) | 明确扩缩时各维保留的元素数。根据上游参考 CSF 匹配流程核定保留数据的实际角色。 |
 
 同步修订 36 份调用方和测试源码。描述符文本 oracle 通过 `USE` 别名连接现行符号，测试实现沿用其参考变量名。
@@ -178,18 +178,18 @@ end
 **19 个字段可以追溯到历史用途，`inumb_int1`、`inumb_int2` 的确切含义仍缺少赋值或消费证据。**
 复核时这 21 个字段均无计算数据流。跃迁的 8 个数组用于分配、扩容和释放，`ibug4` 至
 `ibug6` 另见于三个测试 oracle 的导入列表。下表按历史名列出结论。
-[跃迁工作区分配](../../src/lib/transition_common/resize_transition_matrix_arrays.f90)
-· [现行跃迁振幅收缩](../../src/lib/transition_common/transition_csf_contraction.f90)
+[跃迁工作区分配](../../src/apps/transition/common/resize_transition_matrix_arrays.f90)
+· [现行跃迁振幅收缩](../../src/apps/transition/common/transition_csf_contraction.f90)
 
 | 字段 | 证据支持的含义或编码 |
 | --- | --- |
 | [`inumb_int1`、`inumb_int2`（退役前声明）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/angular_matrix_element_workspace.f90#L11-L13) | GRASP2018 的 `AME_C.f90` 将这两个整数与 `INT1/AINT1`、`INT2/AINT2` 同列声明，两组数组各容纳 2,000 项。与第一、第二组条目数对应只是推测，初值、计数对象和更新规则均缺少证据。 |
 | [`ihed`、`itime`、`idate`（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/calculation_header.f90) | GRASP（1989）的 `/TITL/` 依次保存计算标题（72 字符）、执行时间（8 字符）和执行日期（8 字符）。`CALEN` 按平台生成时间和日期，时间通常为 `hh:mm:ss`。退役前三个整数声明的数值编码仍无证据。 |
-| [`ibug4`、`ibug5`、`ibug6`](../../src/lib/grasp_shared/debug_output_settings.f90) | 1989 版依次控制 `VIJOUT` 的 MCT 组态量子数、`TMSOUT` 的允许 jj 耦合项表、`TNSRJJ` 的重耦合诊断，均以 `1` 启用。GRASP92／GRASP2K 的 `TNSRJJ` 对第 4、6 项使用非零判据。 |
-| [`smsi`、`smsd`、`smsq`](../../src/lib/grasp_shared/isotope_properties.f90) | GRASP2K 的 SMS `STRSUM` 把三个名称放在 `/NSMDAT/` 的前三槽。按 `LODISO` 写入顺序，分别对应 `SQN` 核自旋（以 $\hbar$ 为单位）、`DMOMNM` 核磁偶极矩（核磁子）和 `QMOMB` 核电四极矩（barn）。`STRSUM` 只声明这三个别名。2013 版的 Fortran 模块将三者单列为变量，Suite 延续了这种声明。 |
+| [`ibug4`、`ibug5`、`ibug6`](../../src/lib/relatom_base/debug_output_settings.f90) | 1989 版依次控制 `VIJOUT` 的 MCT 组态量子数、`TMSOUT` 的允许 jj 耦合项表、`TNSRJJ` 的重耦合诊断，均以 `1` 启用。GRASP92／GRASP2K 的 `TNSRJJ` 对第 4、6 项使用非零判据。 |
+| [`smsi`、`smsd`、`smsq`](../../src/lib/relatom_base/isotope_properties.f90) | GRASP2K 的 SMS `STRSUM` 把三个名称放在 `/NSMDAT/` 的前三槽。按 `LODISO` 写入顺序，分别对应 `SQN` 核自旋（以 $\hbar$ 为单位）、`DMOMNM` 核磁偶极矩（核磁子）和 `QMOMB` 核电四极矩（barn）。`STRSUM` 只声明这三个别名。2013 版的 Fortran 模块将三者单列为变量，Suite 延续了这种声明。 |
 | [`nplant`（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/legacy_plant_settings.f90) | `LODPLT` 写入供 `CHKPLT` 比对的四个库编译参数。`(1)` 是轨道标签打包基数 `KEYORB`，`(2)` 是径向采样点容量 `NP`，`(3)` 是轨道容量 `NW`，`(4)` 是每组打包占据数或角量子数所需的整数存储单元数 `NWP`。GRASP92 按 `ceil(NW/4)` 或 `ceil(NW/8)` 核对末槽。 |
 | [`lplant`（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/lib/grasp_shared/legacy_plant_settings.f90) | 库编译时的 `DB` 精度选项。`.TRUE.` 表示双精度，`.FALSE.` 表示单精度。`CHKPLT` 将它与应用的编译设置比对。 |
-| [`jja`、`jjb`](../../src/lib/grasp_shared/transition_matrix_workspace.f90) | GRASP92 `CSFM` 在 `JA < JB` 时把两个一基轨道编号依次放进缓存。处理反向轨道对时用 `JA == JJB` 且 `JB == JJA` 查找。 |
+| [`jja`、`jjb`](../../src/apps/transition/common/transition_matrix_workspace.f90) | GRASP92 `CSFM` 在 `JA < JB` 时把两个一基轨道编号依次放进缓存。处理反向轨道对时用 `JA == JJB` 且 `JB == JJA` 查找。 |
 | `hb1`、`hb2` | Babushkin 规范的约化单电子跃迁矩阵元，分别对应 `SPME(JA,JB)` 和 `SPME(JB,JA)`。 |
 | `hc1`、`hc2` | Coulomb 规范的约化单电子跃迁矩阵元，轨道对顺序同上。 |
 | `hm1`、`hm2` | 磁多极约化单电子跃迁矩阵元，轨道对顺序同上。 |
@@ -381,9 +381,9 @@ Ni/Zn 高角动量、调试和摘要输出，以及复估屏蔽常数。24 份�
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行角系数生成](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) · [MPI 角系数生成](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90) | 区分 bra 列、ket 行、稀疏矩阵位置、积分标签、贡献索引和各多极秩的角系数计数。 |
+| [串行角系数生成](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) · [MPI 角系数生成](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90) | 区分 bra 列、ket 行、稀疏矩阵位置、积分标签、贡献索引和各多极秩的角系数计数。 |
 | [串行内存排序](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90) · [MPI 分片排序](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/sort_mcp_coefficients.f90) | 区分排序记录位置、同一径向积分的分组边界、轨道标签和诊断报告使用的多极秩。 |
-| [串行角系数缓存](../../src/apps/spin-angular/rangular_reuse.f90) | 区分哈希桶、缓存项、键字偏移、贡献偏移、轨道映射和命中统计。 |
+| [串行角系数缓存](../../src/apps/spin-angular/serial/rangular_reuse.f90) | 区分哈希桶、缓存项、键字偏移、贡献偏移、轨道映射和命中统计。 |
 | [串行临时文件](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/open_temporary_mcp_channels.f90) · [MPI 稀疏结构](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular_mpi/write_mcp_sparsity.f90) | 区分 MCP 通道号、输出前缀、对称块编号和稀疏项索引。 |
 
 GNU Fortran 16.2.1 的 Check 和 Release 各通过 9 项定向 CTest。两种配置分别完成 11 组改名前后对照，覆盖串行和 MPI 1、2、4 ranks、
@@ -398,10 +398,10 @@ GNU Fortran 16.2.1 的 Check 和 Release 各通过 9 项定向 CTest。两种配
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行轨道势组装](../../src/apps/mcdhf/assemble_orbital_potential_coefficients.f90) · [MPI 轨道势组装](../../src/apps/mcdhf_mpi/assemble_orbital_potential_coefficients.f90) | 区分当前轨道在积分标签中的出现次数、单电子伙伴轨道索引、打包势标签及按密度收缩后的系数。 |
-| [串行 Hamiltonian 组装](../../src/apps/mcdhf/assemble_hamiltonian_block.f90) · [MPI Hamiltonian 组装](../../src/apps/mcdhf_mpi/assemble_hamiltonian_block.f90) | 区分 CSF 轨道占据数、积分多极秩、直接和交换径向积分、稀疏矩阵位置。 |
-| [串行 Lagrange 乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90) · [MPI Lagrange 乘子](../../src/apps/mcdhf_mpi/calculate_lagrange_multipliers_mpi.f90) | 区分轨道更新顺序、轨道对索引、径向势分量及 MPI 归约后的乘子值。 |
-| [MPI MCP 读取](../../src/apps/mcdhf_mpi/rmcdhf_mcp_io.f90) · [MPI 密度收缩](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90) | 区分目录缓存索引、文件偏移、稀疏列位置、分批读取计数和收缩工作区容量。 |
+| [串行轨道势组装](../../src/apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90) · [MPI 轨道势组装](../../src/apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90) | 区分当前轨道在积分标签中的出现次数、单电子伙伴轨道索引、打包势标签及按密度收缩后的系数。 |
+| [串行 Hamiltonian 组装](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90) · [MPI Hamiltonian 组装](../../src/apps/mcdhf/mpi/assemble_hamiltonian_block.f90) | 区分 CSF 轨道占据数、积分多极秩、直接和交换径向积分、稀疏矩阵位置。 |
+| [串行 Lagrange 乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90) · [MPI Lagrange 乘子](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90) | 区分轨道更新顺序、轨道对索引、径向势分量及 MPI 归约后的乘子值。 |
+| [MPI MCP 读取](../../src/apps/mcdhf/mpi/rmcdhf_mcp_io.f90) · [MPI 密度收缩](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90) | 区分目录缓存索引、文件偏移、稀疏列位置、分批读取计数和收缩工作区容量。 |
 
 逐作用域核对了声明属性、接口、初始化和运算语句。GNU Fortran 16.2.1 的 Check 和 Release 各通过 10 项定向 CTest，
 覆盖串行 MCP 身份检查、MPI 收缩和乘子回归、选根权重及来源快照校验。Check 与 Audit 中的 47 个现有告警身份已按现行名称和位置核对。
@@ -417,9 +417,9 @@ GNU Fortran 16.2.1 的 Check 和 Release 各通过 9 项定向 CTest。两种配
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行 Hamiltonian 组装](../../src/apps/ci-solver/assemble_hamiltonian_block.f90) · [MPI Hamiltonian 组装](../../src/apps/ci-solver_mpi/assemble_hamiltonian_block.f90) | 区分 bra/ket CSF、角系数、闭壳层 Breit 轨道、矩阵元累加值和续算记录内的稀疏项。 |
-| [串行本征求解](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90) · [MPI 本征求解](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) | 区分局部矩阵行、所选能级、主导 CSF、LAPACK 返回状态、矩阵存储量及 Davidson 工作区位置。 |
-| [串行续算定位](../../src/apps/ci-solver/assemble_ci_matrix.f90) · [MPI 续算定位](../../src/apps/ci-solver_mpi/assemble_ci_matrix.f90) · [MPI 续算汇总](../../src/apps/ci-solver_mpi/assemble_ci_matrix_from_restart.f90) | 区分续算记录数、前序块各 rank 的行数、跨 rank 统计与对角能量和。 |
+| [串行 Hamiltonian 组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90) · [MPI Hamiltonian 组装](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90) | 区分 bra/ket CSF、角系数、闭壳层 Breit 轨道、矩阵元累加值和续算记录内的稀疏项。 |
+| [串行本征求解](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90) · [MPI 本征求解](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) | 区分局部矩阵行、所选能级、主导 CSF、LAPACK 返回状态、矩阵存储量及 Davidson 工作区位置。 |
+| [串行续算定位](../../src/apps/ci-solver/serial/assemble_ci_matrix.f90) · [MPI 续算定位](../../src/apps/ci-solver/mpi/assemble_ci_matrix.f90) · [MPI 续算汇总](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90) | 区分续算记录数、前序块各 rank 的行数、跨 rank 统计与对角能量和。 |
 
 逐作用域反向映射了 3,388 条 Fortran 逻辑语句，核对了声明属性、位置实参、计算顺序、I/O 记录与输出字面量。
 GNU Fortran 16.2.0 的 Check 和 Audit 分别复核了 28 和 29 个已有告警，更新了 CI 源码的告警身份。
@@ -436,9 +436,9 @@ QED 自能和 Breit 相互作用。混合系数、摘要与计算日志逐字节
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行 κ 分组](../../src/apps/biorthtransform/prepare_biorthogonal_subshells.f90) · [MPI κ 分组](../../src/apps/biorthtransform_mpi/prepare_biorthogonal_subshells.f90) | 区分排序位置、全轨道表索引、κ 组和组内轨道位置，并标明轨道顺序检查比较的是主量子数。 |
-| [串行角系数写入](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90) · [MPI 角系数读取](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90) | 区分初末态编号、CSF 对、组内轨道对标签、角系数记录和缓存的 κ 组计数。 |
-| [串行轨道变换](../../src/apps/biorthtransform/transform_orbital_sets.f90) · [MPI CI 反变换](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90) | 将 κ 分组与总角动量对称块区分开，标明轨道旋转矩阵的位置和 MPI 归约前的局部系数。 |
+| [串行 κ 分组](../../src/apps/biorthtransform/serial/prepare_biorthogonal_subshells.f90) · [MPI κ 分组](../../src/apps/biorthtransform/mpi/prepare_biorthogonal_subshells.f90) | 区分排序位置、全轨道表索引、κ 组和组内轨道位置，并标明轨道顺序检查比较的是主量子数。 |
+| [串行角系数写入](../../src/apps/biorthtransform/serial/write_biorthogonal_mcp.f90) · [MPI 角系数读取](../../src/apps/biorthtransform/mpi/read_biorthogonal_mcp.f90) | 区分初末态编号、CSF 对、组内轨道对标签、角系数记录和缓存的 κ 组计数。 |
+| [串行轨道变换](../../src/apps/biorthtransform/serial/transform_orbital_sets.f90) · [MPI CI 反变换](../../src/apps/biorthtransform/mpi/transform_ci_coefficients.f90) | 将 κ 分组与总角动量对称块区分开，标明轨道旋转矩阵的位置和 MPI 归约前的局部系数。 |
 
 逐作用域反向映射后，2,687 条逻辑语句一致。GNU Fortran 16.2.0 使用 OpenBLAS 后端，改名前后的 Check 和 Release
 各通过 15 项定向 CTest。Check 和 Audit 分别核对了 32 个本机编译告警。另将 GNU Fortran 16.2.1 基线中
@@ -457,9 +457,9 @@ Check 和 Release 各完成 32 组改名前后对照，覆盖串行、MPI 1、2�
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [MPI 多极输入](../../src/apps/transition_mpi/read_multipole_options.f90) · [计算设置](../../src/apps/transition_mpi/read_transition_options.f90) | 区分输入列、标记起止、E/M 类型、多极秩字符、M1/E2 的不同 J 限制以及光速和径向网格选项。 |
-| [初态描述符](../../src/apps/transition_mpi/load_initial_transition_basis.f90) · [末态描述符](../../src/apps/transition_mpi/load_final_transition_basis.f90) · [基组合并](../../src/apps/transition_mpi/merge_transition_basis_records.f90) | 区分 CSF、子壳层槽位、轨道索引、闭壳层计数、路径前缀和合并状态。 |
-| [MPI 入口和振幅归约](../../src/apps/transition_mpi/rtransition_mpi_main.f90) | 区分初末态名和配对文件、各进程局部振幅以及归约后的主分量和 Babushkin 分量。 |
+| [MPI 多极输入](../../src/apps/transition/mpi/read_multipole_options.f90) · [计算设置](../../src/apps/transition/mpi/read_transition_options.f90) | 区分输入列、标记起止、E/M 类型、多极秩字符、M1/E2 的不同 J 限制以及光速和径向网格选项。 |
+| [初态描述符](../../src/apps/transition/mpi/load_initial_transition_basis.f90) · [末态描述符](../../src/apps/transition/mpi/load_final_transition_basis.f90) · [基组合并](../../src/apps/transition/mpi/merge_transition_basis_records.f90) | 区分 CSF、子壳层槽位、轨道索引、闭壳层计数、路径前缀和合并状态。 |
+| [MPI 入口和振幅归约](../../src/apps/transition/mpi/rtransition_mpi_main.f90) | 区分初末态名和配对文件、各进程局部振幅以及归约后的主分量和 Babushkin 分量。 |
 
 逐作用域反向映射后，466 条 Fortran 逻辑语句一致。GNU Fortran 16.2.0 使用 OpenBLAS，改名前后的 Check 和 Release
 各通过 14 项定向 CTest。两个配置各完成 50 组前后对照，覆盖常规串行、相位串行和 MPI 1、2、4 ranks，包含初末态
@@ -476,9 +476,9 @@ Check 和 Release 各完成 32 组改名前后对照，覆盖串行、MPI 1、2�
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行收缩](../../src/apps/gj/compute_gj_only.f90) · [MPI 收缩](../../src/apps/gj/compute_gj_only_mpi.f90) · [报告](../../src/apps/gj/write_lande_g_factors.f90) | 区分建表和对角贡献的轨道索引、CSF 的 `2J+1`、混合系数位置、归一化前的约化矩阵元和最终无量纲的 Landé 因子。 |
-| [串行入口](../../src/apps/gj/gj.f90) · [MPI 入口](../../src/apps/gj/gj_mpi.f90) | 区分默认设置选择、CI 混合文件选择、MPI 命令行解析状态及交互式态名读入状态。 |
-| [共用混合系数读取](../../src/apps/hyperfine/read_mixing_blocks.f90) · [单电子角因子](../../src/apps/hyperfine/hyperfine_one_electron_element.f90) · [径向积分](../../src/apps/hyperfine/hyperfine_radial_integral.f90) | 区分块内根编号和全局能级位置、普通与反常磁矩的角因子，以及径向积分涉及的两个轨道索引。 |
+| [串行收缩](../../src/apps/gj/serial/compute_gj_only.f90) · [MPI 收缩](../../src/apps/gj/mpi/compute_gj_only_mpi.f90) · [报告](../../src/apps/gj/common/write_lande_g_factors.f90) | 区分建表和对角贡献的轨道索引、CSF 的 `2J+1`、混合系数位置、归一化前的约化矩阵元和最终无量纲的 Landé 因子。 |
+| [串行入口](../../src/apps/gj/serial/gj.f90) · [MPI 入口](../../src/apps/gj/mpi/gj_mpi.f90) | 区分默认设置选择、CI 混合文件选择、MPI 命令行解析状态及交互式态名读入状态。 |
+| [共用混合系数读取](../../src/apps/hyperfine/common/read_mixing_blocks.f90) · [单电子角因子](../../src/apps/hyperfine/common/hyperfine_one_electron_element.f90) · [径向积分](../../src/apps/hyperfine/common/hyperfine_radial_integral.f90) | 区分块内根编号和全局能级位置、普通与反常磁矩的角因子，以及径向积分涉及的两个轨道索引。 |
 
 逐作用域反向映射后，641 条 Fortran 逻辑语句一致。GNU Fortran 16.2.0 的 Check 和 Audit 分别核对了 8 和 12 条已有告警，
 已按现行名称和位置更新告警身份。
@@ -498,9 +498,9 @@ Landé 因子报告、超精细报告及适用的调试文件逐字节一致。�
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行矩阵元](../../src/apps/hyperfine/calculate_hyperfine_matrix_elements.f90) · [MPI 矩阵元](../../src/apps/hyperfine/calculate_hyperfine_matrix_elements_mpi.f90) | 区分建表、对角贡献和占据数筛选的轨道索引，明确 CSF 的 `2J+1`、能级混合系数偏移、普通与反常磁矩贡献、MPI 归约长度及以 Hartree 表示的 F 分辨矩阵元。 |
-| [核因子](../../src/apps/hyperfine/hyperfine_nuclear_factors.f90) · [报告路径](../../src/apps/hyperfine/open_summary_file.f90) · [能级格式化（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/apps/hyperfine/write_hyperfine_energies.f90) | 区分 MHz 换算因子、约化核矩、对角与非对角报告路径，以及 Hartree、波数和 eV 的输出值。 |
-| [串行入口](../../src/apps/hyperfine/hyperfine_main.f90) · [MPI 入口](../../src/apps/hyperfine/hyperfine_mpi_main.f90) | 区分默认设置与 CI 混合文件选择、命令行解析与交互态名读入状态，以及用于 MPI 最大值归约的计时缓冲区。 |
+| [串行矩阵元](../../src/apps/hyperfine/serial/calculate_hyperfine_matrix_elements.f90) · [MPI 矩阵元](../../src/apps/hyperfine/mpi/calculate_hyperfine_matrix_elements_mpi.f90) | 区分建表、对角贡献和占据数筛选的轨道索引，明确 CSF 的 `2J+1`、能级混合系数偏移、普通与反常磁矩贡献、MPI 归约长度及以 Hartree 表示的 F 分辨矩阵元。 |
+| [核因子](../../src/apps/hyperfine/common/hyperfine_nuclear_factors.f90) · [报告路径](../../src/apps/hyperfine/common/open_summary_file.f90) · [能级格式化（退役前）](https://github.com/YenochQin/relatom/blob/30a46d0b3cb05ada2d9c4473d3424307e008430b/src/apps/hyperfine/write_hyperfine_energies.f90) | 区分 MHz 换算因子、约化核矩、对角与非对角报告路径，以及 Hartree、波数和 eV 的输出值。 |
+| [串行入口](../../src/apps/hyperfine/serial/hyperfine_main.f90) · [MPI 入口](../../src/apps/hyperfine/mpi/hyperfine_mpi_main.f90) | 区分默认设置与 CI 混合文件选择、命令行解析与交互态名读入状态，以及用于 MPI 最大值归约的计时缓冲区。 |
 
 逐作用域反向映射后，883 条 Fortran 逻辑语句一致。GNU Fortran 16.2.0 的 Check 和 Audit 分别核对了 16 和 18 条已有告警，
 告警身份已按现行名称和位置更新。
@@ -521,9 +521,9 @@ MPI 1、2、4 进程、核自旋 0、1/2、1、Ni 的 MCDHF 和 CI 输入、CI �
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [串行入口](../../src/apps/isotope/isotope_main.f90) · [MPI 入口](../../src/apps/isotope/isotope_mpi_main.f90) · [混合系数读取](../../src/apps/isotope/read_mixing_blocks.f90) | 区分默认设置、CI 混合文件选择、输入状态、对称块内的计数和全局混合向量偏移。 |
-| [角系数缓存](../../src/apps/isotope/open_isotope_shift_angular_cache.f90) · [场移收缩](../../src/apps/isotope/calculate_field_shift_factors_mpi.f90) · [比质量移收缩](../../src/apps/isotope/calculate_specific_mass_shift_mpi.f90) | 区分缓存尾部的格式标记、基组标识和算符类型，明确 CSF 行列、占据数筛选、对角轨道和相对论反冲项。 |
-| [密度拟合](../../src/apps/isotope/fit_electron_density.f90) · [正常质量移径向积分](../../src/apps/isotope/normal_mass_shift_radial_integral.f90) · [MPI 计算与报告](../../src/apps/isotope/calculate_isotope_shifts_mpi.f90) | 区分拟合半径、矩阵、残差和有效场移系数，明确径向导数与角向项、轨道积分表索引和缓存广播标志。 |
+| [串行入口](../../src/apps/isotope/serial/isotope_main.f90) · [MPI 入口](../../src/apps/isotope/mpi/isotope_mpi_main.f90) · [混合系数读取](../../src/apps/isotope/common/read_mixing_blocks.f90) | 区分默认设置、CI 混合文件选择、输入状态、对称块内的计数和全局混合向量偏移。 |
+| [角系数缓存](../../src/apps/isotope/common/open_isotope_shift_angular_cache.f90) · [场移收缩](../../src/apps/isotope/mpi/calculate_field_shift_factors_mpi.f90) · [比质量移收缩](../../src/apps/isotope/mpi/calculate_specific_mass_shift_mpi.f90) | 区分缓存尾部的格式标记、基组标识和算符类型，明确 CSF 行列、占据数筛选、对角轨道和相对论反冲项。 |
+| [密度拟合](../../src/apps/isotope/common/fit_electron_density.f90) · [正常质量移径向积分](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90) · [MPI 计算与报告](../../src/apps/isotope/mpi/calculate_isotope_shifts_mpi.f90) | 区分拟合半径、矩阵、残差和有效场移系数，明确径向导数与角向项、轨道积分表索引和缓存广播标志。 |
 
 逐作用域反向映射后，2735 条 Fortran 逻辑语句一致。GNU Fortran 16.2.0 的 Check 和 Audit 分别核对了
 91 和 119 条既有告警，告警预算按现行名称和位置更新。
@@ -568,10 +568,10 @@ Check 和 Release 的 3 项定向 CTest 均在改名前后通过。两种配置�
 
 | 位置 | 已处理的命名内容 |
 | --- | --- |
-| [密度组装与自然轨道](../../src/apps/radial-density/density_calculation.f90) | 区分 rank 所有的 CSF 列、能级混合向量偏移、每级一体密度矩阵、径向量 `r²ρ(r)`、按 `2J+1` 加权的 κ 块及自然轨道的占据数和径向旋转。 |
-| [自然轨道求解](../../src/apps/radial-density/natural_orbitals.f90) | 区分 κ 块大小、LAPACK 原列和最终轨道槽位。保留 LAPACK `DSYEV` 的标准接口命名。 |
-| [输入与混合系数](../../src/apps/radial-density/radial_density_main.f90) · [混合块读取](../../src/apps/radial-density/read_mixing_blocks.f90) | 分开程序输入状态与轨道排序读入状态，明确块内 `2J+1`、宇称、前序块偏移及按 CSF 数加权的能量平移。 |
-| [串行接口](../../src/apps/radial-density/density_parallel_serial.f90) · [MPI 接口](../../src/apps/radial-density/density_parallel_mpi.f90) | 统一基组输入、设置广播和每级密度归约的形参，明确 MPI 的元素计数和返回码。 |
+| [密度组装与自然轨道](../../src/apps/radial-density/common/density_calculation.f90) | 区分 rank 所有的 CSF 列、能级混合向量偏移、每级一体密度矩阵、径向量 `r²ρ(r)`、按 `2J+1` 加权的 κ 块及自然轨道的占据数和径向旋转。 |
+| [自然轨道求解](../../src/apps/radial-density/common/natural_orbitals.f90) | 区分 κ 块大小、LAPACK 原列和最终轨道槽位。保留 LAPACK `DSYEV` 的标准接口命名。 |
+| [输入与混合系数](../../src/apps/radial-density/common/radial_density_main.f90) · [混合块读取](../../src/apps/radial-density/common/read_mixing_blocks.f90) | 分开程序输入状态与轨道排序读入状态，明确块内 `2J+1`、宇称、前序块偏移及按 CSF 数加权的能量平移。 |
+| [串行接口](../../src/apps/radial-density/serial/density_parallel_serial.f90) · [MPI 接口](../../src/apps/radial-density/mpi/density_parallel_mpi.f90) | 统一基组输入、设置广播和每级密度归约的形参，明确 MPI 的元素计数和返回码。 |
 
 按作用域反向映射后，592 条 Fortran 逻辑语句一致，包含声明属性、调用实参、计算顺序及输出字面量。
 GNU Fortran 16.2.1 的 Check 和 Audit 各核对 15 次应用源码编译，覆盖串行、MPI 及自然轨道测试目标。

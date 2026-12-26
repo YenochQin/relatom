@@ -13,71 +13,71 @@ endif()
 add_executable(test.core_quadrature
     core_quadrature.f90
 )
-target_link_libraries_Fortran(test.core_quadrature PUBLIC grasp_shared core)
+target_link_libraries_Fortran(test.core_quadrature PUBLIC relatom_base core)
 add_test(core_quadrature test.core_quadrature)
 
 add_executable(test.nms_radial ris4/nms_radial.f90
-    ../src/apps/isotope/normal_mass_shift_radial_integral.f90)
-target_link_libraries_Fortran(test.nms_radial PRIVATE core grasp_shared)
+    ../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)
+target_link_libraries_Fortran(test.nms_radial PRIVATE core relatom_base)
 add_test(NAME nms_radial COMMAND test.nms_radial)
 
 add_executable(test.single_subshell_tensor single_subshell_tensor.f90)
-target_link_libraries_Fortran(test.single_subshell_tensor PUBLIC spin_angular core grasp_shared)
+target_link_libraries_Fortran(test.single_subshell_tensor PUBLIC spin_angular core relatom_base)
 add_test(NAME single_subshell_tensor COMMAND test.single_subshell_tensor)
 
 add_executable(test.shared_grid_capacity shared_grid_capacity.f90)
-target_link_libraries_Fortran(test.shared_grid_capacity PUBLIC grasp_shared)
+target_link_libraries_Fortran(test.shared_grid_capacity PRIVATE rmcdhf_common core relatom_base)
 add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
 
 add_executable(test.binary_writer binary_stream_writer_test.f90)
-target_link_libraries_Fortran(test.binary_writer PRIVATE core grasp_shared)
+target_link_libraries_Fortran(test.binary_writer PRIVATE core relatom_base)
 add_executable(test.binary_reader binary_stream_reader.c)
 add_executable(test.angular_stream angular_stream.c)
 add_executable(test.biorthogonal_stream biorthogonal_stream.c)
 add_executable(test.isotope_stream ris4/isotope_stream.c)
 
 add_executable(test.isotope_fixed_groups ris4/isotope_fixed_groups_test.f90
-    ../src/apps/isotope/isotope_shift_options.f90
-    ../src/apps/isotope/isotope_fixed_groups.f90
-    ../src/apps/isotope/field_shift_contraction.f90)
-target_link_libraries_Fortran(test.isotope_fixed_groups PRIVATE core grasp_shared)
+    ../src/apps/isotope/common/isotope_shift_options.f90
+    ../src/apps/isotope/common/isotope_fixed_groups.f90
+    ../src/apps/isotope/common/field_shift_contraction.f90)
+target_link_libraries_Fortran(test.isotope_fixed_groups PRIVATE core relatom_base)
 add_test(NAME isotope_fixed_groups COMMAND test.isotope_fixed_groups)
 
 add_executable(test.sms_contraction ris4/sms_contraction_test.f90
-    ../src/apps/isotope/isotope_shift_options.f90
-    ../src/apps/isotope/sms_contraction.f90)
+    ../src/apps/isotope/common/isotope_shift_options.f90
+    ../src/apps/isotope/common/sms_contraction.f90)
 setup_fortran_modules(test.sms_contraction)
-target_link_libraries_Fortran(test.sms_contraction PRIVATE grasp_shared)
+target_link_libraries_Fortran(test.sms_contraction PRIVATE relatom_base)
 add_test(NAME sms_contraction COMMAND test.sms_contraction)
 
 add_executable(test.sms_cache_contraction ris4/sms_cache_contraction_test.f90
-    ../src/apps/isotope/isotope_shift_options.f90
-    ../src/apps/isotope/sms_contraction.f90
-    ../src/apps/isotope/isotope_fixed_groups.f90
-    ../src/apps/isotope/open_isotope_shift_angular_cache.f90
-    ../src/apps/isotope/calculate_specific_mass_shift.f90
-    ../src/apps/isotope/read_specific_mass_shift.f90)
-target_link_libraries_Fortran(test.sms_cache_contraction PRIVATE spin_angular core grasp_shared)
+    ../src/apps/isotope/common/isotope_shift_options.f90
+    ../src/apps/isotope/common/sms_contraction.f90
+    ../src/apps/isotope/common/isotope_fixed_groups.f90
+    ../src/apps/isotope/common/open_isotope_shift_angular_cache.f90
+    ../src/apps/isotope/common/calculate_specific_mass_shift.f90
+    ../src/apps/isotope/common/read_specific_mass_shift.f90)
+target_link_libraries_Fortran(test.sms_cache_contraction PRIVATE spin_angular core relatom_base)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sms-cache")
 add_test(NAME sms_cache_contraction COMMAND test.sms_cache_contraction
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sms-cache")
 
 add_executable(test.isotope_output_rank ris4/isotope_output_rank_test.f90)
-target_link_libraries_Fortran(test.isotope_output_rank PRIVATE spin_angular core grasp_shared)
+target_link_libraries_Fortran(test.isotope_output_rank PRIVATE spin_angular core relatom_base)
 add_test(NAME isotope_output_rank COMMAND test.isotope_output_rank)
 
 add_executable(test.isotope_direct_blocks ris4/isotope_direct_blocks_test.f90
-    ../src/apps/isotope/isotope_direct_blocks.f90)
-target_link_libraries_Fortran(test.isotope_direct_blocks PRIVATE core grasp_shared)
+    ../src/apps/isotope/mpi/isotope_direct_blocks.f90)
+target_link_libraries_Fortran(test.isotope_direct_blocks PRIVATE core relatom_base)
 add_test(NAME isotope_direct_blocks COMMAND test.isotope_direct_blocks)
 
 add_executable(test.isotope_pair_filter ris4/isotope_pair_filter_test.f90
-    ../src/apps/isotope/isotope_pair_filter.f90)
-target_link_libraries_Fortran(test.isotope_pair_filter PRIVATE core grasp_shared)
+    ../src/apps/isotope/mpi/isotope_pair_filter.f90)
+target_link_libraries_Fortran(test.isotope_pair_filter PRIVATE core relatom_base)
 add_test(NAME isotope_pair_filter COMMAND test.isotope_pair_filter)
 
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
-target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core grasp_shared)
+target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core relatom_base)
 add_test(NAME biorthogonal_sort COMMAND test.biorthogonal_sort)
 add_test(NAME biorthogonal_sort_segmented COMMAND test.biorthogonal_sort)
 set_tests_properties(biorthogonal_sort_segmented PROPERTIES ENVIRONMENT "RELATOM_BIORTH_BATCH=1")
@@ -92,32 +92,32 @@ set_tests_properties(biorthogonal_sort_budget PROPERTIES
     PASS_REGULAR_EXPRESSION "Insufficient biorthogonal counting sort budget")
 
 add_executable(test.transition_rate_cutoff transition_rate_cutoff.f90)
-target_link_libraries_Fortran(test.transition_rate_cutoff PRIVATE transition_common grasp_shared)
+target_link_libraries_Fortran(test.transition_rate_cutoff PRIVATE transition_common relatom_base)
 add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
         add_executable(test.isotope_group_collectives ris4/isotope_group_collectives_test.f90
-            ../src/apps/isotope/isotope_shift_options.f90
-            ../src/apps/isotope/isotope_fixed_groups.f90
-            ../src/apps/isotope/isotope_group_collectives.f90)
-        target_link_libraries_Fortran(test.isotope_group_collectives PRIVATE mpi_module core grasp_shared)
+            ../src/apps/isotope/common/isotope_shift_options.f90
+            ../src/apps/isotope/common/isotope_fixed_groups.f90
+            ../src/apps/isotope/mpi/isotope_group_collectives.f90)
+        target_link_libraries_Fortran(test.isotope_group_collectives PRIVATE mpi_module core relatom_base)
         add_test(NAME isotope_group_collectives COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 5
             ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_group_collectives> ${MPIEXEC_POSTFLAGS})
         set_tests_properties(isotope_group_collectives PROPERTIES PROCESSORS 5 TIMEOUT 60 LABELS "f2018_mpi;f2018_properties")
 
         add_executable(test.isotope_sum_order ris4/isotope_sum_order.f90)
-        target_link_libraries_Fortran(test.isotope_sum_order PRIVATE mpi_module core grasp_shared)
+        target_link_libraries_Fortran(test.isotope_sum_order PRIVATE mpi_module core relatom_base)
         add_test(NAME isotope_sum_order COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 3
             ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_sum_order> ${MPIEXEC_POSTFLAGS} 2 126)
         set_tests_properties(isotope_sum_order PROPERTIES PROCESSORS 3 TIMEOUT 60
             PASS_REGULAR_EXPRESSION "126 [0-2] [0-2] [0-2]" LABELS "f2018_mpi;f2018_properties")
 
         add_executable(test.isotope_direct_rows ris4/isotope_direct_rows_test.f90
-            ../src/apps/isotope/isotope_pair_filter.f90
-            ../src/apps/isotope/isotope_group_index.f90
-            ../src/apps/isotope/isotope_direct_rows.f90)
-        target_link_libraries_Fortran(test.isotope_direct_rows PRIVATE mpi_module core grasp_shared)
+            ../src/apps/isotope/mpi/isotope_pair_filter.f90
+            ../src/apps/isotope/mpi/isotope_group_index.f90
+            ../src/apps/isotope/mpi/isotope_direct_rows.f90)
+        target_link_libraries_Fortran(test.isotope_direct_rows PRIVATE mpi_module core relatom_base)
         foreach(case IN ITEMS isotope_direct_rows isotope_direct_rows_d2 isotope_direct_rows_fallback)
             add_test(NAME ${case} COMMAND "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} 2
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.isotope_direct_rows> ${MPIEXEC_POSTFLAGS})
@@ -127,11 +127,11 @@ if(TARGET mpi_module)
         set_tests_properties(isotope_direct_rows_fallback PROPERTIES ENVIRONMENT "RELATOM_ISOTOPE_INDEX_MIB=0")
 
         add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90
-            ../src/apps/spin-angular_mpi/angular_sort_budget_mpi.f90
-            ../src/apps/mcdhf_mpi/rmcdhf_mcp_io.f90
-            ../src/apps/mcdhf_mpi/mcp_density_contractions.f90)
+            ../src/apps/spin-angular/mpi/angular_sort_budget_mpi.f90
+            ../src/apps/mcdhf/mpi/rmcdhf_mcp_io.f90
+            ../src/apps/mcdhf/mpi/mcp_density_contractions.f90)
         setup_fortran_modules(test.mpi_memory_budget)
-        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module rangular_support rmcdhf_common core grasp_shared)
+        target_link_libraries_Fortran(test.mpi_memory_budget PRIVATE mpi_module rangular_support rmcdhf_common core relatom_base)
         set(memory_test_dir "${CMAKE_CURRENT_BINARY_DIR}/memory")
         file(MAKE_DIRECTORY "${memory_test_dir}/fixture/job/task1" "${memory_test_dir}/fixture/job/task10")
         file(WRITE "${memory_test_dir}/fixture/memory.max" "max\n")
@@ -156,17 +156,17 @@ if(TARGET mpi_module)
     # Calls the production sparse kernels with rank-local column buffers.
     # The test supplies a checked reduction seam, so no MPI job is launched.
     add_executable(test.mpi_module_local_sparse mpi_module_local_sparse.f90)
-    target_link_libraries_Fortran(test.mpi_module_local_sparse PUBLIC mpi_module grasp_shared core)
+    target_link_libraries_Fortran(test.mpi_module_local_sparse PUBLIC mpi_module relatom_base core)
     add_test(mpi_module_local_sparse test.mpi_module_local_sparse)
     set_tests_properties(mpi_module_local_sparse PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1")
 endif()
 
 add_executable(test.radial_density_natural_orbitals
-    ../src/apps/radial-density/natural_orbitals.f90
+    ../src/apps/radial-density/common/natural_orbitals.f90
     radial_density/natural_orbitals_test.f90)
 setup_fortran_modules(test.radial_density_natural_orbitals)
-target_link_libraries_Fortran(test.radial_density_natural_orbitals PUBLIC grasp_shared core)
+target_link_libraries_Fortran(test.radial_density_natural_orbitals PUBLIC relatom_base core)
 add_test(NAME radial_density_natural_orbitals COMMAND test.radial_density_natural_orbitals)
 
 # Prefer the shared workspace environment; standalone installations can select
@@ -185,12 +185,17 @@ else()
     find_package(Python3 COMPONENTS Interpreter)
 endif()
 if(Python3_Interpreter_FOUND)
+    add_test(NAME application_source_ownership COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_application_layout.py" "${PROJECT_BINARY_DIR}")
+    add_test(NAME base_library_upgrade COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_base_install.py" "${CMAKE_COMMAND}"
+        "${PROJECT_BINARY_DIR}" "${CMAKE_Fortran_COMPILER}")
     add_test(NAME configure_toolchains COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_configure_toolchains.py")
     add_test(NAME rust_reader_cache COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_rust_cache.py" "${CMAKE_Fortran_COMPILER}" "${GRASP_RUSTC}")
     add_executable(test.terminal_output terminal_output_probe.f90)
-    target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core grasp_shared)
+    target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core relatom_base)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/check_terminal_output.py" $<TARGET_FILE:test.terminal_output>)
     if(UNIX AND TARGET nucleus AND TARGET wfn-estimator)
@@ -199,13 +204,13 @@ if(Python3_Interpreter_FOUND)
         set_tests_properties(terminal_prompt_order PROPERTIES TIMEOUT 30)
     endif()
     add_executable(test.run_report run_report_probe.F90)
-    target_link_libraries_Fortran(test.run_report PRIVATE core grasp_shared)
+    target_link_libraries_Fortran(test.run_report PRIVATE core relatom_base)
     add_test(NAME run_report_template COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/check_run_report.py" $<TARGET_FILE:test.run_report>)
     if(TARGET mpi_module AND MPIEXEC_EXECUTABLE)
         add_executable(test.run_report_mpi run_report_probe.F90)
         target_compile_definitions(test.run_report_mpi PRIVATE REPORT_MPI)
-        target_link_libraries_Fortran(test.run_report_mpi PRIVATE mpi_module core grasp_shared)
+        target_link_libraries_Fortran(test.run_report_mpi PRIVATE mpi_module core relatom_base)
         add_test(NAME run_report_template_mpi COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/check_run_report.py" $<TARGET_FILE:test.run_report_mpi>
             "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 2)
@@ -222,15 +227,16 @@ if(Python3_Interpreter_FOUND)
     find_program(GRASP_TEST_MAKE NAMES gmake make)
     if(GRASP_TEST_MAKE)
         string(JOIN " " make_lapack ${LAPACK_LINKER_FLAGS} ${LAPACK_LIBRARIES} ${BLAS_LINKER_FLAGS} ${BLAS_LIBRARIES})
-        foreach(app wfn-estimator spin-angular spin-angular_mpi mcdhf mcdhf_mpi biorthtransform_mpi transition_mpi)
+        foreach(app wfn-estimator spin-angular spin-angular_mpi mcdhf mcdhf_mpi
+                    ci-solver ci-solver_mpi biorthtransform biorthtransform_mpi transition transition_phase transition_mpi)
             if(TARGET ${app})
                 get_target_property(app_source ${app} SOURCE_DIR)
-                cmake_path(GET app_source FILENAME app_directory)
-                add_test(NAME legacy_make_${app_directory} COMMAND "${Python3_EXECUTABLE}"
+                file(RELATIVE_PATH app_directory "${PROJECT_SOURCE_DIR}/src/apps" "${app_source}")
+                add_test(NAME legacy_make_${app} COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_legacy_make.py" ${app_directory} $<TARGET_FILE_NAME:${app}> "${GRASP_TEST_MAKE}"
-                    "${Fortran_MODULE_DIRECTORY_root}" "$<TARGET_FILE_DIR:grasp_shared>"
+                    "${Fortran_MODULE_DIRECTORY_root}" "$<TARGET_FILE_DIR:relatom_base>"
                     "${CMAKE_Fortran_COMPILER}" "${MPI_Fortran_COMPILER}" "${make_lapack}")
-                set_tests_properties(legacy_make_${app_directory} PROPERTIES PROCESSORS 4 TIMEOUT 90 SKIP_RETURN_CODE 77)
+                set_tests_properties(legacy_make_${app} PROPERTIES PROCESSORS 4 TIMEOUT 90 SKIP_RETURN_CODE 77)
             endif()
         endforeach()
     endif()
@@ -244,10 +250,10 @@ if(Python3_Interpreter_FOUND)
         endif()
         set(target test.isotope_cache_${variant})
         add_executable(${target} ris4/cache_io.F90
-            "${PROJECT_SOURCE_DIR}/src/apps/isotope/open_isotope_shift_angular_cache.f90"
+            "${PROJECT_SOURCE_DIR}/src/apps/isotope/common/open_isotope_shift_angular_cache.f90"
 )
         setup_fortran_modules(${target})
-        target_link_libraries_Fortran(${target} PRIVATE core grasp_shared)
+        target_link_libraries_Fortran(${target} PRIVATE core relatom_base)
         add_dependencies(${target} test.isotope_stream)
         set(cache_mpi_arguments)
         if(variant STREQUAL "mpi")
@@ -305,7 +311,7 @@ if(Python3_Interpreter_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/test_patch_grasp_grid.py")
     set_tests_properties(grasp_grid_patcher PROPERTIES ENVIRONMENT "FC=${CMAKE_Fortran_COMPILER}")
     add_executable(test.angular_sparse_storage angular_sparse_storage_probe.f90)
-    target_link_libraries_Fortran(test.angular_sparse_storage PRIVATE core grasp_shared)
+    target_link_libraries_Fortran(test.angular_sparse_storage PRIVATE core relatom_base)
     add_executable(test.angular_sparse_c_reader angular_sparse_c_reader.c)
     add_test(NAME angular_sparse_storage COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_angular_sparse_storage.py"
@@ -315,7 +321,7 @@ if(Python3_Interpreter_FOUND)
     file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
     if(TARGET rangular_support)
         add_executable(test.solver_memory solver_memory_probe.f90)
-        target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core grasp_shared)
+        target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core relatom_base)
         add_test(NAME solver_memory COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_solver_memory.py" $<TARGET_FILE:test.solver_memory>)
         set_tests_properties(solver_memory PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
@@ -327,7 +333,7 @@ if(Python3_Interpreter_FOUND)
                 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
         endif()
         add_executable(test.memory_probe rangular/memory_probe.f90)
-        target_link_libraries_Fortran(test.memory_probe PRIVATE rangular_support core grasp_shared)
+        target_link_libraries_Fortran(test.memory_probe PRIVATE rangular_support core relatom_base)
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
         set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")
@@ -338,15 +344,15 @@ if(Python3_Interpreter_FOUND)
             target_compile_definitions(test.angular_budget PRIVATE CACHE_WRAP_MALLOC)
             target_link_options(test.angular_budget PRIVATE "LINKER:--wrap=malloc")
         endif()
-        target_link_libraries_Fortran(test.angular_budget PRIVATE rangular_support core grasp_shared)
+        target_link_libraries_Fortran(test.angular_budget PRIVATE rangular_support core relatom_base)
         add_executable(test.angular_staging rangular/angular_staging_probe.f90)
-        target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core grasp_shared)
+        target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core relatom_base)
         add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_staging.py" $<TARGET_FILE:test.angular_staging>
             $<TARGET_FILE:test.angular_budget>)
         set_tests_properties(angular_staging PROPERTIES TIMEOUT 120 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_executable(test.angular_diagnostics rangular/angular_diagnostics_probe.f90)
-        target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core grasp_shared)
+        target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core relatom_base)
         add_test(NAME angular_diagnostics COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_diagnostics.py" $<TARGET_FILE:test.angular_diagnostics>)
         set_tests_properties(angular_diagnostics PROPERTIES ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
@@ -422,7 +428,7 @@ if(Python3_Interpreter_FOUND)
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular AND TARGET mcdhf)
         add_executable(test.angular_cache angular_cache_probe.F90)
-        target_link_libraries_Fortran(test.angular_cache PRIVATE rmcdhf_common core grasp_shared)
+        target_link_libraries_Fortran(test.angular_cache PRIVATE rmcdhf_common core relatom_base)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
             target_sources(test.angular_cache PRIVATE angular_cache_allocation.c)
             target_compile_definitions(test.angular_cache PRIVATE CACHE_WRAP_MALLOC)
@@ -571,8 +577,7 @@ endif()
 foreach(variant mcdhf mcdhf_mpi)
     if(TARGET ${variant})
         get_target_property(app ${variant} SOURCE_DIR)
-        cmake_path(GET app FILENAME app_directory)
-        set(target test.descriptor_input_${app_directory})
+        set(target test.descriptor_input_${variant})
         set(mpi_arguments)
         if(variant MATCHES "_mpi$")
             set(loader load_csf_basis_data_mpi)
@@ -584,7 +589,7 @@ foreach(variant mcdhf mcdhf_mpi)
         add_executable(${target} descriptor_rmcdhf.F90 "${app}/${loader}.f90"
             "${app}/connect_mcp_files.f90")
         setup_fortran_modules(${target})
-        target_link_libraries_Fortran(${target} PRIVATE core grasp_shared)
+        target_link_libraries_Fortran(${target} PRIVATE core relatom_base)
         if(variant MATCHES "_mpi$")
             target_compile_definitions(${target} PRIVATE DESCRIPTOR_MPI)
             target_link_libraries_Fortran(${target} PRIVATE mpi_module)
@@ -593,22 +598,22 @@ foreach(variant mcdhf mcdhf_mpi)
         if(NOT variant MATCHES "_mpi$")
             target_sources(${target} PRIVATE "${app}/serial_mpi_context.f90")
         endif()
-        add_test(NAME descriptor_input_${app_directory} COMMAND ${Python3_EXECUTABLE}
+        add_test(NAME descriptor_input_${variant} COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_rmcdhf_descriptors.py
             --angular $<TARGET_FILE:${angular}> --loader $<TARGET_FILE:${target}> ${mpi_arguments})
-        set_tests_properties(descriptor_input_${app_directory} PROPERTIES TIMEOUT 180)
+        set_tests_properties(descriptor_input_${variant} PROPERTIES TIMEOUT 180)
     endif()
 endforeach()
 
 add_executable(test.descriptor_lifecycle descriptor_lifecycle.f90)
-target_link_libraries_Fortran(test.descriptor_lifecycle PRIVATE core grasp_shared)
+target_link_libraries_Fortran(test.descriptor_lifecycle PRIVATE core relatom_base)
 
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     # Also check the production merge source under the F2018 line limit in Release builds.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
     add_test(NAME descriptor_merge_f2018 COMMAND "${CMAKE_Fortran_COMPILER}"
         -std=f2018 -ffree-line-length-132 -Werror=line-truncation -fsyntax-only
-        -I$<TARGET_PROPERTY:grasp_shared,Fortran_MODULE_DIRECTORY>
+        -I$<TARGET_PROPERTY:relatom_base,Fortran_MODULE_DIRECTORY>
         "${PROJECT_SOURCE_DIR}/src/lib/core/csf_basis_merging.f90")
     set_tests_properties(descriptor_merge_f2018 PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/descriptor-merge-syntax")
 endif()
@@ -705,7 +710,7 @@ if(TARGET biorthtransform AND TARGET transition AND TARGET transition_phase AND 
 endif()
 if(TARGET mpi_module)
     add_executable(test.descriptor_collectives descriptor_collectives.f90)
-    target_link_libraries_Fortran(test.descriptor_collectives PRIVATE mpi_module core grasp_shared)
+    target_link_libraries_Fortran(test.descriptor_collectives PRIVATE mpi_module core relatom_base)
     foreach(ranks 1 2 4)
         add_test(NAME descriptor_collectives_mpi_${ranks}
             COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks}
@@ -721,11 +726,10 @@ endif()
 foreach(variant transition transition_phase transition_mpi)
     if(TARGET ${variant})
         get_target_property(app ${variant} SOURCE_DIR)
-        cmake_path(GET app FILENAME app_directory)
-        set(target test.descriptor_merge_${app_directory})
+        set(target test.descriptor_merge_${variant})
         add_executable(${target} descriptor_merge.F90)
         setup_fortran_modules(${target})
-        target_link_libraries_Fortran(${target} PRIVATE core grasp_shared)
+        target_link_libraries_Fortran(${target} PRIVATE transition_common core relatom_base)
         set(mpi_arguments)
         if(variant MATCHES "_mpi$")
             target_sources(${target} PRIVATE
@@ -739,9 +743,9 @@ foreach(variant transition transition_phase transition_mpi)
         else()
             target_link_libraries_Fortran(${target} PRIVATE transition_serial)
         endif()
-        add_test(NAME descriptor_merge_${app_directory} COMMAND ${Python3_EXECUTABLE}
+        add_test(NAME descriptor_merge_${variant} COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_descriptor_merge.py $<TARGET_FILE:${target}> ${mpi_arguments})
-        set_tests_properties(descriptor_merge_${app_directory} PROPERTIES TIMEOUT 60)
+        set_tests_properties(descriptor_merge_${variant} PROPERTIES TIMEOUT 60)
     endif()
 endforeach()
 
@@ -763,7 +767,7 @@ foreach(app IN ITEMS biorthtransform biorthtransform_mpi)
         set(probe test.${app}_occupation)
         add_executable(${probe} biorthogonal_occupation.F90)
         setup_fortran_modules(${probe})
-        target_link_libraries_Fortran(${probe} PRIVATE biorthogonal_common spin_angular core grasp_shared)
+        target_link_libraries_Fortran(${probe} PRIVATE biorthogonal_common spin_angular core relatom_base)
         if(app STREQUAL "biorthtransform_mpi")
             target_compile_definitions(${probe} PRIVATE TEST_MPI)
             target_link_libraries_Fortran(${probe} PRIVATE mpi_module)

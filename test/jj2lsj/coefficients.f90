@@ -8,7 +8,8 @@ program coefficients
     use orbital_csf_basis, only: csf_count
     use selected_level_indices, only: active_level_count
     use eigenstate_expansions, only: csf_mixing_coefficients
-    use transition_basis_blocks, only: transition_block_count, transition_csf_counts_by_block
+    use csf_basis_blocks, only: basis_block_count
+    use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block
     use log_factorial_table, only: initialize_log_factorial_table
     use physical_constants, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
@@ -32,9 +33,9 @@ program coefficients
     stride = csf_count
     last = 0
     open(newunit=coefficient_output_unit,file="coefficients.raw",status="replace",access="stream",form="unformatted")
-    do block = 1,transition_block_count
+    do block = 1,basis_block_count
         first = last+1
-        last = first+transition_csf_counts_by_block(block)-1
+        last = first+mixing_csf_counts_by_block(block)-1
         if (counts(block) == 0) cycle
         mask = 0
         do i = first,last

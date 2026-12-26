@@ -6,7 +6,7 @@
 
 ## 组装与回归
 
-[共享回放](../../src/lib/mcdhf_common/angular_potential_replay.f90)对 $(a,c)(b,d)$ 中的每个交换槽，
+[共享回放](../../src/apps/mcdhf/common/angular_potential_replay.f90)对 $(a,c)(b,d)$ 中的每个交换槽，
 取相距 2 的轨道为源，另一对生成 Y。若两对均含目标 i，Y 按目标在前编码，两个槽各累加一次归一化系数。
 同伙伴合并为两份权重；同一对内两次出现仍走直接势。每个四元组只收缩一次。
 

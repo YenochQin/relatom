@@ -46,14 +46,16 @@ end program
             modules = args.module_directory.resolve().parent
             subprocess.run(
                 [args.compiler, "-std=f2018", "-fcheck=all", "-I" + str(modules / "core"),
-                 "-I" + str(modules / "rangular_support"), "-I" + str(modules / "grasp_shared"),
+                 "-I" + str(modules / "rangular_support"), "-I" + str(modules / "relatom_base"),
                  str(path), "-o", str(binary)],
                 check=True, cwd=work,
             )
             subprocess.run([str(binary)], check=True, cwd=work)
         variants = ("rmcdhf", "rmcdhf_mpi") if args.baseline_ref else ()
         for variant in variants:
-            text = source(f"src/apps/{variant.removeprefix('r')}/assemble_orbital_potential_coefficients.f90",
+            mode = "mpi" if variant.endswith("_mpi") else "serial"
+            text = source(f"src/apps/mcdhf/{mode}/assemble_orbital_potential_coefficients.f90",
+                          f"src/apps/{variant.removeprefix('r')}/assemble_orbital_potential_coefficients.f90",
                           f"src/apps/{variant}/assemble_orbital_potential_coefficients.f90",
                           f"src/apps/{variant}/setcof.f90", f"src/appl/{variant}/setcof.f90")
             statements = re.findall(r"^\s*real[^\n]*,\s*parameter\s*::\s*eps\s*=[^\n]+", text, re.I | re.M)

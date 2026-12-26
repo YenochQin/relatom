@@ -31,11 +31,11 @@
 
 3s 在描述符的 7 条非活跃核轨道中，优化时却与 3d−、3d、4s 一起变分。
 117 前的串行和 MPI 实现都从闭壳层之后开始枚举轨道对的后一列。
-后续修复见[共享配对逻辑](../../src/lib/mcdhf_common/scf_multiplier_pairs.f90)。114 的乘子清单只有 4s 对 1s、2s、3s。
+后续修复见[共享配对逻辑](../../src/apps/mcdhf/common/scf_multiplier_pairs.f90)。114 的乘子清单只有 4s 对 1s、2s、3s。
 3s 在径向求解后仍对 1s、2s 正交化。117 的实验分支只增加 3s 对冻结伙伴的单边乘子，
 其他配对和满占据的双变分排除条件不变。
 
-[施加约束源](../../src/lib/mcdhf_common/apply_lagrange_constraints.f90#L34)前检查
+[施加约束源](../../src/apps/mcdhf/common/apply_lagrange_constraints.f90#L34)前检查
 |λ|/(48cq) 与 0.01 × ACCY = 1.5625e−10。两项都补的 590 点末态，1s、2s 对应 λ 分别为
 +6.02059e−5、−3.79143e−4，分摊后约 4.58e−9 和 2.88e−8，均通过。对有该配对的 957 个轨迹状态，
 2s 没有被筛掉，1s 有 4 次低于阈值，均在第 2 轮。末态现象不能用此筛选解释。

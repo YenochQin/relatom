@@ -86,8 +86,8 @@ MPI 输出为 rank 分片；比较器按 CSF 对及系数内容进行语义对�
 
 对应实现为 [rangular_parallel.f90](https://github.com/YenochQin/relatom/blob/c47f4d42b1f60bd77eb04dd3a243f545d124f481/src/appl/rangular90/openmp/rangular_parallel.f90) 的
 `prepare_batch` / `load_parallel_pair`，以及
-[mcp_gg.f90](../../src/apps/spin-angular/compute_mcp_angular_coefficients.f90) 和
-[mcpmpi_gg.f90](../../src/apps/spin-angular_mpi/compute_mcp_angular_coefficients_mpi.f90)。
+[mcp_gg.f90](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) 和
+[mcpmpi_gg.f90](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)。
 MPI 在输入、block 切换和结束时仍有协调，不能把它描述为完全没有同步。
 
 为验证并行范围，提取原输入第 4 个完整 block：6,276 CSFs、19,697,226 候选对、11,881,459 项最终贡献。

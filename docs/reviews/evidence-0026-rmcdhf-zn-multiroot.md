@@ -22,7 +22,7 @@
 | 15 | −1794.5667081923 | 2.60e-11 | 3.31e-6 |
 | 16 | −1794.5667081703 | 1.22e-11 | 1.56e-6 |
 
-表中精度下串行和双 rank MPI 候选轨迹相同。程序在第 1 轮用零初始化上一轮加权能量。自第 2 轮起可比较相邻两轮。默认 `ACCY = 0.05⁶ = 1.5625e-8`。第 15 轮的相对能量变化仍高于 `0.001 × ACCY`，第 16 轮降至 `1.225e-11`，触发能量停止条件。此时最大轨道误差来自 `4p`，仍高于轨道停止阈值。两个求解器均记录了正常结束。[串行停止条件](../../src/apps/mcdhf/run_scf_iterations.f90) · [MPI 停止条件](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)
+表中精度下串行和双 rank MPI 候选轨迹相同。程序在第 1 轮用零初始化上一轮加权能量。自第 2 轮起可比较相邻两轮。默认 `ACCY = 0.05⁶ = 1.5625e-8`。第 15 轮的相对能量变化仍高于 `0.001 × ACCY`，第 16 轮降至 `1.225e-11`，触发能量停止条件。此时最大轨道误差来自 `4p`，仍高于轨道停止阈值。两个求解器均记录了正常结束。[串行停止条件](../../src/apps/mcdhf/serial/run_scf_iterations.f90) · [MPI 停止条件](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)
 
 串行及双 rank MPI 的基准和候选都做了迭代上限为 1 的固定首轮计算。这些运行均由迭代上限停止，最终两份二进制流与对应正常收敛计算的第 1 轮逐字节一致。
 
@@ -30,7 +30,7 @@
 
 串行和双 rank MPI 的基准与候选另做了残差重放。在写出各块的混合向量前，用已装配的稀疏列独立累加对角项和两侧的非对角项。MPI 先对各 rank 的乘积求和，再用平移后的矩阵和本征值计算绝对残差 ‖Hc−Ec‖₂（Ha）。混合流和径向快照均复现了对应原运行的字节内容。初次对角化及后续 16 轮的七根残差在基准与候选之间逐项相同。
 
-第 13 轮 J = 2 偶块第 2 根的残差，串行为 9.41370e-10 Ha，双 rank MPI 为 9.41406e-10 Ha，均低于该块的 Davidson 残差容限 1e-9 Ha。[串行块求解](../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90) · [MPI 块求解](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90)
+第 13 轮 J = 2 偶块第 2 根的残差，串行为 9.41370e-10 Ha，双 rank MPI 为 9.41406e-10 Ha，均低于该块的 Davidson 残差容限 1e-9 Ha。[串行块求解](../../src/apps/mcdhf/serial/diagonalize_hamiltonian_block.f90) · [MPI 块求解](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90)
 
 ## 逐进程峰值 RSS
 

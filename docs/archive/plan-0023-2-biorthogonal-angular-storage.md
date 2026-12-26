@@ -16,10 +16,10 @@ $S'_{ij}=\int(P'_i P'_j+Q'_i Q'_j)\,dr$ 与单位阵的偏差，同时对照冻�
 
 | 环节 | 源码与现状 | 需要记录 |
 | --- | --- | --- |
-| 发射 | [串行](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90#L66)和 [MPI](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L75) 按 κ 分批暂存非对角转移，溢出时开 scratch | 侧、块、κ、局部 bra/ket、轨道对、权重位、发射序号，空组也计数 |
-| 排序 | [sort_biorthogonal_mcp](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90#L66) 整组读回、轨道对稳定计数排序、分列写出 | 各组最大长度、同键次序、工作数组峰值、记录数 |
-| 重读 | [缓存](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L145) 选择保存或 scratch。[串行](../../src/apps/biorthtransform/read_biorthogonal_mcp.f90#L94)和 [MPI](../../src/apps/biorthtransform_mpi/read_biorthogonal_mcp.f90#L98) 逐组建立索引并按需读取 | 分开计生成临时文件和排序结果文件，关闭保存时排序结果使用私有流 |
-| 使用 | [补偿变换](../../src/apps/biorthtransform/transform_ci_coefficients.f90#L80) 依次施加占据因子、[子壳转移](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)与向量组合 | 按子壳、展开阶数和根保存第一处不同的中间向量 |
+| 发射 | [串行](../../src/apps/biorthtransform/serial/write_biorthogonal_mcp.f90#L66)和 [MPI](../../src/apps/biorthtransform/mpi/write_biorthogonal_mcp.f90#L75) 按 κ 分批暂存非对角转移，溢出时开 scratch | 侧、块、κ、局部 bra/ket、轨道对、权重位、发射序号，空组也计数 |
+| 排序 | [sort_biorthogonal_mcp](../../src/apps/biorthtransform/common/sort_biorthogonal_mcp.f90#L66) 整组读回、轨道对稳定计数排序、分列写出 | 各组最大长度、同键次序、工作数组峰值、记录数 |
+| 重读 | [缓存](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90#L145) 选择保存或 scratch。[串行](../../src/apps/biorthtransform/serial/read_biorthogonal_mcp.f90#L94)和 [MPI](../../src/apps/biorthtransform/mpi/read_biorthogonal_mcp.f90#L98) 逐组建立索引并按需读取 | 分开计生成临时文件和排序结果文件，关闭保存时排序结果使用私有流 |
+| 使用 | [补偿变换](../../src/apps/biorthtransform/serial/transform_ci_coefficients.f90#L80) 依次施加占据因子、[子壳转移](../../src/apps/biorthtransform/common/mcp_coefficient_storage.f90#L67)与向量组合 | 按子壳、展开阶数和根保存第一处不同的中间向量 |
 
 单次转移以源向量 $c$ 累加 $d_b\mathrel{+}=U_{pq}t_{bk}^{pq}c_k$。源与目标的交换时机、同轨道对内求和顺序及 MPI 合并位置都是数值约束。
 
@@ -30,7 +30,7 @@ $S'_{ij}=\int(P'_i P'_j+Q'_i Q'_j)\,dr$ 与单位阵的偏差，同时对照冻�
 | 操作 | 矩阵元与用途 | 目标实现 |
 | --- | --- | --- |
 | 对角占据 $p=q$ | $\langle\Phi_b\vert\hat E_{pp}\vert\Phi_k\rangle=q_{kp}\delta_{bk}$，对每个根施加 $c_{kr}\gets d_p^{q_{kp}}c_{kr}$ | 从已加载的本侧 CSF 通过 [csf_occupation](../../src/lib/core/csf_quantum_queries.f90#L36) 取得整数。只处理活跃子壳，冻结壳保留原算法。不逐项重读文件，不从浮点 MCP 恢复指数。 |
-| 非对角转移 $p\ne q$ | $t_{bk}^{pq}=\langle\Phi_b\vert\hat E_{pq}\vert\Phi_k\rangle$，用于逐阶转移 | 占据差只能筛选候选。保留[子壳矩阵元、重耦合和相位](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90#L48)，按 real64 存储和[累加](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)，禁止取整。 |
+| 非对角转移 $p\ne q$ | $t_{bk}^{pq}=\langle\Phi_b\vert\hat E_{pq}\vert\Phi_k\rangle$，用于逐阶转移 | 占据差只能筛选候选。保留[子壳矩阵元、重耦合和相位](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90#L48)，按 real64 存储和[累加](../../src/apps/biorthtransform/common/mcp_coefficient_storage.f90#L67)，禁止取整。 |
 
 MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中 CSF 施加占据因子。
 
@@ -47,7 +47,7 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 
 - 冻结双侧输入、J 选择、轨道顺序、原始构建和 MPI 布局。已在合成夹具复现历史串行 nint 和 MPI 截断的差异。两条浮点占据路径现均已删除。上游 GRASP `rbiotransform90/tiinig.f90` 第 99–100 行标注 2011-08-18 修复并用 IDNINT，`rbiotransform90_mpi/tiinigmpi.f90` 第 101–103 行以 !GG 注释了修复。
 - [x] 单独将 MPI 占据数取整改为与串行一致的 `nint`。用已知壳占据验证精确整数、整数上下相邻可表示值和零占据，包含 `1.9999999999999998` 应得 2。逐项核对原始系数、预期占据、幂因子及归约前后向量。明显偏离合法整数的项追查来源，不能靠取整掩盖。原截断造成的位差单列，冻结修正后构建的输出作为后续逐位基准。
-- 无缓存不保存、首次保存、复用、单侧失效分别计时。每个块以完整配对数 $N_b^2$ 为参照，记录实际遍历、J 筛后调用数、非零贡献和每 κ 峰值。单独测[串行与 MPI 共用的角系数计算](../../src/lib/biorthogonal_common/biorthogonal_transfers.f90#L33)，与配对筛选、记录写入、读回、堆排序、补偿和通信分开。用冻结发射轨迹重放 I/O，核对计时扰动和最慢 rank。
+- 无缓存不保存、首次保存、复用、单侧失效分别计时。每个块以完整配对数 $N_b^2$ 为参照，记录实际遍历、J 筛后调用数、非零贡献和每 κ 峰值。单独测[串行与 MPI 共用的角系数计算](../../src/apps/biorthtransform/common/biorthogonal_transfers.f90#L33)，与配对筛选、记录写入、读回、堆排序、补偿和通信分开。用冻结发射轨迹重放 I/O，核对计时扰动和最慢 rank。
 
 ### 2026-12-20 工作树记录
 
@@ -58,7 +58,7 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 固定同一版串行 `transition_phase`，对照仅修正取整的构建与加入诊断后默认关闭的构建，回归夹具的 22 个 wfn、22 个 mix 和 13 个带符号 CSV 逐字节一致。
 这些检查不代表实际多电子任务的物理验收。实际输入冻结、各 rank 耗时和诊断扰动评估在当时尚未完成。
 
-[诊断模块](../../src/lib/biorthogonal_common/biorthogonal_profile.f90)读取 `RELATOM_BIORTH_PROFILE`，默认关闭。
+[诊断模块](../../src/apps/biorthtransform/common/biorthogonal_profile.f90)读取 `RELATOM_BIORTH_PROFILE`，默认关闭。
 设为 `1` 输出以下逐 rank 记录，时间单位为秒，公共字段为侧别和 rank。组号指 κ 表位置。
 各 rank 独立输出，比较同一侧和块时按 rank 汇总后取最大值，完整配对数只计一次。
 
@@ -85,10 +85,10 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 
 ### 3.1 核对 CSF 映射与占据补偿
 
-- [x] 在 `biorthogonal_common` 共用占据查询及映射。按[初末态轨道表](../../src/apps/biorthtransform/read_biorthogonal_mcp.f90#L56)取 `p = active_orbitals_by_group(kappa_group_index, subshell_index)`，按本侧块起点取 `k = first_block_csf_index + local_csf_index - 1`。核实轨道顺序、块行数和基组身份后查询 `csf_occupation(p,k)`，检查 $0\le q_{kp}\le 2j_p+1$。根号、块内行号和 κ 组内位置均不能替代全局索引。
+- [x] 在 `biorthogonal_common` 共用占据查询及映射。按[初末态轨道表](../../src/apps/biorthtransform/serial/read_biorthogonal_mcp.f90#L56)取 `p = active_orbitals_by_group(kappa_group_index, subshell_index)`，按本侧块起点取 `k = first_block_csf_index + local_csf_index - 1`。核实轨道顺序、块行数和基组身份后查询 `csf_occupation(p,k)`，检查 $0\le q_{kp}\le 2j_p+1$。根号、块内行号和 κ 组内位置均不能替代全局索引。
 - 将整数占据与第 2 节冻结的对角轨迹离线核对。区分未选 J、冻结壳、真实零占据和应有却缺失的记录。对选中活跃项检查记录唯一性、原浮点值与整数之差、`nint` 结果和幂因子，追查异常或缺失的非零项。保留未选 J 的原处理，零占据取单位因子。
-- [x] 在[串行](../../src/apps/biorthtransform/prepare_biorthogonal_mcp.f90#L48)和 [MPI](../../src/apps/biorthtransform_mpi/biorthtransform_mpi_main.f90#L226) 生成或命中缓存后提取本侧占据，再释放完整基组。补偿阶段只读表，切换侧别前释放表。
-- 占据项按[原 bra 全局行分派](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L84)，由负责该行的 rank 根据 J 选择和整数占据显式确定单位因子或计算整数幂，其余 rank 贡献零。删除按输出值为零回填输入的逻辑。逐侧、块、κ、子壳和根核对局部及归约后向量，单列零占据、输入为零、非零占据乘积为零及带符号零与基线的差异。
+- [x] 在[串行](../../src/apps/biorthtransform/serial/prepare_biorthogonal_mcp.f90#L48)和 [MPI](../../src/apps/biorthtransform/mpi/biorthtransform_mpi_main.f90#L227) 生成或命中缓存后提取本侧占据，再释放完整基组。补偿阶段只读表，切换侧别前释放表。
+- 占据项按[原 bra 全局行分派](../../src/apps/biorthtransform/mpi/write_biorthogonal_mcp.f90#L84)，由负责该行的 rank 根据 J 选择和整数占据显式确定单位因子或计算整数幂，其余 rank 贡献零。删除按输出值为零回填输入的逻辑。逐侧、块、κ、子壳和根核对局部及归约后向量，单列零占据、输入为零、非零占据乘积为零及带符号零与基线的差异。
 
 ### 3.2 确定占据数据的驻留方式
 
@@ -107,7 +107,7 @@ MCP 仅承载非对角转移。即使 κ 组没有转移记录，仍须对选中
 
 ### 2026-12-20 整数占据切换记录
 
-第一轮用[直接查询](../../src/lib/biorthogonal_common/biorthogonal_occupations.f90)和按原 bra 分派的 MPI 归约作为驻留试验基准。
+第一轮用[直接查询](../../src/apps/biorthtransform/common/biorthogonal_occupations.f90)和按原 bra 分派的 MPI 归约作为驻留试验基准。
 全局 CSF 总数保留到本侧结束，混合块行数独立传递。当时的缓存采用 `BIOTR002`，身份增加侧别、轨道顺序和基数。
 读取前检查整个分片的组目录及贡献，出现对角项即重建。临时文件完成后再发布。全量检查增加了缓存命中的读量。
 
@@ -134,14 +134,14 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 | 每 rank 仅负责行 | 112.83 | 89.34 | 1.516 | 4.229 |
 | 每 rank 完整副本，本地补偿 | 113.59 | 90.09 | 2.966 | 4.711 |
 
-交付[按行提取](../../src/lib/biorthogonal_common/biorthogonal_occupations.f90)。
+交付[按行提取](../../src/apps/biorthtransform/common/biorthogonal_occupations.f90)。
 每块重新从 rank 0 循环分派。仅保存活跃列，负一标记未选 J，零表示选中但空壳。
 每 rank 32,768 × 12 个 int8，共 393,216 字节，两者合计与节点共享表相同，无需额外共享窗口。
 完整基组与表仅在提取时共存。表外另有列映射、块起点和局部偏移。
 取消占据归约时本地负零保留符号，原 MPI 求和得到正零。该夹具未显示取消归约的优势，保留归约。
 提取加补偿的差异不能外推为实际端到端加速。
 
-当时的分片标识为 `BIOTR003`。多 rank 复用前[核对代次](../../src/apps/biorthtransform_mpi/open_biorthogonal_angular_cache.f90)。
+当时的分片标识为 `BIOTR003`。多 rank 复用前[核对代次](../../src/apps/biorthtransform/mpi/open_biorthogonal_angular_cache.f90)。
 若有效分片属同一批，缺失或损坏分片按该批补建。若检测到多个有效批次，则该侧全部重建。
 与直接查询版的 24 组对照中，1,694 行占据、向量和非对角发射轨迹相同。
 重复键夹具加入 2s²，双向各含两个贡献，检查符号、权重、行号和复用前后的向量。
@@ -153,28 +153,28 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 
 ### 局部改造 · 原序暂存
 
-- [x] 两个生成器共用 `biorthogonal_common` 的非对角发射过程。保留[串行遍历顺序](../../src/apps/biorthtransform/write_biorthogonal_mcp.f90#L75)和 [MPI 按原 bra 分派](../../src/apps/biorthtransform_mpi/write_biorthogonal_mcp.f90#L84)。按[原轨道顺序分支](../../src/lib/biorthogonal_common/biorthogonal_transfers.f90#L39)同步交换轨道和 CSF 两个索引。交换后不得按新 bra 重新分配 rank。
+- [x] 两个生成器共用 `biorthogonal_common` 的非对角发射过程。保留[串行遍历顺序](../../src/apps/biorthtransform/serial/write_biorthogonal_mcp.f90#L75)和 [MPI 按原 bra 分派](../../src/apps/biorthtransform/mpi/write_biorthogonal_mcp.f90#L84)。按[原轨道顺序分支](../../src/apps/biorthtransform/common/biorthogonal_transfers.f90#L39)同步交换轨道和 CSF 两个索引。交换后不得按新 bra 重新分配 rank。
 - [x] 每 κ 用本地有界数组，超预算时通过同一非对角记录接口分批暂存到私有 scratch。按 κ 原序重放到稳定计数排序，统一使用第 3 节的转移记录格式。比较每组序号、两列索引、标签、权重位及稳定计数排序输出。此阶段仍需整组排序空间，低预算时先检查容量，不宣称已完成有界排序。
 
 ### 可选迁移 · 双正交专用分段存储
 
 - [x] 若采用分段格式，串行与 MPI 写者、读者、缓存探测一次切换，同步删除被替换的格式及读写代码。每侧独立，目录依次为对称性块、κ 组、轨道对及贡献区间。每组存唯一标签、长度为积分数加一的起点数组及分段 bra、ket、值三列。空组有目录和零跨度。关闭保存时通过同一读取接口访问内存或私有 stream。
-- [x] 保持排序输出次序，按组提供转移数据并在使用后释放。若分段视图取代 [MCP 数组](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90)，同步删除失去用途的整组分配与复制。核对目录、段长度、两个索引范围、末尾标志和完整贡献序列。该阶段只允许表示方式变化。
+- [x] 保持排序输出次序，按组提供转移数据并在使用后释放。若分段视图取代 [MCP 数组](../../src/apps/biorthtransform/common/mcp_coefficient_storage.f90)，同步删除失去用途的整组分配与复制。核对目录、段长度、两个索引范围、末尾标志和完整贡献序列。该阶段只允许表示方式变化。
 
 ### 可选迁移 · 建立直接访问索引
 
-- [x] 由轨道对目录建立[目标子壳转移组列表](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90#L67)。按原组序筛出目标位置等于第二子壳且源位置更小的组。占据查询独立于该目录。
-- [x] 测量重复访问和重读字节。能驻留时复用组视图，超预算时按区间重放。先按第 3 节验收的路径完成当前子壳的占据补偿，再逐阶消费全部相关段，执行[转移归约与组合](../../src/apps/biorthtransform_mpi/transform_ci_coefficients.f90#L110)。空 rank 仍参加同一轮通信。逐子壳、逐阶比较局部及归约后向量，验证单组跨段和容量一。
+- [x] 由轨道对目录建立[目标子壳转移组列表](../../src/apps/biorthtransform/common/mcp_coefficient_storage.f90#L67)。按原组序筛出目标位置等于第二子壳且源位置更小的组。占据查询独立于该目录。
+- [x] 测量重复访问和重读字节。能驻留时复用组视图，超预算时按区间重放。先按第 3 节验收的路径完成当前子壳的占据补偿，再逐阶消费全部相关段，执行[转移归约与组合](../../src/apps/biorthtransform/mpi/transform_ci_coefficients.f90#L110)。空 rank 仍参加同一轮通信。逐子壳、逐阶比较局部及归约后向量，验证单组跨段和容量一。
 
 <a id="stable-counting-sort"></a>
 ### 局部改造 · 内存计数排序对照
 
-- [x] 若堆排序可测且组能驻留，按[当前基数](../../src/lib/grasp_shared/cal_constants.f90#L17)检查正标签小于 $R^2$，默认 $215^2=46225$。逐 κ 计数、前缀和、按原序稳定散布。核算计数表及散布副本，超预算则不采用该试验方案。
+- [x] 若堆排序可测且组能驻留，按[当前基数](../../src/lib/relatom_base/cal_constants.f90#L17)检查正标签小于 $R^2$，默认 $215^2=46225$。逐 κ 计数、前缀和、按原序稳定散布。核算计数表及散布副本，超预算则不采用该试验方案。
 - [旧堆排序](../reviews/evidence-0085-zn-biorthogonal-acceptance.md#row342)同键不稳定。先比逐键贡献多重集，再查同键次序、首个变序点和抵消项。逐阶核验向量和带符号跃迁振幅。仅交付通过验收的一种排序实现，排序约定变更时更新缓存身份。
 
 #### 稳定计数排序实施记录
 
-基于 `ef50fbb` 工作树，串行与 MPI 共用[同一排序过程](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90)。
+基于 `ef50fbb` 工作树，串行与 MPI 共用[同一排序过程](../../src/apps/biorthtransform/common/sort_biorthogonal_mcp.f90)。
 逐 κ 检查标签，直方图只覆盖最小至最大标签。计数改写为独占前缀后按发射顺序散布原始行号，散布结束时表内即为各键的含末项结束位置。
 只按索引写出原始 bra、ket 和 real64，跳过零频键，空组写两个零。当时缓存身份改为 `BIOTR004`，不复用旧约定。
 同一布局内按本地发射次序累加；跨 MPI 布局的归约次序仍可能不同。
@@ -200,8 +200,8 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 
 [现行布局](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)使用无版本号的 8 字节文件头，串行和 MPI、持久化和无保存路径统一使用无记录标记的二进制流。
 在 `371697a` 基础上，增加 `COLS` 布局标记、P+1 边界和三列载荷。旧交错流和旧顺序缓存必须重建。
-[分组暂存](../../src/lib/biorthogonal_common/biorthogonal_staging.f90)按需分配，默认每组 4096 项，可用 `RELATOM_BIORTH_BATCH` 调整。排序预算不足以同时容纳暂存和工作区时，先排空缓冲。整组排序仍需内存。
-[读取窗口](../../src/lib/biorthogonal_common/mcp_coefficient_storage.f90)在组内按目标子壳反向建链、正序消费。小组一次驻留，大组仅按相关区间回读。空 rank 保持相同的占据及逐阶归约。
+[分组暂存](../../src/apps/biorthtransform/common/biorthogonal_staging.f90)按需分配，默认每组 4096 项，可用 `RELATOM_BIORTH_BATCH` 调整。排序预算不足以同时容纳暂存和工作区时，先排空缓冲。整组排序仍需内存。
+[读取窗口](../../src/apps/biorthtransform/common/mcp_coefficient_storage.f90)在组内按目标子壳反向建链、正序消费。小组一次驻留，大组仅按相关区间回读。空 rank 保持相同的占据及逐阶归约。
 持锁清理专用 `.part.cols`，不自动删除历史 `.part.<数字>`。关闭保存时排序结果仍走私有 stream。
 
 回放作业 123 初态首块第 2 组 16 份非对角发射记录，批量 1、7、4096 的 1,118 条排序输出和 2,300 个一阶向量元素均逐位匹配作业 127。向量回放使用已有诊断推断的矩阵元。
@@ -210,7 +210,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 
 ### 验收 · 发布、复用与失效重建
 
-- 沿用 `<state>.biorth.angular.cache` 和 MPI 私有目录。按[已有身份](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L32)校验基组、维数、κ 表、对应侧选中的 J 列表、rank 和总数。另核实轨道顺序、侧别、排序约定与分片代次。全选、显式子集及两侧同名分别验证。
+- 沿用 `<state>.biorth.angular.cache` 和 MPI 私有目录。按[已有身份](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90#L32)校验基组、维数、κ 表、对应侧选中的 J 列表、rank 和总数。另核实轨道顺序、侧别、排序约定与分片代次。全选、显式子集及两侧同名分别验证。
 - 可重建缓存只发布已完成的临时文件。缺失、旧版或身份不符时明确重算，权限与设备错误单列。共享变换产物仅在所有 rank 成功后由根进程发布。分别注入截尾、单分片失败和归并中断，核验清理及下一次重算。
 
 ### 分列缓存验收与冻结交付
@@ -226,7 +226,7 @@ PSS 取两个进程的 Linux smaps_rollup 之和，在基组就绪、提取结�
 ### 5.1 清理与构建验收
 
 - [x] 删除双正交程序内的对角 MCP 发射、标签查找、浮点占据取整和零值回填。清除失去用途的参数、数组、分配释放、导入、接口、模块、构建目标及注释代码。先核对全仓调用者，其他程序仍使用的通用角向例程不属于废弃代码。
-- [x] 更新[占据诊断](../../src/lib/biorthogonal_common/biorthogonal_profile.f90#L92)，仅记录有效的 CSF 索引、整数占据和幂因子。删除旧原始浮点占据字段、无用计数及其输出和解析逻辑。同步清理文档中的失效链接与选项。
+- [x] 更新[占据诊断](../../src/apps/biorthtransform/common/biorthogonal_profile.f90#L92)，仅记录有效的 CSF 索引、整数占据和幂因子。删除旧原始浮点占据字段、无用计数及其输出和解析逻辑。同步清理文档中的失效链接与选项。
 - [x] 用[整数 CSF 夹具](../../test/biorthogonal_occupation.F90)替换浮点取整夹具，同步更新[串行及 MPI 测试注册](../../test/CMakeLists.txt#L628)。用错误格式标识和非法对角记录验证拒绝及重建，无需旧格式生成器。
 - [x] 检查源文件、调用关系、构建清单和测试引用。在全新构建目录编译串行和 MPI 目标并运行相关回归。遗留兼容分支、无调用实现、失效测试或依赖旧构建产物均阻断交付。
 

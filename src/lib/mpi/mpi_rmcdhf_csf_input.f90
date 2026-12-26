@@ -10,7 +10,6 @@ module mpi_rmcdhf_csf_input
     use orbital_csf_basis, only: csf_count, orbital_count, orbital_principal_n, orbital_kappa, &
         orbital_l, orbital_two_j, orbital_symmetry_labels
     use atomic_calculation_state, only: electron_count
-    use closed_core_subshells, only: closed_core_subshell_count
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
     use level_symmetry_metadata, only: packed_block_symmetries, max_symmetry_blocks
     implicit none (type, external)
@@ -20,9 +19,11 @@ module mpi_rmcdhf_csf_input
     public :: load_rmcdhf_descriptors_mpi
 contains
 
-    subroutine load_rmcdhf_descriptors_mpi(descriptor_path,core_subshell_count,block_labels,expected_basis_id)
+    subroutine load_rmcdhf_descriptors_mpi(descriptor_path, expected_core_count, core_subshell_count, &
+        block_labels, expected_basis_id)
         ! Arguments
         character(len=*), intent(in) :: descriptor_path
+        integer, intent(in) :: expected_core_count
         integer, intent(out) :: core_subshell_count
         character(len=8), intent(in) :: block_labels(:)
         character(len=64), intent(in), optional :: expected_basis_id
@@ -34,8 +35,8 @@ contains
         descriptor_status = 0
         if (mpi_rank == 0) then
             associate(occupations => shared_csf_occupations)
-                call load_rmcdhf_descriptors(descriptor_path,core_subshell_count,block_labels,descriptor_status, &
-                    expected_basis_id, occupations)
+                call load_rmcdhf_descriptors(descriptor_path, expected_core_count, core_subshell_count, block_labels, &
+                    descriptor_status, expected_basis_id, occupations)
             end associate
         end if
         call require_collective_success(descriptor_status)
@@ -49,7 +50,7 @@ contains
         ! Compare descriptor dimensions and block metadata against the MCP state already installed on each rank.
         call MPI_Bcast(root_basis_dimensions,5,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         if (any(root_basis_dimensions /= [csf_count,orbital_count,electron_count,symmetry_block_count, &
-            closed_core_subshell_count])) &
+            expected_core_count])) &
             descriptor_status=1
         call require_collective_success(descriptor_status)
         call MPI_Bcast(root_csf_counts_by_block,max_symmetry_blocks,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)

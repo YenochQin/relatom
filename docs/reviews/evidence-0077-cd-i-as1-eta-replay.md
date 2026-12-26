@@ -1,6 +1,6 @@
 # 证据 0077 · Cd I 偶 AS1 作业 112：逐轮 η 分解与停止对照
 
-2026-12-19 · `6017756` 加 [P0 只读分解](../../src/lib/mcdhf_common/scf_eta_decomposition.f90)和发包时工作树。
+2026-12-19 · `6017756` 加 [P0 只读分解](../../src/apps/mcdhf/common/scf_eta_decomposition.f90)和发包时工作树。
 [作业 111](evidence-0076-cd-i-as1-exchange-pair.md)修复交换源后的三组固定轨迹。原始数据来自服务器，回传后只做离线复核。
 
 **全域 η 的共同平台由 4f− 保存末点外的尾部主导。** m3、p4、d4 分别从第 14、12、41 轮起出现这一现象。

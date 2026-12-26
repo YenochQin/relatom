@@ -1,4 +1,7 @@
 add_executable(wfn-estimator
+    hydrogenic_screening.f90
+    initial_orbital_selection.f90
+    initial_orbital_source.f90
     wfn_estimator_input.f90
     integrate_radial_tail.f90
     integrate_homogeneous_radial_segment.f90
@@ -18,7 +21,7 @@ add_executable(wfn-estimator
     read_calculation_options.f90
     wfn_estimator_main.f90
 )
-target_link_libraries_Fortran(wfn-estimator PUBLIC spin_angular core grasp_shared)
+target_link_libraries_Fortran(wfn-estimator PUBLIC spin_angular core relatom_base)
 install(TARGETS wfn-estimator DESTINATION bin/)
 
 # Keep the header parser and discard the unused Parquet code in the Rust archive.

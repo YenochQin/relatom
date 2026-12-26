@@ -114,7 +114,7 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 grasp_shared 批次
 
-- **范围与源码对照。** Suite `00661c0b`，起始时 `src/lib/grasp_shared/` 干净。逐文件比对 CMake 登记的 85 份 Fortran 源码，16 份只修改普通注释。有效语句、续行、字符串和编译指令一致，CMake 文件和未注册的 `.f90_PROFILING` 文件逐字节一致。核对 Core 初始化提供的机器与物理常量、能量和核参数的转换方向、计算光速的默认值，以及径向网格、权重与本征态的共享状态约定。README 同步修正显式边界数组重分配的复制区间。 [共享模块说明](../../src/lib/grasp_shared/readme.md)
+- **范围与源码对照。** Suite `00661c0b`，起始时 `src/lib/grasp_shared/` 干净。逐文件比对 CMake 登记的 85 份 Fortran 源码，16 份只修改普通注释。有效语句、续行、字符串和编译指令一致，CMake 文件和未注册的 `.f90_PROFILING` 文件逐字节一致。核对 Core 初始化提供的机器与物理常量、能量和核参数的转换方向、计算光速的默认值，以及径向网格、权重与本征态的共享状态约定。README 同步修正显式边界数组重分配的复制区间。 [共享模块说明](../../src/lib/relatom_base/readme.md)
 - **诊断。** GNU Fortran 16.2.0 的 Check 和 Audit 各核对了 85 条前后配对的编译记录，`grasp_shared` 无 Fortran 诊断。同步 16 份已登记源码的摘要，警告预算一致。`calculation_file_units.f90` 的旧基线摘要与批次起始源码有历史差异，本批用实际源码副本和两种配置的编译记录复核。警告基线工具的 10 项测试通过。 [警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 26 项 CTest，其中 5 项通过 Open MPI 5.0.11 启动多进程，另有一项直接运行 MPI 变体的 SCF 权重探针。覆盖库模块接口、BLAS/LAPACK、数值字面量、数组与稀疏存储、共享网格容量和 patcher、核输入、混合流、SCF 权重与状态工作流，以及超精细、同位素移位和跃迁。限定路径的 `git diff --check` 通过。
 - **本地记录。** 工作区 `temp/tests/p0010-grasp-shared.z7Pjqj/` 保存前后源码副本、有效源码对照、编译诊断和 CTest 日志及 JUnit 结果。两种配置复用现有构建树，只重建本批相关目标及测试依赖。
@@ -145,39 +145,39 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 biorthogonal_common 批次
 
-- **范围与源码对照。** Suite `c147c194`，`src/lib/biorthogonal_common/` 起始干净。逐文件对照 CMake 登记的 30 份 Fortran 源码，23 份只修改普通注释。有效语句、字符串、续行及编译指令一致。库目录的 CMake 文件和 `legacy-biorthogonal.mk` 逐字节一致。核对两态的轨道匹配、有限核与点核的原点指数、Aitken 插值与归一化、LU／UL 的打包和 CI 反变换、角系数记录和每个 rank 的缓存完成记录。同步修正两个应用 README 中的矩阵与轨道说明。[串行说明](../../src/apps/biorthtransform/README.md) · [MPI 说明](../../src/apps/biorthtransform_mpi/README.md)
+- **范围与源码对照。** Suite `c147c194`，`src/lib/biorthogonal_common/` 起始干净。逐文件对照 CMake 登记的 30 份 Fortran 源码，23 份只修改普通注释。有效语句、字符串、续行及编译指令一致。库目录的 CMake 文件和 `legacy-biorthogonal.mk` 逐字节一致。核对两态的轨道匹配、有限核与点核的原点指数、Aitken 插值与归一化、LU／UL 的打包和 CI 反变换、角系数记录和每个 rank 的缓存完成记录。同步修正两个应用 README 中的矩阵与轨道说明。[串行说明](../../src/apps/biorthtransform/README.md) · [MPI 说明](../../src/apps/biorthtransform/mpi/README.md)
 - **诊断。** Linux x86-64、GNU Fortran 16.2.1 的 Check 和 Audit 各核对了 30 对编译记录，分别保有 23 和 27 条既有警告。消息、类型、列和次数一致。更新 23 个源码摘要和 27 项警告的位置，各配置的警告预算一致。`sort_biorthogonal_mcp.f90` 的摘要在清理前已有差异，本批以实际源码副本及两种配置的前后诊断复核。[警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 12 项无需 MPI 启动的测试及 4 项双进程测试。覆盖矩阵求逆、原点指数、双正交态、角缓存、常规和相位跃迁、多电子跃迁、描述符双基组交接、源码样式、溯源、防篡改和警告基线工具。MPI 使用 Open MPI 5.0.11。双基组用例首轮构建缺少性质程序，补齐 `gj`、`hyperfine`、`isotope` 的串行和 MPI 目标后通过。限定路径的 `git diff --check` 通过。
 - **并行修改与本地记录。** 验证时出现了 Plan 0009 的 `nucleus` 变量命名改动和快照，定向用例读取各自夹具的 `nucleus.nml`。工作区 `temp/tests/p0010-biorthogonal-common.dLUoO9/` 保存前后源码、有效源码与诊断对照、并行修改清单、定向构建与 CTest 日志及 JUnit 结果，夹具位于 `temp/tests/bc.7dUNtA/`。
 
 ### 2026-12-04 transition_common 批次
 
-- **范围与源码对照。** Suite `c147c194`，`src/lib/transition_common/` 起始干净。比对 CMake 登记的 25 份 Fortran 源码，其中 24 份只修改普通注释。有效语句、字符串、续行及编译指令一致，CMake 文件和 `legacy-transition.mk` 逐字节一致。核对共同轨道映射、混合流的独立块游标、角缓存的进程布局和完成记录、球 Bessel 阶次、规范振幅及发射方向的 CSV。明确 MPI 先合并带符号振幅，再计算跃迁率和线强。同步修正三份应用说明。[串行说明](../../src/apps/transition/README.md) · [相位说明](../../src/apps/transition_phase/README.md) · [MPI 说明](../../src/apps/transition_mpi/README.md)
+- **范围与源码对照。** Suite `c147c194`，`src/lib/transition_common/` 起始干净。比对 CMake 登记的 25 份 Fortran 源码，其中 24 份只修改普通注释。有效语句、字符串、续行及编译指令一致，CMake 文件和 `legacy-transition.mk` 逐字节一致。核对共同轨道映射、混合流的独立块游标、角缓存的进程布局和完成记录、球 Bessel 阶次、规范振幅及发射方向的 CSV。明确 MPI 先合并带符号振幅，再计算跃迁率和线强。同步修正三份应用说明。[串行说明](../../src/apps/transition/README.md) · [相位说明](../../src/apps/transition/serial/phase.md) · [MPI 说明](../../src/apps/transition/mpi/README.md)
 - **诊断。** Linux x86-64、GNU Fortran 16.2.1 的 Check 和 Audit 各复核 25 对编译记录。两种配置各有一条既有 `-Wunused-parameter`，`sort_transition_angular_coefficients.f90` 中 `nca` 的位置从 `43:31` 移至 `36:31`。消息、列和次数一致。更新 18 份已登记源码的摘要，其中 3 份早于本批已有差异。另有 6 份源码在两种配置均无诊断，完整矩阵覆盖待复核。警告基线工具的 10 项测试通过。[警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 11 项无需启动 MPI 的用例及 4 项双进程用例。覆盖跃迁率阈值、库安装升级、旧式 Makefile、描述符合并、常规与相位报告、角缓存、多电子跃迁、双基组交接和源码样式。MPI 使用 Open MPI 5.0.11。限定路径的 `git diff --check` 通过。
 - **并行修改与本地记录。** 批次期间工作树另有 `isotope-line-shift` 重命名及对应测试和警告基线变更。已核对双基组夹具使用的 `isotope` 与 `isotope_mpi`，并复核当前警告基线中的本批摘要、位置和预算。工作区 `temp/tests/p0010-transition-common.qegnUQ/` 保存前后源码、诊断和测试记录。夹具位于 `temp/tests/tc.AOUwbw/`，构建复用上一批的 Check 和 Audit 构建树。
 
 ### 2026-12-04 transition_serial 批次
 
-- **范围与源码对照。** Suite `c147c194`，`src/lib/transition_serial/` 起始干净。比对 CMake 登记的 12 份 Fortran 文件，11 份只改普通注释。有效语句、字符串、续行及编译指令一致，CMake 文件逐字节一致。核对初态 CSF 备份、末态加载、跨态清单及读锁、多极阶数与算符宇称编码、径向网格默认值，以及同 $\kappa$ 轨道的重叠诊断。同步修正普通串行与相位入口的说明。[串行说明](../../src/apps/transition/README.md) · [相位说明](../../src/apps/transition_phase/README.md)
+- **范围与源码对照。** Suite `c147c194`，`src/lib/transition_serial/` 起始干净。比对 CMake 登记的 12 份 Fortran 文件，11 份只改普通注释。有效语句、字符串、续行及编译指令一致，CMake 文件逐字节一致。核对初态 CSF 备份、末态加载、跨态清单及读锁、多极阶数与算符宇称编码、径向网格默认值，以及同 $\kappa$ 轨道的重叠诊断。同步修正普通串行与相位入口的说明。[串行说明](../../src/apps/transition/README.md) · [相位说明](../../src/apps/transition/serial/phase.md)
 - **诊断。** Linux x86-64、GNU Fortran 16.2.1 的 Check 和 Audit 各核对 12 对编译记录。各有 3 条既有未用形参警告，均位于 `read_transition_angular_coefficients.f90`，从第 15 行移至第 11 行。消息、列和次数一致。更新 10 份已登记源码的摘要，其中 7 份在本批开始前已有差异。`transition_serial_driver.f90` 在两种配置均无诊断，源文件覆盖及 4 条本批编译未重现的历史诊断留待完整配置矩阵复核。[警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 9 项无需启动 MPI 的 CTest 和 1 项双进程多电子跃迁 CTest。涵盖描述符合并、角缓存、常规和相位报告、双基组交接、归档升级、源码样式及警告基线工具。双进程用例还调用 `transition_phase` 对照 MPI 结果。两个配置中均用旧式 Makefile 成功构建 `transition` 和 `transition_phase`。限定路径的 `git diff --check` 通过。
-- **另行登记。** 串行启动文字仍列出退役的 `*.lsj.labels` 输入。多极输入提示要求阶数 1 至 9，当前单字符整数读取也能接受 `E0` 和 `M0`。[共享驱动](../../src/lib/transition_serial/transition_serial_driver.f90) · [多极输入](../../src/lib/transition_serial/read_multipole_options.f90)
+- **另行登记。** 串行启动文字仍列出退役的 `*.lsj.labels` 输入。多极输入提示要求阶数 1 至 9，当前单字符整数读取也能接受 `E0` 和 `M0`。[共享驱动](../../src/apps/transition/serial/transition_serial_driver.f90) · [多极输入](../../src/apps/transition/serial/read_multipole_options.f90)
 - **本地记录。** 工作区 `temp/tests/p0010-transition-serial.nGorA7/` 保存前后源码、有效源码及诊断对照、构建和测试日志。夹具位于 `temp/tests/ts.xVTjJu/`，构建复用前两批的 Check 和 Audit 构建树。
 
 ### 2026-12-04 ci-solver_common 批次
 
-- **范围与有效源码。** Suite `c147c194`，`src/lib/ci-solver_common/` 起始干净。对照 `rci_common` 和专用 `rci_breit_collector` 的 66 份 Fortran 文件，其中 48 份只改注释。有效语句、字符串、续行及编译指令一致。文件清单、CMake 和旧式 Makefile 相关文件逐字节一致。澄清续算记录的 rank 跨步与对角元末项、Slater 与 Breit 积分的打包和分派、真空极化工作区及自能所用近核密度比，保留公式依据。同步修正两个 CI 入口的说明。[串行说明](../../src/apps/ci-solver/README.md) · [MPI 说明](../../src/apps/ci-solver_mpi/README.md)
+- **范围与有效源码。** Suite `c147c194`，`src/lib/ci-solver_common/` 起始干净。对照 `rci_common` 和专用 `rci_breit_collector` 的 66 份 Fortran 文件，其中 48 份只改注释。有效语句、字符串、续行及编译指令一致。文件清单、CMake 和旧式 Makefile 相关文件逐字节一致。澄清续算记录的 rank 跨步与对角元末项、Slater 与 Breit 积分的打包和分派、真空极化工作区及自能所用近核密度比，保留公式依据。同步修正两个 CI 入口的说明。[串行说明](../../src/apps/ci-solver/README.md) · [MPI 说明](../../src/apps/ci-solver/mpi/README.md)
 - **诊断。** Linux x86-64、GNU Fortran 16.2.1 的 Check 和 Audit 各核对 66 对编译记录，分别保有 6 和 7 条既有警告。消息、列和次数一致。更新 48 份源码摘要及 7 条既有警告的位置。4 份旧摘要在本批开始前已有差异。`rci_matrix_reuse.f90` 在两种配置下均无诊断，其警告基线覆盖留待完整矩阵复核。警告基线工具测试通过。[警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 9 项无需启动 MPI 的测试和 14 项 MPI 测试。覆盖串行和 1、2、4 进程续算、稀疏和磁盘路径、MPI 稠密路径、Breit 截止、Slater 分派、自能边界、子矩阵复用、源码样式及诊断基线。MPI 使用 Open MPI 5.0.11。两种配置下 `ci-solver` 和 `ci-solver_mpi` 的旧式 Makefile 构建均通过，核对了显式链接的 RCI 专用 Breit 收集器。限定路径的 `git diff --check` 通过。
 - **本地记录。** 工作区 `temp/tests/p0010-ci-solver-common.t8X5SD/` 保存前后源码、有效源码及诊断对照、构建和 CTest 日志、JUnit 结果及旧式 Makefile 日志。夹具位于 `temp/tests/cc.mYvocy/`，构建复用已有 Check 和 Audit 构建树。
 
 ### 2026-12-04 mcdhf_common 批次
 
-- **范围与有效源码。** Suite `c147c194`，`src/lib/mcdhf_common/` 起始干净。对照 `rmcdhf_common` 的 33 份 Fortran 文件，其中 28 份只改普通注释。有效语句、字符串、续行和编译指令一致，CMake 文件及 `legacy-rmcdhf.mk` 逐字节一致。核对 AL/EOL 权重、归约前的乘子缩放、非齐次源与径向匹配、同 κ 正交化和 SCF 汇总。保留径向算法和角系数公式的出处，同步修正串行与 MPI 说明。[串行说明](../../src/apps/mcdhf/README.md) · [MPI 说明](../../src/apps/mcdhf_mpi/README.md)
+- **范围与有效源码。** Suite `c147c194`，`src/lib/mcdhf_common/` 起始干净。对照 `rmcdhf_common` 的 33 份 Fortran 文件，其中 28 份只改普通注释。有效语句、字符串、续行和编译指令一致，CMake 文件及 `legacy-rmcdhf.mk` 逐字节一致。核对 AL/EOL 权重、归约前的乘子缩放、非齐次源与径向匹配、同 κ 正交化和 SCF 汇总。保留径向算法和角系数公式的出处，同步修正串行与 MPI 说明。[串行说明](../../src/apps/mcdhf/README.md) · [MPI 说明](../../src/apps/mcdhf/mpi/README.md)
 - **溯源与诊断。** 在应用变量命名快照之后追加共享库注释快照。28 份源文件分别登记串行和 MPI 历史路径，共 56 条前后摘要。源码溯源校验通过，防篡改测试拒绝修改共有源码和新快照。Linux x86-64、GNU Fortran 16.2.1 的 Check 和 Audit 各核对 35 对编译记录，含两个 AL 权重探针复用的源码。两种配置各有 7 条既有警告，消息、列和次数一致。同步 28 份源码摘要和 7 条警告的行号，各配置预算一致。[共享库注释快照](../reference/rmcdhf_shared_comment_cleanup_snapshot.json) · [警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **定向回归。** Check 和 Audit 各通过 13 项无需启动 MPI 的用例和 6 项 MPI 用例。覆盖 AL 和描述符权重、串行和 1、2、4 进程 CI 阻尼、零范数、状态工作流、MCP 路径、旧式 Makefile、源码样式、溯源和警告基线。MPI 使用 Open MPI 5.0.11。MPI 状态工作流首轮缺少 `jj2lsj_omp`，补齐构建依赖后两种配置均复跑通过。限定路径的 `git diff --check` 通过。
-- **另行登记。** `write_scf_energies` 的可选能差模式直接相减扣除块平均能量后的本征值。跨块比较时需要补入两端的块平均能量差。当前汇总入口使用模式 0，绝对能量表已逐级恢复各自的块平均能量。[能量汇总](../../src/lib/mcdhf_common/write_scf_energies.f90)
+- **另行登记。** `write_scf_energies` 的可选能差模式直接相减扣除块平均能量后的本征值。跨块比较时需要补入两端的块平均能量差。当前汇总入口使用模式 0，绝对能量表已逐级恢复各自的块平均能量。[能量汇总](../../src/apps/mcdhf/common/write_scf_energies.f90)
 - **本地记录。** 工作区 `temp/tests/p0010-mcdhf-common.GfVg8h/` 保存前后源码、有效源码及诊断对照、构建和 CTest 日志与 JUnit 结果。夹具位于 `temp/tests/mc.0B6x5J/`，构建复用已有 Check 和 Audit 构建树。
 
 ### 2026-12-04 mpi 批次
@@ -218,7 +218,7 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 角系数与 MCP 批次
 
-- **范围。** Suite `00661c0b`，两个目标目录起初干净。核对了串行和 MPI 的生成、排序、稀疏结构及 MCDHF 读取路径。移除旧例程名、历史修订和注释掉的代码，保留堆排序依据。说明 T 与 V 的筛选、积分标签、稀疏位置、MPI 按步长分配列和空 rank 的处理，以及串行 `MC2` 通道与 MPI `GMCPIDX1` 分片的记录格式和完成顺序。 [串行格式](../../src/apps/spin-angular/README.md#串行-mcp-格式) · [MPI 格式](../../src/apps/spin-angular_mpi/README.md#mpi-mcp-分片格式)
+- **范围。** Suite `00661c0b`，两个目标目录起初干净。核对了串行和 MPI 的生成、排序、稀疏结构及 MCDHF 读取路径。移除旧例程名、历史修订和注释掉的代码，保留堆排序依据。说明 T 与 V 的筛选、积分标签、稀疏位置、MPI 按步长分配列和空 rank 的处理，以及串行 `MC2` 通道与 MPI `GMCPIDX1` 分片的记录格式和完成顺序。 [串行格式](../../src/apps/spin-angular/README.md#存储和暂存) · [MPI 格式](../../src/apps/spin-angular/mpi/README.md#存储和暂存)
 - **源码对照。** 逐文件核对 27 份 Fortran 源码，其中 26 份列入 CMake 构建，21 份只修改普通注释。有效语句、续行、字符串和编译指令一致。两套 CMake、Makefile 和 `BUILDCONF.sh` 与清理前字节一致。限定路径的 `git diff --check` 通过。
 - **诊断。** macOS arm64、GNU Fortran 16.2.0 的 Check 和 Audit 各核对了 29 次编译，包含复用应用源码的两个夹具目标。每种配置各有 4 条原有 Fortran 编译警告。内存排序的未用形参从 `22:66` 移到 `11:66`，MPI 分片初始化的未用导入从 `23:12` 移到 `18:12`。警告类型、消息、列和次数均一致。基线更新 21 个源码摘要和这两条警告的位置，各配置的警告预算一致。警告基线工具的 10 项测试通过。本次使用定向构建。 [警告基线](../reference/f2018/gfortran16-warning-baseline.json)
 - **回归。** Check 和 Audit 各通过 4 项串行及 6 项含 MPI 的 CTest。覆盖描述符、串行 MCP 身份与角系数缓存、全相互作用和一阶限制下 1、2、4 进程的 T/V 系数及相位、LBL 复用、分片读取和 2、4 进程的空 rank。MPI 使用本机 Open MPI 5.0.11。
@@ -228,7 +228,7 @@ env TMPDIR="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 ctest --test-dir "$build_dir
 
 ### 2026-12-04 跃迁接口批次
 
-- **范围。** Suite `00661c0b`，三个目标目录起初干净。核对常规及相位入口的共享串行驱动、MPI 多极选项广播、跨态描述符与径向输入、振幅求和及 CSV 列。删除旧过程名、修订记录及名不副实的径向网格说明。MPI 轨道重叠例程逐对计算同 `κ` 的重叠，结果存于局部变量。串行例程逐对打印。 [常规跃迁](../../src/apps/transition/README.md) · [MPI 跃迁](../../src/apps/transition_mpi/README.md) · [带符号矩阵元](../../src/apps/transition_phase/README.md)
+- **范围。** Suite `00661c0b`，三个目标目录起初干净。核对常规及相位入口的共享串行驱动、MPI 多极选项广播、跨态描述符与径向输入、振幅求和及 CSV 列。删除旧过程名、修订记录及名不副实的径向网格说明。MPI 轨道重叠例程逐对计算同 `κ` 的重叠，结果存于局部变量。串行例程逐对打印。 [常规跃迁](../../src/apps/transition/README.md) · [MPI 跃迁](../../src/apps/transition/mpi/README.md) · [带符号矩阵元](../../src/apps/transition/serial/phase.md)
 - **对照与诊断。** 逐文件比对 10 份 Fortran 源码，8 份只修改注释。有效语句、续行和字符串一致，构建及脚本文件逐字节一致。Check 与 Audit 各有一条原有 `mpi_logical` 未使用警告，从 `28:12` 移到 `24:12`，类型、消息和次数一致。同步 8 个源码摘要。现有完整矩阵基线仍含已迁库的旧跃迁条目，且尚未纳入这条清理前即存在的警告。完整覆盖和预算留待配置矩阵复核。
 
 ### 2026-12-04 能级和 LSJ 后处理批次

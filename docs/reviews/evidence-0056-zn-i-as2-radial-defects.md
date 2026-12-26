@@ -10,11 +10,11 @@ RelAtom `c53e54c` 加 E1–E3 工作树。复读[证据 0055](evidence-0055-zn-i
 
 ## 1. 同一轮中测量了什么
 
-[改善轨道](../../src/apps/mcdhf/improve_orbital.f90)先建立势和延迟修正，
-[方法 3](../../src/lib/mcdhf_common/solve_radial_orbital.f90)用当前轨道估计束缚能参数，
+[改善轨道](../../src/apps/mcdhf/serial/improve_orbital.f90)先建立势和延迟修正，
+[方法 3](../../src/apps/mcdhf/common/solve_radial_orbital.f90)用当前轨道估计束缚能参数，
 组合齐次解及非齐次解以消除匹配点的 Q 跳变。方法 3 不执行方法 2、4 的范数变分步骤。
-[原始自洽误差](../../src/lib/mcdhf_common/evaluate_radial_self_consistency.f90)在归一化、阻尼和
-[同 κ 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)之前计算。
+[原始自洽误差](../../src/apps/mcdhf/common/evaluate_radial_self_consistency.f90)在归一化、阻尼和
+[同 κ 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)之前计算。
 
 设 $z=(P,Q)$ 为更新前轨道，$u$ 为有源试探解，$n$ 为其生产求积范数，$v=u/n$。
 记 $p(w)=\max_j(|w_{P,j}|+|w_{Q,j}|)$，取旧轨道与试探解的公共网格。
@@ -59,7 +59,7 @@ $z\simeq\mathcal C(T(z))$。这允许 $T(z)-z$ 有稳定的尺度和约束方向
 
 ## 2. 两条独立于更新步长的方程检查
 
-[只读内核](../../src/lib/wavefunction_quality/radial_equation_defects.f90)的 `evaluate_radial_defects`
+[只读内核](../../src/apps/mcdhf/common/radial_equation_defects.f90)的 `evaluate_radial_defects`
 接收从原点至有效末端 $N$ 的半径、$r'=dr/dt$、步长 $h$、光速 $c$、κ、正号束缚能参数
 $\epsilon$、两列 P/Q、直接势 $Y$ 和两列完整交换源 $X$。它不调用轨道求解器，不读取全局 SCF 状态。
 `defect_measure` 保留逐点两分量、峰值索引、分子、归一化尺度和相对值。调用方必须检查 `available`。
@@ -69,11 +69,11 @@ $\epsilon$、两列 P/Q、直接势 $Y$ 和两列完整交换源 $X$。它不调
 
 1. 使用同一轮最终 P、Q、混合系数、目标根和归一化权重，核对核模型、网格、角系数分片、冻结集合和乘子策略。
    保存的轨道能量参数与 EOL 能量、各态总能量分别处理。
-2. 在同一份只读状态上重建密度、占据、约束对和[拉格朗日乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)。
-   每条轨道都从该状态建立[直接势、交换源、非对角项和约束项](../../src/apps/mcdhf/build_orbital_potential.f90)。
-   [MPI](../../src/apps/mcdhf_mpi/build_orbital_potential_mpi.f90) 使用归约后的场，避免重复叠加公共项。
+2. 在同一份只读状态上重建密度、占据、约束对和[拉格朗日乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)。
+   每条轨道都从该状态建立[直接势、交换源、非对角项和约束项](../../src/apps/mcdhf/serial/build_orbital_potential.f90)。
+   [MPI](../../src/apps/mcdhf/mpi/build_orbital_potential_mpi.f90) 使用归约后的场，避免重复叠加公共项。
    不能把逐条改善期间各自使用的势拼成一份轮末状态。
-3. 先代入文件的 $\epsilon$，再在副本上用[轮末势重估](../../src/lib/mcdhf_common/solve_radial_eigenvalue.f90)
+3. 先代入文件的 $\epsilon$，再在副本上用[轮末势重估](../../src/apps/mcdhf/common/solve_radial_eigenvalue.f90)
    并独立报告两套结果。固定其余输入时，改变参数 $\delta\epsilon$ 引起
    $c\,\delta f=(Q,-P)^T\delta\epsilon$。这可用于区分能量参数滞后和其余形状误差。
 4. 比较顺序应对轨道遍历次序不敏感。重建后的结果必须与同检查点直接导出的场核对，且不写回生产状态。
@@ -81,7 +81,7 @@ $\epsilon$、两列 P/Q、直接势 $Y$ 和两列完整交换源 $X$。它不调
 
 ### 离散缺陷和导数残差
 
-按[系数](../../src/lib/core/radial_dirac_coefficients.f90)和[源项](../../src/lib/mcdhf_common/build_radial_inhomogeneous_terms.f90)
+按[系数](../../src/lib/core/radial_dirac_coefficients.f90)和[源项](../../src/apps/mcdhf/common/build_radial_inhomogeneous_terms.f90)
 的符号约定，定义连续方程右端
 
 $$
@@ -91,7 +91,7 @@ $$
 
 - **离散检查**在 $i=3,\ldots,N-1$ 计算
   $e_i=z_{i+1}-z_i-\tfrac h2(r'_iF_i+r'_{i+1}F_{i+1})-D_i[z]$。
-  [延迟修正](../../src/lib/mcdhf_common/calculate_deferred_corrections.f90)用被检轨道重算，最后两个区间为零。
+  [延迟修正](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90)用被检轨道重算，最后两个区间为零。
   分母按 [Plan 0019 §4.4](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#44-径向方程残差独立于试解步长)
   使用两端矩阵项范数与源项范数之和。
 - **导数检查**在 $i=7,\ldots,N-6$ 用 13 点中心模板计算 $f_i=(D_{13} z)_i/(h r'_i)-F_i$，
@@ -117,7 +117,7 @@ $$
 
 ## 3. 是否可跳过一条轨道
 
-[当前 SCF](../../src/apps/mcdhf/run_scf_iterations.f90) 的能量条件作用于整个 EOL 泛函。
+[当前 SCF](../../src/apps/mcdhf/serial/run_scf_iterations.f90) 的能量条件作用于整个 EOL 泛函。
 它不判断单条轨道的束缚能参数是否稳定。即使另外检查参数变化，其他轨道、密度、权重或乘子改变后，
 旧势下的通过记录也不能替代新势下的检查。
 

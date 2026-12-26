@@ -20,7 +20,7 @@ class AcceptanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_roster(features, targets, tests - {"core_quadrature"})
             with self.assertRaises(ValueError):
-                check_roster(features, targets - {"grasp_shared"}, tests)
+                check_roster(features, targets - {"relatom_base"}, tests)
 
     def test_mcdhf_source_checks_are_required_even_without_app_targets(self) -> None:
         targets, tests = requirements(set())
@@ -82,7 +82,7 @@ class AcceptanceTests(unittest.TestCase):
                     check_junit(path, {"a"})
 
     def test_openmp_does_not_leak_into_angular_or_shared_libraries(self) -> None:
-        for target in ("spin-angular", "spin-angular_mpi", "core", "grasp_shared", "spin_angular"):
+        for target in ("spin-angular", "spin-angular_mpi", "core", "relatom_base", "spin_angular"):
             command = {"file": "source.f90", "arguments": ["gfortran-15", "-fopenmp", "-c", "source.f90",
                        "-o", f"CMakeFiles/{target}.dir/source.f90.o"]}
             with self.subTest(target=target), self.assertRaises(ValueError):

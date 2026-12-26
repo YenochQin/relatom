@@ -28,8 +28,7 @@ contains
     end subroutine
 
     subroutine report_property_inputs(report, state, from_ci, mixing, higher_order, ordering)
-        use hamiltonian_correction_flags, only: use_first_order_csf_perturbation
-        use first_order_csf_cutoffs, only: first_order_csf_cutoff
+        use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
         type(terminal_report), intent(inout) :: report
         character(*), intent(in) :: state
         logical, intent(in) :: from_ci

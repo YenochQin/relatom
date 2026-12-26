@@ -12,7 +12,7 @@
 
 - 自由格式每行至多 132 字符，每条语句至多 255 个续行。JJ2LSJ 大表用私有分段常量拼接。
 - 工作实数转换使用 `real(value, kind=real64)` 和泛型内在函数。DSYEV 与其他 LP64 入口共用
-  [数学库接口](../../src/lib/grasp_shared/blas_lapack_interfaces.f90)。
+  [数学库接口](../../src/lib/relatom_base/blas_lapack_interfaces.f90)。
 - 必需文件和可选缓存分开处理。MPI 初始化时注册文件失败终止回调。复用完成记录关闭后通过
   [POSIX 服务](../../src/lib/core/posix_services.f90)重命名发布。文件名与二进制布局不变。
 - SCF 入口重置首次调用标志和 MPI 阻尼历史。径向网格通过 `initialize_radial_grid` 重建时
@@ -97,7 +97,7 @@
 `origin_parameters`、`last_grid_index`。直接访问旧字段的外部调用方须更新导入和字段访问，
 使用新版 `.mod` 和库重新编译链接。手动分配波函数的调用方使用
 `allocate_radial_orbital_set(orbitals, orbital_count, status)`，检查 `status`，并在使用结束时释放实例。
-[存储实现](../../src/lib/grasp_shared/radial_wavefunctions.f90)
+[存储实现](../../src/lib/relatom_base/radial_wavefunctions.f90)
 
 ## 已实施的输入、数值及接口修复
 
@@ -141,12 +141,12 @@ Ni/Zn 初始轨道有浮点末位变化，不能据此宣称所有输出逐字�
 
 历史告警预算覆盖缺口仍单列，不能以 CTest 通过代替告警门禁或物理验收。
 逐项复核结果见[归档的静态诊断记录](../archive/plan-0004-f2018-follow-up-validation.md)。
-[警告基线](../reference/f2018/evidence-0019-gnu16-warning-baseline.md)登记风险，不将已有诊断视为安全豁免。
+[警告基线](../reference/f2018/evidence-0124-gnu16-application-layout.md)登记风险，不将已有诊断视为安全豁免。
 
 ## 来源校验
 
 2026-12-26 起，日常验收把原始导入记录与现行工程结构分开检查。所有构建配置都在
-[必测清单](../../test/f2018/required.json)中保留以下两项。
+[必测清单](../../test/f2018/required.json)中的 `application_source_ownership` 核对各应用的源码提供方，`base_library_upgrade` 验证升级安装与外部链接。MCDHF 还保留以下两项专项检查。
 
 1. [`f2018_mcdhf_source_layout`](../../test/rmcdhf/check_source_layout.py) 核对
    [原始 RMCDHF 清单](../reference/rmcdhf_upstream_snapshot.json)与
@@ -160,9 +160,9 @@ Ni/Zn 初始轨道有浮点末位变化，不能据此宣称所有输出逐字�
 
 | 目标 | 源码归属 | 启用条件 |
 | --- | --- | --- |
-| `rmcdhf_common` | `src/lib/mcdhf_common/`，含 `solve_radial_orbital.f90` | 始终启用 |
-| `mcdhf` | `src/apps/mcdhf/`，入口为 `rmcdhf_main.f90` | 启用串行应用 |
-| `mcdhf_mpi` | `src/apps/mcdhf_mpi/`，入口为 `rmcdhf_mpi_main.f90` | 已配置 MPI 模块 |
+| `rmcdhf_common` | `src/apps/mcdhf/common/`，含 `solve_radial_orbital.f90` | 始终启用 |
+| `mcdhf` | `src/apps/mcdhf/serial/`，入口为 `rmcdhf_main.f90` | 启用串行应用 |
+| `mcdhf_mpi` | `src/apps/mcdhf/mpi/`，入口为 `rmcdhf_mpi_main.f90` | 已配置 MPI 模块 |
 
 源码范围按上述目标的编译记录核对。其他目标生成的源文件、测试驱动对求解器源文件的复用不参与集合比较。
 [运行方法](../../test/rmcdhf/README.md#source-checks)及[三项归档测试的复现步骤](../../test/archive/README.md)分别维护。

@@ -53,8 +53,8 @@ A(k+1)/η_interior 分别为 0.20038–0.20039、0.05027–0.05031、0.10037–0
 
 ## 3. 裁尾顺序带来的平台
 
-[生产混合](../../src/lib/mcdhf_common/damp_orbital_update.f90)先混合并归一，再按阈值裁尾，
-[同 κ 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)后再次检查末点。
+[生产混合](../../src/apps/mcdhf/common/damp_orbital_update.f90)先混合并归一，再按阈值裁尾，
+[同 κ 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)后再次检查末点。
 在保存末点外旧轨道为零，新尾部在混合时先乘 1−α。独立无阻尼试解直接裁尾，两个操作的次序会改变保留点。
 
 下表对齐 115 的倒数第二轮与 114 的最后一次生产更新。长度依次为保存、独立裁后、下一轮混合裁后、

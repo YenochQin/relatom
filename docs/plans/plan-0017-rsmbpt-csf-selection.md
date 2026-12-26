@@ -25,7 +25,7 @@ $$
 
 ## 一、把选择放在 MCDHF 的哪一步
 
-[串行入口](../../src/apps/mcdhf/rmcdhf_main.f90)先连接角系数、读取基组与初始轨道，再调用 [run_scf_iterations](../../src/apps/mcdhf/run_scf_iterations.f90)。当前 EOL 在第一次轨道更新前求一次分块本征问题，每轮轨道更新后再次求解并更新混合系数。拟把两处调用统一为“在当前轨道上评分、选组态、求混合系数”的过程。先在串行 EOL 中验证每次完整轨道扫描后重选一次的方案。该粒度是 RelAtom 的实现选择，论文未规定单次求解器调用内的扫描次数。
+[串行入口](../../src/apps/mcdhf/serial/rmcdhf_main.f90)先连接角系数、读取基组与初始轨道，再调用 [run_scf_iterations](../../src/apps/mcdhf/serial/run_scf_iterations.f90)。当前 EOL 在第一次轨道更新前求一次分块本征问题，每轮轨道更新后再次求解并更新混合系数。拟把两处调用统一为“在当前轨道上评分、选组态、求混合系数”的过程。先在串行 EOL 中验证每次完整轨道扫描后重选一次的方案。该粒度是 RelAtom 的实现选择，论文未规定单次求解器调用内的扫描次数。
 
 | 时点 | 拟加入的操作 | 必须保持的条件 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ $$
    {\overline E(K';\phi_n)-\overline E(K_i;\phi_n)}.
    $$
 
-   $i$ 是参考 CSF，$a$ 是同一对称性块中的候选 CSF。按[现有矩阵装配](../../src/apps/mcdhf/assemble_hamiltonian_block.f90)核对 Coulomb 角系数与 Slater 积分，先累加同一矩阵元的各项，再取模平方。核对普通矩阵元与约化矩阵元约定。组态平均能量先用未平移的对角元计算并记录平均集合。不得使用求解器为改善条件数减去的块平均值充当组态分母。
+   $i$ 是参考 CSF，$a$ 是同一对称性块中的候选 CSF。按[现有矩阵装配](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90)核对 Coulomb 角系数与 Slater 积分，先累加同一矩阵元的各项，再取模平方。核对普通矩阵元与约化矩阵元约定。组态平均能量先用未平移的对角元计算并记录平均集合。不得使用求解器为改善条件数减去的块平均值充当组态分母。
 3. 试验规则为各参考分别按 $|d_i|$ 降序取达到指定份额的前缀，保留边界并列项，再对参考取并集。各目标根的 EOL 权重仍用于原有轨道优化。记录每个参考的贡献、分母、去重和入选理由。此合并规则须单独验证，不能宣称复现了作者的多态处理。
 4. 分母非正、近简并、平均集合为空或总评分为零时保留相应候选并报告。若筛选使可变轨道失去变分支持或无法求出请求的根，回退该块到完整集合并记录原因。分母保护值和物理误差预算均需在验收前明确。
 5. 扩展到 VV、C、CV、CC 时逐类对照式（31），覆盖非对角耦合、交换、重耦合和三粒子项。在同一组轨道上逐组态比较显式求和与张量实现，记录尚未覆盖的激发类型。完成这些检查后再将结果标为完整关联方案。
@@ -54,11 +54,11 @@ $$
 
 首版建议固定完整候选池的 [V3 描述符](../implemented/design-0001-native-csf-descriptors.md)和匹配的 [spin-angular 数据](../implemented/design-0034-cache-restart-mcp-names.md)，在内存中建立每块原始行号与入选行号的双向映射。这样允许组态重新入选，也能保留现有输入与输出的身份关系。代价是仍需准备完整角系数和读取候选数据，首版不承诺减少这部分成本。
 
-- **分块求解。** 在[分块组装与对角化](../../src/apps/mcdhf/solve_hamiltonian_blocks.f90)中按入选行列形成紧凑子矩阵，重建稀疏偏移、对角位置、能量平移和求根尺寸。删除落选自由度，避免在全矩阵留下伪零本征值。首版允许先装配完整小块再提取子矩阵，之后评估按需装配。
-- **系数和轨道势。** 将入选本征向量散射回原始 CSF 顺序，落选分量严格置零。核查[混合更新](../../src/apps/mcdhf/update_scf_mixing.f90)、[密度矩阵元](../../src/lib/mcdhf_common/csf_density_matrix_element.f90)、[轨道势系数](../../src/apps/mcdhf/assemble_orbital_potential_coefficients.f90)和[拉格朗日乘子](../../src/apps/mcdhf/calculate_lagrange_multipliers.f90)。在额外一轮轨道更新前，比较显式小基组和投影实现得到的密度、直接势、交换势与乘子。
+- **分块求解。** 在[分块组装与对角化](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)中按入选行列形成紧凑子矩阵，重建稀疏偏移、对角位置、能量平移和求根尺寸。删除落选自由度，避免在全矩阵留下伪零本征值。首版允许先装配完整小块再提取子矩阵，之后评估按需装配。
+- **系数和轨道势。** 将入选本征向量散射回原始 CSF 顺序，落选分量严格置零。核查[混合更新](../../src/apps/mcdhf/serial/update_scf_mixing.f90)、[密度矩阵元](../../src/apps/mcdhf/common/csf_density_matrix_element.f90)、[轨道势系数](../../src/apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90)和[拉格朗日乘子](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90)。在额外一轮轨道更新前，比较显式小基组和投影实现得到的密度、直接势、交换势与乘子。
 - **换组态和换根。** 集合变化时首版重新初始化 Davidson 子空间，清除旧系数阻尼历史并重算占据及依赖密度的缓存。用共同 CSF 上的系数和主成分诊断根交换。跨不同轨道的系数点积只能作诊断，出现歧义时标记未决，不静默交换目标权重。
 - **收敛与输出。** 记录每轮自洽残差、NORM−1、EOL 能量、每块新增和删除的 CSF 身份。保留现有 SCF 判据并检查集合稳定、目标根一致和轨道残差。等数量换组态仍算变化。反复交替或超过迭代上限时报告未收敛。最终 `name.wfn`、原始基组顺序的 `name.mix` 与选择清单须对应同一轮。关闭功能时保持原路径和文件格式。
-- **MPI。** 在[并行循环](../../src/apps/mcdhf_mpi/run_scf_iterations_mpi.f90)同步每块评分与确定性选择，核对各 rank 的映射、分片和全局维度。沿用现有收缩释放时点，换空间后重建[密度收缩](../../src/apps/mcdhf_mpi/mcp_density_contractions.f90)。覆盖空分区、边界并列和单个 rank 输入失败。
+- **MPI。** 在[并行循环](../../src/apps/mcdhf/mpi/run_scf_iterations_mpi.f90)同步每块评分与确定性选择，核对各 rank 的映射、分片和全局维度。沿用现有收缩释放时点，换空间后重建[密度收缩](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)。覆盖空分区、边界并列和单个 rank 输入失败。
 
 ## 三、分层轨道优化与验收
 

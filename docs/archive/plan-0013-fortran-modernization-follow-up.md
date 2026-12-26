@@ -10,14 +10,14 @@
 
 | 核查项 | 已核实的迁移与现状 | 后续处理 |
 | --- | --- | --- |
-| `COMMON` → 模块 | 当前 0 条。上游径向网格已经使用 `grid_C` 模块。历史基线余下的 6 条位于 CSFG 源码和工具，随 `4c17db6` 退役。 | 延用现行共享模块。模块内相关数据的封装见第四步。[径向网格状态](../../src/lib/grasp_shared/radial_grid_state.f90) |
+| `COMMON` → 模块 | 当前 0 条。上游径向网格已经使用 `grid_C` 模块。历史基线余下的 6 条位于 CSFG 源码和工具，随 `4c17db6` 退役。 | 延用现行共享模块。模块内相关数据的封装见第四步。[径向网格状态](../../src/lib/relatom_base/radial_grid_state.f90) |
 | `GOTO` → 结构化控制流 | 历史基线有 1,871 条跳转，当前为 0。库和应用的两组风格检查均已通过。 | 继续运行已有的标签、跳转和带标签 I/O 检查。[检查实现](../../test/f2018/check_fortran_source_style.py) |
-| Cray Pointer → 标准存储 | 两个基线均未检出 Cray 的 `pointer (地址, 对象)` 声明。`fe0f098` 移除了旧分配包装，使用原生分配和 `move_alloc`。 | MPI 共享窗口由 MPI 管理，其 Fortran 数组视图继续使用标准指针及 `c_f_pointer`。[数组扩容](../../src/lib/grasp_shared/atomic_calculation_state.f90) · [窗口及视图](../../src/lib/mpi/mpi_shared_csf_descriptors.f90) |
-| `DOUBLE PRECISION` → `real(real64)` | 历史基线有 42 条 `DOUBLE PRECISION` 语句，也广泛使用 `real(double)`。当前两种写法均为 0，399 个文件使用 `real(real64)`。`974f0e8` 可追溯 FICAL 的声明替换。 | 精度随接口约定。LAPACK 的 `SLAMCH` 返回 `real32`，`DLAMCH` 返回 `real64`。[外部接口](../../src/lib/grasp_shared/blas_lapack_interfaces.f90) |
+| Cray Pointer → 标准存储 | 两个基线均未检出 Cray 的 `pointer (地址, 对象)` 声明。`fe0f098` 移除了旧分配包装，使用原生分配和 `move_alloc`。 | MPI 共享窗口由 MPI 管理，其 Fortran 数组视图继续使用标准指针及 `c_f_pointer`。[数组扩容](../../src/lib/relatom_base/atomic_calculation_state.f90) · [窗口及视图](../../src/lib/mpi/mpi_shared_csf_descriptors.f90) |
+| `DOUBLE PRECISION` → `real(real64)` | 历史基线有 42 条 `DOUBLE PRECISION` 语句，也广泛使用 `real(double)`。当前两种写法均为 0，399 个文件使用 `real(real64)`。`974f0e8` 可追溯 FICAL 的声明替换。 | 精度随接口约定。LAPACK 的 `SLAMCH` 返回 `real32`，`DLAMCH` 返回 `real64`。[外部接口](../../src/lib/relatom_base/blas_lapack_interfaces.f90) |
 | 隐式声明 → `implicit none` | 654 个文件的顶层程序单元均有 `implicit none (type, external)`。基线的 38 个独立接口体中有 21 个缺少本地声明。 | 21 处已补齐，新增接口纳入按作用域的检查。 |
 | 手动长度 → 假定形状和 `size()` | 波函数记录读取已经从 `radii(:)` 推导长度。基线的三个插值入口从调用方接收同一组数组及其长度。 | 三个插值入口现从 `size(source_radial_grid)` 取长度。文件记录长度、MPI 消息计数、有效点数和工作区容量各有独立含义。[已有的假定形状接口](../../src/lib/core/radial_wavefunction_format.f90) |
-| 分散变量 → 派生类型 | 基线已有 38 个派生类型。`shared_csf_pool` 集中管理窗口、数组视图与生命周期。三套径向波函数各用一组模块变量。 | 第四步核定所有权后，当前、初态、末态各迁入一个 `radial_orbital_set` 实例。[径向波函数声明](../../src/lib/grasp_shared/radial_wavefunctions.f90) |
-| 手写循环 → 数组运算或 `do concurrent` | `d704dd4` 引入数组切片、`dot_product` 和 `transpose`，现行源码有 0 处 `do concurrent`。 | Davidson 正交化的两处分量循环已改为数组切片，继续按列顺序更新。[数组内积实例](../../src/lib/biorthogonal_common/factor_lower_upper.f90) |
+| 分散变量 → 派生类型 | 基线已有 38 个派生类型。`shared_csf_pool` 集中管理窗口、数组视图与生命周期。三套径向波函数各用一组模块变量。 | 第四步核定所有权后，当前、初态、末态各迁入一个 `radial_orbital_set` 实例。[径向波函数声明](../../src/lib/relatom_base/radial_wavefunctions.f90) |
+| 手写循环 → 数组运算或 `do concurrent` | `d704dd4` 引入数组切片、`dot_product` 和 `transpose`，现行源码有 0 处 `do concurrent`。 | Davidson 正交化的两处分量循环已改为数组切片，继续按列顺序更新。[数组内积实例](../../src/apps/biorthtransform/common/factor_lower_upper.f90) |
 
 ## 第一步 · 补齐 21 个接口体的显式声明
 
@@ -28,8 +28,8 @@
 | [csf_descriptor_c_bindings.f90](../../src/lib/core/csf_descriptor_c_bindings.f90) | 12 | 全部 `rust_descriptor_*` C 绑定 |
 | [state_file_services.f90](../../src/lib/core/state_file_services.f90) | 6 | `verify_block_rows` 回调，以及 `file_sha256`、`rci_header_sha256`、`hash_block_rows`、`lock_state_files`、`unlock_state_files` |
 | [mpi_indexed_mcp.f90](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/lib/mpi/mpi_indexed_mcp.f90) | 1 | `rename_shard` |
-| [transition_angular_generation.f90](../../src/lib/transition_common/transition_angular_generation.f90) | 1 | `sum_angular_sort_counts` |
-| [transition_level_pairs.f90](../../src/lib/transition_common/transition_level_pairs.f90) | 1 | `sum_amplitudes` |
+| [transition_angular_generation.f90](../../src/apps/transition/common/transition_angular_generation.f90) | 1 | `sum_angular_sort_counts` |
+| [transition_level_pairs.f90](../../src/apps/transition/common/transition_level_pairs.f90) | 1 | `sum_amplitudes` |
 
 核查时已将这 21 个接口体抽到临时夹具，加入声明后均通过 GNU Fortran 16.2.1 的 F2018 语法检查，现有形参和函数结果均有显式类型。正式修改只需补声明，逐项对照 `bind(C)` 名称、kind、`value`、形状和回调签名。
 
@@ -46,11 +46,11 @@
 | 待改过程 | 须一并核对的生产调用方 |
 | --- | --- |
 | [interpolate_radial_orbital](../../src/lib/core/radial_orbital_interpolation.f90) | [已保存轨道估计](../../src/apps/wfn-estimator/estimate_from_saved_orbitals.f90)、[串行波函数读取](../../src/lib/core/radial_wavefunction_records.f90)、[MPI 波函数读取](../../src/lib/mpi/mpi_radial_wavefunction_reader.f90) |
-| [interpolate_initial_orbital](../../src/lib/biorthogonal_common/interpolate_initial_orbital.f90) | [双正交初态读取](../../src/lib/biorthogonal_common/biorthogonal_initial_wavefunction_input.f90) |
-| [interpolate_final_orbital](../../src/lib/biorthogonal_common/interpolate_final_orbital.f90) | [双正交末态读取](../../src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90) |
+| [interpolate_initial_orbital](../../src/apps/biorthtransform/common/interpolate_initial_orbital.f90) | [双正交初态读取](../../src/apps/biorthtransform/common/biorthogonal_initial_wavefunction_input.f90) |
+| [interpolate_final_orbital](../../src/apps/biorthtransform/common/interpolate_final_orbital.f90) | [双正交末态读取](../../src/apps/biorthtransform/common/biorthogonal_final_wavefunction_input.f90) |
 
 1. 五处调用均按文件中该轨道的点数分配大分量、小分量和源网格。在新接口中把三个输入形参改为 `(:)`，从 `size(source_radial_grid)` 取得有效长度，首次索引前检查三者等长及现行入口要求的最小点数。向容量较大的工作数组传参时，由调用方传入有效切片。
-2. 文件头的点数仍用于读入、分配及 MPI 广播。目标网格使用 `radial_point_count`，各轨道使用自己的末端索引。默认 `max_radial_points` 为 590，网格工作区另含 10 点，将 `size(radial_grid)` 当作有效点数会读到额外工作点。[容量定义](../../src/lib/grasp_shared/cal_constants.f90)
+2. 文件头的点数仍用于读入、分配及 MPI 广播。目标网格使用 `radial_point_count`，各轨道使用自己的末端索引。默认 `max_radial_points` 为 590，网格工作区另含 10 点，将 `size(radial_grid)` 当作有效点数会读到额外工作点。[容量定义](../../src/lib/relatom_base/cal_constants.f90)
 3. 这三个模块随库安装。`(*)` 改为 `(:)` 会改变传参方式，删去长度参数也会改变源码调用。迁移前盘点外部消费者。需要维持现有接口时，保留旧签名并将有效切片转交新实现，五处仓内调用使用新接口。若作为公开接口变更交付，同步说明新签名及重新编译要求。[模块安装规则](../../CMakeLists.txt)
 
 **验收。** 用同一输入比较基线和候选的逐轨道大、小分量、原点系数、最后有效点，以及插值后、归一化前的范数平方。至少覆盖同网格、需要插值的不同网格、两轨道点数不同，以及初末态轨道顺序不同的情况。用长度不匹配的调用确认在访问数组前得到诊断，MPI 路径沿用既有的错误传播。普通插值按源长度限制最多 13 个节点，双正交版本另有选点逻辑，短网格先记录各自基线行为。复用已有夹具，仅补足它们未触及的分支。[双正交原点夹具](../../test/f2018/biorthogonal_origin_exponents.f90) · [双正交状态夹具](../../test/test_biorthogonal_states.py)
@@ -86,7 +86,7 @@ Check 配置下，冷启动两根的残差分别为 `6.560e-13`、`6.557e-13`，
 
 ## 第四步 · 核定径向波函数的所有权，再决定封装范围
 
-1. 从 `radial_wavefunctions` 的当前、初态、末态三套字段出发，逐套列出大分量、小分量、原点系数和末端索引的分配方、写入方、只读消费者及释放方。优先核对初末态同时存活、读入失败、CI 重启和重复载入时的所有权。重点入口见[双正交初态读取](../../src/lib/biorthogonal_common/biorthogonal_initial_wavefunction_input.f90)、[跃迁矩阵元](../../src/lib/transition_common/single_particle_transition_element.f90) 和 [CI 重启记录](../../src/lib/ci-solver_common/rci_restart_records.f90)。
+1. 从 `radial_wavefunctions` 的当前、初态、末态三套字段出发，逐套列出大分量、小分量、原点系数和末端索引的分配方、写入方、只读消费者及释放方。优先核对初末态同时存活、读入失败、CI 重启和重复载入时的所有权。重点入口见[双正交初态读取](../../src/apps/biorthtransform/common/biorthogonal_initial_wavefunction_input.f90)、[跃迁矩阵元](../../src/apps/transition/common/single_particle_transition_element.f90) 和 [CI 重启记录](../../src/apps/ci-solver/common/rci_restart_records.f90)。
 2. 若一组字段具有共同生命周期，先在一个完整调用链试用“一个轨道集一个实例”的派生类型，将原点系数和末端索引与该集的大、小分量一同传递。将网格点保留为第一维、轨道保留为第二维。确认由实例独占的存储可用 `allocatable`，实际存在的别名须标明目标和有效期。逐批迁移读写双方，使每份数据始终只有一个权威副本。
 3. 本步的首项交付是所有权清单和带依据的设计决定。如果封装需要改变已安装模块的公共字段，先列出受影响的应用与外部接口，再确定迁移批次。若现有分组更适合消费者，在清单中注明具体路径和保留理由。
 
@@ -99,9 +99,9 @@ Check 配置下，冷启动两根的残差分别为 `6.560e-13`、`6.557e-13`，
 
 | 轨道集 | 分配和写入 | 读取和释放 |
 | --- | --- | --- |
-| 当前态 | [波函数估计](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90)、[串行读入](../../src/lib/core/radial_wavefunction_records.f90)、[MPI 读入](../../src/lib/mpi/mpi_radial_wavefunction_reader.f90)及[串行和 MPI 的 CI 重启恢复](../../src/lib/ci-solver_common/rci_restart_records.f90)分别分配分量。读入或插值填入四个字段。MCDHF 的[阻尼更新](../../src/lib/mcdhf_common/damp_orbital_update.f90)和[同 `kappa` 正交化](../../src/lib/mcdhf_common/orthogonalize_same_kappa_orbitals.f90)、RDENSITY 的[自然轨道](../../src/apps/radial-density/density_calculation.f90)会原地更新这组数据。 | [波函数写出](../../src/lib/core/radial_wavefunction_format.f90)、CI 重启写出、径向积分、QED、超精细结构和同位素位移读取数据。波函数估计写出后释放分量，CI 在串行和 MPI 的 `solve_hamiltonian_blocks` 中释放。MCDHF 和其他性质程序使用至进程结束。 |
-| 初态 | [双正交读入](../../src/lib/biorthogonal_common/biorthogonal_initial_wavefunction_input.f90)按 `(n, kappa)` 匹配并在共同网格上插值，按 `kappa` 分组保存。另一个入口是[跃迁读入](../../src/lib/transition_common/transition_initial_wavefunction_input.f90)，它直接复制输入网格上的分量。串行和 MPI 双正交主程序将分量传给 `transform_orbital_sets` 原地旋转。 | [初态自积分](../../src/lib/biorthogonal_common/initial_state_radial_integral.f90)、[跨态重叠](../../src/lib/core/weighted_radial_overlap.f90)、[波函数写出](../../src/lib/biorthogonal_common/write_transformed_radial_wavefunctions.f90)和[跃迁矩阵元](../../src/lib/transition_common/single_particle_transition_element.f90)读取。基线应用使用至进程结束，原点夹具在再次读入前显式释放。 |
-| 末态 | [双正交读入](../../src/lib/biorthogonal_common/biorthogonal_final_wavefunction_input.f90)和[跃迁读入](../../src/lib/transition_common/transition_final_wavefunction_input.f90)各自分配全套分量，旋转使用末态自己的分量。载入末态时初态仍然存活。 | [末态自积分](../../src/lib/biorthogonal_common/final_state_radial_integral.f90)和相同的跨态重叠、波函数写出及跃迁矩阵元读取末态。释放时点与初态相同。 |
+| 当前态 | [波函数估计](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90)、[串行读入](../../src/lib/core/radial_wavefunction_records.f90)、[MPI 读入](../../src/lib/mpi/mpi_radial_wavefunction_reader.f90)及[串行和 MPI 的 CI 重启恢复](../../src/apps/ci-solver/common/rci_restart_records.f90)分别分配分量。读入或插值填入四个字段。MCDHF 的[阻尼更新](../../src/apps/mcdhf/common/damp_orbital_update.f90)和[同 `kappa` 正交化](../../src/apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90)、RDENSITY 的[自然轨道](../../src/apps/radial-density/common/density_calculation.f90)会原地更新这组数据。 | [波函数写出](../../src/lib/core/radial_wavefunction_format.f90)、CI 重启写出、径向积分、QED、超精细结构和同位素位移读取数据。波函数估计写出后释放分量，CI 在串行和 MPI 的 `solve_hamiltonian_blocks` 中释放。MCDHF 和其他性质程序使用至进程结束。 |
+| 初态 | [双正交读入](../../src/apps/biorthtransform/common/biorthogonal_initial_wavefunction_input.f90)按 `(n, kappa)` 匹配并在共同网格上插值，按 `kappa` 分组保存。另一个入口是[跃迁读入](../../src/apps/transition/common/transition_initial_wavefunction_input.f90)，它直接复制输入网格上的分量。串行和 MPI 双正交主程序将分量传给 `transform_orbital_sets` 原地旋转。 | [初态自积分](../../src/apps/biorthtransform/common/initial_state_radial_integral.f90)、[跨态重叠](../../src/lib/core/weighted_radial_overlap.f90)、[波函数写出](../../src/apps/biorthtransform/common/write_transformed_radial_wavefunctions.f90)和[跃迁矩阵元](../../src/apps/transition/common/single_particle_transition_element.f90)读取。基线应用使用至进程结束，原点夹具在再次读入前显式释放。 |
+| 末态 | [双正交读入](../../src/apps/biorthtransform/common/biorthogonal_final_wavefunction_input.f90)和[跃迁读入](../../src/apps/transition/common/transition_final_wavefunction_input.f90)各自分配全套分量，旋转使用末态自己的分量。载入末态时初态仍然存活。 | [末态自积分](../../src/apps/biorthtransform/common/final_state_radial_integral.f90)和相同的跨态重叠、波函数写出及跃迁矩阵元读取末态。释放时点与初态相同。 |
 
 三套轨道全部迁移到 `radial_orbital_set`。每套的四个字段有共同的生命周期，仓内未发现指针赋值或
 跨过程保存的别名。每个实例保存两块按「网格点、轨道」排列的可分配数组，以及各轨道的原点系数和末端索引。

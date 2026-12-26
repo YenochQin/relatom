@@ -3,8 +3,8 @@ program hydrogenic_limits
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use grasp_parameters, only: max_orbitals
-    use atomic_calculation_state, only: nuclear_charge, electron_count, speed_of_light_au, working_tolerance, &
-        minimum_radial_solver_iterations, pi
+    use atomic_calculation_state, only: nuclear_charge, electron_count, speed_of_light_au, working_tolerance, pi
+    use scf_iteration_state, only: minimum_radial_solver_iterations
     use machine_constants, only: initialize_machine_constants
     use debug_output_settings, only: rmcdhf_debug_flags, general_debug_flags
     use radial_grid_state, only: radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
@@ -16,7 +16,8 @@ program hydrogenic_limits
     use initial_orbital_selection, only: orbital_initialized
     use hydrogenic_screening, only: orbital_screening_constants
     use estimate_hydrogenic_orbitals_interface, only: estimate_hydrogenic_orbitals
-    use scf_radial_potentials, only: large_exchange_source, small_exchange_source, orbital_y_potential
+    use scf_radial_potentials, only: large_exchange_source, small_exchange_source
+    use radial_potential, only: orbital_y_potential
     use orbital_inversion_flags, only: suppress_radial_inversion
     use scf_iteration_state, only: radial_solution_methods, initial_lower_trial_energy_bound
     use estimate_orbital_energy_interface, only: estimate_orbital_energy

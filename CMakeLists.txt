@@ -103,7 +103,7 @@ set(GRASP_COMPILER_ID "${CMAKE_Fortran_COMPILER_ID}" CACHE INTERNAL "Configured 
 #
 # Example:
 #
-#     target_link_libraries_Fortran(rcsfsplit PRIVATE grasp_shared core)
+#     target_link_libraries_Fortran(rcsfsplit PRIVATE relatom_base core)
 #
 set(Fortran_MODULE_DIRECTORY_root ${CMAKE_CURRENT_BINARY_DIR}/modules)
 # Retire the former interfaces when upgrading an existing build or installation.
@@ -180,7 +180,7 @@ message("* LAPACK_LINKER_FLAGS:             ${LAPACK_LINKER_FLAGS}")
 
 # GRASP libraries
 add_subdirectory("rust")
-add_subdirectory("src/lib/grasp_shared")
+add_subdirectory("src/lib/relatom_base")
 add_subdirectory("src/lib/core")
 add_subdirectory("src/lib/davidson_eigensolver")
 add_subdirectory("src/lib/breit_angular_support")
@@ -209,12 +209,12 @@ endif()
 
 message("* GRASP_BUILD_SERIAL_APPS:        ${GRASP_BUILD_SERIAL_APPS}")
 
-add_subdirectory("src/lib/biorthogonal_common")
-add_subdirectory("src/lib/spin-angular_support")
-add_subdirectory("src/lib/ci-solver_common")
-add_subdirectory("src/lib/wavefunction_quality")
-add_subdirectory("src/lib/mcdhf_common")
-add_subdirectory("src/lib/transition_common")
+# Register each family once, independently of its serial and MPI entry points.
+add_subdirectory("src/apps/biorthtransform")
+add_subdirectory("src/apps/spin-angular")
+add_subdirectory("src/apps/ci-solver")
+add_subdirectory("src/apps/mcdhf")
+add_subdirectory("src/apps/transition")
 
 # GRASP application programs
 add_subdirectory("src/apps/nucleus")
@@ -228,17 +228,7 @@ add_subdirectory("src/apps/wavefunction-quality")
 # add_subdirectory("src/apps/rhfszeeman95")
 
 if(GRASP_BUILD_SERIAL_APPS)
-    foreach(app spin-angular wfn-estimator ci-solver biorthtransform
-                transition transition_phase)
-        add_subdirectory("src/apps/${app}")
-    endforeach()
-    add_subdirectory("src/apps/mcdhf")
-endif()
-if(TARGET mpi_module)
-    foreach(app spin-angular_mpi ci-solver_mpi biorthtransform_mpi transition_mpi)
-        add_subdirectory("src/apps/${app}")
-    endforeach()
-    add_subdirectory("src/apps/mcdhf_mpi")
+    add_subdirectory("src/apps/wfn-estimator")
 endif()
 
 # Reject stale opt-in requests after the CSFG source and targets were removed.

@@ -8,12 +8,15 @@ Use fish for all user-facing commands and label shell blocks `fish`.
 
 Applications live in `src/apps/`, shared libraries in `src/lib/`, sample inputs
 and reference outputs in `data/`, and development tests in `test/`.
+For serial and MPI variants use one application root with `common/`, `serial/`
+and `mpi/` subdirectories. Register the application once and keep module search
+paths separate for each target. See the [source layout and interface map](docs/implemented/design-0047-application-layout.md).
 
 ### Shared libraries and retained programs
 
 Use `mcdhf` and `mcdhf_mpi` for MCDHF builds, grid patching and acceptance.
 Keep [retired variants](docs/implemented/adr-0002-retire-strict-and-diagnostic-rmcdhf.md)
-out of production targets. Reuse the `grasp_shared`, `core`, `davidson_eigensolver`
+out of production targets. Reuse the `relatom_base`, `core`, `davidson_eigensolver`
 and `mpi_module` targets across applications. Preserve suite MPI helpers.
 
 For grid or capacity changes follow [shared parameters](docs/implemented/design-0003-shared-grid-parameters.md)
@@ -90,7 +93,7 @@ ctest --test-dir "$build_dir" --output-on-failure
 Use four-space indentation, lowercase snake_case for Fortran files and symbols,
 and structured control flow with unlabeled statements and unnamed constructs.
 Group dependencies, interfaces, arguments and key declarations with comments.
-Put procedures in modules for a single explicit interface. In `grasp_shared`
+Put procedures in modules for a single explicit interface. In `relatom_base`
 use one lowercase module per matching `.f90` file. For migrated `*_interface`
 modules keep the implementation filename. Serial and MPI alternatives may share
 a module name when each target selects one implementation.

@@ -14,7 +14,7 @@
 
 调试标志 `angular_coefficient_debug_flag` 非零时，默认收集器和 CI 收集器都会向角系数调试单元写出 CSF 对、轨道主量子数及对称性标签、积分阶数、类型码和系数。两个 CSF 索引仅用于这一行调试输出。
 
-RCI 用类型码的绝对值选择径向积分。正码的贡献加到当前矩阵元，负码的贡献计入闭壳层能量平移。 [RCI 矩阵装配](../../apps/ci-solver/assemble_hamiltonian_block.f90)
+RCI 用类型码的绝对值选择径向积分。正码的贡献加到当前矩阵元，负码的贡献计入闭壳层能量平移。 [RCI 矩阵装配](../../apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 
 ## 径向权重的分支
 

@@ -62,17 +62,17 @@ rank 0 复用 [solve_davidson_eigenpairs](../../src/lib/davidson_eigensolver/dav
 
 | 入口 | 落地要求 |
 | --- | --- |
-| [CI 分块对角化](../../src/apps/ci-solver_mpi/diagonalize_hamiltonian_block.f90) | 先接入内存稀疏分支，再覆盖磁盘和内存打包稠密分支。分别沿用 [稀疏](../../src/lib/mpi/mpi_sparse_matrix_product.f90)、[磁盘](../../src/apps/ci-solver_mpi/multiply_restart_hamiltonian.f90)、[打包稠密](../../src/apps/ci-solver_mpi/multiply_sparse_hamiltonian.f90)乘法。保留单列和多列扩展、磁盘定位及能量平移语义 |
-| 初猜生成 | 拆分[内存稀疏初猜](../../src/lib/mpi/mpi_initial_eigenvectors.f90)、[磁盘初猜](../../src/apps/ci-solver_mpi/initialize_sparse_eigenvectors.f90)与[稠密初猜](../../src/apps/ci-solver_mpi/initialize_dense_eigenvectors.f90)中的集体装配和本地求根。仅 rank 0 调用初猜对角化。保留其他调用者取得完整初猜或直接解的契约 |
-| [CI 输出与预运行](../../src/apps/ci-solver_mpi/solve_hamiltonian_blocks.f90) | 核对非连续选根、根顺序、相位和预运行所需历史向量。按原时点恢复闭壳层 Breit 平移及后续修正。成功后才写混合块，失败时保留可恢复的矩阵行，禁止封存不完整结果 |
-| [MCDHF 分块对角化](../../src/apps/mcdhf_mpi/diagonalize_hamiltonian_block_mpi.f90) | 单独接入冷初猜及上一轮混合向量的热启动。检查跳号根、未填列和块偏移。仅复用有效初猜，缺列按现有合法冷初猜路径补足或回退，禁止沿用旧 $HB$。小块用前导子矩阵直接返回时也须分发有效解 |
-| [MCDHF 跨轮交接](../../src/apps/mcdhf_mpi/solve_hamiltonian_blocks_mpi.f90) | 先验证未阻尼本征对，再按原顺序做定相、混合阻尼和 Schmidt 正交化。由 rank 0 发布最终交给[密度与能量更新](../../src/apps/mcdhf_mpi/update_scf_mixing_mpi.f90)的系数和能量，避免后处理再次分叉。分别核验首次求解及后续 SCF 轮次 |
+| [CI 分块对角化](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) | 先接入内存稀疏分支，再覆盖磁盘和内存打包稠密分支。分别沿用 [稀疏](../../src/lib/mpi/mpi_sparse_matrix_product.f90)、[磁盘](../../src/apps/ci-solver/mpi/multiply_restart_hamiltonian.f90)、[打包稠密](../../src/apps/ci-solver/mpi/multiply_sparse_hamiltonian.f90)乘法。保留单列和多列扩展、磁盘定位及能量平移语义 |
+| 初猜生成 | 拆分[内存稀疏初猜](../../src/lib/mpi/mpi_initial_eigenvectors.f90)、[磁盘初猜](../../src/apps/ci-solver/mpi/initialize_sparse_eigenvectors.f90)与[稠密初猜](../../src/apps/ci-solver/mpi/initialize_dense_eigenvectors.f90)中的集体装配和本地求根。仅 rank 0 调用初猜对角化。保留其他调用者取得完整初猜或直接解的契约 |
+| [CI 输出与预运行](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90) | 核对非连续选根、根顺序、相位和预运行所需历史向量。按原时点恢复闭壳层 Breit 平移及后续修正。成功后才写混合块，失败时保留可恢复的矩阵行，禁止封存不完整结果 |
+| [MCDHF 分块对角化](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90) | 单独接入冷初猜及上一轮混合向量的热启动。检查跳号根、未填列和块偏移。仅复用有效初猜，缺列按现有合法冷初猜路径补足或回退，禁止沿用旧 $HB$。小块用前导子矩阵直接返回时也须分发有效解 |
+| [MCDHF 跨轮交接](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90) | 先验证未阻尼本征对，再按原顺序做定相、混合阻尼和 Schmidt 正交化。由 rank 0 发布最终交给[密度与能量更新](../../src/apps/mcdhf/mpi/update_scf_mixing_mpi.f90)的系数和能量，避免后处理再次分叉。分别核验首次求解及后续 SCF 轮次 |
 
 ### 3.3 失败与诊断
 
 - 区分 Davidson 状态、LAPACK 状态和 MPI 返回码。覆盖初猜失败、返回根数不足、非有限值、工作区不足、迭代超限 `2048`、磁盘读错和工作 rank 失败。现有 MCDHF 路径报告求解错误后仍可能复制工作区，接入时必须阻止失败结果进入 SCF。保留底层返回近似值供诊断的语义。
 - rank 0 本地失败且其他进程在等待请求时，发出统一失败消息。某 rank 在回调内遇到不可恢复错误且其他进程可能已进入归约时，沿用[全作业中止路径](../../src/lib/mpi/mpi_io_errors.f90)。逐项替换相关路径中的局部 `stop`，不得用额外屏障掩盖失配。测试须设置超时，验证所有进程以失败结束。
-- 改造[四项诊断](../../src/lib/mpi/mpi_davidson_checks.f90)，[原复制基检查](../../src/apps/ci-solver_mpi/ci_davidson_checks.f90)仅供负例对照。原检查假定每个 rank 均有完整基并自行调用集体乘法，不能直接挂到单进程驱动。`rank_diff` 比较实际送入乘法的批次与 rank 0 的独立参考副本，另验逐位一致。`orth_error` 与 `projection_skew` 在 rank 0 由完整基和缓存独立计算。`cache_error` 通过有明确用途的乘法请求重算，禁止递归触发检查或覆盖正式工作区。
+- 改造[四项诊断](../../src/lib/mpi/mpi_davidson_checks.f90)，[原复制基检查](../../src/apps/ci-solver/mpi/ci_davidson_checks.f90)仅供负例对照。原检查假定每个 rank 均有完整基并自行调用集体乘法，不能直接挂到单进程驱动。`rank_diff` 比较实际送入乘法的批次与 rank 0 的独立参考副本，另验逐位一致。`orth_error` 与 `projection_skew` 在 rank 0 由完整基和缓存独立计算。`cache_error` 通过有明确用途的乘法请求重算，禁止递归触发检查或覆盖正式工作区。
 - 保留 `RELATOM_DAVIDSON_CHECKS=1`、前 100 轮检查、压缩前后采样、逐根 Ritz 值及残差。压缩后未发送的列标记为未比较，不能填零表示通过。对已发送列记录批宽、首次不一致列和进程。诊断乘法独立计数，开关不改变正式求解的乘法序列和结果。
 
 ## 4. 实施顺序与验收
@@ -80,7 +80,7 @@ rank 0 复用 [solve_davidson_eigenpairs](../../src/lib/davidson_eigensolver/dav
 - [x] **P0 固化复现。** 在 [MPI Davidson 夹具](../../test/f2018/davidson_mpi_checks.f90)和[日志检查](../../test/f2018/check_davidson_mpi.py)旁增加可重复的故障注入。用旧版记录首次分叉，新版用同一输入验证。保留现有直接调用底层诊断的负例，另测新 MPI 入口。将与 CPU 型号无关的扰动用例纳入常规 CTest。
 - [x] **P1 完成共用驱动与内存稀疏 CI。** 检查请求配对、输入列、单进程退化、故障退出及诊断开关。先通过 1、2、4 ranks 的合成测试，再扩大到其他路径。
 - [x] **P2 覆盖 CI 全部存储和续算。** 运行[存储回归](../../test/f2018/rci_storage.F90)、[断点续算](../../test/test_rci_restart.py)和[矩阵复用](../../test/test_rci_matrix_reuse.py)的相关检查。覆盖完整与部分行、不同批宽、重复进入、预运行和不匹配分片的失败路径。确认磁盘位置未被诊断乘法破坏。
-- [x] **P3 接入 MCDHF。** 执行冷启动、热启动、非连续选根、混合阻尼及失败传播回归。比较各 rank 在每轮实际消费的向量。保留串行 [CI](../../src/apps/ci-solver/diagonalize_hamiltonian_block.f90) 和 [MCDHF](../../src/apps/mcdhf/diagonalize_hamiltonian_block.f90) 的接口、串行无 MPI 构建及[原求解器契约](../../test/f2018/davidson_contracts.F90)。
+- [x] **P3 接入 MCDHF。** 执行冷启动、热启动、非连续选根、混合阻尼及失败传播回归。比较各 rank 在每轮实际消费的向量。保留串行 [CI](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90) 和 [MCDHF](../../src/apps/mcdhf/serial/diagonalize_hamiltonian_block.f90) 的接口、串行无 MPI 构建及[原求解器契约](../../test/f2018/davidson_contracts.F90)。
 - [ ] **P4 跨工具链与真实算例验收。** 按[第 6 节](#6-ge-i-p6-奇宇称-as5-复算)核验当前二进制及 Ge I 结果。
   记录下表各项证据、未通过项和性能差异。更新库说明、程序说明、测试清单与文档索引。未获得真实计算授权时保留待验状态。
 
@@ -197,7 +197,7 @@ P4 保留待验。上述本机回归未提交服务器作业。后续收到的 G
 
 沿用历史 `.cisum` 中的 Dirac–Coulomb、横向相互作用（频率比例 1e−6）、真空极化和屏蔽氢样自能。
 按 P6 参考输入核对自能截止 $n=8$，关闭一阶 CSF 分区、NMS 和 SMS，不重新估计轨道。
-以实际[续算头和物理设置](../../src/apps/ci-solver_mpi/read_ci_options.f90)核实，若与候选配置不符则先查明差异。
+以实际[续算头和物理设置](../../src/apps/ci-solver/mpi/read_ci_options.f90)核实，若与候选配置不符则先查明差异。
 无法证实设置一致时单列为新矩阵对照，禁止合并旧行与新设置。
 
 | 组别 | 唯一改变的条件 | 检查内容 |
@@ -229,8 +229,8 @@ P4 保留待验。上述本机回归未提交服务器作业。后续收到的 G
    保留 `Davidson final` 和 `Davidson verified` 两套逐根记录。17 个未阻尼根的复核残差均须有限且严格小于 1e−9 Eh。
 3. 独立读回最终 `.cimix` 与相应 48 份矩阵，按块和全局行恢复下三角，对非对角项施加两侧贡献。
    若 $A$ 为记录中的未平移矩阵，$B$ 为该块 rank 0 恢复的闭壳层 Breit 位移，$E$ 为文件绝对能量，
-   逐根验证 $\lVert Ax+(B-E)x\rVert_2<10^{-9}$ Eh。按[矩阵还原](../../src/apps/ci-solver_mpi/assemble_ci_matrix_from_restart.f90)
-   和[写出顺序](../../src/apps/ci-solver_mpi/solve_hamiltonian_blocks.f90)核对位移与自能，只计一次。
+   逐根验证 $\lVert Ax+(B-E)x\rVert_2<10^{-9}$ Eh。按[矩阵还原](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90)
+   和[写出顺序](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90)核对位移与自能，只计一次。
    核验器必须支持五块、48 分片及非零位移，现有[单块脚本](../../scripts/verify_rci_restart_matrix.py)不能直接充当验收工具。
    超限时先定位最差全局行，检查绝对能量舍入、累加次序与矩阵身份，保留原始结果。
 4. 分别比较同矩阵的能量、间隔、向量范数、块内正交性及相位对齐的系数差。疑似交换根时比较近简并子空间。
@@ -242,6 +242,6 @@ P4 保留待验。上述本机回归未提交服务器作业。后续收到的 G
 
 - [ ] 复用 Plan 0021 第 6 节的 MCDHF 运行。检查首轮冷初猜、后续热启动或回退、压缩与跨块偏移。
   对每轮每块的未阻尼根执行上述求解器检查。逐轮核对 `scf_coefficients`、`scf_energies` 对应的
-  [密度更新输入](../../src/apps/mcdhf_mpi/update_scf_mixing_mpi.f90)，阻尼后向量另报残差。
+  [密度更新输入](../../src/apps/mcdhf/mpi/update_scf_mixing_mpi.f90)，阻尼后向量另报残差。
 - [ ] 按单节点重放、当前冷算、缺行恢复、跨节点、独立残差及 MCDHF 交接分别登记证据。
   缺历史分片或只完成单节点时明确保留缺项，不能凭 `restart-126` 或一次成功退出勾选 P4。

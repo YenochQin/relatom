@@ -10,7 +10,6 @@ module rmcdhf_csf_input
     use orbital_csf_basis, only: csf_count, orbital_count, orbital_principal_n, orbital_kappa, orbital_l, orbital_two_j, &
         orbital_symmetry_labels, csf_subshell_occupations
     use atomic_calculation_state, only: electron_count
-    use closed_core_subshells, only: closed_core_subshell_count
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
     use level_symmetry_metadata, only: packed_block_symmetries
     implicit none (type, external)
@@ -20,10 +19,12 @@ module rmcdhf_csf_input
     public :: load_rmcdhf_descriptors, descriptor_path
 contains
 
-    subroutine load_rmcdhf_descriptors(state_name, core_subshell_count, block_labels, status, expected_basis_id, occupations)
+    subroutine load_rmcdhf_descriptors(state_name, expected_core_count, core_subshell_count, block_labels, &
+        status, expected_basis_id, occupations)
         ! Arguments
         use, intrinsic :: iso_fortran_env, only: error_unit
         character(len=*), intent(in) :: state_name
+        integer, intent(in) :: expected_core_count
         integer, intent(out) :: core_subshell_count, status
         character(len=8), intent(in) :: block_labels(:)
 
@@ -44,14 +45,15 @@ contains
                 return
             end if
         end if
-        call read_rmcdhf_basis(basis_reader, core_subshell_count, block_labels, status, occupations)
+        call read_rmcdhf_basis(basis_reader, expected_core_count, core_subshell_count, block_labels, status, occupations)
         call close_descriptor_source(basis_reader)
         if (status /= 0) write(error_unit,*) "RMCDHF descriptor loading or spin-angular data check failed"
     end subroutine load_rmcdhf_descriptors
 
-    subroutine read_rmcdhf_basis(basis_reader, core_subshell_count, block_labels, status, occupations)
+    subroutine read_rmcdhf_basis(basis_reader, expected_core_count, core_subshell_count, block_labels, status, occupations)
         ! Arguments
         type(descriptor_source), intent(inout) :: basis_reader
+        integer, intent(in) :: expected_core_count
         integer, intent(out) :: core_subshell_count, status
         character(len=8), intent(in) :: block_labels(:)
         integer(int8), contiguous, target, optional, intent(out) :: occupations(:,:)
@@ -63,7 +65,7 @@ contains
         integer(int8), pointer, contiguous :: occupation_buffer(:,:)
 
         status = 1
-        if (basis_reader%core_count /= closed_core_subshell_count .or. &
+        if (basis_reader%core_count /= expected_core_count .or. &
             basis_reader%orbital_count /= orbital_count .or. &
             basis_reader%electron_count /= electron_count .or. &
             basis_reader%total_csf_count /= csf_count .or. &

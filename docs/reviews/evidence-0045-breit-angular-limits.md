@@ -38,14 +38,14 @@ $K=1,9,17,21$ 均通过，保留现有权重公式。此抽查没有覆盖全部
 80 位十进制参考值取 19 位有效数字为 −0.2437965552963410061，修复后约为 −0.243796555296341。
 这一项在支持的阶数内直接触发，不依赖大规模积分表。
 
-[新实现](../../src/lib/ci-solver_common/build_breit_bessel_kernels.f90)在 $x\le1$ 时直接累加去除常数项的级数。
+[新实现](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90)在 $x\le1$ 时直接累加去除常数项的级数。
 更大的 $x$ 对第二类球贝塞尔函数使用归一化递推，对第一类在 $x\le k+1$ 时仍用级数，之后才向上递推。
 [固定参考表](../../test/f2018/breit_kernel_reference.txt)含 23 个阶数和 7 个自变量，按
 [测试说明](../../test/f2018/README.md)中的两条超几何公式生成。以 $|v-v_{ref}|/\max(1,|v_{ref}|)$ 衡量误差，
 161 对值均小于 $2\times10^{-12}$。另对 0.1 到 50 每隔 0.1 取点，用实际双精度输入计算 65 位参考值。
 11,500 点上两核最大误差分别约为 $2.90\times10^{-15}$ 和 $8.23\times10^{-13}$。该扫描只描述所测范围。
 
-GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/lib/ci-solver_common/evaluate_breit_hartree_z.f90)
+GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/apps/ci-solver/common/evaluate_breit_hartree_z.f90)
 只在网格内构造半径幂，却一直除到末点之后三个位置。51 点、步长 0.1、全长常数输入、阶数 1、局部实数初始置零时，
 修复前 IEEE 除零标志置位，三个填充点为无穷。把除法限制在有效网格后标志清除，物理末点仍为 2.5。
 未用独立浮点陷阱试验的信号作为定位依据，因其在本机可能提前停在幂运算。
@@ -53,7 +53,7 @@ GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/lib/ci-solver_commo
 ## 六类积分和三种键
 
 对照 GRASP `rci90/brint1.f90` 至 `brint6.f90`、`genintbreit1/2`、串行及 MPI 的 `auxblk`，
-以及 RelAtom [径向分派](../../src/lib/ci-solver_common/lookup_breit_radial_integral.f90)。
+以及 RelAtom [径向分派](../../src/apps/ci-solver/common/lookup_breit_radial_integral.f90)。
 下表按径向入口的相邻两标签配对，$J$ 为最大单电子 $2j$。阶数范围还受三角条件及宇称限制。
 
 | 类别 | 标签与阶数 | 存储 |
@@ -67,7 +67,7 @@ GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/lib/ci-solver_commo
 
 令 $B=N_{orb}+1$，$Q=((aB+b)B+c)B+d$。第 1、2 类切片内只存 $Q$，最大 $128^4-1=268435455$。
 第 3–6 类各自存 $kB^4+Q$。每位都严格小于基数，固定基组内逐位取余即可还原有序标签与阶数。
-[缓存](../../src/lib/ci-solver_common/breit_integral_tables.f90)从第一次乘法起用 int64，保留四元组方向，每个按需键多 4 字节。
+[缓存](../../src/apps/ci-solver/common/breit_integral_tables.f90)从第一次乘法起用 int64，保留四元组方向，每个按需键多 4 字节。
 两种表都使用安全中点二分查找。只有 Bessel 核利用频率差绝对值的对称性，使用固定基数 215 编码无序轨道对和阶数，
 上界 $22\times215^2+127\times216$ 仍在有符号 32 位内。磁盘格式不变。
 
@@ -81,7 +81,7 @@ GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/lib/ci-solver_commo
 ## 表容量、复用和失败路径
 
 旧 RelAtom 在建表后才检查经验容量，最大 $2j=21$、91 个轨道时裸 `STOP` 在本机返回 0。
-[共享预检](../../src/lib/ci-solver_common/breit_table_layout.f90)按阶统计有序轨道对允许的张量阶掩码，
+[共享预检](../../src/apps/ci-solver/common/breit_table_layout.f90)按阶统计有序轨道对允许的张量阶掩码，
 只在两掩码交集非空时累加一次频数乘积。以 64 位整数在 $O(JN^2)$ 时间内求得精确条数。
 每个切片要存末端后一位，故条数达到默认整数最大值即拒绝。真实建表仍需 $O(JN^4)$ 遍历，预检不保证内存充足。
 
@@ -89,13 +89,13 @@ GRASP `rci90/zkf.f90` 对应的 [Hartree Z 例程](../../src/lib/ci-solver_commo
   21 对应 89–91 个轨道，并测 126、127 个混合轨道，均通过。128 个轨道、$l=11$ 或 $2j=23$ 被拒绝。
 - 127 个轨道全部取 $l=10,2j=21$ 时两表分别需 2,861,591,051 和 2,601,446,410 项。
   关闭 Breit 时跳过两表，开启时在分配前拒绝。仅做索引测试，未分配数十 GB 的表。
-- [串行入口](../../src/apps/ci-solver/rci_main.f90)与 [MPI 入口](../../src/apps/ci-solver_mpi/rci_mpi_main.f90)
+- [串行入口](../../src/apps/ci-solver/serial/rci_main.f90)与 [MPI 入口](../../src/apps/ci-solver/mpi/rci_mpi_main.f90)
   在获得首次或续算选项后、打开混合输出和写续算头之前运行预检。此时日志或矩阵文件可能已经打开。
   [测试驱动](../../test/f2018/check_breit_tables.py)用生产矩阵打开例程和预检验证非零退出、诊断、旧字节不变。
   主程序顺序由源码核对，未运行完整原子续算。
 - 旧代码把计数清零后仍保留分配，重复建表以及重建按需缓存会再次分配失败。同进程改变能量 10 到 20 后，
   旧核仍返回 −0.0011411053，重新计算为 −0.0045572920。新基组入口和计算结束释放全部表，
-  [准备步骤](../../src/lib/ci-solver_common/prepare_correction_integral_tables.f90)仅重置按需表和频率核，保留已建两表。
+  [准备步骤](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90)仅重置按需表和频率核，保留已建两表。
   释放以分配状态为准，局部未命中统计不再决定存储寿命。调用者原地改数据后仍须执行相应重建步骤。
 
 ## 回归范围

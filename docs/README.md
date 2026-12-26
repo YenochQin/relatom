@@ -25,6 +25,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [应用目录与 Fortran 模块迁移](implemented/design-0047-application-layout.md) | 9 组应用的公共、串行和 MPI 目录，`relatom_base` 及专用库的安装、接口和退役对照。 |
 | [统一运行输出](implemented/design-0046-unified-runtime-output.md) | 25 个目标的阶段、终端结果表、输出清单、停止与退出语义。[验收记录](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | 八阶 DEFCOR、T6、原点分块解、默认 `joint`、关联轨道 `overlap` 及失败处理边界。 |
 | [MCDHF 同轮评价与停止策略](implemented/design-0039-mcdhf-scf-contract.md) | 生产默认值、回放与离线分析的能力边界。 |
@@ -216,6 +217,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [实验构建与运行环境复现规范](reference/design-0043-experiment-reproducibility.md) | R0–R2 对照、来源清单、首差定位和精度链。 |
 | [SCF 质量指标与快照核验](reference/design-0040-scf-quality-metrics.md) | 数学定义、扩展验收清单和物理对照。 |
 | [同 κ 轨道的非对角拉格朗日乘子](reference/design-0035-mcdhf-orbital-multipliers.md) | Plan 0021 E。推导差式与和式，核对冻结分支、旋转导数与相对占据差 0.1 附近的首轮不连续。 |
+| [GNU 16.2 逐文件警告基线](reference/f2018/evidence-0124-gnu16-application-layout.md) | Plan 0037 的 16 个 Check/Audit 配置共 12,400 项编译记录，含生成源码。前后诊断按目标、源码位置和消息复核。 |
 | [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0016 在 Linux x86_64、GNU Fortran 16.2.1 上复核 16 个 Check/Audit 配置，涵盖 715 个源文件，保留同一源文件和目标的一条历史 MPI Audit 诊断。 |
 | [evidence-0018-gnu15-warning-baseline.md](reference/f2018/evidence-0018-gnu15-warning-baseline.md) | GNU Fortran 15.3.0 的历史告警记录，包含当时 24 个配置的编译覆盖与诊断。 |
 | [design-0032-lande-g-theory.md](reference/design-0032-lande-g-theory.md) | 理论参考；概念、ASF 与 LS 近似的参考草稿，不能划为功能实施计划。算符规范与系数尚未完整独立核对。 |
@@ -224,6 +226,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0037 · RelAtom 源码目录、基础库改名与应用模块归属](archive/plan-0037-grasp-shared-module-ownership.md) | 2026-12-26 结项。9 组应用完成迁移，基础库现有 28 个模块。[实施记录](archive/plan-0037-grasp-shared-module-ownership.md#results)保留 24 个配置共 4,296 项次的跨运行核验。见[结项范围](archive/plan-0037-grasp-shared-module-ownership.md#closeout)、[依赖基线](archive/plan-0037-grasp-shared-module-ownership.md#dependencies)和[现行接口](implemented/design-0047-application-layout.md)。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](archive/plan-0026-unified-runtime-output-template.md) | 2026-12-26 结项。[稳定规范](implemented/design-0046-unified-runtime-output.md)、[迁移前基线](reviews/evidence-0122-runtime-output-baseline.md)和[验收证据](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](archive/plan-0036-shared-binary-stream-writer.md) | 2026-12-26 结项。四阶段 12 项完成，独立提交 `b4916c8` 的 [GNU Release 验收](archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)通过 243/243。文件布局与复用条件见[现行规范](implemented/design-0034-cache-restart-mcp-names.md)。 |
 | [Plan 0019 · 当前阶段结项与旧章节导航](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 原 P0–P8 对应的交付、后续计划与暂缓条件。 |

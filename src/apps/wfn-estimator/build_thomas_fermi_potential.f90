@@ -15,7 +15,7 @@ contains
         use atomic_calculation_state, only: nuclear_charge, electron_count
         use radial_grid_state, only: radial_point_count, radial_grid
         use nuclear_potential_state, only: negative_radius_times_potential
-        use scf_radial_potentials, only: orbital_y_potential
+        use radial_potential, only: orbital_y_potential
         use radial_ascii_plot, only: plot_radial_orbital_ascii
         implicit none (type, external)
 

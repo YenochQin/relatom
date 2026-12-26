@@ -53,8 +53,8 @@
   3d（k=3）贡献 −2.74、+0.99。不能从总平均小推断各秩互易。
 - 590 点四个原态的总平均绝对值均小于 1.54e−13 Eh/rad。Cd 590 点零角 G 仍为 −7.824e−8，
   48 点 D−G 仅约 +2.21e−12。原网格非零斜率与导数不一致是两项不同的诊断。
-- 对[矩阵对角交换](../../src/apps/mcdhf/assemble_hamiltonian_block.f90#L144)和
-  [交换源](../../src/apps/mcdhf/build_exchange_radial_potential.f90#L70)，令
+- 对[矩阵对角交换](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90#L144)和
+  [交换源](../../src/apps/mcdhf/serial/build_exchange_radial_potential.f90#L70)，令
   $z=\phi_a\cdot\phi_j$、$w=\phi_b\cdot\phi_j$，$B_k(z,w)$ 用 w 生成 Y，再对 z 作外积分。
   冻结伙伴 j 的均值预测为 $(g_{aj}^k+g_{bj}^k)[B_k(z,w)-B_k(w,z)]$，采用与合场相同的第 2 点后续权重。
   两条变分列彼此交换只计一次并对两个位置取导。角文件合并系数另算，不能把全部源系数归给对角交换。
