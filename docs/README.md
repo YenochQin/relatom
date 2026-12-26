@@ -68,6 +68,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](plans/plan-0036-shared-binary-stream-writer.md) | 待实施。在 `core` 建立统一的 C 可读 `access="stream"` 编码、缓冲与原子发布写者；先无格式破坏加固 `BIO-TRAN`、`ISO-ONEB/TWOB` 与 `CSF--ANG`，同步远端后接入 `transition` 与 `jj2lsj`，按需推进对齐与跨编译器升版。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
