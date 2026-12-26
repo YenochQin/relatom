@@ -26,7 +26,7 @@ module angular_output
         type(angular_sparse_header) :: header
         type(angular_sparse_block) :: current
         logical :: adaptive = .false.
-        integer :: last_position = 0, sort_capacity = batch_capacity
+        integer :: last_position = 0, sort_capacity = batch_capacity, shared_ranks = 1
         type(stream_writer) :: stream
         integer :: block = 0, pending = 0, channel = 0
         integer(int64) :: next_position, group_count = 0, total_csf = 0
@@ -238,7 +238,7 @@ contains
                 ! Both directory generations coexist until move_alloc.
                 call record_stage("sort_directory_peak_bytes",self%block,stage_clock(),36_int64*capacity+16,storage="directory")
                 if (self%adaptive) then
-                    room = growth_room()
+                    room = growth_room(shared_ranks=self%shared_ranks)
                     if (room >= 0 .and. room < 24_int64*capacity+8) call self%check(1,"Angular directory memory shortfall")
                 end if
                 allocate(labels(2*capacity),offsets(2*capacity+1),stat=status)

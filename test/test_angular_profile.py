@@ -55,6 +55,63 @@ class AngularProfileTests(unittest.TestCase):
             with self.assertRaises(analyze.ProfileError):
                 analyze.memory_report([log])
 
+    def test_cache_fallbacks_and_density_scans(self) -> None:
+        old = self.root / "old.log"
+        old.write_text(
+            "[1,0]<stderr>:Angular cache fallback rank=0 block=4 block to direct requested_bytes=1470209448 "
+            "available_bytes=687028933\n"
+            "Angular cache fallback rank=0 block=4 column map to lookup requested_bytes=724057564 "
+            "available_bytes=687028933\n"
+        )
+        self.assertEqual(analyze.memory_report([old])["stage_counts"], {"fallback": 2})
+        new = self.root / "new.log"
+        new.write_text(
+            "memory stage=density rank=1 epoch=2 block=4 mode=direct mapped=T table_B=67108865 optional_B=16 "
+            "pressure_room_B=unknown available_B=16 budget_B=67108881 block_density_B=32\n"
+            "Angular cache fallback rank=1 block=4 block to direct requested_bytes=32 available_bytes=16\n"
+            "Angular cache fallback rank=0 block=4 column map allocation failed, using lookup "
+            "requested_bytes=16 available_bytes=16\n"
+            "memory stage=density rank=0 epoch=2 block=4 mode=direct mapped=F available_B=16\n"
+            "Angular cache fallback rank=0 block=0 group table to on-demand replay requested_bytes=120 available_bytes=0\n"
+            "memory stage=density rank=0 epoch=3 block=0 mode=replay mapped=F table_B=0 optional_B=0 source=rank_limit\n"
+        )
+        report = analyze.memory_report([old, new])
+        first, replay, second = report["cache_by_block"]
+        self.assertEqual(first["fallbacks"], {"direct": 1, "lookup": 1})
+        self.assertEqual(first["causes"], {"over_budget": 2})
+        self.assertEqual(first["scans"], {})
+        self.assertIsNone(first["max_table_B"])
+        self.assertEqual(first["min_available_B"], 687028933)
+        self.assertEqual(replay["fallbacks"], {"replay": 1})
+        self.assertEqual(replay["scans"], {"replay": 1})
+        self.assertEqual(replay["min_available_B"], 0)
+        self.assertEqual(second["max_table_B"], 67108865)
+        self.assertEqual(second["scans"], {"mapped": 1, "lookup": 1})
+        self.assertEqual(second["causes"], {"allocation_failed": 1, "over_budget": 1})
+        self.assertEqual(report["shortfall_event_indices"], [])
+        old.write_text("Angular cache fallback rank=0 block=4 block to direct requested_bytes=1\n")
+        with self.assertRaises(analyze.ProfileError):
+            analyze.memory_report([old])
+
+    def test_merge_direct_without_materialization(self) -> None:
+        path = self.root / "generation.rank000.csv"
+        write_csv(path, analyze.GENERATION_HEADER, [
+            dict(stage=name, channel=31, block=1, wall_seconds=elapsed, records=count, storage=source)
+            for name, elapsed, count, source in (
+                ("sort_merge_bytes", 0, 0, "per_direction"),
+                ("sort_merge_workspace_bytes", 0, 1234, "allocated"),
+                ("sort_merge_direct", 1.5, 300000, "disk"),
+                ("sort_scratch_readback", 1.5, 300000, "disk"),
+            )
+        ])
+        report = analyze.generation_report([path])
+        grouping = report["breakdown"]["grouping_and_final_write"]
+        self.assertEqual(grouping["merge_passes_across_channels"], 0)
+        self.assertEqual(grouping["direct_merge_channels"], 1)
+        self.assertEqual(grouping["direct_merge_records"], 300000)
+        self.assertEqual(grouping["direct_merge_seconds"], 1.5)
+        self.assertEqual(report["sort_resources"]["merge_bytes_each_direction"], 0)
+
     def test_byte_bounds_are_not_summed_as_peaks(self) -> None:
         path = self.root / "generation.rank002.csv"
         write_csv(path, analyze.GENERATION_HEADER, [

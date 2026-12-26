@@ -6,9 +6,10 @@ module angular_contractions
     use angular_group_operations, only: group_window, contract_channel, channel_report, wall_clock
     use sparse_density, only: block_density, cache_budget, configure_density, report_fallback
     use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
-        report_cache, policy, allocate_group_storage
-    use memory_settings, only: report_policy, growth_room
-    use memory_budget, only: mib
+        report_cache, policy, allocate_group_storage, density_bytes, cache_local_ranks
+    use memory_settings, only: report_policy, observed_room, growth_room
+    use memory_snapshot, only: observation
+    use memory_budget, only: mib, unknown
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix
     use orbital_csf_basis, only: orbital_count
@@ -135,8 +136,14 @@ contains
             block
                 type(block_density) :: density
                 available = cache_budget-table_bytes
+                room = unknown
                 if (policy%mode /= report_policy .and. available > mib) then
-                    room = growth_room(pressure=.true.)
+                    if (report_cache) then
+                        room = observed_room(pressure=.true.,operation='density',block=block, &
+                            rank=angular_input%file%header%rank,shared_ranks=cache_local_ranks)
+                    else
+                        room = growth_room(pressure=.true.,shared_ranks=cache_local_ranks)
+                    end if
                     available = max(0_int64,min(available,room))
                 end if
                 do channel = 31,last_channel
@@ -146,7 +153,7 @@ contains
                     group_bounds(2,channel,block) = stored
                 end do
                 density_peak_bytes = max(density_peak_bytes,density%bytes)
-                if (report_cache) call report_block(block,density,allocated(window%columns))
+                if (report_cache) call report_block(block,density,allocated(window%columns),room,available)
                 if (allocated(angular_input%column_by_position)) deallocate(angular_input%column_by_position)
                 angular_input%column_map_attempted = .false.
                 if (allocated(window%columns)) deallocate(window%columns)
@@ -157,13 +164,17 @@ contains
         rebuilt = .true.
     end subroutine
 
-    subroutine report_block(block,density,mapped)
+    subroutine report_block(block,density,mapped,room,available)
         use iso_fortran_env, only: error_unit
         integer, intent(in) :: block
         type(block_density), intent(in) :: density
         logical, intent(in) :: mapped
+        integer(int64), intent(in) :: room,available
         write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
             ' epoch=',density_epoch,' block=',block,' mode=',trim(density%mode),' mapped=',mapped, &
-            ' table_B=',table_bytes,' optional_B=',density%bytes,' evaluations=',density%evaluations,' hits=',density%hits
+            ' table_B=',table_bytes,' optional_B=',density%bytes,' evaluations=',density%evaluations,' hits=',density%hits, &
+            ' budget_B=',cache_budget,' pressure_room_B=',trim(observation(room)),' available_B=',available, &
+            ' block_density_B=',trim(observation(density_bytes(angular_input%current%sparse_positions))), &
+            ' local_ranks=',cache_local_ranks
     end subroutine
 end module angular_contractions

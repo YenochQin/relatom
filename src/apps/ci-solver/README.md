@@ -29,7 +29,7 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 ## 求解器内存预检
 
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
+[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
 设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。

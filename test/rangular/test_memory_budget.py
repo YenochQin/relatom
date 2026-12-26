@@ -115,6 +115,58 @@ def cache_heavy_job(root: Path) -> None:
     assert values[-1] == 354 * 1024**3  # Apply the tighter host limit, then reserve half.
 
 
+def pressure_checks(root: Path) -> None:
+    proc = root / "proc/self"
+    leaf = root / "mount/step"
+    proc.mkdir(parents=True)
+    leaf.mkdir(parents=True)
+    mem = proc.parent / "meminfo"
+    mem.write_text("MemAvailable: 96 kB\n")
+    member = proc / "cgroup"
+    member.write_text("0::/step\n")
+    (proc / "mountinfo").write_text("1 0 0:1 / /mount rw - cgroup2 cgroup2 rw\n")
+    (proc / "status").write_text("VmSize: 4 kB\n")
+    (leaf.parent / "cgroup.controllers").write_text("memory\n")
+    limits = proc / "limits"
+    limits.write_text("Max address space unlimited unlimited bytes\n")
+    hard, high = leaf / "memory.max", leaf / "memory.high"
+    hard.write_text("max\n")
+    high.write_text("max\n")
+    (leaf / "memory.current").write_text("100\n")
+
+    def check(room: int, source: str, serial: int) -> None:
+        result = subprocess.run([BINARY, root, "pressure"], env=ENV | {"SLURM_JOB_ID": "42"},
+                                capture_output=True, text=True, check=True)
+        assert result.stdout.split() == [str(room), str(room), str(serial), source], result
+
+    check(1024, "host", 49152)
+    hard.write_text("48100\n")
+    check(500, "cgroup", 24000)
+    high.write_text("9700\n")
+    check(100, "high", 24000)
+    limits.write_text("Max address space 4256 unlimited bytes\n")
+    check(80, "address_space", 80)
+    high.write_text("100\n")
+    check(0, "high", 80)
+    hard.write_text("100\n")
+    high.write_text("max\n")
+    check(0, "cgroup", 0)
+    limits.write_text("Max address space unlimited unlimited bytes\n")
+    mem.write_text("MemAvailable: 196608 kB\n")
+    hard.unlink()
+    check(-1, "unknown_headroom", -1)
+    hard.write_text("max\n")
+    check(2097152, "host", 64 * 1048576)
+    member.write_text("1:memory:/job/step\n")
+    check(2097152, "host", 64 * 1048576)
+    member.write_text("1:memory:/job/../bad\n")
+    check(-1, "unknown_headroom", -1)
+    member.write_text("bad\n")
+    check(-1, "unknown_headroom", -1)
+    member.unlink()
+    check(-1, "unknown_headroom", -1)
+
+
 def compatibility() -> None:
     for cap in ("", "1"):
         settings = {**ENV, "RELATOM_MEMORY_POLICY": "report"}
@@ -154,5 +206,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         fixtures(Path(directory))
         cache_heavy_job(Path(directory) / "slurm")
+        pressure_checks(Path(directory) / "pressure")
     compatibility()
     policies()

@@ -231,7 +231,12 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
                 "initial_run_payload_mib_per_second": (
                     20 * run_records / (1024**2 * run_seconds) if run_seconds else None
                 ),
+                # Materialized passes and the final on-demand merge are disjoint.
+                # The latter is timed inside sort_scratch_readback, never added twice.
                 "merge_passes_across_channels": merge_passes.get("rows", 0),
+                "direct_merge_channels": stage_totals.get("sort_merge_direct", {}).get("rows"),
+                "direct_merge_records": records_by_stage.get("sort_merge_direct"),
+                "direct_merge_seconds": stage_totals.get("sort_merge_direct", {}).get("wall_seconds"),
                 "merge_records_across_passes": merge_passes.get("records", 0),
                 "merge_seconds": merge_passes.get("wall_seconds", 0.0),
                 "sort_stable_order_seconds": stage_totals.get("sort_stable_order", {}).get("wall_seconds"),
@@ -627,6 +632,60 @@ def snapshot_seconds(snapshots: list[dict[str, Any]]) -> float | None:
     return None
 
 
+def rank_memory_report(snapshots: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Only add PSS within a single complete rank sweep. Never add cgroup peaks."""
+    expected = snapshots[0].get("expected_ranks")
+    if all("expected_ranks" not in sample for sample in snapshots):
+        return None
+    require(type(expected) is int and expected > 0, "invalid memory rank count")
+    peaks: dict[str, int | None] = {"RSS_B": None, "HWM_B": None, "PSS_B": None}
+    scopes: dict[int, dict[str, Any]] = {}
+    complete = 0
+    missing_pss = 0
+    peak_index = None
+    for index, sample in enumerate(snapshots):
+        require(sample.get("expected_ranks") == expected, "inconsistent memory sampling layout")
+        for group in sample.get("memory_groups", []):
+            key = group.get("id")
+            require(type(key) is int and key >= 0, "invalid memory group id")
+            scope = scopes.setdefault(key, {"id": key, "depth": group.get("depth"), "observations": 0,
+                                            "max_current_B": None, "reported_peak_B": None})
+            scope["observations"] += 1
+            for field, target in (("current_B", "max_current_B"), ("peak_B", "reported_peak_B")):
+                value = group.get(field)
+                if value is not None:
+                    require(type(value) is int and value >= 0, "invalid cgroup memory sample")
+                    scope[target] = max(scope[target] or 0, value)
+        processes = sample.get("processes", [])
+        ranks = [proc.get("rank") for proc in processes]
+        if (len(ranks) != expected or not all(type(r) is int and 0 <= r < expected for r in ranks)
+                or len(set(ranks)) != expected):
+            continue
+        complete += 1
+        for proc in processes:
+            for field, peak in peaks.items():
+                value = proc.get(field)
+                if value is not None:
+                    require(type(value) is int and value >= 0, "invalid rank memory sample")
+                    if field != "PSS_B":
+                        peaks[field] = max(peak or 0, value)
+        if any(proc.get("PSS_B") is None for proc in processes):
+            missing_pss += 1
+            continue
+        total = sum(proc["PSS_B"] for proc in processes)
+        if peaks["PSS_B"] is None or total > peaks["PSS_B"]:
+            peaks["PSS_B"], peak_index = total, index
+    return {
+        "expected_ranks": expected, "complete_rank_sweeps": complete,
+        "incomplete_rank_sweeps": len(snapshots) - complete,
+        "complete_pss_sweeps": complete - missing_pss, "missing_pss_sweeps": missing_pss,
+        "max_rank_rss_B": peaks["RSS_B"], "max_rank_hwm_B": peaks["HWM_B"],
+        "max_sweep_pss_B": peaks["PSS_B"], "pss_peak_snapshot_index": peak_index,
+        "cgroups": list(scopes.values()),
+        "scope": "Sequential sweeps. Group peaks may include other processes and time outside this interval.",
+    }
+
+
 def io_sample_report(paths: list[Path], device: str | None) -> dict[str, Any]:
     files: list[Path] = []
     for path in paths:
@@ -736,6 +795,7 @@ def io_sample_report(paths: list[Path], device: str | None) -> dict[str, Any]:
         reports.append({
             "file": str(path.resolve()),
             "snapshots": len(snapshots),
+            "rank_memory": rank_memory_report(snapshots),
             "interval_seconds": interval,
             "processes_observed": len(process_values),
             "complete_processes": complete_count,
@@ -759,8 +819,64 @@ FLAG_FIELDS = {"ready", "mapped", "warm"}
 COUNT_FIELDS = {
     "block", "rank", "owner", "local_ranks", "epoch", "channel_capacity", "roots", "limit",
     "ticks", "ticks_per_s", "high_events", "oom_events", "evaluations", "hits", "spilled_channels",
-    "batches", "pressure_stops", "allocation_failures",
+    "batches", "pressure_stops", "allocation_failures", "depth",
 }
+FALLBACK_MODES = {
+    "block to direct": "direct",
+    "column map to lookup": "lookup",
+    "column map allocation failed, using lookup": "lookup",
+    "group table to on-demand replay": "replay",
+}
+FALLBACK = re.compile(
+    r"Angular cache fallback rank=([0-9]+) block=([0-9]+) (.+?) "
+    r"requested_bytes=(-4|[0-9]+) available_bytes=([0-9]+)"
+)
+
+
+def fallback_record(line: str, context: str) -> str:
+    """Normalize the existing unconditional MCDHF warnings without copying log text."""
+    match = FALLBACK.fullmatch(line)
+    if not match or match[3] not in FALLBACK_MODES:
+        raise ProfileError(f"{context}: malformed angular cache fallback")
+    rank, block, reason, request, available = match.groups()
+    if request == "-4":
+        request, source = "invalid", "invalid_requirements"
+    elif int(request) > int(available):
+        source = "over_budget"
+    else:
+        source = "allocation_failed"
+    return (f"memory stage=fallback rank={rank} block={block} mode={FALLBACK_MODES[reason]} "
+            f"requested_B={request} available_B={available} source={source}")
+
+
+def cache_summary(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep warning counts distinct from completed density scans and from physical I/O."""
+    groups: dict[tuple[int, int], dict[str, Any]] = {}
+    for event in events:
+        stage = event["stage"]
+        if stage not in {"fallback", "density"}:
+            continue
+        key = event["input"], event["block"]
+        row = groups.setdefault(key, {
+            "input": key[0], "block": key[1], "fallbacks": {}, "causes": {}, "scans": {},
+            "min_available_B": None, "max_available_B": None, "max_table_B": None,
+        })
+        if stage == "fallback":
+            for field, label in (("fallbacks", "mode"), ("causes", "source")):
+                name = event[label]
+                row[field][name] = row[field].get(name, 0) + 1
+        else:
+            mode = event["mode"]
+            if mode == "direct" and "mapped" in event:
+                mode = "mapped" if event.get("mapped") else "lookup"
+            row["scans"][mode] = row["scans"].get(mode, 0) + 1
+        for target, field, bound in (("min_available_B", "available_B", min),
+                                     ("max_available_B", "available_B", max),
+                                     ("max_table_B", "table_B", max)):
+            value = event.get(field)
+            if value is not None:
+                row[target] = value if row[target] is None else bound(value, row[target])
+    return [groups[key] for key in sorted(groups)]
 
 
 def memory_report(paths: list[Path]) -> dict[str, Any]:
@@ -773,7 +889,7 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
     for index, path in enumerate(paths):
         with path.open(encoding="utf-8", errors="replace") as stream:
             for line_no, raw in enumerate(stream, 1):
-                match = re.search(r"(?<!\w)memory (stage=|detail )", raw)
+                match = re.search(r"(?<!\w)(?:memory (?:stage=|detail )|Angular cache fallback )", raw)
                 if not match:
                     continue
                 context = f"input {index + 1} line {line_no}"
@@ -781,6 +897,8 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
                 missing: dict[str, str] = {}
                 # The I4 allocation probe used a two-word source label.
                 record = raw[match.start():].rstrip().removesuffix(" source=map failure")
+                if record.startswith("Angular cache fallback "):
+                    record = fallback_record(record, context)
                 if raw.rstrip().endswith(" source=map failure"):
                     record += " source=map_failure"
                 for token in record.split()[1:]:
@@ -810,6 +928,11 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
                         raise ProfileError(f"{context}: unexpected memory field")
                 stage = event.get("stage")
                 require(bool(stage) and ("rank" in event or "owner" in event), f"{context}: incomplete memory row")
+                if stage in {"fallback", "density"}:
+                    require(isinstance(event.get("block"), int) and bool(event.get("mode")),
+                            f"{context}: incomplete cache row")
+                if stage == "fallback":
+                    require(bool(event.get("source")), f"{context}: missing fallback cause")
                 if missing:
                     event["missing"] = missing
                 counts[stage] += 1
@@ -821,9 +944,9 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
                 events.append(event)
     require(bool(events), "no structured memory records in supplied logs")
     return {
-        "source": "RELATOM_MEMORY_REPORT stderr", "byte_unit": "B", "stage_counts": dict(counts),
+        "source": "RelAtom memory diagnostics and cache warnings", "byte_unit": "B", "stage_counts": dict(counts),
         "max_single_observation": dict(maxima), "missing_counts": dict(reasons),
-        "shortfall_event_indices": failures, "events": events,
+        "shortfall_event_indices": failures, "cache_by_block": cache_summary(events), "events": events,
     }
 
 
@@ -857,7 +980,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--solver-trace", type=Path, nargs="+", help="mcdhf_mpi .io.csv trace files/directories")
     parser.add_argument("--solver-profile", type=Path, nargs="+", help="serial mcdhf --timings CSV files")
     parser.add_argument("--samples", type=Path, nargs="+", help="sample_rmcdhf_mpi samples.jsonl files/directories")
-    parser.add_argument("--memory-log", type=Path, nargs="+", help="memory summary/detail stderr logs")
+    parser.add_argument("--memory-log", type=Path, nargs="+", help="memory summary/detail or angular fallback logs")
     parser.add_argument("--device", help="numeric major:minor for /proc/diskstats device bytes")
     parser.add_argument("--json", type=Path, help="also save the JSON report")
     args = parser.parse_args(argv)

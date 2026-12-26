@@ -19,7 +19,7 @@
 `ANG-CSFS` 开头，以 `ANG-DONE` 结束。每块顺序写列末端、行号、位置与系数段，最后写积分组目录。
 写者核对稀疏位置所属列，最终贡献只保存位置与系数。重复项和系数原始位保留。
 [共享排序](../common/angular_group_sort.f90)固定写规范序，按标签稳定分组，
-保留同位置的发射次序。通道缓冲按需增长，达到上限后将有序批写盘，按相邻源区间两路归并。
+保留同位置的发射次序。自动页池满时优先将最大通道的连续前缀稳定排序写盘，按授权对相邻源区间做稳定多路归并，末轮直接送入分组写者。
 未设置 `RELATOM_MEMORY_POLICY` 时，MPI 排序默认使用 `auto`，按节点协调后的额度增长。
 同一作业的策略、显式上限和报告级别应一致。单 rank MPI 也走共享域协调。
 每个域的组长（`owner`，全局 rank）按主机和各级 cgroup 的实际成员分别核算，先扣除预留和必需增量，
@@ -27,20 +27,20 @@
 无本地列的进程也参加协调。已知必需增量不足时，`auto` 和 `fixed` 在生成前统一失败并报告最大单项缺口。
 LBL 父层只接受相同布局的规范序分片。旧父层须用 `n` 重算。
 
-[Plan 0024](../../../../docs/plans/plan-0024-adaptive-memory-management.md) 的排序策略支持以下设置。
+[自适应内存管理](../../../../docs/implemented/design-0048-adaptive-memory-management.md) 的排序策略支持以下设置。
 
-- `auto` 根据可用余量按需增长，允许超过 64 MiB。扩容前复核本地压力，扩容失败或压力上升时封批外排。
+- `auto` 在 rank 授权内共享固定页，允许超过 64 MiB。外排子批的记录主体默认至多 128 MiB，帧宽可逐批改变。
 - `fixed` 默认上限为 64 MiB，仍执行安全检查。`report` 沿用旧的 64 MiB 默认值和原有余量算法。
-- `RELATOM_ANGULAR_SORT_MIB` 可指定每进程排序数组上限（正整数 MiB），不含目录、物理段、CSF 或运行库。
-  余量未知时最多使用初始批长。`GRASP_ANGULAR_BATCH` 仍决定初始容量。
+- `RELATOM_ANGULAR_SORT_MIB` 可指定每进程排序数组上限（正整数 MiB），包括私有帧目录，不含正式组目录、物理段、CSF 或运行库。
+  SLURM 作业余量未证实时，`auto` 基线最多 64 MiB/rank。硬约束读取失败时最多使用初始批长。极小授权无法建立页池时也保留连续数组回退。
 - `RELATOM_MEMORY_REPORT` 默认关闭，`summary` 或 `detail` 向标准错误输出每块预算。`applied_B` 表示额度，
-  实际数组按需分配。计时文件中 `sort_live_bytes` 记录封批前的通道数组容量，`sort_disk_bound_bytes`
+  实际数组按需分配。计时文件中 `sort_live_bytes` 记录封批前的页池或通道容量，`sort_disk_bound_bytes`
   是本进程输出及临时文件的保守上界。文件系统余量和描述符检查无法保证后续写入成功。
 
 MPI 详细报告还包含 RSS、PSS 和 cgroup 压力信息。`resident_csf_B` 是域内一份 CSF 的大小，
 不可按 rank 累加。`ready=F` 表示协调未能发放正常额度。`job_max_deficit_B` 只统计已知缺口。
 
-CMake 参数 `GRASP_ANGULAR_BATCH` 控制每个 T/V 通道的初始条数及稀疏行缓冲长度，默认 4096。
+CMake 参数 `GRASP_ANGULAR_BATCH` 控制目标页长、连续数组路径的初始条数及稀疏行缓冲长度，默认 4096。
 `GRASP_ANGULAR_SEGMENT` 控制每个物理段的贡献条数，默认 65536。两者均接受 1–65536。
 使用新构建目录或更新以往设为 0 的缓存项。生成和求解程序应配套更新。
 

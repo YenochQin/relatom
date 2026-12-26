@@ -44,7 +44,9 @@ def main(binary: Path) -> None:
             if "map fault injected" in result.stdout:
                 assert "column map allocation failed, using lookup" in result.stderr
             print(mode, result.stdout.strip(), result.stderr, sep="\n")
-        env.update(RELATOM_DENSITY_MODE="block", RELATOM_CONTRACTION_MIB="64")
+        env.update(RELATOM_DENSITY_MODE="block", RELATOM_CONTRACTION_MIB="0")
+        subprocess.run([binary, "zero"], cwd=root, env=env, check=True, timeout=30)
+        env["RELATOM_CONTRACTION_MIB"] = "64"
         subprocess.run([binary], cwd=root, env=env, check=True, timeout=30)
 
 

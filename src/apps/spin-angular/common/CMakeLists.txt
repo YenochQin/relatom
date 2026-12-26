@@ -17,6 +17,8 @@ add_library(rangular_support STATIC
     angular_storage.c
     angular_sort_budget.f90
     angular_group_sort.f90
+    angular_merge_budget.f90
+    angular_page_pool.f90
     coefficient_staging.f90
     angular_record_trace.f90
     angular_scratch.f90

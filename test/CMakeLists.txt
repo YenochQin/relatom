@@ -140,6 +140,13 @@ if(TARGET mpi_module)
         file(WRITE "${memory_test_dir}/fixture/job/task1/memory.max" "300\n")
         file(WRITE "${memory_test_dir}/fixture/job/task1/memory.current" "100\n")
         file(WRITE "${memory_test_dir}/fixture/job/task10/memory.max" "max\n")
+        set(slurm_fixture "${memory_test_dir}/slurm")
+        file(MAKE_DIRECTORY "${slurm_fixture}/proc/self" "${slurm_fixture}/group")
+        file(WRITE "${slurm_fixture}/proc/meminfo" "MemAvailable: 4194304 kB\n")
+        file(WRITE "${slurm_fixture}/proc/self/cgroup" "0::/\n")
+        file(WRITE "${slurm_fixture}/proc/self/mountinfo" "1 0 0:1 / /group rw - cgroup2 cgroup2 rw\n")
+        file(WRITE "${slurm_fixture}/proc/self/limits" "Max address space unlimited unlimited bytes\n")
+        file(WRITE "${slurm_fixture}/group/memory.max" "max\n")
         foreach(ranks IN ITEMS 1 2 4)
             set(memory_report detail)
             if(ranks EQUAL 2)
@@ -149,8 +156,8 @@ if(TARGET mpi_module)
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
             set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
                 WORKING_DIRECTORY "${memory_test_dir}"
-                ENVIRONMENT_MODIFICATION "RELATOM_MEMORY_POLICY=unset:"
-                ENVIRONMENT "RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
+                ENVIRONMENT_MODIFICATION "RELATOM_MEMORY_POLICY=unset:;SLURM_MEM_PER_CPU=unset:"
+                ENVIRONMENT "SLURM_JOB_ID=123;SLURM_MEM_PER_NODE=4096;RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
         endforeach()
     endif()
     # Calls the production sparse kernels with rank-local column buffers.
@@ -337,14 +344,23 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
         set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")
-        set_source_files_properties(rangular/angular_budget_probe.f90 PROPERTIES Fortran_PREPROCESS ON)
+        set_source_files_properties(rangular/angular_budget_probe.f90 rangular/angular_pool_probe.f90
+            PROPERTIES Fortran_PREPROCESS ON)
+        add_executable(test.angular_pool rangular/angular_pool_probe.f90)
         add_executable(test.angular_budget rangular/angular_budget_probe.f90)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-            target_sources(test.angular_budget PRIVATE angular_cache_allocation.c)
-            target_compile_definitions(test.angular_budget PRIVATE CACHE_WRAP_MALLOC)
-            target_link_options(test.angular_budget PRIVATE "LINKER:--wrap=malloc")
+            foreach(probe IN ITEMS test.angular_budget test.angular_pool)
+                target_sources(${probe} PRIVATE angular_cache_allocation.c)
+                target_compile_definitions(${probe} PRIVATE CACHE_WRAP_MALLOC)
+                target_link_options(${probe} PRIVATE "LINKER:--wrap=malloc")
+            endforeach()
         endif()
         target_link_libraries_Fortran(test.angular_budget PRIVATE rangular_support core relatom_base)
+        target_link_libraries_Fortran(test.angular_pool PRIVATE rangular_support core relatom_base)
+        add_test(NAME angular_pool COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_pool.py"
+            $<TARGET_FILE:test.angular_pool> $<TARGET_FILE:test.angular_budget>)
+        set_tests_properties(angular_pool PROPERTIES TIMEOUT 120 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_executable(test.angular_staging rangular/angular_staging_probe.f90)
         target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core relatom_base)
         add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"

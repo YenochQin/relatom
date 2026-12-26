@@ -74,6 +74,16 @@ def selected_status(path: Path) -> Record:
     return result
 
 
+def memory_bytes(record: Record, field: str) -> int | None:
+    """Read only an exact KiB field, never Pss_Anon or a truncated record."""
+    if not record.get("truncated", True):
+        for line in record["text"].splitlines():
+            words = line.split()
+            if len(words) == 3 and words[0] == field + ":" and words[1].isdecimal() and words[2] == "kB":
+                return int(words[1]) * 1024
+    return None
+
+
 def selected_environment(path: Path) -> Record:
     result = read_text(path, 1024 * 1024)
     if "text" not in result:
@@ -92,8 +102,10 @@ def selected_environment(path: Path) -> Record:
 class ProcSampler:
     def __init__(self, pids: list[int], *, proc: Path = Path("/proc"),
                  cgroup_root: Path = Path("/sys/fs/cgroup"), details_interval: float = 30,
-                 max_threads: int = 1024, max_fds: int = 128) -> None:
+                 max_threads: int = 1024, max_fds: int = 128, memory_ranks: int | None = None) -> None:
         self.proc, self.cgroup_root = proc, cgroup_root
+        self.memory_ranks = memory_ranks
+        self.group_ids: dict[Path, int] = {}
         self.details_interval, self.max_threads, self.max_fds = details_interval, max_threads, max_fds
         self.roots: dict[int, int] = {}
         self.known: dict[int, int] = {}
@@ -149,30 +161,71 @@ class ProcSampler:
             result["fds_error"] = type(exc).__name__
         return result
 
-    def cgroups(self, membership: Record) -> Record:
-        # cgroup v2 only, in the sampler's mount/cgroup namespace. Never escape root.
+    def group_path(self, membership: Record) -> Path | None:
+        # cgroup v2 only, in the sampler's mount/cgroup namespace.
         for line in membership.get("text", "").splitlines():
             if not line.startswith("0::/"):
                 continue
-            path = self.cgroup_root / line[4:]
-            root = self.cgroup_root.resolve()
-            if not path.resolve().is_relative_to(root):
-                return {"error": "cgroup path outside configured root"}
-            records: Record = {}
-            while True:
-                records[str(path.relative_to(self.cgroup_root))] = {
-                    name: read_text(path / name, 16384) for name in (
-                        "memory.current", "memory.max", "memory.high", "memory.events",
-                        "memory.swap.current", "memory.swap.max", "cpu.max", "cpu.stat",
-                        "io.stat", "io.max", "cpu.pressure", "memory.pressure", "io.pressure")}
-                if path == self.cgroup_root:
-                    break
-                path = path.parent
-            return {"scope": "sampler namespace; includes ancestors", "values": records}
-        return {"error": "cgroup v2 membership unavailable"}
+            suffix = Path(line[4:])
+            path = self.cgroup_root / suffix
+            if not suffix.is_absolute() and ".." not in suffix.parts and path.resolve().is_relative_to(self.cgroup_root.resolve()):
+                return path
+        return None
+
+    def cgroups(self, membership: Record) -> Record:
+        path = self.group_path(membership)
+        if path is None:
+            return {"error": "cgroup v2 membership unavailable or outside configured root"}
+        records: Record = {}
+        while True:
+            records[str(path.relative_to(self.cgroup_root))] = {
+                name: read_text(path / name, 16384) for name in (
+                    "memory.current", "memory.max", "memory.high", "memory.events",
+                    "memory.swap.current", "memory.swap.max", "cpu.max", "cpu.stat",
+                    "io.stat", "io.max", "cpu.pressure", "memory.pressure", "io.pressure")}
+            if path == self.cgroup_root:
+                break
+            path = path.parent
+        return {"scope": "sampler namespace; includes ancestors", "values": records}
+
+    def memory_sample(self, table: dict[int, Record]) -> Record:
+        """Collect rank memory in one pass without per-thread or file scans."""
+        processes: list[Record] = []
+        groups: dict[Path, Record] = {}
+        for pid, stat in sorted(table.items()):
+            directory = self.proc / str(pid)
+            env = selected_environment(directory / "environ")
+            rank = env.get("rank")
+            if not rank or not rank.isdecimal() or env.get("truncated"):
+                continue
+            status = selected_status(directory / "status")
+            pss = memory_bytes(read_text(directory / "smaps_rollup"), "Pss")
+            io = read_text(directory / "io")
+            path = self.group_path(read_text(directory / "cgroup"))
+            after = stat_at(directory)
+            if after is None or identity(after) != identity(stat):
+                continue
+            scopes = []
+            while path is not None:
+                if path not in groups:
+                    group: Record = {"id": self.group_ids.setdefault(path, len(self.group_ids)),
+                                     "depth": len(path.relative_to(self.cgroup_root).parts)}
+                    for key in ("current", "peak", "max"):
+                        value = read_text(path / f"memory.{key}", 64).get("text", "").strip()
+                        group[key + "_B"] = int(value) if value.isdecimal() else None
+                    groups[path] = group
+                scopes.append(groups[path]["id"])
+                path = None if path == self.cgroup_root else path.parent
+            processes.append({"pid": pid, "starttime_ticks": stat["starttime_ticks"], "rank": int(rank),
+                              "PSS_B": pss, "RSS_B": memory_bytes(status, "VmRSS"),
+                              "HWM_B": memory_bytes(status, "VmHWM"), "groups": scopes, "io": io})
+        return {"processes": processes, "expected_ranks": self.memory_ranks, "memory_groups": list(groups.values())}
 
     def sample(self, now: float) -> Record:
         table, unreadable = self.process_tree()
+        if self.memory_ranks is not None:
+            return {**self.memory_sample(table), "tracked_live_processes": len(table),
+                    "unreadable_same_uid_stats": unreadable, "system": {"meminfo": read_text(self.proc / "meminfo")}}
         processes, groups = [], {}
         for pid, stat in sorted(table.items()):
             directory = self.proc / str(pid)
@@ -266,6 +319,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--max-mib", type=positive_float, default=256.0, help="samples.jsonl size cap")
     result.add_argument("--max-threads", type=positive_int, default=1024, help="per process sample")
     result.add_argument("--max-fds", type=positive_int, default=128, help="per process detail sample")
+    result.add_argument("--memory-ranks", type=positive_int, metavar="N",
+                        help="sample RSS/PSS and I/O for N expected local MPI ranks instead of thread diagnostics")
     return result
 
 
@@ -273,7 +328,7 @@ def run(args: argparse.Namespace) -> int:
     if not sys.platform.startswith("linux"):
         raise ValueError("Linux /proc is required; no job was started or modified")
     sampler = ProcSampler(args.pid, details_interval=args.details_interval,
-                          max_threads=args.max_threads, max_fds=args.max_fds)
+                          max_threads=args.max_threads, max_fds=args.max_fds, memory_ranks=args.memory_ranks)
     args.output.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
     metadata = {"schema_version": 1, "utc_start": datetime.now(timezone.utc).isoformat(),
@@ -311,7 +366,7 @@ def run(args: argparse.Namespace) -> int:
             count += 1
             cost += elapsed
             max_processes = max(max_processes, len(record["processes"]))
-            sample_states = Counter(task["state"] for proc in record["processes"] for task in proc["tasks"])
+            sample_states = Counter(task["state"] for proc in record["processes"] for task in proc.get("tasks", []))
             states.update(sample_states)
             d_samples += int(sample_states["D"] > 0)
             if record["tracked_live_processes"] == 0:
@@ -334,6 +389,9 @@ def run(args: argparse.Namespace) -> int:
                    "max_observed_processes": max_processes, "sample_bytes": writer.bytes_written,
                    "collection_seconds": cost, "elapsed_seconds": time.monotonic() - start,
                    "interpretation": "D sample counts are not durations or a root-cause diagnosis; inspect missing data and rank coverage"}
+        if args.memory_ranks is not None:
+            summary.update(samples_with_D=None, task_state_observations=None,
+                           interpretation="Memory-only sampling. Check expected rank coverage before using totals.")
         (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, ensure_ascii=False))
     return 1 if error or count == 0 else 0

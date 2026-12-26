@@ -44,7 +44,7 @@
 ## 稀疏密度策略
 
 串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求保留收缩表和单块密度。
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的 `auto` 允许超过旧上限。
+[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的 `auto` 在已知余量下允许超过旧上限。SLURM 作业余量未证实时，基线最多 64 MiB/rank。
 `fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。
 
 - `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及块缓存，不含必要的解码工作区。
@@ -59,7 +59,7 @@
 
 ## 求解器内存预检
 
-[Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
+[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
 设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。

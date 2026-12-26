@@ -25,7 +25,8 @@ contains
 
     pure integer(int64) function slot_bytes(channels)
         integer, intent(in) :: channels
-        ! Child output, parent conversion and the three simultaneous merge frames.
+        ! Keep the full-frame allowance for child output, parent conversion
+        ! and three merge buffers. Windowing does not increase the spill limit.
         slot_bytes = 20_int64*(int(channels,int64)+5)
     end function
 
@@ -57,7 +58,7 @@ contains
         integer(int64), optional, intent(in) :: grant
         character(*), optional, intent(in) :: source
         integer, optional, intent(in) :: columns
-        integer(int64) :: started,available,budget
+        integer(int64) :: started,available,budget,workspace
         integer :: mode
         type(snapshot) :: data
 
@@ -71,9 +72,16 @@ contains
                 available = grant
                 if (present(source)) limits%source = source
             else
-                available = observed_room(operation='sort',block=block_index)
-                if (present(columns)) available = remaining(available,block_workspace(columns))
-                limits%source = 'memory_first'
+                workspace = 0
+                if (present(columns)) workspace = block_workspace(columns)
+                if (policy%mode == auto_policy) then
+                    available = observed_room(operation='sort',block=block_index,source=limits%source, &
+                        cache_workspace=workspace)
+                else
+                    available = observed_room(operation='sort',block=block_index)
+                end if
+                available = remaining(available,workspace)
+                if (limits%source /= 'slurm_baseline') limits%source = 'memory_first'
             end if
             if (available < 0) then
                 available = slot_bytes(channels)*batch_capacity

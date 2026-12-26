@@ -3,7 +3,7 @@
 program angular_staging_probe
     use iso_fortran_env, only: int64, real64
     use binary_stream_writer, only: stream_writer, require_stream
-    use angular_runs, only: stable_group,run_bytes,check_storage
+    use angular_runs, only: stable_group,run_bytes,check_storage,sorted_runs
     use angular_sort_budget, only: capacity_for_bytes,sort_policy,sort_limits,channel_capacity,auto_policy,fixed_policy
     use memory_budget, only: mib, unknown
     use angular_staging_config, only: batch_capacity
@@ -46,6 +46,11 @@ program angular_staging_probe
     end if
     if (scenario == "multi-growth") then
         call verify_multi_growth()
+        print *, "verified"
+        stop
+    end if
+    if (index(scenario,"window") == 1) then
+        call verify_windows()
         print *, "verified"
         stop
     end if
@@ -142,6 +147,78 @@ program angular_staging_probe
     close(unit)
     print *, "verified"
 contains
+    ! Check the original four contiguous fields independently of the new
+    ! decoder. Deliberately split one group and equal positions across windows.
+    subroutine verify_windows()
+        type(sorted_runs) :: runs
+        integer :: first,j,m,limit,done
+        integer(int64) :: header(8),marker,at,bytes
+        integer, parameter :: width = 11, window = 3
+        integer :: col(width),pos(width),key(width)
+        real(real64) :: val(width)
+        if (capacity /= width .or. n < 1) error stop "window fixture"
+        call runs%start("fixture",2,31,width)
+        runs%window_capacity = window
+        do first = 1,n,width
+            m = min(width,n-first+1)
+            do j = 1,m
+                col(j) = first+j-1
+                pos(j) = (col(j)+1)/2
+                key(j) = 217
+                val(j) = coefficient(col(j))
+            end do
+            call runs%append(col(:m),pos(:m),key(:m),val(:m))
+        end do
+        call runs%finish(int(n,int64),materialize=.true.)
+        inquire(unit=runs%unit,size=bytes)
+        if (bytes /= 20_int64*n+72_int64*((n+width-1)/width)) error stop "window stream length"
+        at = 1
+        do first = 1,n,width
+            m = min(width,n-first+1)
+            read(runs%unit,pos=at) header,col(:m),pos(:m),key(:m),val(:m),marker
+            if (any(header /= [2,31,0,n,first-1,m,1,72+20*m]) .or. marker /= 73124109_int64) &
+                error stop "window stream metadata"
+            do j = 1,m
+                if (col(j) /= first+j-1 .or. pos(j) /= (first+j)/2 .or. key(j) /= 217 .or. &
+                    transfer(val(j),0_int64) /= transfer(coefficient(first+j-1),0_int64)) error stop "window fields"
+            end do
+            at = at+72+20*m
+        end do
+
+        ! Each damaged slice is locally ordered. Only the carried state can
+        ! detect a decrease at the exact window or frame boundary.
+        select case(scenario)
+        case("window-label")
+            write(runs%unit,pos=65+8*width+4*window) 216
+        case("window-position")
+            write(runs%unit,pos=65+4*width+4*window) 1
+        case("window-frame")
+            write(runs%unit,pos=65+72+20*width+8*width) 216
+        case("window-groups")
+            write(runs%unit,pos=49) 2_int64
+        case("window-length")
+            write(runs%unit,pos=41) huge(0_int64)
+        case("window-footer")
+            write(runs%unit,pos=bytes-7) -1_int64
+        case("window-short")
+            read(runs%unit,pos=bytes-16) j
+            endfile(runs%unit)
+        end select
+        done = 0
+        do while (done < n)
+            ! The caller may supply a still smaller window, even mid-frame.
+            limit = merge(1,width,done == 6 .and. scenario == "window")
+            call runs%next(col(:limit),pos,key,val,m)
+            if (m /= min(limit,window,width-mod(done,width),n-done)) error stop "window extent"
+            do j = 1,m
+                if (col(j) /= done+j .or. pos(j) /= (done+j+1)/2 .or. key(j) /= 217 .or. &
+                    transfer(val(j),0_int64) /= transfer(coefficient(done+j),0_int64)) error stop "window result"
+            end do
+            done = done+m
+        end do
+        if (runs%offset /= n) error stop "window end"
+    end subroutine
+
     subroutine verify_multi_growth()
         type(coefficient_channel) :: active(31:39)
         integer :: item,j,limit
@@ -164,6 +241,10 @@ contains
     end subroutine
 
     subroutine verify_canonical()
+        use angular_runs, only: merge_bytes,merge_target,choose_merge
+        integer :: fan,window,passes
+        integer(int64) :: batches,available,left
+        logical :: materialize
         integer :: item,used,key,expected,offset
         type(sort_limits) :: limits
         integer(int64) :: grant,live
@@ -201,8 +282,46 @@ contains
         if (n > capacity) then
             if (scenario == "canonical-header") write(buffers(31)%runs%unit,pos=1) -1_int64
             if (scenario == "canonical-extra") write(buffers(31)%runs%unit) "!"
-            call buffers(31)%merge_runs(2,31)
-            allocate(columns(capacity),positions(capacity),labels(capacity),values(capacity))
+            if (scenario == "canonical-window") buffers(31)%runs%window_capacity = 3
+            if (index(scenario,"canonical-k") == 1) then
+                batches = buffers(31)%batches
+                buffers(31)%runs%window_capacity = 3
+                available = merge_target(batches,3)
+                materialize = scenario == "canonical-k-disk"
+                select case(scenario)
+                case("canonical-k-four")
+                    available = merge_bytes(4,3)
+                case("canonical-k-tight")
+                    available = merge_bytes(2,1)
+                case("canonical-k-short")
+                    available = merge_bytes(2,1)-1
+                case("canonical-k-corrupt")
+                    inquire(unit=buffers(31)%runs%unit,size=length)
+                    write(buffers(31)%runs%unit,pos=length-7) -1_int64
+                end select
+                call buffers(31)%merge_runs(2,31,available,materialize)
+                call choose_merge(batches,3,available,fan,window)
+                if (scenario == "canonical-k" .and. batches <= 64 .and. fan /= batches) error stop "fan"
+                if (batches == 65 .and. scenario == "canonical-k" .and. fan /= 9) error stop "smallest fan"
+                if (scenario == "canonical-k-four" .and. batches == 5 .and. fan /= 3) error stop "fan tie"
+                if (scenario == "canonical-k-tight" .and. (fan /= 2 .or. window /= 1)) error stop "minimum"
+                left = batches
+                passes = 0
+                do while (left > fan .or. (materialize .and. left > 1))
+                    left = 1+(left-1)/fan
+                    passes = passes+1
+                end do
+                associate(r=>buffers(31)%runs)
+                    if (r%workspace_bytes > available .or. r%fan_in /= fan) error stop "workspace"
+                    if (r%passes /= passes .or. r%final_inputs /= merge(0_int64,left,materialize)) &
+                        error stop "merge passes"
+                end associate
+            else
+                call buffers(31)%merge_runs(2,31)
+            end if
+            used = buffers(31)%runs%window_capacity
+            if (20_int64*used > 8*mib .or. used > capacity) error stop "merge budget"
+            call buffers(31)%runs%take_output(columns,positions,labels,values)
         else
             call load_sort_input(31,2,n,columns,positions,labels,values,buffers(31))
             call stable_group(columns,positions,labels,values)

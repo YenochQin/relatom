@@ -16,6 +16,7 @@ module contraction_budget
         integer(int64) :: groups=0, table=0, workspace=0, peak=0, demand=0
     end type
     type(memory_policy), public, protected :: policy
+    integer, public, protected :: cache_local_ranks=1
     integer(int64), public, protected :: cache_budget=0
     character(8), public, protected :: density_policy='block'
     logical, public, protected :: parallel_cache=.false., report_cache=.false.
@@ -25,6 +26,7 @@ contains
         character(32) :: value
         integer :: status
 
+        cache_local_ranks = 1
         parallel_cache = .false.
         if (present(parallel)) parallel_cache = parallel
         policy = read_memory_policy('RELATOM_CONTRACTION_MIB',.true.)
@@ -117,17 +119,20 @@ contains
         if (allocated(bounds)) deallocate(bounds)
     end subroutine
 
-    subroutine apply_cache_grant(needs,grant,source)
+    subroutine apply_cache_grant(needs,grant,source,shared_ranks)
         type(cache_requirements), intent(in) :: needs
         integer(int64), intent(in) :: grant
         character(*), intent(in) :: source
+        integer, optional, intent(in) :: shared_ranks
+        if (present(shared_ranks)) cache_local_ranks = shared_ranks
         if (policy%mode /= report_policy) then
             ! Replay needs no elastic storage and is safe for unknown allowances.
             cache_budget = max(0_int64,min(needs%demand,grant))
         end if
         if (report_cache) write(error_unit,'(*(g0))') 'memory stage=contraction rank=',angular_input%file%header%rank, &
             ' workspace_B=',needs%workspace,' table_B=',needs%table,' demand_B=',needs%demand, &
-            ' grant_B=',trim(observation(grant)),' applied_B=',cache_budget,' source=',trim(source)
+            ' grant_B=',trim(observation(grant)),' applied_B=',cache_budget,' source=',trim(source), &
+            ' local_ranks=',cache_local_ranks
     end subroutine
 
     subroutine plan_serial_cache(needs)
@@ -135,7 +140,12 @@ contains
         integer(int64) :: room
         character(24) :: source
         if (policy%mode == report_policy .and. .not. report_cache) return
-        room = observed_room(source=source,operation='contraction',block=0)
+        if (policy%mode == auto_policy) then
+            room = observed_room(source=source,operation='contraction',block=0, &
+                cache_workspace=needs%workspace)
+        else
+            room = observed_room(source=source,operation='contraction',block=0)
+        end if
         if (room >= 0 .and. room < needs%workspace .and. policy%mode /= report_policy) then
             write(error_unit,'(*(g0))') 'Angular replay workspace deficit_B=',needs%workspace-room
             call fail_file_io('Contraction budget',0,'Insufficient workspace for angular replay')

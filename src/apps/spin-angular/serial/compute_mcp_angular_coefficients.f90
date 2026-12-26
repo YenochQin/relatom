@@ -12,6 +12,7 @@ contains
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
     subroutine compute_spin_angular_coefficients(symmetry_block_index,output,reuse)
         use angular_output, only: angular_writer, angular_parent
+        use angular_merge_budget, only: merge_plan,measure_merge,plan_serial_merge
         use angular_group_sort, only: sort_angular_channel, check_sort_storage
         use level_symmetry_metadata, only: packed_block_symmetries
         ! Module dependencies
@@ -27,7 +28,8 @@ contains
         use angular_sort_budget, only: channel_capacity, read_sort_policy, sort_limits, sort_policy, report_policy
         use angular_staging_config, only: batch_capacity
         use angular_columns, only: sparse_columns
-        use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
+        use coefficient_staging, only: coefficient_channel, initialize_channels
+        use angular_page_pool, only: page_pool
         use rangular_reuse, only: reuse_requested, begin_reuse_block, end_reuse_block, load_reused_pair
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
 
@@ -66,6 +68,8 @@ contains
         integer :: storage_status
         integer(int64) :: detail_start, sorted_groups(2)
         type(pair_loop_profile) :: timing
+        type(merge_plan) :: plan
+        type(page_pool) :: pool
         type(sparse_columns) :: structure
         type(sort_policy) :: policy
         type(sort_limits) :: limits
@@ -95,6 +99,7 @@ contains
             columns=csf_count)
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
             min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive)
+        call pool%start(channels,policy,limits)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
             batch_capacity,output%stream,output%next_position+4_int64)
@@ -216,7 +221,7 @@ contains
         call record_stage("pair_generation_and_buffering", symmetry_block_index, stage_start_count, &
             channels(31)%appended + sum(channels(32:)%appended), &
             & storage="memory_or_spill")
-        call seal_channels(channels)
+        call pool%seal(channels)
         call timing%report(symmetry_block_index, include_cache=.true.)
         if (reuse_requested) call end_reuse_block(symmetry_block_index)
         stage_start_count = stage_clock()
@@ -237,14 +242,16 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
-        call check_sort_storage(output,reuse,channels)
+        call measure_merge(output,reuse,channels,policy,limits,plan)
+        call plan_serial_merge(plan)
+        call check_sort_storage(output,reuse,channels,plan)
         call write_mcp_sparsity_summary(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
             int(matrix_element_position,int64),storage="direct")
         do channel = 31, 32+max_coulomb_multipole_rank
             stage_start_count = stage_clock()
             storage = channels(channel)%storage()
-            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count)
+            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
             call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
                 channel,storage)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
@@ -270,7 +277,7 @@ contains
             integer, intent(in) :: channel_index, label
             real(real64), intent(in) :: coefficient
             if (detailed_stage_timing) detail_start = stage_clock()
-            call channels(channel_index)%append(bra_csf_column_index,matrix_element_position,label,coefficient)
+            call pool%append(channels,channel_index,bra_csf_column_index,matrix_element_position,label,coefficient)
             if (detailed_stage_timing) call timing%staging%add(detail_start)
         end subroutine
     end subroutine compute_spin_angular_coefficients

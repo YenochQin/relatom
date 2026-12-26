@@ -1,7 +1,8 @@
 ! Resident and merged runs share the same canonical group writer.
 module angular_group_sort
     use iso_fortran_env, only: int64, real64
-    use angular_runs, only: stable_group,run_bytes,check_storage
+    use angular_runs, only: stable_group,check_storage,choose_merge
+    use angular_merge_budget, only: merge_plan,channel_room
     use memory_budget, only: checked_add,checked_product,aligned_size
     use angular_sparse_storage, only: sparse_segment_length,sparse_footer_bytes
     use angular_staging_config, only: segment_capacity
@@ -17,12 +18,14 @@ module angular_group_sort
 contains
     ! Account for files already present separately from incremental free space.
     ! The bound allows one group per contribution and overlapping merge output.
-    subroutine check_sort_storage(output,parent,channels)
+    subroutine check_sort_storage(output,parent,channels,plan)
         type(angular_writer), intent(in) :: output
         type(angular_parent), intent(in) :: parent
         type(coefficient_channel), intent(in) :: channels(:)
         integer(int64) :: previous,records,runs,merge_output,bytes,segments,directory,peak
-        integer :: i,status
+        type(merge_plan), intent(in) :: plan
+        integer :: i,status,fan,window
+        integer(int64) :: planned_merge
         logical :: exists
         previous = 0
         inquire(file=output%path,exist=exists,iostat=status)
@@ -34,12 +37,18 @@ contains
         records = 0
         runs = 0
         merge_output = 0
+        planned_merge = 0
         do i = 1,size(channels)
             records = checked_add(records,channels(i)%appended)
             if (channels(i)%batches == 0) cycle
-            bytes = run_bytes(channels(i)%written,channels(i)%capacity)
+            bytes = channels(i)%runs%stream_bytes()
             runs = checked_add(runs,bytes)
+            ! Keep the original fallback upper bound. Actual passes check
+            ! space again if memory pressure changes the selected path.
+            if (channels(i)%batches == 1) cycle
             merge_output = max(merge_output,bytes)
+            call choose_merge(channels(i)%batches,channels(i)%runs%window_capacity,plan%workspace,fan,window)
+            if (fan < channels(i)%batches) planned_merge = max(planned_merge,bytes)
         end do
         if (parent%block > 0) then
             associate(b=>parent%dataset%current)
@@ -57,20 +66,22 @@ contains
         peak = checked_add(peak,int(sparse_footer_bytes,int64))
         if (peak < 0) call fail_file_io("Angular storage",0,"Disk peak overflow")
         call record_stage("sort_disk_bound_bytes",output%block,stage_clock(),peak,storage="rank_upper_bound")
+        call record_stage("sort_merge_temp_bytes",output%block,stage_clock(),planned_merge,storage="planned_peak")
         call record_stage("sort_run_bytes",output%block,stage_clock(),runs,storage="disk")
         ! Only the final segments are mandatory; check merges and directory separately.
         call check_storage(output%staging_path,segments,0,output%block)
     end subroutine
 
-    subroutine sort_angular_channel(output,parent,buffer,distinct_integral_count)
+    subroutine sort_angular_channel(output,parent,buffer,distinct_integral_count,plan)
         type(angular_writer), intent(inout) :: output
         type(angular_parent), intent(inout) :: parent
         type(coefficient_channel), intent(inout) :: buffer
+        type(merge_plan), intent(in) :: plan
         integer :: coefficient_count
         integer, intent(out) :: distinct_integral_count
         integer, allocatable :: csf_column_indices(:), matrix_element_positions(:), packed_orbital_labels(:)
         real(real64), allocatable :: angular_coefficients(:)
-        integer :: channel,n,status,previous_label
+        integer :: channel,n,previous_label
         logical :: external_sort
         integer(int64) :: started, parent_index
         type(angular_group) :: retained
@@ -81,11 +92,9 @@ contains
         external_sort = buffer%batches > 0
         if (external_sort) then
             started = stage_clock()
-            call buffer%merge_runs(output%block,channel)
-            n = buffer%capacity
-            allocate(csf_column_indices(n),matrix_element_positions(n),packed_orbital_labels(n), &
-                angular_coefficients(n),stat=status)
-            if (status /= 0) call fail_file_io("Angular merge",status,"Allocate output frame",output%block)
+            call buffer%merge_runs(output%block,channel,channel_room(plan))
+            call buffer%runs%take_output(csf_column_indices,matrix_element_positions,packed_orbital_labels, &
+                angular_coefficients)
             call record_stage("sort_stable_order",output%block,started,buffer%appended,channel,source)
         else
             if (buffer%appended >= huge(0)) call fail_file_io("Angular sort",0,"Resident channel overflow")

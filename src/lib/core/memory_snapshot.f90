@@ -6,11 +6,18 @@ module memory_snapshot
     private
     public :: sample_memory, parse_size, slurm_quota, legacy_sort_headroom, observation
 
-    public :: group_headroom
+    public :: group_headroom, group_depth
     ! Internal membership is exchanged only inside a shared domain, never logged.
     type, public :: group_identity
         character(4096) :: mount = '', member = '', hierarchy = ''
         logical :: root_visible = .false.
+    end type
+
+    ! Keep the inputs of a single decision together. No cgroup paths in reports.
+    type, public :: group_usage
+        integer(int64) :: hard = unknown, high = unknown, current = unknown, used = unknown
+        integer(int64) :: file = unknown, inactive = unknown, dirty = unknown, writeback = unknown
+        integer(int64) :: clean = unknown, active = unknown, mapped = unknown, shmem = unknown
     end type
 
     type, public :: snapshot
@@ -18,8 +25,9 @@ module memory_snapshot
         integer(int64) :: address_limit = unknown, virtual_size = unknown, rss = unknown, peak_rss = unknown, pss = unknown
         integer(int64) :: cgroup = unknown, high = unknown, high_events = unknown, oom_events = unknown
         integer(int64) :: quota = unknown
-        logical :: scheduled = .false.
+        logical :: scheduled = .false., legacy_groups = .false.
         character(16) :: quota_scope = 'unknown'
+        type(group_usage), allocatable :: levels(:)
     end type
 contains
     function observation(bytes) result(value)
@@ -158,17 +166,29 @@ contains
             index(path//'/','/./') == 0 .and. index(path,'//') == 0 .and. index(path,achar(92)) == 0
     end function
 
-    subroutine locate_cgroup(proc,mount,suffix,state,root_visible,hierarchy)
+    subroutine locate_cgroup(proc,mount,suffix,state,root_visible,legacy_groups,hierarchy)
         character(*), intent(in) :: proc
         character(:), allocatable, intent(out) :: mount,suffix
         integer(int64), intent(out) :: state
-        logical, intent(out) :: root_visible
+        logical, intent(out) :: root_visible,legacy_groups
         character(:), allocatable, optional, intent(out) :: hierarchy
         character(:), allocatable :: member,root,point
         character(8192) :: line
-        integer :: unit,status,best,used
+        integer :: unit,status,best,used,separator,path_start
         root_visible = .false.
+        legacy_groups = .false.
         member = field(proc//'/self/cgroup','0::',state)
+        if (state == unknown) then
+            ! A readable v1 membership is distinct from a failed v2 lookup.
+            member = field(proc//'/self/cgroup','',state)
+            separator = index(member,':')
+            if (state == 0 .and. separator > 1) then
+                path_start = index(member(separator+1:),':/')
+                if (path_start > 1) legacy_groups = parse_size(member(:separator-1)) > 0 .and. &
+                    safe_path(member(separator+path_start+1:))
+            end if
+            state = unknown
+        end if
         if (state /= 0) return
         state = invalid
         if (.not. safe_path(member)) return
@@ -209,29 +229,46 @@ contains
         close(unit)
     end subroutine
 
-    subroutine sample_cgroup(prefix,data)
+    pure integer function group_depth(member) result(depth)
+        character(*), intent(in) :: member
+        integer :: i
+        depth = 0
+        do i = 1,len(member)
+            if (member(i:i) == '/') depth = depth+1
+        end do
+    end function
+
+    subroutine sample_cgroup(prefix,data,detail)
         character(*), intent(in) :: prefix
         type(snapshot), intent(inout) :: data
+        logical, optional, intent(in) :: detail
         character(:), allocatable :: mount,suffix
         logical :: root_visible
-        call locate_cgroup(prefix//'/proc',mount,suffix,data%cgroup,root_visible)
+        integer :: status
+        call locate_cgroup(prefix//'/proc',mount,suffix,data%cgroup,root_visible,data%legacy_groups)
         if (data%cgroup /= 0) return
+        if (present(detail)) then
+            ! The aggregate decision remains available even if optional diagnostics cannot fit.
+            if (detail) allocate(data%levels(0:group_depth(suffix)),stat=status)
+        end if
         call walk_limits(prefix//mount,suffix,root_visible,data,.false.)
     end subroutine
 
     ! Estimate working usage at this level only. The counters overlap, so
     ! conservatively charge all dirty and writeback pages against inactive file
     ! pages. Missing or inconsistent statistics leave the full charge intact.
-    integer(int64) function working_usage(path,current) result(used)
+    subroutine working_usage(path,level)
         character(*), intent(in) :: path
-        integer(int64), intent(in) :: current
+        type(group_usage), intent(inout) :: level
         character(256) :: line
-        character(14), parameter :: keys(*) = [character(14) :: 'file','inactive_file','file_dirty','file_writeback']
-        integer(int64) :: counters(size(keys)),clean
+        character(14), parameter :: keys(*) = [character(14) :: 'file','inactive_file','file_dirty', &
+            'file_writeback','active_file','file_mapped','shmem']
+        integer(int64) :: counters(size(keys))
         integer :: unit,status,i,split
 
-        used = current
-        if (current <= 0) return
+        level%used = level%current
+        if (level%current <= 0) return
+        level%clean = read_failed
         open(newunit=unit,file=path//'/memory.stat',status='old',action='read',iostat=status)
         if (status /= 0) return
         counters = unknown
@@ -247,20 +284,28 @@ contains
             end do
         end do
         close(unit)
-        if (status /= iostat_end .or. any(counters < 0)) return
-        associate(file=>counters(1),inactive=>counters(2),dirty=>counters(3),writeback=>counters(4))
-            if (file > current .or. inactive > file) return
-            clean = remaining(remaining(inactive,dirty),writeback)
-            used = current-clean
-        end associate
-    end function
+        level%file = counters(1)
+        level%inactive = counters(2)
+        level%dirty = counters(3)
+        level%writeback = counters(4)
+        if (status /= iostat_end) return
+        level%clean = invalid
+        ! Optional observations overlap other counters and never enter the credit.
+        if (counters(5) >= 0) level%active = counters(5)
+        if (counters(6) >= 0) level%mapped = counters(6)
+        if (counters(7) >= 0) level%shmem = counters(7)
+        if (any(counters(:4) < 0) .or. level%file > level%current .or. level%inactive > level%file) return
+        level%clean = remaining(remaining(level%inactive,level%dirty),level%writeback)
+        level%used = level%current-level%clean
+    end subroutine
 
     subroutine walk_limits(mount,member,root_visible,data,legacy)
         character(*), intent(in) :: mount,member
         logical, intent(in) :: root_visible,legacy
         type(snapshot), intent(inout) :: data
         character(:), allocatable :: suffix,path
-        integer(int64) :: limit,current,free,issue,high,high_limit
+        integer(int64) :: free,issue,high
+        type(group_usage) :: level
         logical :: exists
         data%cgroup = unlimited
         issue = 0
@@ -280,20 +325,21 @@ contains
                     exit
                 end if
             end if
-            limit = read_size(path//'/memory.max','',allow_max=.true.)
-            current = unknown
-            high_limit = unlimited
-            if (.not. legacy) high_limit = read_size(path//'/memory.high','',allow_max=.true.)
-            if (limit >= 0 .or. .not. legacy) current = read_size(path//'/memory.current','')
-            if (.not. legacy .and. (limit >= 0 .or. high_limit >= 0)) current = working_usage(path,current)
-            free = remaining(limit,current)
+            level = group_usage()
+            level%hard = read_size(path//'/memory.max','',allow_max=.true.)
+            if (.not. legacy) level%high = read_size(path//'/memory.high','',allow_max=.true.)
+            if (level%hard >= 0 .or. .not. legacy) level%current = read_size(path//'/memory.current','')
+            level%used = level%current
+            if (.not. legacy .and. (level%hard >= 0 .or. level%high >= 0)) call working_usage(path,level)
+            if (allocated(data%levels)) data%levels(group_depth(suffix)) = level
+            free = remaining(level%hard,level%used)
             if (free >= 0) then
                 if (data%cgroup < 0 .or. free < data%cgroup) data%cgroup = free
             else if (free /= unlimited) then
                 issue = free
             end if
             if (.not. legacy) then
-                high = remaining(high_limit,current)
+                high = remaining(level%high,level%used)
                 if (high >= 0) then
                     if (data%high < 0 .or. high < data%high) data%high = high
                 else if (data%high == unknown) then
@@ -307,10 +353,11 @@ contains
     end subroutine
 
     ! Read one level on behalf of all ranks sharing that scope.
-    integer(int64) function group_headroom(path,root_visible) result(bytes)
+    integer(int64) function group_headroom(path,root_visible,details) result(bytes)
         character(*), intent(in) :: path
         logical, intent(in) :: root_visible
-        integer(int64) :: limit
+        type(group_usage), optional, intent(out) :: details
+        type(group_usage) :: level
         logical :: exists
         bytes = read_failed
         if (root_visible) then
@@ -321,9 +368,14 @@ contains
                 return
             end if
         end if
-        limit = read_size(path//'/memory.max','',allow_max=.true.)
-        bytes = limit
-        if (limit >= 0) bytes = remaining(limit,working_usage(path,read_size(path//'/memory.current','')))
+        level%hard = read_size(path//'/memory.max','',allow_max=.true.)
+        bytes = level%hard
+        if (level%hard >= 0) then
+            level%current = read_size(path//'/memory.current','')
+            call working_usage(path,level)
+            bytes = remaining(level%hard,level%used)
+        end if
+        if (present(details)) details = level
     end function
 
     subroutine sample_memory(data,prefix,detail,identity)
@@ -354,7 +406,7 @@ contains
             if (word(line,3) /= 'bytes') data%address_limit = invalid
         end if
         if (present(identity)) then
-            call locate_cgroup(proc,mount,suffix,state,identity%root_visible,hierarchy)
+            call locate_cgroup(proc,mount,suffix,state,identity%root_visible,data%legacy_groups,hierarchy)
             if (state == 0) then
                 if (len(base//mount) <= len(identity%mount) .and. len(suffix) <= len(identity%member) .and. &
                     len(hierarchy) <= len(identity%hierarchy)) then
@@ -364,10 +416,10 @@ contains
                 end if
             end if
             if (present(detail)) then
-                if (detail) call sample_cgroup(base,data)
+                if (detail) call sample_cgroup(base,data,detail)
             end if
         else
-            call sample_cgroup(base,data)
+            call sample_cgroup(base,data,detail)
         end if
         node = environment('SLURM_MEM_PER_NODE')
         cpu = environment('SLURM_MEM_PER_CPU')

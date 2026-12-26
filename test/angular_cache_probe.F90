@@ -52,6 +52,20 @@ program angular_cache_probe
         stop
     end if
     call reset_density_epochs()
+    if (scenario == "zero") then
+        block
+            use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant
+            use memory_settings, only: slurm_baseline
+            type(cache_requirements) :: needs
+            call measure_cache(1,needs)
+            call apply_cache_grant(needs,slurm_baseline,"slurm_baseline")
+            if (needs%demand /= 0 .or. cache_budget /= 0) error stop "explicit zero overridden"
+            call prepare()
+            if (.not. on_demand) error stop "zero must replay"
+            call angular_input%close()
+            stop
+        end block
+    end if
     if (density_policy /= "block" .or. cache_budget /= 67108864_int64) error stop "explicit 64 MiB cap"
     ! An oversized directory must select replay before allocating or scanning any group.
     needed = angular_input%file%blocks(1)%group_count

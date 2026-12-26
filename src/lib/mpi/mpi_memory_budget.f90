@@ -4,8 +4,8 @@ module mpi_memory_budget
     use mpi_f08
     use mpi_io_errors, only: fail_input_io_mpi
     use memory_budget, only: checked_add, remaining, scope_budget, memory_decision, unknown, unlimited
-    use memory_snapshot, only: snapshot, group_identity, group_headroom, observation
-    use memory_settings, only: memory_report_mode, report_snapshot
+    use memory_snapshot, only: snapshot, group_identity, group_headroom, group_depth, group_usage, observation
+    use memory_settings, only: memory_report_mode, report_snapshot, report_group, slurm_cache_share
     implicit none (type, external)
     private
     public :: coordinate_memory, open_memory_domain, close_memory_domain
@@ -15,6 +15,9 @@ module mpi_memory_budget
         ! One shared allocation, charged to the domain leader's group.
         ! Each attaching rank includes the mapping in its own address demand.
         integer(int64) :: shared = 0, shared_pending = 0
+        ! Opt in only for automatic sort and contraction caches. A missing
+        ! quota observation must still reject all other requests.
+        integer(int64) :: baseline = unknown
     end type
     type, public :: memory_grant
         integer(int64) :: elastic = unknown, deficit = 0, shared_free = unknown
@@ -27,11 +30,12 @@ module mpi_memory_budget
 
     ! Portable integer wire layout; do not transmit Fortran derived-type padding.
     integer, parameter :: required=1, pending=2, demand=3, shared=4, shared_pending=5, address=6, &
-        scheduled=7, root_visible=8, fields=8
+        scheduled=7, root_visible=8, baseline=9, quota=10, fields=10
+    integer, parameter :: legacy_membership=2, by_baseline=9
     integer, parameter :: grant=1, deficit=2, reason=3, group_free=4, scope=5, replies=5
     integer, parameter :: by_demand=1, by_host=2, by_group=3, by_address=4, missing=5, overflow=6, shortfall=7, reserve=8
     character(24), parameter :: names(*) = [character(24) :: 'rank_limit','host','cgroup','address_space', &
-        'unknown_headroom','invalid_requirements','mandatory_shortfall','reserve_shortfall']
+        'unknown_headroom','invalid_requirements','mandatory_shortfall','reserve_shortfall','slurm_baseline']
 contains
     subroutine check(status)
         integer, intent(in) :: status
@@ -115,13 +119,17 @@ contains
         if (status /= 0) call fail_input_io_mpi(status,-1,'Allocate node memory requests')
         packet = [request%mandatory,request%pending,request%demand,request%shared,request%shared_pending, &
             remaining(data%address_limit,data%virtual_size),merge(1_int64,0_int64,data%scheduled), &
-            merge(1_int64,0_int64,identity%root_visible)]
+            merge(1_int64,0_int64,identity%root_visible),request%baseline,data%quota]
         if (mount /= identity%mount .or. mount == '' .or. identity%hierarchy /= hierarchy) packet(root_visible) = unknown
+        if (data%legacy_groups .and. data%scheduled .and. mount == '' .and. identity%mount == '') &
+            packet(root_visible) = legacy_membership
         call mpi_gather(packet,fields,mpi_integer8,requests,fields,mpi_integer8,0,domain,status)
         call check(status)
         call mpi_gather(identity%member,len(paths),mpi_character,paths,len(paths),mpi_character,0,domain,status)
         call check(status)
-        if (local == 0) call plan_domain(data%available,trim(mount),paths,requests,answers)
+        mode = 0
+        if (present(operation) .and. present(block)) mode = memory_report_mode()
+        if (local == 0) call plan_domain(data%available,trim(mount),paths,requests,answers,mode,rank,operation,block)
         call mpi_scatter(answers,replies,mpi_integer8,reply,replies,mpi_integer8,0,domain,status)
         call check(status)
         result%elastic = reply(grant)
@@ -140,7 +148,6 @@ contains
             result%source = 'peer_not_ready'
         end if
         if (present(operation) .and. present(block)) then
-            mode = memory_report_mode()
             if (mode == 2) call report_snapshot(data,operation,rank,block)
             if (local == 0 .and. mode > 0) call report_domain(operation,block,data,requests,answers,result)
         end if
@@ -187,10 +194,14 @@ contains
             ' source=',trim(source),' scope=',trim(limiter)
     end subroutine
 
-    subroutine plan_domain(host,mount,paths,requests,answers)
+    subroutine plan_domain(host,mount,paths,requests,answers,mode,owner,operation,block)
         integer(int64), intent(in) :: host,requests(:,:)
         character(*), intent(in) :: mount,paths(:)
         integer(int64), intent(out) :: answers(:,:)
+        integer, intent(in) :: mode,owner
+        character(*), optional, intent(in) :: operation
+        integer, optional, intent(in) :: block
+        type(group_usage) :: level
         logical :: members(size(paths))
         integer(int64) :: free
         integer :: i,j,path_lengths(size(paths)),width
@@ -205,12 +216,18 @@ contains
             answers(reason,:) = overflow
             return
         end if
+        ! Fold the tree from leaves to root. A parent may only lower a
+        ! child's max-min allocation, never spend another child's allowance.
+        do i = 1,size(paths)
+            members = .false.
+            members(i) = .true.
+            call constrain(requests(address,i),by_address,members,requests,answers)
+        end do
         members = .true.
-        call constrain(host,by_host,members,requests,answers)
         if (any(requests(root_visible,:) < 0) .or. any(requests(root_visible,:) /= requests(root_visible,1))) then
             call constrain(unknown,by_group,members,requests,answers)
-        else
-            ! Each prefix is evaluated by its first member. Delimit path components
+        else if (requests(root_visible,1) /= legacy_membership) then
+            ! The last member visits a prefix after all descendants. Delimit components
             ! so that sibling subgroups such as task1 and task10 never overlap.
             path_lengths = len_trim(paths)
             do i = 1,size(paths)
@@ -220,21 +237,18 @@ contains
                         members(j) = path_lengths(j) >= width .and. paths(j)(:width) == paths(i)(:width)
                         if (members(j) .and. path_lengths(j) > width) members(j) = paths(j)(width+1:width+1) == '/'
                     end do
-                    if (any(members(:i-1))) exit
-                    free = group_headroom(mount//paths(i)(:width),width == 0 .and. requests(root_visible,1) == 1)
+                    if (any(members(i+1:))) exit
+                    free = group_headroom(mount//paths(i)(:width),width == 0 .and. requests(root_visible,1) == 1,level)
+                    if (mode == 2) call report_group(level,operation,owner,block,group_depth(paths(i)(:width)), &
+                        'node',count(members))
                     call constrain(free,by_group,members,requests,answers)
                     if (width == 0) exit
                     width = scan(paths(i)(:width),'/',back=.true.)-1
                 end do
             end do
         end if
-        do i = 1,size(paths)
-            members = .false.
-            members(i) = .true.
-            if (requests(scheduled,i) == 1 .and. answers(group_free,i) == unlimited) &
-                call constrain(unknown,by_group,members,requests,answers)
-            call constrain(requests(address,i),by_address,members,requests,answers)
-        end do
+        members = .true.
+        call constrain(host,by_host,members,requests,answers)
     end subroutine
 
     pure subroutine constrain(free,kind,members,requests,answers)
@@ -243,7 +257,7 @@ contains
         logical, intent(in) :: members(:)
         integer(int64), intent(inout) :: answers(:,:)
         type(memory_decision) :: budget
-        integer(int64) :: needed,committed,share
+        integer(int64) :: needed,committed
         integer :: i
         if (free == unlimited .and. kind /= by_host) return
         needed = 0
@@ -258,8 +272,6 @@ contains
             committed = checked_add(committed,requests(pending,i))
         end do
         budget = scope_budget(free,committed,needed)
-        share = budget%elastic
-        if (share >= 0) share = share/count(members)
         do i = 1,size(members)
             if (.not. members(i)) cycle
             if (kind == by_group) then
@@ -271,17 +283,86 @@ contains
                 answers(grant,i) = 0
                 answers(reason,i) = merge(shortfall,reserve,budget%source == 'mandatory_shortfall')
                 answers(scope,i) = kind
-            else if (answers(deficit,i) == 0) then
-                if (share < 0) then
-                    answers(grant,i) = unknown
-                    answers(reason,i) = merge(overflow,missing,min(needed,committed) < 0)
-                    answers(scope,i) = kind
-                else if (share < answers(grant,i)) then
-                    answers(grant,i) = share
-                    answers(reason,i) = kind
-                    answers(scope,i) = kind
-                end if
+            else if (answers(deficit,i) == 0 .and. budget%elastic < 0) then
+                answers(grant,i) = unknown
+                answers(reason,i) = merge(overflow,missing,min(needed,committed) < 0)
+                answers(scope,i) = kind
             end if
+        end do
+        if (budget%elastic < 0) return
+        if (kind == by_host .and. any(requests(scheduled,:) == 1)) &
+            call cap_unverified_job(budget%elastic,committed,needed,requests,answers)
+        call water_fill(budget%elastic,kind,members,answers)
+    end subroutine
+
+    pure subroutine cap_unverified_job(elastic,committed,needed,requests,answers)
+        integer(int64), intent(in) :: elastic,committed,needed,requests(:,:)
+        integer(int64), intent(inout) :: answers(:,:)
+        integer(int64) :: limit,ceiling
+        integer :: i,n
+
+        ! MPI PSS/RSS excludes other steps and unmapped file charges. Use
+        ! the tightest reported quota only to reduce the fallback ceiling.
+        n = size(requests,2)
+        limit = unknown
+        if (any(requests(quota,:) > 0)) limit = minval(requests(quota,:),mask=requests(quota,:) > 0)
+        ceiling = min(elastic/n,slurm_cache_share(limit,committed,needed,n))
+        do i = 1,n
+            if (answers(group_free,i) /= unlimited) cycle
+            if (requests(root_visible,i) == legacy_membership) answers(group_free,i) = unknown
+            if (answers(deficit,i) > 0 .or. answers(grant,i) < 0) cycle
+            if (requests(baseline,i) < 0) then
+                answers(grant,i) = unknown
+                answers(reason,i) = missing
+                answers(scope,i) = by_group
+            else if (elastic == 0) then
+                answers(grant,i) = 0
+                answers(reason,i) = by_host
+                answers(scope,i) = by_host
+            else if (answers(grant,i) > 0) then
+                ! Unverified job headroom is distinct from a failed read.
+                ! No redistribution of an idle rank's fallback share.
+                answers(grant,i) = min(answers(grant,i),ceiling,requests(baseline,i))
+                answers(reason,i) = by_baseline
+                answers(scope,i) = missing
+            end if
+        end do
+    end subroutine
+
+    pure subroutine water_fill(elastic,kind,members,answers)
+        integer(int64), intent(in) :: elastic
+        integer, intent(in) :: kind
+        logical, intent(in) :: members(:)
+        integer(int64), intent(inout) :: answers(:,:)
+        logical :: active(size(members)),saturated(size(members))
+        integer(int64) :: left,share,extra,amount
+        integer :: i,n
+
+        left = elastic
+        active = members .and. answers(grant,:) > 0
+        do
+            n = count(active)
+            if (n == 0) return
+            share = left/n
+            saturated = active .and. answers(grant,:) <= share
+            if (.not. any(saturated)) exit
+            ! Only sum saturated grants: n*share <= left even for huge demands.
+            left = left-sum(answers(grant,:),mask=saturated)
+            active = active .and. .not. saturated
+        end do
+        ! Break indivisible byte ties in shared-communicator rank order.
+        extra = mod(left,int(n,int64))
+        do i = 1,size(members)
+            if (.not. active(i)) cycle
+            amount = share
+            if (extra > 0) then
+                amount = amount+1
+                extra = extra-1
+            end if
+            if (amount >= answers(grant,i)) cycle
+            answers(grant,i) = amount
+            answers(reason,i) = kind
+            answers(scope,i) = kind
         end do
     end subroutine
 end module mpi_memory_budget

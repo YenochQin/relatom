@@ -184,7 +184,7 @@ set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
 
 ## 内存诊断与部署
 
-[Plan 0024](../docs/plans/plan-0024-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
+[自适应内存管理](../docs/implemented/design-0048-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
 六个程序均接受 `RELATOM_MEMORY_REPORT=off|summary|detail`，未设置时关闭。MPI 各 rank 需使用相同设置。
 Linux 单节点上，未设置 `RELATOM_MEMORY_POLICY` 时，串行和 MPI 的角系数排序与 MCDHF 收缩缓存均按 `auto` 工作。
 求解器默认检查尺寸，开启报告可查看估算。显式指定 `auto` 或 `fixed` 还会让 MCDHF 和 CI 求解器在已知预算不足时提前停止。
@@ -213,15 +213,63 @@ end
   `reserve_B` 是主机层预留，`min_cgroup_B` 取可见成员约束最小值，不能当作可借用的节点配额。
   求解器的 `elastic_B` 只表示查询到的余量。不同成员限制不同可显示 `mixed`。
 - `detail` 追加带采样时钟的 RSS、PSS、虚拟空间和压力信号。`ticks` 按 `ticks_per_s` 换算，仅适合进程内时间差。
-  `stage=sort_usage` 记录封批前的实际数组容量、外排批数、压力回退和扩容失败次数。
+  `stage=sort_usage` 记录封批前的容量、外排批数、压力回退和分配失败次数。页池路径的 `resize_bound_B` 取生成期计费峰值。
+  `stage=sort_pool` 的 `peak_B` 为页池计费峰值，`live_B` 为移交给归并的数组和目录字节。
+  `page_capacity_B` 和 `unused_peak_B` 分别为页主体容量峰值和领取页时的未用字节峰值。
+  `packed_B` 是累计拼接字节。`directory_B` 按目录分配容量计，`batch_limit_B` 和 `largest_batch_B` 分别为子批主体上限和实测最大值。
+  CSV 中每个 `sort_pool_batch` 的 `records` 是该次外排的实际条数。`channel_capacity` 在页池路径仅作旧策略对照。
+  `stage=merge` 分别报告封块后的驻留量、未兑现承诺、必需工作区、原额度与最终额度。
   `stage=density` 的 `mode=replay` 表示本周期无法保留组表。
 - JSON 中 `_B` 为字节。无上限、未知、无效、读取失败都保留为 `null` 并由 `missing` 说明原因。
   `shortfall_event_indices` 是已知缺口的记录索引，同一次跨 rank 拒绝可能对应多条记录。
-- `generation.sort_resources` 保留每条记录的 rank、块号和来源。`merge_bytes_each_direction` 是所有归并轮次
+- `generation.sort_resources` 保留每条记录的 rank、块号和来源。`merge_bytes_each_direction` 只统计物化归并轮次
   每个方向的逻辑字节数，包含帧头尾。未采集记为 `null`。`max_single_observation` 是单次最大值。
+  `sort_merge_temp_bytes` 是当前选择预计需要的最大额外中间流，`sort_disk_bound_bytes` 仍含退化时的空间上界。
+  `sort_merge_workspace_bytes` 计已分配窗口、输入游标和堆，`sort_merge_fan_in` 与 `sort_merge_final_inputs` 分别记录选定路数和末轮实际路数。
+  `sort_merge_direct` 计末轮消费的记录，耗时已包含在 `sort_scratch_readback` 中，不能重复相加。
   不能把旧 `stage_totals.records` 的跨块和当作峰值，也不能把不同 rank 的峰值相加作为节点实测值。
 - Linux 采样依赖可读的 procfs 和 cgroup v2。SLURM 配额只用于诊断。日志只保存作用域类型，不输出完整 cgroup 路径。
   部署前需按实际作业系统核对单节点内存限制的可见性，保留原有分支和显式上限作为对照。
+
+### 核对文件缓存和密度回退
+
+在 `detail` 日志中，先按 `operation`、`rank` 和 `block` 找到对应的预算决策。
+`stage=cgroup` 按有限约束逐层报告，`depth` 从可见挂载根的 0 开始。相同深度可能有多个子组。
+`scope=node` 是 MPI 组长核算共享硬上限时读取的值，`local_ranks` 表示该约束覆盖的进程数。
+`scope=local` 是单进程采样，包含有限的 `memory.high`。两次采样时间可能不同。
+用 `current_B`、`inactive_file_B`、`file_dirty_B`、`file_writeback_B` 核对 `clean_B` 和 `used_B`。
+统计不可用时检查 `missing`，不能假设可回收量。各层 `cgroup_B` 不可相加。
+
+`stage=density` 建表后记录周期额度 `budget_B`、组表 `table_B`、整块密度需求 `block_density_B`
+和实际选择的缓存 `optional_B`。组表之外的额度还受 `pressure_room_B` 限制，最终可用量见 `available_B`。
+跳过本地复核时 `pressure_room_B` 为 `unknown`。按需回放时查 `block=0 mode=replay`。
+旧日志只有 `Angular cache fallback` 时也可直接分析。每个输入的 `memory.cache_by_block` 分开统计回退警告、
+原因和实际扫描路径。先退到 `direct` 再退到 `lookup` 会产生两条警告。缺少扫描记录时无法推断缓存命中率。
+
+```fish
+../relatom-workflows/.venv/bin/python scripts/analyze_angular_profile.py \
+    --memory-log before.log after.log --json cache-comparison.json
+```
+
+### 单节点 MPI 内存采样
+
+独立采样时关闭程序详细报告。将 `launcher_pid` 设为当前节点上已有启动进程的 PID，
+`rank_count` 设为该节点的全部 MPI 进程数。若启动进程看不到所有子进程，可重复提供各个 `--pid`。
+以下命令仅读取指定进程树。输出目录和 JSON 文件必须尚不存在。
+
+```fish
+../relatom-workflows/.venv/bin/python scripts/sample_rmcdhf_mpi.py \
+    --pid "$launcher_pid" --memory-ranks "$rank_count" --output memory-samples
+../relatom-workflows/.venv/bin/python scripts/analyze_angular_profile.py \
+    --samples memory-samples --json memory-peaks.json
+```
+
+`--memory-ranks` 只采集可识别 rank 的内存和进程 I/O，跳过线程、栈和文件描述符扫描。
+在 `io_samples.files[].rank_memory` 检查完整轮数和缺测轮数。仅当 0 到 N−1 各出现一次且所有 PSS
+可读时才合计该轮 PSS，取这些合计的最大值 `max_sweep_pss_B`。采样依次读取各进程，不能保证捕获瞬时峰值。
+`max_rank_rss_B` 和 `max_rank_hwm_B` 均为单进程最大值。每级 cgroup 单列区间采样最大值
+`max_current_B` 和内核记录的 `reported_peak_B`。后者可能包括采样前的用量和同组其他进程。
+进程 `read_bytes` 的差值只覆盖可观测区间，无法归因到具体文件或求解阶段。诊断、独立采样和墙钟计时应分开执行。
 
 ## 跨基组 LBL 角系数复用
 

@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import analyze_angular_profile as analyze
 import sample_rmcdhf_mpi as sample
 
 
@@ -117,6 +118,43 @@ class SamplingTests(unittest.TestCase):
         self.assertEqual(result["."]["memory.max"]["text"], "2000\n")
         self.assertIn("error", sampler.cgroups({"text": "0::/../outside\n"}))
         self.assertIn("error", sampler.cgroups({"text": "2:memory:/job\n"}))
+
+    def test_memory_sweeps_require_complete_unique_ranks(self) -> None:
+        first = self.process(100, 1, 1000)
+        second = self.process(101, 100, 1001)
+        (second / "environ").write_bytes(b"PMI_RANK=1\0")
+        (self.cg / "job/memory.current").write_text("1400\n")
+        (self.cg / "job/memory.peak").write_text("1700\n")
+        (self.cg / "memory.peak").write_text("1800\n")
+        (first / "status").write_text("VmRSS: 8 kB\nVmHWM: 16 kB\n")
+        (first / "smaps_rollup").write_text("Pss_Anon: 22 kB\nPss: 10 kB\n")
+        (second / "smaps_rollup").write_text("Pss: 1 kB\n")
+        sampler = self.sampler(memory_ranks=2)
+        snapshots = [sampler.sample(0)]
+        (first / "smaps_rollup").write_text("Pss: 3 kB\n")
+        (second / "smaps_rollup").write_text("Pss: 12 kB\n")
+        snapshots.append(sampler.sample(1))
+        (first / "smaps_rollup").unlink()
+        snapshots.append(sampler.sample(2))
+        (second / "environ").write_bytes(b"PMI_RANK=0\0")
+        snapshots.append(sampler.sample(3))
+        (second / "environ").write_bytes(b"PMI_RANK=0\0PMIX_RANK=1\0")
+        snapshots.append(sampler.sample(4))
+        log = self.base / "samples.jsonl"
+        log.write_text("".join(json.dumps(row) + "\n" for row in snapshots))
+        self.assertNotIn("/job", log.read_text())
+        self.assertNotIn("mountinfo", log.read_text())
+        metrics = analyze.io_sample_report([log], None)["files"][0]["rank_memory"]
+        self.assertEqual(metrics["max_rank_rss_B"], 8 * 1024)
+        self.assertEqual(metrics["max_rank_hwm_B"], 16 * 1024)
+        self.assertEqual(metrics["max_sweep_pss_B"], 15 * 1024)
+        self.assertEqual(metrics["pss_peak_snapshot_index"], 1)
+        self.assertEqual(metrics["complete_pss_sweeps"], 2)
+        self.assertEqual(metrics["missing_pss_sweeps"], 1)
+        self.assertEqual(metrics["incomplete_rank_sweeps"], 2)
+        self.assertEqual([row["reported_peak_B"] for row in metrics["cgroups"]], [1700, 1800])
+        self.assertEqual(metrics["cgroups"][0]["observations"], 5)
+        self.assertIsNone(analyze.rank_memory_report(snapshots[2:])["max_sweep_pss_B"])
 
     def test_process_replaced_during_read_is_discarded(self) -> None:
         path = self.process(100, 1, 1000)

@@ -12,13 +12,17 @@ module coefficient_staging
 
     integer, parameter :: collecting = 1, sealed = 2, consumed = 3
 
+    type, public :: staging_usage
+        integer(int64) :: live=0, peak=0, pressure=0, failures=0
+    end type
+
     type :: coefficient_channel
         integer :: rank, block_index, channel, capacity, state = collecting
         type(sorted_runs) :: runs
         procedure(growth_room), nopass, pointer :: sample_room => null()
-        logical :: adaptive = .false.
+        logical :: adaptive = .false., compacted = .false.
         character(20) :: growth_stop = "none"
-        integer :: limit = 0
+        integer :: limit = 0, shared_ranks = 1
         integer :: pending = 0, previous_position = 0
         integer(int64) :: appended = 0, written = 0, batches = 0
         character(:), allocatable :: path
@@ -46,21 +50,30 @@ contains
         integer(int64) :: started
 
         started = stage_clock()
-        allocate(columns(total), positions(total), labels(total), values(total), stat=status, errmsg=message)
-        if (status /= 0) call fail_file_io("Allocate MCP sort arrays",status,message,block_index)
         if (buffer%block_index /= block_index .or. buffer%channel /= channel) &
             call buffer%fail("Restore",0,"Mismatched block or channel")
         source = buffer%storage()
-        call buffer%restore(columns,positions,labels,values)
+        if (buffer%compacted .and. buffer%capacity == total .and. buffer%state == sealed .and. &
+            buffer%appended == total .and. buffer%batches == 0) then
+            call move_alloc(buffer%columns,columns)
+            call move_alloc(buffer%positions,positions)
+            call move_alloc(buffer%labels,labels)
+            call move_alloc(buffer%values,values)
+            buffer%state = consumed
+        else
+            allocate(columns(total),positions(total),labels(total),values(total),stat=status,errmsg=message)
+            if (status /= 0) call fail_file_io("Allocate MCP sort arrays",status,message,block_index)
+            call buffer%restore(columns,positions,labels,values)
+        end if
         call record_stage("sort_scratch_readback",block_index,started,int(total,int64),channel,source)
     end subroutine
 
-    subroutine initialize_channels(channels, prefix, rank, block_index, capacity, limit, adaptive)
+    subroutine initialize_channels(channels, prefix, rank, block_index, capacity, limit, adaptive, shared_ranks)
         type(coefficient_channel), intent(out) :: channels(31:)
         character(*), intent(in) :: prefix
         integer, intent(in) :: rank, block_index, capacity
         logical, optional, intent(in) :: adaptive
-        integer, optional, intent(in) :: limit
+        integer, optional, intent(in) :: limit,shared_ranks
         integer :: channel
         character(2) :: suffix
 
@@ -74,6 +87,7 @@ contains
                 ! on allocation of an array of channels with INTENT(OUT).
                 buffer%sample_room => growth_room
                 if (present(adaptive)) buffer%adaptive = adaptive
+                if (present(shared_ranks)) buffer%shared_ranks = shared_ranks
                 buffer%rank = rank
                 buffer%block_index = block_index
                 buffer%channel = channel
@@ -142,10 +156,10 @@ contains
 
         n = requested
         used = self%pending
-        ! The old arrays are still live. Allow for the new arrays and three
-        ! future merge frames. Never renegotiate the grant inside a pair loop.
+        ! Retain the conservative growth check (new arrays plus three full
+        ! frames) even when the later merge uses smaller windows.
         if (self%adaptive .and. used > 0) then
-            room = self%sample_room(pressure=.true.)
+            room = self%sample_room(pressure=.true.,shared_ranks=self%shared_ranks)
             if (room < 80_int64*n) then
                 self%limit = used
                 self%growth_stop = "pressure"
@@ -196,8 +210,10 @@ contains
         self%pending = 0
     end subroutine
 
-    subroutine seal_channels(channels)
+    subroutine seal_channels(channels,usage)
         type(coefficient_channel), intent(inout) :: channels(31:)
+        type(staging_usage), optional, intent(in) :: usage
+        type(staging_usage) :: stats
         integer :: channel
         integer(int64) :: started,bytes,largest_old
         started = stage_clock()
@@ -210,16 +226,18 @@ contains
             end if
             call channels(channel)%seal()
         end do
+        stats = staging_usage(bytes,bytes+largest_old,count(channels%growth_stop == 'pressure',kind=int64), &
+            count(channels%growth_stop == 'allocation_failed',kind=int64))
+        if (present(usage)) stats = usage
         if (memory_report_mode() == 2) then
             write(error_unit,'(*(g0))') 'memory stage=sort_usage rank=',channels(31)%rank, &
-                ' block=',channels(31)%block_index,' live_B=',bytes,' resize_bound_B=',bytes+largest_old, &
+                ' block=',channels(31)%block_index,' live_B=',stats%live,' resize_bound_B=',stats%peak, &
                 ' spilled_channels=',count(channels%batches > 0),' batches=',sum(channels%batches), &
-                ' pressure_stops=',count(channels%growth_stop == 'pressure'), &
-                ' allocation_failures=',count(channels%growth_stop == 'allocation_failed')
+                ' pressure_stops=',stats%pressure,' allocation_failures=',stats%failures
         end if
-        call record_stage("sort_live_bytes",channels(31)%block_index,stage_clock(),bytes,storage="capacity")
+        call record_stage("sort_live_bytes",channels(31)%block_index,stage_clock(),stats%live,storage="capacity")
         call record_stage("sort_resize_bound_bytes",channels(31)%block_index,stage_clock(), &
-            bytes+largest_old,storage="old_plus_new")
+            stats%peak,storage=merge("pool_peak   ","old_plus_new",present(usage)))
         call record_stage("batch_seal",channels(31)%block_index,started,sum(channels%batches),storage="batches")
     end subroutine
 
@@ -228,18 +246,20 @@ contains
         if (self%state /= collecting) call self%fail("Seal",0,"Invalid state")
         if (self%batches > 0) then
             if (self%pending > 0) call self%spill()
-            deallocate(self%columns,self%positions,self%labels,self%values)
+            if (allocated(self%columns)) deallocate(self%columns,self%positions,self%labels,self%values)
         end if
         self%state = sealed
     end subroutine
 
-    subroutine merge_runs(self,block,channel)
+    subroutine merge_runs(self,block,channel,workspace,materialize)
         class(coefficient_channel), intent(inout) :: self
         integer, intent(in) :: block,channel
+        integer(int64), optional, intent(in) :: workspace
+        logical, optional, intent(in) :: materialize
         if (self%state /= sealed .or. self%appended /= self%written .or. self%channel /= channel .or. &
             self%block_index /= block .or. self%batches < 1) &
             call self%fail("Merge",0,"Invalid sorted channel")
-        call self%runs%finish(self%appended)
+        call self%runs%finish(self%appended,workspace,materialize)
         self%state = consumed
     end subroutine
 

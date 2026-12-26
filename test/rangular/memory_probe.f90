@@ -2,7 +2,7 @@ program memory_probe
     use iso_fortran_env, only: int64
     use memory_budget
     use memory_snapshot
-    use memory_settings, only: observed_room
+    use memory_settings, only: observed_room, growth_room
     use angular_sort_budget, only: channel_capacity, sort_limits, read_sort_policy, sort_policy, &
         capacity_for_bytes, auto_policy
     implicit none (type, external)
@@ -32,7 +32,16 @@ program memory_probe
     result = scope_budget(7_int64,2_int64,9_int64)
     if (result%source /= 'mandatory_shortfall') error stop 13
     call get_command_argument(1,prefix)
-    if (prefix == '') then
+    if (command_argument_count() == 2) then
+        block
+            integer(int64) :: observed,growth,serial
+            character(24) :: limiter
+            observed = observed_room(pressure=.true.,prefix=trim(prefix),shared_ranks=48,source=limiter)
+            growth = growth_room(pressure=.true.,prefix=trim(prefix),shared_ranks=48)
+            serial = observed_room(prefix=trim(prefix),cache_workspace=0_int64)
+            write(*,'(3(i0,1x),a)') observed,growth,serial,trim(limiter)
+        end block
+    else if (prefix == '') then
         policy = read_sort_policy()
         serial = channel_capacity(9,1,0,1,policy,limits)
         parallel = channel_capacity(9,1,0,1,policy,limits,128*mib,'host')

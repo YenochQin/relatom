@@ -1,8 +1,8 @@
 ! Generate this rank's angular contributions to one spin-angular symmetry block.
 module mcp_angular_coefficients_mpi
     use mpi_f08, only: mpi_comm
-    use angular_sort_budget, only: sort_policy, report_policy
-    use angular_sort_budget_mpi, only: plan_sort_budget
+    use angular_sort_budget, only: sort_policy, sort_limits, report_policy
+    use angular_sort_budget_mpi, only: plan_sort_budget, plan_mpi_merge
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
@@ -15,6 +15,7 @@ contains
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
     subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy)
         use angular_output, only: angular_writer, angular_parent
+        use angular_merge_budget, only: merge_plan,measure_merge
         use angular_group_sort, only: sort_angular_channel, check_sort_storage
         use level_symmetry_metadata, only: packed_block_symmetries
         ! Module dependencies
@@ -29,7 +30,8 @@ contains
         use angular_scratch, only: reserve_position
         use angular_staging_config, only: batch_capacity
         use angular_columns, only: sparse_columns
-        use coefficient_staging, only: coefficient_channel, initialize_channels, seal_channels
+        use coefficient_staging, only: coefficient_channel, initialize_channels
+        use angular_page_pool, only: page_pool
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
         use mpi_state,           only:  mpi_rank, mpi_process_count
         use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
@@ -69,7 +71,10 @@ contains
         character(512) :: record_message
         integer(int64) :: detail_start, sorted_groups(2)
         type(pair_loop_profile) :: timing
+        type(merge_plan) :: plan
+        type(page_pool) :: pool
         type(sparse_columns) :: structure
+        type(sort_limits) :: limits
         type(coefficient_channel), allocatable :: channels(:)
         integer :: channel
         character(6) :: storage
@@ -100,10 +105,13 @@ contains
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
         call plan_sort_budget(memory_domain,report_mode,policy,symmetry_block_index,size(channels), &
-            mpi_rank,mpi_process_count,csf_count,local_csf_ranks,output%sort_capacity)
+            mpi_rank,mpi_process_count,csf_count,local_csf_ranks,output%sort_capacity,applied=limits)
+        output%shared_ranks = local_csf_ranks
         output%adaptive = policy%mode /= report_policy
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
-            min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive)
+            min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive, &
+            shared_ranks=output%shared_ranks)
+        call pool%start(channels,policy,limits)
         ! The zero sentinel occupies four bytes before the local column ends.
         call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
             batch_capacity,output%stream,output%next_position+4_int64)
@@ -231,7 +239,7 @@ contains
         call record_stage("pair_generation_and_buffering",symmetry_block_index,stage_start_count, &
             channels(31)%appended+sum(channels(32:)%appended), &
             storage="batch")
-        call seal_channels(channels)
+        call pool%seal(channels)
         call timing%report(symmetry_block_index, include_cache=.false.)
         stage_start_count = stage_clock()
         call release_shared_csf()
@@ -249,14 +257,16 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
-        call check_sort_storage(output,reuse,channels)
+        call measure_merge(output,reuse,channels,policy,limits,plan)
+        call plan_mpi_merge(memory_domain,policy,plan)
+        call check_sort_storage(output,reuse,channels,plan)
         call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
             int(matrix_element_position,int64),storage="direct")
         do channel = 31, 32+max_coulomb_multipole_rank
             stage_start_count = stage_clock()
             storage = channels(channel)%storage()
-            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count)
+            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
             call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
                 channel,storage)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
@@ -291,7 +301,7 @@ contains
             integer, intent(in) :: channel_index, label
             real(real64), intent(in) :: coefficient
             if (detailed_stage_timing) detail_start = stage_clock()
-            call channels(channel_index)%append(bra_csf_column_index,matrix_element_position,label,coefficient)
+            call pool%append(channels,channel_index,bra_csf_column_index,matrix_element_position,label,coefficient)
             if (detailed_stage_timing) call timing%staging%add(detail_start)
         end subroutine
     end subroutine compute_spin_angular_coefficients_mpi
