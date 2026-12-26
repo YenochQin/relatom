@@ -466,7 +466,8 @@
 
 2026-12-19 源码清点，基于 `6017756` 及当日工作树，各批进度见下表。沿用 0023 的子计划编号。
 [文件打开封装](../../src/lib/grasp_shared/input_error_handling.f90#L55)默认顺序访问。清点包括显式打开、封装调用、私有 scratch 和真实消费者。
-已使用 stream 的波函数、混合文件、CSF--ANG、CI 独立矩阵复用文件不在本轮格式迁移范围。
+当时已使用 stream 的波函数、混合文件、`CSF--ANG`、CI 独立矩阵复用文件不在本轮格式迁移范围。
+后续公共写入器和 `ANG-CSFS` 布局见[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md)，当前读写依据[文件格式规范](../implemented/design-0034-cache-restart-mcp-names.md)。
 
 | 批次 | 目标程序 | 首要对照 |
 | --- | --- | --- |

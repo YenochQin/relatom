@@ -14,8 +14,9 @@
 | 串行自旋角系数 | 分通道文件 | `S.spin-angular` | 仅接受 `ANG-CSFS`，由同一状态的 `mcdhf` 读取。 |
 | MPI 自旋角系数 | 带索引的旧分片 | 临时根目录下的 `mpi_RRR.spin-angular` | 每个 rank 一份，核对代次、描述符、相互作用约定和分片布局。 |
 
-[Plan 0036](../plans/plan-0036-shared-binary-stream-writer.md) 从 `9004772` 切换到每类文件一种布局。签名由 8 个 ASCII 字节组成，基组摘要为 64 个小写十六进制 ASCII 字节，无 NUL。整数有符号，实数采用有限 IEEE binary64，固定小端，无 Fortran 记录标记。下文偏移从 0 起算，长度以字节为单位。签名同时标识布局，没有额外的版本号和端序字段。不能通过改名或改写前 8 字节复用旧数据。
+自 `7b5d81d` 起，每类文件只接受一种布局。迁移基线为 `9004772`，见[Plan 0036 结项验收](../archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)。签名由 8 个 ASCII 字节组成，基组摘要为 64 个小写十六进制 ASCII 字节，无 NUL。整数有符号，实数采用有限 IEEE binary64，固定小端，无 Fortran 记录标记。下文偏移从 0 起算，长度以字节为单位。签名同时标识布局，没有额外的版本号和端序字段。不能通过改名或改写前 8 字节复用旧数据。
 
+- 从旧布局升级时，同步更新 Fortran 应用、离线工具和 `libcsf_descriptor.a`。跨轮矩阵复用依赖新版 [Rust 重启头摘要](../../rust/src/state_file_ffi.rs)。
 - 旧自旋角系数、RCI 检查点和显式变换输入拒读。使用原始描述符、核与轨道输入重新生成。若要保留旧数据，使用不同的目录。
 - 双正交、跃迁和同位素缓存未命中时按保存选项重算。身份摘要绑定基组和行序，不能替代载荷校验和。
 - [编码](../../src/lib/core/binary_stream_codec.f90)、[写入](../../src/lib/core/binary_stream_writer.f90)和[发布](../../src/lib/core/binary_stream_publish.f90)分开。写端按字节输出。仍按原生数值回读的入口检查实际文件单元，运行库强制交换时请关闭转换。
@@ -124,6 +125,7 @@
 
 [头部与校验](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90) · [稳定排序](../../src/lib/biorthogonal_common/sort_biorthogonal_mcp.f90) · [独立 C 读者](../../test/biorthogonal_stream.c)
 
+<a id="rci-restart"></a>
 ## RCI 重启文件的记录布局与取舍
 
 冷启动先创建同目录 `.part`，在暂存上完成矩阵装配和磁盘回读，所有分片封存后再逐片替换。MPI 发布前后同步。热启动按现有新签名检查点的完整记录边界续写。跨轮复用在矩阵行写出前对本轮的暂存头计算摘要，完成后才发布 `.settings` 和 `.source`。所有五个逻辑开关明确编码为 int32 的 0 或 1，其他值拒读。[Fortran](../../src/lib/ci-solver_common/rci_restart_records.f90) · [Rust 摘要](../../rust/src/state_file_ffi.rs) · [Python 校验](../../scripts/verify_rci_restart_matrix.py)

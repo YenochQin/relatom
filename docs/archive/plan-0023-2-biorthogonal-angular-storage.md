@@ -1,5 +1,7 @@
 # Plan 0023-2 · 双正交轨道与 CI 向量补偿变换
 
+**后续格式。** [Plan 0036](plan-0036-shared-binary-stream-writer.md) 已将本记录中的 `BIO-TRAN` 替换为 [`BIO-COLS`](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。下文保留原版的数值和性能证据。
+
 **已完成并归档。** 串行与 MPI 已采用分行整数占据表、非对角 MCP、稳定计数排序和 BIO-TRAN 分列缓存。最终实现见 `9e6eb28`。[作业 130、132](../reviews/evidence-0095-zn-biorthogonal-cols.md) 的两套 Zn 算例与稳定排序交错流基线逐字节一致。作业 130 另通过单节点中断恢复和 38 条 E1 双规范对照，已交付 AS2 冻结包。
 
 **验收范围。** 多节点恢复未验证，已移出本批范围。完整规模 E1 由 [0023-3 联合验收](../plans/plan-0023-3-transition-angular-storage.md#joint-e1) 在 transition 改造完成后执行。以下保留原设计和分阶段记录，未逐项验证的历史检查不再作为待办。

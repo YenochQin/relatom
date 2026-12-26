@@ -1,10 +1,14 @@
 # Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移
 
-**A–D 已实施（2026-12-26）**。以 `9004772` 为数值对照。每类产物只保留一种布局，D2 与各读写端同时切换，不提供格式开关、旧签名别名、混读或转换分支。旧缓存视为未命中，旧重启与显式复用输入拒读。写入成功前保留原目标。布局改变时更换 8 B 标签。基组相关角缓存使用有序 SHA-256 和业务参数，不增加格式版本号和端序标记。
+**2026-12-26 结项归档。** A–D 四个阶段的 12 项工作均已完成。RelAtom `7b5d81d` 实施二进制流改造，
+`b4916c8` 调整来源验收。该独立提交的 [GNU Release 全量回归](#standalone-acceptance)通过 **243/243**。
+部署与读写以[现行文件格式](../implemented/design-0034-cache-restart-mcp-names.md)为准。
+
+以 `9004772` 为数值对照。每类产物只保留一种布局，D2 与各读写端同时切换，不提供格式开关、旧签名别名、混读或转换分支。旧缓存视为未命中，旧重启与显式复用输入拒读。写入成功前保留原目标。布局改变时更换 8 B 标签。基组相关角缓存使用有序 SHA-256 和业务参数，不增加格式版本号和端序标记。
 
 **目标**是在 `core` 统一无格式流的编码、缓冲、错误处理与原子发布。业务模块定义签名、基组身份、参数和载荷。按解码后的数据和下游结果验收，跨格式不比较整文件字节。
 
-本计划横向收敛 [Plan 0023](plan-0023-fortran-performance-portability-and-angular-io.md)、[Plan 0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md)、[Plan 0023-3](plan-0023-3-transition-angular-storage.md)、[Plan 0023-6](plan-0023-6-jj2lsj-transformation-storage.md) 与 [Plan 0025](plan-0025-isotope-mpi-direct-calculation.md) 中的二进制流写出逻辑，现有格式契约见 [design-0034-cache-restart-mcp-names.md](../implemented/design-0034-cache-restart-mcp-names.md)。
+本计划横向收敛 [Plan 0023](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)、[Plan 0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md)、[Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)、[Plan 0023-6](../plans/plan-0023-6-jj2lsj-transformation-storage.md) 与 [Plan 0025](../plans/plan-0025-isotope-mpi-direct-calculation.md) 中的二进制流写出逻辑，现有格式契约见 [design-0034-cache-restart-mcp-names.md](../implemented/design-0034-cache-restart-mcp-names.md)。
 
 ---
 
@@ -54,7 +58,7 @@
 
 ### C · 跃迁和 jj–LSJ
 
-- [x] [跃迁](../../src/lib/transition_common/transition_angular_cache.f90)保存和不保存路径使用同一编码，按逻辑偏移写尾部长度。排序前的私有流按 CSF 对分列写入，两次扫描共用受检解码。消费端只用局部变量接收块元数据，检查行号和有限值。保持原有排序以及命中、重建和空 rank 的共同归约顺序。联合多极生成仍归 [Plan 0023-3](plan-0023-3-transition-angular-storage.md)。
+- [x] [跃迁](../../src/lib/transition_common/transition_angular_cache.f90)保存和不保存路径使用同一编码，按逻辑偏移写尾部长度。排序前的私有流按 CSF 对分列写入，两次扫描共用受检解码。消费端只用局部变量接收块元数据，检查行号和有限值。保持原有排序以及命中、重建和空 rank 的共同归约顺序。联合多极生成仍归 [Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)。
 - [x] [jj2lsj](../../src/apps/jj2lsj/jj2lsj_conversion.f90)模式 1 不覆盖既有文件。模式 2 校验身份、掩码、序号、系数、完成标记和 EOF。缓存模式继续串行计算，直接变换的 OpenMP 路径独立验证。
 - [x] [共用 C 读者](../../test/angular_stream.c)、[跃迁回归](../../test/test_radiative_transitions.py)、[变换回归](../../test/jj2lsj/check.py)覆盖缓存冷热路径、重复创建、单分片失败和不同线程数。
 
@@ -92,6 +96,24 @@
 保留该轮二进制和输入，仅调整内存中的预期空格后该项通过。使用包含报告断言更新的完整源码副本重新构建，
 GNU Fortran 16.2.1、Open MPI 5.0.11、OpenBLAS 的 `f2018-release` 在串行、MPI 和 jj2lsj OpenMP
 均启用时通过 **245/245**，无跳过。Release 不采集 Check/Audit 的编译告警预算。
+
+<a id="standalone-acceptance"></a>
+### 2026-12-26 · 独立提交结项验收
+
+| 项目 | 结果 |
+| --- | --- |
+| 版本 | 父仓库 `d4cb4b6` 指向 RelAtom `b4916c8` 和 Kit `db567f0`。本轮测试对象是 RelAtom 独立提交。 |
+| 源码核对 | 核对独立副本的 1,527 个文件、可执行位和 Git 树 `f9b13d4bc3e0`。980 条编译命令均使用独立源码或其构建树。 |
+| 工具链 | GNU Fortran 16.2.1、Open MPI 5.0.11、OpenBLAS，启用串行、MPI 和 jj2lsj OpenMP。 |
+| 验收结果 | `f2018-release` 完成配置和构建，CTest **243/243** 通过，耗时 637.33 秒。失败、跳过、禁用、漏跑和重复均为 0。 |
+
+[验收程序](../../test/f2018/check.py)按[必测清单](../../test/f2018/required.json)检查目标和用例，
+随后执行全部注册测试。编译并行度为 5，CTest 并行度为 6，各用例沿用自己的进程与线程设置。
+验收前后的注册名单、JUnit 结果和运行器摘要逐项一致。此前定向检查的 14 项也在本轮重新执行，每项只计一次。
+
+上节 245 项来自同时开发终端报告的工作树。独立提交中没有注册 `run_report_template` 和
+`run_report_template_mpi`，其余 243 个测试名称一致。本轮包含新来源检查、负例和二进制流回归。
+Release 不执行 Check/Audit 的编译告警预算。真实大体系收敛性和物理精度仍需按算例单独评估。
 
 ### 合成 I/O 对照
 

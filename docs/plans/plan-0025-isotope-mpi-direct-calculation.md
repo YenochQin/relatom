@@ -470,9 +470,12 @@ P3 e-RCI 48 ranks 每种配置正反序各一次。表内为端到端墙钟秒�
 <a id="isotope-stream"></a>
 ## 9. G · 两份同位素角缓存均可由 C 独立读取
 
-**格式实施提交 `371697a`，迁移前基线 `a6f485e`。** 两份缓存已切换为[定宽流](../implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。GNU Fortran 16.2.1 串行和 MPI 应用构建通过。合成夹具验证了串行、MPI 1/2 rank 互读和独立 C 解码。空文件流为 124 B，非空一体、二体样本分别为 208 B 和 220 B。串行夹具另通过 F2018 运行时检查。Ge I 同路径和跨布局验证待完成。
+**版本范围。** 本节的 `ISO-ONEB`、`ISO-TWOB`、文件大小和逐字节比较对应阶段 G。
+[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md) 已切换到 [`ISO-1ANG` 和 `ISO-2ANG`](../implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，旧缓存需重新生成。
 
-格式设计参照 [BIO-TRAN 规范](../implemented/design-0034-cache-restart-mcp-names.md#bio-tran)、[双正交探测与发布](../../src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L60)和[BIO-TRAN 的 C 读取器](../../test/biorthogonal_stream.c)。同位素两份流由[专用 C 读取器](../../test/ris4/isotope_stream.c)验收。两份文件按算符独立发布，仍由串行和 MPI 共用。保留全局 CSF 编号与发射顺序，不按轨道标签排序，不附加双正交的侧别、κ 分组、rank 布局或分片代次。
+**格式实施提交 `371697a`，迁移前基线 `a6f485e`。** 两份缓存已切换为[定宽流](https://github.com/YenochQin/relatom/blob/371697a114b50c2710c787d60d81c42377eec619/docs/implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。GNU Fortran 16.2.1 串行和 MPI 应用构建通过。合成夹具验证了串行、MPI 1/2 rank 互读和独立 C 解码。空文件流为 124 B，非空一体、二体样本分别为 208 B 和 220 B。串行夹具另通过 F2018 运行时检查。Ge I 同路径和跨布局验证待完成。
+
+格式设计参照 [BIO-TRAN 规范](https://github.com/YenochQin/relatom/blob/371697a114b50c2710c787d60d81c42377eec619/docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)、[双正交探测与发布](https://github.com/YenochQin/relatom/blob/371697a114b50c2710c787d60d81c42377eec619/src/lib/biorthogonal_common/biorthogonal_angular_cache.f90#L60)和[BIO-TRAN 的 C 读取器](https://github.com/YenochQin/relatom/blob/371697a114b50c2710c787d60d81c42377eec619/test/biorthogonal_stream.c)。同位素两份流由[专用 C 读取器](https://github.com/YenochQin/relatom/blob/371697a114b50c2710c787d60d81c42377eec619/test/ris4/isotope_stream.c)验收。两份文件按算符独立发布，仍由串行和 MPI 共用。保留全局 CSF 编号与发射顺序，不按轨道标签排序，不附加双正交的侧别、κ 分组、rank 布局或分片代次。
 
 | 保留的文件名（S 为状态名） | 8 字节 ASCII 签名 | 算符号 | 有效载荷 |
 | --- | --- | ---: | --- |

@@ -651,7 +651,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 - [x] [Cd I 单节点 48 rank 联合验收](../reviews/evidence-0057-cd-i-angular-memory.md)已核对驻留与外排。
 - [ ] Zn I MR+CC AS5 两组均有外排，仍待纯内存排序对照。调度额度与动态压力监测归 Plan 0024。
 
-**历史顺序对照（截至 `9004772`）**。Plan 0036 已移除原序分支与重排工具，现行 `ANG-CSFS` 只接受规范顺序。
+**历史顺序对照（截至 `9004772`）**。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md) 已移除原序分支与重排工具，现行 `ANG-CSFS` 只接受规范顺序。
 
 - 当时的 `scripts/reorder_angular_copy.py` 接受串行文件或完整 MPI 分片目录和一个不存在的目标目录。
   只在副本内按组稳定重排位置与系数位，跨段统一排序，再独立解码核对。报告移动条数和重复键的多余条数。

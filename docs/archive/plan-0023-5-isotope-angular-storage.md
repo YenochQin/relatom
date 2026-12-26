@@ -1,6 +1,8 @@
 # Plan 0023-5 · 同位素位移的一体与二体角系数
 
-**2026-12-20 归档。** `fd8ea36` 已移除旧名回退，串行与双进程 MPI 缓存探测回归通过。保留现行 RISANG01 格式及计算分工，暂停第 3 节的性能迁移。下文未勾选项仅记录原方案，未进行完整性能或物理验收。
+**后续格式。** [Plan 0025 阶段 G](../plans/plan-0025-isotope-mpi-direct-calculation.md#isotope-stream) 和 [Plan 0036](plan-0036-shared-binary-stream-writer.md) 先后更新了同位素角缓存。当前布局见 [`ISO-1ANG` 和 `ISO-2ANG`](../implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。
+
+**2026-12-20 归档。** `fd8ea36` 已移除旧名回退，串行与双进程 MPI 缓存探测回归通过。保留当时的 `RISANG01` 格式及计算分工，暂停第 3 节的性能迁移。下文未勾选项仅记录原方案，未进行完整性能或物理验收。
 
 Workflows `17dff73` 的标准 CI 流程仅在最高层运行一次，默认不保存角系数。本地 Ge I 和 Zn I 共 16 份含探测结果的日志均未命中一体和二体缓存。样本不能代表所有服务器作业。若同一有序基组出现重复复用需求，再按首次保存与多次回读的总耗时评估。无缓存直接计算的优化见 [Plan 0025](../plans/plan-0025-isotope-mpi-direct-calculation.md)。
 

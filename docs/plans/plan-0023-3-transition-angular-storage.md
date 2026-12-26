@@ -1,6 +1,6 @@
 # Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率
 
-2026-12-25 已完成 [TRN--ANG 无记录标记流与 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](plan-0036-shared-binary-stream-writer.md) 已接入公共写入与发布、暂存分列读写及消费端边界检查。以下涉及算法、联合生成和缓存身份变更的工作仍按本计划单独验收。
+2026-12-25 已完成 [TRN--ANG 无记录标记流与 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md) 已接入公共写入与发布、暂存分列读写及消费端边界检查。以下涉及算法、联合生成和缓存身份变更的工作仍按本计划单独验收。
 
 2026-12-19 制定，按 RelAtom `aa5029ad` 复核。先冻结原版，再直接用稳定计数排序消除链尾搜索。同一初末态一次指定全部多极，生成时只遍历一轮 CSF 对，共享占据和耦合准备，按类型分写 CSV。缓存完整性与发布独立验收。分列存储、径向计算和 MPI 归约是否切换由对照结果决定。
 

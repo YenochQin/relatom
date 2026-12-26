@@ -27,7 +27,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | --- | --- |
 | [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | 八阶 DEFCOR、T6、原点分块解、默认 `joint`、关联轨道 `overlap` 及失败处理边界。 |
 | [MCDHF 同轮评价与停止策略](implemented/design-0039-mcdhf-scf-contract.md) | 生产默认值、回放与离线分析的能力边界。 |
-| [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 角缓存、RCI 重启和串行/MPI 自旋角系数的现行路径、复用条件及归档文件迁移。 |
+| [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 现行角缓存、RCI 重启和自旋角系数的路径、字段布局、发布及旧文件重建条件。 |
 | [design-0036-angular-io-migration-inventory.md](implemented/design-0036-angular-io-migration-inventory.md) | Plan 0023-1 A 的迁移清单：生成器、求解器、LBL/对照脚本和状态工作流的旧文件名、路径发现、暂存、权限与失败恢复。 |
 | [design-0037-angular-presort-record-check.md](implemented/design-0037-angular-presort-record-check.md) | Plan 0023-1 A：排序前配对循环发射记录格式、独立标签/位置检查器、重复键与位模式比较及回归。 |
 | [design-0038-angular-baseline-and-timing.md](implemented/design-0038-angular-baseline-and-timing.md) | Plan 0023-1 A：可重放基线清单、生成/求解阶段计时、I/O 报告分析和独立 B3 I/O 回放夹具。 |
@@ -68,7 +68,6 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](plans/plan-0036-shared-binary-stream-writer.md) | 已实施。统一小端缓冲与原子发布，角缓存和 RCI 重启只读[现行布局](implemented/design-0034-cache-restart-mcp-names.md)。附跨语言校验、数值对照及合成 I/O 实测。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
@@ -223,13 +222,14 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](archive/plan-0036-shared-binary-stream-writer.md) | 2026-12-26 结项。四阶段 12 项完成，独立提交 `b4916c8` 的 [GNU Release 验收](archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)通过 243/243。文件布局与复用条件见[现行规范](implemented/design-0034-cache-restart-mcp-names.md)。 |
 | [Plan 0019 · 当前阶段结项与旧章节导航](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 原 P0–P8 对应的交付、后续计划与暂缓条件。 |
 | [Plan 0019 结项前完整研究记录](archive/design-0045-plan-0019-research-record.md) | 冻结 a4289cb 版本的公式、历史进度、候选判据、作业与参考文献。 |
 | [SCF 评价实施沿革](archive/design-0041-scf-implementation-history.md) | 原 Plan 0019 的阶段表、历史算例与实验结论。 |
 | [SCF 报告与配对清单草案](archive/design-0042-scf-report-proposals.md) | 保留旧接口设计，当前验收不依赖统一驱动。 |
-| [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。移除旧名回退，保留现行缓存格式，暂缓性能迁移。 |
-| [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。新 8 字节签名仅完成构建与合成验证。暂缓 CSR。 |
-| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](archive/plan-0023-2-biorthogonal-angular-storage.md) | 已完成并归档。BIO-TRAN 分列缓存通过[两套 Zn 逐位对照和单节点恢复验收](reviews/evidence-0095-zn-biorthogonal-cols.md)，已交付 AS2 冻结包。 |
+| [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。当时移除旧名回退，保留 `RISANG01` 格式，暂缓性能迁移。现行格式见[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。 |
+| [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。归档时的无标记流完成构建与合成验证。现行格式见[RCI 重启](implemented/design-0034-cache-restart-mcp-names.md#rci-restart)。CSR 暂缓。 |
+| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](archive/plan-0023-2-biorthogonal-angular-storage.md) | 已完成并归档。当时的 `BIO-TRAN` 分列缓存通过[两套 Zn 逐位对照和单节点恢复验收](reviews/evidence-0095-zn-biorthogonal-cols.md)，已交付 AS2 冻结包。现行格式见 [BIO-COLS](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。 |
 | [Plan 0018 · F2018 源码合规与可移植性收尾](archive/plan-0018-f2018-source-portability.md) | 2026-12-14 结项。修复 JJ2LSJ 续行超限，统一实数转换、文件错误处理和 SCF 状态管理，核对串行与 MPI 新旧文件互读。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-13 结项。统一 80 列终端输出、输入摘要与表格。[格式复查](archive/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)通过 44 项定向回归，40 对结果文件逐字节一致。 |

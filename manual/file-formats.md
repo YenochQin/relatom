@@ -1,6 +1,7 @@
 # 二进制文件格式
 
 本页记录径向波函数和 ASF 混合系数的字节布局，并提供 NumPy 读取示例。计算所需的状态文件及其来源见[计算流程](workflow.md)。
+角系数缓存和 RCI 重启流的签名、字段与复用条件见[文件格式规范](../docs/implemented/design-0034-cache-restart-mcp-names.md)。
 
 ## 径向波函数流
 
