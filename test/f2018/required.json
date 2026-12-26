@@ -13,6 +13,7 @@
         "test.biorthogonal_stream",
         "test.binary_writer",
         "test.binary_reader",
+        "test.run_report",
         "test.sms_contraction",
         "davidson_eigensolver",
         "wavefunction_quality",
@@ -26,6 +27,7 @@
       "tests": [
         "core_quadrature",
         "binary_stream_writer",
+        "run_report_template",
         "biorthogonal_sort",
         "biorthogonal_sort_segmented",
         "biorthogonal_sort_zero",
@@ -164,6 +166,7 @@
         "ci-solver_mpi",
         "biorthtransform_mpi",
         "test.biorthtransform_mpi_occupation",
+        "test.run_report_mpi",
         "transition_mpi",
         "mcdhf_mpi"
       ],
@@ -201,6 +204,7 @@
         "f2018_breit_tables_mpi",
         "f2018_breit_radial_mpi",
         "f2018_worker_output",
+        "run_report_template_mpi",
         "isotope_cache_mpi",
         "f2018_ci_workspace_rejection_mpi",
         "f2018_mpi_contracts_1",

@@ -13,6 +13,8 @@ program biorthtransform_main
     use biorthogonal_orbital_sets,         only: initial_orbital_count, final_orbital_count
     use radial_wavefunctions, only: initial_radial_orbitals, final_radial_orbitals
     use biorthogonal_orbital_rotations,         only: initial_orbital_rotation_values, final_orbital_rotation_values
+    use run_report, only: terminal_report
+    use biorthogonal_state_files, only: report_biorthogonal_files
     use biorthogonal_state_files, only: report_pair_inputs, biorthogonal_pair, files_for_biorthogonal_pair, &
         begin_biorthogonal_output, complete_biorthogonal_output
     use csf_descriptor_reader, only: loaded_csf_basis_id
@@ -44,7 +46,7 @@ program biorthtransform_main
 
     ! Module dependencies
     use program_banners, only: biorthtransform_banner, biorthtransform_startup
-    use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use run_timer, only: begin_run_timer, finish_run_timer
     implicit none (type, external)
     integer, parameter :: orbital_transformation_workspace_size = 10000000
     integer :: unused_initial_inactive_counts(max_biorthogonal_kappa_groups), &
@@ -59,6 +61,8 @@ program biorthtransform_main
     logical :: use_default_settings
     logical :: dump_angular_data
     logical :: read_ci_mixing
+    type(terminal_report) :: report
+    integer :: written(2)
     character(state_name_length+1) :: state_names(2)
     character(len(nucleus_data_filename)) :: nucleus_file_path
 
@@ -110,14 +114,15 @@ program biorthtransform_main
     call initialize_radial_stencil_weights
     ! Resolve the input paths and prepare output for the transformed orbitals and mixing coefficients.
     call read_state_pair(state_names(1), state_names(2))
+    state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, ".")
     if (state_names(1) == state_names(2)) then
+        call report_pair_inputs(report, state_pair, state_names, include_transformed=.false.)
         write(output_unit, "(a)") "Same state on both sides. Use the original orbital and mixing files."
         call finish_run_timer (start_clock_count)
         stop
     end if
-    state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, ".")
-    call report_pair_inputs(state_pair, state_names, include_transformed=.false.)
     call select_biorthogonal_symmetries()
+    call report_pair_inputs(report, state_pair, state_names, include_transformed=.false.)
     ! Load the initial-state CSF descriptors.
     call load_merged_csf_basis (state_names(1), initial_core_subshell_count,1)
     csf_basis_ids(1) = loaded_csf_basis_id
@@ -167,11 +172,13 @@ program biorthtransform_main
     call write_transformed_radial_wavefunctions (state_pair%transition_files)
     deallocate(initial_radial_orbitals, final_radial_orbitals)
     ! Use each state's angular coefficients to counter-transform its mixing coefficients.
-    call write_run_stage("Biorthogonal transformation")
-    call prepare_biorthogonal_mcp (state_names(1), 1, global_trace_level, mixing_file_kind, state_pair%transition_files(1)%mixing)
-    call prepare_biorthogonal_mcp (state_names(2), 2, global_trace_level, mixing_file_kind, state_pair%transition_files(2)%mixing)
+    call prepare_biorthogonal_mcp(state_names(1), 1, global_trace_level, mixing_file_kind, &
+        state_pair%transition_files(1)%mixing, written(1))
+    call prepare_biorthogonal_mcp(state_names(2), 2, global_trace_level, mixing_file_kind, &
+        state_pair%transition_files(2)%mixing, written(2))
 
     call complete_biorthogonal_output(state_pair, state_names, csf_basis_ids)
+    call report_biorthogonal_files(report, state_pair, state_names, written)
     call finish_run_timer (start_clock_count)
 
     stop

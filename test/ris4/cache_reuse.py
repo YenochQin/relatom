@@ -19,8 +19,11 @@ def main() -> None:
                 shutil.copyfile(data / name, work / name)
 
             answers = f"y\ntest\nn\n{higher_order}\n"
-            run(command, work, answers + "y\n")
+            cold = run(command, work, answers + "y\n")
+            assert cold.index("Compute higher order") < cold.index("[Input]") < cold.index("[Isotope shifts]")
+            assert cold.index("[Isotope shifts]") < cold.index("Save ang. coefficients")
             caches = {path: path.read_bytes() for path in (work / "test.isotope.one-body.angular.cache", work / "test.isotope.two-body.angular.cache")}
+            assert all(path.name in cold.split("[Output]")[1] for path in caches)
             report = work / "test.mcdhf.isotope-shift"
             expected = report.read_bytes()
             report.unlink()
@@ -28,9 +31,19 @@ def main() -> None:
             output = run(command, work, answers)
             assert "One-body angular file available" in output, output
             assert "Two-body angular file available" in output, output
+            assert "angular.cache" not in output.split("[Output]")[1]
             assert report.read_bytes() == expected, "Cache reuse changed the RIS4 report"
             for path, contents in caches.items():
                 assert path.read_bytes() == contents, f"Cache reuse changed {path.name}"
+
+            # A single cache miss must list only the file published in this run.
+            one, two = caches
+            one.unlink()
+            partial = run(command, work, answers + "y\n")
+            listing = partial.split("[Output]")[1]
+            assert one.name in listing and two.name not in listing
+            assert one.read_bytes() == caches[one] and two.read_bytes() == caches[two]
+            assert report.read_bytes() == expected
 
 
 if __name__ == "__main__":

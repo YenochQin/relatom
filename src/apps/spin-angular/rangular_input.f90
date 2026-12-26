@@ -17,6 +17,7 @@ module rangular_input
     type :: angular_input_options
         ! Components
         character(len=:), allocatable :: input_filename, timings_filename, header_filename, records_filename
+        character(:), allocatable :: reuse_statistics_path
         type(descriptor_source) :: descriptors
     end type angular_input_options
 contains
@@ -59,7 +60,7 @@ contains
         integer :: reuse_memory_mib
         logical :: input_selected, timings_selected, reuse_selected, reuse_stats_selected, records_selected, &
             & timing_detail_selected
-        character(len=:), allocatable :: option_name, reuse_statistics_path
+        character(len=:), allocatable :: option_name
         options%input_filename = ""
         options%timings_filename = ""
         options%header_filename = ""
@@ -71,7 +72,7 @@ contains
         records_selected = .false.
         timing_detail_selected = .false.
         reuse_memory_mib = 0
-        reuse_statistics_path = ""
+        options%reuse_statistics_path = ""
         argument_index = 1
         do while (argument_index <= command_argument_count())
             call read_argument_text(argument_index, option_name)
@@ -97,7 +98,7 @@ contains
                 argument_index = argument_index - 1
             case ("--reuse-stats")
                 if (reuse_stats_selected) error stop "Duplicate --reuse-stats option"
-                call read_argument_text(argument_index+1, reuse_statistics_path)
+                call read_argument_text(argument_index+1, options%reuse_statistics_path)
                 reuse_stats_selected = .true.
             case ("--reuse-cache-mib")
                 block
@@ -129,21 +130,22 @@ contains
         call reject_output_filename(options%input_filename)
         call reject_output_filename(options%timings_filename)
         call reject_output_filename(options%records_filename)
-        call reject_output_filename(reuse_statistics_path)
-        if (len(reuse_statistics_path) > 0) then
-            if (reuse_statistics_path == options%input_filename .or. reuse_statistics_path == options%timings_filename) &
+        call reject_output_filename(options%reuse_statistics_path)
+        if (len(options%reuse_statistics_path) > 0) then
+            if (options%reuse_statistics_path == options%input_filename .or. &
+                options%reuse_statistics_path == options%timings_filename) &
                 error stop "Reuse statistics must use a separate filename"
         end if
         if (len(options%records_filename) > 0) then
             if (options%records_filename == options%input_filename .or. &
                 & options%records_filename == options%header_filename .or. &
                 & options%records_filename == options%timings_filename .or. &
-                & options%records_filename == reuse_statistics_path) &
+                & options%records_filename == options%reuse_statistics_path) &
                 error stop "Presort records must use a separate filename"
         end if
         if (timing_detail_selected .and. len(options%timings_filename) == 0) &
             error stop "--timing-detail requires --timings"
-        call configure_angular_reuse(reuse_memory_mib,reuse_statistics_path)
+        call configure_angular_reuse(reuse_memory_mib,options%reuse_statistics_path)
         call open_stage_profile(options%timings_filename, timing_detail_selected)
         call open_angular_record_trace(options%records_filename)
     end subroutine parse_angular_options

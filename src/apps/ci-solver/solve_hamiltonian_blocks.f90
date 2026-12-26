@@ -12,6 +12,7 @@ contains
         ! Module dependencies
         use solver_memory, only: ci_assembly_plan, solver_requirements, check_serial_solver
         use solver_dimensions, only: davidson_options
+        use ci_report, only: report_ci_solution
         use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
         use mixing_file_format, only: write_mixing_block, close_mixing_stream
@@ -271,6 +272,8 @@ contains
                 write(error_unit,'(a)') "solve_hamiltonian_blocks: orbital_occupation_weights is not allocated"
             end if
 
+            call report_ci_solution(max_rank_stored_element_count, active_level_count, &
+                .false., restart_header_status == 0)
             call report_ci_block_end(symmetry_block_index, symmetry_block_count, &
                 block_labels(symmetry_block_index))
         end do

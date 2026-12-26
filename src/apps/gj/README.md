@@ -10,6 +10,8 @@ MCDHF 模式读取 `name.mix` 并写出 `name.gj`，CI 模式读取 `name.cimix`
 
 [RHFS 程序](../hyperfine/README.md) · [Landé 因子计算流程](../../../docs/implemented/design-0027-rhfs-lande-g.md) · [LS 极限、Ni I 与 MPI 实测](../../../docs/reviews/evidence-0029-lande-g-factors.md)
 
+在 `[Landé g factors]` 核对计算进度，在 `[Output]` 查找 `.gj` 或 `.cigj`。交互式 `gj_mpi` 选择非默认设置会告警并提前返回 0，不生成结果。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 从混合文件取得选定能级的 CSF 系数 $c_i$。在共同径向网格上，对每个轨道对预制磁矩径向积分和径向重叠，并结合一电子角因子生成普通磁矩与反常磁矩两张轨道表。[输入与串行入口](gj.f90)

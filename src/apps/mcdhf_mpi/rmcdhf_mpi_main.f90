@@ -9,7 +9,7 @@ program rmcdhf_mpi_main
     use mpi_davidson, only: read_mpi_davidson_options
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
-    use terminal_output, only: write_field
+    use run_report, only: terminal_report
     use scf_report, only: report_input, report_output
     use scf_orthogonality_control, only: enforce_orbital_orthogonality
     use scf_policy, only: read_orthogonalization_order, resolve_default_phase
@@ -56,6 +56,7 @@ program rmcdhf_mpi_main
     use mpi_utilities, only: finish_mpi_application
     implicit none (type, external)
     type(snapshot_session) :: snapshots
+    type(terminal_report) :: report
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: core_subshell_count, serial_io_directory_length
@@ -172,17 +173,21 @@ program rmcdhf_mpi_main
     if (snapshots%replay=="") call start_mcp_logs(trim(state_name)//".spin-angular")
     if (mpi_rank==0) then
         call read_orthogonalization_order(use_default_settings,sort_by_error,abort_input_mpi)
-        call report_input(state_name,csf_descriptor_path,trim(serial_io_directory)//"/"//calculation_files%header, &
+        call report_input(report, block_labels, state_name, csf_descriptor_path, &
+            trim(serial_io_directory)//"/"//calculation_files%header, &
             initial_radial_file_path,angular_path,options,extended_optimal_level,snapshots%replay/="")
     end if
     call mpi_bcast(sort_by_error,1,mpi_logical,0,mpi_comm_world,policy_status)
     if (policy_status/=mpi_success) call abort_input_mpi()
     call run_scf_iterations_mpi (extended_optimal_level, radial_output_path, options,snapshots,sort_by_error)
     if (mpi_rank == 0.and.snapshots%replay=="") then
-        call report_output(radial_output_path,mixing_output_path,trim(startup_directory)//"/"//calculation_files%scf_log, &
+        call report_output(report, snapshots%capture, &
+            radial_output_path,mixing_output_path,trim(startup_directory)//"/"//calculation_files%scf_log, &
             trim(serial_io_directory)//"/"//calculation_files%scf_summary,extended_optimal_level)
-        if (logging_enabled) call write_field("Angular trace","<rank>/"//trim(state_name)//".spin-angular.io.csv")
-        if (verification_enabled) call write_field("Verification","<rank>/"//trim(state_name)//".spin-angular.bits")
+        if (logging_enabled) &
+            call report%output("Angular trace","<scratch>/<rank>/"//trim(state_name)//".spin-angular.io.csv")
+        if (verification_enabled) &
+            call report%output("Verification","<scratch>/<rank>/"//trim(state_name)//".spin-angular.bits")
     end if
     call close_mcp_input()
 

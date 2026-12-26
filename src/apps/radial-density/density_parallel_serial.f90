@@ -38,11 +38,17 @@ contains
         error stop 1
     end subroutine density_abort
 
-    subroutine density_fail(message)
-        ! Arguments
-        use, intrinsic :: iso_fortran_env, only: error_unit
+    subroutine density_fail(message, stage)
+        use run_report, only: terminal_report, report_for_rank, stage_density
         character(*), intent(in) :: message
-        write(error_unit,*) radial_density_program_name//": ", message
+        character(*), optional, intent(in) :: stage
+        type(terminal_report) :: report
+        character(:), allocatable :: context
+
+        context = stage_density
+        if (present(stage)) context = stage
+        report = report_for_rank(mpi_rank, mpi_process_count)
+        call report%error(context, radial_density_program_name//": "//message, local=.true.)
         error stop 1
     end subroutine density_fail
 end module density_parallel

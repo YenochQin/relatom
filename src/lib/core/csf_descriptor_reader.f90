@@ -46,7 +46,7 @@ contains
         status = rust_lbl_reuse(target%handle, source_id, sizes, &
             size(sizes,kind=c_size_t), blocks, size(blocks,kind=c_size_t), orbitals, size(orbitals,kind=c_size_t), &
             message, len(message,kind=c_size_t))
-        if (status /= 0) write(error_unit,"(2a)") "LBL reuse: ", message(:max(0,index(message,c_null_char)-1))
+        if (status /= 0) write(error_unit,"(2a)") "Error [Input] LBL reuse: ", message(:max(0,index(message,c_null_char)-1))
     end subroutine
 
     ! Return a failure status when requested. Otherwise report the error and stop.
@@ -58,7 +58,7 @@ contains
         ok = condition
         if (present(status)) status = 0
         if (.not. condition) then
-            write(error_unit, "(A)") "CSF descriptor input: "//message
+            write(error_unit, "(A)") "Error [Input] CSF descriptor input: "//message
             if (present(status)) then
                 status = 1
             else
@@ -83,7 +83,7 @@ contains
         if (open_status == 0 .and. present(spin_angular)) then
             if (spin_angular) then
                 open_status = rust_descriptor_check_spin_angular(source%handle, message, len(message,kind=c_size_t))
-                if (open_status /= 0) write(error_unit, "(2A)") "CSF descriptor input: ", &
+                if (open_status /= 0) write(error_unit, "(2A)") "Error [Input] CSF descriptor input: ", &
                     message(:max(0,index(message,c_null_char)-1))
             end if
         end if

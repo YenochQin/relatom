@@ -7,6 +7,16 @@ from reuse_output import pair_counts
 
 
 def main(probe: Path) -> None:
+    failure = subprocess.run([probe, "radial"], text=True, check=True, capture_output=True)
+    assert all(len(line) <= 80 for line in (failure.stdout + failure.stderr).splitlines())
+    assert failure.stdout.replace("\n  ", "").startswith(
+        "SCF radial_failure orbital=10p- method=1 stage=trial reason=invalid_norm rank=2 iter=17 update=5 point=123"
+    )
+    assert failure.stdout.count("Status            Failed") == 1
+    assert failure.stderr.splitlines() == [
+        "Warning [Self-consistent field iterations] Orbital 10p- failed with method 1",
+        "Error [Self-consistent field iterations] Orbital 10p- failed with method 2",
+    ]
     output = subprocess.check_output([probe], text=True)
     lines = output.splitlines()
     assert all(len(line) <= 80 for line in lines), output

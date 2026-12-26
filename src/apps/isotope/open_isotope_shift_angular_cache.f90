@@ -12,6 +12,7 @@ module open_isotope_shift_angular_cache_interface
     use orbital_csf_basis, only: csf_count, orbital_count
     implicit none (type, external)
     private
+    public :: published_cache_path
     public :: open_isotope_shift_angular_cache, reopen_angular_cache, create_angular_cache, finish_angular_cache
     public :: write_one_body_pair, write_sms_term, next_one_body_pair, next_sms_term, set_cache_abort_handler
 
@@ -25,6 +26,7 @@ module open_isotope_shift_angular_cache_interface
         integer :: column = 0, row = 0
     end type
     type :: cache_stream
+        logical :: published = .false.
         type(cache_cursor) :: cursor
         integer(int64) :: footer(3) = 0
         character(:), allocatable :: path
@@ -57,6 +59,7 @@ contains
     subroutine initialize_stream(name, op)
         character(*), intent(in) :: name
         integer, intent(in) :: op
+        streams(op)%published = .false.
         streams(op)%path = trim(name)//suffix(op)
         streams(op)%cursor = cache_cursor()
     end subroutine
@@ -359,6 +362,15 @@ contains
             if (.not.valid_layout(unit,op,status)) call fail_cache(op,"Invalid staged angular cache")
             call out%finish_and_publish()
             call check_writer(op,-1)
+            streams(op)%published = .true.
         end associate
     end subroutine
+
+    function published_cache_path(op) result(path)
+        integer, intent(in) :: op
+        character(:), allocatable :: path
+
+        path = ""
+        if (streams(op)%published) path = streams(op)%path
+    end function
 end module open_isotope_shift_angular_cache_interface

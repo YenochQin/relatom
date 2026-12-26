@@ -12,6 +12,10 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/radial-density_mpi" name --ci --order=1
 命令行默认使用 `--nonci --order=2`。无参数时按提示选择设置、状态和混合系数来源，
 最后回答自然轨道的排序方式 `1` 或 `2`。多个 MPI 进程的交互运行选用默认设置。
 
+排序确认后，检查 `[Input]` 的 `Orbital ordering` 和混合块表。
+`[Radial density]` 按时间间隔显示 CSF 列进度，随后按 κ 分组显示密度矩阵、输出轨道顺序下的占据数和本征向量。
+本征向量的每一列按行显示。`[Output]` 列出实际密度报告与自然轨道路径。
+
 | 来源 | 径向密度 | 自然轨道 |
 | --- | --- | --- |
 | MCDHF | `name.density` | `name.mcdhf.natural-orbitals` |

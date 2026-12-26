@@ -24,8 +24,10 @@ program hyperfine_main
     ! Module dependencies
     use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
-    use calculation_state_files, only: report_state_inputs
-    use run_timer, only: write_run_stage
+    use mixing_file_format, only: mixing_file
+    use property_report, only: report_property_inputs, finish_property_debug, finish_property_file
+    use run_report, only: terminal_report, stage_hyperfine
+    use calculation_file_units, only: hyperfine_output_unit, summary_output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
     use program_banners, only: hyperfine_banner, hyperfine_startup
@@ -58,6 +60,8 @@ program hyperfine_main
     ! Procedure interfaces
     use calculate_hyperfine_matrix_elements_interface, only: calculate_hyperfine_matrix_elements
     implicit none (type, external)
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
     integer   :: mixing_file_kind, unused_core_subshell_count
     logical   :: use_default_settings
     logical :: read_ci_mixing
@@ -91,21 +95,24 @@ program hyperfine_main
     ! Open the diagonal and off-diagonal hyperfine reports.
     call open_summary_file (state_name, mixing_file_kind)
     ! Load the configuration state functions from the descriptor pair.
-    call report_state_inputs(state_name, mixing_file_kind == 0, output_unit)
     call load_angular_csf_basis (state_name, unused_core_subshell_count)
     ! Prepare the radial grid and load the orbitals.
     call read_nucleus_data(nucleus_data_filename)
     call read_hyperfine_options (state_name)
     ! Read the selected mixing coefficients.
-    call read_mixing_blocks (state_name, mixing_file_kind)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing)
     ! Record the input settings in the calculation report.
     call write_input_summary
     ! Initialize the log-factorial table for angular algebra.
     call initialize_log_factorial_table
     ! Proceed with the HFS calculation
-    call write_run_stage("Hyperfine structure", output_unit)
+    call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing)
+    call report%stage(stage_hyperfine)
     call calculate_hyperfine_matrix_elements
 
+    call finish_property_file(report, "Hyperfine", hyperfine_output_unit)
+    call finish_property_file(report, "Off-diagonal", summary_output_unit)
+    call finish_property_debug(report)
     call finish_run_timer (start_clock_count, log_unit=output_unit)
     stop
 end program hyperfine_main

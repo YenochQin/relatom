@@ -108,7 +108,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 failures.append(f"{work.name}: exit={result.returncode}, expected {diagnostic}; see {work}")
         elif result.returncode != 0 or not complete:
             raise RuntimeError(f"{work.name}: exit={result.returncode}; see {work}\n{output}")
-        elif command[-1] == str(rci):
+        elif str(rci) in command:
             begin = "==== BEGIN CI block 1/1 | J/parity=0+ | CSFs=4 | roots=2 "
             end = "---- END CI block 1/1 | J/parity=0+ "
             assert output.count(begin) == output.count(end) == 1, output
@@ -156,6 +156,8 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     shutil.copytree(cold, warm)
     (warm / "case.cimix").unlink()
     output = run(command, warm, restart_answers)
+    assert "Restart state" in output.split("[Input]")[1].split("[Configuration interaction]")[0]
+    assert "  Restart " not in output.split("[Output]")[1]
     assert output.count("rows read from restart file") == ranks, output
     if launcher:
         assert "Hamiltonian block 1: CSF " not in output, output
@@ -178,6 +180,10 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         path = partial / files[rank]
         write_records(path, records(path)[:matrix_header])
     output = run(command, partial, restart_answers)
+    updated = output.split("[Output]")[1]
+    assert "  Restart " in updated and ".restart" in updated
+    if ranks > 1:
+        assert f"Updated shards    {len(missing_ranks)} / {ranks}" in updated
     if launcher:
         for rank in range(ranks):
             assigned = len(range(rank, 4, ranks))
@@ -197,13 +203,18 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         qed = root / "qed"
         shutil.copytree(cold, qed)
         prefix = "y\ncase\n" + ("n\n" if launcher else "")
-        run(command, qed, prefix + "n\n" * 5 + "y\n2\n1-2\n")
+        saved = run([*command, "--save-matrix-source"], qed, prefix + "n\n" * 5 + "y\n2\n1-2\n")
+        listing = saved.split("[Output]")[1].replace("\n" + " " * 20, "")
+        for suffix in (".source", ".settings"):
+            assert ".restart" + suffix in listing
+            assert all((qed / (str(file) + suffix)).stat().st_size > 0 for file in files)
         resumed = root / "qed-partial"
         shutil.copytree(qed, resumed)
         for file in files:
             rows = records(resumed / file)
             write_records(resumed / file, rows[:matrix_header + 2])
         output = run(command, resumed, "n\ncase\ny\ny\n1-2\n")
+        assert "Matrix receipt" not in output and "Matrix settings" not in output
         if launcher:
             assert f"Hamiltonian block 1: CSF {ranks + 1}/4 (rank 0)" in output, output
             if ranks == 2:

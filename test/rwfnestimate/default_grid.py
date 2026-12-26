@@ -141,8 +141,11 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
         ]
         write_radial_stream(imported / "saved seed.wfn", grid, seed)
         log = run(binary, imported, "case\ny\n1\n./saved seed.wfn\n*\n")
-        assert "[Output]\nsource_wfn = saved seed.wfn\nInitial orbitals" in log
-        assert log.split("[Output]")[1].count("saved seed.wfn") == 1
+        assert "source_wfn = saved seed.wfn\nInitial orbitals" in log
+        initial, files = log.split("[Output]")
+        assert initial.index("[Input]") < initial.index("[Initial orbitals]") < initial.index("source_wfn = saved seed.wfn")
+        assert "saved seed.wfn" not in files and "case.initial.wfn" in files
+        assert "Summary" not in files and "Debug" not in files
         assert all(row[5] == "source_wfn" for row in read_orbital_table(log).values())
         restored = verify_orbitals(imported / "case.initial.wfn", rnt, step, grid_points)
         for key, old in reference.items():
@@ -205,7 +208,7 @@ def check_coarse_input(binary: Path, root: Path) -> None:
     write_radial_stream(root / "seed.wfn", [0.0, 0.05], [(1, -1, 1.0, 20.0, [0.0, 1.0], [0.0, 0.01])])
     log = run(binary, root, "case\ny\n1\nseed.wfn\n*\n3\n*\n")
     rows = read_orbital_table(log)
-    assert "[Output]\nsource_wfn = seed.wfn\nInitial orbitals" in log
+    assert "source_wfn = seed.wfn\nInitial orbitals" in log
     assert rows["1s"][5] == "source_wfn"
     assert all(rows[subshell][5].startswith("Screened hydrogenic (Z_eff = ") for subshell in ("2s", "2p-", "2p"))
     imported = read_radial_stream(root / "case.initial.wfn")[(1, -1)]
@@ -226,7 +229,7 @@ def exercise(binary: Path, root: Path) -> None:
         (mixed / name).mkdir()
         (mixed / name / "seed.wfn").write_bytes((root / "finite/tf/case.initial.wfn").read_bytes())
     log = run(binary, mixed, "case\ny\n1\nfirst/seed.wfn\n1s\n1\nsecond/seed.wfn\n*\n")
-    assert "[Output]\nsource_wfn_1 = first/seed.wfn\nsource_wfn_2 = second/seed.wfn\n" in log
+    assert "source_wfn_1 = first/seed.wfn\nsource_wfn_2 = second/seed.wfn\n" in log
     assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
     deep = Path(*(["同名 long prefix"] * 18))
     sources = [deep / folder / "seed.wfn" for folder in ("first", "second")]

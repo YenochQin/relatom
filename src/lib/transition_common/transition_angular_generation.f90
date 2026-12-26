@@ -9,11 +9,16 @@ module transition_angular_generation
     private
     public :: prepare_angular_coefficients, read_angular_block, sum_angular_sort_counts
 
+    type, public :: transition_cache_result
+        character(:), allocatable :: path
+        integer :: written = 0
+    end type
+
     abstract interface
         subroutine sum_angular_sort_counts(counts)
             import :: int64
             implicit none (type, external)
-            integer(int64), intent(inout) :: counts(2)
+            integer(int64), intent(inout) :: counts(:)
         end subroutine sum_angular_sort_counts
     end interface
 contains
@@ -21,7 +26,7 @@ contains
     ! On a cache miss, generate angular records for every ordered block pair.
     ! Each MPI rank takes a cyclic subset of initial CSFs and pairs them with all final CSFs of that block.
     subroutine prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
-        process_layout, reduce_angular_counts)
+        cache, process_layout, reduce_angular_counts)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
@@ -36,6 +41,8 @@ contains
 
         ! Procedure interfaces
         use transition_angular_cache, only: open_cache, finish_cache
+        use calculation_input_defaults, only: angular_output_dump_flag
+        use biorthogonal_state_files, only: report_cache_hits
 
         ! Module dependencies
         use csf_quantum_queries, only: csf_total_j_code
@@ -46,6 +53,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(transition_cache_result), intent(out) :: cache
         integer, intent(out) :: transition_angular_unit, operator_parity
         integer, intent(in) :: transition_type_index
         character(*), intent(in) :: name(2)
@@ -63,7 +71,8 @@ contains
             first_final_csf_index, &
             bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
         integer :: process_count, process_rank, first_owned_csf_offset, final_csf_offset, initial_block_csf_count
-        integer(int64) :: sort_counts(2)
+        integer(int64), allocatable :: sort_counts(:)
+        integer :: pair_index, last_pair
         logical :: unequal_j, cache_exists
         character(48) :: phase
         type(csf_progress_reporter) :: progress
@@ -81,9 +90,13 @@ contains
         write (phase, "(2a,i0,a)") "Transition ", merge("E", "M", operator_parity == (-1)**transition_multipole_rank), &
             transition_multipole_rank, " angular coefficients"
         call open_cache(name, requested_multipole_codes(transition_type_index), process_count, process_rank, &
-            transition_angular_unit, cache_exists, output)
-        sort_counts = [0_int64, merge(0_int64, 1_int64, cache_exists)]
+            transition_angular_unit, cache_exists, output, cache%path)
+        ! One reduction per multipole, even if only workers had a cache miss.
+        last_pair = 1 + initial_transition_block_count * final_transition_block_count
+        allocate(sort_counts(last_pair + process_count), source=0_int64)
+        sort_counts(1) = merge(0_int64, 1_int64, cache_exists)
         if (cache_exists) then
+            sort_counts(last_pair+1+max(0,process_rank)) = 1
             call report_sorted_coefficients(reduce_angular_counts)
             return
         end if
@@ -95,6 +108,7 @@ contains
             final_csf_offset = initial_cumulative_csf_counts(initial_transition_block_count)
             first_final_csf_index = final_csf_offset + 1
             do final_block_index = 1, final_transition_block_count
+                pair_index = 1 + (initial_block_index-1)*final_transition_block_count + final_block_index
                 progress = csf_progress_reporter()
                 call scratch%open_scratch()
                 call check_scratch()
@@ -143,7 +157,7 @@ contains
                         call scratch%append(record_integral_labels(:record_coefficient_count))
                         call scratch%append(record_angular_coefficients(:record_coefficient_count))
                         call check_scratch()
-                        sort_counts(1) = sort_counts(1) + record_coefficient_count
+                        sort_counts(pair_index) = sort_counts(pair_index) + record_coefficient_count
 
                     end do
                 end do
@@ -180,14 +194,25 @@ contains
 
         subroutine report_sorted_coefficients(reduce_counts)
             procedure(sum_angular_sort_counts), optional :: reduce_counts
+            integer :: initial, final, slot
 
             ! A rank reusing its cache still joins the multipole summary with zero new coefficients.
             if (present(reduce_counts)) call reduce_counts(sort_counts)
             if (process_rank > 0) return
-            if (sort_counts(2) == 0) return
+            call report_cache_hits(cache%path, sort_counts(last_pair+1:))
+            if (sort_counts(1) == 0) return
             if (process_rank == 0 .and. .not. present(reduce_counts)) return
-            write (output_unit, "(2a,/,a,i0)") trim(phase), " sorted", "coefficients  = ", sort_counts(1)
-            if (process_rank == 0) write (output_unit, "(a,i0,a,i0)") "ranks rebuilt = ", sort_counts(2), "/", process_count
+            if (angular_output_dump_flag == 1) cache%written = int(sort_counts(1))
+            write (output_unit, "(2a,/,a,i0)") trim(phase), " sorted", "coefficients  = ", sum(sort_counts(2:last_pair))
+            if (process_rank == 0) write (output_unit, "(a,i0,a,i0)") "ranks rebuilt = ", sort_counts(1), "/", process_count
+            slot = 1
+            do initial = 1, initial_transition_block_count
+                do final = 1, final_transition_block_count
+                    slot = slot + 1
+                    write(output_unit, "(a,i0,a,i0,a,i0)") "  Blocks ", initial, " -> ", final, &
+                        "  coefficients = ", sort_counts(slot)
+                end do
+            end do
             flush (output_unit)
         end subroutine report_sorted_coefficients
     end subroutine prepare_angular_coefficients

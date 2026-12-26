@@ -4,10 +4,7 @@ program rangular_mpi_main
     use input_error_handling, only: open_required_file
     ! Module dependencies
     use grasp_parameters, only: max_path_length
-    use terminal_output, only: report_csf_inputs
-    use, intrinsic :: iso_fortran_env, only: output_unit
-    use csf_descriptor_reader, only: descriptor_header_path
-    use run_timer, only: write_run_stage
+    use run_report, only: terminal_report, report_for_rank
     use calculation_file_units, only: angular_log_unit, summary_output_unit
     use debug_output_settings, only: angular_debug_unit
     use angular_output, only: angular_writer, angular_parent
@@ -19,7 +16,7 @@ program rangular_mpi_main
     use mpi_io_errors, only: fail_input_io_mpi
     use mpi_shared_csf_descriptors, only: allocate_shared_csf
     use iso_fortran_env, only: int64
-    use rangular_mpi_input, only: mpi_angular_input_options, parse_mpi_angular_options, &
+    use rangular_mpi_input, only: csv_template, mpi_angular_input_options, parse_mpi_angular_options, &
         open_mpi_angular_profile, open_mpi_angular_record_trace, load_mpi_angular_header, load_mpi_angular_block, &
         close_mpi_angular_input
     use angular_record_trace, only: close_angular_record_trace
@@ -37,7 +34,7 @@ program rangular_mpi_main
     ! Module dependencies
     use machine_constants, only: initialize_machine_constants
 
-    use rangular_input_summary, only: write_input_summary
+    use rangular_input_summary, only: write_input_summary, report_angular_input, report_angular_block
 
     ! Module dependencies
     use log_factorial_table, only: initialize_log_factorial_table
@@ -65,6 +62,7 @@ program rangular_mpi_main
     integer :: barrier_status, report_mode
     character(:), allocatable :: path
     type(state_files) :: calculation_files
+    type(terminal_report) :: report
     type(angular_writer) :: output
     character(state_name_length+1) :: state_name
     integer(int64) :: program_start_count, stage_start_count
@@ -79,6 +77,7 @@ program rangular_mpi_main
         startup_directory, permanent_directory, scratch_directory, "RANGULAR_MPI", banner=spin_angular_banner, &
             startup=spin_angular_startup, &
         input_files=angular_startup_files(""))
+    report = report_for_rank(mpi_rank, mpi_process_count)
     policy = read_sort_policy()
     call open_memory_domain(memory_domain,report_mode,policy%mode,policy%cap)
     call read_mpi_state_name(state_name)
@@ -86,10 +85,7 @@ program rangular_mpi_main
     reuse_previous_layer = .false.
     if (.not. use_zero_first_partition) call read_reuse_choice(reuse_previous_layer)
     calculation_files = files_for_state(state_name)
-    if (mpi_rank == 0) call write_run_stage("Input")
     if (input_options%input_filename == "") input_options%input_filename = calculation_files%descriptors
-    if (mpi_rank == 0) call report_csf_inputs(output_unit, input_options%input_filename, &
-        descriptor_header_path(input_options%input_filename, input_options%header_filename))
     if (mpi_rank == 0) then
         call open_required_file(angular_log_unit, trim(startup_directory)//"/"//calculation_files%angular_log, &
             action="write", status="unknown")
@@ -116,10 +112,11 @@ program rangular_mpi_main
     call record_stage("input_header_and_broadcast",0,stage_start_count,storage=input_format_name)
     stage_start_count = stage_clock()
 
-    if (mpi_rank == 0) call write_run_stage("Spin-angular coefficients")
     path = angular_shard_path(startup_directory,scratch_directory)
     if (reuse_previous_layer) call open_parent(reuse,path,input_options%descriptors,core_subshell_count,block_labels)
     call open_mcp_outputs_mpi(core_subshell_count,path,input_options%descriptors,output)
+    if (mpi_rank == 0) call report_angular_input(report, state_name, input_options%input_filename, &
+        input_options%header_filename, reuse_previous_layer)
     if (nondefault_options_flag/=0 .and. mpi_rank==0) call write_input_summary
     call initialize_log_factorial_table
     call record_stage("spin_angular_setup_including_interaction_input",0,stage_start_count)
@@ -129,7 +126,7 @@ program rangular_mpi_main
     do symmetry_block_index = 1, symmetry_block_count
         csf_count = csf_counts_by_block(symmetry_block_index)
         if (mpi_rank == 0) then
-            write (output_unit, "(/,a,i0,a,i0,/)") "Block = ", symmetry_block_index, " , csf_count = ", csf_count
+            call report_angular_block(symmetry_block_index, block_labels(symmetry_block_index), csf_count)
         end if
         stage_start_count = stage_clock()
         call allocate_shared_csf(csf_count)
@@ -169,6 +166,11 @@ program rangular_mpi_main
     if (debug_output_enabled .and. angular_debug_unit /= -1) close(angular_debug_unit)
     call record_stage("program_before_finalize_including_interaction_input",0,program_start_count)
     call close_stage_profile()
+    call report%output("Angular data", "<scratch>/mpi_<rank>.spin-angular")
+    call report%output("Log", trim(startup_directory)//"/"//calculation_files%angular_log)
+    call report%output("Summary", "<scratch>/000/fort.24", written=summary_output_unit /= -1)
+    call report%output("Timings", csv_template(input_options%timings_filename))
+    call report%output("Presort records", csv_template(input_options%records_filename))
     call finish_mpi_application (mpi_rank, start_clock_count)
     stop
 end program rangular_mpi_main

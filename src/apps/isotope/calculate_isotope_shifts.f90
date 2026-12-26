@@ -7,7 +7,7 @@ module calculate_isotope_shifts_interface
     public :: calculate_isotope_shifts
 contains
 
-    subroutine calculate_isotope_shifts (state_name)
+    subroutine calculate_isotope_shifts(state_name, compute_higher_order_field_shift)
         ! Module dependencies
         use isotope_fixed_groups, only: merge_groups, release_groups, level_electron_density_profiles => level_density_profiles
         use isotope_fixed_groups, only: start_serial_groups
@@ -66,6 +66,7 @@ contains
 
         ! Arguments
         character(*), intent(in) :: state_name
+        logical, intent(in) :: compute_higher_order_field_shift
 
         ! Local declarations
 
@@ -81,14 +82,10 @@ contains
             inverse_radius_squared_integrals(max_orbitals, max_orbitals), &
             leading_nms_integrals(max_orbitals, max_orbitals)
         real(real64) :: reduced_rank1_angular_element, leading_sms_hz_u, leading_nms_hz_u
-        logical :: save_angular_cache, compute_higher_order_field_shift, two_body_cache_available, one_body_cache_available
+        logical :: save_angular_cache, two_body_cache_available, one_body_cache_available
         integer :: level_index, table_ket_orbital_index, one_body_cache_mode, two_body_cache_mode, &
             nuclear_density_grid_point_count, cache_status
         integer :: table_bra_orbital_index
-
-        ! Set the magnitude cutoff used for angular contributions.
-
-        compute_higher_order_field_shift = read_yes_no("Compute higher order field shift electronic factors? (y/n)")
 
         nuclear_density_grid_point_count = 0
         if (compute_higher_order_field_shift) nuclear_density_grid_point_count = &
@@ -175,7 +172,6 @@ contains
         if ((.not. one_body_cache_available) .and. (.not. two_body_cache_available)) then
             write (output_unit, *) " Save ang. coefficients of one- and two-body op.?"
             save_angular_cache = read_yes_no ()
-            write (output_unit, *)
             if(save_angular_cache) then
                 one_body_cache_mode = 1
                 two_body_cache_mode = 1
@@ -183,12 +179,10 @@ contains
         else if (.not. one_body_cache_available) then
             write (output_unit, *) " Save ang. coefficients of one-body op. ?"
             save_angular_cache = read_yes_no ()
-            write (output_unit, *)
             if(save_angular_cache) one_body_cache_mode = 1
         else if (.not. two_body_cache_available) then
             write (output_unit, *) " Save ang. coefficients of two-body op. ?"
             save_angular_cache = read_yes_no ()
-            write (output_unit, *)
             if(save_angular_cache) two_body_cache_mode = 1
         end if
         if (one_body_cache_available) then

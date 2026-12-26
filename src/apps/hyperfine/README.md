@@ -9,6 +9,8 @@ CI 模式写出 `name.cihyperfine` 和 `name.cihyperfine.off-diagonal`。前一�
 
 [单电子与 Ni I 数值验收](../../../docs/reviews/evidence-0030-hyperfine-constants.md) · [独立 Landé 因子程序](../gj/README.md) · [超精细常数与 Landé 因子计算流程](../../../docs/implemented/design-0027-rhfs-lande-g.md)
 
+`[Hyperfine structure]` 显示矩阵元进度。`[Output]` 分列主报告和非对角报告。交互式 `hyperfine_mpi` 拒绝非默认设置后也会返回 0，须核对结束标记。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 装入同位素的核矩与核自旋数据、原生基组、径向轨道和能级混合系数。以轨道对为单位预制一电子角因子和所需径向积分。[输入与配置](read_hyperfine_options.f90) · [角因子](hyperfine_one_electron_element.f90) · [径向积分](hyperfine_radial_integral.f90)

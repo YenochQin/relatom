@@ -7,8 +7,10 @@ module write_lande_g_factors_interface
     public :: write_lande_g_factors
 contains
 
-    subroutine write_lande_g_factors(state_name, mixing_file_kind, diagonal_magnetic_elements, diagonal_anomalous_elements)
+    subroutine write_lande_g_factors(state_name, mixing_file_kind, diagonal_magnetic_elements, &
+            diagonal_anomalous_elements, report)
         ! Module dependencies
+        use run_report, only: terminal_report
         use input_error_handling, only: open_required_file, close_output
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state,           only: vacuum_speed_of_light_au
@@ -19,6 +21,7 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
+        type(terminal_report), intent(inout) :: report
         integer :: lande_output_unit
         character(*), intent(in) :: state_name
         integer, intent(in) :: mixing_file_kind
@@ -55,6 +58,7 @@ contains
                 lande_g + lande_g_correction
         end do
         call close_output(lande_output_unit, report_path)
+        call report%output("Landé g factors", report_path)
         return
     end subroutine write_lande_g_factors
 end module write_lande_g_factors_interface

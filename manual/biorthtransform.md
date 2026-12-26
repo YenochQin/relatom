@@ -23,6 +23,11 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/biorthtransform_mpi"
 printf '%s\n' y n even odd y | "$RELATOM_BIN_DIR/biorthtransform"
 ```
 
+异态运行在选择 J 对称性后显示 `[Input]`。限制变换范围时，`Initial 2J` 和 `Final 2J`
+按输入使用的两倍 J 显示。`[Biorthogonal transformation]` 包含轨道旋转和两侧混合系数变换。
+完成后 `[Output]` 列出结果目录、两侧轨道与混合文件、`manifest` 及本次新写的角缓存。
+同态运行在 `[Input]` 说明复用原轨道和混合文件，不询问 J 选择，也不生成新的结果清单。
+
 两侧的变换轨道、变换混合系数和 `manifest` 写入
 `biorth/<初态>/<末态>/mcdhf/` 或 `biorth/<初态>/<末态>/ci/`。
 原始输入更新后应重新执行变换。运行 [`transition`](transition.md) 时沿用相同的初末态顺序和来源。

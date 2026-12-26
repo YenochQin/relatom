@@ -7,10 +7,13 @@ program rci_mpi_main
     use mpi_davidson, only: read_mpi_davidson_options
     use grasp_parameters, only: max_path_length
     use block_level_selection, only: report_symmetry_blocks
-    use terminal_output, only: report_csf_inputs, write_line
-    use csf_descriptor_reader, only: descriptor_header_path
+    use mpi_work_paths, only: mpi_scratch_directory
+    use mpi_state, only: mpi_reduce, mpi_sum, mpi_success
+    use mpi_io_errors, only: fail_input_io_mpi
+    use run_report, only: terminal_report
+    use ci_report, only: report_ci_input, report_ci_output
+    use rci_restart_records, only: restart_written
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
-    use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: calculation_log_unit, summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
@@ -65,6 +68,10 @@ program rci_mpi_main
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer, parameter :: nblk=50
     integer(int64) :: matrix_generation
+    integer :: updated_shards
+    character(:), allocatable :: restart_template, log_path
+    type(terminal_report) :: report
+    logical :: source_written, settings_written
     character(:), allocatable :: restart_file_path
     integer(int64) :: start_clock_count
     integer :: core_subshell_count, max_orbital_two_j
@@ -109,6 +116,8 @@ program rci_mpi_main
     descriptor_file_path = ""
     call read_mpi_state_name(state_name)
     restart_file_path = rci_restart_path(state_name, mpi_rank)
+    restart_template = "<scratch>/<rank>/"//trim(state_name)//".rci.rank<rank>.restart"
+    log_path = mpi_scratch_directory(startup_directory, scratch_directory, 0)//"/"//trim(state_name)//ci_solver_log_suffix
     matrix_generation = 0_int64
     if (save_matrix_source) then
         if (mpi_rank == 0) call system_clock(matrix_generation)
@@ -135,18 +144,15 @@ program rci_mpi_main
         call initialize_machine_constants
         call initialize_physical_constants
         if (mpi_rank == 0)  call open_summary_file (state_path_prefix)
-        if (mpi_rank == 0) call write_run_stage("Input")
-        if (mpi_rank == 0) call report_csf_inputs(output_unit, descriptor_file_path, &
-            descriptor_header_path(descriptor_file_path))
         call open_csf_blocks_mpi (descriptor_file_path, core_subshell_count, block_labels)
         if (mpi_rank == 0) call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, radial_file_path, block_labels, is_restart)
         call check_ci_integral_basis(abort_input_mpi)
         ! Validate the requested eigenpairs before writing mixing and restart records.
-        if (mpi_rank == 0 .and. is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output_mpi (state_path_prefix, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
-        if (mpi_rank == 0) call write_run_stage("Configuration interaction")
+        if (mpi_rank == 0) call report_ci_input(report, state_name, descriptor_file_path, radial_file_path, &
+            restart_template, is_restart, block_labels)
         call bind_matrix_run(is_restart)
         if (mpi_rank == 0)  call write_input_summary
         call initialize_log_factorial_table
@@ -167,18 +173,22 @@ program rci_mpi_main
         call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
         if (mpi_rank == 0) call close_output(summary_output_unit, trim(state_path_prefix)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
-            & matrix_generation)
+            & matrix_generation, source_written, settings_written)
 
         if (prerun_stage /= 1) exit
         prerun_stage = 2
     end do
 
+    ! Warm restarts can append to a subset of the shards, including only a worker's file.
+    call mpi_reduce(merge(1, 0, restart_written), updated_shards, 1, mpi_integer, mpi_sum, 0, mpi_comm_world, mpi_error_code)
+    if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code, -1, "Count written CI restart shards")
     if (mpi_rank == 0) then
-        call write_run_stage("Output")
-        call write_line(output_unit, "  Mixing            "//trim(state_path_prefix)//ci_mixing_suffix)
-        call write_line(output_unit, "  Summary           "//trim(state_path_prefix)//".cisum")
+        call close_output(calculation_log_unit, log_path)
+        call report_ci_output(report, state_path_prefix, log_path, restart_template, updated_shards > 0, &
+            source_written, settings_written)
+        if (updated_shards > 0 .and. updated_shards < mpi_process_count) &
+            write(output_unit, "(a,i0,a,i0)") "  Updated shards    ", updated_shards, " / ", mpi_process_count
     end if
-    if (mpi_rank == 0) call close_output(calculation_log_unit, trim(state_name)//ci_solver_log_suffix)
     call finish_mpi_application (mpi_rank, start_clock_count)
 
     stop

@@ -9,6 +9,8 @@ rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.cs
 
 [并行双正交变换程序](../biorthtransform_mpi/README.md) · [串行跃迁程序](../transition/README.md)
 
+`[Transition]` 的共享进度由 rank 0 打印。`[Output]` 列出跃迁 CSV。写出缓存时按进程目录列分片模板，部分重建另列 `Shards written`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 广播初末态、CI 模式与多极设置，协调基组合并。各 rank 关联自己的角记录，使用同一频率和径向网格获得单电子径向矩阵元。[MPI 主程序](../transition_mpi/rtransition_mpi_main.f90) · [多极径向内核](../../lib/transition_common/single_particle_transition_element.f90)

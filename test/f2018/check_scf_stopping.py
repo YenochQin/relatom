@@ -69,6 +69,8 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         for name in ("sweep.wfn", "sweep.mix"):
             (state / name).unlink(missing_ok=True)
         log = run(solver, f"sweep\n{settings}y\n1\n{varied}\n\n{limit}\n", launch)
+        status, = (row for row in log.splitlines() if row.startswith("  Status "))
+        assert status[:20] == "  Status".ljust(20) and status[20].isalpha(), status
         if mode is None:
             assert "SCF stopping mode=joint" in log.splitlines()
             assert "SCF correlation_phase=overlap" in log.splitlines()
@@ -200,6 +202,22 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert math.isfinite(change)
     print(f"One undamped update from the saved state, weighted change {change}, dE {next_energy - final_energy} Eh")
 
+    if not launcher:
+        # Cross the two-digit boundary, then check that a failed run cannot claim old products.
+        log, _ = solve(101, mode="fixed")
+        assert list(map(int, re.findall(r"Iteration number\s+(\d+)", log))) == list(range(1, 102))
+        assert log.count("SCF stop reason=fixed iteration=101 ") == 1
+        outputs = [state / "sweep.mix", state / "sweep.wfn"]
+        saved_files = [path.read_bytes() for path in outputs]
+        failed = subprocess.run(
+            solver, input=solver_inputs(24).replace("1.5625d-8", "0"), cwd=launch,
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        assert failed.returncode != 0 and "Error [Self-consistent field iterations] Invalid tolerance" in failed.stderr
+        assert failed.stdout.count("  Status            Failed") == 1
+        assert "[Output]" not in failed.stdout and "Calculation Completed" not in failed.stdout
+        assert [path.read_bytes() for path in outputs] == saved_files
+
 
 def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, baseline: str) -> None:
     directory = state.parent / "snapshots"
@@ -222,6 +240,10 @@ def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, 
         return log
 
     capture = execute(RELATOM_SCF_CAPTURE=str(directory))
+    listed = capture.split("[Output]\n")[1].replace("\n" + " " * 20, "")
+    for suffix in ("wfn", "mix", "context", "ready"):
+        assert f"{directory}/sweep-<iteration>.{suffix}" in listed, listed
+    assert "Capture directory" not in baseline
     assert [path.read_bytes() for path in outputs[:2]] == original
     assert [line for line in capture.splitlines() if line.startswith("SCF decision ")] == [
         line for line in baseline.splitlines() if line.startswith("SCF decision ")
@@ -246,6 +268,7 @@ def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, 
     files = {path: path.read_bytes() for path in [*outputs, *directory.iterdir()]}
     for iteration, order in ((3, "forward"), (0, "forward"), (3, "reverse")):
         log = execute(RELATOM_SCF_REPLAY=str(directory / f"sweep-{iteration}"), RELATOM_SCF_ORDER=order)
+        assert "[Output]" not in log
         assert "Iteration number" not in log and "SCF trial " not in log
         if iteration == 3:
             assert fields(log) == expected
@@ -378,6 +401,9 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
         reason = "frozen iteration=1" if frozen else "limit iteration=3"
         assert f"SCF stop reason={reason} " in log
         weights = re.findall(r"Weight =\s*(\S+)", log)
+        confirmed = log.split("[Input]")[1].split("[Spin-angular coefficients]")[0]
+        selected = re.findall(r"^    ASF root +(\d+)  EOL weight =\s*(\S+)", confirmed, re.MULTILINE)
+        assert [(int(root), float(weight)) for root, weight in selected] == [(1, 2 / 3), (2, 1 / 3)]
         assert list(map(float, weights)) == [0.666667, 0.333333] * (2 if frozen else 4)
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (2, [1, 2], 0, 1)

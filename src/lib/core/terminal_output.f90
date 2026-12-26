@@ -11,10 +11,39 @@ module terminal_output
     public :: report_ci_block_start, report_ci_block_end
 contains
     ! Two spaces, an 18-column label, then the value at column 21.
-    subroutine write_field(label,value)
-        character(*), intent(in) :: label,value
-        call write_line(output_unit,"  "//label//repeat(" ",max(1,18-len(label)))//trim(value),repeat(" ",20),field=.true.)
+    subroutine write_field(label, value)
+        character(*), intent(in) :: label, value
+        integer :: i, columns
+        character(*), parameter :: indent = repeat(" ", 20)
+
+        columns = 2
+        do i = 1, len_trim(label)
+            columns = columns + column_width(iachar(label(i:i)), columns)
+        end do
+        ! Keep a separator even when the label fills the entire field.
+        if (columns >= len(indent)) then
+            call write_line(output_unit, "  "//trim(label))
+            call write_line(output_unit, indent//value, indent, field=.true.)
+        else
+            call write_line(output_unit, "  "//trim(label)//repeat(" ", len(indent)-columns)//value, indent, field=.true.)
+        end if
     end subroutine
+
+    ! UTF-8 continuation bytes occupy no additional columns.
+    pure integer function column_width(byte, columns) result(width)
+        integer, intent(in) :: byte, columns
+
+        select case (byte)
+        case (9)
+            width = 8 - mod(columns, 8)
+        case (128:191)
+            width = 0
+        case (224:)
+            width = 2
+        case default
+            width = 1
+        end select
+    end function
 
     ! Prefer complete path components or words. Never drop bytes from long filenames.
     ! Count UTF-8 sequences as one or (conservatively) two columns, keeping them intact.
@@ -38,9 +67,7 @@ contains
             columns = len(prefix)
             do while (current <= last)
                 byte = iachar(text(current:current))
-                width = 1
-                if (byte >= 224) width = 2
-                if (byte == 9) width = 8 - mod(columns, 8)
+                width = column_width(byte, columns)
                 if (columns + width > terminal_columns) exit
                 columns = columns + width
                 if ((.not.present(continuation).or.wrap_field).and.text(current:current)=="/") boundary = current
@@ -148,13 +175,16 @@ contains
         write (output_unit, "(i0,a,i0)") nonzero_count, " / ", int(csf_count,int64)*(csf_count+1_int64)/2
     end subroutine report_block_sparsity
 
-    subroutine report_sorted_coefficients(block, one_electron, two_electron)
+    subroutine report_sorted_coefficients(block, one_electron, two_electron, groups)
         integer, intent(in) :: block
         integer(int64), intent(in) :: one_electron, two_electron
+        integer(int64), optional, intent(in) :: groups(2)
 
         write (output_unit, "(/,a,i0,a)") "Angular coefficients block ", block, " sorted"
         write (output_unit, "(a,i0)") "one-electron coefficients = ", one_electron, &
             "two-electron coefficients = ", two_electron
+        if (present(groups)) write(output_unit, "(a,i0,a,i0)") "Sorted groups (sum over shards): T = ", groups(1), &
+            ", V = ", groups(2)
         flush (output_unit)
     end subroutine report_sorted_coefficients
 

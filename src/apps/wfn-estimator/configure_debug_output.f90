@@ -9,7 +9,7 @@ module configure_debug_output_interface
     public :: configure_debug_output
 contains
 
-    subroutine configure_debug_output(default_debug_path)
+    subroutine configure_debug_output(default_debug_path, debug_file_path)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit
         use debug_output_settings, only: angular_debug_flags, general_debug_flags, rmcdhf_debug_flags
@@ -20,12 +20,12 @@ contains
 
         ! Arguments
         character(len=*), intent(in) :: default_debug_path
+        character(:), allocatable, intent(out) :: debug_file_path
 
         ! Local declarations
         integer :: open_status
         character(256) :: open_message
         logical :: enable_debug_option
-        character(:), allocatable :: debug_file_path
         angular_debug_flags = .false.
         general_debug_flags = .false.
         rmcdhf_debug_flags = .false.

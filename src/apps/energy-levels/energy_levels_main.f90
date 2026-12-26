@@ -1,9 +1,10 @@
 ! Merge MCDHF or CI levels into an energy table with optional LSJ labels.
 program energy_levels_main
     ! Module dependencies
-    use terminal_output, only: write_line, terminal_columns
+    use terminal_output, only: terminal_columns
+    use run_report, only: terminal_report, stage_input, stage_results, stage_output
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use, intrinsic :: iso_fortran_env, only: error_unit, iostat_end, output_unit, real64
+    use, intrinsic :: iso_fortran_env, only: iostat_end, output_unit, real64
     use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, read_mixing_levels
     use calculation_state_files, only: read_state_entry, resolve_mixing_file, lsj_label_path
     use run_timer, only: write_run_startup, write_timestamp
@@ -32,6 +33,15 @@ program energy_levels_main
         integer :: first_level_index = 0, block_level_count = 0
     end type symmetry_block
 
+    ! Keep only the summary while the user can still supply additional mixing files.
+    type :: input_summary
+        character(:), allocatable :: path, labels
+        integer :: blocks, csfs, orbitals, electrons
+    end type
+    type(terminal_report) :: report
+    type(input_summary), allocatable :: summaries(:)
+    integer :: summary_count
+
     type(level), allocatable :: merged_levels(:)
     character(len=:), allocatable :: mixing_path_input, mixing_paths(:), output_path, input_files(:)
     character(len=512) :: output_message
@@ -44,7 +54,7 @@ program energy_levels_main
     table_unit = output_unit
     if (allocated(output_path)) then
         inquire (file=output_path, exist=output_exists, iostat=output_status, iomsg=output_message)
-        if (output_status /= 0) call fail(output_path, trim(output_message))
+        if (output_status /= 0) call fail(output_path, trim(output_message), stage_output)
         if (output_exists) call open_table('old')
     end if
     if (file_count == 0) then
@@ -58,6 +68,8 @@ program energy_levels_main
         call write_run_startup (output_unit, "energy-levels", startup=energy_levels_startup, input_files=input_files)
     end if
     merged_level_count = 0
+    summary_count = 0
+    allocate(summaries(max(1, file_count)))
     include_configuration_column = .false.
     allocate(merged_levels(0))
     select case (file_count)
@@ -82,13 +94,24 @@ program energy_levels_main
         end do
     end select
     if (merged_level_count == 0) call fail('input', 'no energy levels found')
+    call report%stage(stage_input)
+    do file_index = 1, summary_count
+        associate (item => summaries(file_index))
+            call report%field("Mixing file", item%path)
+            write (output_unit, '(4x,a,i0)') &
+                'symmetry_block_count = ', item%blocks, 'csf_count            = ', item%csfs, &
+                'orbital_count        = ', item%orbitals, 'electron_count       = ', item%electrons
+            if (allocated(item%labels)) call report%field("Level labels", item%labels)
+        end associate
+    end do
     ! A file or link created while reading must not be replaced.
     if (allocated(output_path) .and. table_unit == output_unit) call open_table('new')
+    if (table_unit == output_unit) call report%stage(stage_results)
     call print_levels(table_unit, merged_levels(:merged_level_count), include_configuration_column)
     if (allocated(output_path)) then
         close (table_unit, iostat=output_status, iomsg=output_message)
-        if (output_status /= 0) call fail(output_path, trim(output_message))
-        call write_line(output_unit, '  Wrote energy levels to '//output_path)
+        if (output_status /= 0) call fail(output_path, trim(output_message), stage_output)
+        call report%output("Energy levels", output_path)
     end if
     write (output_unit, '(a)') ''
     call write_timestamp (output_unit, 'Date and Time:')
@@ -100,7 +123,7 @@ contains
 
         open (newunit=table_unit, file=output_path, status=file_status, action='write', position='rewind', &
             iostat=output_status, iomsg=output_message)
-        if (output_status /= 0) call fail(output_path, trim(output_message))
+        if (output_status /= 0) call fail(output_path, trim(output_message), stage_output)
     end subroutine open_table
 
     subroutine check_input_path(path)
@@ -122,7 +145,8 @@ contains
         if (status /= 0) call fail(path, 'cannot check input file identity')
         status = same_file(path//c_null_char, output_path//c_null_char)
         if (status < 0) call fail(path, 'cannot check input file identity')
-        if (connected_unit == table_unit .or. status == 1) call fail(output_path, 'output would overwrite input file: '//path)
+        if (connected_unit == table_unit .or. status == 1) &
+            call fail(output_path, 'output would overwrite input file: '//path, stage_output)
     end subroutine check_input_path
 
     subroutine read_command_line(paths, path_count, export_path)
@@ -169,6 +193,7 @@ contains
 
         ! Local declarations
         type(level), allocatable :: expanded_level_table(:)
+        type(input_summary), allocatable :: expanded_summaries(:)
         type(symmetry_block), allocatable :: file_symmetry_blocks(:)
         character(len=12) :: block_total_j_text
         character :: block_parity_symbol
@@ -177,16 +202,14 @@ contains
             & last_block_level_index, expected_last_file_level_index, suffix_start
         type(mixing_file) :: input_file
         integer :: block_read_status
+        character(:), allocatable :: input_message
 
         suffix_start = index(mixing_file_path, '.', back=.true.)
         call check_input_path(mixing_file_path)
-        call open_mixing_input(input_file, mixing_file_path)
-        call write_line(output_unit, '  Mixing file       '//mixing_file_path)
+        call open_mixing_input(input_file, mixing_file_path, status=block_read_status, message=input_message)
+        if (block_read_status /= 0) call fail(mixing_file_path, input_message)
         file_level_count = input_file%level_count
         symmetry_block_count = input_file%block_count
-        write (output_unit, '(4x,a,i0)') &
-            'symmetry_block_count = ', symmetry_block_count, 'csf_count            = ', input_file%csf_count, &
-            'orbital_count        = ', input_file%orbital_count, 'electron_count       = ', input_file%electron_count
         if (file_level_count < 0 .or. symmetry_block_count < 0 .or. file_level_count > huge(populated_level_count) - &
             populated_level_count) &
             call fail(mixing_file_path, 'invalid mixing header counts')
@@ -232,6 +255,19 @@ contains
         if (last_block_level_index /= expected_last_file_level_index) call fail(mixing_file_path, &
             'mixing records disagree with header counts')
 
+        if (summary_count == size(summaries)) then
+            allocate(expanded_summaries(2*summary_count))
+            expanded_summaries(:summary_count) = summaries
+            call move_alloc(expanded_summaries, summaries)
+        end if
+        summary_count = summary_count + 1
+        associate (item => summaries(summary_count))
+            item%path = mixing_file_path
+            item%blocks = symmetry_block_count
+            item%csfs = input_file%csf_count
+            item%orbitals = input_file%orbital_count
+            item%electrons = input_file%electron_count
+        end associate
         if (suffix_start > 0 .and. file_level_count > 0) then
             select case (mixing_file_path(suffix_start:))
             case ('.mix', '.cimix')
@@ -275,7 +311,7 @@ contains
         call check_input_path(label_file_path)
         open (newunit=label_input_unit, file=label_file_path, form='formatted', status='old', action='read', iostat=label_io_status)
         if (label_io_status /= 0) call fail(label_file_path, 'cannot open LSJ labels')
-        call write_line(output_unit, '  Level labels      '//label_file_path)
+        summaries(summary_count)%labels = label_file_path
         read (label_input_unit, '(A)', iostat=label_io_status) label_record
         if (label_io_status /= 0) call fail(label_file_path, 'cannot read LSJ label header')
         if (index(label_record, 'Energy Total') == 0) call fail(label_file_path, 'invalid LSJ label header')
@@ -402,9 +438,10 @@ contains
                 end if
                 ! File readers require one record per level. Mark terminal continuations explicitly.
                 if (table_unit == output_unit) then
-                    call write_line(table_unit, row, continuation="  | ")
+                    call report%result(row)
                 else
-                    write (table_unit, "(a)") trim(row)
+                    write (table_unit, "(a)", iostat=output_status, iomsg=output_message) trim(row)
+                    if (output_status /= 0) call fail(output_path, trim(output_message), stage_output)
                 end if
                 previous_level_energy_hartree = current_level%energy_hartree
             end associate
@@ -412,11 +449,16 @@ contains
         write (table_unit, '(A)') table_rule
     end subroutine print_levels
 
-    subroutine fail(input_context, message)
+    subroutine fail(input_context, message, stage)
         ! Arguments
         character(len=*), intent(in) :: input_context, message
+        character(*), optional, intent(in) :: stage
 
-        write (error_unit, '(A)') 'energy-levels: '//input_context//': '//message
+        if (present(stage)) then
+            call report%error(stage, 'energy-levels: '//input_context//': '//message)
+        else
+            call report%error(stage_input, 'energy-levels: '//input_context//': '//message)
+        end if
         error stop 1, quiet=.true.
     end subroutine fail
 end program energy_levels_main

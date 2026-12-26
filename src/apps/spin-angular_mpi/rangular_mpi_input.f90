@@ -21,6 +21,7 @@ module rangular_mpi_input
 
     ! Module interface
     private
+    public :: csv_template
     public :: mpi_angular_input_options, parse_mpi_angular_options, open_mpi_angular_profile, &
         open_mpi_angular_record_trace
     public :: load_mpi_angular_header, load_mpi_angular_block, close_mpi_angular_input
@@ -132,37 +133,42 @@ contains
         end if
     end subroutine parse_mpi_angular_options
 
+    ! Use the same suffix and directory rules for opened files and report templates.
+    function rank_csv_path(filename, rank_label) result(path)
+        character(*), intent(in) :: filename, rank_label
+        character(:), allocatable :: path
+        integer :: last
+
+        path = ""
+        last = len(filename)
+        if (last == 0) return
+        if (last >= 4) then
+            if (filename(last-3:) == ".csv") last = last-4
+        end if
+        path = filename(:last)//".rank"//rank_label//".csv"
+    end function
+
+    function csv_template(filename) result(path)
+        character(*), intent(in) :: filename
+        character(:), allocatable :: path
+
+        path = rank_csv_path(filename, "<rank>")
+        if (path /= "" .and. index(path, "/") /= 1) path = "<scratch>/<rank>/"//path
+    end function
+
     subroutine open_mpi_angular_profile(options)
-        ! Arguments
         type(mpi_angular_input_options), intent(in) :: options
 
-        ! Local declarations
-        character(len=:), allocatable :: profile_prefix
-        integer :: prefix_length
         if (len(options%timings_filename) == 0) return
-        profile_prefix = options%timings_filename
-        prefix_length = len(profile_prefix)
-        if (prefix_length >= 4) then
-            if (profile_prefix(prefix_length-3:) == ".csv") profile_prefix = profile_prefix(:prefix_length-4)
-        end if
-        call open_stage_profile(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv", options%timing_detail)
-    end subroutine open_mpi_angular_profile
+        call open_stage_profile(rank_csv_path(options%timings_filename, mpi_rank_label(mpi_rank)), options%timing_detail)
+    end subroutine
 
     subroutine open_mpi_angular_record_trace(options)
-        ! Arguments
         type(mpi_angular_input_options), intent(in) :: options
 
-        ! Local declarations
-        character(len=:), allocatable :: profile_prefix
-        integer :: prefix_length
         if (len(options%records_filename) == 0) return
-        profile_prefix = options%records_filename
-        prefix_length = len(profile_prefix)
-        if (prefix_length >= 4) then
-            if (profile_prefix(prefix_length-3:) == ".csv") profile_prefix = profile_prefix(:prefix_length-4)
-        end if
-        call open_angular_record_trace(profile_prefix//".rank"//mpi_rank_label(mpi_rank)//".csv")
-    end subroutine open_mpi_angular_record_trace
+        call open_angular_record_trace(rank_csv_path(options%records_filename, mpi_rank_label(mpi_rank)))
+    end subroutine
 
     subroutine load_mpi_angular_header(options, permanent_io_directory, core_subshell_count, maximum_symmetry_blocks, block_labels)
         ! Arguments
@@ -183,6 +189,8 @@ contains
         if (mpi_rank == 0 .and. input_path(1:1) /= "/") input_path = trim(permanent_io_directory)//"/"//input_path
         input_status = 0
         if (mpi_rank == 0) then
+            options%input_filename = input_path
+            options%header_filename = header_path
             call open_descriptor_source(options%descriptors,input_path,maximum_symmetry_blocks,header_path,status=input_status, &
                 spin_angular=.true.)
             if (input_status == 0) call install_descriptor_header(options%descriptors,core_subshell_count,block_labels,input_status)

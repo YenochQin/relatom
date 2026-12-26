@@ -193,6 +193,24 @@ if(Python3_Interpreter_FOUND)
     target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core grasp_shared)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/check_terminal_output.py" $<TARGET_FILE:test.terminal_output>)
+    if(UNIX AND TARGET nucleus AND TARGET wfn-estimator)
+        add_test(NAME terminal_prompt_order COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check_terminal_prompts.py" $<TARGET_FILE:nucleus> $<TARGET_FILE:wfn-estimator>)
+        set_tests_properties(terminal_prompt_order PROPERTIES TIMEOUT 30)
+    endif()
+    add_executable(test.run_report run_report_probe.F90)
+    target_link_libraries_Fortran(test.run_report PRIVATE core grasp_shared)
+    add_test(NAME run_report_template COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_run_report.py" $<TARGET_FILE:test.run_report>)
+    if(TARGET mpi_module AND MPIEXEC_EXECUTABLE)
+        add_executable(test.run_report_mpi run_report_probe.F90)
+        target_compile_definitions(test.run_report_mpi PRIVATE REPORT_MPI)
+        target_link_libraries_Fortran(test.run_report_mpi PRIVATE mpi_module core grasp_shared)
+        add_test(NAME run_report_template_mpi COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check_run_report.py" $<TARGET_FILE:test.run_report_mpi>
+            "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 2)
+        set_tests_properties(run_report_template_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2)
+    endif()
     if(TARGET mpi_module)
         add_test(NAME mpi_progress_install COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_mpi_progress_install.py" "${CMAKE_COMMAND}"

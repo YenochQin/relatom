@@ -22,6 +22,8 @@
 超过批量时按发射顺序将 bra、ket、标签和权重四列分批写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。
 每次保存使用分片专用的 `.lock` 和 `.part.cols`。中断后再次保存时持锁清理专用暂存文件，保留锁文件和旧版数字后缀文件。
 
+初末态相同时，`[Input]` 提示复用原来的轨道和混合文件，省略变换阶段和 `[Output]`。异态变换成功后列出两侧产物、manifest 和新写出的缓存。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 将两态径向轨道插值到共同网格，按 $\kappa$ 分组。计算跨态重叠 $S_{ab}=\int(P_a^{i}P_b^{f}+Q_a^{i}Q_b^{f})\,dr$。[壳层准备](prepare_biorthogonal_subshells.f90) · [轨道重叠](calculate_orbital_overlap_matrix.f90)

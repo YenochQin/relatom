@@ -8,6 +8,7 @@ module open_biorthogonal_angular_cache_interface
 contains
 
     subroutine open_biorthogonal_angular_cache(state_name, state_side, cache_key, cache_available)
+        use biorthogonal_state_files, only: biorthogonal_cache_path
         use biorthogonal_angular_cache, only: angular_cache_key, current_cache_key, probe_cache_file, open_cache_file
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use calculation_input_defaults, only: angular_output_dump_flag
@@ -18,7 +19,7 @@ contains
         type(angular_cache_key), intent(out) :: cache_key
         logical, intent(out) :: cache_available
 
-        path = trim(state_name)//".biorth.angular.cache"
+        path = biorthogonal_cache_path(state_name)
         cache_key = current_cache_key(state_side, mpi_process_count, mpi_rank)
         call probe_cache_file(path, cache_key, biorthogonal_angular_unit, cache_available)
         if (mpi_process_count > 1) call agree_generation(cache_key, cache_available)

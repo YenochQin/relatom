@@ -8,11 +8,14 @@ module transition_strengths
 contains
 
     ! Traverse angular and mixing records in the same multipole and block-pair order.
-    subroutine calculate_oscillator_strengths(name, paths, signed_elements, process_layout, &
+    subroutine calculate_oscillator_strengths(report, name, paths, signed_elements, process_layout, &
         reduce_amplitudes, report_directory, reduce_angular_counts)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use calculation_state_files, only: state_files
+        use run_report, only: terminal_report
+        use biorthogonal_state_files, only: report_cache_output
+        use transition_angular_generation, only: transition_cache_result
         use mixing_file_format, only: mixing_file
         use transition_basis_blocks, only: transition_csf_basis_ids
         use transition_basis_blocks, only: initial_transition_block_count, final_transition_block_count
@@ -46,6 +49,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(terminal_report), intent(inout) :: report
         character(*), intent(in) :: name(2)
         integer, intent(in), optional :: process_layout(2)
         procedure(sum_amplitudes), optional :: reduce_amplitudes
@@ -56,6 +60,8 @@ contains
 
         ! Local declarations
         type(mixing_file) :: initial_mixing, final_mixing
+        type(transition_cache_result), allocatable :: caches(:)
+        character(:), allocatable :: csv_path
         type(state_files), intent(in) :: paths(2)
         integer :: transition_type_index, transition_angular_unit, initial_csf_count, initial_orbital_count, &
             operator_parity, initial_block_index, final_csf_count, final_orbital_count, final_block_index
@@ -64,7 +70,8 @@ contains
         report_here = .true.
         if (present(process_layout)) report_here = process_layout(2) == 0
         ! All ranks contract their local coefficients. Only rank zero writes the shared CSV.
-        if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, report_directory)
+        allocate(caches(requested_multipole_count))
+        if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, csv_path, report_directory)
         call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
             cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
             cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
@@ -91,7 +98,7 @@ contains
 
             ! Reuse or generate angular coefficients for all pairs of blocks.
             call prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
-                process_layout, reduce_angular_counts)
+                caches(transition_type_index), process_layout, reduce_angular_counts)
             do initial_block_index = 1, initial_transition_block_count
                 call read_transition_mixing_coefficients(initial_mixing, 1)
 
@@ -187,6 +194,18 @@ contains
             packed_transition_integral_labels, transition_integral_coefficient_offsets, transition_matrix_capacity, 3)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 3)
-        if (report_here) call close_transition_csv()
+        if (report_here) then
+            call close_transition_csv()
+            call report%output(merge("Phase CSV     ", "Transition CSV", signed_elements), csv_path)
+            do transition_type_index = 1, size(caches)
+                associate (cache => caches(transition_type_index))
+                    if (present(process_layout)) then
+                        call report_cache_output(report, "Angular cache", cache%path, cache%written, process_layout(1))
+                    else
+                        call report_cache_output(report, "Angular cache", cache%path, cache%written)
+                    end if
+                end associate
+            end do
+        end if
     end subroutine calculate_oscillator_strengths
 end module transition_strengths

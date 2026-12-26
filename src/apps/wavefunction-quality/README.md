@@ -6,6 +6,8 @@ P1 的 `inspect` 模式。对完整的 `RELATOM-EOL-1` 快照，串行和 MPI �
 [同轮保存态评价](../mcdhf/README.md#同轮保存态评价)通过 MCDHF 后端的 `RELATOM_SCF_ASSESS` 入口提供。
 独立 `wavefunction-quality assess` 和 `compare` 子命令尚未实现。
 
+`[Input]` 列状态名和目录，`[Checks]` 区分轨道、混合数据和配对状态，`[Results]` 给出结论及退出码。发布 `summary.json` 后，`[Output]` 列目录和五个文件。没有求解器计时块。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 用法
 
 ```fish

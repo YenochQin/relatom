@@ -7,10 +7,11 @@ module write_biorthogonal_mcp_interface
 contains
 
     ! Emit only inter-subshell transfers for this state.
-    subroutine write_biorthogonal_mcp(state_name, state_side)
+    subroutine write_biorthogonal_mcp(state_name, state_side, written)
         use biorthogonal_transfers, only: emit_transfer_row
         use biorthogonal_profile, only: profile_enabled, start_profile, report_cache, report_generation
         use calculation_input_defaults, only: angular_output_dump_flag
+        use biorthogonal_state_files, only: report_cache_hits, biorthogonal_cache_path
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use biorthogonal_staging, only: begin_staging
         use iso_fortran_env, only: int64, output_unit
@@ -28,6 +29,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: state_side
+        integer, intent(out) :: written
         character(*), intent(in) :: state_name
 
         ! Local declarations
@@ -41,10 +43,14 @@ contains
         character(48) :: phase
 
         ! Reuse the angular cache when it matches the current calculation.
+        written = 0
         call start_profile(state_side, 0)
         call open_biorthogonal_angular_cache(state_name, state_side, cache_key, cache_available)
         if (profile_enabled) call report_cache(cache_available, angular_output_dump_flag == 1)
-        if (cache_available) return
+        if (cache_available) then
+            call report_cache_hits(biorthogonal_cache_path(state_name), [1_int64])
+            return
+        end if
 
         phase = "Biorthogonal "//trim(merge("initial", "final  ", state_side == 1))//" angular coefficients"
         if (state_side == 1) then
@@ -78,6 +84,7 @@ contains
             flush (output_unit)
         end do
         call finish_cache_file(biorthogonal_angular_unit, cache_key)
+        if (angular_output_dump_flag == 1) written = 1
         return
     end subroutine write_biorthogonal_mcp
 end module write_biorthogonal_mcp_interface

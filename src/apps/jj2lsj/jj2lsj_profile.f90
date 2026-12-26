@@ -29,8 +29,9 @@ contains
         run_start_seconds = profile_time()
     end subroutine profile_start
 
-    subroutine profile_open(profile_path)
+    subroutine profile_open(profile_path, opened_path)
         character(*), intent(in) :: profile_path
+        character(:), allocatable, intent(out) :: opened_path
         integer :: open_status
 
         if (.not. profiling_enabled) return
@@ -40,6 +41,7 @@ contains
             error stop 1
         end if
         write(profile_unit,"(A)") "phase,block,level,items,seconds"
+        opened_path = profile_path
     end subroutine profile_open
 
     function profile_time() result(seconds)
@@ -95,9 +97,10 @@ contains
     end subroutine profile_file_size
 
     subroutine profile_finish()
+        use input_error_handling, only: close_output
         if (.not. profiling_enabled) return
         call profile_emit("total",run_start_seconds)
-        close(profile_unit)
+        call close_output(profile_unit, "JJ2LSJ profile")
         profiling_enabled=.false.
     end subroutine profile_finish
 end module jj2lsj_profile

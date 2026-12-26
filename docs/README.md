@@ -25,6 +25,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [统一运行输出](implemented/design-0046-unified-runtime-output.md) | 25 个目标的阶段、终端结果表、输出清单、停止与退出语义。[验收记录](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [MCDHF 径向求解与同轮双收敛](implemented/design-0044-mcdhf-radial-scf.md) | 八阶 DEFCOR、T6、原点分块解、默认 `joint`、关联轨道 `overlap` 及失败处理边界。 |
 | [MCDHF 同轮评价与停止策略](implemented/design-0039-mcdhf-scf-contract.md) | 生产默认值、回放与离线分析的能力边界。 |
 | [design-0034-cache-restart-mcp-names.md](implemented/design-0034-cache-restart-mcp-names.md) | 现行角缓存、RCI 重启和自旋角系数的路径、字段布局、发布及旧文件重建条件。 |
@@ -76,7 +77,6 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0034 · SCF 阻尼、加速与轨道调度](plans/plan-0034-scf-acceleration-scheduling.md) | P4、P7。[稳定性开发已结项](plans/plan-0034-scf-acceleration-scheduling.md#稳定性开发结项)。[默认阻尼已切换为 adaptive](plans/plan-0034-scf-acceleration-scheduling.md#默认阻尼切换)，保留 relative 对照。后续由生产流程验证，匹配重构和在线提速暂缓。 |
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
-| [Plan 0026 · RelAtom 统一运行输出模板](plans/plan-0026-unified-runtime-output-template.md) | 分程序实施中。串行及 MPI MCDHF 已接入[共享终端报告](../src/apps/mcdhf/README.md#terminal-report)，其他程序按计划迁移。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
 | [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | Linux 单节点核心功能完成。排序和收缩缓存默认自动管理，求解器强制预检仍需显式启用。扩展标定待续。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
@@ -135,6 +135,8 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [高 κ 向外传播起点](reviews/evidence-0119-high-kappa-outward-start.md) | 首步矩阵、延迟反馈、Cd 偶 AS1 全 SCF 与 AS1–AS3 冻结场。 |
 | [Cd 偶 AS0、AS1 起点配对](reviews/evidence-0120-cd-even-outward-pair.md) | 统一 T6 与按 κ 选择的 100 轮轨迹、原点系数和联合确认后漂移。 |
 | [SCF 稳定性结项审查](reviews/evidence-0121-scf-stability-closeout.md) | Plan 0034 的边界修正、合成回归、历史结果回放和生产验证范围。 |
+| [统一运行输出验收](reviews/evidence-0123-runtime-output-acceptance.md) | Plan 0026 §5.6。25 个目标，121 条运行记录，含三种 MPI 布局和迁移前后同布局文件对照。 |
+| [运行输出基线与消费者清单](reviews/evidence-0122-runtime-output-baseline.md) | Plan 0026 §5.1。两份冻结快照各 61 条夹具记录，覆盖成功、预期失败、续算、导出和 SCF 停止分支。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |
 | [实验 119 的旋转能量导数和求积互易性](reviews/evidence-0086-scf-rotation-grid.md) | SLURM 125。原网格 Cd 非零斜率获能量验证。1179 点上 Ge、Zn 的场和能量导数异号，冻结满占据直接单极项解释了差异中的主要二次谐波。 |
 | [⁶⁷Zn I 分列流验收与冻结交付](reviews/evidence-0095-zn-biorthogonal-cols.md) | 作业 130、132。两版产物逐字节一致，AS2 已冻结。完整规模含读写排序缩短，总耗时未见稳定改善。 |
@@ -222,6 +224,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0026 · RelAtom 统一运行输出模板](archive/plan-0026-unified-runtime-output-template.md) | 2026-12-26 结项。[稳定规范](implemented/design-0046-unified-runtime-output.md)、[迁移前基线](reviews/evidence-0122-runtime-output-baseline.md)和[验收证据](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](archive/plan-0036-shared-binary-stream-writer.md) | 2026-12-26 结项。四阶段 12 项完成，独立提交 `b4916c8` 的 [GNU Release 验收](archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)通过 243/243。文件布局与复用条件见[现行规范](implemented/design-0034-cache-restart-mcp-names.md)。 |
 | [Plan 0019 · 当前阶段结项与旧章节导航](plans/plan-0019-wavefunction-quality-and-orbital-damping.md) | 原 P0–P8 对应的交付、后续计划与暂缓条件。 |
 | [Plan 0019 结项前完整研究记录](archive/design-0045-plan-0019-research-record.md) | 冻结 a4289cb 版本的公式、历史进度、候选判据、作业与参考文献。 |

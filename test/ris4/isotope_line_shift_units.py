@@ -1,11 +1,11 @@
 """Exercise isotope-line-shift with the fixed-width rows written by isotope and isotope_mpi."""
 
-from pathlib import Path
 import math
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import NamedTuple
 
 
@@ -93,7 +93,7 @@ def run_line_shift(binary: Path, directory: Path, unit: str, *, ci: bool = False
     answers = ["n", "upper", "lower", "y" if ci else "n", "y" if fitted else "n", "para", unit,
                "y" if relativistic else "n"]
     result = subprocess.run(
-        [str(binary)], cwd=directory, input="\n".join(answers) + "\n", capture_output=True, text=True, timeout=10,
+        [str(binary)], cwd=directory, input="\n".join(answers) + "\n", capture_output=True, text=True, timeout=10, check=False,
     )
     return result, directory / f"upper.lower.{'cifi' if ci else 'fi'}"
 
@@ -114,6 +114,12 @@ def check_mixed_units(binary: Path) -> None:
             assert (f"[Input]\n  Upper report      upper.{source}.isotope-shift\n"
                     f"  Lower report      lower.{source}.isotope-shift\n") in interaction, interaction
             assert f"[Output]\n  Line shifts       {report.name}\n" in interaction, interaction
+            assert "[Results]" not in interaction and "LINE MASS SHIFT PARAMETERS" not in interaction
+            for key, value in (("Mixing source", source.upper()), ("Report mode", "para"), ("Units", unit),
+                               ("Fitted factors", "Yes" if fitted else "No"),
+                               ("Relativistic MS", "Yes" if relativistic else "No")):
+                assert f"  {key:<18}{value}\n" in interaction, interaction
+            assert "Upper LSJ" not in interaction and "Lower LSJ" not in interaction
             assert "program isotope-line-shift finished" not in result.stdout
             assert result.stdout.count("Calculation Completed :") == 1, result.stdout
             assert result.stdout.count("Name of state:") == 2
@@ -171,10 +177,10 @@ def check_report_exponents(binary: Path) -> None:
                 pos = text.rindex(row) + row.rindex("E")
                 state.write_text(text[:pos] + marker + text[pos + 1:])
                 result = subprocess.run(
-                    [binary], cwd=directory, input=answers, capture_output=True, text=True, timeout=10,
+                    [binary], cwd=directory, input=answers, capture_output=True, text=True, timeout=10, check=False,
                 )
                 assert result.returncode != 0, (section, marker)
-                assert f"expected E exponent for {section} in {state.name}" in result.stderr, result.stderr
+                assert f"expected E exponent for {section} in {state.name}" in result.stderr.replace("\n  ", ""), result.stderr
                 assert report.read_bytes() == original
 
 
@@ -184,7 +190,7 @@ def check_invalid_units(binary: Path) -> None:
             first = UPPER[0]._replace(sms_unit=label)
             result, report = run_line_shift(binary, Path(work), "GHz", upper=(first, UPPER[1]))
             assert result.returncode != 0, result.stdout
-            assert "unsupported SMS unit in upper.mcdhf.isotope-shift" in result.stderr, result.stderr
+            assert "unsupported SMS unit in upper.mcdhf.isotope-shift" in result.stderr.replace("\n  ", ""), result.stderr
             assert not report.exists(), report
 
 
@@ -193,8 +199,17 @@ def check_source_reports(binary: Path) -> None:
         with tempfile.TemporaryDirectory(prefix="isotope-line-shift-sources-") as work:
             result, report = run_line_shift(binary, Path(work), "GHz", ci=ci, labels_enabled=True)
             assert result.returncode == 0, result.stderr
+            for state in ("upper", "lower"):
+                assert f"{state}.{source}.lsj.labels" in result.stdout
             contents = report.read_text()
             assert f"{source}_upper_101" in contents and f"{source}_lower_201" in contents
+            label = Path(work) / f"upper.{source}.lsj.labels"
+            label.write_text("\n".join(label.read_text().splitlines()[:2]) + "\n")
+            answers = f"n\nupper\nlower\n{'y' if ci else 'n'}\nn\npara\nGHz\nn\n"
+            failed = subprocess.run([binary], cwd=work, input=answers, capture_output=True, text=True,
+                                    timeout=10, check=False)
+            assert failed.returncode != 0 and "Error [Input]" in failed.stderr and label.name in failed.stderr
+            assert "[Output]" not in failed.stdout
         for suffix in (f".{source}.isotope-shift.factors", f".{source}.isotope-shift.txt", ".ci" if ci else ".i"):
             with tempfile.TemporaryDirectory(prefix="isotope-line-shift-retired-") as work:
                 result, _ = run_line_shift(binary, Path(work), "GHz", ci=ci, old_suffix=suffix)
@@ -213,17 +228,28 @@ def check_long_state_names(binary: Path) -> None:
             ris4_report(directory / f"{final}.mcdhf.isotope-shift", LOWER, fitted=False)
             result = subprocess.run(
                 [binary], cwd=directory, input=f"n\n{initial}\n{final}\nn\nn\npara\nGHz\nn\n",
-                capture_output=True, text=True, timeout=10,
+                capture_output=True, text=True, timeout=10, check=False,
             )
             assert result.returncode == 0, result.stdout + result.stderr
             assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
-            assert initial + ".mcdhf.isotope-shift" in result.stdout.replace("\n", "")
-            assert final + ".mcdhf.isotope-shift" in result.stdout.replace("\n", "")
+            assert initial + ".mcdhf.isotope-shift" in result.stdout.replace("\n" + " " * 20, "")
+            assert final + ".mcdhf.isotope-shift" in result.stdout.replace("\n" + " " * 20, "")
             report = (directory / f"{initial}.{final}.fi" if length == 124
                       else directory / "state-pairs" / initial / f"{final}.fi")
             assert report.read_text().split("LINE MASS SHIFT PARAMETERS")[1] == (
                 reference.read_text().split("LINE MASS SHIFT PARAMETERS")[1]
             )
+
+
+def check_invalid_answers(binary: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="isotope-line-shift-answers-") as work:
+        directory = Path(work)
+        run_line_shift(binary, directory, "GHz")
+        for answer in ("", "bad\n", "para\nbad\n", "both\nGHz\nn\nn\nbad\n"):
+            result = subprocess.run([binary], cwd=directory, input="n\nupper\nlower\nn\nn\n" + answer,
+                                    capture_output=True, text=True, timeout=10, check=False)
+            assert result.returncode != 0 and "Error [Input]" in result.stderr, result
+            assert "[Output]" not in result.stdout
 
 
 def check_point_nucleus(binary: Path) -> None:
@@ -243,6 +269,7 @@ if __name__ == "__main__":
     check_report_exponents(tool)
     check_long_state_names(tool)
     check_invalid_units(tool)
+    check_invalid_answers(tool)
     check_source_reports(tool)
     check_point_nucleus(tool)
     print("isotope-line-shift E exponents, mixed MHz/GHz records, conversions, and error handling passed")

@@ -7,7 +7,7 @@
 "$RELATOM_BIN_DIR/isotope"
 ```
 
-串行版先询问默认设置，再读取状态名、混合系数来源。MPI 版支持同样的交互方式，
+串行版先询问默认设置，再读取状态名、混合系数来源。MPI 版交互时仅支持默认设置，
 也可由命令行指定状态名和混合系数来源。
 
 ```fish
@@ -17,7 +17,9 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" name --ci
 
 随后根据提示选择场位移模型。对 `Compute higher order field shift electronic factors?`
 回答 `n` 使用接触密度路径，回答 `y` 计算高阶 Seltzer 场位移电子因子。
-若缺少有效角系数缓存，程序会询问是否保存新生成的缓存。
+`[Input]` 中的 `Higher order` 确认上述选择。进入 `[Isotope shifts]` 后程序分别检查一体和二体缓存，
+仅对缺少有效缓存的算符询问是否保存。`[Output]` 列主报告和本次成功写出的缓存。若只补写了一体缓存，
+清单中不会出现复用的二体缓存。
 可选缓存为 `name.isotope.one-body.angular.cache` 和 `name.isotope.two-body.angular.cache`，
 用于同一有序 CSF 基组的后续计算。
 

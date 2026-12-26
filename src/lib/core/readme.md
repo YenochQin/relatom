@@ -4,6 +4,36 @@
 
 下文的 $P_a(r), Q_a(r)$ 是轨道 $a$ 的大小径向分量，$\kappa_a$ 是其相对论角量子数。径向量使用原子单位，$c_0$ 表示原子单位下的光速，$c_F$ 表示 Fermi 核半密度半径。记 $\epsilon_m$ 为 `machine_precision`，$\epsilon_w$ 为 `working_tolerance`。
 
+## 终端报告接口
+
+[`run_report`](run_report.f90) 在现有启动和结束过程之间组织终端块。每次运行使用一个
+`terminal_report` 实例，串行直接声明，MPI 启动后在每个进程上用
+`report = report_for_rank(mpi_rank, mpi_process_count)` 初始化。报告对象不调用 MPI，不读 stdin，
+不打开文件。共享阶段、字段、结果、清单及默认诊断只由 rank 0 打印。
+
+以下片段假定调用方已确定状态名、格式化结果行并核实文件写出状态。
+
+```fortran
+use run_report, only: terminal_report, stage_input, stage_checks
+type(terminal_report) :: report
+
+call report%stage(stage_input)
+call report%field("State", state_name)
+call report%stage(stage_checks)
+if (show_result) call report%result(result_row)
+call report%output("Summary", summary_path, written=summary_written)
+```
+
+- `stage` 使用模块中的 `stage_*` 常量，相邻相同标题只写一次。`field` 接受字符串，数值格式和单位由调用方确定。
+- `result` 在第一条非空终端行前打开 `[Results]`，长行按 `  | ` 续写。已有专用表也可先调用
+  `stage(stage_results)`，自行控制表格内容和 rank。文件导出仍使用原来的写入过程。
+- `output` 仅在存在有效项时打开 `[Output]`。路径缺省、未分配、空白或 `written=.false.` 时跳过。
+  省略 `written` 表示调用者已确认写出。对同一块的多个条目连续调用即可。
+- `warning(stage, message)` 和 `error(stage, message)` 只发出诊断。重试、返回码、MPI 异常转发和终止仍由应用负责。
+  进程私有诊断显式传 `local=.true.`，私有普通消息用 `local_line(text)`。二者沿用原有输出流及 worker 静默设置。
+
+完整调用示例见[串行和 MPI 模板探针](../../../test/run_report_probe.F90)及[输出检查](../../../test/check_run_report.py)。
+
 ## 基组、核参数与计算流
 
 - 描述符读取器持有 V3 Rust 读取句柄。打开后读取轨道表和块目录，按块解码 CSF。Fortran 按每个 CSF 一列存放解码数据，闭核占据由轨道的 $2j+1$ 恢复。块读取失败时清空输出数组并关闭句柄。 [描述符读取器](csf_descriptor_reader.f90)

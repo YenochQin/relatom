@@ -179,6 +179,7 @@ contains
             call check_occupations(issue)
             if (issue%stage/="") then
                 if (mpi_rank==0) call report_radial_issue(issue,scf_iteration,0)
+                if (mpi_rank==0) call report_failure("Invalid varied orbital occupation")
                 error stop "Invalid varied orbital occupation"
             end if
             if (detailed_scf .and. mpi_rank==0) call trace%start(scf_iteration)

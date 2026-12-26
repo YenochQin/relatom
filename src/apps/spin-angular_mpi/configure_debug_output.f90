@@ -28,6 +28,7 @@ contains
         character(256) :: open_message
         character(:), allocatable :: debug_file_path
         ! Initialize the diagnostic output flags.
+        debug_output_enabled = .false.
         do debug_flag_index = 1, 5
             angular_debug_flags(debug_flag_index) = .false.
             general_debug_flags(debug_flag_index) = .false.

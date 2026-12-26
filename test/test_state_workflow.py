@@ -58,15 +58,29 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         if failure:
             assert result.returncode != 0 and failure in result.stderr, output
             assert "Calculation Completed :" not in output, output
+            assert "[Output]" not in result.stdout, output
         else:
             assert result.returncode == 0 and "Wall time:" in result.stdout, output
             assert "Execution complete." not in output, output
             assert result.stdout.count("Calculation Completed :") == 1, output
             if program.startswith(("ci-solver", "mcdhf")):
                 assert result.stdout.count("Columns: block index,   J/parity,    CSF count.") == 1, output
+                before, confirmed = result.stdout.split("[Input]\n")
+                assert "Enter the atomic state function indices" in before
+                selection = confirmed.split("\n[", 1)[0]
+                assert "  Block             1  J/parity = 0+  CSFs = 2" in selection
+                if "  State             blocks\n" in selection:
+                    assert "  Block             2  J/parity = 0-  CSFs = 2" in selection
+                    assert re.findall(r"^    ASF root +(\d+)", selection, re.MULTILINE) == ["1", "2", "1"]
             if program.startswith("ci-solver"):
-                report = result.stdout.split("[Output]")[1].split("Calculation Completed :")[0].replace("\n", "")
-                assert ".cimix" in report and ".cisum" in report, output
+                assert re.search(
+                    r"^Davidson profile=(?:default|compact) direct_limit=\d+ initial_order=\d+\n"
+                    r"  extra_columns=\d+ iterations_per_root=\d+$", before, re.MULTILINE
+                ), output
+                report = result.stdout.split("[Output]")[1].split("Calculation Completed :")[0].replace("\n" + " " * 20, "")
+                assert all(ext in report for ext in (".cimix", ".cisum", ".ci-solver.log")), output
+                assert "  Matrix " in output and "  Block status " in output and "  Radial integrals " in output
+                assert "Restarting RCI90?" not in confirmed
                 assert "MIXing coefficients File generated" not in output and "Finish time, Statistics" not in output
             if program.startswith("mcdhf"):
                 lines = result.stdout.splitlines()
@@ -84,9 +98,14 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 lines = result.stdout.splitlines()
                 blocks = [i for i, line in enumerate(lines) if line.startswith("Block = ")]
                 assert blocks and result.stdout.count(" completed ") == len(blocks), output
+                files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
+                assert ".rangular.log" in files and ".spin-angular" in files
+                assert ("mpi_<rank>.spin-angular" in files) == mpi
+                assert result.stdout.count("Sorted groups (sum over shards): T = ") == len(blocks)
                 for number, start in enumerate(blocks, 1):
                     assert lines[start-2] and not lines[start-1], output
                     assert lines[start].startswith(f"Block = {number} , csf_count = "), output
+                    assert " , J/parity = " in lines[start]
                     analysis = next(i for i in range(start, len(lines)) if f"Block {number} completed" in lines[i]) - 1
                     title = f" Block {number} completed "
                     left = (80 - len(title)) // 2
@@ -95,7 +114,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                     assert re.fullmatch(r"\d+ / \d+", lines[analysis + 4]), output
                 assert "\nAngular coefficients block 1 sorted\none-electron coefficients = " in output, output
                 assert "\ntwo-electron coefficients = " in output, output
-        assert all(len(line) <= 80 or line.startswith("Davidson profile=") for line in result.stdout.splitlines()), output
+        assert all(len(line) <= 80 for line in result.stdout.splitlines()), output
         if mpi:
             assert result.stdout.index("Work Dir (Parallel I/O):") < result.stdout.index("=" * 80), output
         assert result.stdout.splitlines().count("Input files") == 1, output
@@ -169,7 +188,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             for extension in (".initial.wfn", ".wfn", ".mix"):
                 assert (deep / ("N" + extension)).read_bytes() == (permanent / ("N" + extension)).read_bytes(), extension
             records_pattern = r"^(?: Iteration number|Average energy|  1s )[^\n]*"
-            assert re.findall(records_pattern, actual, re.M) == re.findall(records_pattern, reference, re.M)
+            assert re.findall(records_pattern, actual, re.MULTILINE) == re.findall(records_pattern, reference, re.MULTILINE)
         run(
             "ci-solver" + suffix,
             f"y\n{name}\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1\n",

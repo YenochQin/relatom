@@ -7,20 +7,21 @@ from __future__ import annotations
 
 import argparse
 import csv
-from fractions import Fraction
 import math
 import os
-from pathlib import Path
 import sys
+from fractions import Fraction
+from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from native_fixture import descriptors
-from mixing_stream import Block, write_stream
 import re
 import shutil
 import struct
 import subprocess
 import tempfile
 
+from mixing_stream import Block, read_stream, write_stream
+from native_fixture import descriptors
 
 FIXTURES = Path(__file__).resolve().parent
 
@@ -28,7 +29,14 @@ FIXTURES = Path(__file__).resolve().parent
 def prepare(work: Path, case: str, identity: bool = False, unused_orbitals: bool = False, *, state: str = "test") -> None:
     work.mkdir(parents=True, exist_ok=True)
     csf_file = work / f"{state}.c"
-    shutil.copyfile(FIXTURES / f"{case}.c", csf_file)
+    if case == "nine-shells":
+        # More than six jj and seven LS shells force both terminal formats to continue.
+        shells = "".join(f"  {n}s " for n in range(1, 10))
+        occupation = "".join(f"  {n}s ( 2)" for n in range(1, 10))
+        csf_file.write_text(f"Core subshells:\n\nPeel subshells:\n{shells.rstrip()}\nCSF(s):\n"
+                            f"{occupation}\n{'0':>81}\n{'0+':>83}\n")
+    else:
+        shutil.copyfile(FIXTURES / f"{case}.c", csf_file)
     text = csf_file.read_text().splitlines()
     if unused_orbitals:
         text[3] = "  1s " + text[3] + "   5s"
@@ -102,12 +110,36 @@ def run(executable: Path, work: Path, mode: str, threads: int,
     (work / "run.log").write_text(output)
     assert result.returncode == 0, (executable, work.name, mode, threads, result.returncode, output)
     assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
-    if "jj2lsj OpenMP:" in result.stdout:
-        batches = re.findall(
-            rf"(?m)^ jj2lsj OpenMP:\n  max threads       = {threads}\n  LS rows per batch = ([1-9]\d*)$",
-            result.stdout,
-        )
-        assert len(batches) == result.stdout.count("jj2lsj OpenMP:"), result.stdout
+    stages = re.findall(r"(?m)^\[.*\]$", result.stdout)
+    assert stages[:2] == ["[Input]", "[LS coupling conversion]"], stages
+    options, conversion = result.stdout.split("[LS coupling conversion]")
+    assert options.count("[Input]") == 1
+    for key in ("Max omitted (%)", "Component cutoff", "Print cutoff", "d-shell labels", "Unique labels"):
+        assert key in options.split("[Input]")[1]
+    assert ("Seniority" if mode == "seniority" else "Nielson-Koster") in options.split("[Input]")[1]
+    if "jj2lsj OpenMP:" in conversion:
+        assert not force_serial and threads > 1 and mode not in ("write", "read")
+        assert conversion.count("jj2lsj OpenMP:") == 1
+        assert f" jj2lsj OpenMP:\n  max threads       = {threads}\n" in conversion
+        batches = re.findall(r"(?m)^  LS rows per batch = ([1-9]\d*)$", conversion)
+        assert len(batches) == conversion.count("LS rows processed in block") > 0, conversion
+    else:
+        assert "LS row backend    Serial" in conversion
+    if "Coefficient dump complete" not in result.stdout:
+        assert stages[2:] == ["[Output]"], stages
+        stem = f"{state}.{'ci' if ci else 'mcdhf'}.lsj."
+        expected = [stem + "labels"]
+        if mode != "default":
+            expected.extend([stem + "csf-list", stem + "expansion"])
+        if unique:
+            expected.extend([stem + "unique-labels", stem + "unique-labels.summary"])
+        if profile:
+            expected.append(stem + "profile.csv")
+        if mode == "write":
+            expected.append(state + ".lsj.transform.cache")
+        manifest = conversion.split("[Output]\n")[1].split("\n\n")[0].replace("\n" + " " * 20, "")
+        assert [line[20:] for line in manifest.splitlines()] == expected, manifest
+        assert all((work / name).is_file() for name in expected)
     assert output.count("Name of state:") == 1, output
     assert "Calculation Completed :" in output or "Coefficient dump complete" in output, output
     assert "program stop" not in output.lower(), output
@@ -194,7 +226,7 @@ def main() -> None:
         struct.pack_into("<q", raw, first_block_parity, -old_parity)
         mixing.write_bytes(raw)
         result = subprocess.run([executable], cwd=padded, input=input_text("default"), text=True,
-                                capture_output=True, timeout=30)
+                                capture_output=True, timeout=30, check=False)
         assert result.returncode != 0 and "does not match descriptor symmetry" in result.stderr
 
         for case in ("even", "odd", "f3"):
@@ -236,6 +268,38 @@ def main() -> None:
         assert truncated, "Fixture did not exercise early truncation with a zero LS tail"
 
         # The stream cache must be deterministic and replayable with different thread counts.
+        work = root / "long-csf"
+        prepare(work, "nine-shells", identity=True)
+        output = run(executable, work, "full", 2)
+        jj, ls = output.split("Definition of leading CSF:")[1:]
+        for definition in (jj, ls):
+            assert re.findall(r"(\d)s *\( 2\)", definition) == list("123456789"), definition
+
+        work = root / "weight-warning"
+        prepare(work, "even", identity=True)
+        blocks = read_stream(work / "test.mix")
+        values = bytearray(blocks[0].coefficients)
+        struct.pack_into("<d", values, 8 * (blocks[0].csf_count + 1), 0.7)
+        blocks[0].coefficients = bytes(values)
+        orbitals = len((work / "test.c").read_text().splitlines()[3].split())
+        write_stream(work / "test.mix", 2, orbitals, blocks, work / "test_desc.parquet")
+        output = run(executable, work, "full", 2)
+        assert "Warning [LS coupling conversion] Absolute weight sum below 0.998, level = 2" in output
+        assert "sum of weights in LSJ =" in output and "Attention!!!" not in output
+
+        work = root / "cache-reports"
+        prepare(work, "even", identity=True)
+        for answers in ("test\nn\nn\nn\nn\n99\n", "test\nn\nn\nn\ny\nbad\n"):
+            failed = subprocess.run([executable], cwd=work, input=answers, text=True, capture_output=True,
+                                    timeout=30, check=False)
+            assert failed.returncode != 0 and "Error [Input]" in failed.stderr, failed
+            assert "[Output]" not in failed.stdout and "[Input]" not in failed.stdout
+        run(executable, work, "write", 4)
+        cache = (work / "test.lsj.transform.cache").read_bytes()
+        run(executable, work, "read", 4)
+        assert (work / "test.lsj.transform.cache").read_bytes() == cache
+        run(executable, work, "default", 4)  # Old reports and cache must not appear in this manifest.
+
         for threads in (1, 4):
             work = root / f"transformation-{threads}"
             prepare(work, "even", identity=True)

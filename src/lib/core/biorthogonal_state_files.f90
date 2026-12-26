@@ -1,11 +1,11 @@
 ! File handoff between the biorthogonal transform and radiative transitions.
 module biorthogonal_state_files
-    use terminal_output, only: write_line
+    use run_report, only: terminal_report, stage_input, stage_biorthogonal
     use, intrinsic :: iso_c_binding, only: c_int, c_null_char
-    use, intrinsic :: iso_fortran_env, only: iostat_end, output_unit
+    use, intrinsic :: iso_fortran_env, only: iostat_end
     use calculation_state_files, only: state_name_length, state_files, mixing_input_path, files_for_state, orbital_input_path
     use input_error_handling, only: abort_input, fail_input_io
-    use run_timer, only: write_run_stage
+    use property_report, only: report_grid
     use posix_services, only: make_directory
     use state_file_services, only: file_sha256, lock_state_files, unlock_state_files
     implicit none (type, external)
@@ -13,7 +13,7 @@ module biorthogonal_state_files
 
     public :: biorthogonal_pair, files_for_biorthogonal_pair, begin_biorthogonal_output
     public :: complete_biorthogonal_output, validate_biorthogonal_input, release_biorthogonal_lock
-    public :: report_pair_inputs
+    public :: report_pair_inputs, report_biorthogonal_files, biorthogonal_cache_path, report_cache_output, report_cache_hits
 
     character(*), parameter :: manifest_signature = "GRASP-BIORTH-1"
 
@@ -26,34 +26,109 @@ module biorthogonal_state_files
     end type
 
 contains
-    subroutine report_pair_inputs(pair, names, include_transformed)
+    subroutine report_pair_inputs(report, pair, names, include_transformed)
+        use biorthogonal_transition_selection, only: restrict_j_symmetries_flag, selected_initial_two_j_plus_one, &
+            selected_final_two_j_plus_one, selected_initial_j_count, selected_final_j_count
+        type(terminal_report), intent(inout) :: report
         type(biorthogonal_pair), intent(in) :: pair
         character(*), intent(in) :: names(2)
         logical, intent(in) :: include_transformed
         character(7), parameter :: roles(2) = [character(7) :: "Initial", "Final"]
-        character(20) :: label
+        character(512) :: text
         integer :: side
 
-        call write_run_stage("Input")
+        call report%stage(stage_input)
+        call report%field("Mixing source", pair%mixing_source_label)
         do side = 1, 2
-            call write_line(output_unit, "  "//trim(roles(side))//" state: "//names(side))
-            associate (files => pair%original_files(side))
-                label = trim(roles(side))//" CSF file"
-                call write_line(output_unit, "  "//label//files%descriptors)
-                label = trim(roles(side))//" CSF header"
-                call write_line(output_unit, "  "//label//files%header)
-                call write_line(output_unit, "    "//files%orbitals)
-                call write_line(output_unit, "    "//files%mixing)
+            associate (files => pair%original_files(side), role => roles(side))
+                call report%field(trim(role)//" state", names(side))
+                call report%field(trim(role)//" CSF file", files%descriptors)
+                call report%field(trim(role)//" CSF header", files%header)
+                call report%field(trim(role)//" orbitals", files%orbitals)
+                call report%field(trim(role)//" mixing", files%mixing)
             end associate
         end do
-        if (include_transformed .and. allocated(pair%result_directory)) then
-            call write_line(output_unit, "  Biorthogonal manifest: "//pair%result_directory//"/manifest")
+        call report_grid(report)
+        if (.not. allocated(pair%result_directory)) then
+            call report%field("Same state", "Reuse original orbitals and mixing")
+        else if (include_transformed) then
+            call report%field("Manifest", pair%result_directory//"/manifest")
             do side = 1, 2
-                call write_line(output_unit, "    "//pair%transition_files(side)%orbitals)
-                call write_line(output_unit, "    "//pair%transition_files(side)%mixing)
+                call report%field(trim(roles(side))//" biorth WFN", pair%transition_files(side)%orbitals)
+                call report%field(trim(roles(side))//" biorth MIX", pair%transition_files(side)%mixing)
             end do
+        else
+            if (restrict_j_symmetries_flag == 0) then
+                call report%field("J symmetries", "All")
+            else
+                write(text, "(*(i0,1x))") selected_initial_two_j_plus_one(:selected_initial_j_count)-1
+                call report%field("Initial 2J", text)
+                write(text, "(*(i0,1x))") selected_final_two_j_plus_one(:selected_final_j_count)-1
+                call report%field("Final 2J", text)
+            end if
+            call report%stage(stage_biorthogonal)
         end if
     end subroutine report_pair_inputs
+
+    function biorthogonal_cache_path(state) result(path)
+        character(*), intent(in) :: state
+        character(:), allocatable :: path
+
+        path = trim(state)//".biorth.angular.cache"
+    end function
+
+    ! Emit the reduced hit flags on rank zero so workers cannot interrupt a continued path.
+    subroutine report_cache_hits(path, hits)
+        use iso_fortran_env, only: int64
+        use run_report, only: report_for_rank
+        character(*), intent(in) :: path
+        integer(int64), intent(in) :: hits(0:)
+        type(terminal_report) :: owner
+        integer :: rank
+
+        do rank = 0, size(hits)-1
+            if (hits(rank) == 0) cycle
+            owner = report_for_rank(rank, size(hits))
+            call owner%local_line("Angular data read from file: "//path)
+        end do
+    end subroutine
+
+    ! The sort reductions count newly generated shards, including worker-only misses.
+    subroutine report_cache_output(report, role, path, written, ranks)
+        type(terminal_report), intent(inout) :: report
+        character(*), intent(in) :: role, path
+        integer, intent(in) :: written
+        integer, optional, intent(in) :: ranks
+        character(32) :: count
+
+        if (written == 0) return
+        if (present(ranks)) then
+            call report%output(role, "<scratch>/<rank>/"//path)
+            if (written < ranks) then
+                write(count,"(i0,a,i0)") written, " / ", ranks
+                call report%field("  Shards written", count)
+            end if
+        else
+            call report%output(role, path)
+        end if
+    end subroutine
+
+    subroutine report_biorthogonal_files(report, pair, names, written, ranks)
+        type(terminal_report), intent(inout) :: report
+        type(biorthogonal_pair), intent(in) :: pair
+        character(*), intent(in) :: names(2)
+        integer, intent(in) :: written(2)
+        integer, optional, intent(in) :: ranks
+
+        call report%output("Result directory", pair%result_directory)
+        call report%output("Initial orbitals", pair%transition_files(1)%orbitals)
+        call report%output("Initial mixing", pair%transition_files(1)%mixing)
+        call report%output("Final orbitals", pair%transition_files(2)%orbitals)
+        call report%output("Final mixing", pair%transition_files(2)%mixing)
+        call report%output("Manifest", pair%result_directory//"/manifest")
+        call report_cache_output(report, "Initial cache", biorthogonal_cache_path(names(1)), written(1), ranks)
+        call report_cache_output(report, "Final cache", biorthogonal_cache_path(names(2)), written(2), ranks)
+    end subroutine
 
     function files_for_biorthogonal_pair(names, from_ci, startup_directory) result(pair)
         character(*), intent(in) :: names(2), startup_directory
@@ -130,8 +205,6 @@ contains
         close(manifest_unit, iostat=manifest_io_status)
         if (manifest_io_status /= 0) call fail_input_io(manifest_io_status, manifest_unit, "Cannot complete "//manifest_path, &
             abort_handler)
-        call write_run_stage("Output")
-        call write_line(output_unit, "Biorthogonal result directory: "//pair%result_directory)
         call release_biorthogonal_lock(pair)
     end subroutine
 

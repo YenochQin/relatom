@@ -19,6 +19,8 @@ printf '%s\n' name y 2 '*' | "$RELATOM_BIN_DIR/wfn-estimator"
 ```
 
 可传入 `--header other_header.toml` 指定头文件路径，程序仍以交互输入的状态名为输出前缀。
-检查终端的正交化后轨道表和每条轨道的初猜来源，然后将 `name.initial.wfn` 交给
+网格问答结束后，`[Input]` 汇总头文件、核模型和网格。`[Initial orbitals]` 包含来源选择、
+仍缺少的轨道、来源图例和正交化后轨道表。`[Output]` 只列出实际写出的初猜、摘要和调试文件。
+检查每条轨道的初猜来源，然后将 `name.initial.wfn` 交给
 [`mcdhf` 或 `mcdhf_mpi`](mcdhf.md)。非默认设置下还可检查 `name.wfn-estimator.summary`。
 [初猜实现和径向选项](../docs/implemented/design-0023-rwfnestimate-header-input.md)

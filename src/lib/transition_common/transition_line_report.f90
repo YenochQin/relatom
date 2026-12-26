@@ -4,6 +4,7 @@ module transition_line_report
     use radiative_line_strengths, only: radiative_line, gauge_strengths
     implicit none (type, external)
     private
+    public :: begin_transition_report
     public :: open_transition_csv, close_transition_csv, write_transition_line
 
     integer :: csv_output_unit
@@ -14,14 +15,35 @@ module transition_line_report
         'wavelength_vacuum_angstrom,wavelength_air_angstrom'
     character(*), parameter :: phase_columns = ',matrix_element_C,matrix_element_B'
 contains
-    subroutine open_transition_csv(name, from_ci, signed_elements, directory)
+    subroutine begin_transition_report(report, pair, names)
+        use biorthogonal_state_files, only: biorthogonal_pair, report_pair_inputs
+        use run_report, only: terminal_report, stage_transition
+        use transition_matrix_workspace, only: requested_multipole_codes, requested_multipole_count
+        use transition_off_diagonal_flags, only: different_j_only
+        type(terminal_report), intent(inout) :: report
+        type(biorthogonal_pair), intent(in) :: pair
+        character(*), intent(in) :: names(2)
+        integer :: i, code
+        character(48) :: label
+
+        call report_pair_inputs(report, pair, names, include_transformed=.true.)
+        do i = 1, requested_multipole_count
+            code = requested_multipole_codes(i)
+            write(label, "(a,i0)") merge("E", "M", sign(1,code) == (-1)**abs(code)), abs(code)
+            if (different_j_only(code)) label = trim(label)//" (different J only)"
+            call report%field("Multipole", label)
+        end do
+        call report%stage(stage_transition)
+    end subroutine
+
+    subroutine open_transition_csv(name, from_ci, signed_elements, path, directory)
         use calculation_state_files, only: transition_csv_path
         character(*), intent(in) :: name(2)
         logical, intent(in) :: from_ci, signed_elements
         character(*), intent(in), optional :: directory
         integer :: record_status
         character(512) :: record_message
-        character(:), allocatable :: path
+        character(:), allocatable, intent(out) :: path
 
         path = transition_csv_path(name(1), name(2), from_ci, signed_elements, directory)
         block

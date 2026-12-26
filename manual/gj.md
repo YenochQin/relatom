@@ -7,14 +7,16 @@
 ```
 
 串行版先询问默认设置，再读取状态名和是否使用 CI 混合系数。
-MPI 版可使用相同的交互方式，也接受状态名和显式来源。
+MPI 版交互时只接受默认设置，也接受命令行指定的状态名和显式来源。
 
 ```fish
 mpiexec -n 2 "$RELATOM_BIN_DIR/gj_mpi" name --nonci
 mpiexec -n 2 "$RELATOM_BIN_DIR/gj_mpi" name --ci
 ```
 
-输出为 `name.gj`（MCDHF）或 `name.cigj`（CI），列出普通磁矩项、反常磁矩修正与总 Landé 因子。
+从 `[Input]` 核对混合文件和网格，`[Landé g factors]` 报告 CSF 进度。
+`[Output]` 列出 `name.gj`（MCDHF）或 `name.cigj`（CI）及实际创建的调试文件。
+主报告列出普通磁矩项、反常磁矩修正与总 Landé 因子。
 
 ## 运行仓库样例
 

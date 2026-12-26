@@ -4,6 +4,8 @@
 `nucleus.nml`，并保留已存在的同名文件。MPI 计算将文件放在相应程序读取核参数的目录，
 例如 `mcdhf_mpi` 和 `ci-solver_mpi` 使用的永久 I/O 目录。
 
+`[Input]` 列已确认的核参数，点核不列 Fermi 参数。只有 `nucleus.nml` 成功关闭后才显示 `[Output]`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ```fish
 nucleus
 ```

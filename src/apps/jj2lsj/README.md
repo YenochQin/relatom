@@ -6,6 +6,8 @@
 程序读取 `nucleus.nml`、`name_desc.parquet`、`name_header.toml` 和 `name.mix` 或 `name.cimix`，
 写出可供 `energy-levels`、`isotope-line-shift` 和跃迁程序读取的 `name.mcdhf.lsj.labels` 或 `name.ci.lsj.labels`。
 
+混合块表先供选择，问答后 `[Input]` 汇总所选能级数、阈值、输出和标记约定。`[LS coupling conversion]` 只报告一次行变换后端，逐块报告实际处理行数。权重告警写入 stderr。只读缓存不列入 `[Output]`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 可选输出
 
 下表的 `source` 对应 `.mix` 的 `mcdhf` 或 `.cimix` 的 `ci`。
@@ -56,6 +58,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`jj2lsj_postprocessing.f90`](jj2lsj_postprocessing.f90) | 在原 LS 顺序累计 $c_i^2$ 来计算范数，再用稳定的归并排序按权重降序返回索引。权重并列时保留输入次序。并行模式可按能级独立排序。 |
+| [`jj2lsj_report.f90`](jj2lsj_report.f90) | 汇总转换选项、行变换后端、权重告警和实际生成的文件。 |
 | [`jj2lsj_profile.f90`](jj2lsj_profile.f90) | 根据环境设置开启性能记录，用 `system_clock` 度量各转换和写文件阶段，记录块、能级、项数或字节数并报告总耗时。 |
 | [`pack_ls_subshell_label.f90`](pack_ls_subshell_label.f90) | 读取子壳层占据、父项和中间耦合，按开壳／满壳规则决定需保留的占据数与标签字段，输出用于能级标记的紧凑字符串。 |
 

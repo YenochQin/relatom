@@ -23,8 +23,8 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mixing_stream import Block, write_stream  # noqa: E402
-from native_fixture import write_radial_stream  # noqa: E402
+from mixing_stream import Block, write_stream
+from native_fixture import write_radial_stream
 
 TABLES = ("orbitals.csv", "overlaps.csv", "blocks.csv", "roots.csv")
 HEADERS = {
@@ -148,6 +148,17 @@ class Harness:
         assert digests(input_dir) == before, "inspect changed an input file"
         assert sorted(path.name for path in output.iterdir()) == sorted((*TABLES, "summary.json")), \
             sorted(path.name for path in output.iterdir())
+        assert result.stdout.startswith("wavefunction-quality\n")
+        assert "Wall time:" not in result.stdout and "Calculation Completed" not in result.stdout
+        assert [line for line in result.stdout.splitlines() if line.startswith("[")] == [
+            "[Input]", "[Checks]", "[Results]", "[Output]",
+        ]
+        logical = result.stdout.replace("\n" + " " * 20, "")
+        assert f"  State             {state}\n" in logical and str(input_dir) in logical
+        assert "wavefunction-quality inspect:" in logical and f"(exit {result.exit_code})" in logical
+        outputs = logical.split("[Output]\n")[1].splitlines()
+        assert [line[20:] for line in outputs] == [str(output), str(output / "summary.json"),
+                                                   *(str(output / table) for table in TABLES)], outputs
         result.summary = json.loads((output / "summary.json").read_text())
         for table in TABLES:
             text = (output / table).read_text()
@@ -424,6 +435,7 @@ def check_command_line(harness: Harness) -> None:
     directory = harness.standard_inputs("command_line")
     output = harness.root / "reports" / "command_line"
     result = harness.run(["--help"])
+    assert "[Input]" not in result.stdout and "[Output]" not in result.stdout
     assert result.exit_code == 0 and "Usage: wavefunction-quality inspect" in result.stdout, result
     rejected = [
         [],
@@ -437,7 +449,8 @@ def check_command_line(harness: Harness) -> None:
     ]
     for arguments in rejected:
         result = harness.run(arguments)
-        assert result.exit_code == 2 and result.stderr, (arguments, result)
+        assert "[Output]" not in result.stdout
+        assert result.exit_code == 2 and result.stderr.startswith("wavefunction-quality:"), (arguments, result)
         assert not output.exists(), arguments
     existing = harness.root / "reports" / "existing"
     existing.mkdir(parents=True)
@@ -446,6 +459,18 @@ def check_command_line(harness: Harness) -> None:
     assert result.exit_code == 2 and "already exists" in result.stderr, result
     assert [path.name for path in existing.iterdir()] == ["summary.json"]
     assert (existing / "summary.json").read_text() == "{}\n"
+    if sys.platform.startswith("linux"):
+        # mkdir succeeds, but appending the first CSV name exceeds the kernel's path limit.
+        limit = os.pathconf(harness.root, "PC_PATH_MAX")
+        parent = harness.root
+        while limit - len(os.fsencode(parent)) > 220:
+            parent /= "d" * 199
+        parent.mkdir(parents=True, exist_ok=True)
+        long_dir = parent / ("x" * (limit - len(os.fsencode(parent)) - 9))
+        result = harness.run(["inspect", "--state", "case", "--input-dir", str(directory),
+                              "--output-dir", str(long_dir)])
+        assert result.exit_code == 1 and result.stderr.startswith("wavefunction-quality: Error [Output]"), result
+        assert "[Output]" not in result.stdout and not any(long_dir.iterdir())
     print("command line: usage, unknown mode and option, unsafe state, missing input and existing output rejected")
 
 

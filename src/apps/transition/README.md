@@ -8,6 +8,8 @@
 
 [双正交变换程序](../biorthtransform/README.md) · [带符号矩阵元版本](../transition_phase/README.md) · [MPI 版本](../transition_mpi/README.md)
 
+`[Transition]` 按多极和块对报告进度。`[Output]` 列出跃迁 CSV，完整命中角缓存时不列缓存路径。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 跃迁 CSV
 
 唯一的跃迁参数文件是 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。列名和顺序与 RelAtom Kit 的

@@ -5,8 +5,10 @@ program rci_main
     ! Module dependencies
     use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
-    use terminal_output, only: startup_rule, report_csf_inputs, write_line
-    use csf_descriptor_reader, only: descriptor_header_path
+    use terminal_output, only: startup_rule
+    use run_report, only: terminal_report
+    use ci_report, only: report_ci_input, report_ci_output
+    use rci_restart_records, only: restart_written
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: calculation_log_unit, summary_output_unit
@@ -47,12 +49,14 @@ program rci_main
 
     ! Module dependencies
     use program_banners, only: ci_solver_banner, ci_solver_startup
-    use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use run_timer, only: begin_run_timer, finish_run_timer
     implicit none (type, external)
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer, parameter :: nblk=50
     integer(int64) :: matrix_generation
+    type(terminal_report) :: report
+    logical :: source_written, settings_written
     character(:), allocatable :: restart_file_path
     integer(int64) :: start_clock_count
     integer :: mpi_rank, mpi_process_count, core_subshell_count, integral_count, max_orbital_two_j
@@ -114,9 +118,6 @@ program rci_main
         ! Open summary file
         call open_summary_file (state_name)
 
-        call write_run_stage("Input")
-        call report_csf_inputs(output_unit, descriptor_input_path(state_name), &
-            descriptor_header_path(descriptor_input_path(state_name)))
         call load_csf_basis_data (descriptor_input_path(state_name), core_subshell_count, maximum_input_symmetry_blocks, &
             & block_labels)
         ! Set up the state-specific restart file; determine if this is a restart.
@@ -124,10 +125,10 @@ program rci_main
         call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), block_labels, is_restart)
         call check_ci_integral_basis()
         ! Validate the requested eigenpairs before writing mixing and restart records.
-        if (is_restart) call write_line(output_unit, "  Restart state     "//restart_file_path)
         call open_mixing_output (state_name, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
-        call write_run_stage("Configuration interaction")
+        call report_ci_input(report, state_name, descriptor_input_path(state_name), orbital_input_path(state_name), &
+            restart_file_path, is_restart, block_labels)
         call bind_matrix_run(is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
@@ -146,16 +147,15 @@ program rci_main
         call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, options)
         call close_output(summary_output_unit, trim(state_name)//".cisum")
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
-            & matrix_generation)
+            & matrix_generation, source_written, settings_written)
 
         if (prerun_stage /= 1) exit
         prerun_stage = 2
     end do
 
     call close_output(calculation_log_unit, trim(state_name)//ci_solver_log_suffix)
-    call write_run_stage("Output")
-    call write_line(output_unit, "  Mixing            "//trim(state_name)//ci_mixing_suffix)
-    call write_line(output_unit, "  Summary           "//trim(state_name)//".cisum")
+    call report_ci_output(report, state_name, trim(state_name)//ci_solver_log_suffix, restart_file_path, &
+        restart_written, source_written, settings_written)
     call finish_run_timer (start_clock_count)
     stop
 end program rci_main

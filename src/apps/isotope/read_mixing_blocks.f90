@@ -7,20 +7,17 @@ module read_mixing_blocks_interface
     public :: read_mixing_blocks
 contains
 
-    subroutine read_mixing_blocks(state_name, ci_input_mode, abort_handler, mixing_level_ends)
+    subroutine read_mixing_blocks(state_name, ci_input_mode, mixing_input, abort_handler, mixing_level_ends)
         ! Module dependencies
-        use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use mixing_file_format, only: validate_mixing_basis
         use input_error_handling, only: abort_input, fail_input_io
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64, real64
         use calculation_state_files, only: mixing_input_path
-        use atomic_calculation_state, only: electron_count
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use orbital_csf_basis, only: csf_count, orbital_count
+        use orbital_csf_basis, only: csf_count
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         use transition_basis_blocks, only: cumulative_csf_counts
@@ -37,7 +34,7 @@ contains
                 & block_csf_count, block_level_count, block_two_j_plus_one, block_parity_sign
         real(real64) :: weighted_energy_shift_sum
         character(:), allocatable :: mixing_path
-        type(mixing_file) :: mixing_input
+        type(mixing_file), intent(out) :: mixing_input
 
         mixing_path = mixing_input_path(state_name, ci_input_mode == 0)
         call open_mixing_input(mixing_input, mixing_path, loaded_csf_basis_id)
@@ -47,7 +44,6 @@ contains
         block_count = mixing_input%block_count
         if (int(total_csf_count,int64)*total_level_count > huge(csf_count)) &
             call fail_input_io(0, mixing_input%unit, "Mixing vector size exceeds integer index capacity", abort_handler)
-        call report_mixing_counts(electron_count, total_csf_count, orbital_count, block_count, "orbital_count")
 
         ! Allocate the assembled level arrays and mixing vectors.
 
@@ -72,13 +68,10 @@ contains
         weighted_energy_shift_sum = 0.0_real64
         if (present(mixing_level_ends)) mixing_level_ends = 0
 
-        call report_mixing_heading(stored=.true.)
         do block_index = 1, block_count
 
             call next_mixing_block(mixing_input, stored_block_index, block_csf_count, block_level_count, &
                 & block_two_j_plus_one, block_parity_sign)
-            call report_mixing_block(stored_block_index, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign, stored=.true.)
 
             if (block_level_count > 0) then
 
@@ -105,13 +98,12 @@ contains
 
         hamiltonian_energy_shift = weighted_energy_shift_sum/contributing_csf_count
 
-        if (total_csf_count /= contributing_csf_count) write (output_unit, *) &
-            "The average energy includes only symmetry blocks with computed eigenstates."
 
         ! Express the level energies relative to the common shift.
         shifted_eigenvalues(:total_level_count) = shifted_eigenvalues(:total_level_count) - hamiltonian_energy_shift
 
         close(mixing_input%unit)
+        mixing_input%unit = -1
 
         active_level_count = total_level_count
 

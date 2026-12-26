@@ -1,12 +1,14 @@
 ! Construct initial radial orbitals for an MCDHF calculation from orbital metadata and nuclear data.
 program wfn_estimator_main
     ! Module dependencies
-    use terminal_output, only: write_line
+    use run_report, only: terminal_report, stage_input, stage_initial_orbitals
+    use input_error_handling, only: close_output
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use calculation_file_units, only: summary_output_unit
+    use debug_output_settings, only: angular_debug_unit
     use program_banners, only: wfn_estimator_banner, wfn_estimator_startup, estimator_startup_files
-    use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use run_timer, only: begin_run_timer, finish_run_timer
     use wfn_estimator_input, only: radial_input_options, parse_radial_options, load_radial_header
     use calculation_state_files, only: check_orbital_output
     use calculation_state_files, only: state_files, state_name_length, read_state_name, read_state_settings, files_for_state
@@ -38,6 +40,8 @@ program wfn_estimator_main
     integer(int64) :: start_clock_count
     logical :: use_default_settings
     type(radial_input_options) :: input_options
+    type(terminal_report) :: report
+    character(:), allocatable :: debug_path
 
     call parse_radial_options(input_options)
     call begin_run_timer(start_clock_count, "wfn-estimator", banner=wfn_estimator_banner, startup=wfn_estimator_startup, &
@@ -61,26 +65,26 @@ program wfn_estimator_main
         nondefault_options_flag = 1
     end if
 
-    call configure_debug_output(calculation_files%estimate_debug)
+    call configure_debug_output(calculation_files%estimate_debug, debug_path)
     call initialize_machine_constants
     call initialize_physical_constants
     if (nondefault_options_flag /= 0) call open_summary_file(calculation_files%estimate_summary)
-    call write_run_stage("Input")
-    call write_line(output_unit, "  State             "//state_name)
-    call write_line(output_unit, "  CSF header       "//input_options%header_path)
     call load_radial_header(input_options, core_subshell_count)
     call set_hydrogenic_screening (core_subshell_count)
     call read_calculation_options
+    call report%stage(stage_input)
+    call report%field("State", state_name)
+    call report%field("CSF header", input_options%header_path)
     call write_input_summary(output_unit, state_name, input_options%header_path, core_subshell_count)
     flush(output_unit)
     if (nondefault_options_flag /= 0) then
         write (summary_output_unit, "(A)") "wfn-estimator"
         call write_input_summary(summary_output_unit, state_name, input_options%header_path, core_subshell_count)
     end if
+    call report%stage(stage_initial_orbitals)
     call generate_initial_radial_wavefunctions(calculation_files%orbitals)
     call orthogonalize_radial_orbitals
     ! The final table uses orthogonalized orbitals. The binary writer then releases the radial arrays.
-    call write_run_stage("Output")
     call write_initial_wavefunction_summary(output_unit, final_report=.true.)
     flush(output_unit)
     if (nondefault_options_flag /= 0) then
@@ -88,12 +92,14 @@ program wfn_estimator_main
         call write_initial_wavefunction_summary(summary_output_unit, final_report=.true.)
     end if
     call write_initial_radial_wavefunctions(calculation_files%initial_orbitals)
-    write (output_unit, "(a)") ""
-    call write_line(output_unit, "Wrote initial wavefunction: "//calculation_files%initial_orbitals)
     if (nondefault_options_flag /= 0) then
         write (summary_output_unit, "(/,2A)") "Wrote initial wavefunction: ", calculation_files%initial_orbitals
-        close(summary_output_unit)
+        call close_output(summary_output_unit, calculation_files%estimate_summary)
     end if
+    if (allocated(debug_path)) call close_output(angular_debug_unit, debug_path)
+    call report%output("Initial orbitals", calculation_files%initial_orbitals)
+    call report%output("Summary", calculation_files%estimate_summary, written=nondefault_options_flag /= 0)
+    call report%output("Debug", debug_path)
 
     call finish_run_timer(start_clock_count)
 end program wfn_estimator_main

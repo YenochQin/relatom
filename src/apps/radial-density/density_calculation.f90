@@ -2,7 +2,7 @@
 ! Build the level density matrices before contracting them with the radial functions.
 module density_calculation
     ! Module dependencies
-    use calculation_state_files, only: natural_orbital_path
+    use csf_progress, only: csf_progress_reporter, report_csf_completion
     use grasp_parameters, only: max_orbitals
     use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, &
         orbital_kappa, orbital_principal_n
@@ -13,24 +13,25 @@ module density_calculation
     use level_symmetry_metadata, only: level_two_j_plus_one, level_parity_signs
     use debug_output_settings, only: matrix_element_screening_cutoff
     use angular_symmetry_labels, only: format_j_label, parity_labels
+    use run_report, only: stage_output
     use density_parallel, only: density_fail, mpi_rank, sum_density, mpi_process_count
     use natural_orbitals, only: diagonalize_density, transform_radial_block
     use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
     use csf_quantum_queries, only: csf_occupation, csf_total_j_code, csf_parity_code
-    use terminal_output, only: write_line
     implicit none (type, external)
 
     ! Module interface
     private
     public :: calculate_density
 contains
-    recursive subroutine calculate_density(state_name, mixing_file_kind, orbital_ordering)
+    recursive subroutine calculate_density(density_report_path, natural_path, orbital_ordering)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64
 
         ! Arguments
-        character(*), intent(in) :: state_name
-        integer, intent(in) :: mixing_file_kind, orbital_ordering
+        character(*), intent(in) :: density_report_path, natural_path
+        integer, intent(in) :: orbital_ordering
+        type(csf_progress_reporter) :: progress
 
         ! Local declarations
         real(real64), allocatable :: density_by_level(:,:,:)
@@ -49,8 +50,8 @@ contains
         end do
         ! Assign CSF columns cyclically. Each rank has its own angular workspace, including ranks with no columns.
         do column_csf_index = mpi_rank+1,csf_count,mpi_process_count
-            if (mpi_rank == 0 .and. mod((column_csf_index-1)/mpi_process_count,100) == 0) &
-                write(output_unit,"(a,i0)") "Processing root CSF column: ", column_csf_index
+            if (mpi_rank == 0) call progress%report("Radial density", csf_index=column_csf_index, &
+                csf_count=csf_count, distributed=mpi_process_count > 1)
             do row_csf_index = column_csf_index,csf_count
                 if (csf_two_j_plus_one(column_csf_index) /= csf_two_j_plus_one(row_csf_index) .or. &
                     csf_parity_signs(column_csf_index) /= &
@@ -105,29 +106,27 @@ contains
         end do
         if (mpi_rank == 0) then
             ! Write the density in the original radial basis before rotating the large and small components.
-            call write_density(state_name, mixing_file_kind, density_by_level)
-            call make_natural_orbitals(natural_orbital_path(state_name, mixing_file_kind == 0), orbital_ordering, density_by_level)
+            call report_csf_completion("Radial density", csf_count)
+            call write_density(density_report_path, density_by_level)
+            call make_natural_orbitals(natural_path, orbital_ordering, density_by_level)
         end if
     end subroutine calculate_density
 
-    recursive subroutine write_density(state_name, mixing_file_kind, density_by_level)
+    recursive subroutine write_density(density_report_path, density_by_level)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
 
         ! Arguments
-        character(*), intent(in) :: state_name
-        integer, intent(in) :: mixing_file_kind
+        character(*), intent(in) :: density_report_path
         real(real64), intent(in) :: density_by_level(:,:,:)
 
         ! Local declarations
         real(real64), allocatable :: radius_squared_density(:)
         integer :: density_output_unit, io_status, level_index, first_orbital_index, second_orbital_index, radial_index
-        character(:), allocatable :: density_report_path
 
-        density_report_path = trim(state_name)//".density"
-        if (mixing_file_kind == 0) density_report_path = trim(state_name)//".cidensity"
         open(newunit=density_output_unit, file=density_report_path, status="new", action="write", iostat=io_status)
-        if (io_status /= 0) call density_fail("Cannot create "//trim(density_report_path)//" (remove an existing output first)")
+        if (io_status /= 0) &
+            call density_fail("Cannot create "//trim(density_report_path)//" (remove an existing output first)", stage_output)
         allocate(radius_squared_density(radial_point_count))
         write(density_output_unit,*) "     r [au]          D(r)=r^2*rho(r)       rho(r)"
         write(density_output_unit,*)
@@ -159,7 +158,7 @@ contains
             end do
         end do
         close(density_output_unit, iostat=io_status)
-        if (io_status /= 0) call density_fail("Error writing "//density_report_path)
+        if (io_status /= 0) call density_fail("Error writing "//density_report_path, stage_output)
     end subroutine write_density
 
     recursive subroutine make_natural_orbitals(natural_orbital_output_path, orbital_ordering, density_by_level)
@@ -206,9 +205,9 @@ contains
                 averaged_density_block = averaged_density_block+real(level_two_j_plus_one(level_index),real64)* &
                     density_by_level(block_orbital_indices,block_orbital_indices,level_index)/total_statistical_weight
             end do
-            write(output_unit,"(a,i0)") "kappa               = ", kappa
+            write(output_unit,"(/,a,i0)") "kappa               = ", kappa
             write(output_unit,"(a,i0)") "block_orbital_count = ", block_orbital_count
-            write(output_unit,*) "density matrix:"
+            write(output_unit,"(2x,a)") "density matrix:"
             do block_orbital_index = 1,block_orbital_count
                 write(output_unit,"(i5,3(1x,es24.16e3),:,/,(5x,3(1x,es24.16e3)))") &
                     orbital_principal_n(block_orbital_indices(block_orbital_index)), &
@@ -228,12 +227,12 @@ contains
             current_radial_orbitals%small_components(:block_radial_point_count,block_orbital_indices) = small_components
             current_radial_orbitals%origin_parameters(block_orbital_indices) = origin_coefficients
             current_radial_orbitals%last_grid_index(block_orbital_indices) = block_radial_point_count
-            write(output_unit,*) "occupations in output orbital order:"
+            write(output_unit,"(2x,a)") "occupations in output orbital order:"
             do block_orbital_index = 1,block_orbital_count
                 write(output_unit,"(i5,1x,es24.16e3)") orbital_principal_n(block_orbital_indices(block_orbital_index)), &
                     natural_occupations(block_orbital_index)
             end do
-            write(output_unit,*) "eigenvectors in output orbital order (columns printed as rows):"
+            write(output_unit,"(2x,a)") "eigenvectors in output orbital order (columns printed as rows):"
             do block_orbital_index = 1,block_orbital_count
                 write(output_unit,"(i5,3(1x,es24.16e3),:,/,(5x,3(1x,es24.16e3)))") &
                     orbital_principal_n(block_orbital_indices(block_orbital_index)), &
@@ -243,6 +242,5 @@ contains
                 large_components, small_components, origin_coefficients)
         end do
         call write_radial_orbitals(natural_orbital_output_path)
-        call write_line(output_unit, " Natural orbitals written to "//natural_orbital_output_path)
     end subroutine make_natural_orbitals
 end module density_calculation

@@ -3,6 +3,9 @@
 ! A report that cannot be written stops with code 1.
 module wavefunction_quality_command
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit, error_unit
+    use run_report, only: terminal_report, stage_input, stage_checks
+    use terminal_output, only: write_line
+    use quality_report_format, only: integer_text
     use mixing_snapshot_inspection, only: inspected_mixing_snapshot
     use radial_snapshot_inspection, only: inspected_radial_snapshot
     implicit none (type, external)
@@ -13,6 +16,9 @@ module wavefunction_quality_command
     integer, parameter :: exit_ok = 0, exit_input_error = 2, exit_check_unavailable = 3
     integer, parameter :: report_format_version = 1
     character(*), parameter :: program_name = "wavefunction-quality"
+    character(*), parameter :: summary_name = "summary.json"
+    character(*), parameter :: orbital_name = "orbitals.csv", overlap_name = "overlaps.csv"
+    character(*), parameter :: block_name = "blocks.csv", root_name = "roots.csv"
 
     type :: input_file
         character(:), allocatable :: role, name, path
@@ -39,7 +45,7 @@ contains
             return
         end if
         if (allocated(problem)) then
-            write(error_unit, "(a)") program_name//": "//problem
+            call write_line(error_unit, program_name//": "//problem, continuation="  ")
             call write_usage(error_unit)
             exit_code = exit_input_error
             return
@@ -127,12 +133,14 @@ contains
     integer function run_inspection(state, input_dir, output_dir) result(exit_code)
         use mixing_snapshot_inspection, only: inspect_mixing_snapshot
         use posix_services, only: make_directory
+        use input_error_handling, only: set_file_error_reporter
         use radial_snapshot_inspection, only: inspect_radial_snapshot
         character(*), intent(in) :: state, input_dir, output_dir
         type(input_file) :: inputs(2)
         type(inspected_radial_snapshot) :: wavefunction
         type(inspected_mixing_snapshot) :: mixing
         type(inspection_outcome) :: outcome
+        type(terminal_report) :: report
         logical :: exists
         integer :: input_index, directory_status
         integer(int64) :: start_ticks, end_ticks, tick_rate
@@ -140,47 +148,67 @@ contains
         call system_clock(start_ticks, tick_rate)
         inquire(file=input_dir, exist=exists)
         if (.not. exists) then
-            write(error_unit, "(a)") program_name//": input directory does not exist: "//input_dir
+            call write_line(error_unit, program_name//": Error [Input] "// &
+                "input directory does not exist: "//input_dir, continuation="  ")
             exit_code = exit_input_error
             return
         end if
         inquire(file=output_dir, exist=exists)
         if (exists) then
-            write(error_unit, "(a)") program_name//": output directory already exists: "//output_dir
+            call write_line(error_unit, program_name//": Error [Input] "// &
+                "output directory already exists: "//output_dir, continuation="  ")
             exit_code = exit_input_error
             return
         end if
         inputs(1) = describe_input("wavefunction", state//".wfn", input_dir)
         inputs(2) = describe_input("mixing", state//".mix", input_dir)
         if (.not. any(inputs%available)) then
-            write(error_unit, "(a)") program_name//": neither "//state//".wfn nor "//state//".mix exists in "//input_dir
+            call write_line(error_unit, program_name//": Error [Input] "// &
+                "neither "//state//".wfn nor "//state//".mix exists in "//input_dir, continuation="  ")
             exit_code = exit_input_error
             return
         end if
         call make_directory(output_dir, directory_status)
         inquire(file=output_dir, exist=exists)
         if (directory_status /= 0 .or. .not. exists) then
-            write(error_unit, "(a)") program_name//": cannot create output directory: "//output_dir
+            call write_line(error_unit, program_name//": Error [Input] "// &
+                "cannot create output directory: "//output_dir, continuation="  ")
             exit_code = exit_input_error
             return
         end if
 
+        write(output_unit, "(a,/,/,a)") program_name, "    Inspect saved radial orbitals and mixing coefficients."
+        call report%stage(stage_input)
+        call report%field("State", state)
+        call report%field("Input directory", input_dir)
+        call report%field("Output directory", output_dir)
+        call report%stage(stage_checks)
         do input_index = 1, size(inputs)
             if (inputs(input_index)%available) call hash_input(inputs(input_index), .true.)
         end do
         if (inputs(1)%available) call inspect_radial_snapshot(inputs(1)%path, wavefunction)
         if (inputs(2)%available) call inspect_mixing_snapshot(inputs(2)%path, mixing)
+        call set_file_error_reporter(report_write_error)
         call write_tables(output_dir, inputs, wavefunction, mixing)
         do input_index = 1, size(inputs)
             if (inputs(input_index)%available) call hash_input(inputs(input_index), .false.)
         end do
         call assess_outcome(inputs, wavefunction, mixing, outcome)
         call system_clock(end_ticks)
-        call write_summary(join_path(output_dir, "summary.json"), state, input_dir, output_dir, inputs, wavefunction, &
+        call write_summary(join_path(output_dir, summary_name), state, input_dir, output_dir, inputs, wavefunction, &
             mixing, outcome, real(end_ticks-start_ticks, real64)/real(max(tick_rate,1_int64), real64))
-        call report_to_terminal(output_dir, inputs, wavefunction, mixing, outcome)
+        call set_file_error_reporter()
+        call report_to_terminal(report, output_dir, inputs, wavefunction, mixing, outcome)
         exit_code = outcome%exit_code
     end function run_inspection
+
+    subroutine report_write_error(operation, status, message)
+        character(*), intent(in) :: operation, message
+        integer, intent(in) :: status
+
+        call write_line(error_unit, program_name//": Error [Output] "//trim(operation)//", iostat="// &
+            integer_text(status)//" "//trim(message), continuation="  ")
+    end subroutine
 
     function describe_input(role, name, directory) result(input)
         character(*), intent(in) :: role, name, directory
@@ -231,10 +259,10 @@ contains
         ! Absent inputs still produce header-only tables, so every report has the same files.
         if (.not. inputs(1)%available) allocate(wavefunction%orbitals(0), wavefunction%overlaps(0))
         if (.not. inputs(2)%available) allocate(mixing%blocks(0), mixing%roots(0))
-        call write_orbital_table(join_path(output_dir, "orbitals.csv"), wavefunction)
-        call write_overlap_table(join_path(output_dir, "overlaps.csv"), wavefunction)
-        call write_block_table(join_path(output_dir, "blocks.csv"), mixing)
-        call write_root_table(join_path(output_dir, "roots.csv"), mixing)
+        call write_orbital_table(join_path(output_dir, orbital_name), wavefunction)
+        call write_overlap_table(join_path(output_dir, overlap_name), wavefunction)
+        call write_block_table(join_path(output_dir, block_name), mixing)
+        call write_root_table(join_path(output_dir, root_name), mixing)
     end subroutine write_tables
 
     ! Input errors take precedence over incomplete checks. Missing companion files are not errors.
@@ -570,7 +598,8 @@ contains
         close(unit, iostat=close_status)
     end function peak_resident_kib
 
-    subroutine report_to_terminal(output_dir, inputs, wavefunction, mixing, outcome)
+    subroutine report_to_terminal(report, output_dir, inputs, wavefunction, mixing, outcome)
+        type(terminal_report), intent(inout) :: report
         type(input_file), intent(in) :: inputs(:)
         character(*), intent(in) :: output_dir
         type(inspected_radial_snapshot), intent(in) :: wavefunction
@@ -578,15 +607,29 @@ contains
         type(inspection_outcome), intent(in) :: outcome
         integer :: message_index
 
-        write(output_unit, "(a,a,a,i0,a)") "wavefunction-quality inspect: ", outcome%status, " (exit ", &
-            outcome%exit_code, ")"
-        if (inputs(1)%available) write(output_unit, "(2x,a,2x,a,2x,i0,a,a)") inputs(1)%name, wavefunction%status, &
-            wavefunction%orbital_count, " orbitals, ", wavefunction%integration_method
-        if (inputs(2)%available) write(output_unit, "(2x,a,2x,a,2x,i0,a,i0,a)") inputs(2)%name, mixing%status, &
-            mixing%block_count, " blocks, ", mixing%level_count, " levels"
+        if (inputs(1)%available) then
+            call report%field("Wavefunction", inputs(1)%name//"  "//wavefunction%status//"  "// &
+                integer_text(wavefunction%orbital_count)//" orbitals, "//wavefunction%integration_method)
+        else
+            call report%field("Wavefunction", "Not supplied")
+        end if
+        if (inputs(2)%available) then
+            call report%field("Mixing", inputs(2)%name//"  "//mixing%status//"  "// &
+                integer_text(mixing%block_count)//" blocks, "//integer_text(mixing%level_count)//" levels")
+        else
+            call report%field("Mixing", "Not supplied")
+        end if
+        call report%field("Pairing", outcome%pairing_status)
+        call report%result(program_name//" inspect: "//outcome%status//" (exit "//integer_text(outcome%exit_code)//")")
         do message_index = 1, size(outcome%messages)
-            write(output_unit, "(2x,a)") trim(outcome%messages(message_index))
+            call report%result("  "//trim(outcome%messages(message_index)))
         end do
-        write(output_unit, "(2x,a,a)") "report: ", output_dir
+        ! The summary has been published and the four tables have all been closed.
+        call report%output("Directory", output_dir)
+        call report%output("Summary", join_path(output_dir, summary_name))
+        call report%output("Orbitals", join_path(output_dir, orbital_name))
+        call report%output("Overlaps", join_path(output_dir, overlap_name))
+        call report%output("Blocks", join_path(output_dir, block_name))
+        call report%output("Roots", join_path(output_dir, root_name))
     end subroutine report_to_terminal
 end module wavefunction_quality_command

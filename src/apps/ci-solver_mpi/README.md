@@ -17,6 +17,8 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
 
+各 rank 在续算时分别报告读取行数。`[Output]` 用 `<rank>` 表示新写或补写的检查点分片，完整复用时省略该项。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 求解器内存预检
 
 [Plan 0024](../../../docs/plans/plan-0024-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。

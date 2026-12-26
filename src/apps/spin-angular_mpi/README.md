@@ -11,6 +11,8 @@
 
 [原生 CSF 输入及零阶优先分区](../../../docs/implemented/design-0001-native-csf-descriptors.md)
 
+`[Spin-angular coefficients]` 汇总各分片的排序计数。`[Output]` 中 `<scratch>/mpi_<rank>.spin-angular` 代表各进程的角文件。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 存储和暂存
 
 [自旋角系数流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)以

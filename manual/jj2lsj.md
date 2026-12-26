@@ -15,5 +15,9 @@ OMP_NUM_THREADS=4 "$RELATOM_BIN_DIR/jj2lsj_omp"
 MCDHF 输出 `name.mcdhf.lsj.labels`，CI 输出 `name.ci.lsj.labels`。
 把对应文件留在混合文件附近供 [`energy-levels`](energy-levels.md) 使用。
 若需单线程对照，可设置 `OMP_NUM_THREADS=1`。
+在问答结束后，核对 `[Input]` 中每块的能级数、截断阈值、d 壳层标记和输出选择。
+`[LS coupling conversion]` 开头显示一次后端配置。并行批量大小可以随块变化，处理行数按实际截断位置报告。
+权重告警写到标准错误。读取变换缓存时，路径出现在输入摘要中，只有新写出的缓存才进入 `[Output]`。
+
 [可选输出及缓存](../src/apps/jj2lsj/README.md#可选输出) ·
 [OpenMP 与控制选项](../docs/implemented/design-0028-jj2lsj-openmp.md#构建与运行)

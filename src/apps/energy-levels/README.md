@@ -8,6 +8,8 @@
 
 [LSJ 标签生成程序](../jj2lsj/README.md) · [输入方式及输出列](../../../docs/implemented/design-0025-rlevels.md)
 
+全部输入确认后，`[Input]` 逐文件显示混合数据摘要。默认 `[Results]` 中的长构型以 `  | ` 续行。导出时 `[Output]` 只列路径，文件内每个能级占一行。两种模式都保留 `Date and Time:`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 校验混合流文件头和对称性块目录，读取各块的根编号和绝对总能量。[混合文件读取](energy_levels_main.f90)

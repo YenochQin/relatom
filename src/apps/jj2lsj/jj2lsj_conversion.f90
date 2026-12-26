@@ -4,6 +4,8 @@ module jj2lsj_conversion
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
+    use jj2lsj_report, only: conversion_run
+    use csf_progress, only: csf_progress_reporter
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64
@@ -13,7 +15,7 @@ module jj2lsj_conversion
 
     ! Module interface
     private :: open_required_file, close_output
-    private :: real64, write_line
+    private :: real64, write_line, conversion_run, csf_progress_reporter
     character(1), parameter, private :: orbital_letters(0:20) = [ &
         "s","p","d","f","g","h","i","k","l","m","n", &
             "o","q","r","t","u","v","w","x","y","z" ]
@@ -191,11 +193,10 @@ contains
     ! scalar backend remains the reference and handles sequential transformation-cache I/O.
     subroutine transform_asf_to_ls(parity_reference_position,retained_csf_mask,selected_level_count,symmetry_block_index, &
         & selected_global_levels,first_csf_index, &
-        & last_csf_index,transformation_output_mode)
+        & last_csf_index,transformation_output_mode,max_threads)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use selected_level_indices, only: active_level_indices
-!$    USE omp_lib, ONLY: omp_get_max_threads
         implicit none (type, external)
 
         ! Arguments
@@ -204,20 +205,15 @@ contains
         integer, intent(in) :: retained_csf_mask(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
 
         ! Local declarations
-        integer :: max_threads, ls_rows_per_batch, first_ls_row, last_ls_row, batch_row_index, ls_csf_index, selection_index, &
-            level_index, environment_status
+        integer, intent(in) :: max_threads
+        type(csf_progress_reporter) :: progress
+        integer :: ls_rows_per_batch, first_ls_row, last_ls_row, batch_row_index, ls_csf_index, selection_index, &
+            level_index
         integer, allocatable :: batch_level_indices(:)
         real(real64), allocatable :: batch_amplitudes(:,:), cumulative_weights(:)
         logical, allocatable :: batch_row_active(:)
         logical :: weight_target_reached
-        character(len=16) :: serial_backend_setting
 
-        max_threads = 1
-!$    max_threads = omp_get_max_threads()
-        call get_environment_variable("JJ2LSJ_SERIAL", serial_backend_setting, status=environment_status)
-        if (environment_status == 0) then
-            if (trim(serial_backend_setting) == "1") max_threads = 1
-        end if
         if (max_threads <= 1 .or. transformation_output_mode /= 0) then
             call transform_asf_to_ls_serial(parity_reference_position,retained_csf_mask,selected_level_count, &
                 & symmetry_block_index,selected_global_levels,first_csf_index, &
@@ -236,8 +232,7 @@ contains
         batch_level_indices = selected_global_levels(symmetry_block_index,1:selected_level_count)
         cumulative_weights = 0.0_real64
         weight_target_reached = .false.
-        write (output_unit, "(a,/,2(2x,a,t21,a,i0,:,/))") " jj2lsj OpenMP:", &
-            "max threads", "= ", max_threads, "LS rows per batch", "= ", ls_rows_per_batch
+        write (output_unit, "(2x,a,t21,a,i0)") "LS rows per batch", "= ", ls_rows_per_batch
 
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
             last_ls_row = min(first_ls_row+ls_rows_per_batch-1,asf_set_ls%csf_set_ls%ls_csf_count)
@@ -255,7 +250,7 @@ contains
             ! Reproduce the scalar accumulation, strict comparison and first
             ! stopping row exactly; speculative later rows are never committed.
             do ls_csf_index = first_ls_row, last_ls_row
-                if (mod(ls_csf_index,2000) == 0) write (output_unit,"(A,I0)") "  ls_csf_index = ",ls_csf_index
+                call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
                 batch_row_index = ls_csf_index-first_ls_row+1
                 if (.not. batch_row_active(batch_row_index)) cycle
                 do selection_index = 1,selected_level_count
@@ -272,6 +267,7 @@ contains
             end do
             if (weight_target_reached) exit
         end do
+        call report_ls_rows(symmetry_block_index, ls_csf_index)
         deallocate(batch_amplitudes,batch_row_active,cumulative_weights,batch_level_indices)
     end subroutine transform_asf_to_ls
 
@@ -337,6 +333,7 @@ contains
         integer, intent(in) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
         integer      :: jj_csf_index, selection_index, level_index, ls_csf_index, cached_jj_position, cached_ls_csf_index
         integer      :: weight_target_reached, cache_status
+        type(csf_progress_reporter) :: progress
         real(real64) :: transformation_coefficient
         real(real64), allocatable :: ls_amplitudes(:), cumulative_weights(:)
         integer(int64) :: level_mixing_offset, csf_count_int64
@@ -346,7 +343,7 @@ contains
         if (transformation_output_mode /= 0) call check_transformation_block(transformation_output_mode, &
             symmetry_block_index, retained_csf_mask(first_csf_index:last_csf_index))
         do ls_csf_index = 1, asf_set_ls%csf_set_ls%ls_csf_count
-            if (mod(ls_csf_index,2000) == 0) write (output_unit,"(A,I0)") "  ls_csf_index = ",ls_csf_index
+            call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
             if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+"       &
                 ! states
                 ! .and.  ISPAR(iw1) == 1)  .or.                              &
@@ -397,6 +394,7 @@ contains
                 if (limit_omitted_weight == 1 .and. weight_target_reached == 1) exit
             end if
         end do
+        call report_ls_rows(symmetry_block_index, ls_csf_index)
         ! A zero jj index terminates the variable-length list, including an empty block.
         if (transformation_output_mode == 1) then
             call transformation_writer%append(0)
@@ -407,6 +405,16 @@ contains
             if (cached_jj_position /= 0) error stop "Unexpected JJ2LSJ transformation block length"
         end if
     end subroutine transform_asf_to_ls_serial
+
+    ! Only rows committed in scalar order count. Discarded speculative rows are not reported.
+    subroutine report_ls_rows(block, last_row)
+        use iso_fortran_env, only: output_unit
+        integer, intent(in) :: block, last_row
+        integer :: count
+
+        count = asf_set_ls%csf_set_ls%ls_csf_count
+        write(output_unit, "(a,i0,a,i0,a,i0)") "  LS rows processed in block ", block, ": ", min(last_row,count), "/", count
+    end subroutine
 
     subroutine check_transformation_block(transformation_output_mode, symmetry_block_index, retained_block_csf_mask)
         integer, intent(in) :: transformation_output_mode, symmetry_block_index, retained_block_csf_mask(:)
@@ -1392,16 +1400,16 @@ contains
     !
     subroutine read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
         write_csf_list,write_ls_expansion, &
-        write_unique_labels,transformation_output_mode)
+        write_unique_labels,transformation_output_mode,run)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
+        use run_report, only: stage_input
+        use input_error_handling, only: fail_input_answer
         use orbital_csf_basis,           only: csf_count, orbital_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
-        use transition_basis_blocks,           only: transition_level_counts_by_block, transition_csf_counts_by_block, &
-            transition_block_count, transition_two_j_by_block
+        use transition_basis_blocks, only: transition_level_counts_by_block, transition_block_count
         use csf_pair_angular_state,             only: core_orbital_count
-        use calculation_state_files, only: report_state_inputs
         use calculation_state_files, only: state_name_length, read_state_name, lsj_label_path, lsj_output_stem
         use jj2lsj_profile, only: profile_open
         use atomic_calculation_state,           only: nuclear_charge, electron_count
@@ -1415,6 +1423,7 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
+        type(conversion_run), intent(out) :: run
         integer, intent(out)      :: write_csf_list,write_ls_expansion,write_unique_labels,transformation_output_mode
         real(real64), intent(out) :: reporting_weight_threshold
         integer, intent(out) :: level_counts_by_block(max_symmetry_blocks)
@@ -1449,9 +1458,8 @@ contains
             mixing_file_kind = 1
         end if
         report_stem = lsj_output_stem(state_name, mixing_file_kind == 0)
-        call report_state_inputs(state_name, mixing_file_kind == 0, include_orbitals=.false.)
         ! The profile filename is known once the source has been selected.
-        call profile_open(report_stem//".profile.csv")
+        call profile_open(report_stem//".profile.csv", run%profile)
         call profile_emit("csf_read_parse",csf_read_start,items=csf_count,elapsed=csf_read_elapsed)
         call profile_emit("jcoup",coupling_start,items=csf_count,elapsed=coupling_elapsed)
         label_path = lsj_label_path(state_name, mixing_file_kind == 0)
@@ -1521,21 +1529,27 @@ contains
                 do
                     write (output_unit,*) "Enter the block number"
                     call flush_answer_prompt()
-                    read (*, "(I2)") requested_block
+                    read (*, "(I2)", iostat=io_status) requested_block
+                    if (io_status /= 0) call fail_input_answer(io_status, "block number")
+                    if (requested_block < 1 .or. requested_block > transition_block_count) then
+                        call run%report%error(stage_input, "Block number outside the mixing table")
+                        error stop 1, quiet=.true.
+                    end if
                     write (output_unit, "(a)") ""
                     write (output_unit, "(a,i0)") "Block = ", requested_block
                     write (output_unit,*) " e.g. 1 3 4  7 - 20  48  69 - 85 :"
                     call flush_answer_prompt()
-                    read (*, "(a)") selection_record
+                    read (*, "(a)", iostat=io_status) selection_record
+                    if (io_status /= 0) call fail_input_answer(io_status, "level numbers")
                     write (output_unit, "(a)") ""
                     call parse_level_selection(selection_record,requested_block_levels,requested_level_count,invalid_selection)
                     if (invalid_selection) then
-                        write (error_unit,*) "Unable to interprete the serial level numbers; redo ..."
+                        call run%report%warning(stage_input, "Cannot interpret the level numbers. Retry the selection.")
                         cycle
                     end if
                     level_counts_by_block(requested_block) = requested_level_count
                     if (active_level_count < level_counts_by_block(requested_block)) then
-                        write (error_unit,*) "There are to much ASF:", level_counts_by_block(requested_block)
+                        call run%report%warning(stage_input, "Too many ASFs. Retry the selection.")
                         cycle
                     end if
                     do selection_index = 1,requested_level_count
@@ -1553,7 +1567,8 @@ contains
                 write (output_unit,*) "(default setting: 1.000)"
                 ! 2024 end
                 call flush_answer_prompt()
-                read *, max_omitted_percent
+                read (*, *, iostat=io_status) max_omitted_percent
+                if (io_status /= 0) call fail_input_answer(io_status, "max omitted percent")
                 write (output_unit, "(a)") ""
                 if(max_omitted_percent == zero) then
                     limit_omitted_weight = 0
@@ -1569,10 +1584,11 @@ contains
                     write (output_unit,*) "(default setting: 0.005)"
                     ! 2024 end
                     call flush_answer_prompt()
-                    read *, coefficient_threshold
+                    read (*, *, iostat=io_status) coefficient_threshold
+                    if (io_status /= 0) call fail_input_answer(io_status, "coefficient threshold")
                     write (output_unit, "(a)") ""
                 else
-                    write (error_unit,*) " The maximum of omitted composition can be 100%"
+                    call run%report%warning(stage_input, "Omitted composition must be nonnegative.")
                     cycle
                 end if
                 exit
@@ -1583,7 +1599,8 @@ contains
             write (output_unit,*) "(default setting: 0.001)"
             ! 2024 end
             call flush_answer_prompt()
-            read *, reporting_weight_threshold
+            read (*, *, iostat=io_status) reporting_weight_threshold
+            if (io_status /= 0) call fail_input_answer(io_status, "reporting weight threshold")
             write (output_unit, "(a)") ""
             if( max_omitted_percent > zero) then
                 call write_line(output_unit, "Do you need the output file "//csf_list_path//"?  (y/n)")
@@ -1626,34 +1643,23 @@ contains
             write (output_unit,*)                                               &
                 "Seniority notation / Nielson-Koster indexes (0/1)"
             call flush_answer_prompt()
-            read *, d_shell_label_convention
+            read (*, *, iostat=io_status) d_shell_label_convention
+            if (io_status /= 0) call fail_input_answer(io_status, "d shell label convention")
             write (output_unit, "(a)") ""
             ! 2024 end
         end if
-        write (output_unit,*)
-        if (limit_omitted_weight == 1)             &
-            write (output_unit,"(A,F8.3)") " Maximum % of omitted composition is ",max_omitted_percent
-        write (output_unit,"(A,ES9.1E3,A)")   &
-            " Below ",coefficient_threshold," the eigenvector component is to be neglected for calculating"
-        write (output_unit,"(A,ES9.1E3,A)")   &
-            " Below ",reporting_weight_threshold," the eigenvector composition is to be neglected for printing"
-        ! 2024
-        write (output_unit,*)
-        if (d_shell_label_convention == 0) then
-            write (output_unit,"(A)") " Seniority notation is used for d shell identification"
-        else
-            write (output_unit,"(A)") " Nielson-Koster indexes are used for d shell identification in"
-            call write_line(output_unit, "   "//label_path)
-            if (write_unique_labels == 1) then
-                call write_line(output_unit, "   "//unique_label_path)
-                call write_line(output_unit, "   "//unique_summary_path)
-            end if
-            if (write_ls_expansion == 1) call write_line(output_unit, "   "//expansion_path)
-            write (output_unit,"(A)") " Seniority notation is used in other files"
+        run%labels = label_path
+        if (write_csf_list == 1) run%csf_list = csf_list_path
+        if (write_ls_expansion == 1) run%expansion = expansion_path
+        if (write_unique_labels == 1) then
+            run%unique_labels = unique_label_path
+            run%unique_summary = unique_summary_path
         end if
-        ! 2024 end
-        write (output_unit, *)  " "
-        if (transformation_output_mode /= 0) call open_transformation_cache(state_name, transformation_output_mode)
+        if (transformation_output_mode /= 0) run%cache = trim(state_name)//".lsj.transform.cache"
+        call run%begin_conversion(state_name, mixing_file_kind == 0, level_counts_by_block(:transition_block_count), &
+            max_omitted_percent, coefficient_threshold, reporting_weight_threshold, d_shell_label_convention, &
+            transformation_output_mode)
+        if (transformation_output_mode /= 0) call open_transformation_cache(run%cache, transformation_output_mode)
         if(write_csf_list == 1) then
             call open_required_file(ls_csf_output_unit, csf_list_path, &
                 action="write", status="unknown", position="rewind")
@@ -1678,7 +1684,7 @@ contains
         end if
     end subroutine read_ls_conversion_options
 
-    subroutine open_transformation_cache(state_name, transformation_output_mode)
+    subroutine open_transformation_cache(cache_path, transformation_output_mode)
         use angular_cache_encoding, only: require_angular_cache_encoding
         use atomic_calculation_state, only: electron_count
         use csf_descriptor_reader, only: loaded_csf_basis_id
@@ -1686,16 +1692,14 @@ contains
         use transition_basis_blocks, only: transition_block_count, transition_csf_counts_by_block, &
             transition_level_counts_by_block, transition_two_j_by_block
 
-        character(*), intent(in) :: state_name
+        character(*), intent(in) :: cache_path
         integer, intent(in) :: transformation_output_mode
-        character(:), allocatable :: cache_path
         character(len(transformation_signature)) :: cached_signature
         character(len(loaded_csf_basis_id)) :: cached_basis_id
         integer :: cache_io_status, block_index, cached_label_convention, expected_dimensions(4), expected_block_record(4), &
             cached_metadata(4)
 
         call require_angular_cache_encoding()
-        cache_path = trim(state_name)//".lsj.transform.cache"
         expected_dimensions = [electron_count, csf_count, orbital_count, transition_block_count]
         if (transformation_output_mode == 1) then
             call transformation_writer%open_staged(cache_path,exclusive_target=.true.)
@@ -1845,8 +1849,9 @@ contains
     !        setLS.
     !
     subroutine run_ls_coupling_conversion
+        use jj2lsj_profile, only: profile_finish
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
         use eigenstate_expansions,          only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use orbital_csf_basis,           only: csf_count
@@ -1858,6 +1863,7 @@ contains
         implicit none (type, external)
 
         ! Local declarations
+        type(conversion_run) :: run
         integer :: jj_csf_index, component_rank, leading_ls_count, j_text_length,symmetry_block_index,write_csf_list, &
             write_ls_expansion,write_unique_labels,transformation_output_mode
         integer :: level_index, displayed_jj_count, selection_index, label_length
@@ -1886,7 +1892,7 @@ contains
         reported_sms = zero;   reported_g_j = zero;   reported_ls_g_j = zero;    wrote_first_level = 0
         call read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
             write_csf_list,write_ls_expansion,write_unique_labels, &
-            transformation_output_mode)
+            transformation_output_mode,run)
         allocate(retained_csf_mask(csf_count))
         csf_count_int64 = csf_count
         do  symmetry_block_index = 1, transition_block_count
@@ -1982,7 +1988,7 @@ contains
                     call transform_asf_to_ls                                             &
                         (ranked_csf_indices(1),retained_csf_mask,level_counts_by_block(symmetry_block_index), &
                             symmetry_block_index,selected_global_levels,&
-                        first_csf_index,last_csf_index,transformation_output_mode)
+                        first_csf_index,last_csf_index,transformation_output_mode,run%row_threads)
                     call profile_emit("transform",phase_start,symmetry_block_index)
                     allocate(rankings(level_counts_by_block(symmetry_block_index)))
                     post_worker_count_used=post_worker_count(level_counts_by_block(symmetry_block_index))
@@ -2063,21 +2069,14 @@ contains
                 end do
                 call profile_emit("ls_rank_gather",phase_start,symmetry_block_index,level_index,asf_set_ls%csf_set_ls%ls_csf_count)
                 phase_start=profile_time()
-                if(limit_omitted_weight == 1) then
-                    if (level_index > 1 .and. (ls_weight_sum*100.0_real64+abs(max_omitted_percent)) <= 100.0_real64) then
-                        write (error_unit,"(A,F5.0,A)")   &
-                            "Attention!!!  The program not reach the accuracy",max_omitted_percent," %"
-                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
-                        write (error_unit, *) ""
-                    end if
-                else
-                    if (level_index > 1 .and. abs(ls_weight_sum) > 1.001_real64) then
-                        write (error_unit, *) "Attention!!!  The sum of weights is bigger then 1.0001"
-                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
-                    end if
-                    if (level_index > 1 .and.  abs(ls_weight_sum) < 0.998_real64) then
-                        write (error_unit, *) "Attention!!!  The sum of weights is little then .998"
-                        write (error_unit, '(1x,a,i0,1x,es0.16e3)') "level, sum of weights in LSJ = ",level_index,ls_weight_sum
+                if (level_index > 1) then
+                    if (limit_omitted_weight == 1) then
+                        if (ls_weight_sum*100.0_real64+abs(max_omitted_percent) <= 100.0_real64) &
+                            call run%weight_warning("Omitted weight exceeds the requested limit", level_index, ls_weight_sum)
+                    else if (abs(ls_weight_sum) > 1.001_real64) then
+                        call run%weight_warning("Absolute weight sum exceeds 1.001", level_index, ls_weight_sum)
+                    else if (abs(ls_weight_sum) < 0.998_real64) then
+                        call run%weight_warning("Absolute weight sum below 0.998", level_index, ls_weight_sum)
                     end if
                 end if
                 reported_ls_count = ls_csf_count;   leading_ls_count = 0
@@ -2192,7 +2191,8 @@ contains
         if (ls_expansion_unit /= -1) call close_output(ls_expansion_unit, "JJ2LSJ ls expansion unit")
         ls_expansion_unit = -1
         deallocate(jj_intermediate_two_j)
-        return
+        call profile_finish()
+        call run%finish_conversion(transformation_output_mode)
     end subroutine run_ls_coupling_conversion
 
     !     Encording all CSF in LS - coupling.
@@ -2296,7 +2296,7 @@ contains
         character(len=4), pointer :: shell_j_labels(:), intermediate_j_labels(:)
         character(len=4)                        :: formatted_j
         character(len=2)                        :: principal_n_text
-        character(len=4), pointer ::  orbital_labels(:)
+        character(len=4), allocatable :: orbital_labels(:)
         integer :: orbital_l
 
         occupied_orbital_count = 0
@@ -2314,7 +2314,7 @@ contains
                     shell_j_labels(occupied_orbital_count) = formatted_j(1:text_length)
                 end if
                 if (jj_intermediate_two_j(orbital_index,csf_index) == 0) then
-                    intermediate_j_labels(occupied_orbital_count) = "     "
+                    intermediate_j_labels(occupied_orbital_count) = ""
                 else
                     call format_half_integer(jj_intermediate_two_j(orbital_index,csf_index),formatted_j,text_length)
                     intermediate_j_labels(occupied_orbital_count) =  formatted_j(1:text_length)
@@ -2335,7 +2335,7 @@ contains
                 orbital_labels(occupied_orbital_index)(4:4) = "-"
             end if
         end do
-        write(output_unit,'(4x,i9,")",6(a4,"(",i2,")",2x),:,/,(14x,6(a4,"(",i2,")",2x)))') &
+        write(output_unit,'(3x,i10,")",6(a4,"(",i2,")",2x),:,/,(14x,6(a4,"(",i2,")",2x)))') &
                 csf_number_local,(orbital_labels(occupied_orbital_index), &
             csf_occupation(occupied_orbital_indices(occupied_orbital_index),csf_index),occupied_orbital_index=1, &
                 occupied_orbital_count)

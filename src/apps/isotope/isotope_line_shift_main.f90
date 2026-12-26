@@ -1,18 +1,21 @@
 ! Combine two ISOTOPE state reports and nuclear data into a line isotope shift.
 program isotope_line_shift_main
-    use terminal_output, only: write_line, startup_rule
-    use input_error_handling, only: flush_answer_prompt
+    use terminal_output, only: startup_rule
+    use run_report, only: terminal_report, stage_input, stage_output
+    use input_error_handling, only: flush_answer_prompt, fail_input_answer
     ! Module dependencies
     use calculation_state_files, only: state_name_length, state_pair_output_path, read_state_pair, &
         isotope_shift_report_path, lsj_label_path
-    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
+    use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use nucleus_data_format, only: nucleus_data, nucleus_data_filename
     use nucleus_data_input, only: load_nucleus_data
-    use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
+    use run_timer, only: begin_run_timer, finish_run_timer
     use program_banners, only: isotope_line_shift_startup
     implicit none (type, external)
-    integer :: isotope_shift_output_unit
+    type(terminal_report) :: report
+    integer :: isotope_shift_output_unit, input_status, close_status
+    character(512) :: close_message
     integer(int64) :: start_clock_count
     integer :: first_level_index,second_level_index,first_lsj_index,second_lsj_index,use_lsj_labels,max_label_length, &
         first_label_width,second_label_width
@@ -136,80 +139,23 @@ program isotope_line_shift_main
 
     ! Read the requested units and options.
     write(output_unit,*)
-    write(output_unit,*) "Default settings (y/n)?: "
-    call flush_answer_prompt()
-    read(*,*) default_settings_choice
-    write (output_unit, "(a)") ""
-    if(default_settings_choice/="y".and.default_settings_choice/="n") then
-        write(error_unit,*) 'Your input must be "y" or "n" (case sensitive). Try again!'
-        stop
-    end if
-
+    call read_choice("Default settings (y/n)?:", default_settings_choice, ["y","n"])
     call read_state_pair(first_state_name, second_state_name, roles=[character(11) :: "Upper state", "Lower state"])
+    call read_choice("Resulting isotope shifts from CI calculations (y/n)?:", ci_source_choice, ["y","n"])
+    call read_choice("Have electronic factors been calculated (y/n)?:", fitted_factors_choice, ["y","n"])
 
-    write(output_unit,*) "Resulting isotope shifts from CI calculations (y/n)?: "
-    call flush_answer_prompt()
-    read(*,*) ci_source_choice
-    write (output_unit, "(a)") ""
-    if(ci_source_choice/="y".and.ci_source_choice/="n") then
-        write(error_unit,*) 'Your input must be "y" or "n" (case sensitive). Try again!'
-        stop
-    end if
-
-    write(output_unit,*) "Have electronic factors been calculated (y/n)?: "
-    call flush_answer_prompt()
-    read(*,*) fitted_factors_choice
-    write (output_unit, "(a)") ""
-    if(fitted_factors_choice/="y".and.fitted_factors_choice/="n") then
-        write(error_unit,*) 'Your input must be "y" or "n" (case sensitive). Try again!'
-        stop
-    end if
-
-    if(default_settings_choice=="y") then
+    radial_moment_model_choice = "n"
+    if (default_settings_choice == "y") then
         report_mode = "both"
-        output_unit_name  = "GHz"
+        output_unit_name = "GHz"
         relativistic_mass_choice = "y"
-        radial_moment_model_choice = "n"
-    else if(default_settings_choice=="n") then
-        write(output_unit,*) "Compute IS parameters (para), IS energies (ener) or both (both)?: "
-        call flush_answer_prompt()
-        read(*,*) report_mode
-        write (output_unit, "(a)") ""
-        if(report_mode/="para".and.report_mode/="ener".and.report_mode/="both") then
-            write(error_unit,*) 'Your input must be "para", "ener" or "both" (case sensitive). Try again!'
-            stop
-        end if
-
-        write(output_unit,*) "Units (GHz, MHz or meV)?: "
-        call flush_answer_prompt()
-        read(*,*) output_unit_name
-        write (output_unit, "(a)") ""
-        if(output_unit_name/="GHz".and.output_unit_name/="MHz".and.output_unit_name/="meV") then
-            write(error_unit,*) 'Your input must be "GHz", "MHz", or "meV" (case sensitive). Try again!'
-            stop
-        end if
-
-        write(output_unit,*) "Use relativistically corrected mass shift parameters (y/n)?: "
-        call flush_answer_prompt()
-        read(*,*) relativistic_mass_choice
-        write (output_unit, "(a)") ""
-        if(relativistic_mass_choice/="y".and.relativistic_mass_choice/="n") then
-            write(error_unit,*) 'Your input must be "y" or "n" (case sensitive). Try again!'
-            stop
-        end if
-
-        if(report_mode=="ener".or.report_mode=="both") then
-            write(output_unit,*) "Use sophisticated model for radial moments (y/n)?: "
-            call flush_answer_prompt()
-            read(*,*) radial_moment_model_choice
-            write (output_unit, "(a)") ""
-            if(radial_moment_model_choice/="y".and.radial_moment_model_choice/="n") then
-                write(error_unit,*) 'Your input must be "y" or "n" (case sensitive). Try again!'
-                stop
-            end if
-        else if(report_mode=="para") then
-            radial_moment_model_choice = "n"
-        end if
+    else
+        call read_choice("Compute IS parameters (para), IS energies (ener) or both (both)?:", &
+            report_mode, ["para","ener","both"])
+        call read_choice("Units (GHz, MHz or meV)?:", output_unit_name, ["GHz","MHz","meV"])
+        call read_choice("Use relativistically corrected mass shift parameters (y/n)?:", relativistic_mass_choice, ["y","n"])
+        if (report_mode /= "para") call read_choice("Use sophisticated model for radial moments (y/n)?:", &
+            radial_moment_model_choice, ["y","n"])
     end if
 
     if ((report_mode=="ener").or.(report_mode=="both")) then
@@ -217,33 +163,40 @@ program isotope_line_shift_main
             write(output_unit,*) "Data for isotope 1"
             write(output_unit,*) "Enter mass(amu),rms radius, t, omega, b20, b40: "
             call flush_answer_prompt()
-            read(*,*) isotope_1_mass_u,isotope_1_rms_radius_fm,isotope_1_skin_thickness_fm,isotope_1_fermi_omega, &
+            read(*,*,iostat=input_status) &
+                isotope_1_mass_u,isotope_1_rms_radius_fm,isotope_1_skin_thickness_fm,isotope_1_fermi_omega, &
                 isotope_1_beta20,isotope_1_beta40
+            if (input_status /= 0) call fail_input_answer(input_status, "isotope 1 mass and parameters")
             write (output_unit, "(a)") ""
             write(output_unit,*) "Data for isotope 2"
             write(output_unit,*) "Enter mass(amu),rms radius, t, omega, b20, b40: "
             call flush_answer_prompt()
-            read(*,*) isotope_2_mass_u,isotope_2_rms_radius_fm,isotope_2_skin_thickness_fm,isotope_2_fermi_omega, &
+            read(*,*,iostat=input_status) &
+                isotope_2_mass_u,isotope_2_rms_radius_fm,isotope_2_skin_thickness_fm,isotope_2_fermi_omega, &
                 isotope_2_beta20,isotope_2_beta40
+            if (input_status /= 0) call fail_input_answer(input_status, "isotope 2 mass and parameters")
             write (output_unit, "(a)") ""
         else if(radial_moment_model_choice=="n") then
             write(output_unit,*) "Mass of isotope 1 (in amu)?: "
             call flush_answer_prompt()
-            read(*,*) isotope_1_mass_u
+            read(*,*,iostat=input_status) isotope_1_mass_u
+            if (input_status /= 0) call fail_input_answer(input_status, "isotope 1 mass and parameters")
             write (output_unit, "(a)") ""
             write(output_unit,*) "Mass of isotope 2 (in amu)?: "
             call flush_answer_prompt()
-            read(*,*) isotope_2_mass_u
+            read(*,*,iostat=input_status) isotope_2_mass_u
+            if (input_status /= 0) call fail_input_answer(input_status, "isotope 2 mass and parameters")
             write (output_unit, "(a)") ""
             write(output_unit,*) "d<r^2> (isotope 1 - isotope 2) (in fm^2)?: "
             call flush_answer_prompt()
-            read(*,*) input_delta_r2_fm2
+            read(*,*,iostat=input_status) input_delta_r2_fm2
+            if (input_status /= 0) call fail_input_answer(input_status, "isotope radius difference")
             write (output_unit, "(a)") ""
             ordered_delta_r2_fm2 = input_delta_r2_fm2
             if (isotope_1_mass_u < isotope_2_mass_u) ordered_delta_r2_fm2 = -input_delta_r2_fm2
         end if
-        if (.not. (isotope_1_mass_u > 0.0_real64 .and. isotope_2_mass_u > 0.0_real64)) error stop &
-            "isotope-line-shift: isotope masses must be positive"
+        if (.not. (isotope_1_mass_u > 0.0_real64 .and. isotope_2_mass_u > 0.0_real64)) &
+            call input_failure("isotope masses must be positive")
         ordered_inverse_mass_difference = -abs(isotope_2_mass_u-isotope_1_mass_u)/(isotope_1_mass_u*isotope_2_mass_u)
     end if
 
@@ -253,9 +206,6 @@ program isotope_line_shift_main
     second_lsj_path = lsj_label_path(second_state_name, ci_source_choice == "y")
     first_isotope_report_path = isotope_shift_report_path(first_state_name, ci_source_choice == "y")
     second_isotope_report_path = isotope_shift_report_path(second_state_name, ci_source_choice == "y")
-    call write_run_stage("Input")
-    call write_line(output_unit, "  Upper report      "//first_isotope_report_path)
-    call write_line(output_unit, "  Lower report      "//second_isotope_report_path)
     if(ci_source_choice=="y") then
         line_shift_report_path = state_pair_output_path(first_state_name, second_state_name, ".cifi")
     else
@@ -283,7 +233,36 @@ program isotope_line_shift_main
     second_lsj_count = 0
     inquire(file=first_lsj_path, exist=first_lsj_exists)
     inquire(file=second_lsj_path, exist=second_lsj_exists)
+    call report%stage(stage_input)
+    call report%field("Upper report", first_isotope_report_path)
+    call report%field("Lower report", second_isotope_report_path)
+    call report%field("Mixing source", merge("CI   ", "MCDHF", ci_source_choice == "y"))
+    call report%field("Report mode", report_mode)
+    call report%field("Units", output_unit_name)
+    call report%field("Fitted factors", merge("Yes", "No ", has_fitted_field_factors == 1))
+    call report%field("Relativistic MS", merge("Yes", "No ", use_relativistic_mass_terms == 1))
+    if (report_mode /= "para") then
+        call input_value("Mass 1 (u)", isotope_1_mass_u)
+        call input_value("Mass 2 (u)", isotope_2_mass_u)
+        if (radial_moment_model_choice == "y") then
+            call report%field("Radial moments", "Nuclear model")
+            call input_value("RMS 1 (fm)", isotope_1_rms_radius_fm)
+            call input_value("RMS 2 (fm)", isotope_2_rms_radius_fm)
+            call input_value("t 1 (fm)", isotope_1_skin_thickness_fm)
+            call input_value("t 2 (fm)", isotope_2_skin_thickness_fm)
+            call input_value("Omega 1", isotope_1_fermi_omega)
+            call input_value("Omega 2", isotope_2_fermi_omega)
+            call input_value("Beta20 1", isotope_1_beta20)
+            call input_value("Beta20 2", isotope_2_beta20)
+            call input_value("Beta40 1", isotope_1_beta40)
+            call input_value("Beta40 2", isotope_2_beta40)
+        else
+            call input_value("d<r^2> (fm^2)", input_delta_r2_fm2)
+        end if
+    end if
     if(first_lsj_exists.and.second_lsj_exists) then
+        call report%field("Upper LSJ", first_lsj_path)
+        call report%field("Lower LSJ", second_lsj_path)
         use_lsj_labels = 1
         call read_lsj_report(first_lsj_path,first_lsj_count,first_lsj_level_numbers,first_lsj_j_text,first_lsj_parities, &
             first_lsj_labels,first_label_width)
@@ -934,11 +913,61 @@ program isotope_line_shift_main
         end do
     end if
     write(isotope_shift_output_unit,*)
-    close(isotope_shift_output_unit)
-    call write_run_stage("Output")
-    call write_line(output_unit, "  Line shifts       "//line_shift_report_path)
+    close(isotope_shift_output_unit, iostat=close_status, iomsg=close_message)
+    if (close_status /= 0) call io_failure(stage_output, line_shift_report_path, close_message)
+    call report%output("Line shifts", line_shift_report_path)
     call finish_run_timer (start_clock_count)
 contains
+    subroutine read_choice(prompt, answer, choices)
+        character(*), intent(in) :: prompt, choices(:)
+        character(*), intent(out) :: answer
+        integer :: status
+
+        write(output_unit, "(a)") prompt
+        call flush_answer_prompt()
+        answer = ""
+        read(*,*,iostat=status) answer
+        if (status /= 0) call fail_input_answer(status, prompt)
+        write(output_unit, "(a)") ""
+        if (.not. any(answer == choices)) call input_failure("Invalid case-sensitive answer for "//prompt)
+    end subroutine
+
+    subroutine input_value(label, value)
+        character(*), intent(in) :: label
+        real(real64), intent(in) :: value
+        character(32) :: text
+
+        write(text, "(g0)") value
+        call report%field(label, text)
+    end subroutine
+
+    subroutine input_failure(message)
+        character(*), intent(in) :: message
+        call report%error(stage_input, "isotope-line-shift: "//message)
+        error stop 1, quiet=.true.
+    end subroutine
+
+    subroutine io_failure(stage, path, message)
+        character(*), intent(in) :: stage, path, message
+        call report%error(stage, "isotope-line-shift: "//trim(path)//": "//trim(message))
+        error stop 1, quiet=.true.
+    end subroutine
+
+    subroutine open_report(unit, path, writing)
+        integer, intent(out) :: unit
+        character(*), intent(in) :: path
+        logical, intent(in) :: writing
+        integer :: status
+        character(512) :: message
+
+        if (writing) then
+            open(newunit=unit, file=path, action="write", status="replace", iostat=status, iomsg=message)
+            if (status /= 0) call io_failure(stage_output, path, message)
+        else
+            open(newunit=unit, file=path, action="read", status="old", iostat=status, iomsg=message)
+            if (status /= 0) call io_failure(stage_input, path, message)
+        end if
+    end subroutine
 
     pure function linearity_discrepancy(leading_factor,higher_order_factor,reference_leading_factor, &
         reference_higher_order_factor) result(discrepancy_per_mille)
@@ -960,7 +989,7 @@ contains
     end function linearity_discrepancy
 
     subroutine write_reference_isotope_data(nucleus_file_path, line_shift_report_path, nuclear_charge)
-        use input_error_handling, only: open_required_file
+
         character(*), intent(in) :: nucleus_file_path, line_shift_report_path
         real(real64), intent(out) :: nuclear_charge
         type(nucleus_data) :: reference_nucleus
@@ -979,8 +1008,7 @@ contains
             call fermi_nuclear_distribution(fermi_half_density_radius_fm, fermi_skin_thickness_fm, &
                 0.0_real64, 0.0_real64, 0.0_real64, 1, reference_radial_moments)
         end if
-        call open_required_file(isotope_shift_output_unit, line_shift_report_path, &
-            action="write", status="replace")
+        call open_report(isotope_shift_output_unit, line_shift_report_path, .true.)
         write(isotope_shift_output_unit,*)
         write(isotope_shift_output_unit,"(a)") " REFERENCE ISOTOPE DATA FROM ISODATA"
         write(isotope_shift_output_unit,"(a,f10.6)") " Atomic number: ", nuclear_charge
@@ -1003,7 +1031,7 @@ contains
 
         do
             read(report_unit,"(a)",iostat=read_status) record
-            if (read_status /= 0) error stop "isotope-line-shift: reading "//section_name//" in "//trim(report_path)
+            if (read_status /= 0) call input_failure("reading "//section_name//" in "//trim(report_path))
             if (len_trim(record) /= 0) return
         end do
     end subroutine next_report_line
@@ -1014,7 +1042,7 @@ contains
         character(200) :: record
 
         call next_report_line(report_unit,report_path,heading,record)
-        if (index(record,heading) == 0) error stop "isotope-line-shift: expected "//heading//" in "//trim(report_path)
+        if (index(record,heading) == 0) call input_failure("expected "//heading//" in "//trim(report_path))
     end subroutine expect_heading
 
     subroutine expect_field_units(report_unit,report_path,unit_labels)
@@ -1027,8 +1055,8 @@ contains
         record = adjustl(record)
         do column_index=1,size(unit_labels)
             label_position = index(record,trim(unit_labels(column_index)))
-            if (label_position /= 1) error stop "isotope-line-shift: expected "//trim(unit_labels(column_index))//" in "// &
-                trim(report_path)
+            if (label_position /= 1) call input_failure("expected "//trim(unit_labels(column_index))//" in "// &
+                trim(report_path))
             record = adjustl(record(len_trim(unit_labels(column_index))+1:))
         end do
     end subroutine expect_field_units
@@ -1038,19 +1066,19 @@ contains
         real(real64), intent(out) :: field_values(:)
         integer :: field_index, field_start, parse_status
 
-        if (len_trim(record) < 20+20*size(field_values)) error stop "isotope-line-shift: incomplete "//section_name//" in "// &
-            trim(report_path)
+        if (len_trim(record) < 20+20*size(field_values)) call input_failure("incomplete "//section_name//" in "// &
+            trim(report_path))
         do field_index=1,size(field_values)
             field_start = 21+20*(field_index-1)
-            if (record(field_start:field_start+19) == "") error stop "isotope-line-shift: missing "//section_name// &
-                " value in "//trim(report_path)
+            if (record(field_start:field_start+19) == "") call input_failure("missing "//section_name// &
+                " value in "//trim(report_path))
             read(record(field_start:field_start+19),"(e20.10)",iostat=parse_status) field_values(field_index)
-            if (parse_status /= 0) error stop "isotope-line-shift: invalid "//section_name//" in "//trim(report_path)
-            if (.not.ieee_is_finite(field_values(field_index))) error stop "isotope-line-shift: nonfinite "//section_name// &
-                " in "//trim(report_path)
+            if (parse_status /= 0) call input_failure("invalid "//section_name//" in "//trim(report_path))
+            if (.not.ieee_is_finite(field_values(field_index))) call input_failure("nonfinite "//section_name// &
+                " in "//trim(report_path))
             ! Fortran E editing also accepts D and implicit exponents on input.
-            if (index(record(field_start:field_start+19),"E") == 0) error stop &
-                "isotope-line-shift: expected E exponent for "//section_name//" in "//trim(report_path)
+            if (index(record(field_start:field_start+19),"E") == 0) &
+                call input_failure("expected E exponent for "//section_name//" in "//trim(report_path))
         end do
     end subroutine read_report_values
 
@@ -1066,16 +1094,16 @@ contains
 
         call next_report_line(report_unit,report_path,section_name,record)
         read(record,"(i4,a11)",iostat=parse_status) level_number,level_symmetry
-        if (parse_status /= 0 .or. len_trim(record(:4)) == 0) error stop "isotope-line-shift: invalid level in "// &
-            section_name//" in "//trim(report_path)
+        if (parse_status /= 0 .or. len_trim(record(:4)) == 0) call input_failure("invalid level in "// &
+            section_name//" in "//trim(report_path))
         call read_report_values(record,report_path,section_name,field_values)
         if (require_atomic_units .and. adjustl(record(21+20*size(field_values):)) /= "(a.u.)") &
-            error stop "isotope-line-shift: expected atomic units for "//section_name//" in "//trim(report_path)
+            call input_failure("expected atomic units for "//section_name//" in "//trim(report_path))
     end subroutine read_state_row
 
     subroutine read_isotope_shift_report(report_path,output_unit_name,has_fitted_field_factors,use_relativistic_mass_terms, &
         level_count,level_numbers,level_symmetries,energies_hartree,nms_factors,sms_factors,mass_factors,field_data)
-            use input_error_handling, only: open_required_file
+
         implicit none (type, external)
 
         ! Arguments
@@ -1101,20 +1129,19 @@ contains
         case ("meV")
             ghz_to_output = 1.0_real64/mev_to_ghz
         case default
-            error stop "isotope-line-shift: unsupported output unit "//trim(output_unit_name)
+            call input_failure("unsupported output unit "//trim(output_unit_name))
         end select
         mass_term_index = 1
         if (use_relativistic_mass_terms == 1) mass_term_index = 3
 
-        call open_required_file(report_unit, report_path, &
-            action="read", status="old")
+        call open_report(report_unit, report_path, .false.)
         call next_report_line(report_unit,report_path,"eigenvalue count",level_count_record)
-        if (index(level_count_record,"Number of eigenvalues:") == 0) error stop &
-            "isotope-line-shift: missing eigenvalue count in "//trim(report_path)
+        if (index(level_count_record,"Number of eigenvalues:") == 0) &
+            call input_failure("missing eigenvalue count in "//trim(report_path))
         read(level_count_record,"(24x,i3)",iostat=parse_status) level_count
-        if (parse_status /= 0) error stop "isotope-line-shift: invalid eigenvalue count in "//trim(report_path)
-        if (level_count < 1 .or. level_count > size(level_numbers)) error stop &
-            "isotope-line-shift: invalid eigenvalue count in "//trim(report_path)
+        if (parse_status /= 0) call input_failure("invalid eigenvalue count in "//trim(report_path))
+        if (level_count < 1 .or. level_count > size(level_numbers)) &
+            call input_failure("invalid eigenvalue count in "//trim(report_path))
         call expect_heading(report_unit,report_path,"Energy")
         do level_index=1,level_count
             call read_state_row(report_unit,report_path,"energy",energies_hartree(level_index:level_index), &
@@ -1131,8 +1158,8 @@ contains
                 call read_state_row(report_unit,report_path,mass_operator_names(mass_operator_index),row_mass_terms, &
                     row_level_number,row_level_symmetry,.true.)
                 if (row_level_number /= level_numbers(level_index) .or. row_level_symmetry /= level_symmetries(level_index)) &
-                    error stop "isotope-line-shift: mismatched "//mass_operator_names(mass_operator_index)// &
-                    " level in "//trim(report_path)
+                    call input_failure("mismatched "//mass_operator_names(mass_operator_index)// &
+                    " level in "//trim(report_path))
                 call read_mass_shift(report_unit,report_path,mass_operator_names(mass_operator_index),row_mass_terms)
                 if (mass_operator_index == 1) then
                     nms_factors(level_index) = row_mass_terms(mass_term_index)*ghz_to_output
@@ -1147,8 +1174,8 @@ contains
         do level_index=1,level_count
             call read_state_row(report_unit,report_path,"contact density",field_data(1:1,level_index),row_level_number, &
                 row_level_symmetry,.false.)
-            if (row_level_number /= level_numbers(level_index) .or. row_level_symmetry /= level_symmetries(level_index)) error &
-                stop "isotope-line-shift: mismatched density level in "//trim(report_path)
+            if (row_level_number /= level_numbers(level_index) .or. row_level_symmetry /= level_symmetries(level_index)) &
+                call input_failure("mismatched density level in "//trim(report_path))
             field_data(2:6,level_index) = 0.0_real64
         end do
         if (has_fitted_field_factors == 1) then
@@ -1158,7 +1185,7 @@ contains
                 call read_state_row(report_unit,report_path,"field factors",field_data(1:4,level_index),row_level_number, &
                     row_level_symmetry,.false.)
                 if (row_level_number /= level_numbers(level_index) .or. row_level_symmetry /= level_symmetries(level_index)) &
-                    error stop "isotope-line-shift: mismatched field level in "//trim(report_path)
+                    call input_failure("mismatched field level in "//trim(report_path))
             end do
             call expect_heading(report_unit,report_path,"electronic factors")
             call expect_field_units(report_unit,report_path,["F0VED0 (GHz/fm^2)","F0VED1 (GHz/fm^4)"])
@@ -1166,7 +1193,7 @@ contains
                 call read_state_row(report_unit,report_path,"corrected field factors",field_data(5:6,level_index), &
                     row_level_number,row_level_symmetry,.false.)
                 if (row_level_number /= level_numbers(level_index) .or. row_level_symmetry /= level_symmetries(level_index)) &
-                    error stop "isotope-line-shift: mismatched corrected level in "//trim(report_path)
+                    call input_failure("mismatched corrected level in "//trim(report_path))
             end do
             field_data(:,:level_count) = field_data(:,:level_count)*ghz_to_output
         end if
@@ -1189,8 +1216,8 @@ contains
 
         ! Read the unit label on each row because levels can use different units.
         read(report_unit,"(a)",iostat=io_status,iomsg=io_message) record
-        if (io_status /= 0) error stop "isotope-line-shift: reading "//parameter_name//" in "//trim(report_path)//": "// &
-            trim(io_message)
+        if (io_status /= 0) call input_failure("reading "//parameter_name//" in "//trim(report_path)//": "// &
+            trim(io_message))
         call read_report_values(record,report_path,parameter_name,mass_terms_ghz_u)
         select case (adjustl(record(81:)))
         case ("(MHz u)")
@@ -1198,8 +1225,8 @@ contains
         case ("(GHz u)")
         ! Already in GHz u.
         case default
-            error stop "isotope-line-shift: unsupported "//parameter_name//" unit in "//trim(report_path)//" ["// &
-                trim(adjustl(record(81:)))//"]"
+            call input_failure("unsupported "//parameter_name//" unit in "//trim(report_path)//" ["// &
+                trim(adjustl(record(81:)))//"]")
         end select
     end subroutine read_mass_shift
 
@@ -1335,39 +1362,42 @@ contains
     end subroutine fermi_nuclear_distribution
 
     subroutine read_lsj_report(label_file_path,label_count,level_numbers,level_j_text,level_parities,level_labels,max_label_length)
-        use input_error_handling, only: open_required_file
+
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: iostat_end
         implicit none (type, external)
 
         ! Arguments and local declarations
         integer :: lsj_label_input_unit
-        integer :: label_index, label_count,level_numbers(500),max_label_length,io_status
+        integer :: label_index, label_count, level_numbers(500), max_label_length, io_status, level_number
         character(len=256) :: io_message
         character(len=4) :: level_j_text(500)
         character(len=1) :: level_parities(500)
-        character(len=10) :: level_j_parity_text(500)
+        character(len=10) :: level_j_parity_text
         character(len=36) :: label_record_prefix
 
         character(*), intent(in) :: label_file_path
         character(len=200) :: report_header
         character(len=200) :: level_labels(500)
 
-        call open_required_file(lsj_label_input_unit, label_file_path, &
-            action="read", status="old")
+        call open_report(lsj_label_input_unit, label_file_path, .false.)
 
         max_label_length = 0
-        read(lsj_label_input_unit,"(a)") report_header
+        read(lsj_label_input_unit,"(a)",iostat=io_status,iomsg=io_message) report_header
+        if (io_status /= 0) call io_failure(stage_input, label_file_path, io_message)
         label_index=1
         do
-            read(lsj_label_input_unit,"(i4,a10)",iostat=io_status,iomsg=io_message) level_numbers(label_index), &
-                level_j_parity_text(label_index)
+            read(lsj_label_input_unit,"(i4,a10)",iostat=io_status,iomsg=io_message) level_number, level_j_parity_text
             if (io_status == iostat_end) exit
-            if (io_status /= 0) error stop trim(io_message)
-            if(level_j_parity_text(label_index)(10:10)=="+".or.level_j_parity_text(label_index)(10:10)=="-") then
-                level_j_text(label_index) = level_j_parity_text(label_index)(1:4)
-                level_parities(label_index) = level_j_parity_text(label_index)(10:10)
-                read(lsj_label_input_unit,"(a36,a)") label_record_prefix,level_labels(label_index)
+            if (io_status /= 0) call io_failure(stage_input, label_file_path, io_message)
+            if(level_j_parity_text(10:10)=="+".or.level_j_parity_text(10:10)=="-") then
+                if (label_index > size(level_numbers)) call input_failure("Too many LSJ levels in "//label_file_path)
+                level_numbers(label_index) = level_number
+                level_j_text(label_index) = level_j_parity_text(1:4)
+                level_parities(label_index) = level_j_parity_text(10:10)
+                read(lsj_label_input_unit,"(a36,a)",iostat=io_status,iomsg=io_message) &
+                    label_record_prefix, level_labels(label_index)
+                if (io_status /= 0) call io_failure(stage_input, label_file_path, io_message)
                 if(len(trim(level_labels(label_index)))>max_label_length) max_label_length = len(trim(level_labels(label_index)))
                 label_index = label_index + 1
             end if

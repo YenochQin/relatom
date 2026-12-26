@@ -2,9 +2,11 @@
 program isotope_main
     !  Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
-    use calculation_state_files, only: report_state_inputs, isotope_shift_report_path
-    use terminal_output, only: write_line
-    use run_timer, only: write_run_stage
+    use mixing_file_format, only: mixing_file
+    use property_report, only: report_property_inputs, finish_property_debug, finish_property_file
+    use run_report, only: terminal_report, stage_isotope
+    use calculation_file_units, only: summary_output_unit
+    use open_isotope_shift_angular_cache_interface, only: published_cache_path
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
     use program_banners, only: isotope_shift_banner, isotope_startup
@@ -37,6 +39,9 @@ program isotope_main
     use calculate_isotope_shifts_interface, only: calculate_isotope_shifts
     use prepare_isotope_calculation_interface, only: prepare_isotope_calculation
     implicit none (type, external)
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
+    logical :: higher_order
     logical   :: use_default_settings
     logical :: read_ci_mixing
     character(state_name_length+1) :: state_name
@@ -55,7 +60,6 @@ program isotope_main
     end if
 
     call read_state_name(state_name)
-    write (output_unit, *)
 
     read_ci_mixing = read_yes_no("Mixing coefficients from a CI calc.? (y/n)")
     if (read_ci_mixing) then
@@ -63,7 +67,6 @@ program isotope_main
     else
         mixing_file_kind = 1
     end if
-    write (output_unit, *)
 
     call configure_debug_output
     ! Initialize machine-dependent constants.
@@ -71,25 +74,27 @@ program isotope_main
     ! Initialize physical constants.
     call initialize_physical_constants
     ! Load the configuration state functions from the descriptor pair.
-    call report_state_inputs(state_name, mixing_file_kind == 0, output_unit)
     call load_angular_csf_basis(state_name,unused_core_subshell_count)
     ! Prepare the radial grid and load the orbitals.
     call read_nucleus_data(nucleus_data_filename)
     call prepare_isotope_calculation(state_name)
     ! Read the selected mixing coefficients.
 
-    call read_mixing_blocks(state_name,mixing_file_kind)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing)
     call open_summary_file(state_name,mixing_file_kind)
-    ! Record the input settings in the calculation report.
-    !
     ! Initialize the log-factorial table for angular algebra.
     call initialize_log_factorial_table
     ! Proceed with the RIS calculation
-    call write_run_stage("Isotope shifts", output_unit)
-    call calculate_isotope_shifts(state_name)
+    higher_order = read_yes_no("Compute higher order field shift electronic factors? (y/n)")
+    call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing, &
+        higher_order=higher_order)
+    call report%stage(stage_isotope)
+    call calculate_isotope_shifts(state_name, higher_order)
 
-    call write_run_stage("Output")
-    call write_line(output_unit, "  Isotope shifts    "//isotope_shift_report_path(state_name, mixing_file_kind == 0))
+    call finish_property_file(report, "Isotope shifts", summary_output_unit)
+    call report%output("One-body cache", published_cache_path(1))
+    call report%output("Two-body cache", published_cache_path(2))
+    call finish_property_debug(report)
     call finish_run_timer (start_clock_count, log_unit=output_unit)
     stop
 end  program isotope_main

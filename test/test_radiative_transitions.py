@@ -148,11 +148,12 @@ class Level(NamedTuple):
     parity: str
 
 
-CSV_COLUMNS = (
-    "upper_file upper_pos upper_j upper_parity lower_file lower_pos lower_j lower_parity energy "
-    "transition_rate_C gf_C line_strength_C transition_rate_B gf_B line_strength_B transition_type "
-    "wavelength_vacuum_angstrom wavelength_air_angstrom"
-).split()
+CSV_COLUMNS = [
+    "upper_file", "upper_pos", "upper_j", "upper_parity",
+    "lower_file", "lower_pos", "lower_j", "lower_parity", "energy",
+    "transition_rate_C", "gf_C", "line_strength_C", "transition_rate_B", "gf_B", "line_strength_B",
+    "transition_type", "wavelength_vacuum_angstrom", "wavelength_air_angstrom",
+]
 
 
 def read_report(path: Path, signed: bool) -> dict[tuple[Level, Level, str, str], Line]:
@@ -383,6 +384,13 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
         stderr = (work / (binary.name + ".stderr")).read_text()
         expected, other = (stderr, stdout) if diagnostic else (stdout, stderr)
         assert expected.count(message) == count and message not in other, (stdout, stderr)
+        listing = stdout.split("[Output]")[1].replace("\n" + " " * 20, "")
+        if diagnostic:
+            assert "Angular cache" in listing, listing
+            if launcher and count == 1:
+                assert "    Shards written  1 / 2" in listing, listing
+        else:
+            assert "Angular cache" not in listing, listing
         if launcher:
             # Single-shard failures below target only the last rank.
             for rank in range(ranks):
@@ -442,6 +450,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     )
     assert read_lines(report, False, signed) == strong
     assert not list(work.rglob("4.left.right.rtransition.*.angular.cache"))
+    assert "Angular cache" not in (work / (binary.name + ".stdout")).read_text().split("[Output]")[1]
     assert not list(work.rglob("*.cache.part*"))
 
 

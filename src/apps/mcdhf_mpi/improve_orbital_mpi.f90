@@ -11,7 +11,7 @@ contains
         maximum_orbital_damping,trace,control)
         ! Module dependencies
         use scf_iteration_output, only: write_orbital_update
-        use scf_report, only: report_trial_failure, report_radial_issue
+        use scf_report, only: report_trial_failure, report_radial_issue, report_failure
         use radial_status, only: radial_issue
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use rmcdhf_mcp_io, only: mcp_now, profile_stage
@@ -145,6 +145,7 @@ contains
         if (correlation_phase=="overlap".and.issue%stage=="") call check_phase_codes(phase_codes,issue)
         if (issue%stage/="") then
             if (mpi_rank==0) call report_radial_issue(issue,trace%iteration,trace%update)
+            if (mpi_rank==0) call report_failure("Invalid accepted orbital")
             call abort_radial_update()
         end if
         if (recording.and.enforce_orbital_orthogonality) call trace%stage(orbital_index,"orthogonalized")

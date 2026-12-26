@@ -4,7 +4,6 @@ program biorthtransform_mpi_main
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: output_unit
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use grasp_parameters,   only: max_orbitals, max_radial_points, max_path_length
     use calculation_input_defaults,       only: nondefault_options_flag, angular_output_dump_flag
@@ -15,6 +14,8 @@ program biorthtransform_mpi_main
     use biorthogonal_orbital_rotations,         only: initial_orbital_rotation_values, final_orbital_rotation_values
     use mpi_state, only: mpi_barrier, mpi_bcast, mpi_comm_world, mpi_error_code, mpi_integer, mpi_process_count, mpi_rank, &
         processor_name, processor_name_length
+    use run_report, only: terminal_report
+    use biorthogonal_state_files, only: report_biorthogonal_files
     use biorthogonal_state_files, only: report_pair_inputs, biorthogonal_pair, files_for_biorthogonal_pair, &
         begin_biorthogonal_output, complete_biorthogonal_output
     use mpi_f08, only: mpi_success
@@ -78,6 +79,8 @@ program biorthtransform_mpi_main
     logical :: use_default_settings
     logical :: dump_angular_data
     logical :: read_ci_mixing
+    type(terminal_report) :: report
+    integer :: written(2)
     character(state_name_length+1) :: state_names(2)
     character(:), allocatable :: nucleus_file_path
     character(max_path_length) :: startup_directory, permanent_directory, rank_scratch_root
@@ -140,15 +143,16 @@ program biorthtransform_mpi_main
     call initialize_radial_stencil_weights
     ! Resolve the input paths and prepare output for the transformed orbitals and mixing coefficients.
     call read_mpi_state_pair(state_names)
+    state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, trim(startup_directory))
     if (state_names(1) == state_names(2)) then
+        if (mpi_rank == 0) call report_pair_inputs(report, state_pair, state_names, include_transformed=.false.)
         if (mpi_rank == 0) write(output_unit, "(a)") &
             "Same state on both sides. Use the original orbital and mixing files."
         call finish_mpi_application (mpi_rank, start_clock_count)
         stop
     end if
-    state_pair = files_for_biorthogonal_pair(state_names, mixing_file_kind == 0, trim(startup_directory))
-    if (mpi_rank == 0) call report_pair_inputs(state_pair, state_names, include_transformed=.false.)
     if (mpi_rank == 0) call select_biorthogonal_symmetries()
+    if (mpi_rank == 0) call report_pair_inputs(report, state_pair, state_names, include_transformed=.false.)
     call mpi_bcast(restrict_j_symmetries_flag, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
     if (restrict_j_symmetries_flag == 1) then
         call mpi_bcast(selected_initial_j_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
@@ -219,8 +223,7 @@ program biorthtransform_mpi_main
     call load_csf_basis_mpi(state_path_prefixes(1), unused_core_subshell_count, basis_pool)
     call basis_pool%bind()
     call initialize_log_factorial_table
-    if (mpi_rank == 0) call write_run_stage("Biorthogonal transformation")
-    call write_biorthogonal_mcp(state_names(1), 1)
+    call write_biorthogonal_mcp(state_names(1), 1, written(1))
     block
         type(occupation_table) :: occupations
         call prepare_occupations(occupations, 1, mpi_rank, mpi_process_count)
@@ -232,7 +235,7 @@ program biorthtransform_mpi_main
     ! Prepare angular coefficients and counter-transform the final state's mixing coefficients.
     call load_csf_basis_mpi(state_path_prefixes(2), unused_core_subshell_count, basis_pool)
     call basis_pool%bind()
-    call write_biorthogonal_mcp(state_names(2), 2)
+    call write_biorthogonal_mcp(state_names(2), 2, written(2))
     block
         type(occupation_table) :: occupations
         call prepare_occupations(occupations, 2, mpi_rank, mpi_process_count)
@@ -244,6 +247,7 @@ program biorthtransform_mpi_main
     call mpi_barrier(mpi_comm_world, mpi_error_code)
     if (mpi_error_code /= mpi_success) call fail_input_io_mpi(mpi_error_code, -1, "Completing both biorthogonal states")
     if (mpi_rank == 0) call complete_biorthogonal_output(state_pair, state_names, csf_basis_ids, abort_input_mpi)
+    if (mpi_rank == 0) call report_biorthogonal_files(report, state_pair, state_names, written, mpi_process_count)
     call finish_mpi_application (mpi_rank, start_clock_count)
     stop
 end program biorthtransform_mpi_main

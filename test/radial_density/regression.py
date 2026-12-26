@@ -19,8 +19,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from native_fixture import descriptors, write_radial_stream
 from mixing_stream import Block, read_stream, write_stream
+from native_fixture import descriptors, write_radial_stream
 from test_biorthogonal_states import orbital_values
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rmcdhf"))
@@ -145,8 +145,18 @@ def run(
     (folder / "run.log").write_text(output)
     if success:
         assert result.returncode == 0 and "Calculation Completed :" in output, output
+        if "--help" not in command and any(Path(item).name in {"radial-density", "radial-density_mpi"} for item in command):
+            _, confirmed = result.stdout.split("[Input]")
+            inputs, stage = confirmed.split("[Radial density]")
+            progress, files = stage.split("[Output]")
+            assert "Orbital ordering" in inputs and inputs.count("Mixing file blocks") == 1
+            assert "How do you want to order" not in confirmed
+            assert "Radial density: CSF " in progress and "Radial density complete (" in progress
+            assert "  Density " in files and "  Natural orbitals " in files
+            assert ".natural-orbitals" in files.replace("\n" + " " * 20, "")
     else:
         assert result.returncode != 0, output
+        assert "[Output]" not in result.stdout
     return output
 
 

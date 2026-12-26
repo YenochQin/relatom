@@ -41,13 +41,13 @@ contains
         character(512) :: message
         integer :: status
         call open_angular_sparse_file(path,self%file,status,message)
-        if (status /= 0) call fail_file_io("Open "//path,status,message)
+        if (status /= 0) call fail_file_io("Error [Input] Open "//path,status,message)
         associate(h=>self%file%header)
             if (h%rank /= rank .or. h%rank_count /= ranks .or. h%orbital_radix /= orbital_index_radix .or. &
                 h%block_count > maximum_blocks .or. h%orbital_count > max_orbitals .or. &
                 h%csf_count >= huge(0) .or. h%electron_count > huge(0) .or. h%max_multipole_rank > 67 .or. &
                 transfer(h%cutoff,0_int64) /= transfer(angular_threshold,0_int64)) &
-                call fail_file_io("Open "//path,0,"Incompatible rank, dimensions, radix or cutoff")
+                call fail_file_io("Error [Input] Open "//path,0,"Incompatible rank, dimensions, radix or cutoff")
             self%basis_id = h%basis_sha256
         end associate
         self%block = 0

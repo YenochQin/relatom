@@ -1,12 +1,12 @@
 """Check the installed-command contract with a GRASP case and small native mixing streams."""
 
-from pathlib import Path
 import errno
 import re
 import shutil
 import struct
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unicodedata import east_asian_width
 
@@ -28,10 +28,16 @@ def label(ordinal: int, j: str, parity: str, energy: float, configuration: str) 
 
 
 def run(binary: Path, *files: Path | str, stdin: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.run([binary, *files], input=stdin, text=True, capture_output=True, check=False, timeout=5)
+    result = subprocess.run([binary, *files], input=stdin, text=True, capture_output=True, check=False, timeout=5)
+    if result.returncode:
+        assert "[Output]" not in result.stdout and "[Results]" not in result.stdout
+        result.stderr = result.stderr.replace("\n  ", "")
+    return result
 
 
 def table(stdout: str) -> str:
+    assert stdout.count("[Input]") == stdout.count("[Results]") == 1 and "[Output]" not in stdout
+    assert stdout.rfind("Name of state:") < stdout.index("[Input]") < stdout.index("[Results]")
     start = stdout.index("\n Energy levels for ...\n")
     end = stdout.index("\nDate and Time:", start)
     for line in stdout.splitlines():
@@ -42,8 +48,8 @@ def table(stdout: str) -> str:
 def logical_paths(output: str, *paths: Path) -> str:
     """Reassemble only wrapped paths, retaining all characters including blanks."""
     for path in sorted(paths, key=lambda item: -len(str(item))):
-        pattern = r"\n?".join(map(re.escape, str(path)))
-        output = re.sub(pattern, lambda _: str(path), output)
+        pattern = r"(?:\n(?: {20})?)?".join(map(re.escape, str(path)))
+        output = re.sub(pattern, lambda _, name=str(path): name, output)
     return output
 
 
@@ -72,7 +78,7 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
                       "    orbital_count        = 16\n    electron_count       = 28\n"
                       f"  Level labels      {labels}\n")
     completion = rf"\nDate and Time: {timestamps}\n"
-    report = startup + mixing_summary + table(result.stdout)
+    report = startup + "\n[Input]\n" + mixing_summary + "\n[Results]\n" + table(result.stdout)
     assert re.fullmatch(re.escape(report) + completion, logical_paths(result.stdout, mixing, labels)), result.stdout
     combined = subprocess.run(
         [binary, mixing], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True, timeout=5
@@ -81,8 +87,9 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     exported = work / "export with spaces.level"
     export = run(binary, mixing, "--output", exported)
     assert export.returncode == 0 and not export.stderr, export
-    assert "Wrote energy levels to " + str(exported) in logical_paths(export.stdout, exported)
-    assert "No Pos  J " not in export.stdout
+    assert "[Output]\n  Energy levels     " + str(exported) in logical_paths(export.stdout, exported)
+    assert "[Results]" not in export.stdout and "No Pos  J " not in export.stdout
+    assert export.stdout.index("[Input]") < export.stdout.index("[Output]") < export.stdout.index("Date and Time:")
     assert exported.read_text() == table(result.stdout)
     assert len(real) == 9
     expected = [line.split() for line in (data / "test.level").read_text().splitlines()
@@ -201,7 +208,7 @@ def check_output_conflicts(binary: Path, work: Path) -> None:
     ):
         result = run(binary, "--output", target, *inputs, stdin=stdin)
         assert result.returncode != 0 and "output would overwrite input" in result.stderr, result
-        assert str(target) in result.stderr and "Wrote energy levels" not in result.stdout, result
+        assert str(target) in result.stderr, result
         assert all(path.read_bytes() == expected for path, expected in originals.items())
     assert linked_mix.is_symlink() and linked_mix.samefile(scf)
     assert linked_labels.samefile(ci_labels)
@@ -243,6 +250,7 @@ def check_invalid_files(binary: Path, data: Path, work: Path) -> None:
     assert missing_output.returncode != 0 and "--output requires a file path" in missing_output.stderr
     invalid_output = work / "missing directory" / "failed.level"
     failure = run(binary, data / "test.mix", "--output", invalid_output)
+    assert "Error [Output]" in failure.stderr
     assert failure.returncode != 0 and str(invalid_output) in failure.stderr and not invalid_output.exists(), failure
     untouched = work / "untouched.level"
     untouched.write_text("previous export")
@@ -299,6 +307,7 @@ def check_state_selection(binary: Path, work: Path) -> None:
         result = run(binary, stdin=f"{state}\n{choice}\n\n")
         assert rows(result) == expected and "Mixing coefficients from a CI calc.?" in result.stdout, result
     ambiguous = run(binary, state)
+    assert "Error [Input]" in ambiguous.stderr
     assert ambiguous.returncode != 0 and str(scf) in ambiguous.stderr and str(ci) in ambiguous.stderr
     scf.unlink()
     assert rows(run(binary, stdin=str(state))) == ci_rows

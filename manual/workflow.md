@@ -43,11 +43,44 @@ RelAtom 的径向文件使用 `RAD--WFN` 流，混合文件使用 `CSF--MIX` 流
 
 ## 终端输出与文件导出
 
-交互提示、进度、结果和计时写入标准输出，告警和错误写入标准错误。MPI 程序由 rank 0 报告共享进度，
-各进程分别报告本地缓存、续算和异常信息。检查作业时请保留两个输出流，并核对退出状态及预期结果文件。
+25 个应用目标均已接入[统一运行输出](../docs/implemented/design-0046-unified-runtime-output.md)。下面的顺序适用于计时程序，按需省略无关阶段。
+启动区列的是候选文件。核对本次产物时请看结束前的清单和实际文件。
 
-终端每行最多 80 个显示列。需要逐行解析能级表时，用 [`energy-levels --output FILE`](energy-levels.md)
-导出，每个能级在文件中保留一条完整记录。
+1. 启动标题、用途说明、`Start Calculation` 和适用的 `Input files`。MPI 程序还会显示节点或工作目录。
+2. 交互问题和选择所需的预览。确认后的输入放在 `[Input]`，依赖前一步结果的选项可在相应阶段询问。
+3. 各计算或检查阶段。SCF 等专用表留在所属阶段。独立终端结果表可使用 `[Results]`。
+4. `[Output]` 按角色列出本次写出的持久文件。没有新文件时可省略。只读复用的缓存属于输入。
+5. 计时程序以 `Calculation Completed` 和 `Wall time` 结束。核对退出码和实际产物。
+   对 [MCDHF](mcdhf.md) 还要读取停止原因，固定预算完成和迭代上限都可能正常退出。
+
+公共模板在阶段前留一空行。普通字段缩进两格，标签区 18 列，值和续行从第 21 列开始。
+标签占满或超过标签区时，值另起一行。默认报告按 80 显示列换行，保留长文件名。
+CI 的 `Davidson profile=` 参数分两行显示，显式 SCF 诊断记录可超过 80 列。
+
+交互、进度、结果和计时写标准输出。公共告警和错误在标准错误中以 `Warning [阶段]`、
+`Error [阶段]` 标识。请保留两个流。MPI 共享报告只由 rank 0 输出，分片可用 `<rank>` 表示。
+新接口为进程私有消息及其续行添加 `Rank N: ` 前缀。worker 静默时私有标准输出可能不可见，
+标准错误仍保留。已有续算和异常转发沿用各程序的约定。
+
+性质程序在 `[Input]` 列出已确认的状态、混合来源、光速、径向网格、微扰设置和混合块表。
+表中 `stored_block` 为文件中的块号，`block_csf` 和 `block_ASF` 分别为该块的 CSF 数和能级数。
+串行程序的非默认设置问答先于此摘要。交互运行 `gj_mpi`、`hyperfine_mpi`、`isotope_mpi` 时，
+默认设置问题应回答 `y`。回答 `n` 会在标准错误提示限制并提前停止，退出码仍为 0，
+没有 `Calculation Completed` 和 `[Output]`，不能据此视为计算成功。
+
+双正交和跃迁的 MPI 缓存模板中，`<scratch>` 为各进程的临时根目录，`<rank>` 为编号子目录。
+仅部分进程重建缓存时，`Shards written` 表示本次写出的分片数和总进程数。缓存全部命中或只用临时文件时，
+对应缓存不会列入 `[Output]`。
+
+结果表和轻量工具有以下约定。
+
+- [`energy-levels`](energy-levels.md) 默认在 `[Results]` 显示能级，对长构型使用 `  | ` 续行，以 `Date and Time:` 结束。
+  用 `--output FILE` 导出时，文件中每个能级保留一条完整记录，终端在 `[Output]` 列路径。
+- [`isotope-line-shift`](isotope-line-shift.md) 将数值表写入 `.fi` 或 `.cifi`，终端只列输入摘要和输出路径。
+- [`jj2lsj_omp`](jj2lsj.md) 在 `[LS coupling conversion]` 显示后端和逐块进度。
+  `[Output]` 只列实际生成的标签、可选报告和新写出的缓存。
+- [`wavefunction-quality inspect`](../src/apps/wavefunction-quality/README.md#退出码) 依次报告 `[Input]`、
+  `[Checks]`、`[Results]` 和 `[Output]`，没有计时块。退出 2 或 3 也可能写出报告，需核对 `summary.json`。
 
 ## 路径长度
 

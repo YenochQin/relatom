@@ -7,22 +7,20 @@ module read_mixing_blocks_interface
     public :: read_mixing_blocks
 contains
 
-    subroutine read_mixing_blocks(state_name, mixing_file_kind)
+    subroutine read_mixing_blocks(state_name, mixing_file_kind, input_file)
         ! Module dependencies
-        use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use mixing_file_format, only: validate_mixing_basis
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use calculation_state_files, only: mixing_input_path
         use density_parallel, only: density_fail, density_abort
+        use run_report, only: stage_input
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: int64
-        use atomic_calculation_state, only: electron_count
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
-        use orbital_csf_basis, only: csf_count, orbital_count
+        use orbital_csf_basis, only: csf_count
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
         implicit none (type, external)
@@ -36,7 +34,7 @@ contains
             block_csf_count, block_level_count, block_two_j_plus_one, block_parity_sign
         real(real64) :: csf_weighted_energy_shift
         character(:), allocatable :: mixing_file_path
-        type(mixing_file) :: input_file
+        type(mixing_file), intent(out) :: input_file
 
         mixing_file_path = mixing_input_path(state_name, mixing_file_kind == 0)
         call open_mixing_input(input_file, mixing_file_path, loaded_csf_basis_id)
@@ -45,8 +43,7 @@ contains
         total_level_count = input_file%level_count
         block_count = input_file%block_count
         if (int(total_csf_count,int64)*total_level_count > huge(csf_count)) &
-            call density_fail("Mixing vector size exceeds integer index capacity")
-        call report_mixing_counts(electron_count, total_csf_count, orbital_count, block_count, "orbital_count")
+            call density_fail("Mixing vector size exceeds integer index capacity", stage_input)
 
         ! Allocate level data and mixing vectors for the full CSF basis.
 
@@ -70,13 +67,10 @@ contains
         energy_shift_csf_count = 0
         csf_weighted_energy_shift = 0.0_real64
 
-        call report_mixing_heading(stored=.true.)
         do block_index = 1, block_count
 
             call next_mixing_block(input_file, file_block_number, block_csf_count, block_level_count, block_two_j_plus_one, &
                 block_parity_sign)
-            call report_mixing_block(file_block_number, block_csf_count, block_level_count, &
-                block_two_j_plus_one, block_parity_sign, stored=.true.)
 
             if (block_level_count > 0) then
 
@@ -101,22 +95,21 @@ contains
 
         ! Validate the assembled mixing vectors before using them for density contraction.
 
-        if (.not.all(ieee_is_finite(csf_mixing_coefficients))) call density_fail("Non-finite mixing coefficients")
+        if (.not.all(ieee_is_finite(csf_mixing_coefficients))) call density_fail("Non-finite mixing coefficients", stage_input)
         do level_index=1,total_level_count
             if (abs(sum(csf_mixing_coefficients((level_index-1)*total_csf_count+1:level_index*total_csf_count)**2)-1.0_real64) &
                 > 1.0e-6_real64) &
-                call density_fail("Mixing eigenvector is not normalized")
+                call density_fail("Mixing eigenvector is not normalized", stage_input)
         end do
         ! Only blocks with selected levels contribute to the CSF-weighted energy shift.
         hamiltonian_energy_shift = csf_weighted_energy_shift/energy_shift_csf_count
 
-        if (total_csf_count /= energy_shift_csf_count) write (output_unit, *) &
-            "The average energy includes only symmetry blocks with computed eigenstates."
 
         ! Express all level energies relative to the common block-weighted shift.
         shifted_eigenvalues(:total_level_count) = shifted_eigenvalues(:total_level_count) - hamiltonian_energy_shift
 
         close(input_file%unit)
+        input_file%unit = -1
 
         active_level_count = total_level_count
 

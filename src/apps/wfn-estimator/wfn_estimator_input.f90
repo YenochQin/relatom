@@ -27,7 +27,7 @@ contains
         logical, intent(in) :: condition
         character(len=*), intent(in) :: message
         if (.not. condition) then
-            write(error_unit, "(A)") "wfn-estimator input: "//message
+            write(error_unit, "(A)") "Error [Input] wfn-estimator input: "//message
             error stop 1
         end if
     end subroutine require_input

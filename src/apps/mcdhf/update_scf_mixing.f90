@@ -14,12 +14,11 @@ contains
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use debug_output_settings, only: general_debug_flags
-        use atomic_calculation_state, only: requested_level_indices, selected_level_count, requested_level_weights, &
-            level_average_weights
+        use atomic_calculation_state, only: requested_level_indices, selected_level_count, level_average_weights
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
         use orbital_csf_basis, only: orbital_count
         use scf_iteration_state, only: orbital_occupation_weights
-        use level_symmetry_metadata,          only: packed_block_symmetries
+        use eol_weights, only: normalized_eol_weights
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
         use symmetry_block_offsets, only: csf_offsets_by_block, mixing_offsets_by_block
         use block_mean_energies, only: mean_energy_by_block
@@ -41,26 +40,11 @@ contains
         real(real64), intent(out) :: weighted_average_energy
 
         ! Local declarations
-        integer :: weight_index, orbital_index, symmetry_block_index, csf_index, mixing_coefficient_offset, &
-            & selected_level_index, weight_block_index
-        real(real64) :: requested_weight, level_energy, weight_sum, occupation_sum
+        integer :: orbital_index, symmetry_block_index, csf_index, mixing_coefficient_offset, &
+            & selected_level_index
+        real(real64) :: level_energy, occupation_sum
         logical :: use_extended_optimal_level
-        ! Compute weighting factors
-        weight_sum = 0.0_real64
-        do weight_index = 1, selected_level_count
-            requested_weight = requested_level_weights(weight_index)
-            if (requested_weight == (-2.0_real64)) then
-                level_average_weights(weight_index) = 1.0_real64
-            else if (requested_weight == (-1.0_real64)) then
-                weight_block_index = level_block_indices(weight_index)     ! Block number of this state
-                level_average_weights(weight_index) = abs(packed_block_symmetries(weight_block_index))
-            else
-                level_average_weights(weight_index) = requested_level_weights(weight_index)
-            end if
-            weight_sum = weight_sum + level_average_weights(weight_index)
-        end do
-
-        level_average_weights(:selected_level_count) = level_average_weights(:selected_level_count)/weight_sum
+        call normalized_eol_weights(level_average_weights(:selected_level_count))
         ! Compute generalised occupation numbers
         use_extended_optimal_level = .true.
 

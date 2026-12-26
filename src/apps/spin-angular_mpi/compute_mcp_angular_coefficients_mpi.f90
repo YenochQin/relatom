@@ -67,7 +67,7 @@ contains
 
         ! Local declarations
         character(512) :: record_message
-        integer(int64) :: detail_start
+        integer(int64) :: detail_start, sorted_groups(2)
         type(pair_loop_profile) :: timing
         type(sparse_columns) :: structure
         type(coefficient_channel), allocatable :: channels(:)
@@ -83,7 +83,7 @@ contains
         real(real64) :: two_electron_angular_coefficient
         logical :: is_direct_monopole_integral, increment_matrix_position
         integer(int64) :: stage_start_count, packed_orbital_label_wide, retained_columns
-        integer(int64) :: local_sorted_counts(2), block_sorted_counts(2)
+        integer(int64) :: local_sorted_counts(4), block_sorted_counts(4)
         integer :: reduction_status
         type(csf_progress_reporter) :: progress
         ! Track this rank's contribution count separately for each V channel.
@@ -269,18 +269,22 @@ contains
             end if
         end do
         stage_start_count = stage_clock()
+        ! Channel 31 holds T. The remaining channels hold V(k), including retained groups.
+        sorted_groups(1) = output%current%channel_offsets(2)
+        sorted_groups(2) = output%current%group_count - sorted_groups(1)
         call output%end_block()
         call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
         if (allocated(reuse%blocks)) call report_pair_counts("LBL",symmetry_block_index,mpi_rank,reused_pairs, &
             "regular_pair_visits",generated_pairs)
         ! Reduce the T and V counts only after all local channels have been sorted and written.
-        local_sorted_counts = [channels(31)%appended, sum(channels(32:)%appended)]
+        local_sorted_counts = [channels(31)%appended, sum(channels(32:)%appended), sorted_groups]
         call mpi_reduce(local_sorted_counts, block_sorted_counts, size(local_sorted_counts), mpi_integer8, mpi_sum, &
             0, mpi_comm_world, reduction_status)
         if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, output%stream%handle(), &
             "spin-angular sort summary reduction")
         if (mpi_rank == 0) then
-            call report_sorted_coefficients(symmetry_block_index, block_sorted_counts(1), block_sorted_counts(2))
+            call report_sorted_coefficients(symmetry_block_index, block_sorted_counts(1), block_sorted_counts(2), &
+                block_sorted_counts(3:4))
         end if
     contains
         subroutine store_contribution(channel_index, label, coefficient)

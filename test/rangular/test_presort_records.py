@@ -12,9 +12,9 @@ from pathlib import Path
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from test_csf_descriptors import basic_blocks, write_fixture
 import analyze_angular_profile
 import verify_angular_records
+from test_csf_descriptors import basic_blocks, write_fixture
 
 KEY = 215
 
@@ -32,7 +32,7 @@ def run_command(command: list[str], directory: Path, answers: str, environment: 
     if environment:
         env |= environment
     return subprocess.run(
-        command, cwd=directory, input=answers, text=True, capture_output=True, env=env, timeout=timeout
+        command, cwd=directory, input=answers, text=True, capture_output=True, env=env, timeout=timeout, check=False
     )
 
 
@@ -87,9 +87,12 @@ def run(root: Path, args: argparse.Namespace) -> None:
     # Serial in-generator CSF-pair cache reuse.
     result, directory = generate(
         root, args, "serial-cache-reuse", 0, descriptor, "case\ny\n",
-        "--reuse-cache-mib", "8",
+        "--reuse-cache-mib", "8", "--reuse-stats", "reuse.csv",
     )
     assert_complete(result)
+    files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
+    assert "  Reuse statistics  reuse.csv" in files and (directory / "reuse.csv").is_file()
+    assert "  Presort records   " + str(directory / "records.csv") in files
     report = check_run(directory, 0)
     assert report["compared_records"] > 0
 
@@ -102,6 +105,8 @@ def run(root: Path, args: argparse.Namespace) -> None:
         root, args, "serial-first-order", 0, cutoff_descriptor, "case\nn\n1\n1\n1\n"
     )
     assert_complete(result)
+    assert result.stdout.rindex("Enter active_csf_cutoffs") < result.stdout.index("[Input]")
+    assert "  Summary           fort.24" in result.stdout and (directory / "fort.24").is_file()
     check_run(directory, 0)
 
     if args.mpi is not None:
@@ -111,6 +116,9 @@ def run(root: Path, args: argparse.Namespace) -> None:
                 root, args, f"mpi-full-{ranks}", ranks, descriptor, "case\nn\n"
             )
             assert_complete(result)
+            files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
+            assert str(directory / "records.rank<rank>.csv") in files
+            assert "<scratch>/mpi_<rank>.spin-angular" in files
             report = check_run(directory, ranks)
             assert report["compared_records"] > 0
             assert len(report["blocks"]) == ranks * 3
@@ -120,6 +128,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             root, args, "mpi-zero-first", 2, cutoff_descriptor, "case\ny\n"
         )
         assert_complete(result)
+        assert "  Summary           <scratch>/000/fort.24" in result.stdout
         check_run(directory, 2)
 
     # Diagnostic timing detail stages are optional and cover serial and MPI paths.

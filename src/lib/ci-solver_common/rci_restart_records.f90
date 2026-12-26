@@ -24,6 +24,7 @@ module rci_restart_records
     character(:), allocatable, save :: cold_path
     logical, save :: distributed = .false.
     integer, save :: warm_unit = -1
+    logical, public, protected :: restart_written = .false.
 contains
 
     subroutine open_rci_restart_file(unit, path, is_restart, mpi, abort_handler)
@@ -36,6 +37,7 @@ contains
         type(stream_error) :: error
 
         call reset_rci_position()
+        restart_written = .false.
         distributed = mpi
         if (is_restart) then
             open(newunit=unit,file=path,status="old",form="unformatted",access="stream", &
@@ -292,6 +294,7 @@ contains
         call mark_rci_block(unit,abort_handler)
         if (matrix%handle() /= unit) call matrix%attach(unit)
         call matrix%append([order,cutoff,rank,ranks])
+        restart_written = .true.
         if (.not.allocated(cold_path) .and. unit /= warm_unit) call matrix%release_unit()
         call require_stream(matrix,"Write RCI matrix block")
     end subroutine
@@ -311,6 +314,7 @@ contains
         call matrix%append(shift)
         call matrix%append(values(:entries))
         call matrix%append(columns(:entries))
+        restart_written = .true.
         ! Standalone row clients own their unit and may rewind or close it immediately.
         if (.not.allocated(cold_path) .and. unit /= warm_unit) call matrix%release_unit()
         if (matrix%error%code /= 0) then

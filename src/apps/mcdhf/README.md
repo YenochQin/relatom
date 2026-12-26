@@ -251,10 +251,14 @@ y
 
 ### 终端报告
 
+[统一运行输出](../../../docs/implemented/design-0046-unified-runtime-output.md#24-scf-阶段的可读性设计)给出各阶段顺序和停止状态。`Status` 的值从第 21 列开始。检查作业时应同时核对 `SCF stop reason=` 和本次写出的文件。
+
 串行与 MPI 共用[阶段和结果报告](../../lib/mcdhf_common/scf_report.f90)及[迭代表](../../lib/mcdhf_common/scf_iteration_output.f90)。
 正常报告按 80 显示列排版。块选择前仍显示可选的 J/宇称和 CSF 数。回答完最后一个问题后依次输出
 
 - `[Input]` 给出已选状态、基组、初猜、网格、径向算法、工作容差、轮数上限和变分顺序。
+  每个块列 J/宇称和 CSF 数。EOL 下的 `ASF root` 为块内根号，`EOL weight` 是全部所选根一起归一化后的优化权重。
+  能量和 `Level … Energy = … Weight =` 仍在初始化及每轮求解后打印。
 - `[Spin-angular coefficients]` 列出角数据路径、块数和 CSF 总数。
 - `[Self-consistent field iterations]` 以 `Initialization` 标记第一次 Hamiltonian 求解。
   `Iteration number` 从 1 开始。存在乘子时显示 `Constraints`，有变分列时显示 `Orbital updates`。
@@ -265,7 +269,11 @@ y
   能量变化为本轮加权能量减上一轮，单位 Eh。相对阈值等于工作容差的千分之一。
   保留 `SCF stop reason=` 及紧随其后的 `max_error=`、`tolerance=`，供程序解析。
   固定预算完成和达到上限都不代表收敛。是否正常结束仍需核对退出状态。
-- `[Output]` 列出实际交付的轨道、混合文件、输入日志和摘要。只读回放不列出新结果文件。
+- `[Output]` 列出实际交付的轨道、混合文件、输入日志和摘要。启用捕获时还列出目录和
+  `sweep-<iteration>` 的 `.wfn`、`.mix`、`.context`、`.ready` 模板。只读回放不列出新结果文件。
+
+`SCF radial_failure` 在默认模式按 80 列续行，详细模式保留单行记录。可重试的方法 1 失败在 stderr 发出告警。
+不可恢复的轨道或占据数错误报告 `Failed` 和阶段错误，终止流程仍由求解器控制。
 
 默认将 ASF 主成分和带轨道标签的占据数集中在末尾。要在保持同一停止条件时查看逐轮明细，
 在默认设置问题依次回答 `s`、`joint`，再按原菜单选择其他设置。诊断记录为便于解析可超过 80 列。

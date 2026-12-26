@@ -64,7 +64,7 @@ contains
         type(csf_progress_reporter) :: progress
         character(512) :: record_message
         integer :: storage_status
-        integer(int64) :: detail_start
+        integer(int64) :: detail_start, sorted_groups(2)
         type(pair_loop_profile) :: timing
         type(sparse_columns) :: structure
         type(sort_policy) :: policy
@@ -257,10 +257,13 @@ contains
             end if
         end do
         stage_start_count = stage_clock()
+        ! Channel 31 holds T. The remaining channels hold V(k), including retained groups.
+        sorted_groups(1) = output%current%channel_offsets(2)
+        sorted_groups(2) = output%current%group_count - sorted_groups(1)
         call output%end_block()
         call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
         call report_sorted_coefficients(symmetry_block_index, channels(31)%appended, &
-            sum(channels(32:)%appended))
+            sum(channels(32:)%appended), sorted_groups)
     contains
 
         subroutine store_contribution(channel_index, label, coefficient)

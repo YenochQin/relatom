@@ -8,7 +8,7 @@ module biorthogonal_angular_cache
     use grasp_parameters, only: orbital_index_radix
     use biorthogonal_orbital_order, only: initial_orbital_order_code, final_orbital_order_code
     use transition_basis_blocks, only: transition_block_count, cumulative_csf_counts
-    use terminal_output, only: write_line, rank_prefix
+    use terminal_output, only: rank_prefix
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use biorthogonal_subshell_layout, only: kappa_by_group, kappa_group_count, max_biorthogonal_kappa_groups
     use biorthogonal_transition_selection, only: restrict_j_symmetries_flag, selected_initial_two_j_plus_one, &
@@ -225,9 +225,8 @@ contains
         end if
     end subroutine probe_cache_file
 
-    ! Announce a hit only after the communicator has agreed on a single generation.
+    ! The angular driver reports hits after all ranks have checked their headers.
     subroutine open_cache_file(path, key, save_cache, unit, available)
-        use iso_fortran_env, only: output_unit
         character(*), intent(in) :: path
         type(angular_cache_key), intent(in) :: key
         logical, intent(in) :: save_cache, available
@@ -238,8 +237,6 @@ contains
             if (save_cache) call clean_staging(path,".part.cols",error)
             if (error%code /= 0) call fail_file_io(error%operation,error%code,error%message)
             if (.not.read_header(unit,key)) call fail_file_io("BIO-COLS changed during reuse",1,path)
-            call write_line(output_unit, rank_prefix(key%dimensions(4), key%dimensions(3))// &
-                "Angular data read from file: "//path)
             return
         end if
         if (save_cache) then

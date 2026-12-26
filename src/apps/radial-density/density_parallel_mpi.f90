@@ -72,12 +72,17 @@ contains
         if (mpi_return_code /= mpi_success) call density_fail("Density matrix reduction failed")
     end subroutine sum_density
 
-    subroutine density_fail(message)
-        ! Arguments
-        use, intrinsic :: iso_fortran_env, only: error_unit
+    subroutine density_fail(message, stage)
+        use run_report, only: terminal_report, report_for_rank, stage_density
         character(*), intent(in) :: message
+        character(*), optional, intent(in) :: stage
+        type(terminal_report) :: report
+        character(:), allocatable :: context
 
-        write(error_unit,*) radial_density_program_name//" rank ", mpi_rank, ": ", message
+        context = stage_density
+        if (present(stage)) context = stage
+        report = report_for_rank(mpi_rank, mpi_process_count)
+        call report%error(context, radial_density_program_name//": "//message, local=.true.)
         call density_abort()
         error stop 1
     end subroutine density_fail

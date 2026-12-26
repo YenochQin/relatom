@@ -4,6 +4,10 @@
 `nucleus.nml` 并保留已存在的同名文件。若 MPI 计算分开设置了启动目录和永久 I/O 目录，
 将此文件放在相应程序读取核数据的目录。[MPI 工作目录](workflow.md#mpi-工作目录)
 
+核参数通过检查后，`[Input]` 汇总 Z、A、核模型、质量、自旋和核矩。仅有限核显示 Fermi 参数。
+成功写出并关闭文件后，`[Output]` 列出 `Nuclear data` 路径。输入错误与文件写入错误分别标记为
+`Error [Input]` 和 `Error [Output]`，已存在的文件不会被覆盖。
+
 ```fish
 "$RELATOM_BIN_DIR/nucleus"
 ```

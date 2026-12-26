@@ -64,6 +64,7 @@ add_library(core STATIC
     file_positioning.f90
     radial_grid_setup.f90
     property_radial_grid.f90
+    property_report.f90
     property_debug_output.f90
     one_electron_radial_integral.f90
     orbital_multiplier.f90
@@ -83,6 +84,7 @@ add_library(core STATIC
     program_banners.f90
     terminal_output.f90
     run_timer.f90
+    run_report.f90
     solver_profile.f90
     csf_progress.f90
 )

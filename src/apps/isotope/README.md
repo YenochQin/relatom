@@ -5,6 +5,12 @@ Spectral lines from different isotopes display a small separation in energy, com
 
 ### ISOTOPE executables
 
+In the [terminal report](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射), `[Isotope shifts]` shows progress.
+`[Output]` lists the factor report and only the caches written in this run.
+An interactive `isotope_mpi` run that rejects nondefault settings returns zero with a warning and no completion marker.
+For `isotope-line-shift`, check the sources, units and optional LSJ files in `[Input]`.
+The line table goes to the `.fi` or `.cifi` file listed in `[Output]`.
+
 `isotope` is the serial program and `isotope_mpi` distributes the matrix-element
 calculation across MPI ranks. Both read `nucleus.nml`, `name_desc.parquet`,
 `name_header.toml`, `name.wfn`, and either `name.mix` or `name.cimix`. They

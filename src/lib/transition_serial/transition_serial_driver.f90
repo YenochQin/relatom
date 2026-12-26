@@ -30,8 +30,9 @@ contains
 
         ! Module dependencies
         use program_banners, only: transition_banner, transition_startup, transition_phase_startup
-        use run_timer, only: begin_run_timer, finish_run_timer, write_run_stage
-        use biorthogonal_state_files, only: report_pair_inputs, biorthogonal_pair, files_for_biorthogonal_pair, &
+        use run_timer, only: begin_run_timer, finish_run_timer
+        use run_report, only: terminal_report
+        use biorthogonal_state_files, only: biorthogonal_pair, files_for_biorthogonal_pair, &
             validate_biorthogonal_input, release_biorthogonal_lock
         use transition_basis_blocks, only: transition_csf_basis_ids
         implicit none (type, external)
@@ -45,6 +46,7 @@ contains
         character(state_name_length+1) :: name(2)
         character(len(nucleus_data_filename)) :: nucleus_file_path
 
+        type(terminal_report) :: report
         type(biorthogonal_pair) :: pair
 
         call begin_run_timer (start_clock_count, "RTRANSITION", banner=transition_banner, &
@@ -85,13 +87,11 @@ contains
         call merge_transition_csf_bases (name)
         ! Use originals for a same-state transition and keep a read lock on cross-state inputs until reporting ends.
         pair = files_for_biorthogonal_pair(name, input_mixing_file_kind == 0, ".")
-        call report_pair_inputs(pair, name, include_transformed=.true.)
         call validate_biorthogonal_input(pair, name, transition_csf_basis_ids)
-        call read_transition_options (nucleus_file_path, pair%transition_files)
+        call read_transition_options(nucleus_file_path, pair, name, report)
         ! Initialize the log-factorial table for angular algebra.
         call initialize_log_factorial_table
-        call write_run_stage("Transition")
-        call calculate_oscillator_strengths(name, pair%transition_files, signed_elements)
+        call calculate_oscillator_strengths(report, name, pair%transition_files, signed_elements)
         deallocate(initial_radial_orbitals, final_radial_orbitals)
 
         call release_biorthogonal_lock(pair)

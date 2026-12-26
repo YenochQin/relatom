@@ -7,7 +7,7 @@ program rmcdhf_main
     ! Module dependencies
     use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
-    use terminal_output, only: write_field
+    use run_report, only: terminal_report
     use scf_report, only: report_input, report_output
     use scf_orthogonality_control, only: enforce_orbital_orthogonality
     use scf_policy, only: read_orthogonalization_order, resolve_default_phase
@@ -51,6 +51,7 @@ program rmcdhf_main
     ! Module dependencies
     implicit none (type, external)
     type(snapshot_session) :: snapshots
+    type(terminal_report) :: report
     type(davidson_options) :: options
     integer :: argument_index, argument_status, basename_start
     character(len=512) :: argument_text, timings_filename
@@ -159,16 +160,17 @@ program rmcdhf_main
     ! Iterate the SCF solution and save the optimized orbitals.
 
     call read_orthogonalization_order(use_default_settings,sort_by_error)
-    call report_input(state_name,calculation_files%descriptors,calculation_files%header, &
+    call report_input(report, block_labels, state_name,calculation_files%descriptors,calculation_files%header, &
         calculation_files%initial_orbitals,serial_angular_path(state_name),options,extended_optimal_level,snapshots%replay/="")
     if (verify_requested) call open_verification(trim(state_name)//".spin-angular.bits","new")
     call run_scf_iterations (extended_optimal_level, calculation_files%orbitals, options,snapshots,sort_by_error)
     call close_output(calculation_log_unit, calculation_files%scf_log)
     if (snapshots%replay=="") then
-        call report_output(calculation_files%orbitals,calculation_files%mixing,calculation_files%scf_log, &
+        call report_output(report, snapshots%capture, &
+            calculation_files%orbitals,calculation_files%mixing,calculation_files%scf_log, &
             calculation_files%scf_summary,extended_optimal_level)
-        if (timings_filename/="") call write_field("Timings",timings_filename)
-        if (verify_requested) call write_field("Verification",trim(state_name)//".spin-angular.bits")
+        if (timings_filename/="") call report%output("Timings",timings_filename)
+        if (verify_requested) call report%output("Verification",trim(state_name)//".spin-angular.bits")
     end if
 
     ! Report elapsed time.

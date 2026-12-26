@@ -13,6 +13,8 @@ MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿�
 
 串行和 MPI 版的 Makefile 从 `GRASP` 指定的 Suite 构建目录或安装前缀读取模块和归档。用 `FC` 或 `FC_MPI` 指定编译器，用 `LAPACK_LIBS` 指定 LP64 BLAS/LAPACK 链接参数。[Make 构建规则](../../lib/spin-angular_support/legacy-rangular.mk)
 
+`[Spin-angular coefficients]` 按块报告进度、矩阵密度和排序计数。`[Output]` 列角文件和日志，复用源属于输入。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 存储和暂存
 
 [自旋角系数流](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)以

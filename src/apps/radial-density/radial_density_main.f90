@@ -2,8 +2,10 @@
 program radial_density
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
-    use calculation_state_files, only: report_state_inputs
-    use run_timer, only: write_run_stage
+    use calculation_state_files, only: natural_orbital_path
+    use run_report, only: terminal_report, stage_density, stage_input, stage_output
+    use property_report, only: report_property_inputs, finish_property_debug
+    use mixing_file_format, only: mixing_file
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_state_files, only: state_name_length, orbital_input_path, mixing_input_path, &
         read_state_name, property_state_arguments
@@ -32,7 +34,9 @@ program radial_density
     implicit none (type, external)
     character(state_name_length+1) :: state_name
     character(256) :: ordering_read_message
-    character(:), allocatable :: density_report_path
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
+    character(:), allocatable :: density_report_path, natural_path
     integer :: mixing_file_kind, orbital_ordering, input_status, ordering_read_status, core_subshell_count
     logical :: use_default_settings, density_output_exists, use_interactive_input
     logical :: use_ci_mixing
@@ -69,7 +73,7 @@ program radial_density
         call parallel_finish
         stop
     end if
-    if (input_status /= 0) call density_fail("Invalid command line or interactive input")
+    if (input_status /= 0) call density_fail("Invalid command line or interactive input", stage_input)
 
     call require_file(orbital_input_path(state_name))
     call require_file(mixing_input_path(state_name, mixing_file_kind == 0))
@@ -80,17 +84,16 @@ program radial_density
     end if
     if (mpi_rank == 0) then
         inquire(file=trim(density_report_path), exist=density_output_exists)
-        if (density_output_exists) call density_fail("Density output already exists: "//trim(density_report_path))
+        if (density_output_exists) call density_fail("Density output already exists: "//trim(density_report_path), stage_output)
     end if
     call configure_debug_output
     call initialize_machine_constants
     call initialize_physical_constants
     ! Load the common basis and initialize each rank's radial and angular state.
-    if (mpi_rank == 0) call report_state_inputs(state_name, mixing_file_kind == 0)
     call load_density_basis(state_name, core_subshell_count)
     call read_nucleus_data(nucleus_data_filename)
     call read_radial_density_input(state_name)
-    call read_mixing_blocks(state_name, mixing_file_kind)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing)
     call initialize_log_factorial_table
     if (mpi_rank == 0 .and. use_interactive_input) then
         write(output_unit,*) "How do you want to order your eigenvectors?"
@@ -106,9 +109,18 @@ program radial_density
         end if
     end if
     call broadcast_options(state_name, mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status)
-    if (input_status /= 0) call density_fail("Orbital ordering must be 1 or 2")
-    if (mpi_rank == 0) call write_run_stage("Radial density")
-    call calculate_density(state_name, mixing_file_kind, orbital_ordering)
+    if (input_status /= 0) call density_fail("Orbital ordering must be 1 or 2", stage_input)
+    natural_path = natural_orbital_path(state_name, mixing_file_kind == 0)
+    if (mpi_rank == 0) then
+        call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing, ordering=orbital_ordering)
+        call report%stage(stage_density)
+    end if
+    call calculate_density(density_report_path, natural_path, orbital_ordering)
+    if (mpi_rank == 0) then
+        call report%output("Density", density_report_path)
+        call report%output("Natural orbitals", natural_path)
+        call finish_property_debug(report)
+    end if
     call parallel_finish
 contains
     subroutine require_file(input_path)
@@ -118,6 +130,6 @@ contains
         ! Local declarations
         logical :: input_exists
         inquire(file=input_path, exist=input_exists)
-        if (.not.input_exists) call density_fail("Missing input file: "//input_path)
+        if (.not.input_exists) call density_fail("Missing input file: "//input_path, stage_input)
     end subroutine require_file
 end program radial_density

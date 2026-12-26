@@ -13,7 +13,7 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 [终端报告](../mcdhf/README.md#terminal-report)由 rank 0 汇总。角数据行显示 rank 0 实际读取的分片。
 `[Output]` 区分启动目录中的输入日志和永久目录中的结果，启用跟踪或验证时用 `<rank>` 表示各进程工作目录。
 
-[角系数程序](../spin-angular_mpi/README.md) · [MPI 诊断](../../../docs/implemented/design-0021-rmcdhf-mpi-diagnostics.md)
+[共享报告与停止状态](../../../docs/implemented/design-0046-unified-runtime-output.md#24-scf-阶段的可读性设计) · [角系数程序](../spin-angular_mpi/README.md) · [MPI 诊断](../../../docs/implemented/design-0021-rmcdhf-mpi-diagnostics.md)
 
 势系数复用当前密度权重下的收缩结果。[共享读取器](../../lib/core/angular_reader.f90)
 

@@ -50,7 +50,7 @@ contains
         if (present(report)) then
             if (.not.report) return
         end if
-        write(output_unit,'(2a,4(a,i0))') "Davidson profile=",trim(profile), &
+        write(output_unit,'(2a,2(a,i0),/,1x,2(a,i0))') "Davidson profile=",trim(profile), &
             " direct_limit=",options%direct_diagonalization_limit," initial_order=",options%initial_submatrix_order, &
             " extra_columns=",options%extra_subspace_columns," iterations_per_root=",options%iterations_per_root
     end subroutine

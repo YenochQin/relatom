@@ -10,11 +10,12 @@ Thomas–Fermi、屏蔽氢样或自定义有效核电荷生成初猜。
 表中提供结合能参数（Eh，以静止能量为零的轨道能量取负）、用于径向方程原点初值的振幅参数 `P0`、核模型原点指数 `Gamma`、
 平均半径（a₀）和从 1 开始的最后一个有效网格点索引。
 来源一列逐轨道显示 Thomas–Fermi 势、屏蔽氢样及其有效核电荷 `Z_eff`，或导入时指定的波函数路径。
-选择自定义氢样方法时，来源同时显示加到屏蔽电荷上的偏移量。交互提示和
-Thomas–Fermi 估计警告输出到标准错误。选择非默认设置时，默认摘要文件是
+选择自定义氢样方法时，来源同时显示加到屏蔽电荷上的偏移量。交互提示写入标准输出，
+Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表位于 `[Initial orbitals]`，
+`[Output]` 在写出后列文件。选择非默认设置时，默认摘要文件是
 `name.wfn-estimator.summary`，可选调试文件是 `name.wfn-estimator.dbg`。
 
-[MCDHF 程序](../mcdhf/README.md) · [头文件与初猜选项](../../../docs/implemented/design-0023-rwfnestimate-header-input.md)
+[统一运行输出](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射) · [MCDHF 程序](../mcdhf/README.md) · [头文件与初猜选项](../../../docs/implemented/design-0023-rwfnestimate-header-input.md)
 
 ## 计算流程
 

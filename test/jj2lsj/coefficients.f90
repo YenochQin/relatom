@@ -1,6 +1,7 @@
 ! Exercise the real parser, LS basis generator and transformation, then expose
 ! every signed double for bitwise comparison, including the zero truncated tail.
 program coefficients
+    use jj2lsj_report, only: conversion_run
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
         & coefficient_threshold, &
         & read_ls_conversion_options, build_ls_basis, max_selected_levels, close_transformation_cache
@@ -13,6 +14,7 @@ program coefficients
     use nucleus_data_input, only: read_nucleus_data
     use, intrinsic :: iso_fortran_env, only: real64, int64
     implicit none (type, external)
+    type(conversion_run) :: run
     integer :: coefficient_output_unit
     integer :: counts(max_symmetry_blocks)
     integer, allocatable :: levels(:,:)
@@ -25,7 +27,7 @@ program coefficients
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
     allocate(levels(max_symmetry_blocks,max_selected_levels))
-    call read_ls_conversion_options(threshold,levels,counts,outc,outj,unique,outt)
+    call read_ls_conversion_options(threshold,levels,counts,outc,outj,unique,outt,run)
     allocate(mask(csf_count))
     stride = csf_count
     last = 0
@@ -49,7 +51,7 @@ program coefficients
             allocate(asf_set_LS%asf(i)%eigenvector(asf_set_LS%csf_set_LS%ls_csf_count))
             asf_set_LS%asf(i)%eigenvector = 0.0_real64
         end do
-        call transform_asf_to_ls(1,mask,counts(block),block,levels,first,last,outt)
+        call transform_asf_to_ls(1,mask,counts(block),block,levels,first,last,outt,run%row_threads)
         write(coefficient_output_unit) block, counts(block), asf_set_LS%csf_set_LS%ls_csf_count
         do lev = 1,counts(block)
             write(coefficient_output_unit) asf_set_LS%asf(levels(block,lev))%eigenvector

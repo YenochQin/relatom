@@ -5,8 +5,40 @@ module block_level_selection
 
     ! Module interface
     private
-    public :: read_block_level_selection, report_symmetry_blocks
+    public :: read_block_level_selection, report_symmetry_blocks, report_selected_blocks
 contains
+    ! Confirm the selection after the last prompt. Root numbers are local to a symmetry block.
+    subroutine report_selected_blocks(report, labels, selected, weights)
+        use iso_fortran_env, only: real64
+        use run_report, only: terminal_report
+        use atomic_calculation_state, only: requested_level_indices
+        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, symmetry_block_count
+        type(terminal_report), intent(in) :: report
+        character(*), intent(in) :: labels(:)
+        logical, intent(in) :: selected
+        real(real64), optional, intent(in) :: weights(:)
+        character(96) :: text
+        integer :: block, root, index
+
+        index = 0
+        do block = 1, symmetry_block_count
+            write(text, "(i0,3a,i0)") block, "  J/parity = ", trim(adjustl(labels(block))), &
+                "  CSFs = ", csf_counts_by_block(block)
+            call report%field("Block", text)
+            if (.not. selected) cycle
+            if (eigenvector_counts_by_block(block) == 0) call report%field("  ASF roots", "None")
+            do root = 1, eigenvector_counts_by_block(block)
+                index = index + 1
+                if (present(weights)) then
+                    write(text, "(i0,a,es24.16e3)") requested_level_indices(index), "  EOL weight = ", weights(index)
+                else
+                    write(text, "(i0)") requested_level_indices(index)
+                end if
+                call report%field("  ASF root", text)
+            end do
+        end do
+    end subroutine
+
     subroutine report_symmetry_blocks(block_labels)
         use, intrinsic :: iso_fortran_env, only: output_unit
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count

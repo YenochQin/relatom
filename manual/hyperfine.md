@@ -8,13 +8,15 @@
 ```
 
 按顺序选择默认设置、输入状态名并选择 MCDHF 或 CI 混合系数。
-MPI 版支持同样的交互方式，也可以用命令行选择来源：
+MPI 版交互时只接受默认设置，也可以用命令行选择来源。
 
 ```fish
 mpiexec -n 2 "$RELATOM_BIN_DIR/hyperfine_mpi" name --nonci
 mpiexec -n 2 "$RELATOM_BIN_DIR/hyperfine_mpi" name --ci
 ```
 
+`[Input]` 显示混合来源、网格和块表。
+`[Hyperfine structure]` 报告矩阵元计算进度，`[Output]` 分别列出主报告、非对角报告及实际创建的调试文件。
 MCDHF 输出 `name.hyperfine` 和 `name.hyperfine.off-diagonal`，CI 输出
 `name.cihyperfine` 和 `name.cihyperfine.off-diagonal`。
 主报告列出 J > 0 能级的 A、B（MHz）和电子 Landé 因子。

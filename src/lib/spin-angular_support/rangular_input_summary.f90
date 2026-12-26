@@ -3,8 +3,38 @@ module rangular_input_summary
 
     ! Module interface
     private
-    public :: write_input_summary
+    public :: write_input_summary, report_angular_input, report_angular_block
 contains
+
+    subroutine report_angular_input(report, state, descriptors, header, reuse)
+        use run_report, only: terminal_report, stage_input, stage_spin_angular
+        use csf_descriptor_reader, only: descriptor_header_path
+        use mcp_generation_options, only: use_first_order_restriction
+        type(terminal_report), intent(inout) :: report
+        character(*), intent(in) :: state, descriptors, header
+        logical, optional, intent(in) :: reuse
+
+        call report%stage(stage_input)
+        call report%field("State", state)
+        call report%field("CSF file", descriptors)
+        call report%field("CSF header", descriptor_header_path(descriptors, header))
+        call report%field("Interaction", merge("Zero-first", "Full      ", use_first_order_restriction))
+        if (present(reuse)) call report%field("Reuse previous", merge("Yes", "No ", reuse))
+        call report%stage(stage_spin_angular)
+    end subroutine
+
+    subroutine report_angular_block(block, symmetry, count)
+        use iso_fortran_env, only: output_unit
+        use csf_block_cutoffs, only: active_csf_cutoffs
+        use mcp_generation_options, only: use_first_order_restriction
+        integer, intent(in) :: block, count
+        character(*), intent(in) :: symmetry
+
+        write(output_unit, "(/,a,i0,a,i0,2a)") "Block = ", block, " , csf_count = ", count, &
+            " , J/parity = ", trim(adjustl(symmetry))
+        if (use_first_order_restriction) write(output_unit, "(a,i0)") "  Variational CSFs  ", active_csf_cutoffs(block)
+        write(output_unit, "(a)") ""
+    end subroutine
 
     subroutine write_input_summary
         ! Module dependencies

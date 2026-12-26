@@ -122,16 +122,19 @@ contains
         self_energy_ready(block) = all(ieee_is_finite(orbital_self_energy(:,block)))
     end subroutine
 
-    subroutine seal_matrix_source(path, mixing_path, rank, ranks, generation)
+    subroutine seal_matrix_source(path, mixing_path, rank, ranks, generation, source_written, settings_written)
         character(*), intent(in) :: path, mixing_path
         integer, intent(in) :: rank, ranks
         integer(int64), intent(in) :: generation
+        logical, intent(out) :: source_written, settings_written
         type(stream_writer) :: output
         integer :: block,status
         character(64) :: digest,settings_digest,mixing_digest
         character(96) :: layout,tolerances
         character(:), allocatable :: signature
         character, parameter :: nl = new_line("a")
+        source_written = .false.
+        settings_written = .false.
         if (.not.save_matrix_source .or. .not.eligible) return
         if (file_sha256(path//c_null_char,digest) /= 0) call fail_file_io("Hash RCI restart",1,path)
         if (rank == 0) then
@@ -155,6 +158,7 @@ contains
             call require_stream(output)
             if (file_sha256(path//".settings"//c_null_char,settings_digest) /= 0) &
                 call fail_file_io("Hash RCI corrections",1,path)
+            settings_written = .true.
         end if
         ! Publish the ASCII receipt last. Its hashes bind the published files,
         ! including the exact rank-local restart and the rank-zero mixing pass.
@@ -168,6 +172,7 @@ contains
         call output%append("complete"//nl)
         call output%finish_and_publish()
         call require_stream(output)
+        source_written = .true.
     end subroutine
 
     subroutine open_reuse_block(index, size, cache, verify_rows)

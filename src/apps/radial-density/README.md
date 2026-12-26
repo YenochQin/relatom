@@ -9,6 +9,8 @@
 
 [输入选项与自然轨道排序](../../../docs/implemented/design-0026-radial-density.md)
 
+`[Input]` 确认轨道排序，`[Radial density]` 给出各 κ 的矩阵与占据数。`[Output]` 分列密度表和自然轨道文件。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 1. 读入径向波函数、原生 CSF 基组及每个原子能级的混合系数。按同 $J$、宇称以及一电子算符允许的占据差筛选 CSF 对，收缩为各态的同 $\kappa$ 一体密度矩阵 $D^{(s)}$。MPI 路径让各 rank 计算不同列，并将各级密度块求和到 rank 0。[密度组装](density_calculation.f90) · [MPI 分工](density_parallel_mpi.f90)

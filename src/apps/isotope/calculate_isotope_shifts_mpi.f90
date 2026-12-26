@@ -8,7 +8,7 @@ module calculate_isotope_shifts_mpi_interface
 contains
 
     ! Reduce the contributions from all CSF columns before rank 0 writes the report.
-    subroutine calculate_isotope_shifts_mpi (state_name, mixing_level_ends)
+    subroutine calculate_isotope_shifts_mpi(state_name, compute_higher_order_field_shift, mixing_level_ends)
         ! Module dependencies
         use calculation_file_units, only: one_body_cache_unit, summary_output_unit, two_body_cache_unit
         use csf_progress, only: report_csf_completion
@@ -79,6 +79,7 @@ contains
 
         ! Arguments
         character(*), intent(in) :: state_name
+        logical, intent(in) :: compute_higher_order_field_shift
         integer, intent(in) :: mixing_level_ends(:)
 
         ! Local declarations
@@ -96,31 +97,18 @@ contains
             inverse_radius_squared_integrals(max_orbitals, max_orbitals), &
             leading_nms_integrals(max_orbitals, max_orbitals)
         real(real64) :: reduced_rank1_angular_element, leading_sms_hz_u, leading_nms_hz_u
-        logical :: two_body_cache_available, one_body_cache_available, compute_higher_order_field_shift, save_angular_cache, &
+        logical :: two_body_cache_available, one_body_cache_available, save_angular_cache, &
             & write_cache_on_root
         integer :: level_index, table_ket_orbital_index, one_body_cache_mode, two_body_cache_mode, &
-            & nuclear_density_grid_point_count, higher_order_field_shift_flag
+            & nuclear_density_grid_point_count
         integer :: table_bra_orbital_index
         integer :: one_body_cache_available_flag, two_body_cache_available_flag, write_cache_on_root_flag, cache_status
         call set_cache_abort_handler(terminal_abort)
         one_body_cache_mode = 0
         two_body_cache_mode = 0
-        higher_order_field_shift_flag = 0
         one_body_cache_available_flag = 0
         two_body_cache_available_flag = 0
         write_cache_on_root_flag = 0
-
-        if (mpi_rank == 0) then
-            compute_higher_order_field_shift = read_yes_no( &
-                "Compute higher order field shift electronic factors? (y/n)", abort_handler=terminal_abort)
-            if (compute_higher_order_field_shift) then
-                higher_order_field_shift_flag = 1
-            else
-                higher_order_field_shift_flag = 0
-            end if
-        end if
-        call mpi_bcast(higher_order_field_shift_flag, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
-        compute_higher_order_field_shift = higher_order_field_shift_flag == 1
 
         nuclear_density_grid_point_count = 0
         if (compute_higher_order_field_shift) nuclear_density_grid_point_count = &
@@ -212,7 +200,6 @@ contains
             if ((.not. one_body_cache_available) .and. (.not. two_body_cache_available)) then
                 write (output_unit, *) " Save ang. coefficients of one- and two-body op.?"
                 save_angular_cache = read_yes_no(abort_handler=terminal_abort)
-                write (output_unit, *)
                 if(save_angular_cache) then
                     one_body_cache_mode = 1
                     two_body_cache_mode = 1
@@ -220,12 +207,10 @@ contains
             else if (.not. one_body_cache_available) then
                 write (output_unit, *) " Save ang. coefficients of one-body op. ?"
                 save_angular_cache = read_yes_no(abort_handler=terminal_abort)
-                write (output_unit, *)
                 if(save_angular_cache) one_body_cache_mode = 1
             else if (.not. two_body_cache_available) then
                 write (output_unit, *) " Save ang. coefficients of two-body op. ?"
                 save_angular_cache = read_yes_no(abort_handler=terminal_abort)
-                write (output_unit, *)
                 if(save_angular_cache) two_body_cache_mode = 1
             end if
         end if

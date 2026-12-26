@@ -2,8 +2,9 @@
 program gj_mpi
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit
-    use calculation_state_files, only: report_state_inputs
-    use run_timer, only: write_run_stage
+    use mixing_file_format, only: mixing_file
+    use property_report, only: report_property_inputs, finish_property_debug
+    use run_report, only: terminal_report, stage_gj, stage_input
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
     use mpi_state, only: mpi_bcast, mpi_character, mpi_comm_world, mpi_error_code, mpi_finalize, mpi_integer, &
@@ -39,6 +40,8 @@ program gj_mpi
     use program_banners, only: g_factor_banner, g_factor_startup
     use mpi_utilities, only: start_mpi_application
     implicit none (type, external)
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
     integer :: storage_status
     integer :: command_line_status, mixing_file_kind, unused_core_subshell_count
     integer :: state_name_read_status
@@ -68,7 +71,7 @@ program gj_mpi
                 nondefault_options_flag = 0
             else
                 nondefault_options_flag = 1
-                write (error_unit, *) "GJ_MPI currently supports default settings only."
+                call report%warning(stage_input, "GJ_MPI currently supports default settings only.")
             end if
         end if
         if (nondefault_options_flag == 0 .and. .not.use_command_line_arguments) then
@@ -96,20 +99,20 @@ program gj_mpi
     call configure_debug_output("gj.dbg")
     call initialize_machine_constants
     call initialize_physical_constants
-    if (mpi_rank == 0) call report_state_inputs(state_name, mixing_file_kind == 0)
     call load_csf_basis_mpi(state_name, unused_core_subshell_count)
     call read_mpi_nucleus_data(nucleus_data_filename)
     call read_hyperfine_options(state_name)
-    call read_mixing_blocks(state_name, mixing_file_kind)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing)
     call initialize_log_factorial_table
     allocate(diagonal_magnetic_elements(active_level_count), stat=storage_status)
     if (storage_status /= 0) error stop "GJ_MPI: cannot allocate diagonal_magnetic_elements"
     allocate(diagonal_anomalous_elements(active_level_count), stat=storage_status)
     if (storage_status /= 0) error stop "GJ_MPI: cannot allocate diagonal_anomalous_elements"
-    if (mpi_rank == 0) call write_run_stage("Landé g factors")
+    if (mpi_rank == 0) call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing)
+    if (mpi_rank == 0) call report%stage(stage_gj)
     call compute_gj_only_mpi(diagonal_magnetic_elements, diagonal_anomalous_elements)
     if (mpi_rank == 0) call write_lande_g_factors(state_name, mixing_file_kind, diagonal_magnetic_elements, &
-        & diagonal_anomalous_elements)
+        diagonal_anomalous_elements, report)
     if (associated(diagonal_magnetic_elements)) then
         deallocate(diagonal_magnetic_elements)
     else
@@ -121,6 +124,9 @@ program gj_mpi
         write(error_unit,'(a)') "GJ_MPI: diagonal_anomalous_elements is not allocated"
     end if
     call release_shared_csf()
+    if (mpi_rank == 0) then
+        call finish_property_debug(report)
+    end if
     call finish_mpi_application(mpi_rank, start_clock_count)
     stop
 end program gj_mpi

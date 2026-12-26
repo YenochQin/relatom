@@ -13,7 +13,7 @@ contains
         use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, &
             read_mixing_levels, assemble_mixing_block
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        use run_report, only: terminal_report, stage_input
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use calculation_state_files, only: mixing_input_path
         use atomic_calculation_state, only: electron_count
@@ -30,6 +30,7 @@ contains
         integer :: mix_electron_count, mix_orbital_count
         integer , intent(in) :: mixing_file_kind
         character(*), intent(in) :: state_name
+        type(terminal_report) :: report
         integer :: total_csf_count, block_count, expected_block_index, block_index
         integer :: block_csf_count, block_level_count, two_j_plus_one, parity_sign
         integer :: total_level_count, preceding_level_count, preceding_csf_count, energy_shift_csf_count
@@ -118,8 +119,8 @@ contains
         if (preceding_level_count /= total_level_count) error stop "JJ2LSJ mixing blocks disagree with total level count"
         hamiltonian_energy_shift = csf_weighted_energy_shift/energy_shift_csf_count
 
-        if (total_csf_count /= energy_shift_csf_count) write (error_unit, *) &
-            "Not all blocks are diagonalized --- Average E ", "not correct"
+        if (total_csf_count /= energy_shift_csf_count) call report%warning(stage_input, &
+            "Not all blocks are diagonalized --- Average E not correct")
 
         ! Express all retained energies relative to the shared origin.
         shifted_eigenvalues(:total_level_count) = shifted_eigenvalues(:total_level_count) - hamiltonian_energy_shift

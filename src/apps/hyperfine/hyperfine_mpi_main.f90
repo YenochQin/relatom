@@ -1,10 +1,12 @@
 ! Calculate hyperfine and magnetic matrix elements across MPI ranks.
 program hyperfine_mpi_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
+    use, intrinsic :: iso_fortran_env, only: output_unit
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use calculation_state_files, only: report_state_inputs
-    use run_timer, only: write_run_stage
+    use mixing_file_format, only: mixing_file
+    use property_report, only: report_property_inputs, finish_property_debug, finish_property_file
+    use run_report, only: terminal_report, stage_hyperfine, stage_input
+    use calculation_file_units, only: hyperfine_output_unit, summary_output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
     use mpi_state, only: mpi_bcast, mpi_character, mpi_comm_world, mpi_error_code, mpi_finalize, mpi_integer, &
@@ -45,6 +47,8 @@ program hyperfine_mpi_main
     use program_banners, only: hyperfine_banner, hyperfine_startup
     use mpi_utilities, only: start_mpi_application
     implicit none (type, external)
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
     integer :: command_line_status, mixing_file_kind, unused_core_subshell_count
     integer :: state_name_read_status
     integer(int64) :: start_clock_count
@@ -76,7 +80,7 @@ program hyperfine_mpi_main
                 nondefault_options_flag = 0
             else
                 nondefault_options_flag = 1
-                write (error_unit, *) "HYPERFINE_MPI currently supports default settings only."
+                call report%warning(stage_input, "HYPERFINE_MPI currently supports default settings only.")
             end if
         end if
         if (nondefault_options_flag == 0 .and. .not.use_command_line_arguments) then
@@ -106,7 +110,6 @@ program hyperfine_mpi_main
     call initialize_physical_constants
     if (mpi_rank == 0) call open_summary_file(state_name, mixing_file_kind)
     call system_clock(stage_start_clock_count, clock_tick_rate, maximum_clock_count)
-    if (mpi_rank == 0) call report_state_inputs(state_name, mixing_file_kind == 0)
     call load_csf_basis_mpi(state_name, unused_core_subshell_count)
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
     basis_loading_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) / real(clock_tick_rate, &
@@ -124,7 +127,7 @@ program hyperfine_mpi_main
     call reduce_mpi_real_max_to_root(stage_seconds_max_buffer, 1)
     if (mpi_rank == 0) hyperfine_option_input_seconds = stage_seconds_max_buffer(1)
     call system_clock(stage_start_clock_count, clock_tick_rate, maximum_clock_count)
-    call read_mixing_blocks(state_name, mixing_file_kind)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing)
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
     mixing_input_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) / real(clock_tick_rate, &
         kind=real64)
@@ -134,7 +137,8 @@ program hyperfine_mpi_main
     if (mpi_rank == 0) call write_input_summary
     call initialize_log_factorial_table
     call system_clock(stage_start_clock_count, clock_tick_rate, maximum_clock_count)
-    if (mpi_rank == 0) call write_run_stage("Hyperfine structure")
+    if (mpi_rank == 0) call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing)
+    if (mpi_rank == 0) call report%stage(stage_hyperfine)
     call calculate_hyperfine_matrix_elements_mpi
     call system_clock(stage_finish_clock_count, clock_tick_rate, maximum_clock_count)
     hyperfine_matrix_element_seconds = real(stage_finish_clock_count - stage_start_clock_count, kind=real64) &
@@ -153,6 +157,11 @@ program hyperfine_mpi_main
             hyperfine_matrix_element_seconds, " s"
     end if
     call release_shared_csf()
+    if (mpi_rank == 0) then
+        call finish_property_file(report, "Hyperfine", hyperfine_output_unit)
+        call finish_property_file(report, "Off-diagonal", summary_output_unit)
+        call finish_property_debug(report)
+    end if
     call finish_mpi_application(mpi_rank, start_clock_count)
     stop
 end program hyperfine_mpi_main

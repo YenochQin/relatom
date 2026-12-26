@@ -4,7 +4,6 @@ program rtransition_mpi_main
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64
     use grasp_parameters, only: max_path_length
-    use run_timer, only: write_run_stage
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
     use yes_no_input, only: read_yes_no
@@ -35,7 +34,8 @@ program rtransition_mpi_main
     use mpi_utilities, only: finish_mpi_application
     use mpi_nucleus_input, only: read_mpi_nucleus_data
     use mpi_shared_csf_descriptors, only: shared_csf_pool
-    use biorthogonal_state_files, only: report_pair_inputs, biorthogonal_pair, files_for_biorthogonal_pair, &
+    use run_report, only: terminal_report
+    use biorthogonal_state_files, only: biorthogonal_pair, files_for_biorthogonal_pair, &
         validate_biorthogonal_input, release_biorthogonal_lock
     use transition_basis_blocks, only: transition_csf_basis_ids
     use mpi_io_errors, only: abort_input_mpi
@@ -48,6 +48,7 @@ program rtransition_mpi_main
     character(state_name_length+1) :: state_names(2)
     character(max_path_length) :: startup_directory, permanent_directory, scratch_directory
     character(len(startup_directory)+1+len(state_names)) :: state_path_prefixes(2)
+    type(terminal_report) :: report
     type(biorthogonal_pair) :: state_pair
     type(shared_csf_pool), asynchronous :: merged_pool
 
@@ -96,19 +97,17 @@ program rtransition_mpi_main
     ! Load and align the initial and final CSF bases in memory.
     call merge_transition_csf_bases (state_path_prefixes, merged_pool)
     state_pair = files_for_biorthogonal_pair(state_names, input_mixing_file_kind == 0, startup_directory)
-    if (mpi_rank == 0) call report_pair_inputs(state_pair, state_names, include_transformed=.true.)
     if (mpi_rank == 0) call validate_biorthogonal_input(state_pair, state_names, transition_csf_basis_ids, abort_input_mpi)
     call mpi_barrier(mpi_comm_world, mpi_error_code)
     ! Read the nuclear parameters from nucleus.nml.
     call read_mpi_nucleus_data(trim(startup_directory)//"/"//nucleus_data_filename)
 
     ! Use the validated state-pair paths for both radial inputs.
-    call read_transition_options (state_pair%transition_files)
+    call read_transition_options(state_pair, state_names, report)
     ! Initialize the log-factorial table for angular algebra.
     call initialize_log_factorial_table
     ! Sum the rank-local amplitudes before forming strengths and let rank zero write the CSV.
-    if (mpi_rank == 0) call write_run_stage("Transition")
-    call calculate_oscillator_strengths(state_names, state_pair%transition_files, signed_elements=.false., &
+    call calculate_oscillator_strengths(report, state_names, state_pair%transition_files, signed_elements=.false., &
         process_layout=[mpi_process_count, mpi_rank], reduce_amplitudes=sum_transition_amplitudes, &
         report_directory=startup_directory, reduce_angular_counts=collect_angular_sort_counts)
 
@@ -122,8 +121,8 @@ contains
         use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
         use mpi_io_errors, only: fail_input_io_mpi
 
-        integer(int64), intent(inout) :: counts(2)
-        integer(int64) :: global_counts(2)
+        integer(int64), intent(inout) :: counts(:)
+        integer(int64) :: global_counts(size(counts))
         integer :: reduction_status
 
         call mpi_reduce(counts, global_counts, size(counts), mpi_integer8, mpi_sum, 0, mpi_comm_world, reduction_status)

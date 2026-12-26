@@ -1,10 +1,13 @@
 ! Calculate the electronic isotope-shift factors across MPI ranks.
 program isotope_mpi_main
     ! Module dependencies
-    use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
-    use calculation_state_files, only: report_state_inputs, isotope_shift_report_path
-    use terminal_output, only: write_line
-    use run_timer, only: write_run_stage
+    use, intrinsic :: iso_fortran_env, only: int64, real64
+    use mixing_file_format, only: mixing_file
+    use property_report, only: report_property_inputs, finish_property_debug, finish_property_file
+    use run_report, only: terminal_report, stage_isotope, stage_input
+    use calculation_file_units, only: summary_output_unit
+    use open_isotope_shift_angular_cache_interface, only: published_cache_path
+    use mpi_state, only: mpi_logical, mpi_success
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: nondefault_options_flag
     use debug_output_settings,         only: matrix_element_screening_cutoff, angular_coefficient_debug_flag
@@ -46,6 +49,9 @@ program isotope_mpi_main
     use mpi_utilities, only: start_mpi_application
     use mpi_io_errors, only: abort_input_mpi
     implicit none (type, external)
+    type(terminal_report) :: report
+    type(mixing_file) :: mixing
+    logical :: higher_order
     integer :: command_line_status, mixing_file_kind, unused_core_subshell_count
     integer :: state_name_read_status
     integer :: mixing_level_ends(size(cumulative_csf_counts))
@@ -78,7 +84,7 @@ program isotope_mpi_main
                 nondefault_options_flag = 0
             else
                 nondefault_options_flag = 1
-                write (error_unit, *) "ISOTOPE_MPI currently supports default settings only."
+                call report%warning(stage_input, "ISOTOPE_MPI currently supports default settings only.")
             end if
         end if
 
@@ -93,7 +99,6 @@ program isotope_mpi_main
                 else
                     mixing_file_kind = 1
                 end if
-                write (output_unit, *)
             end if
         end if
     end if
@@ -111,20 +116,27 @@ program isotope_mpi_main
     call configure_debug_output
     call initialize_machine_constants
     call initialize_physical_constants
-    if (mpi_rank == 0) call report_state_inputs(state_name, mixing_file_kind == 0)
     call load_csf_basis_mpi(state_name,unused_core_subshell_count)
     call read_mpi_nucleus_data(nucleus_data_filename)
     call prepare_isotope_calculation(state_name)
-    call read_mixing_blocks(state_name,mixing_file_kind,abort_input_mpi,mixing_level_ends)
+    call read_mixing_blocks(state_name, mixing_file_kind, mixing, abort_input_mpi, mixing_level_ends)
     if (mpi_rank == 0) call open_summary_file(state_name,mixing_file_kind)
     call initialize_log_factorial_table
-    if (mpi_rank == 0) call write_run_stage("Isotope shifts")
-    call calculate_isotope_shifts_mpi(state_name,mixing_level_ends)
+    if (mpi_rank == 0) higher_order = read_yes_no("Compute higher order field shift electronic factors? (y/n)", &
+        abort_handler=terminal_abort)
+    call mpi_bcast(higher_order, 1, mpi_logical, 0, mpi_comm_world, mpi_error_code)
+    if (mpi_error_code /= mpi_success) call terminal_abort()
+    if (mpi_rank == 0) call report_property_inputs(report, state_name, mixing_file_kind == 0, mixing, &
+        higher_order=higher_order)
+    if (mpi_rank == 0) call report%stage(stage_isotope)
+    call calculate_isotope_shifts_mpi(state_name, higher_order, mixing_level_ends)
 
     call release_shared_csf()
     if (mpi_rank == 0) then
-        call write_run_stage("Output")
-        call write_line(output_unit, "  Isotope shifts    "//isotope_shift_report_path(state_name, mixing_file_kind == 0))
+        call finish_property_file(report, "Isotope shifts", summary_output_unit)
+        call report%output("One-body cache", published_cache_path(1))
+        call report%output("Two-body cache", published_cache_path(2))
+        call finish_property_debug(report)
     end if
     call finish_mpi_application(mpi_rank, start_clock_count)
     stop

@@ -9,7 +9,7 @@ program jj2lsj_main
     use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
-    use jj2lsj_profile, only: profile_finish, profile_start
+    use jj2lsj_profile, only: profile_start
     use jj2lsj_conversion, only: run_ls_coupling_conversion
     use log_factorial_table, only: initialize_log_factorial_table
     use nucleus_data_input, only: read_nucleus_data
@@ -33,7 +33,6 @@ program jj2lsj_main
     call initialize_log_factorial_table
     call read_nucleus_data(nucleus_data_filename)
     call run_ls_coupling_conversion
-    call profile_finish()
     call finish_run_timer (start_clock_count)
     stop
 end program jj2lsj_main

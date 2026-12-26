@@ -5,6 +5,8 @@ program terminal_output_probe
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels, orbital_energy_parameters
     use scf_iteration_output, only: write_orbital_heading, write_orbital_update, write_average_energy, write_iteration_heading
     use scf_iteration_state, only: radial_solution_methods, orbital_self_consistency_errors
+    use scf_report, only: report_radial_issue, report_trial_failure
+    use radial_status, only: radial_issue
     use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
     use level_symmetry_metadata, only: packed_block_symmetries
     use print_scf_results_interface, only: print_scf_results
@@ -17,6 +19,13 @@ program terminal_output_probe
     orbital_count = size(selected)
     orbital_principal_n(1:18) = [(i, i=7,24)]
     orbital_symmetry_labels(1:18) = "p-"
+    if (command_argument_count() == 1) then
+        radial_solution_methods(4) = 1
+        call report_radial_issue(radial_issue("trial", "invalid_norm", 123, 4, 2), 17, 5)
+        call report_trial_failure(4, 1)
+        call report_trial_failure(4, 2)
+        stop
+    end if
     call print_scf_results()
     selected = .true.
     selected(4) = .false.

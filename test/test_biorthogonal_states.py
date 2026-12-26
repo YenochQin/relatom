@@ -393,7 +393,12 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     pair = work / "biorth/left/right/mcdhf"
     expected = {p: p.read_bytes() for p in pair.glob("*.biorth.*")}
     ranks = 2 if launcher else 1
+    same = repeat("same", "y\nn\nleft\nleft\n")
+    assert "Reuse original orbitals and mixing" in same and "[Output]" not in same
+    assert "Transformation of all J symmetries?" not in same
     warm = repeat("warm", profile="1")
+    assert "Angular data read from file:" not in warm.split("[Biorthogonal transformation]")[0]
+    assert "Initial cache" not in warm and "Final cache" not in warm
     assert warm.count("BIO_CACHE ") == warm.count("BIO_TRANSFORM ") == 2 * ranks, warm
     tables = [line.split() for line in warm.splitlines() if line.startswith("BIO_TABLE ")]
     assert len(tables) == 2 * ranks
@@ -426,6 +431,10 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     orphan.write_bytes(b"interrupted")
     cache.unlink()
     missing = repeat("missing-shard", profile="trace")
+    listing = missing.split("[Output]")[1]
+    assert "Initial cache" in listing and "Final cache" not in listing
+    if launcher:
+        assert "    Shards written  1 / 2" in listing
     assert missing.count("Angular data read from file:") == 2 * ranks - 1, missing
     assert missing.count("BIO_GENERATE ") == 1 and cache.is_file(), missing
     assert missing.count("BIO_RECORD ") == 2 // ranks, missing
@@ -508,12 +517,11 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
         assert repeat("repaired").count("Angular data read from file:") == 2 * ranks
         assert all(path.read_bytes() == data for path, data in expected.items())
     # A request for just J=1/2 uses the same block but a different selection key.
-    assert (
-        repeat("restricted", "y\nn\nleft\nright\nn\n1\n1\n1\n1\n").count(
-            "Rebuilding incompatible"
-        )
-        == 2 * ranks
-    )
+    restricted = repeat("restricted", "y\nn\nleft\nright\nn\n1\n1\n1\n1\n")
+    assert restricted.count("Rebuilding incompatible") == 2 * ranks
+    questions, selected = restricted.split("[Input]")
+    assert questions.count("Give the J symmetries") == 2
+    assert "Initial 2J        1" in selected and "Final 2J          1" in selected
     assert all(path.read_bytes() == data for path, data in expected.items())
     check_streams(work, reader, ranks, 1, 1, 2)
     for stem in ("left", "right"):
@@ -530,6 +538,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     for cache in work.rglob("*.biorth.angular.cache"):
         cache.unlink()
     scratch = repeat("scratch", "n\nn\nn\nn\nn\nleft\nright\ny\n", profile="replay")
+    assert "Initial cache" not in scratch and "Final cache" not in scratch
     assert scratch.count("BIO_REPLAY ") == scratch.count("BIO_GROUP ") == 2 * ranks, scratch
     generation = [line.split() for line in scratch.splitlines() if line.startswith("BIO_GENERATE ")]
     assert len(generation) == 2 * ranks, scratch

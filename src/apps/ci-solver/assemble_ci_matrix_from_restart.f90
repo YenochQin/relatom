@@ -9,6 +9,7 @@ contains
 
     subroutine assemble_ci_matrix_from_restart(restart_header_status, max_rank_stored_element_count, closed_shell_breit_shift)
         ! Module dependencies
+        use ci_report, only: report_ci_integrals
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use sparse_hamiltonian_storage, only: block_matrix_element_cutoff, block_assembly_csf_count, &
@@ -31,6 +32,7 @@ contains
         integer(int64) :: block_size
         ! Report integral counts only when the block was assembled in this run.
         if (restart_header_status /= 0) then
+            call report_ci_integrals(block_coulomb_one_body_integral_count, block_slater_integral_count)
             write (summary_output_unit, '("block_matrix_element_cutoff = ",es18.10e3)') block_matrix_element_cutoff
             write (summary_output_unit, '("Dirac-Coulomb one-electron radial integrals:",1i8)') &
                 block_coulomb_one_body_integral_count

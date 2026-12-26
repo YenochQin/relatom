@@ -17,6 +17,7 @@ add_library(rmcdhf_common STATIC
     damp_orbital_update.f90
     direct_angular_coefficient.f90
     energy_outside_bounds.f90
+    eol_weights.f90
     estimate_orbital_energy.f90
     evaluate_radial_self_consistency.f90
     exchange_angular_coefficient.f90

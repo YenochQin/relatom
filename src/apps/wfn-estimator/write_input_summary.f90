@@ -13,6 +13,7 @@ contains
         use radial_grid_state, only: radial_point_count, radial_grid
         use radial_grid_state, only: radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use terminal_output, only: write_line, terminal_columns
+        use iso_fortran_env, only: output_unit
         implicit none (type, external)
 
         ! Arguments
@@ -22,9 +23,11 @@ contains
         ! The value starts in column 37 after the aligned equals sign and two spaces.
         character(terminal_columns - 36) :: light_speed_text
 
-        write (report_unit, "(a)") ""
-        call write_line(report_unit, "State: "//state_name)
-        call write_line(report_unit, "CSF header: "//header_path)
+        if (report_unit /= output_unit) then
+            write (report_unit, "(a)") ""
+            call write_line(report_unit, "State: "//state_name)
+            call write_line(report_unit, "CSF header: "//header_path)
+        end if
         write (report_unit, "(/,a,i0,a,i0,a,i0,/)") "Electrons: ", electron_count, &
             " | Orbitals: ", orbital_count, " | Closed-core subshells: ", core_subshell_count
         write (report_unit, "(a,t34,a,f0.6,1x,a)") "Nuclear charge", "=  ", nuclear_charge, &

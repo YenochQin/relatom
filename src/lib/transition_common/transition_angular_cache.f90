@@ -5,7 +5,7 @@ module transition_angular_cache
     use binary_stream_codec, only: check_native_input
     use input_error_handling, only: fail_file_io
     use angular_cache_encoding, only: require_angular_cache_encoding
-    use terminal_output, only: write_line, rank_prefix
+    use terminal_output, only: rank_prefix
     use calculation_state_files, only: state_pair_output_path
     use calculation_input_defaults, only: angular_output_dump_flag
     use orbital_csf_basis, only: orbital_count
@@ -35,8 +35,8 @@ contains
         call fail_file_io("Transition angular workspace",status,"Cannot allocate array")
     end subroutine
 
-    subroutine open_cache(names, multipole, ranks, rank, unit, available, output)
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
+    subroutine open_cache(names, multipole, ranks, rank, unit, available, output, path)
+        use, intrinsic :: iso_fortran_env, only: error_unit
         character(*), intent(in) :: names(2)
         integer, intent(in) :: multipole, ranks, rank
         integer, intent(out) :: unit
@@ -48,7 +48,7 @@ contains
         integer(int64) :: bytes, preceding_bytes
         character(16) :: initial_name_length, multipole_rank
         character :: multipole_kind
-        character(:), allocatable :: path
+        character(:), allocatable, intent(out) :: path
         integer :: status, header(6), fields
         logical :: exists
 
@@ -98,11 +98,7 @@ contains
                 read(unit, pos=1, iostat=status) stored
                 available = status == 0
             end if
-            if (available) then
-                call write_line(output_unit, rank_prefix(rank, ranks)// &
-                    "Angular data read from file: "//path)
-                return
-            end if
+            if (available) return
             close(unit,iostat=status)
             if (status /= 0) call fail_file_io("Close transition cache",status,path)
             write(error_unit,*) rank_prefix(rank, ranks)// &

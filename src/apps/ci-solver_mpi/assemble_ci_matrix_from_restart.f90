@@ -9,6 +9,7 @@ contains
 
     subroutine assemble_ci_matrix_from_restart(restart_header_status, max_rank_stored_element_count, closed_shell_breit_shift)
         ! Module dependencies
+        use ci_report, only: report_ci_integrals
         use calculation_file_units, only: summary_output_unit
         use mpi_davidson_checks, only: check_mpi
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -75,6 +76,7 @@ contains
                 0, mpi_comm_world, mpi_error_code)
 
             if (mpi_rank == 0) then
+                call report_ci_integrals(total_coulomb_one_body_integral_count, total_slater_integral_count)
                 write (summary_output_unit,'("block_matrix_element_cutoff = ",es18.10e3)') block_matrix_element_cutoff
                 write (summary_output_unit,'("Dirac-Coulomb one-electron radial integrals:",1i8)') &
                     total_coulomb_one_body_integral_count

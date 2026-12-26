@@ -7,10 +7,11 @@ module write_biorthogonal_mcp_interface
 contains
 
     ! Emit only inter-subshell transfers for this state.
-    subroutine write_biorthogonal_mcp(state_name, state_side)
+    subroutine write_biorthogonal_mcp(state_name, state_side, written)
         use biorthogonal_transfers, only: emit_transfer_row
         use biorthogonal_profile, only: profile_enabled, start_profile, report_cache, report_generation
         use calculation_input_defaults, only: angular_output_dump_flag
+        use biorthogonal_state_files, only: report_cache_hits, biorthogonal_cache_path
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use biorthogonal_staging, only: begin_staging
         use iso_fortran_env, only: int64, output_unit
@@ -31,6 +32,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: state_side
+        integer, intent(out) :: written
         character(*), intent(in) :: state_name
 
         ! Local declarations
@@ -41,16 +43,18 @@ contains
         integer :: block_csf_count, first_block_csf_index, symmetry_block_index, bra_csf_index
         logical :: cache_available
         type(csf_progress_reporter) :: progress
-        integer(int64) :: local_sort_counts(0:transition_block_count)
+        integer(int64) :: local_sort_counts(0:transition_block_count+mpi_process_count)
         character(48) :: phase
 
         ! Reuse the angular cache when it matches the current calculation.
+        written = 0
         call start_profile(state_side, mpi_rank)
         call open_biorthogonal_angular_cache(state_name, state_side, cache_key, cache_available)
         if (profile_enabled) call report_cache(cache_available, angular_output_dump_flag == 1)
         phase = "Biorthogonal "//trim(merge("initial", "final  ", state_side == 1))//" angular coefficients"
         local_sort_counts = 0
         if (cache_available) then
+            local_sort_counts(transition_block_count+1+mpi_rank) = 1
             call report_sorted_blocks()
             return
         end if
@@ -91,7 +95,7 @@ contains
     contains
 
         subroutine report_sorted_blocks()
-            integer(int64) :: sort_counts(0:transition_block_count)
+            integer(int64) :: sort_counts(0:transition_block_count+mpi_process_count)
             integer :: reduction_status, block_index
 
             ! Cache hits contribute zero, so mixed reuse and rebuild runs follow the same collective.
@@ -100,7 +104,9 @@ contains
             if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, biorthogonal_angular_unit, &
                 "biorthogonal angular sort summary reduction")
             if (mpi_rank /= 0) return
+            call report_cache_hits(biorthogonal_cache_path(state_name), sort_counts(transition_block_count+1:))
             if (sort_counts(0) == 0) return
+            if (angular_output_dump_flag == 1) written = int(sort_counts(0))
             do block_index = 1, transition_block_count
                 write (output_unit, "(2a,i0,a,/,a,i0,/,a,i0,a,i0)") trim(phase), " block ", block_index, &
                     " sorted", "one-electron coefficients = ", sort_counts(block_index), &

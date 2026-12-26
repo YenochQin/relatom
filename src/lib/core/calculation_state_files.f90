@@ -192,6 +192,7 @@ contains
 
     ! Accept an explicit mixing file or resolve a state to one of its existing mixing files.
     function resolve_mixing_file(entry, interactive) result(path)
+        use run_report, only: terminal_report, stage_input
         ! Arguments
         character(*), intent(in) :: entry
         logical, intent(in) :: interactive
@@ -205,25 +206,33 @@ contains
         if (suffix_start > 0) then
             select case (path(suffix_start:))
             case (".m", ".M", ".cm", ".cM", ".Cm", ".CM")
-                error stop "Use a .mix or .cimix mixing file: "//path
+                call resolution_error("Use a .mix or .cimix mixing file: "//path)
             end select
         end if
         inquire(file=path, exist=exists)
         if (exists) return
         basename_start = scan(path, "/"//achar(92), back=.true.) + 1
         call validate_state_name(path(basename_start:), state_name_length, state_validation_status)
-        if (state_validation_status /= 0) error stop "Invalid state name or missing mixing file: "//entry
+        if (state_validation_status /= 0) call resolution_error("Invalid state name or missing mixing file: "//entry)
         scf_path = mixing_input_path(entry, .false.)
         ci_path = mixing_input_path(entry, .true.)
         inquire(file=scf_path, exist=has_scf)
         inquire(file=ci_path, exist=has_ci)
         if (has_ci .and. has_scf) then
-            if (.not. interactive) error stop "Both mixing files exist: specify "//scf_path//" or "//ci_path
+            if (.not. interactive) call resolution_error("Both mixing files exist: specify "//scf_path//" or "//ci_path)
             write(output_unit,"(A)") "Mixing coefficients from a CI calc.? (y/n)"
             has_ci = read_yes_no()
         end if
         if (has_scf) path = scf_path
         if (has_ci) path = ci_path
+    contains
+        subroutine resolution_error(message)
+            character(*), intent(in) :: message
+            type(terminal_report) :: report
+
+            call report%error(stage_input, message)
+            error stop 1, quiet=.true.
+        end subroutine
     end function
 
     ! An archived state A.initial may still own the path A.initial.wfn.
@@ -385,7 +394,7 @@ contains
             name = text
         else
             name = ""
-            write(error_unit,"(A,I0,A)") "Invalid state name. Enter 1 to ", limit, &
+            write(error_unit,"(A,I0,A)") "Error [Input] Invalid state name. Enter 1 to ", limit, &
                 " characters without dots, whitespace, control characters, or directory separators."
         end if
     end subroutine
@@ -406,7 +415,7 @@ contains
             call assign_state_name(state_input_record, name, state_input_status)
         else
             name = ""
-            write(error_unit,"(A)") "Cannot read state name: "//trim(io_message)
+            write(error_unit,"(A)") "Error [Input] Cannot read state name: "//trim(io_message)
             state_input_status = 2
         end if
         if (present(status)) then

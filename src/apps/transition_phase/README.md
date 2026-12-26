@@ -14,6 +14,8 @@ Coulomb 和 Babushkin 规范的值。
 双态跃迁读取与 `transition` 共用的有序态对目录。同态跃迁直接读取对应态的原始轨道和混合流。
 [路径与校验规则](../../../docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)
 
+`[Transition]` 使用串行跃迁的块对报告。`[Output]` 以 `Phase CSV` 标识带符号矩阵元文件，仅在写出角缓存时列其路径。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 计算流程
 
 普通串行和 phase 入口共用同一驱动，相位开关控制 CSV 的矩阵元列和文件名。跨态计算在加载轨道前校验交接清单，并持有读锁直至报告写完。[串行驱动](../../lib/transition_serial/transition_serial_driver.f90)

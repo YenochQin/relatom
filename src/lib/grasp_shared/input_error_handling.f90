@@ -8,6 +8,7 @@ module input_error_handling
     ! Module interface
     private
     public :: open_required_file, fail_file_io, close_output, register_file_abort
+    public :: set_file_error_reporter
     public :: fail_input_io, fail_input_answer, abort_input
     public :: track_staging, forget_staging, discard_staging
     public :: flush_answer_prompt, read_input_record, read_path_answer, check_path_length
@@ -17,6 +18,11 @@ module input_error_handling
         subroutine abort_input()
             implicit none (type, external)
         end subroutine abort_input
+        subroutine file_error_reporter(operation, status, message)
+            implicit none (type, external)
+            character(*), intent(in) :: operation, message
+            integer, intent(in) :: status
+        end subroutine
     end interface
 
     ! One process can be writing a mixing pass and a restart shard together.
@@ -27,6 +33,7 @@ module input_error_handling
     end type
     type(staged_file), allocatable :: pending(:)
     procedure(abort_input), pointer :: file_abort_handler => null()
+    procedure(file_error_reporter), pointer :: report_file_error => null()
     integer :: file_rank = -1
 contains
 
@@ -93,12 +100,24 @@ contains
         file_rank = rank
     end subroutine
 
+    ! Let a command format its own diagnostics without bypassing staging cleanup.
+    subroutine set_file_error_reporter(reporter)
+        procedure(file_error_reporter), optional :: reporter
+
+        nullify(report_file_error)
+        if (present(reporter)) report_file_error => reporter
+    end subroutine
+
     subroutine fail_file_io(operation, status, message, block_index)
         character(*), intent(in) :: operation, message
         integer, intent(in) :: status
         integer, optional, intent(in) :: block_index
 
-        write(error_unit, "(2a,i0,2a)") trim(operation), ", iostat=", status, " ", trim(message)
+        if (associated(report_file_error)) then
+            call report_file_error(operation, status, message)
+        else
+            write(error_unit, "(2a,i0,2a)") trim(operation), ", iostat=", status, " ", trim(message)
+        end if
         if (present(block_index)) write(error_unit, "(a,i0)") "Symmetry block ", block_index
         if (file_rank >= 0) write(error_unit, "(a,i0)") "MPI rank ", file_rank
         flush(error_unit)

@@ -17,6 +17,8 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 `RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
 
+`[Input]` 汇总已选根，`[Configuration interaction]` 按块报告矩阵和求解状态。完整读取旧检查点时，`[Output]` 不重复列出该检查点。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
 ## 构建
 
 常规构建使用 Suite 的 CMake。使用旧 Makefile 时，`GRASP` 指向已有 Suite 静态库的构建目录或安装前缀。编译器 `FC` 和 `FC_MPI` 须与预编译的 Fortran 模块兼容，`LAPACK_LIBS` 指定相同的 LP64 BLAS/LAPACK 链接参数。Makefile 按构建目录的 `modules/` 或安装前缀的 `lib/` 查找模块。库的 `.mod` 更新会重新编译应用和收集器对象。

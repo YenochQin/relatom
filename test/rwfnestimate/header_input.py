@@ -152,9 +152,9 @@ class HeaderInput(unittest.TestCase):
         (seed / "case.initial.wfn").rename(seed / name)
         result, _ = self.run_case(toml=header, stdin=f"n\nn\n\nn\n1\n../{seed.name}/{name}\n*\nn\n")
         self.assert_success(result)
-        preview, final = result.stdout.split("[Output]\n")
+        preview, final = result.stdout.split("source_wfn = ", 1)
         self.assertIn(name, preview.splitlines())
-        self.assertTrue(final.startswith(f"source_wfn = {name}\n"))
+        self.assertTrue(final.startswith(f"{name}\nInitial orbitals after orthogonalization"))
 
     def test_final_source_legend_follows_revisions(self) -> None:
         seed, folder = self.run_case(toml=self.header)
@@ -167,14 +167,15 @@ class HeaderInput(unittest.TestCase):
                 answers += "y\n*\n2\n*\nn\n" if revise else "n\n"
                 result, directory = self.run_case(toml=self.header, stdin=answers)
                 self.assert_success(result)
-                output = result.stdout.split("[Output]\n")[1]
+                output = result.stdout.split("[Initial orbitals]\n")[1].split("[Output]")[0]
+                output = output.split("Initial orbitals after orthogonalization", 1)[1]
                 summary = (directory / "case.wfn-estimator.summary").read_text()
                 if revise:
                     self.assertNotIn("source_wfn", output + summary)
                     self.assertIn("Thomas-Fermi", output)
                 else:
                     legend = f"source_wfn = {source.name}\n"
-                    self.assertTrue(output.startswith(legend + "Initial orbitals after orthogonalization\n"))
+                    self.assertIn(legend + "Initial orbitals after orthogonalization\n", result.stdout)
                     self.assertIn(legend, summary)
                     self.assertIn(" source_wfn\n", output)
 
@@ -194,7 +195,13 @@ class HeaderInput(unittest.TestCase):
         self.assertIn("Orb.  Binding_(Eh)  Origin_par. Origin_exp.     <r>_(a0)  Last Source\n", final_report)
         self.assertIn("Screened hydrogenic (Z_eff = ", final_report)
         self.assertIn("Wrote initial wavefunction: case.initial.wfn", final_report)
-        self.assertIn(final_report, result.stdout)
+        self.assertIn(final_report.split("Wrote initial wavefunction:")[0].rstrip(), result.stdout)
+        initial, files = result.stdout.split("[Output]\n")
+        self.assertIn("[Initial orbitals]", initial)
+        self.assertNotIn("Initial orbitals after orthogonalization", files)
+        self.assertIn("  Initial orbitals  case.initial.wfn", files)
+        self.assertIn("  Summary           case.wfn-estimator.summary", files)
+        self.assertIn("  Debug             case.wfn-estimator.dbg", files)
         self.assertEqual(result.stdout.split("[Output]")[1].count("case.initial.wfn"), 1)
         self.assertFalse(summary.with_suffix(".summary.txt").exists())
 

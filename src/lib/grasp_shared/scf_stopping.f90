@@ -147,14 +147,14 @@ contains
 
         select case (action)
         case (scf_limit)
-            write(output_unit,'(a)') "  Status            Iteration limit reached"
+            write(output_unit,'(2x,a,t21,a)') "Status", "Iteration limit reached"
             write(error_unit,'(a)') "Maximum iterations in SCF Exceeded."
             write(error_unit,"(a,i0)") "Self-consistent field did not converge within maximum_scf_iterations = ",budget
         case (scf_fixed)
-            write(output_unit,"(2x,a)") "Status            Fixed SCF budget completed"
+            write(output_unit,"(2x,a,t21,a)") "Status", "Fixed SCF budget completed"
         case (scf_converged)
             reason = scf_stop_reason(frozen,orbital_passed,energy_status)
-            write(output_unit,"(2x,a,i0,3a)") "Status           Converged after ",iteration, &
+            write(output_unit,"(2x,a,t21,a,i0,3a)") "Status", "Converged after ",iteration, &
                 " iterations (",trim(reason),")"
         end select
     end subroutine
