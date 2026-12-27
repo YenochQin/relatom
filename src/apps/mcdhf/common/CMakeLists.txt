@@ -18,6 +18,7 @@ add_library(rmcdhf_common STATIC
     scf_orthogonality_control.f90
     scf_stopping.f90
     radial_equation_defects.f90
+    angular_reader_memory.f90
     angular_group_operations.f90
     angular_contractions.f90
     contraction_budget.f90

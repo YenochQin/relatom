@@ -21,6 +21,7 @@ module angular_reader
         type(angular_sparse_order_state) :: order
         character(64) :: basis_id
         integer :: block = 0
+        integer(int64) :: sparse_bytes = 0, directory_bytes = 0
         integer(int64) :: segment = -1, reads = 0, payload_bytes = 0, unreported_directory_bytes = 0
         integer, allocatable :: positions(:), column_by_position(:)
         logical :: column_map_attempted = .false.
@@ -52,6 +53,8 @@ contains
         end associate
         self%block = 0
         self%segment = -1
+        self%sparse_bytes = 0
+        self%directory_bytes = 0
         self%reads = 0
         self%payload_bytes = 0
         self%unreported_directory_bytes = 0
@@ -75,6 +78,8 @@ contains
             if (status /= 0) call fail_file_io("Read angular directory",status,message,block)
         end associate
         self%unreported_directory_bytes = self%current%block_end-self%current%directory_offset
+        self%sparse_bytes = self%sparse_bytes+self%current%data_offset-self%current%sparse_offset
+        self%directory_bytes = self%directory_bytes+self%unreported_directory_bytes
         self%block = block
         call reset_sparse_order_state(self%order)
         self%segment = -1

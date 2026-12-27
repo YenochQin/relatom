@@ -1,6 +1,7 @@
 ! The serial and MPI disk paths traverse the same ordered lower triangle.
 module rci_disk_product
     use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit
+    use ci_storage_plan, only: product_block,ci_restart_bytes
     use ci_restart_units, only: restart_matrix_unit
     use eigenstate_expansions, only: hamiltonian_energy_shift
     use input_error_handling, only: abort_input, fail_input_io
@@ -9,7 +10,7 @@ module rci_disk_product
     use sparse_dot_and_scatter, only: sparse_dot_scatter
     implicit none (type, external)
     private
-    public :: multiply_local_rows, report_storage_choice
+    public :: multiply_local_rows
 
     abstract interface
         subroutine sum_products(vectors)
@@ -19,30 +20,6 @@ module rci_disk_product
         end subroutine
     end interface
 contains
-    subroutine report_storage_choice(block, order, storage, entries, limit, parallel)
-        use solver_memory, only: ci_direct, ci_disk, ci_sparse, ci_dense
-        integer, intent(in) :: block, order, storage, limit
-        integer(int64), intent(in) :: entries
-        logical, intent(in) :: parallel
-        character(8) :: mode
-
-        if (memory_report_mode() /= 2) return
-        select case (storage)
-        case (ci_direct)
-            mode = "direct"
-        case (ci_disk)
-            mode = "disk"
-        case (ci_sparse)
-            mode = "sparse"
-        case (ci_dense)
-            mode = "dense"
-        case default
-            return
-        end select
-        write(error_unit,'(*(g0))') "CI storage block=",block," order=",order," mode=",trim(mode), &
-            " max_rank_entries=",entries," limit=",limit," unit=",trim(merge("entries","words  ",parallel))
-    end subroutine
-
     subroutine multiply_local_rows(order, vectors, input, output, rank, ranks, reduce, abort_handler)
         integer, intent(in) :: order, vectors, rank, ranks
         real(real64), intent(in) :: input(order,vectors)
@@ -93,6 +70,7 @@ contains
             seconds = 1.0_real64/real(rate,real64)
             write(error_unit,'(*(g0))') "CI disk product rank=",rank," order=",order," vectors=",vectors, &
                 " rows=",rows," backspaces=0 absolute_seeks=1"," entries=",elements, &
+                " block=",product_block," logical_read_B=",ci_restart_bytes(rows,elements), &
                 " position_header_s=",real(positioned-started,real64)*seconds, &
                 " read_check_s=",real(read_ticks,real64)*seconds, &
                 " local_work_s=",real(local_done-positioned-read_ticks,real64)*seconds, &

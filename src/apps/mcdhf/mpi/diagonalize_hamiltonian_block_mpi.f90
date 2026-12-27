@@ -1,6 +1,7 @@
 ! Solve the shifted Hamiltonian before applying any mixing damping.
 module diagonalize_hamiltonian_block_mpi_interface
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
+    use mcdhf_solver_memory, only: basis_boundary
     use mcdhf_initial_basis, only: reuse_complete_basis
     use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
     use solver_dimensions, only: davidson_options
@@ -67,6 +68,7 @@ contains
             if (.not. warm) call estimate_mpi_initial_eigenvectors(leading_order,n,roots,workspace,hamiltonian_values, &
                 stored_segment_end_offsets,matrix_partner_indices,symmetry_block_index)
 
+            call basis_boundary(symmetry_block_index,roots,limit,warm,workspace)
             if (limit > 0) then
                 budget = options%mcdhf_iteration_limit(n,roots)
                 width = options%expansion_width(roots,.false.)
@@ -81,6 +83,7 @@ contains
                     diagonal(column) = hamiltonian_values(stored_segment_end_offsets(column))
                 end do
                 call allreduce_mpi_real_sum(diagonal,n)
+                call basis_boundary(symmetry_block_index,roots,limit,warm,workspace,diagonal)
                 call session%solve(multiply_mpi_sparse_matrix,symmetry_block_index,2,diagonal,roots,limit,width,budget, &
                     workspace,iterations,products,status,report=print_details,options=options)
                 if (status /= 0) then

@@ -10,6 +10,7 @@ contains
     ! Reduce the contributions from all CSF columns before rank 0 writes the report.
     subroutine calculate_isotope_shifts_mpi(state_name, compute_higher_order_field_shift, mixing_level_ends)
         ! Module dependencies
+        use isotope_fixed_groups, only: isotope_timer
         use open_isotope_shift_angular_cache_interface, only: one_body_cache_unit, two_body_cache_unit
         use calculation_file_units, only: summary_output_unit
         use csf_progress, only: report_csf_completion
@@ -102,6 +103,7 @@ contains
             & write_cache_on_root
         integer :: level_index, table_ket_orbital_index, one_body_cache_mode, two_body_cache_mode, &
             & nuclear_density_grid_point_count
+        type(isotope_timer) :: timer
         integer :: table_bra_orbital_index
         integer :: one_body_cache_available_flag, two_body_cache_available_flag, write_cache_on_root_flag, cache_status
         call set_cache_abort_handler(terminal_abort)
@@ -231,7 +233,9 @@ contains
         call mpi_bcast(write_cache_on_root_flag, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         write_cache_on_root = write_cache_on_root_flag == 1
 
+        call timer%start(mpi_rank,one_body_cache_available,two_body_cache_available,write_cache_on_root)
         call start_mpi_groups(active_level_count,nuclear_density_grid_point_count,write_cache_on_root)
+        call timer%mark("groups")
         if (write_cache_on_root) then
             call mpi_barrier(mpi_comm_world, mpi_error_code)
             if (mpi_rank == 0) then
@@ -265,6 +269,7 @@ contains
                     end if
                 end if
 
+                call timer%mark("one_body")
                 if (two_body_cache_available) then
                     call reopen_angular_cache(state_name,2,two_body_cache_unit)
                     call read_specific_mass_shift(vinti_integrals,recoil_corrected_vinti_integrals, distributed=.true.)
@@ -276,7 +281,9 @@ contains
                     call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals, &
                         distributed=.true.)
                 end if
+                call timer%mark("sms")
                 call merge_groups()
+                call timer%mark("merge")
             end if
             call mpi_barrier(mpi_comm_world, mpi_error_code)
         else
@@ -294,6 +301,7 @@ contains
                 call rows%initialize(.not. one_body_cache_available, .not. two_body_cache_available)
             end if
 
+            call timer%mark("index")
             if (one_body_cache_available) then
                 call reopen_angular_cache(state_name,1,one_body_cache_unit)
                 if (compute_higher_order_field_shift) then
@@ -321,6 +329,7 @@ contains
                 end if
             end if
 
+            call timer%mark("one_body")
             if (two_body_cache_available) then
                 call reopen_angular_cache(state_name,2,two_body_cache_unit)
                 call read_specific_mass_shift_mpi(vinti_integrals,recoil_corrected_vinti_integrals)
@@ -330,8 +339,11 @@ contains
                     recoil_corrected_vinti_integrals)
             end if
 
+            call timer%mark("sms")
             call rows%release()
+            call timer%mark("release")
             call gather_groups()
+            call timer%mark("gather_merge")
         end if
 
         if (mpi_rank == 0) then

@@ -134,6 +134,7 @@ contains
         do i=1,2
             probe%block = i
             call start_channel(scan,i,31,clock)
+            if (scan%sparse_bytes /= 24 .or. scan%directory_bytes /= 56) error stop "trailing directory"
             if (.not.next_group(scan,labels,clock)) error stop "no phase group"
             call contract_group(scan,window,probe,clock,total,absolute_sum)
             expected = merge(-1,1,i==1)*off_diagonal(i)*0.75_real64
@@ -216,6 +217,7 @@ contains
         y_potential_coefficient_capacity = 0
         call reset_density_epochs(parallel=.true.)
         call measure_cache(1,needs)
+        if (needs%shadow_workspace /= 92) error stop "reader lifetime"
         if (needs%table /= 120 .or. needs%workspace <= 0) error stop "cache sizes"
         do i = 1,size(grants)
             call begin_density_epoch()
@@ -225,6 +227,8 @@ contains
             if (allocated(angular_input%column_by_position)) error stop "column map leak"
             if (grants(i) < 120) then
                 if (.not. on_demand .or. rebuilt .or. allocated(contracted_values)) error stop "replay"
+                call prepare_group_table(.true.,1,.false.,1,clock,report,rebuilt,stored)
+                if (.not. on_demand .or. rebuilt) error stop "replay decision"
                 cycle
             end if
             if (stored /= 2 .or. .not. rebuilt) error stop "incomplete group table"

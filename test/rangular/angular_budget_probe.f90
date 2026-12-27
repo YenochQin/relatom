@@ -23,13 +23,14 @@ program angular_budget_probe
     use iso_c_binding, only: c_size_t
     use budget_observations, only: samples, simulated_room
     use angular_output, only: angular_writer,angular_parent
+    use angular_lifetime, only: angular_boundary
     use rangular_profile, only: open_stage_profile,close_stage_profile
     use angular_merge_budget, only: merge_plan,measure_merge,plan_serial_merge
     use angular_runs, only: merge_bytes
     use angular_page_pool, only: page_pool
     use angular_group_sort, only: sort_angular_channel,check_sort_storage
     use angular_reader, only: angular_dataset
-    use angular_sort_budget, only: sort_policy,sort_limits,auto_policy,channel_capacity
+    use angular_sort_budget, only: sort_policy,sort_limits,auto_policy,channel_capacity,read_seal_mode,hybrid_seal
     use angular_columns, only: sparse_columns
     use coefficient_staging, only: coefficient_channel,initialize_channels,seal_channels
     use memory_budget, only: mib
@@ -43,7 +44,7 @@ program angular_budget_probe
     type(sort_limits) :: limits
     type(merge_plan) :: plan
     type(page_pool) :: pool
-    logical :: pooled
+    logical :: pooled,hybrid
     type(sort_policy) :: policy
     integer :: i,key,channel,groups,scenario
     integer(int64) :: grant
@@ -61,6 +62,7 @@ program angular_budget_probe
     integer, parameter :: scenarios = 3
 #endif
     pooled = .false.
+    hybrid = read_seal_mode(sort_policy(mode=auto_policy)) == hybrid_seal
     if (command_argument_count() == 1) then
         call get_command_argument(1,name)
         select case(name)
@@ -122,7 +124,9 @@ program angular_budget_probe
             end if
         end do
         if (pooled) then
-            call pool%seal(channels)
+            call pool%seal(channels,hybrid)
+            call angular_boundary("sealed",output,parent,channels,structure)
+            if (hybrid .and. scenario == 3 .and. channels(31)%runs%retained == 0) error stop "no hybrid channel"
             if (pool%peak > grant .or. pool%largest_batch > pool%batch_limit) error stop "pool charge"
             if ((scenario <= 2) .neqv. (channels(31)%batches == 0)) error stop "hot channel sharing"
             if (scenario == 4) then
@@ -169,6 +173,7 @@ program angular_budget_probe
         end if
         if (.not. pooled .and. scenario == 4 .and. channels(31)%runs%window_capacity /= 510) error stop "window allocation retry"
         call output%end_block()
+        if (pooled) call angular_boundary("block_done",output,parent,channels,structure)
         call output%prepare_completion()
         call output%finish()
         call output%publish()
@@ -258,9 +263,9 @@ contains
         limits = sort_limits(applied=64*mib,source="host")
         policy = sort_policy(mode=auto_policy)
         if (reuse .and. pooled) then
-            limits%applied = 3072
+            limits%applied = 8192
             policy%cap = limits%applied
-            call pool%start(data,policy,limits,page_records=4)
+            call pool%start(data,policy,limits,page_records=1)
         end if
         if (.not. reuse) then
             call data(31)%append(2,2,2*orbital_index_radix+17,-1.0_real64)
@@ -277,8 +282,12 @@ contains
             end do
         end if
         if (reuse .and. pooled) then
-            call pool%seal(data)
+            call pool%seal(data,hybrid)
             if (data(31)%batches < 2) error stop "paged LBL fixture must spill"
+            if (hybrid) then
+                if (data(31)%runs%retained <= 0) error stop "LBL tail was drained"
+                data(31)%runs%window_capacity = 3
+            end if
         else
             call seal_channels(data)
         end if

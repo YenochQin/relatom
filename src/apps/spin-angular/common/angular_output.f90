@@ -9,7 +9,7 @@ module angular_output
     use angular_staging_config, only: segment_capacity, batch_capacity
     use angular_runs, only: check_storage
     use angular_sort_budget, only: growth_room
-    use rangular_profile, only: record_stage,stage_clock
+    use rangular_profile, only: record_stage,stage_clock,record_stage_seconds
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix
     implicit none (type, external)
@@ -286,6 +286,11 @@ contains
                 0,self%block)
             call append_directory(self%stream,b)
             b%block_end = self%stream%tell()
+            call record_stage_seconds("sort_formal_sparse_bytes",self%block,0.0_real64,b%data_offset-b%sparse_offset, &
+                storage="ANG-CSFS")
+            call record_stage_seconds("sort_formal_payload_bytes",self%block,0.0_real64,expected_length,storage="ANG-CSFS")
+            call record_stage_seconds("sort_formal_directory_bytes",self%block,0.0_real64,b%block_end-b%directory_offset, &
+                storage="ANG-CSFS")
             self%next_position = b%block_end+1
             self%group_count = self%group_count+b%group_count
             call build_block_entry_bytes(b,b%sparse_offset,b%directory_offset,b%data_offset,b%block_end,bytes)
@@ -337,5 +342,7 @@ contains
         if (actual /= expected .or. sum(dataset%file%blocks%group_count) /= self%group_count) &
             call fail_file_io("Published angular metadata differs from writer",0,self%path)
         call dataset%close()
+        call record_stage_seconds("sort_formal_file_bytes",0,0.0_real64,self%header%footer_start+sparse_footer_bytes, &
+            storage="verified")
     end subroutine
 end module angular_output

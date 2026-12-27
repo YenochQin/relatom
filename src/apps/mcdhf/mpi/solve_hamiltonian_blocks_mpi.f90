@@ -15,7 +15,7 @@ contains
         use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
         use solver_memory, only: solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
-        use mcdhf_solver_memory, only: mcdhf_block_plan
+        use mcdhf_solver_memory, only: mcdhf_block_plan,matrix_boundary
         use mcdhf_initial_basis, only: valid_previous_basis
         use solver_dimensions, only: davidson_options
         use scf_iteration_state, only: first_hamiltonian_solve
@@ -65,13 +65,14 @@ contains
         logical :: warm,checks
         integer :: roots,levels
         integer :: storage_status
-        integer(int64) :: diagonal_element_index
+        integer(int64) :: diagonal_element_index,previous_bytes
         integer :: symmetry_block_index, mixing_component_index, &
             block_csf_offset, block_eigenvalue_offset, block_mixing_offset, csf_index
         integer, allocatable :: mcp_column_ends(:)
         real(real64), pointer :: mixing_vector_workspace(:)
         real(real64) :: global_diagonal_sum, hamiltonian_stage_start_time
 
+        previous_bytes = 0
         checking = .false.
         if (present(assess)) checking = assess
         if (checking.and..not.first_hamiltonian_solve) error stop "Assessment requires fresh Hamiltonian workspace"
@@ -88,6 +89,7 @@ contains
         if (mpi_rank == 0 .and. .not.first_hamiltonian_solve) then
             allocate(mixing_vector_workspace(mixing_coefficient_storage_size), stat=storage_status)
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF mixing workspace")
+            previous_bytes = 8*size(mixing_vector_workspace,kind=int64)
             call dcopy (mixing_coefficient_storage_size, csf_mixing_coefficients, 1, mixing_vector_workspace, 1)
         end if
 
@@ -116,6 +118,7 @@ contains
                     roots,csf_count,block_mixing_offset)
             call mpi_bcast(warm,1,mpi_logical,0,mpi_comm_world,mpi_error_code)
             call check_mpi(mpi_error_code,"MCDHF preflight basis selection")
+            call matrix_boundary("matrix_before",symmetry_block_index,iteration,previous=previous_bytes)
             plan = mcdhf_block_plan(symmetry_block_index,roots,levels,options, &
                 read_batch_records,.true.,mpi_rank == 0,warm,checks, &
                 general_debug_flags(3),detailed_scf,assess=checking)
@@ -127,6 +130,7 @@ contains
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF sparse offsets")
             stored_segment_end_offsets = 0_int64
             mcp_column_ends(0) = 0
+            call matrix_boundary("matrix_indices",symmetry_block_index,iteration,mcp_column_ends,previous_bytes)
             call read_sparse(symmetry_block_index, mcp_column_ends(1:), matrix_partner_indices, "matrix")
             stored_segment_end_offsets(mpi_rank+1:csf_count:mpi_process_count) = int(mcp_column_ends(1:), int64)
 
@@ -134,7 +138,9 @@ contains
             if (storage_status /= 0) call fail_input_io_mpi(storage_status,-1,"MCDHF Hamiltonian allocation")
             hamiltonian_values = 0.0_real64
             call assemble_hamiltonian_block (symmetry_block_index, mpi_rank, mpi_process_count, mcp_column_ends)
+            call matrix_boundary("matrix_assembled",symmetry_block_index,iteration,mcp_column_ends,previous_bytes)
             deallocate(mcp_column_ends)
+            call matrix_boundary("columns_released",symmetry_block_index,iteration,previous=previous_bytes)
             call log_matrix("H",symmetry_block_index,hamiltonian_values)
             call profile_stage("matrix_assembly",0,symmetry_block_index,hamiltonian_stage_start_time)
             ! Determine average energy
@@ -180,6 +186,7 @@ contains
                 call report_block_residuals(multiply_mpi_sparse_matrix,iteration,symmetry_block_index,csf_count, &
                     block_mixing_offset,block_eigenvalue_offset,levels,mpi_rank==0,sqrt(matrix_square))
                 deallocate(hamiltonian_values,stored_segment_end_offsets,matrix_partner_indices)
+                call matrix_boundary("matrix_released",symmetry_block_index,iteration,previous=previous_bytes)
                 cycle
             end if
             ! Compute and store eigenpairs
@@ -218,6 +225,7 @@ contains
                 symmetry_block_index,csf_count,block_mixing_offset,block_eigenvalue_offset, &
                 eigenvector_counts_by_block(symmetry_block_index),mpi_rank==0)
             deallocate(hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
+            call matrix_boundary("matrix_released",symmetry_block_index,iteration,previous=previous_bytes)
 
         end do
         if (checking) return

@@ -14,6 +14,7 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
         use solver_dimensions, only: davidson_options, davidson_workspace_size
+        use mcdhf_solver_memory, only: basis_boundary
         use mcdhf_initial_basis, only: reuse_complete_basis
         use ci_root_phase, only: orient_ci_root
         use atomic_calculation_state, only: requested_level_indices
@@ -87,6 +88,7 @@ contains
                     hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
             end if
 
+            call basis_boundary(symmetry_block_index,requested_davidson_root_count,subspace_limit,warm,real_workspace)
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
             if (subspace_limit > 0) then
@@ -120,6 +122,8 @@ contains
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate integer_workspace"
                 allocate(selected_pair_indices(subspace_limit), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate selected_pair_indices"
+                call basis_boundary(symmetry_block_index,requested_davidson_root_count,subspace_limit,warm, &
+                    real_workspace,matrix_diagonal,integer_workspace,selected_pair_indices)
                 call solve_davidson_eigenpairs (multiply_sparse_symmetric_matrix, csf_count, subspace_limit, matrix_diagonal, &
                     & lowest_pair_index, highest_pair_index, &
                     & selected_pair_indices, initial_vector_count, expansion_block_size, &

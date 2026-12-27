@@ -2,6 +2,7 @@ program isotope_group_collectives_test
     use iso_fortran_env, only: real64
     use mpi_state, only: mpi_init, mpi_finalize, mpi_comm_rank, mpi_comm_size, mpi_rank, mpi_process_count, mpi_comm_world
     use isotope_group_collectives, only: start_mpi_groups, gather_groups
+    use isotope_fixed_groups, only: group_values,group_count,slot_count
     use isotope_fixed_groups, only: next_column, select_cached_column, level_density_profiles, release_groups
     use isotope_shift_options, only: total_sms_by_level
     implicit none (type, external)
@@ -13,7 +14,14 @@ program isotope_group_collectives_test
     call mpi_init()
     call mpi_comm_rank(mpi_comm_world,mpi_rank)
     call mpi_comm_size(mpi_comm_world,mpi_process_count)
+    call start_mpi_groups(2,3,.true.)
+    if (allocated(group_values) .neqv. (mpi_rank == 0)) error stop "root-only allocation"
+    if (mpi_rank == 0) then
+        if (size(group_values,3) /= group_count) error stop "root slots"
+    end if
+    call release_groups()
     call start_mpi_groups(2,3,.false.)
+    if (size(group_values,3) /= slot_count(mpi_rank,mpi_process_count,.false.)) error stop "distributed slots"
 
     ! Columns 1 and 385 cancel inside group zero. The unit in column 2
     ! survives only when the two cycles are accumulated in the same slot.

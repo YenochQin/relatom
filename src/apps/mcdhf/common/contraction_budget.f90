@@ -6,6 +6,7 @@ module contraction_budget
     use memory_budget, only: checked_add, checked_product, remaining, mib, unlimited
     use memory_snapshot, only: observation
     use angular_solver_input, only: angular_input
+    use angular_reader_memory, only: reader_layout,measure_reader,reader_arrays
     use angular_sparse_storage, only: sparse_segment_length
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
@@ -13,6 +14,7 @@ module contraction_budget
     public :: allocate_group_storage
     public :: configure_density, measure_cache, apply_cache_grant, plan_serial_cache, density_bytes, map_bytes
     type, public :: cache_requirements
+        integer(int64) :: shadow_workspace=0
         integer(int64) :: groups=0, table=0, workspace=0, peak=0, demand=0
     end type
     type(memory_policy), public, protected :: policy
@@ -70,6 +72,8 @@ contains
         if (allocated(angular_input%values)) retained_segment = 12*size(angular_input%values,kind=int64)
         initial_segment = retained_segment
         optional_peak = 0
+        ! Keep the historical authorization as the control. The current
+        ! trailing-directory model is reported independently below.
         do block = 1,size(angular_input%file%blocks)
             associate(b=>angular_input%file%blocks(block))
                 needs%groups = checked_add(needs%groups,b%group_count)
@@ -89,6 +93,7 @@ contains
                 optional_peak = max(optional_peak,extra)
             end associate
         end do
+        if (memory_report_mode() == 2) needs%shadow_workspace = replay_workspace(12*n+masks,initial_segment)
         needs%workspace = checked_add(remaining(needs%peak,resident+initial_segment),12*n+masks)
         needs%peak = checked_add(needs%peak,12*n+masks)
         needs%table = checked_add(checked_product(12_int64,needs%groups), &
@@ -98,6 +103,30 @@ contains
         if (policy%cap /= unlimited) needs%demand = min(needs%demand,policy%cap)
         if (policy%mode /= auto_policy .and. policy%cap == unlimited) needs%demand = min(needs%demand,64*mib)
     end subroutine
+
+    ! Bound a complete scan. Skipped groups can leave a previous segment
+    ! resident. The old segment is not live during a new segment decode.
+    integer(int64) function replay_workspace(window,initial_segment) result(bytes)
+        integer(int64), intent(in) :: window,initial_segment
+        integer(int64) :: peak,retained,live
+        type(reader_layout) :: layout
+        integer :: block
+
+        live = reader_arrays()+initial_segment
+        peak = live
+        retained = initial_segment
+        do block = 1,size(angular_input%file%blocks)
+            layout = measure_reader(block)
+            if (layout%decode < 0) then
+                bytes = layout%decode
+                return
+            end if
+            if (block /= 1 .or. angular_input%block /= 1) peak = max(peak,layout%decode+retained)
+            peak = max(peak,layout%arrays+layout%segment+layout%encoded)
+            retained = max(retained,layout%segment)
+        end do
+        bytes = checked_add(window,remaining(peak,live))
+    end function
 
     ! Allocate only the full table. A partial allocation cannot become a cache hit.
     subroutine allocate_group_storage(needs,labels,values,bounds,success)
@@ -129,6 +158,9 @@ contains
             ! Replay needs no elastic storage and is safe for unknown allowances.
             cache_budget = max(0_int64,min(needs%demand,grant))
         end if
+        if (memory_report_mode() == 2) write(error_unit,'(*(g0))') 'memory stage=replay_model rank=', &
+            angular_input%file%header%rank,' legacy_B=',needs%workspace, &
+            ' modeled_B=',trim(observation(needs%shadow_workspace)),' reader_arrays_B=',reader_arrays()
         if (report_cache) write(error_unit,'(*(g0))') 'memory stage=contraction rank=',angular_input%file%header%rank, &
             ' workspace_B=',needs%workspace,' table_B=',needs%table,' demand_B=',needs%demand, &
             ' grant_B=',trim(observation(grant)),' applied_B=',cache_budget,' source=',trim(source), &

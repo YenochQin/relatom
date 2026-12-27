@@ -12,12 +12,34 @@ module angular_sort_budget
     implicit none (type, external)
     private
     public :: read_sort_policy, channel_capacity, slot_bytes, capacity_for_bytes, growth_room, block_workspace
-    public :: sort_policy,auto_policy,fixed_policy,report_policy
+    public :: sort_policy,auto_policy,fixed_policy,report_policy,read_seal_mode
+    integer, parameter, public :: baseline_seal=0, release_seal=1, hybrid_seal=2
     type, public :: sort_limits
         integer(int64) :: applied = unknown, legacy = unknown
         character(24) :: source = 'unknown_headroom'
     end type
 contains
+    integer function read_seal_mode(policy) result(mode)
+        type(sort_policy), intent(in) :: policy
+        character(16) :: setting
+        integer :: status
+        mode = baseline_seal
+        call get_environment_variable('RELATOM_ANGULAR_SEAL',setting,status=status)
+        if (status == 1) return
+        if (status /= 0) call fail_file_io('RELATOM_ANGULAR_SEAL',status,'Invalid seal mode')
+        select case(setting)
+        case('baseline')
+            return
+        case('release')
+            mode = release_seal
+        case('hybrid')
+            mode = hybrid_seal
+        case default
+            call fail_file_io('RELATOM_ANGULAR_SEAL',0,'Expected baseline, release or hybrid')
+        end select
+        if (policy%mode /= auto_policy) call fail_file_io('RELATOM_ANGULAR_SEAL',0,'Experiment requires auto sort policy')
+    end function
+
     function read_sort_policy() result(policy)
         type(sort_policy) :: policy
         policy = read_memory_policy('RELATOM_ANGULAR_SORT_MIB',.false.)

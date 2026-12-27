@@ -46,7 +46,13 @@ contains
                 records = checked_add(records,ch%appended)
                 plan%live = plan%live+ch%runs%directory_bytes()
                 if (ch%runs%variable) plan%pending = plan%pending+ch%runs%directory_bytes()-16*ch%batches
-                if (ch%batches > 0) then
+                if (ch%runs%retained > 0) then
+                    spilled = .true.
+                    plan%live = plan%live+ch%runs%resident_bytes()
+                    goal = ch%runs%direct_bytes(1)
+                    if (goal < 0) call fail_file_io("Angular merge",1,"Invalid resident fan-in",plan%block)
+                    plan%minimum = max(plan%minimum,goal)
+                else if (ch%batches > 0) then
                     spilled = .true.
                     plan%minimum = max(plan%minimum,merge_bytes(merge(2,0,ch%batches > 1),1))
                 else if (allocated(ch%labels)) then
@@ -110,6 +116,11 @@ contains
         ! pass. Two-way windows can shrink within the existing allowance.
         do i = 1,size(channels)
             associate(ch=>channels(i))
+                if (ch%runs%retained > 0) then
+                    goal = min(cap,ch%runs%direct_bytes(ch%runs%window_capacity))
+                    plan%target = max(plan%target,goal)
+                    cycle
+                end if
                 if (ch%batches == 1) then
                     goal = min(cap,merge_bytes(0,ch%runs%window_capacity))
                     plan%target = max(plan%target,goal)
@@ -157,13 +168,18 @@ contains
         end if
     end subroutine
 
-    integer(int64) function channel_room(plan) result(bytes)
+    integer(int64) function channel_room(plan,channel) result(bytes)
         type(merge_plan), intent(in) :: plan
-        integer(int64) :: room
+        type(coefficient_channel), optional, intent(in) :: channel
+        integer(int64) :: room,minimum
         bytes = plan%workspace
         if (.not. plan%adaptive) return
         room = observed_room(pressure=.true.,shared_ranks=plan%members)
-        if (room >= 0) bytes = min(bytes,max(merge_bytes(2,1),remaining(room,plan%pending+plan%io)))
+        minimum = merge_bytes(2,1)
+        if (present(channel)) then
+            if (channel%runs%retained > 0) minimum = channel%runs%direct_bytes(1)
+        end if
+        if (room >= 0) bytes = min(bytes,max(minimum,remaining(room,plan%pending+plan%io)))
     end function
 
     subroutine report_merge(plan)

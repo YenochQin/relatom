@@ -1,4 +1,5 @@
 add_executable(biorthtransform_mpi
+    biorthogonal_budget_mpi.f90
     open_biorthogonal_angular_cache.f90
     calculate_orbital_overlap_matrix.f90
     select_biorthogonal_symmetries.f90

@@ -16,6 +16,7 @@ contains
         use angular_verification, only: log_bits, verification_enabled
         use angular_reader, only: decode_mcp_label
         use angular_contractions, only: contraction_bounds, contracted_labels, contracted_values, on_demand, demand_capacity
+        use angular_contractions, only: scan_sample,begin_scan,finish_scan
         use angular_group_operations, only: group_window, channel_scan, wall_clock, channel_report, &
             start_channel, next_group, skip_group, contract_group
         use sparse_density, only: block_density
@@ -48,6 +49,7 @@ contains
         procedure(wall_clock) :: clock
         procedure(channel_report) :: report
         type(channel_scan) :: scan
+        type(scan_sample) :: sample
         type(group_window) :: window
         type(block_density) :: direct_density
         integer :: status
@@ -172,6 +174,7 @@ contains
         if (solver_profile_enabled()) call record_solver_stage("density_evaluation",0,orbital_index,0, &
             solver_now()-potential_setup_start_time,source="potential")
         ! Replay the one-electron groups in block and label order.
+        call begin_scan(sample)
         do coefficient_symmetry_block_index = 1, symmetry_block_count
             call begin_groups(coefficient_symmetry_block_index,31)
             do while (advance_group())
@@ -343,6 +346,13 @@ contains
                 end do
             end do
         end do
+        if (present(density_flips) .or. present(group_sums)) then
+            call finish_scan(sample,orbital_index,"phase")
+        else if (direct_scan) then
+            call finish_scan(sample,orbital_index,"replay")
+        else
+            call finish_scan(sample,orbital_index,"table")
+        end if
         if (verification_enabled.and..not.present(density_flips)) then
             do coefficient_index = 1, direct_coefficient_count
                 call log_bits("DA",orbital_index,0,coefficient_index,int(direct_orbital_indices(coefficient_index), &

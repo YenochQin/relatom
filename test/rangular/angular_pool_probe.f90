@@ -1,5 +1,22 @@
 ! Deterministic page ownership, private stream and stable-order checks.
+module hybrid_pressure
+    use iso_fortran_env, only: int64
+    implicit none (type,external)
+    integer :: samples = 0
+contains
+    integer(int64) function pressure_room(pressure,shared_ranks,prefix)
+        logical, optional, intent(in) :: pressure
+        integer, optional, intent(in) :: shared_ranks
+        character(*), optional, intent(in) :: prefix
+        if (present(prefix) .or. .not. present(pressure) .or. .not. present(shared_ranks)) error stop "bad pressure check"
+        if (.not. pressure .or. shared_ranks /= 1) error stop "bad local domain"
+        samples = samples+1
+        pressure_room = merge(huge(0_int64),0_int64,samples == 1)
+    end function
+end module
+
 program angular_pool_probe
+    use hybrid_pressure, only: pressure_room,samples
     use iso_fortran_env, only: int64,real64
     use iso_c_binding, only: c_size_t
     use angular_page_pool, only: page_pool
@@ -19,6 +36,10 @@ program angular_pool_probe
     character(32) :: mode
     integer :: cap
     call get_command_argument(1,mode)
+    if (index(mode,"tail-") == 1) then
+        call hybrid_case(.true.,.false.)
+        error stop "tail corruption accepted"
+    end if
     if (mode /= "") then
         call variable_stream(.false.)
         error stop "corruption accepted"
@@ -28,11 +49,135 @@ program angular_pool_probe
     call competing_channels(.false.)
     call competing_channels(.true.)
     call first_page()
+    call hybrid_case(.false.,.false.)
+    call hybrid_case(.true.,.false.)
+    call hybrid_case(.true.,.true.)
+    call hybrid_case(.true.,.false.,pressure=.true.)
+    call two_hot_channels()
     do cap = 64,256,64
         if (cap /= 192) call sizing(cap)
     end do
     print *, "pool verified"
 contains
+    ! A large earlier channel needs stable scratch while a later spilled
+    ! channel still holds its tail. No full-size sort copy would fit here.
+    subroutine two_hot_channels()
+        type(coefficient_channel) :: ch(31:32)
+        type(page_pool) :: pool
+        integer, allocatable :: c(:),p(:),l(:)
+        real(real64), allocatable :: v(:)
+        integer :: i,j,k,n,width,done
+        integer(int64) :: prefix
+        call initialize_channels(ch,"two-hot",0,3,8)
+        call pool%start(ch,sort_policy(mode=auto_policy),sort_limits(applied=256*1024,source="host"),64)
+        width = pool%batch_limit
+        do i = 1,3*width+17
+            call pool%append(ch,32,i,i,217,coefficient(i))
+        end do
+        do i = 1,width+1408
+            call pool%append(ch,31,i,i,217,coefficient(i))
+        end do
+        prefix = ch(32)%written
+        if (prefix < 1 .or. ch(31)%written /= 0) error stop "wrong two-hot prefix"
+        call pool%seal(ch,hybrid=.true.)
+        if (ch(32)%written /= prefix .or. ch(31)%written /= 0) error stop "unnecessary two-hot spill"
+        if (pool%peak > pool%budget .or. pool%live+40*ch(31)%appended <= pool%budget) error stop "two-hot bounds"
+        do k = 31,32
+            if (ch(k)%runs%retained <= 0) error stop "missing two-hot intervals"
+            call ch(k)%merge_runs(3,k,pool%budget-pool%live)
+            call ch(k)%runs%take_output(c,p,l,v)
+            done = 0
+            do while (done < ch(k)%appended)
+                call ch(k)%runs%next(c,p,l,v,n)
+                do j = 1,n
+                    if (c(j) /= done+j .or. transfer(v(j),0_int64) /= transfer(coefficient(done+j),0_int64)) &
+                        error stop "two-hot order"
+                end do
+                done = done+n
+            end do
+        end do
+    end subroutine
+
+    subroutine hybrid_case(prefix,failure,pressure)
+        logical, optional, intent(in) :: pressure
+        logical, intent(in) :: prefix,failure
+        type(coefficient_channel) :: ch(31:32)
+        type(page_pool) :: pool
+        integer, allocatable :: c(:),p(:),l(:)
+        real(real64), allocatable :: v(:)
+        integer :: i,j,width,total,n,key
+        integer(int64) :: bytes,written
+        logical :: fallback
+
+        call initialize_channels(ch,"hybrid",0,1,8)
+        call pool%start(ch,sort_policy(mode=auto_policy),sort_limits(applied=256*1024,source="host"),64)
+        width = pool%batch_limit
+        total = merge(5,2,prefix)*width+17
+        do i = 1,total
+            call pool%append(ch,31,i,1+(i-1)/7,1+mod(i,5),coefficient(i))
+        end do
+        if (prefix .neqv. (ch(31)%written > 0)) error stop "unexpected disk prefix"
+        written = ch(31)%written
+        call pool%freeze(ch)
+        if (mode == "tail-append") call pool%append(ch,31,1,total,1,0.0_real64)
+        fallback = .false.
+#ifdef CACHE_WRAP_MALLOC
+        if (failure) then
+            ! Fail the short last interval after earlier arrays took ownership.
+            call fail_allocation(0_c_size_t,136_c_size_t)
+            fallback = .true.
+        end if
+#endif
+        if (present(pressure)) then
+            ch(31)%adaptive = pressure
+            ch(31)%sample_room => pressure_room
+            samples = 0
+            fallback = .true.
+        end if
+        call pool%seal(ch,hybrid=.true.)
+        if (pool%peak > pool%budget) error stop "hybrid over budget"
+        associate(r=>ch(31)%runs)
+            if (fallback) then
+                if (r%retained /= 0 .or. r%total /= total) error stop "fallback"
+                if (present(pressure)) then
+                    if (samples < 2 .or. pool%pressure_stops < 1) error stop "pressure not honored"
+                else if (pool%allocation_failures /= 1) then
+                    error stop "allocation failure not injected"
+                end if
+                bytes = merge_bytes(2,3)
+            else
+                if (r%retained /= total-written .or. r%total /= written .or. size(r%tail) < 2) error stop "retained"
+                if (r%stream_bytes() /= 20*written+72*r%frame_count) error stop "fabricated disk frames"
+                if (r%directory_bytes()+r%resident_bytes() /= pool%live) error stop "handoff"
+                bytes = r%direct_bytes(1)
+                if (mode == "tail-short") bytes = bytes-1
+                if (mode == "tail-gap") r%tail(2)%first = r%tail(2)%first+1
+                if (mode == "tail-order") r%tail(1)%positions(1) = huge(0)
+                if (mode == "tail-count") r%retained = r%retained-1
+                if (mode == "tail-footer") write(r%unit,pos=r%stream_bytes()-7) -1_int64
+            end if
+            call ch(31)%merge_runs(1,31,bytes)
+            if (r%workspace_bytes > bytes .or. allocated(r%tail)) error stop "cursor charge"
+            if (.not. fallback .and. r%passes /= 0) error stop "materialized resident input"
+            call r%take_output(c,p,l,v)
+            j = 0
+            n = 0
+            do key = 1,5
+                do i = 1,total
+                    if (key /= 1+mod(i,5)) cycle
+                    if (j == n) then
+                        call r%next(c,p,l,v,n)
+                        j = 0
+                    end if
+                    j = j+1
+                    if (c(j) /= i .or. p(j) /= 1+(i-1)/7 .or. l(j) /= key .or. &
+                        transfer(v(j),0_int64) /= transfer(coefficient(i),0_int64)) error stop "hybrid order"
+                end do
+            end do
+            if (r%offset /= total .or. j /= n .or. allocated(r%frames)) error stop "hybrid length"
+        end associate
+    end subroutine
+
     subroutine first_page()
         type(coefficient_channel) :: ch(31:32)
         type(page_pool) :: pool

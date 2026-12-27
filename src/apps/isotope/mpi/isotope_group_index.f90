@@ -1,6 +1,7 @@
 ! One representative names the complete key in the immutable V3 descriptor pool.
 module isotope_group_index
     use iso_fortran_env, only: int64, int8
+    use memory_budget, only: checked_product,checked_add,invalid
     use orbital_csf_basis, only: csf_count, orbital_count, max_orbitals
     use csf_quantum_queries, only: csf_total_j_code, csf_parity_code, csf_occupation
     use isotope_pair_filter, only: occupation_change, screen_isotope_pair, scalar_transfer, one_body, two_body
@@ -23,15 +24,38 @@ module isotope_group_index
         procedure :: bind
     end type
 
+    ! Construction scratch (including D2 deletions and the old edge
+    ! allocation) is gone when the shared window and private heaps coexist.
+    type, public :: index_layout
+        integer(int64) :: construction=0, publish_private=0, shared=0, heap=0, peak=invalid
+    end type
+
     type :: group_builder
         integer :: groups = 0, edges = 0, max_degree = 0, split_groups = 0, largest = 0
+        integer(int64) :: construction = 0, publish_private = 0
         integer(int64) :: words = 0, peak = 0, deletions = 0, comparisons = 0
         integer, allocatable :: group_of(:), representative(:), counts(:), degrees(:), links(:,:), scratch(:)
     contains
         procedure :: build
         procedure :: publish
+        procedure :: layout
     end type
 contains
+    pure function layout(builder,ranks) result(cost)
+        class(group_builder), intent(in) :: builder
+        integer, intent(in) :: ranks
+        type(index_layout) :: cost
+        integer(int64) :: publish
+
+        if (ranks < 1 .or. builder%words <= 0) return
+        cost%construction = builder%construction
+        cost%publish_private = builder%publish_private
+        cost%shared = checked_product(builder%words,int(integer_bytes,int64))
+        cost%heap = checked_product(int(builder%max_degree,int64),storage_size(heap_entry(0,0),kind=int64)/8)
+        publish = checked_add(checked_add(cost%publish_private,cost%shared),checked_product(cost%heap,int(ranks,int64)))
+        if (min(publish,cost%construction) >= 0) cost%peak = max(cost%construction,publish)
+    end function
+
     subroutine bind(table, storage, groups)
         class(group_table), intent(out) :: table
         integer, contiguous, target, intent(inout) :: storage(:)
@@ -146,7 +170,9 @@ contains
         builder%max_degree = maxval(builder%degrees(:builder%groups))
         required = 2_int64*csf_count + 4_int64*builder%groups + 2 + 2_int64*builder%edges
         if (required >= huge(0)) return
-        work = work + (2_int64*capacity + required)*integer_bytes
+        builder%construction = builder%peak
+        builder%publish_private = work + 2_int64*capacity*integer_bytes
+        work = builder%publish_private + required*integer_bytes
         builder%peak = max(builder%peak,work)
         if (builder%peak > budget) return
         builder%words = required

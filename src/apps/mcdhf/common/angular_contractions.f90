@@ -1,17 +1,17 @@
 ! One rank-local table per density epoch. No orbital weights or radial
 ! integrals enter the table: both can change between potential requests.
 module angular_contractions
-    use iso_fortran_env, only: int64, real64
+    use iso_fortran_env, only: int64, real64, error_unit
     use angular_solver_input, only: angular_input
     use angular_group_operations, only: group_window, contract_channel, channel_report, wall_clock
     use sparse_density, only: block_density, cache_budget, configure_density, report_fallback
     use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
         report_cache, policy, allocate_group_storage, density_bytes, cache_local_ranks
-    use memory_settings, only: report_policy, observed_room, growth_room
+    use memory_settings, only: report_policy, observed_room, growth_room, memory_report_mode, report_memory_boundary
     use memory_snapshot, only: observation
     use memory_budget, only: mib, unknown
     use input_error_handling, only: fail_file_io
-    use grasp_parameters, only: orbital_index_radix
+    use grasp_parameters, only: orbital_index_radix,max_orbitals
     use orbital_csf_basis, only: orbital_count
     use fixed_orbital_flags, only: is_orbital_fixed
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels
@@ -20,6 +20,20 @@ module angular_contractions
     public :: release_contractions, prepare_group_table, density_epoch, begin_density_epoch, reset_density_epochs
     public :: contraction_bounds, contracted_labels, contracted_values, on_demand, demand_capacity
     public :: table_bytes, density_peak_bytes, workspace_peak_bytes
+
+    ! One observation lifetime per exact coverage set. A cached decision
+    ! to replay is not a table hit, and phase probes always bypass the table.
+    type, public :: scan_sample
+        integer(int64) :: ticks=0, sparse=0, directory=0, payload=0, reads=0
+    end type
+    type :: lifetime
+        integer(int64) :: requests=0, hits=0, replays=0, probes=0, uses=0, stored=0
+        logical :: hit_orbitals(max_orbitals)=.false.
+    end type
+    type(lifetime) :: usage
+    logical :: detail=.false.
+    integer(int64) :: generation=0
+    public :: begin_scan,finish_scan
 
     integer, allocatable, protected :: contracted_labels(:)
     real(real64), allocatable, protected :: contracted_values(:)
@@ -32,7 +46,59 @@ module angular_contractions
     integer(int64), protected :: workspace_peak_bytes = 0
     integer(int64), protected :: table_bytes = 0, density_peak_bytes = 0
 contains
-    subroutine release_contractions()
+    subroutine begin_scan(sample)
+        type(scan_sample), intent(out) :: sample
+        if (.not. detail) return
+        sample%sparse = angular_input%sparse_bytes
+        sample%directory = angular_input%directory_bytes
+        sample%payload = angular_input%payload_bytes
+        sample%reads = angular_input%reads
+        call system_clock(sample%ticks)
+    end subroutine
+
+    subroutine finish_scan(sample,orbital,operation)
+        type(scan_sample), intent(in) :: sample
+        integer, intent(in) :: orbital
+        character(*), intent(in) :: operation
+        integer(int64) :: now,rate,maximum,elapsed
+        if (.not. detail) return
+        call system_clock(now,rate,maximum)
+        elapsed = now-sample%ticks
+        if (now < sample%ticks) elapsed = (maximum-sample%ticks)+now+1
+        select case(operation)
+        case("phase")
+            usage%probes = usage%probes+1
+        case("replay")
+            usage%replays = usage%replays+1
+        case("table")
+            usage%uses = usage%uses+1
+        end select
+        write(error_unit,'(*(g0))') 'memory stage=cache_scan rank=',angular_input%file%header%rank, &
+            ' epoch=',density_epoch,' generation=',generation,' operation=',operation,' orbital=',orbital, &
+            ' sparse_B=',angular_input%sparse_bytes-sample%sparse,' directory_B=',angular_input%directory_bytes-sample%directory, &
+            ' payload_B=',angular_input%payload_bytes-sample%payload,' reads=',angular_input%reads-sample%reads, &
+            ' elapsed_ticks=',elapsed,' ticks_per_s=',rate
+    end subroutine
+
+    subroutine release_contractions(reason)
+        character(*), optional, intent(in) :: reason
+        character(24) :: cause
+        integer(int64) :: used
+        logical :: report
+        report = detail .and. allocated(covered)
+        if (report) then
+            cause = 'release'
+            if (present(reason)) cause = reason
+            used = 0
+            if (allocated(group_bounds)) used = 8*size(group_bounds,kind=int64)+12*usage%stored
+            write(error_unit,'(*(g0))') 'memory stage=cache_lifetime rank=',angular_input%file%header%rank, &
+                ' epoch=',density_epoch,' generation=',generation,' mode=',merge('EOL','EAL',cached_eol), &
+                ' source=',trim(cause),' covered=',count(covered),' requests=',usage%requests, &
+                ' hits=',usage%hits,' hit_orbitals=',count(usage%hit_orbitals),' builds=',merge(0,1,on_demand), &
+                ' table_uses=',usage%uses,' replays=',usage%replays,' probes=',usage%probes,' table_B=',table_bytes, &
+                ' used_B=',used,' window_B=',12_int64*demand_capacity,' optional_peak_B=',density_peak_bytes
+        end if
+        usage = lifetime()
         if (allocated(covered)) deallocate(covered)
         if (allocated(contracted_labels)) deallocate(contracted_labels)
         if (allocated(contracted_values)) deallocate(contracted_values)
@@ -43,17 +109,20 @@ contains
         table_bytes = 0
         density_peak_bytes = 0
         workspace_peak_bytes = 0
+        if (report) call report_memory_boundary("cache_released",angular_input%file%header%rank,0)
     end subroutine
 
     subroutine reset_density_epochs(parallel)
         logical, optional, intent(in) :: parallel
-        call release_contractions()
+        call release_contractions("reset")
         call configure_density(parallel)
+        detail = memory_report_mode() == 2
+        generation = 0
         density_epoch = 0
     end subroutine
 
     subroutine begin_density_epoch()
-        call release_contractions()
+        call release_contractions("epoch")
         density_epoch = density_epoch+1
     end subroutine
 
@@ -76,6 +145,7 @@ contains
         integer :: i,pair,channel,block,status,n,last_channel,blocks
         integer(int64) :: available,room
         type(cache_requirements) :: needs
+        type(scan_sample) :: sample
 
         ! Serial multipliers always evaluate both sides. MPI requests a
         ! frozen side only for the direct/exchange debug listings.
@@ -94,10 +164,25 @@ contains
         stored = 0
         if (allocated(covered)) then
             if (size(covered) == orbital_count .and. (cached_eol .eqv. eol)) then
-                if (all(covered .eqv. required)) return
+                if (all(covered .eqv. required)) then
+                    if (detail) then
+                        usage%requests = usage%requests+1
+                        if (.not. on_demand) then
+                            usage%hits = usage%hits+1
+                            usage%hit_orbitals(orbital) = .true.
+                        end if
+                    end if
+                    return
+                end if
             end if
-            call release_contractions()
+            if (cached_eol .neqv. eol) then
+                call release_contractions("weight_mode")
+            else
+                call release_contractions("coverage")
+            end if
         end if
+        generation = generation+1
+        if (detail) call report_memory_boundary("cache_request",angular_input%file%header%rank,0)
 
         blocks = size(angular_input%file%blocks)
         call measure_cache(read_capacity,needs)
@@ -113,21 +198,22 @@ contains
             call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
         end if
         if (.not. success) then
-            call release_contractions()
+            call release_contractions("rollback")
+            usage%requests = 1
             call report_fallback(0,"group table to on-demand replay",needs%table,cache_budget)
             if (report_cache) then
-                block
-                    use iso_fortran_env, only: error_unit
-                    write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
-                        ' epoch=',density_epoch,' block=0 mode=replay mapped=F table_B=0 optional_B=0 source=', &
-                        trim(merge('allocation_failed','rank_limit       ',needs%table <= cache_budget))
-                end block
+                write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
+                    ' epoch=',density_epoch,' generation=',generation, &
+                    ' block=0 mode=replay mapped=F table_B=0 optional_B=0 source=', &
+                    trim(merge('allocation_failed','rank_limit       ',needs%table <= cache_budget))
             end if
             on_demand = .true.
             covered = required
             cached_eol = eol
             return
         end if
+        usage%requests = 1
+        call begin_scan(sample)
         workspace_peak_bytes = needs%peak
         table_bytes = needs%table
 
@@ -162,16 +248,19 @@ contains
         covered = required
         cached_eol = eol
         rebuilt = .true.
+        usage%stored = stored
+        call finish_scan(sample,orbital,"build")
+        if (detail) call report_memory_boundary("table_ready",angular_input%file%header%rank,0)
     end subroutine
 
     subroutine report_block(block,density,mapped,room,available)
-        use iso_fortran_env, only: error_unit
         integer, intent(in) :: block
         type(block_density), intent(in) :: density
         logical, intent(in) :: mapped
         integer(int64), intent(in) :: room,available
         write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
-            ' epoch=',density_epoch,' block=',block,' mode=',trim(density%mode),' mapped=',mapped, &
+            ' epoch=',density_epoch,' generation=',generation, &
+            ' block=',block,' mode=',trim(density%mode),' mapped=',mapped, &
             ' table_B=',table_bytes,' optional_B=',density%bytes,' evaluations=',density%evaluations,' hits=',density%hits, &
             ' budget_B=',cache_budget,' pressure_room_B=',trim(observation(room)),' available_B=',available, &
             ' block_density_B=',trim(observation(density_bytes(angular_input%current%sparse_positions))), &

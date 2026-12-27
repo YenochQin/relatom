@@ -2,7 +2,7 @@
 module diagonalize_hamiltonian_block_interface
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
     use solver_dimensions, only: davidson_options
-    use rci_disk_product, only: report_storage_choice
+    use ci_storage_plan, only: ci_choice,choose_ci_storage,report_ci_storage,ci_timer
     use solver_memory, only: eigensolver_plan, local_packed_count, direct => ci_direct, disk => ci_disk, &
         sparse => ci_sparse, dense => ci_dense
     use mpi_solver_memory, only: check_mpi_solver
@@ -43,7 +43,9 @@ contains
         procedure(davidson_matrix_vector_operator), pointer :: multiply
         integer :: n, block_number, storage, first, roots, limit, width, budget, iterations, products, status
         integer :: level, source, destination, dominant, initial_order
-        integer(int64) :: dense_estimate,entries
+        type(ci_choice) :: choice
+        type(ci_timer) :: timer
+        integer(int64) :: entries
         logical :: checks
         real(real64), allocatable :: workspace(:), diagonal(:)
         character(48) :: description
@@ -61,24 +63,25 @@ contains
         if (mpi_rank == 0) write(output_unit,'(a)') "Diagonalizing Hamiltonian block"
         first = 1
         limit = 0
-        storage = direct
-        if (n <= options%direct_diagonalization_limit) then
+        choice = choose_ci_storage(n,options%direct_diagonalization_limit,max_rank_stored_element_count, &
+            per_rank_matrix_element_limit,.true.,mpi_process_count)
+        storage = choice%storage
+        if (storage == direct) then
             first = minval(active_level_indices(:active_level_count))
         else
-            dense_estimate = ((int(n,int64)+mpi_process_count-1)/mpi_process_count)*((int(n,int64)+1)/2)
-            if (max_rank_stored_element_count > per_rank_matrix_element_limit) then
-                storage = disk
+            select case(storage)
+            case(disk)
                 description = "matrix stored on disc;"
                 multiply => multiply_restart_hamiltonian
-            else if (max_rank_stored_element_count < dense_estimate) then
-                storage = sparse
+            case(sparse)
                 description = "sparse matrix stored in memory"
                 multiply => multiply_mpi_sparse_matrix
-            else
-                storage = dense
+            case(dense)
                 description = "full matrix stored in memory"
                 multiply => multiply_sparse_hamiltonian
-            end if
+            case default
+                call fail_input_io_mpi(0,-1,"Invalid CI storage dimensions")
+            end select
             limit = options%subspace_limit(n,highest_active_level_index)
             if (mpi_rank == 0) then
                 write(summary_output_unit,*) "solve_davidson_eigenpairs routine selected for eigenvalue problem;"
@@ -87,22 +90,25 @@ contains
             end if
         end if
         call check_block_parameters([storage])
-        if (mpi_rank == 0) call report_storage_choice(block_number,n,storage,max_rank_stored_element_count, &
-            per_rank_matrix_element_limit,.true.)
         roots = highest_active_level_index-first+1
         entries = stored_matrix_element_count
         if (storage == dense) entries = local_packed_count(n,mpi_rank,mpi_process_count)
         checks = .false.
         if (limit > 0) checks = diagnostics_enabled()
+        call report_ci_storage(choice,block_number,n,mpi_rank,mpi_process_count,stored_matrix_element_count, &
+            roots,active_level_count,options,checks)
         call check_mpi_solver(eigensolver_plan(n,roots,active_level_count,storage,entries,options, &
             .true.,mpi_rank == 0,checks,.false.,.true.),block_number)
+        call timer%start(block_number,mpi_rank)
         call allocate_davidson_workspace(n, roots, limit, workspace)
         if (storage == disk) then
             ! Form the diagonal and leading estimate in a single full pass.
             call initialize_sparse_eigenvectors(initial_order,n,roots,workspace,hamiltonian_energy_shift, &
                 block_number,diagonal)
+            call timer%mark("disk_load_and_guess")
         else
             call load_matrix(storage, n, diagonal)
+            call timer%mark("load")
         end if
         if (n == 1) then
             if (mpi_rank == 0) write(summary_output_unit,*) "Trivial eigenvalue problem."
@@ -123,6 +129,7 @@ contains
             case (dense)
                 call initialize_dense_eigenvectors(initial_order,n,roots,workspace,hamiltonian_values,block_number)
             end select
+            call timer%mark(merge("reduce_diagonal","reduce_and_init",storage == disk))
             width = options%expansion_width(roots,storage==disk)
             budget = options%ci_iteration_limit(n,roots)
             if (mpi_rank == 0) call options%report_block(n,roots,limit,width,budget)
@@ -137,6 +144,7 @@ contains
                 write(summary_output_unit,*) products, " matrix-vector multiplies."
             end if
         end if
+        call timer%mark(merge("direct   ","davidson ",storage == direct))
         if (storage /= disk) deallocate(hamiltonian_values)
         if (storage == sparse) deallocate(matrix_partner_indices,stored_segment_end_offsets)
 
@@ -154,6 +162,7 @@ contains
             csf_mixing_coefficients(destination+1:destination+n) = &
                 sign(1.0_real64,workspace(source+dominant))*workspace(source+1:source+n)
         end do
+        call timer%mark("select")
     end subroutine
 
     ! All paths consume the same validated restart rows and subtract the shift once.

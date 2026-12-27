@@ -14,6 +14,7 @@ contains
         use biorthogonal_state_files, only: report_cache_hits, biorthogonal_cache_path
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use biorthogonal_staging, only: begin_staging
+        use biorthogonal_budget, only: transfer_budget,serial_budget
         use iso_fortran_env, only: int64, output_unit
         use grasp_parameters, only: max_orbitals
         use csf_basis_blocks, only: cumulative_csf_counts, basis_block_count
@@ -39,6 +40,7 @@ contains
         integer :: kappa_group_by_orbital(max_orbitals)
         integer :: block_csf_count, first_block_csf_index, symmetry_block_index, bra_csf_index
         logical :: cache_available
+        type(transfer_budget) :: plan
         type(csf_progress_reporter) :: progress
         character(48) :: phase
 
@@ -47,6 +49,7 @@ contains
         call start_profile(state_side, 0)
         call open_biorthogonal_angular_cache(state_name, state_side, cache_key, cache_available)
         if (profile_enabled) call report_cache(cache_available, angular_output_dump_flag == 1)
+        plan = serial_budget(state_side,cache_available)
         if (cache_available) then
             call report_cache_hits(biorthogonal_cache_path(state_name), [1_int64])
             return
@@ -63,7 +66,8 @@ contains
         do symmetry_block_index = 1, basis_block_count
             progress = csf_progress_reporter()
             block_csf_count = cumulative_csf_counts(symmetry_block_index) - first_block_csf_index + 1
-            call begin_staging(kappa_group_count)
+            call plan%begin_block()
+            call begin_staging(kappa_group_count,plan%limit)
             ! Initialize the counters for the total number of T coefficients
             coefficient_counts_by_group(:max_biorthogonal_kappa_groups) = 0
             visited_pairs = 0
@@ -75,7 +79,7 @@ contains
             end do
             call start_cache_block(symmetry_block_index,block_csf_count)
             call sort_biorthogonal_mcp(coefficient_counts_by_group(:kappa_group_count),symmetry_block_index, &
-                cache_output,cache_offsets(1:,symmetry_block_index))
+                cache_output,cache_offsets(1:,symmetry_block_index),plan)
             if (profile_enabled) call report_generation(symmetry_block_index, block_csf_count, visited_pairs, &
                 angular_calls, coefficient_counts_by_group(:kappa_group_count))
             first_block_csf_index = cumulative_csf_counts(symmetry_block_index) + 1

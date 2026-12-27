@@ -7,14 +7,18 @@ program isotope_direct_rows_test
     use csf_coupling_data, only: csf_angular_codes, csf_total_j_slot, csf_parity_slot, csf_angular_code_count
     use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
     use isotope_pair_filter, only: screen_isotope_pair, occupation_change, one_body, two_body
-    use isotope_group_index, only: group_builder
+    use isotope_group_index, only: group_builder,index_layout
     use isotope_direct_rows, only: direct_rows
     implicit none (type, external)
     type(direct_rows) :: rows
     type(group_builder) :: builder
+    type(index_layout) :: layout
+    character(1024) :: fixture,expectation
     integer :: csf, first, second, order, mask
     logical :: need_one, need_sms
 
+    call get_command_argument(1,fixture)
+    call get_command_argument(2,expectation)
     call mpi_init()
     call mpi_comm_rank(mpi_comm_world,mpi_rank)
     call mpi_comm_size(mpi_comm_world,mpi_process_count)
@@ -39,6 +43,24 @@ program isotope_direct_rows_test
     if (builder%words /= 0) error stop "insufficient construction budget"
     call builder%build(.true.,.true.,1000000_int64)
     if (builder%words == 0 .or. builder%split_groups == 0 .or. builder%edges <= 16) error stop "index coverage"
+    layout = builder%layout(mpi_process_count)
+    if (layout%construction < 6*csf_count*4 .or. layout%shared /= builder%words*4) error stop "builder layout"
+    if (layout%peak /= max(layout%construction,layout%publish_private+layout%shared+ &
+        layout%heap*mpi_process_count)) error stop "overlapping index objects"
+    if (fixture /= "") then
+        call check_publication()
+        call rows%initialize(.true.,.true.,trim(fixture))
+        if (rows%indexed() .neqv. (expectation == "active")) error stop "wrong index decision"
+        do order = one_body,two_body
+            do csf = mpi_rank+1,csf_count,mpi_process_count
+                call verify_column(csf,order)
+            end do
+        end do
+        call rows%release()
+        if (rows%indexed()) error stop "index survived release"
+        call mpi_finalize()
+        stop
+    end if
     call builder%build(.true.,.true.,builder%peak-1_int64)
     if (builder%words /= 0) error stop "insufficient peak budget"
 
@@ -76,6 +98,36 @@ program isotope_direct_rows_test
     call verify_operators()
     call mpi_finalize()
 contains
+    subroutine check_publication()
+        use mpi_memory_budget, only: open_memory_domain,close_memory_domain,coordinate_memory,memory_request,memory_grant
+        use memory_snapshot, only: sample_memory,snapshot,group_identity
+        use memory_settings, only: auto_policy
+        use isotope_direct_rows, only: publication_request
+        use mpi_f08, only: mpi_comm
+        type(mpi_comm) :: domain
+        type(memory_request) :: request
+        type(memory_grant) :: grant
+        type(snapshot) :: data
+        type(group_identity) :: identity
+        integer :: report
+        integer(int64) :: minimum
+
+        call open_memory_domain(domain,report,auto_policy)
+        call sample_memory(data,prefix=trim(fixture),identity=identity)
+        request = publication_request(320_int64,10,2)
+        if (request%mandatory /= 336 .or. request%shared /= 40) error stop "wrong index charge"
+        minimum = request%shared+mpi_process_count*request%mandatory
+        data%available = 2*minimum
+        data%virtual_size = 0
+        data%address_limit = 2*(request%shared+request%mandatory)
+        call coordinate_memory(domain,data,identity,request,grant)
+        if (.not. grant%job_ready) error stop "shared charge duplicated"
+        if (mpi_rank == mpi_process_count-1) data%address_limit = data%address_limit-1
+        call coordinate_memory(domain,data,identity,request,grant)
+        if (grant%job_ready .or. grant%deficit /= 1) error stop "worker mapping accepted"
+        call close_memory_domain(domain)
+    end subroutine
+
     subroutine verify_operators()
         do mask = 1,3
             need_one = btest(mask,0)

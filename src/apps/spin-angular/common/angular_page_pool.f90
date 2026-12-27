@@ -4,7 +4,7 @@ module angular_page_pool
     use iso_fortran_env, only: int64,real64,error_unit
     use angular_sort_budget, only: sort_policy,sort_limits,auto_policy
     use angular_staging_config, only: batch_capacity
-    use angular_runs, only: merge_bytes,radix_bytes
+    use angular_runs, only: merge_bytes,radix_bytes,stable_group,packet=>resident_interval,interval_bytes,max_fan
     use coefficient_staging, only: coefficient_channel,seal_channels,staging_usage
     use memory_budget, only: mib,checked_add
     use memory_settings, only: memory_report_mode
@@ -24,10 +24,6 @@ module angular_page_pool
         type(page), pointer :: head=>null(),tail=>null()
         integer(int64) :: count=0
     end type
-    type :: packet
-        integer, allocatable :: columns(:),positions(:),labels(:)
-        real(real64), allocatable :: values(:)
-    end type
     integer(int64), parameter :: page_header = storage_size(page(),kind=int64)/8
     integer(int64), parameter :: chain_bytes = storage_size(page_chain(),kind=int64)/8
     integer(int64), parameter :: growth_chunk = 64*mib
@@ -42,11 +38,13 @@ module angular_page_pool
         integer(int64), public :: budget=0, live=0, peak=0, directory=0, largest_batch=0
         integer(int64), public :: drains=0, recycled=0, pressure_stops=0, allocation_failures=0
         integer, public :: page_size=0, batch_limit=0, first_victim=0
-        logical :: closed=.false.
+        logical :: frozen=.false., closed=.false.
     contains
         procedure :: start
         procedure :: append
+        procedure :: freeze
         procedure :: seal
+        procedure, private :: retain
         procedure, private :: acquire
         procedure, private :: drain
         procedure, private :: release_prefix
@@ -98,7 +96,7 @@ contains
         real(real64), intent(in) :: value
         integer :: i
         logical :: need
-        if (self%closed) call fail_file_io("Angular page pool",1,"Append after seal")
+        if (self%frozen) call fail_file_io("Angular page pool",1,"Append after freeze")
         if (.not. allocated(self%chain)) then
             call channels(channel)%append(column,position,label,value)
             return
@@ -181,6 +179,7 @@ contains
                 if (self%chain(victim)%count == 0) &
                     call fail_file_io("Angular page pool",1,"Cannot acquire minimum page",channels(channel)%block_index)
                 if (self%first_victim == 0) self%first_victim = victim
+                ! Plan 0024 [pool-spill] The pair loop cannot resume until a drain returns a reusable page.
                 call self%drain(channels(victim),pressure)
             end do
             node => self%idle
@@ -280,16 +279,11 @@ contains
         call self%trim_idle()
     end subroutine
 
-    subroutine drain(self,ch,pressure)
+    subroutine reserve_disk_frame(self,ch)
         class(page_pool), intent(inout) :: self
         type(coefficient_channel), intent(inout) :: ch
-        logical, intent(in) :: pressure
-        type(packet) :: batch
-        integer(int64) :: old,extra,available,room,started
-        integer :: n,status
+        integer(int64) :: old,extra,available
         logical :: ok
-
-        started = stage_clock()
         if (ch%batches == 0) call ch%runs%start(ch%path,ch%block_index,ch%channel,1,variable=.true.)
         old = ch%runs%directory_bytes()
         extra = ch%runs%directory_request()
@@ -304,6 +298,17 @@ contains
         extra = ch%runs%directory_bytes()-old
         self%directory = self%directory+extra
         self%live = self%live+extra
+    end subroutine
+
+    subroutine drain(self,ch,pressure)
+        class(page_pool), intent(inout) :: self
+        type(coefficient_channel), intent(inout) :: ch
+        logical, intent(in) :: pressure
+        type(packet) :: batch
+        integer(int64) :: available,room,started
+        integer :: n,status
+        started = stage_clock()
+        call reserve_disk_frame(self,ch)
         available = self%budget-self%live-radix_bytes
         if (ch%adaptive .and. .not. pressure) then
             room = ch%sample_room(pressure=.true.,shared_ranks=ch%shared_ranks)
@@ -335,6 +340,8 @@ contains
         ch%capacity = ch%runs%capacity
         self%largest_batch = max(self%largest_batch,int(n,int64))
         self%drains = self%drains+1
+        ! Plan 0024 [pool-spill] Completion of packing, sorting, stream write and page return.
+        ! Both acquire and seal use this path. The CSV row does not imply device writeback has finished.
         call record_stage("sort_pool_batch",ch%block_index,started,int(n,int64),ch%channel,"disk")
     end subroutine
 
@@ -381,29 +388,175 @@ contains
         success = .true.
     end subroutine
 
-    subroutine seal(self,channels)
+    ! No CSF or kernel state is needed beyond this point. Account for
+    ! every prefix and suffix separately while the page chains still exist.
+    subroutine freeze(self,channels)
+        class(page_pool), intent(inout) :: self
+        type(coefficient_channel), intent(in) :: channels(31:)
+        type(page), pointer :: node
+        integer(int64) :: tail,idle,queued
+        integer :: i
+        logical :: detail
+        if (self%frozen) call fail_file_io("Angular page pool",1,"Repeated freeze")
+        self%frozen = .true.
+        detail = memory_report_mode() == 2
+        queued = 0
+        do i = 31,ubound(channels,1)
+            associate(ch=>channels(i))
+                tail = ch%pending
+                if (allocated(self%chain)) tail = self%chain(i)%count
+                if (tail < 0 .or. ch%written+tail /= ch%appended .or. ch%written /= ch%runs%total .or. &
+                    ch%batches /= ch%runs%frame_count) call fail_file_io("Angular page pool",1,"Invalid prefix",ch%block_index)
+                queued = checked_add(queued,tail)
+                if (detail) write(error_unit,'(*(g0))') 'memory stage=sort_freeze rank=',ch%rank,' block=',ch%block_index, &
+                    ' channel=',i,' batches=',ch%batches,' prefix_B=',20*ch%written,' tail_B=',20*tail, &
+                    ' stream_B=',ch%runs%stream_bytes(),' last_position=',ch%previous_position
+            end associate
+        end do
+        if (.not. allocated(self%chain)) return
+        if (queued < 0 .or. queued /= self%queued) call fail_file_io("Angular page pool",1,"Invalid frozen count")
+        if (.not. detail) return
+        idle = 0
+        node => self%idle
+        do while (associated(node))
+            idle = idle+1
+            node => node%next
+        end do
+        write(error_unit,'(*(g0))') 'memory stage=sort_pages rank=',channels(31)%rank,' block=',channels(31)%block_index, &
+            ' active_B=',(self%pages-idle)*self%page_bytes,' idle_B=',idle*self%page_bytes,' payload_B=',20*queued, &
+            ' directory_B=',self%directory,' live_B=',self%live,' budget_B=',self%budget,' reserve_B=',self%reserve
+    end subroutine
+
+    ! Pack at most one controlled batch at a time. Release its pages only
+    ! after sorting succeeded. The original grant covers all later channels,
+    ! descriptor arrays, the transient copy, and the largest final cursor set.
+    subroutine retain(self,ch,success)
+        class(page_pool), intent(inout) :: self
+        type(coefficient_channel), intent(inout) :: ch
+        logical, intent(out) :: success
+        type(packet), allocatable :: parts(:)
+        integer(int64) :: records,lanes,bytes,room,first,started,minimum,available
+        integer :: width,n,i,j,status
+
+        success = .false.
+        records = self%chain(ch%channel)%count
+        if (records <= 0 .or. ch%batches >= max_fan) return
+        available = self%budget-self%live
+        ! Leave space for interval descriptors. Page-aligned batches release
+        ! at least the bytes transferred, including a partially drained head.
+        width = int(min(int(self%batch_limit,int64),records))
+        do
+            lanes = 1+(records-1)/width
+            if (lanes+ch%batches > max_fan) return
+            bytes = lanes*interval_bytes
+            minimum = max(self%resident_scratch,merge_bytes(int(ch%batches+lanes),1))
+            if (bytes+minimum > available) return
+            if (bytes+radix_bytes+40_int64*width <= available) exit
+            width = int((available-bytes-radix_bytes)/40)
+            if (width < self%page_size) return
+            width = width-mod(width,self%page_size)
+        end do
+        started = stage_clock()
+        allocate(parts(lanes),stat=status)
+        if (status /= 0) then
+            self%allocation_failures = self%allocation_failures+1
+            return
+        end if
+        self%live = self%live+bytes
+        self%peak = max(self%peak,self%live)
+        first = ch%written
+        do i = 1,size(parts)
+            n = int(min(int(width,int64),self%chain(ch%channel)%count))
+            if (ch%adaptive) then
+                room = ch%sample_room(pressure=.true.,shared_ranks=ch%shared_ranks)
+                if (room < max(40_int64*n+radix_bytes,minimum)) then
+                    self%pressure_stops = self%pressure_stops+1
+                    exit
+                end if
+            end if
+            self%peak = max(self%peak,self%live+40_int64*n+radix_bytes)
+            associate(part=>parts(i))
+                call pack_prefix(self%chain(ch%channel),n,part,status)
+                if (status == 0) then
+                    self%copied = checked_add(self%copied,20_int64*n)
+                    call stable_group(part%columns,part%positions,part%labels,part%values,status)
+                end if
+                if (status /= 0) then
+                    self%allocation_failures = self%allocation_failures+1
+                    part = packet()
+                    exit
+                end if
+                part%first = first
+                first = first+n
+            end associate
+            self%live = self%live+20_int64*n
+            call self%release_prefix(ch%channel,n)
+            call self%trim_idle()
+        end do
+        if (i <= size(parts)) then
+            ! Nothing has reached the formal writer. Flush only the sorted
+            ! prefix in source order, then drain the untouched page suffix.
+            do j = 1,i-1
+                associate(part=>parts(j))
+                    n = size(part%labels)
+                    call reserve_disk_frame(self,ch)
+                    call ch%runs%write_sorted(part%columns,part%positions,part%labels,part%values)
+                    part = packet()
+                end associate
+                self%live = self%live-20_int64*n
+                self%largest_batch = max(self%largest_batch,int(n,int64))
+                self%drains = self%drains+1
+                ch%written = ch%written+n
+                ch%batches = ch%batches+1
+                ch%capacity = ch%runs%capacity
+                ! Plan 0024 [pool-spill] Only a failed hybrid retention attempt writes this sorted prefix.
+                call record_stage("sort_pool_batch",ch%block_index,started,int(n,int64),ch%channel,"fallback")
+                started = stage_clock()
+            end do
+            self%live = self%live-bytes
+            return
+        end if
+        if (ch%batches == 0) call ch%runs%start(ch%path,ch%block_index,ch%channel,width,variable=.true.,resident_only=.true.)
+        call move_alloc(parts,ch%runs%tail)
+        ch%runs%retained = records
+        self%resident_scratch = minimum
+        success = .true.
+        call record_stage("sort_pool_retained",ch%block_index,started,records,ch%channel,ch%storage())
+    end subroutine
+
+    subroutine seal(self,channels,hybrid)
         class(page_pool), intent(inout) :: self
         type(coefficient_channel), intent(inout) :: channels(31:)
+        logical, optional, intent(in) :: hybrid
         integer :: i,phase
         integer(int64) :: started,preseal
-        logical :: resident
+        logical :: resident,candidate
         if (self%closed) call fail_file_io("Angular page pool",1,"Repeated seal")
+        if (.not. self%frozen) call self%freeze(channels)
         self%closed = .true.
+        candidate = .false.
+        if (present(hybrid)) candidate = hybrid
         if (allocated(self%chain)) then
             started = stage_clock()
             preseal = self%live
             call self%trim_idle()
-            ! Finish tails of existing streams first. Their space is then
-            ! available to retain whole channels without another spill.
+            ! Tails with a disk prefix go first. In the experiment, their
+            ! sorted intervals remain charged while processing earlier
+            ! resident channels; the control drains them as before.
             do phase = 1,2
                 do i = 31,ubound(channels,1)
                     if (self%chain(i)%count == 0) cycle
                     if (phase == 1 .and. channels(i)%batches == 0) cycle
+                    if (candidate .and. (channels(i)%batches > 0 .or. self%chain(i)%count > self%batch_limit)) then
+                        call self%retain(channels(i),resident)
+                        if (resident) cycle
+                    end if
                     if (channels(i)%batches == 0) then
                         call self%compact(channels(i),resident)
                         if (resident) cycle
                     end if
                     do while (self%chain(i)%count > 0)
+                        ! Plan 0024 [pool-spill] Drain the unretained suffix after traversal has ended.
                         call self%drain(channels(i),.false.)
                         call self%trim_idle()
                     end do
@@ -417,7 +570,8 @@ contains
                 call fail_file_io("Angular page pool",1,"Exceeded block grant",channels(31)%block_index)
             do i = 31,ubound(channels,1)
                 associate(ch=>channels(i))
-                    if (ch%written+ch%pending /= ch%appended .or. ch%batches /= ch%runs%frame_count) &
+                    if (ch%written+ch%pending+ch%runs%retained /= ch%appended .or. &
+                        ch%batches /= ch%runs%frame_count) &
                         call fail_file_io("Angular page pool",1,"Incomplete channel",ch%block_index)
                 end associate
             end do
@@ -430,6 +584,7 @@ contains
                     ' batches=',self%drains,' pressure_stops=',self%pressure_stops, &
                     ' allocation_failures=',self%allocation_failures
             end if
+            call record_stage("sort_pool_grant_bytes",channels(31)%block_index,stage_clock(),self%budget,storage="pool")
             call record_stage("sort_pool_peak_bytes",channels(31)%block_index,started,self%peak,storage="pool")
             call seal_channels(channels,staging_usage(preseal,self%peak,self%pressure_stops,self%allocation_failures))
         else

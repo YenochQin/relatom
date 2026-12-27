@@ -96,6 +96,81 @@ def parse_stage_csv(path: Path, header: list[str]) -> list[dict[str, str]]:
     return rows
 
 
+def pool_report(rows: list[dict[str, str]], rank: int) -> list[dict[str, Any]]:
+    """Split variable frames by row order. A partial block is a lower bound."""
+    blocks: dict[int, list[dict[str, str]]] = defaultdict(list)
+    for row in rows:
+        blocks[int(row["block"])].append(row)
+    result: list[dict[str, Any]] = []
+    for block, events in blocks.items():
+        stages = {row["stage"] for row in events}
+        if "pair_generation_and_buffering" not in stages or not stages.intersection(
+            {"sort_pool_batch", "sort_pool_peak_bytes"}
+        ):
+            continue
+        context = f"rank {rank} block {block}"
+        finished = "write_angular_block" in stages
+        paired = False
+        generated = 0
+        disk = [0, 0]
+        batches = [0, 0]
+        counts: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        grant = run_bytes = None
+        for row in events:
+            stage, channel, records = row["stage"], int(row["channel"]), int(row["records"])
+            if stage == "pair_generation_and_buffering":
+                require(not paired, f"{context}: duplicate pair boundary")
+                paired = True
+                generated = records
+            elif stage == "sort_pool_batch":
+                require(channel >= 31 and records > 0, f"{context}: invalid frame")
+                phase = int(paired)
+                disk[phase] += records * 20 + 72
+                batches[phase] += 1
+                counts[channel]["sealed" if paired else "prefix"] += records
+                counts[channel]["seal_frames" if paired else "prefix_frames"] += 1
+            elif stage == "sort_pool_grant_bytes":
+                grant = records
+            elif stage == "sort_run_bytes":
+                run_bytes = records
+            elif stage in {"sort_pool_retained", "sort_merge_bytes", "sort_and_output"}:
+                require(records >= 0 and channel >= 31, f"{context}: invalid channel accounting")
+                counts[channel][stage] += records
+        if run_bytes is not None:
+            require(run_bytes == sum(disk), f"{context}: initial stream bytes disagree with frame counts")
+        entry: dict[str, Any] = {
+            "rank": rank, "block": block, "complete": finished, "generated": generated,
+            "traversal_frames": batches[0], "seal_frames": batches[1], "traversal_B": disk[0],
+            "seal_B": disk[1], "grant_B": grant,
+        }
+        result.append(entry)
+        if not finished:
+            continue
+        require(run_bytes is not None, f"{context}: missing initial run size")
+        require(sum(c["sort_and_output"] for c in counts.values()) == generated, f"{context}: incomplete channels")
+        channels = []
+        live = 0
+        copy_peak = pack_peak = materialized = retained = 0
+        for channel, c in sorted(counts.items(), reverse=True):
+            tail = c["sort_and_output"] - c["prefix"]
+            require(tail >= c["sealed"] + c["sort_pool_retained"], f"{context}: invalid tail for channel {channel}")
+            if c["prefix"] or c["sealed"]:
+                require(tail == c["sealed"] + c["sort_pool_retained"], f"{context}: unaccounted mixed tail")
+            live += 20 * tail
+            copy_peak = max(copy_peak, live + 20 * tail)
+            pack_peak = max(pack_peak, live + 40 * tail)
+            materialized += c["sort_merge_bytes"]
+            retained += c["sort_pool_retained"]
+            channels.append({
+                "channel": channel, "prefix": c["prefix"], "tail": tail, "sealed": c["sealed"],
+                "retained": c["sort_pool_retained"], "prefix_frames": c["prefix_frames"],
+                "seal_frames": c["seal_frames"], "materialized_B": c["sort_merge_bytes"],
+            })
+        entry.update(channels=channels[::-1], materialized_B=materialized, temporary_write_B=run_bytes + materialized,
+                     retained_payload_B=20 * retained, ideal_copy_peak_B=copy_peak, ideal_pack_peak_B=pack_peak)
+    return result
+
+
 def generation_report(paths: list[Path]) -> dict[str, Any]:
     files = expand_files(paths, ".csv")
     stage_totals: dict[str, dict[str, Any]] = {}
@@ -104,6 +179,7 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
     storage_by_stage: dict[str, set[str]] = defaultdict(set)
     records_by_stage: dict[str, int] = defaultdict(int)
     resource_rows: list[dict[str, Any]] = []
+    pool_blocks: list[dict[str, Any]] = []
     byte_peaks: dict[str, int] = {}
     growth_stops: dict[str, int] = defaultdict(int)
     pair_outer: dict[tuple[int, int], float] = defaultdict(float)
@@ -149,6 +225,7 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
                 pair_outer[(file_rank, block)] += wall
             if stage in detail_stages or stage == "pair_loop_reuse_cache":
                 pair_segments[stage][(file_rank, block)] += wall
+        pool_blocks.extend(pool_report(rows, file_rank))
     for stage, entry in stage_totals.items():
         entry["records"] = records_by_stage.get(stage, 0)
         entry["storage"] = sorted(storage_by_stage[stage])
@@ -164,7 +241,7 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
                      "pair_loop_staging", "pair_loop_reuse_cache")
     )
     residual = outer_total - accounted
-    disk_sort = any("disk" in storage_by_stage.get(name, set())
+    disk_sort = any({"disk", "hybrid"} & storage_by_stage.get(name, set())
                     for name in ("sort_and_output", "sort_group_and_write"))
     serial_like = max(ranks) == 0 and "directory_and_publish" not in stage_totals
     missing = []
@@ -211,7 +288,7 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
             "unit": "bytes", "source": "generation CSV records", "rows": resource_rows,
             "max_single_observation": byte_peaks, "growth_stops": dict(growth_stops),
             "merge_bytes_each_direction": records_by_stage.get("sort_merge_bytes"),
-            "run_bytes": records_by_stage.get("sort_run_bytes"),
+            "run_bytes": records_by_stage.get("sort_run_bytes"), "pool_blocks": pool_blocks,
         },
         "breakdown": {
             "pair_filtering_and_kernels_and_staging": {
@@ -819,7 +896,9 @@ FLAG_FIELDS = {"ready", "mapped", "warm"}
 COUNT_FIELDS = {
     "block", "rank", "owner", "local_ranks", "epoch", "channel_capacity", "roots", "limit",
     "ticks", "ticks_per_s", "high_events", "oom_events", "evaluations", "hits", "spilled_channels",
-    "batches", "pressure_stops", "allocation_failures", "depth",
+    "batches", "pressure_stops", "allocation_failures", "depth", "channel", "last_position",
+    "generation", "covered", "requests", "builds", "hit_orbitals", "table_uses", "replays", "probes",
+    "elapsed_ticks", "reads", "orbital", "iteration", "levels", "vmas",
 }
 FALLBACK_MODES = {
     "block to direct": "direct",
@@ -965,6 +1044,17 @@ def analyze(
         result["memory"] = memory_report(memory_logs)
     if generation:
         result["generation"] = generation_report(generation)
+        grants: dict[tuple[int, int], list[int]] = defaultdict(list)
+        for row in result.get("memory", {}).get("events", []):
+            if row["stage"] == "sort" and isinstance(row.get("applied_B"), int) and "block" in row and "rank" in row:
+                grants[row["rank"], row["block"]].append(row["applied_B"])
+        for item in result["generation"]["sort_resources"]["pool_blocks"]:
+            matches = grants[item["rank"], item["block"]]
+            if item["grant_B"] is None and len(matches) == 1:
+                item["grant_B"] = matches[0]
+            if item["complete"] and item["grant_B"] is not None:
+                for kind in ("copy", "pack"):
+                    item[f"ideal_{kind}_deficit_B"] = max(0, item[f"ideal_{kind}_peak_B"] - item["grant_B"])
     if solver_profiles:
         result["solver_profile"] = solver_profile_report(solver_profiles)
     if solver_traces:

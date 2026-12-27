@@ -149,9 +149,9 @@ contains
         if (.not. logging_enabled) return
         associate(b=>angular_input%file%blocks(symmetry_block_index))
             call profile("sparse","matrix_skip",0,symmetry_block_index,30,0,0_int64,0_int64,0_int64,0_int64, &
-                0_int64,b%directory_offset-b%sparse_offset,0_int64,0.0_real64,0_int64,0_int64,0_int64,0_int64,"")
+                0_int64,b%data_offset-b%sparse_offset,0_int64,0.0_real64,0_int64,0_int64,0_int64,0_int64,"")
             call profile("channel","matrix_skip",0,symmetry_block_index,0,0,0_int64,b%group_count,0_int64, &
-                b%contribution_count,0_int64,b%block_end-b%directory_offset,0_int64,0.0_real64, &
+                b%contribution_count,0_int64,b%block_end-b%data_offset,0_int64,0.0_real64, &
                 0_int64,0_int64,0_int64,0_int64,"ANG-CSFS")
         end associate
     end subroutine profile_indexed_matrix_skip
@@ -183,7 +183,7 @@ contains
         call angular_input%select_block(symmetry_block_index)
         sparse_column_ends = angular_input%current%column_ends(2:)
         sparse_row_indices = angular_input%current%row_indices
-        if (load_block) call profile_sparse(source,0,symmetry_block_index,angular_input%current%directory_offset- &
+        if (load_block) call profile_sparse(source,0,symmetry_block_index,angular_input%current%data_offset- &
             angular_input%current%sparse_offset,sparse_column_count,sparse_entry_count,mcp_now()-timing_start)
     end subroutine
 

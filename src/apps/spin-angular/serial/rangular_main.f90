@@ -1,5 +1,6 @@
 ! Generate sparse Hamiltonian structure and angular coefficients for serial MCDHF runs.
 program rangular_main
+    use angular_lifetime, only: angular_snapshot
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
@@ -81,6 +82,7 @@ program rangular_main
     call record_stage("setup_including_interaction_input", 0, stage_start_count)
     ! Generate and sort the angular contributions one symmetry block at a time.
     do symmetry_block_index = 1, symmetry_block_count
+        call angular_snapshot("before_csf",0,symmetry_block_index)
         csf_count = csf_counts_by_block(symmetry_block_index)
         call report_angular_block(symmetry_block_index, block_labels(symmetry_block_index), csf_count)
         stage_start_count = stage_clock()
@@ -91,17 +93,20 @@ program rangular_main
         stage_start_count = stage_clock()
         call load_angular_block(input_options, core_subshell_count, symmetry_block_index)
         call record_stage("csf_load", symmetry_block_index, stage_start_count, int(csf_count,int64), storage=input_format_name)
+        call angular_snapshot("loaded_csf",0,symmetry_block_index)
         call compute_spin_angular_coefficients(symmetry_block_index,output,no_parent)
     end do
     call output%prepare_completion()
     call output%finish()
     call output%publish()
+    call angular_snapshot("published",0,0)
     block
         use angular_reader, only: angular_dataset
         type(angular_dataset) :: published
         call published%open(output%path,0,1,symmetry_block_count)
         call output%verify_publication(published)
     end block
+    call angular_snapshot("verified",0,0)
     call close_angular_input(input_options)
     call close_angular_record_trace()
     call record_stage("program_total_including_interaction_input", 0, program_start_count)

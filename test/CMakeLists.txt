@@ -76,6 +76,10 @@ add_executable(test.isotope_pair_filter ris4/isotope_pair_filter_test.f90
 target_link_libraries_Fortran(test.isotope_pair_filter PRIVATE core relatom_base)
 add_test(NAME isotope_pair_filter COMMAND test.isotope_pair_filter)
 
+add_executable(test.ci_storage_plan ci_storage_plan_test.f90)
+target_link_libraries_Fortran(test.ci_storage_plan PRIVATE rci_common core relatom_base)
+add_test(NAME ci_storage_plan COMMAND test.ci_storage_plan)
+
 add_executable(test.biorthogonal_sort biorthogonal_sort.f90)
 target_link_libraries_Fortran(test.biorthogonal_sort PRIVATE biorthogonal_common core relatom_base)
 add_test(NAME biorthogonal_sort COMMAND test.biorthogonal_sort)
@@ -86,6 +90,12 @@ foreach(mode IN ITEMS zero limit)
     set_tests_properties(biorthogonal_sort_${mode} PROPERTIES
         PASS_REGULAR_EXPRESSION "Invalid biorthogonal transfer label")
 endforeach()
+add_test(NAME biorthogonal_sort_overlap COMMAND test.biorthogonal_sort overlap)
+set_tests_properties(biorthogonal_sort_overlap PROPERTIES ENVIRONMENT "RELATOM_BIORTH_BATCH=8")
+add_test(NAME biorthogonal_sort_exact COMMAND test.biorthogonal_sort exact)
+add_test(NAME biorthogonal_sort_short COMMAND test.biorthogonal_sort short)
+set_tests_properties(biorthogonal_sort_short PROPERTIES
+    PASS_REGULAR_EXPRESSION "Insufficient biorthogonal counting sort budget")
 add_test(NAME biorthogonal_sort_budget COMMAND test.biorthogonal_sort budget)
 set_tests_properties(biorthogonal_sort_budget PROPERTIES
     ENVIRONMENT "RELATOM_ANGULAR_SORT_MIB=1;RELATOM_MEMORY_POLICY=fixed"
@@ -97,6 +107,10 @@ add_test(NAME transition_rate_cutoff COMMAND test.transition_rate_cutoff)
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
+        add_executable(test.biorthogonal_budget_mpi biorthogonal_budget_mpi_test.f90
+            ../src/apps/biorthtransform/mpi/biorthogonal_budget_mpi.f90)
+        setup_fortran_modules(test.biorthogonal_budget_mpi)
+        target_link_libraries_Fortran(test.biorthogonal_budget_mpi PRIVATE biorthogonal_common mpi_module core relatom_base)
         add_executable(test.isotope_group_collectives ris4/isotope_group_collectives_test.f90
             ../src/apps/isotope/common/isotope_shift_options.f90
             ../src/apps/isotope/common/isotope_fixed_groups.f90
@@ -326,6 +340,18 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(angular_sparse_storage PROPERTIES TIMEOUT 120
         ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
     file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp")
+    add_test(NAME application_memory_analysis COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_application_memory.py")
+    set_tests_properties(application_memory_analysis PROPERTIES TIMEOUT 30
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+    if(TARGET test.biorthogonal_budget_mpi AND TARGET test.isotope_direct_rows)
+        add_test(NAME application_budgets_mpi COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_application_budgets.py"
+            $<TARGET_FILE:test.biorthogonal_budget_mpi> $<TARGET_FILE:test.isotope_direct_rows>
+            "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}")
+        set_tests_properties(application_budgets_mpi PROPERTIES PROCESSORS 4 TIMEOUT 120
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp" LABELS "f2018_unit;f2018_mpi")
+    endif()
     if(TARGET rangular_support)
         add_executable(test.solver_memory solver_memory_probe.f90)
         target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core relatom_base)

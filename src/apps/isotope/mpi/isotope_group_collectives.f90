@@ -1,12 +1,13 @@
 module isotope_group_collectives
-    use iso_fortran_env, only: int64, real64
+    use iso_fortran_env, only: real64
     use mpi_f08
     use mpi_state, only: mpi_rank, mpi_process_count
     use mpi_io_errors, only: fail_input_io_mpi
     use mpi_memory_budget, only: memory_request, memory_grant, coordinate_memory, open_memory_domain, close_memory_domain
     use memory_snapshot, only: snapshot, group_identity, sample_memory
     use memory_settings, only: auto_policy
-    use isotope_fixed_groups, only: group_count, group_elements, groups_on_rank, group_offset, &
+    use isotope_fixed_groups, only: group_elements, groups_on_rank, group_offset, &
+        slot_count, group_bytes, report_group_layout, &
         group_values, allocate_groups, merge_groups
     implicit none (type, external)
     private
@@ -23,19 +24,20 @@ contains
         type(group_identity) :: identity
 
         ranks = merge(1,mpi_process_count,root_only)
-        slots = merge(group_count,groups_on_rank(mpi_rank,ranks),mpi_rank == 0)
-        if (root_only .and. mpi_rank /= 0) slots = 0
+        slots = slot_count(mpi_rank,mpi_process_count,root_only)
         elements = group_elements(levels,points)
         if (elements == 0) call fail_input_io_mpi(0,-1,"Isotope group size exceeds MPI count capacity")
-        request%mandatory = int(elements,int64)*slots*(storage_size(0.0_real64)/8)
+        request%mandatory = group_bytes(elements,slots)
         call open_memory_domain(domain,mode,auto_policy)
         call sample_memory(data,detail=mode == 2,identity=identity)
         call coordinate_memory(domain,data,identity,request,grant,"isotope-groups",0)
         call close_memory_domain(domain)
         if (grant%deficit > 0) call fail_input_io_mpi(0,-1,"Insufficient memory for 384 isotope groups")
-        if (slots == 0 .and. root_only) return
-        call allocate_groups(levels,points,mpi_rank,ranks,status)
-        if (status /= 0) call fail_input_io_mpi(status,-1,"Cannot allocate 384 isotope groups")
+        if (.not. root_only .or. mpi_rank == 0) then
+            call allocate_groups(levels,points,mpi_rank,ranks,status)
+            if (status /= 0) call fail_input_io_mpi(status,-1,"Cannot allocate 384 isotope groups")
+        end if
+        if (mode == 2) call report_group_layout(mpi_rank,mpi_process_count,root_only,elements,slots)
     end subroutine
 
     subroutine gather_groups()

@@ -4,11 +4,11 @@ program solver_memory_probe
     use solver_dimensions, only: davidson_options
     use solver_memory
     use angular_solver_input, only: angular_input
-    use mcdhf_solver_memory, only: mcdhf_block_plan
+    use mcdhf_solver_memory, only: mcdhf_block_plan,matrix_boundary,basis_boundary
     use mcdhf_initial_basis, only: valid_previous_basis, reuse_complete_basis
     use eigenstate_expansions, only: csf_mixing_coefficients
     implicit none (type, external)
-    type(solver_requirements) :: plan,worker
+    type(solver_requirements) :: plan,worker,shadow
     type(davidson_options) :: options
     real(real64) :: basis(36)
     character(4096) :: prefix
@@ -16,6 +16,17 @@ program solver_memory_probe
     integer(int64) :: total
 
     call get_command_argument(1,prefix)
+    if (prefix == "objects") then
+        block
+            use sparse_hamiltonian_storage, only: hamiltonian_values,stored_segment_end_offsets,matrix_partner_indices
+            allocate(matrix_partner_indices(20),stored_segment_end_offsets(0:12),hamiltonian_values(20))
+            call matrix_boundary("matrix_assembled",1,2,[0,6,11,20],192_int64)
+            call basis_boundary(1,3,8,.true.,basis,basis(1:12),[1,2,3,4],[1,2])
+            deallocate(matrix_partner_indices,stored_segment_end_offsets,hamiltonian_values)
+            call matrix_boundary("matrix_released",1,2)
+        end block
+        stop
+    end if
     if (len_trim(prefix) > 0) then
         call check_serial_solver(solver_requirements(stage='fixture',assembly=100_int64),7,trim(prefix))
         print *, 'reached allocation boundary'
@@ -78,6 +89,30 @@ program solver_memory_probe
     allocate(angular_input%values(4))
     plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.true.,.false.,.false.,.false.)
     if (plan%assembly /= 344+16+24+48 .or. plan%initial /= 344+3288) error stop "duplicate reader charge"
+    ! Actual trailing-directory spans. The legacy estimate misses a
+    ! directory for small files and counts the payload for large files.
+    angular_input%block = 0
+    deallocate(angular_input%values)
+    associate(b=>angular_input%file%blocks(1))
+        b%group_count = 1
+        b%data_offset = 96
+        b%directory_offset = 168
+        b%block_end = 224
+        plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.false.,.false.,.false.,.false.,shadow=shadow)
+        if (plan%assembly /= 576 .or. shadow%assembly /= 628) error stop "directory omission"
+        if (shadow%initial /= 344+3288+196+80+480) error stop "index residency"
+        b%contribution_count = 1024
+        b%directory_offset = 96+12*1024
+        b%block_end = b%directory_offset+56
+        plan = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.,.false.,shadow=shadow)
+        if (shadow%assembly /= 628 .or. plan%assembly <= shadow%assembly) error stop "payload charged as sparse"
+        if (shadow%initial /= 344+312+196 .or. shadow%limit /= 0) error stop "worker storage"
+        plan = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.,shadow=shadow)
+        if (shadow%assembly /= 612 .or. shadow%matrix /= 344) error stop "serial extra columns"
+        b%block_end = b%directory_offset-1
+        plan = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.,shadow=shadow)
+        if (shadow%peak() >= 0) error stop "invalid directory accepted"
+    end associate
     allocate(csf_mixing_coefficients(36),source=0.0_real64)
     csf_mixing_coefficients([1,14,27]) = 1
     if (valid_previous_basis([1,3],3,12,0)) error stop "gapped warm basis"

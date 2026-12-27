@@ -84,6 +84,8 @@ contains
         class(sparse_columns), intent(inout) :: self
         if (.not.associated(self%output)) call self%fail("Append",0,"Sparse row capacity exceeded")
         if (self%pending == 0) return
+        ! Plan 0024 [pool-spill] Traversal also writes sparse rows to the staged shard.
+        ! These bytes are outside sort_pool_batch and can share the same writeback domain.
         call self%output%seek(self%row_start-1+4_int64*(self%count-self%pending))
         call self%output%append(self%rows(:self%pending))
         call require_stream(self%output)

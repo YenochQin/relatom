@@ -9,6 +9,7 @@ contains
 
     subroutine calculate_isotope_shifts(state_name, compute_higher_order_field_shift)
         ! Module dependencies
+        use isotope_fixed_groups, only: isotope_timer
         use isotope_fixed_groups, only: merge_groups, release_groups, level_electron_density_profiles => level_density_profiles
         use isotope_fixed_groups, only: start_serial_groups
         use open_isotope_shift_angular_cache_interface, only: one_body_cache_unit, two_body_cache_unit
@@ -86,6 +87,7 @@ contains
         logical :: save_angular_cache, two_body_cache_available, one_body_cache_available
         integer :: level_index, table_ket_orbital_index, one_body_cache_mode, two_body_cache_mode, &
             nuclear_density_grid_point_count, cache_status
+        type(isotope_timer) :: timer
         integer :: table_bra_orbital_index
 
         nuclear_density_grid_point_count = 0
@@ -186,6 +188,7 @@ contains
             save_angular_cache = read_yes_no ()
             if(save_angular_cache) two_body_cache_mode = 1
         end if
+        call timer%start(0,one_body_cache_available,two_body_cache_available,.false.)
         if (one_body_cache_available) then
             ! The validated cache is open and positioned at its first record.
             if(compute_higher_order_field_shift) then
@@ -217,6 +220,7 @@ contains
 
         end if
 
+        call timer%mark("one_body")
         if (two_body_cache_available) then
             call read_specific_mass_shift(vinti_integrals,recoil_corrected_vinti_integrals)
             close(two_body_cache_unit)
@@ -227,7 +231,9 @@ contains
             end if
             call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals)
         end if
+        call timer%mark("sms")
         call merge_groups()
+        call timer%mark("merge")
         call report_csf_completion("Isotope CSF contractions", csf_count)
         ! Printouts
 

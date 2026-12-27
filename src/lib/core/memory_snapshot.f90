@@ -17,13 +17,14 @@ module memory_snapshot
     type, public :: group_usage
         integer(int64) :: hard = unknown, high = unknown, current = unknown, used = unknown
         integer(int64) :: file = unknown, inactive = unknown, dirty = unknown, writeback = unknown
-        integer(int64) :: clean = unknown, active = unknown, mapped = unknown, shmem = unknown
+        integer(int64) :: clean = unknown, active = unknown, mapped = unknown, shmem = unknown, anon = unknown
     end type
 
     type, public :: snapshot
         integer(int64) :: ticks = unknown, total = unknown, available = unknown
         integer(int64) :: address_limit = unknown, virtual_size = unknown, rss = unknown, peak_rss = unknown, pss = unknown
         integer(int64) :: cgroup = unknown, high = unknown, high_events = unknown, oom_events = unknown
+        integer(int64) :: rss_anon = unknown, read_bytes = unknown, write_bytes = unknown
         integer(int64) :: quota = unknown
         logical :: scheduled = .false., legacy_groups = .false.
         character(16) :: quota_scope = 'unknown'
@@ -262,7 +263,7 @@ contains
         type(group_usage), intent(inout) :: level
         character(256) :: line
         character(14), parameter :: keys(*) = [character(14) :: 'file','inactive_file','file_dirty', &
-            'file_writeback','active_file','file_mapped','shmem']
+            'file_writeback','active_file','file_mapped','shmem','anon']
         integer(int64) :: counters(size(keys))
         integer :: unit,status,i,split
 
@@ -294,6 +295,7 @@ contains
         if (counters(5) >= 0) level%active = counters(5)
         if (counters(6) >= 0) level%mapped = counters(6)
         if (counters(7) >= 0) level%shmem = counters(7)
+        if (counters(8) >= 0) level%anon = counters(8)
         if (any(counters(:4) < 0) .or. level%file > level%current .or. level%inactive > level%file) return
         level%clean = remaining(remaining(level%inactive,level%dirty),level%writeback)
         level%used = level%current-level%clean
@@ -397,7 +399,12 @@ contains
         data%rss = read_size(file,'VmRSS:',.true.)
         data%peak_rss = read_size(file,'VmHWM:',.true.)
         if (present(detail)) then
-            if (detail) data%pss = read_size(proc//'/self/smaps_rollup','Pss:',.true.)
+            if (detail) then
+                data%pss = read_size(proc//'/self/smaps_rollup','Pss:',.true.)
+                data%rss_anon = read_size(file,'RssAnon:',.true.)
+                data%read_bytes = read_size(proc//'/self/io','read_bytes:')
+                data%write_bytes = read_size(proc//'/self/io','write_bytes:')
+            end if
         end if
         line = field(proc//'/self/limits','Max address space ',data%address_limit)
         if (data%address_limit == 0) then

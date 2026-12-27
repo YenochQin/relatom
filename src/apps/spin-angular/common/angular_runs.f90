@@ -40,6 +40,15 @@ module angular_runs
         integer :: last_label = 0, last_position = 0
     end type
 
+    ! A retained interval owns its original four arrays until the final
+    ! merge takes them. It is never a frame in the private disk stream.
+    type, public :: resident_interval
+        integer(int64) :: first=0
+        integer, allocatable :: columns(:),positions(:),labels(:)
+        real(real64), allocatable :: values(:)
+    end type
+    integer(int64), parameter, public :: interval_bytes = storage_size(resident_interval(),kind=int64)/8
+
     type :: run_buffer
         type(frame_state) :: state
         integer, allocatable :: columns(:),positions(:),labels(:)
@@ -82,18 +91,24 @@ module angular_runs
         type(frame_state), private :: read_state
         type(merge_workspace), private :: work
         type(run_buffer), private :: output
+        type(resident_interval), allocatable :: tail(:)
+        integer(int64) :: retained=0, logical_count=0
         integer(int64) :: offset = 0,workspace_bytes = 0
         integer :: fan_in = 0, passes = 0, final_inputs = 0
     contains
+        procedure :: resident_bytes
+        procedure :: direct_bytes
         procedure :: start
         procedure :: append
+        procedure :: write_sorted
+        procedure, private :: write_batch
         procedure :: reserve_frame
         procedure :: finish
         procedure :: next
         procedure :: take_output
     end type
 
-    integer, parameter :: max_fan = 64
+    integer, parameter, public :: max_fan = 64
     ! Include each allocated cursor (including array descriptors) and heap entry.
     integer(int64), parameter :: lane_bytes = (storage_size(run_buffer(),kind=int64)+storage_size(0))/8
     integer(int64), parameter, public :: radix_bytes = 256_int64*storage_size(0)/8
@@ -104,6 +119,23 @@ contains
         bytes = -1
         if (fan < 0 .or. fan > max_fan .or. window < 1) return
         bytes = lane_bytes*fan+20_int64*(fan+1)*window
+    end function
+
+    pure integer(int64) function resident_bytes(self) result(bytes)
+        class(sorted_runs), intent(in) :: self
+        bytes = 0
+        if (allocated(self%tail)) bytes = interval_bytes*size(self%tail,kind=int64)+20*self%retained
+    end function
+
+    ! The disk inputs and output need windows. In-memory inputs transfer
+    ! their arrays and need only the same cursor and heap entry as a frame.
+    pure integer(int64) function direct_bytes(self,window) result(bytes)
+        class(sorted_runs), intent(in) :: self
+        integer, intent(in) :: window
+        bytes = -1
+        if (.not. allocated(self%tail)) return
+        if (self%frame_count < 0 .or. self%frame_count > max_fan-size(self%tail,kind=int64) .or. window < 1) return
+        bytes = merge_bytes(int(self%frame_count),window)+lane_bytes*size(self%tail,kind=int64)
     end function
 
     pure integer function pass_count(runs,fan) result(passes)
@@ -281,11 +313,11 @@ contains
         if (records /= self%total .or. position-1 /= self%stream_bytes()) call self%check(1,"Wrong directory length")
     end subroutine
 
-    subroutine start(self,path,block,channel,capacity,variable)
+    subroutine start(self,path,block,channel,capacity,variable,resident_only)
         class(sorted_runs), intent(out) :: self
         character(*), intent(in) :: path
         integer, intent(in) :: block,channel,capacity
-        logical, optional, intent(in) :: variable
+        logical, optional, intent(in) :: variable,resident_only
         integer :: unit
         if (present(variable)) self%variable = variable
         self%path = path
@@ -294,6 +326,9 @@ contains
         self%capacity = capacity
         self%window_capacity = min(capacity,window_limit)
         if (capacity < 1 .or. capacity >= huge(0)) call self%check(1,"Invalid frame capacity")
+        if (present(resident_only)) then
+            if (resident_only) return
+        end if
         call check_storage(path,run_bytes(int(capacity,int64),capacity),1,block)
         call self%create(unit)
         self%unit = unit
@@ -304,10 +339,21 @@ contains
         integer, intent(inout) :: columns(:),positions(:),labels(:)
         real(real64), intent(inout) :: values(:)
         integer, optional, intent(out) :: sort_status
-        integer :: status
-        integer(int64) :: last,started,after
-        type(frame_slice) :: part
-        type(frame_state) :: state
+        integer(int64) :: started
+        call check_batch(self,columns,positions,labels,values)
+        started = stage_clock()
+        call stable_group(columns,positions,labels,values,sort_status)
+        if (present(sort_status)) then
+            if (sort_status /= 0) return
+        end if
+        call self%ordering%add(started)
+        call self%write_batch(columns,positions,labels,values)
+    end subroutine
+
+    subroutine check_batch(self,columns,positions,labels,values)
+        class(sorted_runs), intent(in) :: self
+        integer, intent(in) :: columns(:),positions(:),labels(:)
+        real(real64), intent(in) :: values(:)
         if (size(labels) < 1 .or. size(labels) >= huge(0) .or. &
             any([size(columns),size(positions),size(values)] /= size(labels))) call self%check(1,"Invalid input batch")
         if (self%variable) then
@@ -318,13 +364,26 @@ contains
             if (mod(self%total,int(self%capacity,int64)) /= 0) call self%check(1,"Premature tail batch")
         end if
         if (self%total > shiftr(huge(0_int64),7)-size(labels,kind=int64)) call self%check(1,"Run size overflow")
+    end subroutine
+
+    ! The page pool may have to spill an already sorted, unconsumed prefix.
+    subroutine write_sorted(self,columns,positions,labels,values)
+        class(sorted_runs), intent(inout) :: self
+        integer, intent(in) :: columns(:),positions(:),labels(:)
+        real(real64), intent(in) :: values(:)
+        call check_batch(self,columns,positions,labels,values)
+        call self%write_batch(columns,positions,labels,values)
+    end subroutine
+
+    subroutine write_batch(self,columns,positions,labels,values)
+        class(sorted_runs), intent(inout) :: self
+        integer, intent(in) :: columns(:),positions(:),labels(:)
+        real(real64), intent(in) :: values(:)
+        integer :: status
+        integer(int64) :: last,after
+        type(frame_slice) :: part
+        type(frame_state) :: state
         last = self%total+size(labels,kind=int64)
-        started = stage_clock()
-        call stable_group(columns,positions,labels,values,sort_status)
-        if (present(sort_status)) then
-            if (sort_status /= 0) return
-        end if
-        call self%ordering%add(started)
         part = self%locate(self%total,last,self%total,size(labels))
         call self%write_window(self%unit,part,state,columns,positions,labels,values)
         if (self%variable) then
@@ -417,6 +476,7 @@ contains
         part%header(7) = state%groups
         if (part%starts .and. part%ends) then
             ! Initial spills and frames fitting one window stay sequential.
+            ! Plan 0024 [pool-spill] Check for dirty-page throttling here before attributing low CPU to sorting.
             write(unit,pos=part%head,iostat=status) part%header,columns(:n),positions(:n),labels(:n),values(:n),trailer
         else
             ! Keep the original four contiguous fields. The group count is
@@ -464,6 +524,18 @@ contains
             if (part%ends .and. status == 0) read(self%unit,pos=part%tail,iostat=status) marker
             call self%check(status,"Read sorted window")
         end if
+        call validate_payload(self,state,columns,positions,labels,values,n)
+        call advance(state,part,labels,positions)
+        if (part%ends) then
+            if (marker /= trailer .or. state%groups /= state%expected_groups) call self%check(1,"Invalid frame metadata")
+        end if
+    end subroutine
+
+    subroutine validate_payload(self,state,columns,positions,labels,values,n)
+        class(run_stream), intent(in) :: self
+        type(frame_state), intent(in) :: state
+        integer, intent(in) :: columns(:),positions(:),labels(:),n
+        real(real64), intent(in) :: values(:)
         ! Preserve ordering across both window and frame boundaries of one run.
         if (labels(1) < state%last_label .or. &
             (labels(1) == state%last_label .and. positions(1) < state%last_position) .or. &
@@ -472,10 +544,58 @@ contains
             any(labels(2:n) < labels(:n-1)) .or. &
             any(labels(2:n) == labels(:n-1) .and. positions(2:n) < positions(:n-1))) &
             call self%check(1,"Invalid frame payload")
-        call advance(state,part,labels,positions)
-        if (part%ends) then
-            if (marker /= trailer .or. state%groups /= state%expected_groups) call self%check(1,"Invalid frame metadata")
+    end subroutine
+
+    ! Resident runs can join only a one-pass final merge. Check the complete
+    ! source partition before consuming a byte or transferring ownership.
+    subroutine begin_direct(self,budget)
+        class(sorted_runs), intent(inout) :: self
+        integer(int64), intent(in) :: budget
+        integer(int64) :: length,first,minimum,started
+        integer :: disk,fan,window,status,i,n
+
+        minimum = self%direct_bytes(1)
+        if (minimum < 0 .or. budget < minimum) call self%check(1,"Insufficient direct merge workspace")
+        disk = int(self%frame_count)
+        fan = disk+size(self%tail)
+        if (disk > 0) then
+            flush(self%unit,iostat=status)
+            call self%check(status,"Flush sorted runs")
+            inquire(unit=self%unit,size=length,iostat=status)
+            call self%check(status,"Measure sorted runs")
+            if (length /= self%stream_bytes()) call self%check(1,"Wrong run length")
         end if
+        first = self%total
+        do i = 1,size(self%tail)
+            associate(part=>self%tail(i))
+                if (part%first /= first .or. .not. allocated(part%labels) .or. .not. allocated(part%positions) .or. &
+                    .not. allocated(part%columns) .or. .not. allocated(part%values)) call self%check(1,"Invalid tail interval")
+                n = size(part%labels)
+                if (n < 1 .or. n >= huge(0) .or. any([size(part%positions),size(part%columns),size(part%values)] /= n)) &
+                    call self%check(1,"Invalid tail length")
+                call validate_payload(self,frame_state(),part%columns,part%positions,part%labels,part%values,n)
+                first = checked_add(first,int(n,int64))
+            end associate
+        end do
+        if (first /= self%logical_count) call self%check(1,"Wrong tail coverage")
+        window = int(min(int(self%window_capacity,int64),1+(budget-minimum)/(20*(disk+1))))
+        do
+            call allocate_windows(self%work,self%output,fan,window,status,disk)
+            if (status == 0) exit
+            if (window <= 1) call self%check(status,"Allocate direct merge windows")
+            window = window/2
+        end do
+        self%fan_in = fan
+        self%final_inputs = fan
+        self%window_capacity = window
+        self%workspace_bytes = self%direct_bytes(window)
+        call report_windows(self)
+        call record_stage_seconds("sort_merge_final_inputs",self%block,0.0_real64,int(fan,int64),self%channel,"direct")
+        call record_stage_seconds("sort_merge_bytes",self%block,0.0_real64,0_int64,self%channel,"per_direction")
+        started = stage_clock()
+        call begin_group(self%run_stream,self%work,0_int64,self%frame_count,1_int64,self%tail)
+        deallocate(self%tail)
+        call self%readback%add(started)
     end subroutine
 
     subroutine finish(self,expected,workspace,materialize)
@@ -488,9 +608,11 @@ contains
         integer(int64) :: width,first,last,offset,length,started,runs,budget,span,group,stop_frame
         logical :: direct
 
-        if (self%total /= expected .or. expected <= 0) call self%check(1,"Wrong number of contributions")
-        call record_stage_seconds("sort_run_order",self%block,self%ordering%seconds,expected,self%channel,"disk")
-        call record_stage_seconds("sort_run_frames",self%block,0.0_real64,self%ordering%calls,self%channel,"disk")
+        if (checked_add(self%total,self%retained) /= expected .or. expected <= 0) &
+            call self%check(1,"Wrong number of contributions")
+        self%logical_count = expected
+        call record_stage_seconds("sort_run_order",self%block,self%ordering%seconds,self%total,self%channel,"disk")
+        call record_stage_seconds("sort_run_frames",self%block,0.0_real64,self%frame_count,self%channel,"disk")
         direct = .true.
         if (present(materialize)) direct = .not. materialize
         call self%validate_directory()
@@ -501,6 +623,11 @@ contains
         fan = 0
         budget = merge_bytes(2,window)
         if (present(workspace)) budget = workspace
+        if (allocated(self%tail)) then
+            if (.not. direct) call self%check(1,"Cannot materialize resident intervals")
+            call begin_direct(self,budget)
+            return
+        end if
         if (runs > 1) then
             call choose_merge(runs,window,budget,fan,self%window_capacity)
             window = self%window_capacity
@@ -524,11 +651,7 @@ contains
         self%fan_in = fan
         self%window_capacity = window
         self%workspace_bytes = merge_bytes(fan,window)
-        call record_stage_seconds("sort_merge_workspace_bytes",self%block,0.0_real64,self%workspace_bytes, &
-            self%channel,"allocated")
-        call record_stage_seconds("sort_merge_window_bytes",self%block,0.0_real64,20_int64*window, &
-            self%channel,"per_window")
-        call record_stage_seconds("sort_merge_fan_in",self%block,0.0_real64,int(fan,int64),self%channel,"allocated")
+        call report_windows(self)
         do
             flush(self%unit,iostat=status)
             call self%check(status,"Flush sorted runs")
@@ -585,15 +708,27 @@ contains
         self%work = merge_workspace()
     end subroutine
 
-    subroutine allocate_windows(work,output,fan,n,status)
+    subroutine report_windows(self)
+        class(sorted_runs), intent(in) :: self
+        call record_stage_seconds("sort_merge_workspace_bytes",self%block,0.0_real64,self%workspace_bytes, &
+            self%channel,"allocated")
+        call record_stage_seconds("sort_merge_window_bytes",self%block,0.0_real64,20_int64*self%window_capacity, &
+            self%channel,"per_window")
+        call record_stage_seconds("sort_merge_fan_in",self%block,0.0_real64,int(self%fan_in,int64),self%channel,"allocated")
+    end subroutine
+
+    subroutine allocate_windows(work,output,fan,n,status,disk)
         type(merge_workspace), intent(out) :: work
         type(run_buffer), intent(out) :: output
         integer, intent(in) :: fan,n
         integer, intent(out) :: status
-        integer :: i
+        integer, optional, intent(in) :: disk
+        integer :: i,windows
+        windows = fan
+        if (present(disk)) windows = disk
         allocate(work%input(fan),work%heap(fan),stat=status)
         if (status /= 0) return
-        do i = 1,fan
+        do i = 1,windows
             associate(lane=>work%input(i))
                 allocate(lane%columns(n),lane%positions(n),lane%labels(n),lane%values(n),stat=status)
             end associate
@@ -614,12 +749,14 @@ contains
         call move_alloc(self%output%values,values)
     end subroutine
 
-    subroutine begin_group(stream,work,first,last,width)
+    subroutine begin_group(stream,work,first,last,width,tail)
         type(run_stream), intent(in) :: stream
         type(merge_workspace), intent(inout) :: work
         integer(int64), intent(in) :: first,last,width
+        type(resident_interval), optional, intent(inout) :: tail(:)
         integer :: i
-        work%active = int(1+(last-first-1)/width)
+        work%active = 0
+        if (last > first) work%active = int(1+(last-first-1)/width)
         do i = 1,work%active
             associate(lane=>work%input(i))
                 lane%first = stream%boundary(first+(i-1)*width)
@@ -630,6 +767,22 @@ contains
             end associate
             work%heap(i) = i
         end do
+        if (present(tail)) then
+            do i = 1,size(tail)
+                work%active = work%active+1
+                associate(lane=>work%input(work%active),part=>tail(i))
+                    lane%first = part%first
+                    lane%cursor = part%first
+                    lane%used = size(part%labels)
+                    lane%last = lane%first+lane%used
+                    call move_alloc(part%columns,lane%columns)
+                    call move_alloc(part%positions,lane%positions)
+                    call move_alloc(part%labels,lane%labels)
+                    call move_alloc(part%values,lane%values)
+                end associate
+                work%heap(work%active) = work%active
+            end do
+        end if
         do i = work%active/2,1,-1
             call sift_down(work,i)
         end do
@@ -708,29 +861,32 @@ contains
         real(real64), intent(out) :: values(:)
         integer(int64) :: started
         type(frame_state) :: state
+        character(6) :: source
         started = stage_clock()
         if (self%final_inputs > 0) then
-            n = int(min(self%total-self%offset,int(min(self%window_capacity,size(columns),size(positions), &
+            n = int(min(self%logical_count-self%offset,int(min(self%window_capacity,size(columns),size(positions), &
                 size(labels),size(values)),int64)))
             if (n < 1) call self%check(1,"Invalid direct merge window")
             call pull(self%run_stream,self%work,columns,positions,labels,values,n)
         else
             state = self%read_state
-            call self%read_window(0_int64,self%total,self%offset,state,columns,positions,labels,values,n)
+            call self%read_window(0_int64,self%logical_count,self%offset,state,columns,positions,labels,values,n)
             self%read_state = state
         end if
         self%offset = self%offset+n
         call self%readback%add(started)
-        if (self%offset == self%total) then
+        if (self%offset == self%logical_count) then
             if (self%work%active /= 0) call self%check(1,"Long merge input")
             self%work = merge_workspace()
             self%output = run_buffer()
             if (allocated(self%frames)) deallocate(self%frames)
-            call self%discard()
+            if (self%frame_count > 0) call self%discard()
+            source = "disk"
+            if (self%retained > 0) source = merge("hybrid","slices",self%frame_count > 0)
             if (self%final_inputs > 0) call record_stage_seconds("sort_merge_direct",self%block, &
-                self%readback%seconds,self%total,self%channel,"disk")
-            call record_stage_seconds("sort_scratch_readback",self%block,self%readback%seconds,self%total, &
-                self%channel,"disk")
+                self%readback%seconds,self%logical_count,self%channel,source)
+            call record_stage_seconds("sort_scratch_readback",self%block,self%readback%seconds,self%logical_count, &
+                self%channel,source)
         end if
     end subroutine
 

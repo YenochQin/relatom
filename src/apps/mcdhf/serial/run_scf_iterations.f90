@@ -147,7 +147,7 @@ contains
             end if
             call report_fields(mpi_rank,snapshots%reverse,calculate_lagrange_multipliers, &
                 build_orbital_potential,snapshots%assess)
-            call release_contractions()
+            call release_contractions("assessment")
             if (mpi_rank==0) close(summary_output_unit)
             call release_scf_workspace(extended_optimal_level)
             if (allocated(csf_subshell_occupations)) deallocate(csf_subshell_occupations)
@@ -250,7 +250,7 @@ contains
 
             if (extended_optimal_level) then
                 call_started = solver_now()
-                call release_contractions()
+                call release_contractions("solve")
                 call solve_hamiltonian_blocks(first_davidson_solve,options,scf_iteration)
                 if (solver_profile_enabled()) call record_solver_stage("solve_hamiltonian_blocks", 0, 0, 0, &
                     solver_now()-call_started, source="iteration")
@@ -296,7 +296,7 @@ contains
         end do
 
 
-        call release_contractions()
+        call release_contractions("scf_end")
         if (mpi_rank == 0) then
             call close_mixing_stream(mixing_output_unit)
             call finish_summary

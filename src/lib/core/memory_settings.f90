@@ -7,7 +7,7 @@ module memory_settings
     implicit none (type, external)
     private
     public :: read_memory_policy, read_policy_mode, growth_room, observed_room
-    public :: memory_report_mode, report_snapshot, report_group, slurm_cache_share
+    public :: report_memory_boundary, memory_report_mode, report_snapshot, report_group, slurm_cache_share
     integer, parameter, public :: report_policy=0, fixed_policy=1, auto_policy=2
     ! The existing per-cache MiB limits can reduce this ceiling, never raise it.
     integer(int64), parameter, public :: slurm_baseline = 64*mib
@@ -50,7 +50,18 @@ contains
             ' used_B=',trim(observation(level%used)),' cgroup_B=',trim(observation(remaining(level%hard,level%used))), &
             ' high_remaining_B=',trim(observation(remaining(level%high,level%used))), &
             ' active_file_B=',trim(observation(level%active)),' file_mapped_B=',trim(observation(level%mapped)), &
-            ' shmem_B=',trim(observation(level%shmem))
+            ' shmem_B=',trim(observation(level%shmem)),' anon_B=',trim(observation(level%anon))
+    end subroutine
+
+    ! Observation only. Do not refresh an allowance, or enter a collective,
+    ! at a rank-local lifecycle boundary.
+    subroutine report_memory_boundary(operation,rank,block)
+        character(*), intent(in) :: operation
+        integer, intent(in) :: rank,block
+        type(snapshot) :: data
+        if (memory_report_mode() /= 2) return
+        call sample_memory(data,detail=.true.)
+        call report_snapshot(data,operation,rank,block)
     end subroutine
 
     subroutine report_snapshot(data,operation,rank,block)
@@ -65,6 +76,8 @@ contains
             ' host_B=',trim(observation(data%available)),' cgroup_B=',trim(observation(data%cgroup)), &
             ' VmSize_B=',trim(observation(data%virtual_size)),' limit_B=',trim(observation(data%address_limit)), &
             ' RSS_B=',trim(observation(data%rss)),' peak_RSS_B=',trim(observation(data%peak_rss)), &
+            ' RssAnon_B=',trim(observation(data%rss_anon)),' read_B=',trim(observation(data%read_bytes)), &
+            ' write_B=',trim(observation(data%write_bytes)), &
             ' PSS_B=',trim(observation(data%pss)),' high_remaining_B=',trim(observation(data%high)), &
             ' high_events=',trim(observation(data%high_events)),' oom_events=',trim(observation(data%oom_events))
         if (allocated(data%levels)) then

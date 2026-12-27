@@ -93,6 +93,34 @@ class AngularProfileTests(unittest.TestCase):
         with self.assertRaises(analyze.ProfileError):
             analyze.memory_report([old])
 
+    def test_freeze_boundary_and_tail_replay(self) -> None:
+        path = self.root / "generation.rank001.csv"
+        events = [
+            ("sort_pool_batch", 34, 4), ("pair_generation_and_buffering", -1, 19),
+            ("sort_pool_batch", 34, 3), ("sort_pool_retained", 34, 7),
+            ("sort_pool_peak_bytes", -1, 399), ("sort_run_bytes", -1, 284),
+            ("sort_and_output", 33, 5), ("sort_merge_bytes", 34, 0),
+            ("sort_and_output", 34, 14), ("write_angular_block", -1, -1),
+        ]
+        rows = [dict(stage=s, block=3, channel=c, records=n, storage="pool", wall_seconds=0) for s, c, n in events]
+        write_csv(path, analyze.GENERATION_HEADER, rows)
+        log = self.root / "budget.log"
+        log.write_text("memory stage=sort rank=1 block=3 applied_B=399\n")
+        report = analyze.analyze([path], None, None, None, None, [log])
+        block, = report["generation"]["sort_resources"]["pool_blocks"]
+        self.assertEqual((block["traversal_B"], block["seal_B"], block["temporary_write_B"]), (152, 132, 284))
+        self.assertEqual(block["retained_payload_B"], 140)
+        self.assertEqual(block["ideal_copy_deficit_B"], 1)
+        self.assertEqual(block["ideal_pack_deficit_B"], 201)
+        write_csv(path, analyze.GENERATION_HEADER, rows[:3])
+        partial, = analyze.generation_report([path])["sort_resources"]["pool_blocks"]
+        self.assertFalse(partial["complete"])
+        self.assertNotIn("temporary_write_B", partial)
+        rows[5]["records"] = 283
+        write_csv(path, analyze.GENERATION_HEADER, rows)
+        with self.assertRaises(analyze.ProfileError):
+            analyze.generation_report([path])
+
     def test_merge_direct_without_materialization(self) -> None:
         path = self.root / "generation.rank000.csv"
         write_csv(path, analyze.GENERATION_HEADER, [

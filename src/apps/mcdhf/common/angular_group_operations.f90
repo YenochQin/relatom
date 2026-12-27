@@ -64,7 +64,7 @@ contains
         started = clock()
         if (angular_input%block /= block) then
             call angular_input%select_block(block)
-            scan%sparse_bytes = angular_input%current%directory_offset-angular_input%current%sparse_offset
+            scan%sparse_bytes = angular_input%current%data_offset-angular_input%current%sparse_offset
         end if
         scan%directory_bytes = angular_input%unreported_directory_bytes
         angular_input%unreported_directory_bytes = 0

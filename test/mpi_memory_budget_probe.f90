@@ -61,7 +61,8 @@ program mpi_memory_budget_probe
     call release_shared_csf()
     call require(resident_csf_bytes() == 0,'released descriptor')
     call check_merge()
-    call check_paged_merge()
+    call check_paged_merge(.false.)
+    call check_paged_merge(.true.)
     data = snapshot(available=2000,address_limit=unlimited)
     identity = group_identity(mount='fixture',member='/job')
     request = memory_request(mandatory=10,pending=2,demand=1000,shared=40,shared_pending=4)
@@ -228,7 +229,7 @@ contains
         call require(plan%workspace == 20 .and. plan%source == "previous_only","unknown renewal")
     end subroutine
 
-    subroutine check_paged_merge()
+    subroutine check_paged_merge(hybrid)
         use iso_fortran_env, only: real64
         use angular_output, only: angular_writer,angular_parent
         use coefficient_staging, only: coefficient_channel,initialize_channels
@@ -238,6 +239,7 @@ contains
         use angular_sort_budget_mpi, only: plan_mpi_merge
         type(angular_writer) :: writer
         type(angular_parent) :: parent
+        logical, intent(in) :: hybrid
         type(coefficient_channel) :: data(31:32)
         type(page_pool) :: pages
         type(merge_plan) :: plan
@@ -253,7 +255,7 @@ contains
         writer%block = 3
         allocate(writer%current%labels(256))
         call initialize_channels(data,trim(path),rank,3,11,shared_ranks=n)
-        old = sort_limits(applied=16384,source="host")
+        old = sort_limits(applied=32768,source="host")
         policy = sort_policy(mode=auto_policy,cap=old%applied)
         call pages%start(data,policy,old,page_records=11)
         if (rank == 0) then
@@ -262,7 +264,8 @@ contains
             end do
             call pages%append(data,32,1,1,218,0.125_real64)
         end if
-        call pages%seal(data)
+        call pages%freeze(data)
+        call pages%seal(data,hybrid)
         call measure_merge(writer,parent,data,policy,old,plan,"slurm")
         call require(plan%live == pages%live,"pool capacity and directory charged once")
         call plan_mpi_merge(domain,policy,plan,"slurm")
@@ -271,7 +274,9 @@ contains
             call require(plan%workspace == 0 .and. pages%live == 0,"empty page pool")
             return
         end if
-        call require(data(31)%batches > 1 .and. plan%live == 20+pages%directory,"resident plus index")
+        call require(data(31)%batches > 1 .and. plan%live == 20+pages%directory+data(31)%runs%resident_bytes(), &
+            "resident plus index")
+        call require(hybrid .eqv. (data(31)%runs%retained > 0),"MPI retained suffix")
         call data(31)%merge_runs(3,31,plan%workspace)
         associate(r=>data(31)%runs)
             call r%take_output(cols,pos,labels,values)
@@ -377,14 +382,17 @@ contains
         angular_input%file%header%rank_count = n
         angular_input%file%header%segment_capacity = 1
         associate(b=>angular_input%file%blocks(1))
+            b%data_offset = 8
             b%directory_offset = 8
-            b%data_offset = 48
+            b%block_end = 48
             if (rank == 0) then
                 b%group_count = 1
                 b%contribution_count = 1
                 b%sparse_positions = 3
-                b%directory_offset = 24
-                b%data_offset = 80
+                b%local_columns = 2
+                b%data_offset = 24
+                b%directory_offset = 40
+                b%block_end = 96
             end if
         end associate
         call reset_density_epochs(parallel=.true.)

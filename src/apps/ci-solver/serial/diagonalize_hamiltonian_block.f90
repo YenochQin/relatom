@@ -13,9 +13,8 @@ contains
         & in_memory_storage_word_limit,block_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
-        use rci_disk_product, only: report_storage_choice
-        use solver_memory, only: eigensolver_plan, check_serial_solver, ci_direct, ci_disk, ci_sparse, local_packed_count
-        use memory_budget, only: checked_add
+        use ci_storage_plan, only: ci_choice,choose_ci_storage,report_ci_storage,ci_timer
+        use solver_memory, only: eigensolver_plan, check_serial_solver, ci_direct, ci_disk, local_packed_count
         use solver_dimensions, only: davidson_options, davidson_workspace_size
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -26,9 +25,6 @@ contains
         use orbital_csf_basis, only: csf_count
         use selected_level_indices, only: active_level_indices, active_level_count, highest_active_level_index
         use ci_restart_units, only: restart_matrix_unit
-
-        ! Procedure interfaces
-        use multiply_sparse_hamiltonian_interface, only: multiply_sparse_hamiltonian
 
         ! Module dependencies
         use sparse_symmetric_matvec, only: multiply_sparse_symmetric_matrix
@@ -42,9 +38,6 @@ contains
         ! Module dependencies
         use davidson_eigensolver, only: davidson_matrix_vector_operator, solve_davidson_eigenpairs
         use sparse_eigensolver_initial_basis, only: estimate_sparse_initial_basis, solve_serial_packed
-
-        ! Procedure interfaces
-        use initialize_dense_eigenvectors_interface, only: initialize_dense_eigenvectors
 
         ! Module dependencies
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
@@ -63,8 +56,10 @@ contains
 
         ! Local declarations
         integer :: storage_status, initial_order, block_number
-        integer(int64) :: matrix_offset, local_packed_element_count
-        integer(int64) :: estimated_sparse_storage_words
+        integer(int64) :: matrix_offset
+        procedure(davidson_matrix_vector_operator), pointer :: multiply
+        type(ci_choice) :: choice
+        type(ci_timer) :: timer
         integer :: mpi_rank, mpi_process_count, matrix_row_index, packed_element_count, &
             selected_position, stored_entry_count, stored_entry_index, first_requested_root_index, &
                 & computed_root_count, source_position, matrix_storage_mode, &
@@ -79,7 +74,7 @@ contains
                 & dominant_amplitude_magnitude, &
             & amplitude_magnitude, absolute_eigenvalue_tolerance
 
-        logical :: solve_high_end, use_restart_storage, use_sparse_storage
+        logical :: solve_high_end, use_restart_storage
         real(real64), pointer :: real_workspace(:), matrix_diagonal(:)
         integer, pointer :: integer_workspace(:), selected_pair_indices(:)
         absolute_eigenvalue_tolerance = 2*dlamch("S")
@@ -93,24 +88,20 @@ contains
         block_number = 1
         if (present(block_index)) block_number = block_index
         first_requested_root_index = 1
-        matrix_storage_mode = ci_direct
-        if (csf_count <= options%direct_diagonalization_limit) then
-            first_requested_root_index = minval(active_level_indices(:active_level_count))
-        else
-            ! The serial iterative branch has always chosen sparse or disk.
-            estimated_sparse_storage_words = checked_add(stored_matrix_element_count, &
-                stored_matrix_element_count/2+mod(stored_matrix_element_count,2_int64)+csf_count+1_int64)
-            if (estimated_sparse_storage_words < 0) error stop "CI sparse size overflow"
-            matrix_storage_mode = merge(ci_disk,ci_sparse,estimated_sparse_storage_words > in_memory_storage_word_limit)
-        end if
-        call report_storage_choice(block_number,csf_count,matrix_storage_mode,stored_matrix_element_count, &
-            in_memory_storage_word_limit,.false.)
+        choice = choose_ci_storage(csf_count,options%direct_diagonalization_limit,stored_matrix_element_count, &
+            in_memory_storage_word_limit,.false.,1)
+        matrix_storage_mode = choice%storage
+        if (matrix_storage_mode < 0) error stop "CI sparse size overflow"
+        if (matrix_storage_mode == ci_direct) first_requested_root_index = minval(active_level_indices(:active_level_count))
         computed_root_count = highest_active_level_index-first_requested_root_index+1
         subspace_limit = options%subspace_limit(csf_count,computed_root_count)
         real_workspace_size = davidson_workspace_size(csf_count,computed_root_count,subspace_limit)
         if (real_workspace_size == 0) error stop "CI Davidson workspace offsets overflow"
+        call report_ci_storage(choice,block_number,csf_count,mpi_rank,mpi_process_count,stored_matrix_element_count, &
+            computed_root_count,active_level_count,options,.false.)
         call check_serial_solver(eigensolver_plan(csf_count,computed_root_count,active_level_count,matrix_storage_mode, &
             stored_matrix_element_count,options,.false.,.true.,.false.,.false.,.true.),block_number)
+        call timer%start(block_number,mpi_rank)
         if (csf_count == 1) then
             write (summary_output_unit, *) "Trivial eigenvalue problem."
 
@@ -122,7 +113,7 @@ contains
             csf_mixing_coefficients(1) = 1.0_real64
 
         else
-            if (csf_count <= options%direct_diagonalization_limit) then
+            if (matrix_storage_mode == ci_direct) then
                 packed_element_count = int(local_packed_count(csf_count,0,1))
                 if (mpi_rank == 0) then
                     write (output_unit, *) &
@@ -167,96 +158,42 @@ contains
 
                 allocate(real_workspace(real_workspace_size),stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate direct results"
+                call timer%mark("load")
                 call solve_serial_packed(hamiltonian_values,csf_count,csf_count,first_requested_root_index, &
                     computed_root_count,absolute_eigenvalue_tolerance,real_workspace)
+                call timer%mark("direct")
                 deallocate(hamiltonian_values)
             else
                 write (summary_output_unit,*)"solve_davidson_eigenpairs routine selected for eigenvalue problem;"
 
-
-                ! Estimate the space needed to keep the sparse matrix in memory.
-                use_sparse_storage = .true.
-
                 allocate(matrix_diagonal(csf_count), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate matrix_diagonal"
-
-                if (matrix_storage_mode == ci_disk) then
+                use_restart_storage = matrix_storage_mode == ci_disk
+                if (use_restart_storage) then
                     write (summary_output_unit, *) " matrix stored on disc;"
-
-                    ! In disk mode retain the diagonal and stream sparse rows from the restart file.
-
-                    use_restart_storage = .true.
-                    use_sparse_storage = .true.
-                    matrix_storage_mode = 1
-                    ! The disk initial estimate also collects the full diagonal.
-
+                    multiply => multiply_restart_hamiltonian
                 else
-                    use_restart_storage = .false.
-                    if (use_sparse_storage) then
+                    multiply => multiply_sparse_symmetric_matrix
+                    ! Read the restart rows into sparse storage.
+                    if (mpi_rank == 0) write (summary_output_unit, *) &
+                        " matrix stored in sparse representation in core;"
 
-                        ! Read the restart rows into sparse storage.
-                        if (mpi_rank == 0) write (summary_output_unit, *) &
-                            " matrix stored in sparse representation in core;"
+                    allocate(hamiltonian_values(stored_matrix_element_count))
+                    allocate(matrix_partner_indices(stored_matrix_element_count))
+                    allocate(stored_segment_end_offsets(0:csf_count))
+                    matrix_offset = 0_int64
+                    stored_segment_end_offsets = 0_int64
 
-                        matrix_storage_mode = 2
-                        allocate(hamiltonian_values(stored_matrix_element_count))
-                        allocate(matrix_partner_indices(stored_matrix_element_count))
-                        allocate(stored_segment_end_offsets(0:csf_count))
-                        matrix_offset = 0_int64
-                        stored_segment_end_offsets = 0_int64
-
-                        call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
-                        do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                            call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
-                                hamiltonian_values(matrix_offset+1:), matrix_partner_indices(matrix_offset+1:))
-                            matrix_offset = matrix_offset + stored_entry_count
-                            hamiltonian_values(matrix_offset) = hamiltonian_values(matrix_offset) - hamiltonian_energy_shift
-                            matrix_diagonal(matrix_row_index) = hamiltonian_values(matrix_offset)
-                            stored_segment_end_offsets(matrix_row_index) = matrix_offset
-                        end do
-                        if (matrix_offset /= stored_matrix_element_count) error stop "Incomplete CI sparse storage"
-                    else
-                        ! Read the restart rows into packed dense storage.
-                        write (summary_output_unit, *) &
-                            " matrix stored in full representation in core;"
-
-                        matrix_storage_mode = 3
-
-                        ! Count the packed lower-triangular entries assigned to this rank.
-
-                        local_packed_element_count = 0
-                        do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                            local_packed_element_count = local_packed_element_count + matrix_row_index
-                        end do
-
-                        allocate(hamiltonian_values(local_packed_element_count))
-                        hamiltonian_values = 0.0_real64
-                        allocate(real_workspace(csf_count), stat=storage_status)
-                        if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
-                        allocate(matrix_partner_indices(csf_count))
-
-                        call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
-
-                        matrix_offset = 0_int64
-                        do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
-                            call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
-                                real_workspace, matrix_partner_indices)
-                            real_workspace(stored_entry_count) = real_workspace(stored_entry_count) - hamiltonian_energy_shift
-                            matrix_diagonal(matrix_row_index) = real_workspace(stored_entry_count)
-                            do stored_entry_index = 1, stored_entry_count
-                                hamiltonian_values(matrix_offset+matrix_partner_indices(stored_entry_index)) = &
-                                    & real_workspace(stored_entry_index)
-                            end do
-                            matrix_offset = matrix_offset + matrix_row_index
-                        end do
-                        if (associated(real_workspace)) then
-                            deallocate(real_workspace)
-                        else
-                            write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
-                        end if
-                        deallocate(matrix_partner_indices)
-
-                    end if
+                    call read_matrix_header(restart_matrix_unit, csf_count, mpi_rank, mpi_process_count)
+                    do matrix_row_index = mpi_rank + 1, csf_count, mpi_process_count
+                        call read_matrix_row(restart_matrix_unit, matrix_row_index, stored_entry_count, &
+                            hamiltonian_values(matrix_offset+1:), matrix_partner_indices(matrix_offset+1:))
+                        matrix_offset = matrix_offset + stored_entry_count
+                        hamiltonian_values(matrix_offset) = hamiltonian_values(matrix_offset) - hamiltonian_energy_shift
+                        matrix_diagonal(matrix_row_index) = hamiltonian_values(matrix_offset)
+                        stored_segment_end_offsets(matrix_row_index) = matrix_offset
+                    end do
+                    if (matrix_offset /= stored_matrix_element_count) error stop "Incomplete CI sparse storage"
                 end if
                 allocate(real_workspace(real_workspace_size), stat=storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
@@ -279,54 +216,25 @@ contains
                 lowest_pair_index = 1
                 highest_pair_index = computed_root_count
                 initial_vector_count = computed_root_count
-                ! Call Davidson eigensolver
-                select case (matrix_storage_mode)
-                case (1)
-                    ! Use the restart file for sparse matrix-vector products.
+                call timer%mark(merge("workspace","load     ",use_restart_storage))
+                if (use_restart_storage) then
                     write (output_unit, *) " Initializing eigenvectors from the sparse matrix on disk"
-                    call initialize_sparse_eigenvectors (initial_order, csf_count, mpi_rank, mpi_process_count, &
-                        initial_vector_count, real_workspace, restart_matrix_unit, hamiltonian_energy_shift, matrix_diagonal)
-
-                    call solve_davidson_eigenpairs (multiply_restart_hamiltonian, csf_count, subspace_limit, matrix_diagonal, &
-                        & lowest_pair_index, &
-                        & highest_pair_index, &
-                        & selected_pair_indices, initial_vector_count, &
-                        expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
-                        & iteration_limit, real_workspace, real_workspace_size, &
-                        integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
-
-                case (2)
-                    ! Use in-memory sparse matrix-vector products.
+                    call initialize_sparse_eigenvectors(initial_order,csf_count,mpi_rank,mpi_process_count, &
+                        initial_vector_count,real_workspace,restart_matrix_unit,hamiltonian_energy_shift,matrix_diagonal)
+                    call timer%mark("disk_load_and_guess")
+                else
                     write (output_unit, *) " Initializing eigenvectors from the sparse matrix in memory"
-                    call estimate_sparse_initial_basis (initial_order, csf_count, initial_vector_count, &
-                        real_workspace, hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
-
-                    call solve_davidson_eigenpairs (multiply_sparse_symmetric_matrix, csf_count, subspace_limit, &
-                        & matrix_diagonal, lowest_pair_index, highest_pair_index, &
-                        & selected_pair_indices, initial_vector_count, &
-                        expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
-                        & iteration_limit, real_workspace, real_workspace_size, &
-                        integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
-
-                    deallocate(hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets)
-
-                case (3)
-                    ! Use in-memory dense matrix-vector products.
-                    write (output_unit, *) " Initializing eigenvectors from the dense matrix in memory"
-                    call initialize_dense_eigenvectors (initial_order, csf_count, initial_vector_count, &
-                        real_workspace, hamiltonian_values)
-                    call solve_davidson_eigenpairs (multiply_sparse_hamiltonian, csf_count, subspace_limit, matrix_diagonal, &
-                        & lowest_pair_index, &
-                        & highest_pair_index, &
-                        & selected_pair_indices, initial_vector_count, &
-                        expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
-                        & iteration_limit, real_workspace, real_workspace_size, &
-                        integer_workspace, integer_workspace_size, solve_high_end, iteration_count, &
-                        & matrix_vector_product_count, davidson_status, report_residuals=.true.)
-                    deallocate(hamiltonian_values)
-                end select
+                    call estimate_sparse_initial_basis(initial_order,csf_count,initial_vector_count, &
+                        real_workspace,hamiltonian_values,stored_segment_end_offsets,matrix_partner_indices)
+                    call timer%mark("guess")
+                end if
+                call solve_davidson_eigenpairs(multiply,csf_count,subspace_limit,matrix_diagonal, &
+                    lowest_pair_index,highest_pair_index,selected_pair_indices,initial_vector_count, &
+                    expansion_block_size,eigenvalue_tolerance,coefficient_tolerance,residual_tolerance, &
+                    iteration_limit,real_workspace,real_workspace_size,integer_workspace,integer_workspace_size, &
+                    solve_high_end,iteration_count,matrix_vector_product_count,davidson_status,report_residuals=.true.)
+                call timer%mark("davidson")
+                if (.not. use_restart_storage) deallocate(hamiltonian_values,matrix_partner_indices,stored_segment_end_offsets)
                 if (associated(matrix_diagonal)) then
                     deallocate(matrix_diagonal)
                 else
@@ -395,6 +303,7 @@ contains
                 & -csf_mixing_coefficients(1+selected_position:csf_count+selected_position)
         end do
 
+        call timer%mark("select")
         return
     end subroutine diagonalize_hamiltonian_block
 end module diagonalize_hamiltonian_block_interface

@@ -45,7 +45,7 @@ contains
             runs = checked_add(runs,bytes)
             ! Keep the original fallback upper bound. Actual passes check
             ! space again if memory pressure changes the selected path.
-            if (channels(i)%batches == 1) cycle
+            if (channels(i)%batches == 1 .or. channels(i)%runs%retained > 0) cycle
             merge_output = max(merge_output,bytes)
             call choose_merge(channels(i)%batches,channels(i)%runs%window_capacity,plan%workspace,fan,window)
             if (fan < channels(i)%batches) planned_merge = max(planned_merge,bytes)
@@ -89,10 +89,10 @@ contains
 
         channel = output%channel
         source = buffer%storage()
-        external_sort = buffer%batches > 0
+        external_sort = buffer%streamed()
         if (external_sort) then
             started = stage_clock()
-            call buffer%merge_runs(output%block,channel,channel_room(plan))
+            call buffer%merge_runs(output%block,channel,channel_room(plan,buffer))
             call buffer%runs%take_output(csf_column_indices,matrix_element_positions,packed_orbital_labels, &
                 angular_coefficients)
             call record_stage("sort_stable_order",output%block,started,buffer%appended,channel,source)

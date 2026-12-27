@@ -20,7 +20,7 @@ def check_detail(command: list[str], root: Path, baseline: int) -> None:
     (parent / "memory.high").write_text("max\n")
     (parent / "memory.stat").write_text(
         "file 180\ninactive_file 150\nfile_dirty 20\nfile_writeback 30\n"
-        "active_file 30\nfile_mapped 17\nshmem 9\n"
+        "active_file 30\nfile_mapped 17\nshmem 9\nanon 75\n"
     )
     (leaf / "memory.max").write_text("1500\n")
     (leaf / "memory.high").write_text("440\n")
@@ -32,7 +32,12 @@ def check_detail(command: list[str], root: Path, baseline: int) -> None:
     assert "private-step" not in result.stderr and str(root) not in result.stderr
     log = root / "detail.log"
     log.write_text(result.stderr)
-    rows = [row for row in memory_report([log])["events"] if row["stage"] == "cgroup"]
+    events = memory_report([log])["events"]
+    samples = [row for row in events if row["stage"] == "detail"]
+    assert len(samples) == ranks and all(
+        (row["RssAnon_B"], row["read_B"], row["write_B"]) == (12288, 210, 320) for row in samples
+    )
+    rows = [row for row in events if row["stage"] == "cgroup"]
     local = [row for row in rows if row["scope"] == "local"]
     node = [row for row in rows if row["scope"] == "node"]
     assert len(local) == 2 * ranks and len(node) == (2 if ranks == 2 else 0), rows
@@ -44,6 +49,7 @@ def check_detail(command: list[str], root: Path, baseline: int) -> None:
         assert row["used_B"] == row["current_B"] - row["clean_B"]
         if row["depth"] == 1:
             assert (row["active_file_B"], row["file_mapped_B"], row["shmem_B"]) == (30, 17, 9)
+            assert row["anon_B"] == 75
             assert row["clean_B"] == 100 and row["cgroup_B"] == 1000 - baseline
         else:
             for key in ("active_file_B", "file_mapped_B", "shmem_B"):
@@ -66,11 +72,24 @@ def main(command: list[str]) -> None:
         subprocess.run(command, check=True, timeout=10)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        if not mpi:
+            result = subprocess.run([*command, "objects"], capture_output=True, text=True, timeout=10, check=True,
+                                    env=os.environ | {"RELATOM_MEMORY_REPORT": "detail"})
+            log = root / "objects.log"
+            log.write_text(result.stderr)
+            rows = memory_report([log])["events"]
+            assembled, released = [row for row in rows if row["stage"] == "matrix_objects"]
+            assert (assembled["matrix_B"], assembled["ends_B"], assembled["previous_mixing_B"]) == (344, 16, 192)
+            assert released["matrix_B"] == released["ends_B"] == 0
+            basis, = [row for row in rows if row["stage"] == "basis_objects"]
+            assert (basis["workspace_B"], basis["diagonal_B"], basis["integers_B"]) == (288, 96, 24)
         proc = root / "proc/self"
         group = root / "group/job"
         proc.mkdir(parents=True)
         group.mkdir(parents=True)
         (proc.parent / "meminfo").write_text("MemAvailable: 1024 kB\n")
+        (proc / "status").write_text("RssAnon: 12 kB\n")
+        (proc / "io").write_text("read_bytes: 210\nwrite_bytes: 320\n")
         (proc / "cgroup").write_text("0::/job\n")
         (proc / "mountinfo").write_text("1 0 0:1 / /group rw - cgroup2 cgroup2 rw\n")
         (proc / "limits").write_text("Max address space   unlimited unlimited bytes\n")

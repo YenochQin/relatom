@@ -33,6 +33,7 @@ module coefficient_staging
         procedure :: restore
         procedure :: merge_runs
         procedure :: storage
+        procedure :: streamed
         procedure, private :: spill
         procedure, private :: seal
         procedure, private :: fail
@@ -112,10 +113,16 @@ contains
         call fail_file_io(trim(context), status, message, self%block_index)
     end subroutine
 
+    pure logical function streamed(self)
+        class(coefficient_channel), intent(in) :: self
+        streamed = self%batches > 0 .or. self%runs%retained > 0
+    end function
+
     function storage(self) result(name)
         class(coefficient_channel), intent(in) :: self
         character(6) :: name
         name = merge("disk  ","memory",self%batches > 0)
+        if (self%runs%retained > 0) name = merge("hybrid","slices",self%batches > 0)
     end function
 
     subroutine append(self, column, position, label, value)
@@ -256,8 +263,8 @@ contains
         integer, intent(in) :: block,channel
         integer(int64), optional, intent(in) :: workspace
         logical, optional, intent(in) :: materialize
-        if (self%state /= sealed .or. self%appended /= self%written .or. self%channel /= channel .or. &
-            self%block_index /= block .or. self%batches < 1) &
+        if (self%state /= sealed .or. self%appended /= self%written+self%runs%retained .or. &
+            self%channel /= channel .or. self%block_index /= block .or. .not. self%streamed()) &
             call self%fail("Merge",0,"Invalid sorted channel")
         call self%runs%finish(self%appended,workspace,materialize)
         self%state = consumed
@@ -268,7 +275,7 @@ contains
         integer, intent(out) :: columns(:), positions(:), labels(:)
         real(real64), intent(out) :: values(:)
         integer :: total
-        if (self%batches > 0) call self%fail("Restore",0,"Expected sorted merge")
+        if (self%streamed()) call self%fail("Restore",0,"Expected sorted merge")
         total = size(columns)
         if (self%state /= sealed .or. total /= self%appended .or. &
             any([size(positions),size(labels),size(values)] /= total)) call self%fail("Restore",0,"Count mismatch")

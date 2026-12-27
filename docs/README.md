@@ -80,7 +80,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
-| [Plan 0024 · RelAtom 统一自适应内存管理](plans/plan-0024-adaptive-memory-management.md) | I7–I12。I7 页池、I11 受控子批与 I8/I9 多路直出已通过合成回归。待验真实负载和私有流减量。I10、原 I12 冻结。见[现行规则](implemented/design-0048-adaptive-memory-management.md)和[AS6 证据](reviews/evidence-0125-cd-as6-memory.md)。 |
+| [Plan 0024 · 按程序与阶段重设计内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 第二轮已开展[封池与 MCDHF](reviews/evidence-0126-angular-memory-redesign.md)、[CI、同位素与双正交](reviews/evidence-0127-ci-isotope-biorth-memory.md)试验。默认策略保留。见[现行规则](implemented/design-0048-adaptive-memory-management.md)和[AS6 证据](reviews/evidence-0125-cd-as6-memory.md)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | C 和 D1b 已取消。Ge I AS1 的串行、MPI 1/4 rank 同布局 D/E/F 输出逐位一致。G 自适应排序与 H 发布恢复通过单机验收，108 次常规计算逐位匹配基准。Cd I 单节点 48 rank 规范路径逐位一致，旧堆排序位差待复核。见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | TRN--ANG 格式已实施，性能改造暂缓。固定 AS2 输入，采用稳定计数排序，一次遍历 CSF 对并共享各阶准备工作，按多极类型分写 CSV，按实测评估分列读取、径向计算和 MPI 归约。最后联合验收 Zn 完整规模 E1。 |
@@ -137,7 +137,12 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [高 κ 向外传播起点](reviews/evidence-0119-high-kappa-outward-start.md) | 首步矩阵、延迟反馈、Cd 偶 AS1 全 SCF 与 AS1–AS3 冻结场。 |
 | [Cd 偶 AS0、AS1 起点配对](reviews/evidence-0120-cd-even-outward-pair.md) | 统一 T6 与按 κ 选择的 100 轮轨迹、原点系数和联合确认后漂移。 |
 | [SCF 稳定性结项审查](reviews/evidence-0121-scf-stability-closeout.md) | Plan 0034 的边界修正、合成回归、历史结果回放和生产验证范围。 |
-| [Cd I AS6 外排、写回与内存预算](reviews/evidence-0125-cd-as6-memory.md) | Plan 0024 实施沿革、作业 168–171、文件缓存诊断及独立副本的验收边界。早期算例见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
+| [按矩阵位置直接写出角系数](reviews/evidence-0130-angular-position-order.md) | Plan 0024 的替代布局分析。作业 175 容量模型、两种求和的顺序和合成访存对照。 |
+| [Cd AS6 作业 175 与收缩预检复算](reviews/evidence-0129-cd-as6-hybrid-replay.md) | Plan 0024 四块混合封池实测、遍历写回、初始对角化后的误拒和隔离恢复条件。 |
+| [I12 临时排序流本机对照](reviews/evidence-0128-i12-local-io.md) | Plan 0024 生成期 A–F 和两组对齐对照，区分突发写入、排序后立即归并和强制写回。 |
+| [CI、同位素和双正交变换的内存试验](reviews/evidence-0127-ci-isotope-biorth-memory.md) | CI 存储与重启计量、共享索引和缓存重建试验、合成检查及离线分析。 |
+| [角系数封池和 MCDHF 内存观测](reviews/evidence-0126-angular-memory-redesign.md) | Plan 0024 第二轮尾部试验、分阶段对账、SCF 缓存与矩阵旁路模型，限合成验收。 |
+| [Cd I AS6 外排、写回与内存预算](reviews/evidence-0125-cd-as6-memory.md) | Plan 0024 实施沿革、作业 168–171 和 [174 的现场复核](reviews/evidence-0125-cd-as6-memory.md#作业-174-正式页池的阶段复核)，含第 3 块逐 rank 尾部回放。早期算例见[证据 0057](reviews/evidence-0057-cd-i-angular-memory.md)。 |
 | [统一运行输出验收](reviews/evidence-0123-runtime-output-acceptance.md) | Plan 0026 §5.6。25 个目标，121 条运行记录，含三种 MPI 布局和迁移前后同布局文件对照。 |
 | [运行输出基线与消费者清单](reviews/evidence-0122-runtime-output-baseline.md) | Plan 0026 §5.1。两份冻结快照各 61 条夹具记录，覆盖成功、预期失败、续算、导出和 SCF 停止分支。 |
 | [实验 120 的冻结轨道重采样与直接单极积分次序](reviews/evidence-0087-scf-monopole-reciprocity.md) | SLURM 126。变分密度在外时对角 F⁰ 的导数差降至分辨限，整体仍有余差。供体回插重现 1179 点偏差，737 点存在伙伴间抵消。 |

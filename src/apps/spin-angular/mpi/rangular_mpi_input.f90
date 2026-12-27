@@ -225,6 +225,8 @@ contains
         ! Local declarations
         integer :: input_status
         input_status = 0
+        ! Plan 0024 [block-entry] Only rank zero decodes the descriptor batches into the shared arrays.
+        ! Peers can wait in the status allreduce before the window is published to local readers.
         if (mpi_rank == 0) then
             associate(occupations => shared_csf_occupations, subshell_codes => shared_csf_subshell_codes, &
                 angular_codes => shared_csf_angular_codes)

@@ -180,7 +180,7 @@ contains
             call plan_density_epoch(cache_domain)
             call report_fields(mpi_rank,snapshots%reverse,calculate_lagrange_multipliers_mpi, &
                 build_orbital_potential_mpi,snapshots%assess,merge_direct_coefficients)
-            call release_contractions()
+            call release_contractions("assessment")
             if (mpi_rank==0) close(summary_output_unit)
             call release_scf_workspace(extended_optimal_level)
             call close_memory_domain(cache_domain)
@@ -264,7 +264,7 @@ contains
             if (mpi_rank == 0) call write_scf_radial_wavefunctions (output_wavefunction_path)
 
             if (extended_optimal_level) then
-                call release_contractions()
+                call release_contractions("solve")
                 call solve_hamiltonian_blocks_mpi(first_davidson_solve,options,scf_iteration)
                 call update_scf_mixing_mpi (weighted_average_energy)
                 energy_status = scf_energy_test(scf_iteration, weighted_average_energy, &
@@ -300,7 +300,7 @@ contains
 
         end do
 
-        call release_contractions()
+        call release_contractions("scf_end")
         call close_memory_domain(cache_domain)
 
         if (mpi_rank == 0) then

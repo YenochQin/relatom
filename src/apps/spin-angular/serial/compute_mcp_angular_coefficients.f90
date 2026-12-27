@@ -30,6 +30,8 @@ contains
         use angular_columns, only: sparse_columns
         use coefficient_staging, only: coefficient_channel, initialize_channels
         use angular_page_pool, only: page_pool
+        use angular_lifetime, only: angular_boundary
+        use angular_sort_budget, only: baseline_seal, hybrid_seal, read_seal_mode
         use rangular_reuse, only: reuse_requested, begin_reuse_block, end_reuse_block, load_reused_pair
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
 
@@ -74,7 +76,7 @@ contains
         type(sort_policy) :: policy
         type(sort_limits) :: limits
         type(coefficient_channel), allocatable :: channels(:)
-        integer :: channel
+        integer :: channel,seal_mode
         character(6) :: storage
         integer :: first_bra_csf_column_index,first_ket_csf_row_index,matrix_element_position, &
             & multipole_rank, &
@@ -94,6 +96,7 @@ contains
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
         policy = read_sort_policy()
+        seal_mode = read_seal_mode(policy)
         output%adaptive = policy%mode /= report_policy
         output%sort_capacity = channel_capacity(size(channels),1,mpi_rank,symmetry_block_index,policy,limits, &
             columns=csf_count)
@@ -221,7 +224,12 @@ contains
         call record_stage("pair_generation_and_buffering", symmetry_block_index, stage_start_count, &
             channels(31)%appended + sum(channels(32:)%appended), &
             & storage="memory_or_spill")
-        call pool%seal(channels)
+        call pool%freeze(channels)
+        call angular_boundary("pairs_done",output,reuse,channels,structure)
+        if (seal_mode == baseline_seal) then
+            call pool%seal(channels)
+            call angular_boundary("sealed",output,reuse,channels,structure)
+        end if
         call timing%report(symmetry_block_index, include_cache=.true.)
         if (reuse_requested) call end_reuse_block(symmetry_block_index)
         stage_start_count = stage_clock()
@@ -230,6 +238,11 @@ contains
         deallocate(csf_angular_codes)
         call manage_angular_coefficient_buffer (3)
         call record_stage("csf_and_pair_buffer_release", symmetry_block_index, stage_start_count)
+        call angular_boundary("csf_released",output,reuse,channels,structure)
+        if (seal_mode /= baseline_seal) then
+            call pool%seal(channels,hybrid=seal_mode == hybrid_seal)
+            call angular_boundary("sealed",output,reuse,channels,structure)
+        end if
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             write (summary_output_unit,*)
             write (summary_output_unit,*) channels(31)%appended, " T coefficients generated;"
@@ -242,6 +255,7 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
+        call angular_boundary("columns_ready",output,reuse,channels,structure)
         call measure_merge(output,reuse,channels,policy,limits,plan)
         call plan_serial_merge(plan)
         call check_sort_storage(output,reuse,channels,plan)
@@ -254,6 +268,7 @@ contains
             call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
             call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
                 channel,storage)
+            call angular_boundary("channel_done",output,reuse,channels,structure,channel)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
                 if (channel == 31) then
                     write(summary_output_unit,*) distinct_radial_integral_count," I(ab) integrals;"
@@ -269,6 +284,7 @@ contains
         sorted_groups(2) = output%current%group_count - sorted_groups(1)
         call output%end_block()
         call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
+        call angular_boundary("block_done",output,reuse,channels,structure)
         call report_sorted_coefficients(symmetry_block_index, channels(31)%appended, &
             sum(channels(32:)%appended), sorted_groups)
     contains

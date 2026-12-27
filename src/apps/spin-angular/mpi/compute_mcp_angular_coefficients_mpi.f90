@@ -13,7 +13,8 @@ contains
 
     ! For each retained CSF pair, generate scalar T(ab) and Coulomb V^k(abcd) contributions.
     ! The orbital indices a, b, c and d label the radial integral of multipole rank k.
-    subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy)
+    subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy, &
+            seal_mode)
         use angular_output, only: angular_writer, angular_parent
         use angular_merge_budget, only: merge_plan,measure_merge
         use angular_group_sort, only: sort_angular_channel, check_sort_storage
@@ -32,6 +33,8 @@ contains
         use angular_columns, only: sparse_columns
         use coefficient_staging, only: coefficient_channel, initialize_channels
         use angular_page_pool, only: page_pool
+        use angular_lifetime, only: angular_boundary
+        use angular_sort_budget, only: baseline_seal, hybrid_seal
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
         use mpi_state,           only:  mpi_rank, mpi_process_count
         use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
@@ -51,7 +54,7 @@ contains
         use csf_block_cutoffs,    only: active_csf_cutoffs
         use mcp_generation_options,     only: max_coulomb_multipole_rank, diagonal_only, use_first_order_restriction
         use orbital_csf_basis, only: csf_count, orbital_count
-        use mpi_shared_csf_descriptors, only: release_shared_csf, local_csf_ranks
+        use mpi_shared_csf_descriptors, only: release_shared_csf, local_csf_ranks,resident_csf_bytes
         use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
         use closed_shell_mcp, only: calculate_closed_shell_mcp
         implicit none (type, external)
@@ -59,7 +62,7 @@ contains
         ! Arguments
         type(mpi_comm), intent(in) :: memory_domain
         type(sort_policy), intent(in) :: policy
-        integer, intent(in) :: symmetry_block_index,report_mode
+        integer, intent(in) :: symmetry_block_index,report_mode,seal_mode
         type(angular_writer), target, intent(inout) :: output
         type(angular_parent), intent(inout) :: reuse
         integer(int64) :: reused_pairs, generated_pairs
@@ -104,6 +107,8 @@ contains
             active_csf_cutoffs(symmetry_block_index))
         allocate(channels(31:32+max_coulomb_multipole_rank),stat=storage_status,errmsg=record_message)
         if (storage_status /= 0) call fail_file_io("Allocate T/V channels",storage_status,record_message,symmetry_block_index)
+        ! Plan 0024 [block-entry] Sampling and collective budget agreement precede sort_channel_capacity.
+        ! The enclosing coefficient_buffer_allocation timer also includes pool and sparse-column setup.
         call plan_sort_budget(memory_domain,report_mode,policy,symmetry_block_index,size(channels), &
             mpi_rank,mpi_process_count,csf_count,local_csf_ranks,output%sort_capacity,applied=limits)
         output%shared_ranks = local_csf_ranks
@@ -139,6 +144,7 @@ contains
         end if
         call record_stage("coefficient_buffer_allocation",symmetry_block_index,stage_start_count)
         stage_start_count = stage_clock()
+        ! Plan 0024 [block-entry] Rank zero reports and flushes its first column before visiting any of its pairs.
         ! This rank owns columns mpi_rank+1, mpi_rank+1+mpi_process_count, and so on.
         do bra_csf_column_index = first_bra_csf_column_index, csf_count, mpi_process_count
             if (mpi_rank == 0) call progress%report("Angular coefficients", symmetry_block_index, &
@@ -236,15 +242,26 @@ contains
                 end do
             end do
         end do
+        ! Plan 0024 [pool-spill] In each rank's CSV this separates traversal spills from seal-time tail writes.
         call record_stage("pair_generation_and_buffering",symmetry_block_index,stage_start_count, &
             channels(31)%appended+sum(channels(32:)%appended), &
             storage="batch")
-        call pool%seal(channels)
+        call pool%freeze(channels)
+        call angular_boundary("pairs_done",output,reuse,channels,structure,shared_bytes=resident_csf_bytes())
+        if (seal_mode == baseline_seal) then
+            call pool%seal(channels)
+            call angular_boundary("sealed",output,reuse,channels,structure,shared_bytes=resident_csf_bytes())
+        end if
         call timing%report(symmetry_block_index, include_cache=.false.)
         stage_start_count = stage_clock()
         call release_shared_csf()
         call manage_angular_coefficient_buffer (3)
         call record_stage("csf_and_pair_buffer_release",symmetry_block_index,stage_start_count)
+        call angular_boundary("csf_released",output,reuse,channels,structure)
+        if (seal_mode /= baseline_seal) then
+            call pool%seal(channels,hybrid=seal_mode == hybrid_seal)
+            call angular_boundary("sealed",output,reuse,channels,structure)
+        end if
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             write (summary_output_unit,*)
             write (summary_output_unit,*) channels(31)%appended, " T coefficients generated;"
@@ -257,6 +274,7 @@ contains
         call structure%finish(matrix_element_position)
         call output%set_columns(structure%ends,structure%count)
         deallocate(structure%rows)
+        call angular_boundary("columns_ready",output,reuse,channels,structure)
         call measure_merge(output,reuse,channels,policy,limits,plan)
         call plan_mpi_merge(memory_domain,policy,plan)
         call check_sort_storage(output,reuse,channels,plan)
@@ -269,6 +287,7 @@ contains
             call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
             call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
                 channel,storage)
+            call angular_boundary("channel_done",output,reuse,channels,structure,channel)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
                 if (channel == 31) then
                     write(summary_output_unit,*) distinct_radial_integral_count," I(ab) integrals;"
@@ -284,6 +303,7 @@ contains
         sorted_groups(2) = output%current%group_count - sorted_groups(1)
         call output%end_block()
         call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
+        call angular_boundary("block_done",output,reuse,channels,structure)
         if (allocated(reuse%blocks)) call report_pair_counts("LBL",symmetry_block_index,mpi_rank,reused_pairs, &
             "regular_pair_visits",generated_pairs)
         ! Reduce the T and V counts only after all local channels have been sorted and written.
