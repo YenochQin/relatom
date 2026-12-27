@@ -22,7 +22,7 @@ program angular_cache_probe
     use angular_solver_input, only: angular_input
     use angular_contractions, only: reset_density_epochs, begin_density_epoch, prepare_group_table, &
         density_epoch, contracted_values, contracted_labels, on_demand, table_bytes
-    use sparse_density, only: block_density, density_policy, cache_budget
+    use sparse_density, only: direct_density, density_policy, cache_budget
     use orbital_csf_basis, only: orbital_count
     use scf_iteration_state, only: level_average_weights
     use fixed_orbital_flags, only: is_orbital_fixed
@@ -35,7 +35,6 @@ program angular_cache_probe
         end subroutine
     end interface
 #endif
-    type(block_density) :: density
     integer(int64) :: stored, needed
     logical :: rebuilt
     character(16) :: scenario
@@ -75,16 +74,8 @@ program angular_cache_probe
     angular_input%file%blocks(1)%group_count = needed
     call reset_density_epochs()
     call angular_input%select_block(1)
-    needed = 8*(angular_input%current%sparse_positions+1)
-    call density%prepare(1,.false.,needed)
-    if (density%mode /= "block" .or. density%bytes /= needed) error stop "exact budget"
-    call density%prepare(1,.false.,needed-1)
     call check_direct()
 #ifdef CACHE_WRAP_MALLOC
-    ! Fail the second allocation after the values array has been allocated.
-    call fail_allocation(needed-8,8_int64)
-    call density%prepare(1,.false.,needed)
-    call check_direct()
     stored = sum(angular_input%file%blocks%group_count)
     call fail_allocation(4*stored,8*stored)
     call prepare()
@@ -109,34 +100,28 @@ program angular_cache_probe
     call prepare()
     if (.not. rebuilt .or. density_epoch /= 1) error stop "reentry build"
     call reset_density_epochs()
-    call check_bitmap()
     call angular_input%close()
     deallocate(level_average_weights)
 contains
     subroutine check_phase_replay(off_diagonal)
-        use angular_group_operations, only: group_window, channel_scan, start_channel, next_group, contract_group
+        use angular_group_operations, only: scan_window_block, window_result
         use orbital_csf_basis, only: csf_subshell_occupations
         use symmetry_block_offsets, only: csf_offsets_by_block
         real(real64), intent(in) :: off_diagonal(2)
-        type(block_density) :: probe
-        type(group_window) :: window
-        type(channel_scan) :: scan
-        integer :: i,labels(4)
+        type(window_result) :: sums
+        integer :: i
         real(real64) :: total,absolute_sum,expected
 
-        allocate(window%positions(1),window%values(1))
         allocate(csf_offsets_by_block(2),csf_subshell_occupations(3,4))
         csf_offsets_by_block = [0,2]
         csf_subshell_occupations = 0
         csf_subshell_occupations(1,:) = [1,0,2,0]
-        probe%eol = .true.
-        probe%phase_orbitals = [1,0]
         do i=1,2
-            probe%block = i
-            call start_channel(scan,i,31,clock)
-            if (scan%sparse_bytes /= 24 .or. scan%directory_bytes /= 56) error stop "trailing directory"
-            if (.not.next_group(scan,labels,clock)) error stop "no phase group"
-            call contract_group(scan,window,probe,clock,total,absolute_sum)
+            call scan_window_block(i,0,sums,clock,report,1,eol=.true.,required=[.true.,.true.,.true.], &
+                only_channel=31,flips=[1,0],absolute=.true.)
+            if (.not.sums%selected(1)) error stop "no phase group"
+            total = sums%values(1)
+            absolute_sum = sums%absolute(1)
             expected = merge(-1,1,i==1)*off_diagonal(i)*0.75_real64
             if (abs(total-expected)>0) error stop "CSF density phase"
             if (abs(absolute_sum-abs(off_diagonal(i))*1.75_real64)>0) error stop "phase absolute sum"
@@ -191,7 +176,9 @@ contains
         use memory_budget, only: mib, unknown
         use scf_iteration_state, only: direct_coefficient_capacity,exchange_coefficient_capacity,y_potential_coefficient_capacity
         type(cache_requirements) :: needs
-        integer, parameter :: grants(*) = [152,151,136,135,120,119,0]
+        ! 120 B table, 156 B dense lookup, 24 B bitmap. Cover both independent fallbacks.
+        integer, parameter :: grants(*) = [300,299,276,144,120,119,0]
+        integer, parameter :: extras(*) = [180,156,156,24,0,0,0]
         integer :: i
         integer(int64) :: expected(2),bytes
         integer(int64), allocatable :: bounds(:,:,:)
@@ -217,14 +204,13 @@ contains
         y_potential_coefficient_capacity = 0
         call reset_density_epochs(parallel=.true.)
         call measure_cache(1,needs)
-        if (needs%shadow_workspace /= 92) error stop "reader lifetime"
+        if (needs%demand /= 300) error stop "default index demand"
         if (needs%table /= 120 .or. needs%workspace <= 0) error stop "cache sizes"
         do i = 1,size(grants)
             call begin_density_epoch()
             call apply_cache_grant(needs,int(grants(i),int64),"synthetic")
             call prepare_group_table(.true.,1,.false.,1,clock,report,rebuilt,stored)
             if (i==1.or.i==size(grants)) call check_phase_coefficients(off_diagonal)
-            if (allocated(angular_input%column_by_position)) error stop "column map leak"
             if (grants(i) < 120) then
                 if (.not. on_demand .or. rebuilt .or. allocated(contracted_values)) error stop "replay"
                 call prepare_group_table(.true.,1,.false.,1,clock,report,rebuilt,stored)
@@ -234,22 +220,9 @@ contains
             if (stored /= 2 .or. .not. rebuilt) error stop "incomplete group table"
             if (any(transfer(contracted_values,expected) /= expected)) error stop "EOL contraction changed"
             if (density_peak_bytes+table_bytes > grants(i)) error stop "over budget"
-            if (density_policy == "direct" .and. density_peak_bytes > 16) error stop "direct precomputed"
+            if (density_peak_bytes /= extras(i)) error stop "index grant mismatch"
         end do
         call release_contractions()
-#ifdef CACHE_WRAP_MALLOC
-        ! Force a map allocation failure after creating the one-entry column window.
-        call angular_input%select_block(1)
-        call begin_density_epoch()
-        call apply_cache_grant(needs,136_int64,"map_failure")
-        ! Arm after the 2 x 3 x 2 int64 bounds, past the 12-byte demand mask.
-        call fail_allocation(96_int64,12_int64)
-        call prepare_group_table(.true.,1,.false.,1,clock,report,rebuilt,stored)
-        if (any(transfer(contracted_values,expected) /= expected)) error stop "map fallback changed EOL bits"
-        if (allocated(angular_input%column_by_position)) error stop "failed map survived"
-        print *, "map fault injected"
-        call release_contractions()
-#endif
         ! Exercise the production allocator with synthetic counts, without reading dummy groups.
         angular_input%file%blocks(1)%group_count = 5600000
         call measure_cache(1,needs)
@@ -272,38 +245,15 @@ contains
         print *, "real EOL bits verified"
     end subroutine
 
-    subroutine check_bitmap()
-        integer :: i
-        logical :: diagonal
-        real(real64) :: value
-
-        deallocate(level_average_weights)
-        allocate(level_average_weights(65))
-        level_average_weights = 1.0_real64
-        associate(block=>angular_input%current)
-            block%local_columns = 65
-            block%sparse_positions = 65
-            block%group_count = 1
-            block%column_ends = [(i,i=0,65)]
-            block%row_indices = [(i,i=1,65)]
-        end associate
-        call density%prepare(1,.false.,536_int64)
-        if (density%mode /= "block" .or. size(density%diagonal) /= 2) error stop "bitmap size"
-        do i = 64,65
-            call density%lookup(i,value,diagonal)
-            if (.not. diagonal .or. value /= 1.0_real64) error stop "bitmap boundary"
-        end do
-    end subroutine
-
     subroutine prepare()
         call prepare_group_table(.false.,1,.false.,1,clock,report,rebuilt,stored)
     end subroutine
 
     subroutine check_direct()
+        type(direct_density) :: density
         real(real64) :: value
         logical :: diagonal
-        if (density%mode /= "direct" .or. allocated(density%values) .or. allocated(density%diagonal)) &
-            error stop "partial density survived"
+        density%block = 1
         call density%lookup(1,value,diagonal)
         if (.not. diagonal .or. value /= level_average_weights(1)) error stop "direct lookup"
     end subroutine

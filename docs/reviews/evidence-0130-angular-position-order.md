@@ -58,7 +58,7 @@ MCDHF
 
 [生成循环](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)按本地列、行递增访问，
 非对角在第一条保留贡献处建立位置，对角即使没有文件贡献也留位置。现行
-[稳定排序](../../src/apps/spin-angular/common/angular_runs.f90)和[组输出](../../src/apps/spin-angular/common/angular_group_sort.f90)
+[稳定排序](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)和[组输出](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)
 先 T，再按 V(k) 的 k 升序，各通道内按标签升序，同键按发射顺序。
 
 - 对固定 p，旧文件加到该位置的顺序是通道、标签、同键发射序。生成时缓存当前 CSF 对的已筛选贡献，

@@ -83,7 +83,7 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
     for suffix in ("_desc.parquet", "_header.toml"):
         shutil.copyfile(root / ("lblold" + suffix), native / ("lblold" + suffix))
     command = [str(args.mpiexec), args.numproc_flag, "2", str(args.mpi)]
-    execute(command + ["--presort-records", str(native / "old.csv")], native, "old\nn\ns\n", "save")
+    execute(command + ["--presort-records", str(native / "old.csv")], native, "old\nn\nn\n", "save")
     execute(command + ["--presort-records", str(native / "new.csv")], native, "new\nn\ny\n", "reuse")
     paths = [native / f"new.rank{rank:03d}.csv" for rank in range(2)]
     assert verify_angular_records.check(native, paths, keyorb=KEY)["status"] == "incomplete"

@@ -37,7 +37,7 @@ Plan 0024 独立承接 [Plan 0023-1 第 6.5 节](../plans/plan-0023-1-spin-angul
 | 路径 | 已有行为 | 待解决问题 |
 | --- | --- | --- |
 | [角系数排序](../../src/apps/spin-angular/common/angular_sort_budget.f90) | 每块读取 Linux 可用内存和可见 cgroup v2 祖先余量，取一半按共享域进程数均分，默认每 rank 再限 64 MiB | 采样与排序耦合，余量充足时仍受固定上限约束，扩容前缺少复核 |
-| [通道暂存](../../src/apps/spin-angular/common/coefficient_staging.f90)与[外排](../../src/apps/spin-angular/common/angular_runs.f90) | 按需倍增，超限或扩容失败后封批，两路稳定归并 | 按通道等分会闲置冷通道份额。需计入新旧数组重叠、排序副本、父层转换和归并峰值 |
+| [通道暂存](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90)与[外排](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90) | 按需倍增，超限或扩容失败后封批，两路稳定归并 | 按通道等分会闲置冷通道份额。需计入新旧数组重叠、排序副本、父层转换和归并峰值 |
 | [MCDHF 收缩表](../../src/apps/mcdhf/common/angular_contractions.f90)与[稀疏密度](../../src/apps/mcdhf/common/sparse_density.f90) | 表与位置缓存共享固定预算，默认 64 MiB/rank。已支持整块、逐项和按需重算 | 未按设备余量决策，需保证缓存不挤占后继矩阵和求解空间 |
 | [MPI 工作区估算](../../src/apps/mcdhf/mpi/mcp_density_contractions.f90)与[矩阵装配](../../src/apps/mcdhf/mpi/solve_hamiltonian_blocks_mpi.f90) | 已有 `record_solver_workspace`，在分配 Hamiltonian 后记录估算 | 需要在分配前决策，区分根进程、工作进程以及不同阶段同时存活的对象 |
 | [CI 分块对角化](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90) | 已有稀疏、磁盘、打包稠密等分支 | 各分支独立估算，先保留现有选择及重启语义 |
@@ -94,15 +94,15 @@ MPI 4 的 AS3 全算最大通道为 23,008 条。默认预算下每通道容量 
   输出时子层、父层转换和父层两入一出最多再用五帧，各帧至多 `20B` 字节。通道落盘后固定帧宽。
   目录从 `D` 组倍增时旧、新数组合计 `36D+16` 字节，按需另行检查。块预留覆盖行缓冲、列末端替换、
   物理段及复制窗口。无法由这些数组推断整个程序的 RSS 峰值。
-- [磁盘上界](../../src/apps/spin-angular/common/angular_group_sort.f90)合并旧文件、暂存前缀、所有有序批、归并输出、
+- [磁盘上界](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)合并旧文件、暂存前缀、所有有序批、归并输出、
   目录、段文件和最终副本。旧文件已计入文件系统占用，仅对实际新增申请复核余量。
   Linux 检查文件描述符余量，保留写入、长度、完成屏障和发布复核。该上界按单个进程、单个块报告，
   未协调共享文件系统上其他作业的并发写入。
 - GNU Fortran 16.2.1、Open MPI 5.0.11 本机 6 项单元与格式测试、3 项 MPI 探针通过。
-  [写出探针](../../test/rangular/angular_budget_probe.f90)用 300,000 条合成贡献、320 个组和相同发布代次，
+  [写出探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)用 300,000 条合成贡献、320 个组和相同发布代次，
   64 MiB 下 2 批、128 MiB 下驻留、模拟压力和注入分配失败时各 19 批。四个正式文件逐字节相同，
   SHA-256 为 `911c87522a0067bfa905fb14e7345a9ccb9c1ec3593637470ec97f953ef247e6`。
-  [九通道探针](../../test/rangular/angular_staging_probe.f90)实际分配排序数组 86,282,820 字节。
+  [九通道探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_staging_probe.f90)实际分配排序数组 86,282,820 字节。
   检查未运行原子计算。后续实算对照见 I6。
 
 ### I4 · MCDHF 密度与收缩缓存
@@ -180,7 +180,7 @@ MPI 在公共 SCF 边界协调，EAL 复用同一周期，EOL 更新混合后重
 接受 `--memory-log`，保留历史计时列，并单独列出按块、按 rank 的容量与磁盘上界。
 [部署说明](../../scripts/README.md#内存诊断与部署)给出采样范围、缺测语义及统计口径。
 
-- [单通道探针](../../test/rangular/angular_staging_probe.f90)用相同的 3,400,000 条合成贡献分别检查固定 64 MiB 与
+- [单通道探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_staging_probe.f90)用相同的 3,400,000 条合成贡献分别检查固定 64 MiB 与
   自动获授 1 GiB 的结果。九通道公式下，前者容量 239,674 条、15 批外排，后者容量 3,834,792 条、
   实际数组 76,695,840 B、无外排。两条路径逐项核对列、位置、标签和系数原始位。
   未知额度下以默认初始批长 4096 处理 70,000 条，产生 18 批。收缩表另测未知额度回放。
@@ -244,7 +244,7 @@ GNU Fortran 16.2.1 下，工作树和基于上述版本单独应用本次修改�
 空列、偏斜、父子与相似路径、地址截断、恰好够与少 1 B。4 rank 的 600 B 主机弹性下得到
 `[50,10,90,450]` B，同一子组的两个成员合计 100 B。无硬上限的九通道排序为 239,674 条，收缩夹具获 92 或 48 B。
 [显式零与回放](../../test/test_contraction_budget.py)、[逐级日志解析](../../test/test_solver_memory.py)
-及[同代次正式分片逐字节比较](../../test/rangular/test_angular_staging.py)分别验证回退、字段兼容和输出。
+及[同代次正式分片逐字节比较](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_staging.py)分别验证回退、字段兼容和输出。
 GNU Fortran 16.2.1、Open MPI 5.0.11 下，`f2018-release` 与 `f2018-check` 各通过 21 项定向测试，
 包括 1、2、4 rank 预算探针和双 rank 求解器边界测试。未在真实 48 rank 集群验证压力、吞吐、作业记账和下游收敛，
 不能从合成测试推出 AS6 的改善。
@@ -307,14 +307,14 @@ GNU Fortran 16.2.1、Open MPI 5.0.11 下，`f2018-release` 与 `f2018-check` 各
    `4+4+4+8=20 B` 计。通道 31 存 T，通道 `32+k` 存 V(k)。本例 `C=13`，每个 rank 的所有通道使用同一上限
    `L=floor(B_rank/[20(C+5)])`，另受整数容量限制。额外五帧沿用 I3 的保守估算，未按是否复用父层、
    是否外排或实际对象寿命调整。按需分配数组，未用份额不能转给别的通道。
-3. [通道暂存](../../src/apps/spin-angular/common/coefficient_staging.f90)从 `min(4096,L)` 开始倍增。
+3. [通道暂存](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90)从 `min(4096,L)` 开始倍增。
    扩至 `n` 条前检查 [本地余量](../../src/lib/core/memory_settings.f90)，包括有限的 `memory.high`。
    若 `room < 80n` 或扩容分配失败，已有批次可提前封批。这里是独立的增长检查，不再对原授权连续减半。
    首次外排后 `batches > 0` 禁止扩容，剩余记录也走外排路径。
 4. `seal_channels` 写出尾批，释放已经外排的通道数组。纯驻留通道仍保留数据。
    MPI 释放共享 CSF 并完成稀疏结构后，按通道顺序调用
-   [`sort_angular_channel`](../../src/apps/spin-angular/common/angular_group_sort.f90)。
-   [`sorted_runs%finish`](../../src/apps/spin-angular/common/angular_runs.f90)仍以原容量分配三帧，
+   [`sort_angular_channel`](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)。
+   [`sorted_runs%finish`](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)仍以原容量分配三帧，
    每轮将有序区间宽度翻倍，最后读回并分组。没有按释放后的可用空间重选算法。
 
 ### 7.3 实测、反推与容量缺口
@@ -524,7 +524,7 @@ H 默认上限下，即使所有通道各保留一帧，遍历期临时记录主
   rank 排序预算。串行和 [MPI](../../src/apps/spin-angular/mpi/angular_sort_budget_mpi.f90) 都提供字节额度，
   避免先换算成等宽帧再乘回去。`B_rank` 包含已计入的最低排序容量，块结构等已单独预留的必需对象不重复计入。
   `RELATOM_ANGULAR_SORT_MIB` 继续限制每 rank 总排序额度。先在 `auto` 路径验证，保留 `fixed` 和 `report` 对照语义。
-- 在 [`coefficient_staging`](../../src/apps/spin-angular/common/coefficient_staging.f90) 记录每个通道的
+- 在 [`coefficient_staging`](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90) 记录每个通道的
   已分配条数 `c_i`、有效条数 `p_i`、累计贡献、批数和已固定帧宽。按已分配容量计费，空槽仍占内存。
   未触及的通道不分配大数组，但要为后出现的通道保留最小可行批次和封批空间，防止最早增长的通道耗尽额度。
 - 对每次申请按实际执行顺序计算峰值。令 `A=20×Σc_i`，`X` 为同一预算下其余共存数组和未兑现承诺。
@@ -591,15 +591,15 @@ H 默认上限下，即使所有通道各保留一帧，遍历期临时记录主
 所有候选的初排和归并后私有流分别与旧版逐字节一致，各为 92,911,620 B。全程 RSS 包括初排等长副本及运行库，
 不能从表中推出最优窗口。该改动不减少逻辑 I/O，定位读写和帧头回填对实际吞吐的影响尚待实测。
 
-**仓库合成回归。** [暂存探针](../../test/rangular/angular_staging_probe.f90)覆盖短尾、跨窗同键、
+**仓库合成回归。** [暂存探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_staging_probe.f90)覆盖短尾、跨窗同键、
 相同位置发射序、负零、帧头尾、错误组数、跨窗与跨帧逆序及截断。另按旧格式直接解读四列与头尾，
-避免仅以新读者验证新写者。[正式写出探针](../../test/rangular/angular_budget_probe.f90)比较 300,000 条贡献、
+避免仅以新读者验证新写者。[正式写出探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)比较 300,000 条贡献、
 320 个组的四个同代次文件。GNU/Linux 注入部分分配失败后，归并窗口从 1,021 条缩至 510 条。
 四个文件均与旧版逐字节相同。独立 LBL 夹具将 53 条新贡献分成五批，按三条一窗读回，
 父层独有组和跨窗同键合并后共 55 条，复用与全量生成的正式文件逐字节相同。
 
 GNU 16.2.1 的 `f2018-release` 和 `f2018-check` 均构建串行与 MPI 应用，
-各通过 8 项定向 CTest，含 [angular_staging](../../test/rangular/test_angular_staging.py)。
+各通过 8 项定向 CTest，含 [angular_staging](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_staging.py)。
 未运行真实原子计算、48 rank 集群负载或下游 SCF，不能据此判定实际墙钟、写回等待或物理收敛。
 
 ## I8 授权与 I9 多路直出回归
@@ -607,7 +607,7 @@ GNU 16.2.1 的 `f2018-release` 和 `f2018-check` 均构建串行与 MPI 应用�
 基线为 `ebf3429` 加前述 I1–I6 和 I9 两路子帧修改。候选在同一工作树接入简化授权、多路归并及末轮直出。
 与作业 171 的独立副本分开记录。两版使用相同生成器、等宽私有帧、50% 预留、规范稳定序和正式格式。
 
-[写出探针](../../test/rangular/angular_budget_probe.f90)使用 300,000 条、320 个组、相同位置和固定发布代次。
+[写出探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)使用 300,000 条、320 个组、相同位置和固定发布代次。
 对原两路快照的探针启用同一 CSV 记录器，按每例 `sort_run_bytes + Σ sort_merge_bytes` 核算临时逻辑写入。
 下表不含正式输出。申请故障例另外收紧至两路额度，用于验证部分分配失败后的缩窗回退。
 
@@ -619,9 +619,9 @@ GNU 16.2.1 的 `f2018-release` 和 `f2018-check` 均构建串行与 MPI 应用�
 | 申请故障与两路回退 | 19 | 5 | 4 | 36,008,208 | 30,006,840 |
 
 19 路直出用 16,384 条窗口，实授归并数组、游标和堆共 6,559,604 B。该例减少约 83.33% 临时写入，
-初始批仍须读回。[暂存探针](../../test/rangular/angular_staging_probe.f90)比较两路、按额度限路、强制多路物化和直接输出，
+初始批仍须读回。[暂存探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_staging_probe.f90)比较两路、按额度限路、强制多路物化和直接输出，
 检查同键同位置、负零、跨窗和短尾、截断与损坏、最低授权及少 1 B。65 批选 9 路，一趟物化后余 8 路直出。
-[串行夹具](../../test/rangular/test_angular_staging.py)验证重新授权的上升、持平、下降、缺测与少 1 B。
+[串行夹具](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_staging.py)验证重新授权的上升、持平、下降、缺测与少 1 B。
 [MPI 探针](../../test/mpi_memory_budget_probe.f90)验证 CSF 通信器释放后仅一个 rank 申请扩大额度、
 其余空列成员一致协调、用户上限、未知授权回退及九路同键直出。
 
@@ -638,7 +638,7 @@ GNU Fortran 16.2.1 下 `f2018-release`、`f2018-check` 分别通过 8 项定向�
 
 ### 热通道与正式分片
 
-[写出夹具](../../test/rangular/angular_budget_probe.f90)沿用 300,000 条贡献、320 个组、相同位置和固定代次。
+[写出夹具](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)沿用 300,000 条贡献、320 个组、相同位置和固定代次。
 在相同 64 MiB 授权下，原九通道上限为 239,674 条，初始外排两批共 6,000,144 B。页池持有全部记录，
 封块时一次拼接 6,000,000 B，移交精确长度数组，未生成临时流。128 MiB 下两版都驻留。
 
@@ -671,7 +671,7 @@ Release 下分别执行 `test.angular_budget batch64`、`batch128`、`batch256`�
 
 ### 守恒、顺序和故障
 
-[页池探针](../../test/rangular/angular_pool_probe.f90)及[回归脚本](../../test/rangular/test_angular_pool.py)
+[页池探针](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_pool_probe.f90)及[回归脚本](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_pool.py)
 覆盖恰好填满与多一条、三通道竞争、同量按编号决胜、首次与后续页分配失败、拼接缩批、目录扩表少 1 B 和分配失败。
 129 帧循环使用 1、17、2、31、6、3、11 条，三路四条窗口，比较强制物化五趟与物化四趟后直接输出。
 核对负零、跨页跨帧同键、目录和头尾损坏、目录释放。
@@ -696,7 +696,7 @@ After 全量生成，无 LBL 复用。此时 48 份 CSV 均已有第 4 块遍历
   `generation.rank000.csv` 至 `generation.rank047.csv` 和现场进程采样。作业 170 取已校验的
   `job170-final-20261226-195233.tar.gz` 中 Before 计时。两者都是历史观测，未交替控制设备和初始压力。
 - [MPI 入口](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90)先写 `pair_generation_and_buffering`，
-  后调 [seal](../../src/apps/spin-angular/common/angular_page_pool.f90)。按每个 rank 的 CSV **行序**切分同一块的
+  后调 [seal](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)。按每个 rank 的 CSV **行序**切分同一块的
   `sort_pool_batch`，分界前计遍历，后计封池。每行 `records×20+72` B，按通道求和，再与 `sort_run_bytes` 对账。
   `sort_pool_peak_bytes` 的 records 是计费峰值，wall_seconds 是封池主体时间。另加紧接着的 `batch_seal` 才覆盖两段。
   `sort_pool_batch` 包含拼接、稳定排序和写出，已在上层计时内。`sort_merge_direct` 与 `sort_scratch_readback` 重叠。

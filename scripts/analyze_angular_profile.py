@@ -214,7 +214,7 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
             storage_by_stage[stage].add(storage)
             if records >= 0:
                 records_by_stage[stage] += records
-            if stage.startswith("sort_") and stage.endswith("_bytes"):
+            if stage.startswith(("sort_", "window_")) and stage.endswith("_bytes"):
                 require(records >= 0, f"{context}: negative byte count")
                 byte_peaks[stage] = max(byte_peaks.get(stage, 0), records)
                 resource_rows.append(dict(rank=file_rank, block=block, channel=channel, stage=stage,
@@ -250,17 +250,26 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
     for name in ("pair_loop_one_electron_kernel", "pair_loop_two_electron_kernel", "pair_loop_staging"):
         if name not in stage_totals:
             missing.append(name)
-    direct = storage_by_stage.get("sparsity_final_write") == {"direct"}
+    windowed = "window_block_finalize" in stage_totals or "window_sort_and_write" in stage_totals
+    direct = windowed or storage_by_stage.get("sparsity_final_write") == {"direct"}
     if not direct and "sparsity_scratch_readback" not in stage_totals:
         missing.append("sparsity_scratch_readback")
-    if "sparsity_final_write" not in stage_totals:
+    if not windowed and "sparsity_final_write" not in stage_totals:
         missing.append("sparsity_final_write")
     run_order = stage_totals.get("sort_run_order", {})
     run_seconds = run_order.get("wall_seconds", 0.0)
     run_records = run_order.get("records", 0)
     merge_passes = stage_totals.get("sort_merge_pass", {})
     order_stage = "sort_stable_order" if "sort_stable_order" in stage_totals else "sort_heap_order"
-    for name in (order_stage, "sort_group_and_write"):
+    # Empty ranks and an entirely copied LBL prefix need no new window sort.
+    if windowed:
+        required_writes = {"window_block_finalize", "sort_formal_sparse_bytes", "sort_formal_payload_bytes",
+                           "sort_formal_directory_bytes"}
+        if records_by_stage.get("pair_generation_and_buffering", 0):
+            required_writes.add("window_sort_and_write")
+    else:
+        required_writes = {order_stage, "sort_group_and_write", "sparsity_final_write"}
+    for name in sorted(required_writes - {"sparsity_final_write"}):
         if name not in stage_totals:
             missing.append(name)
     if disk_sort and "sort_scratch_readback" not in stage_totals:
@@ -320,8 +329,9 @@ def generation_report(paths: list[Path]) -> dict[str, Any]:
                 "sort_heap_order_seconds": stage_totals.get("sort_heap_order", {}).get("wall_seconds"),
                 "sort_group_and_write_seconds": stage_totals.get("sort_group_and_write", {}).get("wall_seconds"),
                 "sparsity_final_write_seconds": stage_totals.get("sparsity_final_write", {}).get("wall_seconds"),
-                "status": "present" if {order_stage, "sort_group_and_write",
-                                         "sparsity_final_write"} <= set(stage_totals) else "missing",
+                "window_sort_and_write_seconds": stage_totals.get("window_sort_and_write", {}).get("wall_seconds"),
+                "window_block_finalize_seconds": stage_totals.get("window_block_finalize", {}).get("wall_seconds"),
+                "status": "present" if required_writes <= set(stage_totals) else "missing",
             },
             "directory_and_publish": {
                 "seconds": stage_totals.get("directory_and_publish", {}).get("wall_seconds"),
@@ -898,7 +908,7 @@ COUNT_FIELDS = {
     "ticks", "ticks_per_s", "high_events", "oom_events", "evaluations", "hits", "spilled_channels",
     "batches", "pressure_stops", "allocation_failures", "depth", "channel", "last_position",
     "generation", "covered", "requests", "builds", "hit_orbitals", "table_uses", "replays", "probes",
-    "elapsed_ticks", "reads", "orbital", "iteration", "levels", "vmas",
+    "batch_records", "elapsed_ticks", "reads", "orbital", "iteration", "levels", "vmas",
 }
 FALLBACK_MODES = {
     "block to direct": "direct",
@@ -1004,7 +1014,9 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
                             require(value.isascii() and value.isdigit(), f"{context}: invalid byte/count value")
                             event[key] = int(value)
                     else:
-                        raise ProfileError(f"{context}: unexpected memory field")
+                        # Identify schema drift without echoing paths or arbitrary log contents.
+                        field = key if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", key) else "<invalid name>"
+                        raise ProfileError(f"{context}: unexpected memory field {field}")
                 stage = event.get("stage")
                 require(bool(stage) and ("rank" in event or "owner" in event), f"{context}: incomplete memory row")
                 if stage in {"fallback", "density"}:

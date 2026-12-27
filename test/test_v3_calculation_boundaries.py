@@ -99,7 +99,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
                     assert 2 in partners, "the second variational CSF was lost after switching blocks"
         assert cursor == len(fields)
 
-    angular_answers = "case\nn\n" if mpiexec else "case\ny\n"
+    angular_answers = "case\nn\nn\n" if mpiexec else "case\ny\n"
     for orbital, q, two_j, parity in [("5g", 3, 9, 1), ("6h", 11, 11, -1)]:
         work = root / f"{orbital}-{q}"
         shell = Shell(orbital, q, two_j, 1, printed_seniority=1 if q == 3 else None)

@@ -1,86 +1,20 @@
-"""Compare production windowed shards and two SCF iterations with global CSC."""
+"""Compare defaults, explicit powers and index overrides across two SCF iterations."""
 
 from __future__ import annotations
 
 import argparse
+import csv
+import re
 import shutil
 import struct
 import tempfile
 from pathlib import Path
 
-from test_angular_sparse_storage import (
-    BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS, align8, parse_file,
+from compare_windowed import compare_shard, without_generation
+from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS
+from test_rmcdhf_mcp_paths import (
+    ANSWERS, MAX_BATCH_RECORDS, check_group_sums, check_root_energies, density_environment, execute, make_basis,
 )
-from test_rmcdhf_mcp_paths import ANSWERS, density_environment, execute, make_basis
-
-
-def compare_shard(reference: Path, candidate: Path, power: int) -> None:
-    """Decode independently and reconstruct each old group's exact contribution sequence."""
-    original = parse_file(reference)
-    data = candidate.read_bytes()
-    header = dict(zip(HEADER_FIELDS, HEADER.unpack_from(data), strict=True))
-    assert header["order_kind"] == 100 + power
-    for key, value in original["header"].items():
-        if key not in ("generation", "order_kind", "footer_start"):
-            assert header[key] == value, key
-    cursor = HEADER.size + header["block_count"] * BLOCK.size
-    for number, ref in enumerate(original["blocks"]):
-        entry = BLOCK.unpack_from(data, HEADER.size + number * BLOCK.size)
-        block = dict(zip(BLOCK_FIELDS, entry, strict=True))
-        for key in BLOCK_FIELDS[:8]:
-            assert block[key] == ref[key], (number, key)
-        assert cursor == block["sparse_offset"]
-        columns = block["local_columns"] + 1
-        assert list(struct.unpack_from(f"<{columns}i", data, cursor)) == ref["column_ends"]
-        cursor += align8(4 * columns)
-        assert cursor == block["data_offset"]
-        tail = block["directory_offset"]
-        channels = header["kmax"] + 3
-        groups = block["group_count"]
-        assert list(struct.unpack_from(f"<{channels}q", data, tail)) == ref["channel_offsets"]
-        tail += 8 * channels
-        assert list(struct.unpack_from(f"<{groups}i", data, tail)) == ref["labels"]
-        slots = struct.unpack_from(f"<{groups}i", data, tail + 4 * groups)
-        assert sorted(slots) == list(range(1, groups + 1))
-        assert tail + 8 * groups == block["block_end"]
-        indices = {slot: i for i, slot in enumerate(slots)}
-        offsets = ref["group_offsets"][:-1]
-        width = 1 << power
-        for base in range(0, block["sparse_positions"], width):
-            rows, records, local_groups, words = struct.unpack_from("<4i", data, cursor)
-            cursor += 16
-            assert rows == min(width, block["sparse_positions"] - base)
-            assert list(struct.unpack_from(f"<{rows}i", data, cursor)) == ref["rows"][base:base + rows]
-            cursor += align8(4 * rows)
-            directory = iter(struct.unpack_from(f"<{words}I", data, cursor))
-            cursor += align8(4 * words)
-            expected: list[int] = []
-            previous = -1
-            for _ in range(local_groups):
-                word = next(directory)
-                group = indices[word & 0x1FFFFF]
-                assert group > previous
-                previous = group
-                length = word >> 21 or next(directory)
-                first = offsets[group]
-                offsets[group] += length
-                assert offsets[group] <= ref["group_offsets"][group + 1]
-                expected.extend(range(first, offsets[group]))
-            assert next(directory, None) is None and len(expected) == records
-            for start in range(0, records, header["capacity"]):
-                chunk = expected[start:start + header["capacity"]]
-                values = cursor + align8(3 * len(chunk))
-                for j, index in enumerate(chunk):
-                    p = cursor + 3 * j
-                    local = int.from_bytes(data[p:p + 3], "little")
-                    assert local < rows and base + local + 1 == ref["positions"][index]
-                    assert data[values + 8*j:values + 8*j + 8] == struct.pack("<d", ref["coefficients"][index])
-                cursor = values + 8 * len(chunk)
-        assert offsets == ref["group_offsets"][1:]
-        assert cursor == block["directory_offset"]
-        cursor = block["block_end"]
-    assert cursor == header["footer_start"]
-    assert struct.unpack_from("<qq8s", data, cursor) == (len(data), header["generation"], b"ANG-DONE")
 
 
 def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
@@ -95,18 +29,27 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
     shards = ["mpi_000.spin-angular", "mpi_001.spin-angular"] if mpiexec else ["case.spin-angular"]
     traces = ["000/case.spin-angular.bits", "001/case.spin-angular.bits"] if mpiexec else ["case.spin-angular.bits"]
     baseline: dict[str, bytes] = {}
-    for power in (None, 1, 20):
+    for power in (None, 1, 20, 23):
         source = shutil.copytree(template, root / f"source-{power}")
         env = density_environment()
         env.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
-        env.pop("RELATOM_ANGULAR_SEAL", None)
         if power:
             env["RELATOM_ANGULAR_WINDOW_POWER"] = str(power)
         execute(generator, source, answers, name="angular", environment=env)
-        if power:
-            for shard in shards:
-                compare_shard(root / "source-None" / shard, source / shard, power)
-        for mode, budget in (("block", "64"), ("direct", "64"), ("block", "0")):
+        for shard in shards:
+            path = source / shard
+            reference = root / "source-None" / shard
+            with path.open("rb") as stream:
+                stream.seek(84)
+                assert struct.unpack("<i", stream.read(4)) == (100 + (power or 20),)
+            if power:
+                compare_shard(reference, path, power)
+            if power == 20:
+                assert without_generation(reference) == without_generation(path)
+        cases: list[tuple[str | None, str | None]] = [("block", "64"), ("direct", "64"), ("block", "0")]
+        if power is None:
+            cases.insert(0, (None, None))  # Production defaults without a profiling override.
+        for mode, budget in cases:
             # Zero table budget exercises the reporting callback in both replay paths.
             if mode == "direct" and power != 1:
                 continue
@@ -115,13 +58,82 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
             work = shutil.copytree(source, root / f"solve-{power}-{mode}-{budget}")
             env = density_environment(mode, budget)
             env.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
-            batch = ["--spin-angular-read-batch=1"] if mpiexec and power == 1 else []
+            env.pop("RELATOM_POTENTIAL_PROFILE", None)
+            env.pop("RELATOM_POTENTIAL_INDEX", None)
+            env.pop("RELATOM_MEMORY_POLICY", None)
+            requested = {(1, "block"): "scan", (20, "block"): "lookup", (23, "block"): "bitmap",
+                         (1, "direct"): "both"}.get((power, mode))
+            if requested and budget != "0":
+                env["RELATOM_POTENTIAL_INDEX"] = requested
+                env["RELATOM_POTENTIAL_PROFILE"] = "counts"
+            elif power is None and budget == "64":
+                # Check the effective default through the same CSV as explicit modes.
+                requested = "both"
+                env["RELATOM_POTENTIAL_PROFILE"] = "counts"
+            batch = ["--timings", "solver.csv"]
+            if mpiexec:
+                batch = ["--spin-angular-trace"]
+                if power in (1, 23):
+                    batch.append(f"--spin-angular-read-batch={1 if power == 1 else MAX_BATCH_RECORDS}")
             log = execute([*solver, "--spin-angular-verify", *batch], work, ANSWERS, name="scf", environment=env)
+            profiles = list(work.rglob("*.potential.csv"))
+            if "RELATOM_POTENTIAL_PROFILE" in env:
+                assert len(profiles) == len(shards), profiles
+                readings = []
+                for profile in profiles:
+                    with profile.open(newline="") as stream:
+                        rows = list(csv.DictReader(stream))
+                    assert rows and all(row["requested"] == requested for row in rows)
+                    readings.extend(rows)
+                assert any(int(row["lookup_B"]) > 0 for row in readings) == (requested in ("lookup", "both"))
+                assert any(int(row["bitmap_B"]) > 0 for row in readings) == (requested in ("bitmap", "both"))
+            else:
+                assert not profiles
             assert ("group table to on-demand replay" in log) == (budget == "0"), log
+            assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
+            if mpiexec:
+                check_root_energies(log, work)
+            stages = set()
+            for rank, name in enumerate(traces):
+                lines = (work / name).read_bytes().splitlines()
+                stages.update(line.split()[0] for line in lines if line.strip())
+                if mpiexec:
+                    for epoch in (1, 2):
+                        check_group_sums(lines, rank, epoch)
+            assert {b"H", b"H_shifted", b"group", b"normalized"} <= stages, stages
             for name in ["case.mix", "case.wfn", *traces]:
                 content = (work / name).read_bytes()
                 assert content and baseline.setdefault(name, content) == content, (power, mode, budget, name)
+    old = shutil.copytree(root / "source-None", root / "retired-format")
+    for name in shards:
+        with (old / name).open("r+b") as stream:
+            stream.seek(84)
+            stream.write(struct.pack("<i", 1))
+    execute(solver, old, ANSWERS, name="reject-global", failure="Global CSC is no longer supported")
     if not mpiexec:
+        for variable, error in (("RELATOM_POTENTIAL_INDEX", "Expected scan, lookup, bitmap or both"),
+                                ("RELATOM_POTENTIAL_PROFILE", "Expected off, counts, first or timing")):
+            invalid_work = shutil.copytree(root / "source-None", root / variable)
+            env = density_environment()
+            env.pop("RELATOM_POTENTIAL_INDEX", None)
+            env.pop("RELATOM_POTENTIAL_PROFILE", None)
+            env[variable] = "invalid"
+            execute([*solver, "--timings", "solver.csv"], invalid_work, ANSWERS,
+                    name="invalid-setting", failure=error, environment=env)
+    if mpiexec:
+        for kind in ("generation", "order"):
+            work = shutil.copytree(root / "source-1", root / f"mixed-{kind}")
+            path = work / shards[1]
+            data = bytearray(path.read_bytes())
+            if kind == "order":
+                struct.pack_into("<i", data, 84, 120)
+            else:
+                other = struct.unpack_from("<q", data, 104)[0] ^ 1
+                struct.pack_into("<q", data, 104, other)
+                struct.pack_into("<q", data, len(data) - 16, other)
+            path.write_bytes(data)
+            execute(solver, work, ANSWERS, name="reject", failure="inconsistent spin-angular shard")
+    else:
         work = shutil.copytree(root / "source-1", root / "corrupt")
         shard = work / shards[0]
         data = bytearray(shard.read_bytes())
@@ -132,6 +144,11 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
         struct.pack_into("<i", data, slot_offset, 0)
         shard.write_bytes(data)
         execute(solver, work, ANSWERS, name="rejected", failure="Invalid slot")
+        for invalid in ("0", "24", "x"):
+            env = density_environment()
+            env["RELATOM_ANGULAR_WINDOW_POWER"] = invalid
+            execute(generator, work, answers, name=f"power-{invalid}", environment=env, failure="Expected 1 through 23")
+            assert shard.read_bytes() == data
 
 
 if __name__ == "__main__":

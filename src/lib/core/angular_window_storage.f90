@@ -9,13 +9,98 @@ module angular_window_storage
     implicit none (type,external)
     private
     public :: window_extent,read_extent,load_window_block,read_window_segment,read_words,structure_bytes
+    public :: window_group_cursor,load_window_index,check_window_rows,pack_window_directory
     integer, parameter, public :: slot_bits=21,slot_limit=2097151,short_count=2047
 
     type :: window_extent
         integer :: rows,records,groups,words
         integer(int64) :: row_offset,directory,payload,after
+        logical :: wide
+    end type
+
+    ! Both the SCF reader and the LBL writer must validate skipped groups too.
+    type :: window_group_cursor
+        integer :: word=0,slot=0,index=0,length=0,total=0,discovered=0
+    contains
+        procedure :: advance => advance_group
+        procedure :: finish => finish_groups
     end type
 contains
+    ! Input is a sequence of (slot, length) pairs. Pack in place whenever
+    ! the dictionary through this window still fits in the original 21 bits.
+    ! A negative fourth header field marks -2*groups literal int32 words.
+    subroutine pack_window_directory(words,groups,unique,field)
+        integer, intent(inout) :: words(:)
+        integer, intent(in) :: groups,unique
+        integer, intent(out) :: field
+        integer :: i,slot,length
+        if (groups<0 .or. groups>unique .or. 2_int64*groups>size(words,kind=int64) .or. &
+            2_int64*groups>huge(field)) call fail_file_io("Window directory",0,"Invalid directory dimensions")
+        if (unique>slot_limit) then
+            field=-2*groups
+            return
+        end if
+        field=0
+        do i=1,groups
+            slot=words(2*i-1)
+            length=words(2*i)
+            field=field+1
+            if (length<=short_count) then
+                words(field)=ior(slot,shiftl(length,slot_bits))
+            else
+                words(field)=slot
+                field=field+1
+                words(field)=length
+            end if
+        end do
+    end subroutine
+
+    subroutine advance_group(self,w,b,words,block)
+        class(window_group_cursor), intent(inout) :: self
+        type(window_extent), intent(in) :: w
+        type(angular_sparse_block), intent(in) :: b
+        integer, intent(in) :: words(:),block
+        integer :: word,previous
+        if (self%word>=w%words) call fail_file_io("Window scan",0,"Missing group",block)
+        self%word=self%word+1
+        word=words(self%word)
+        if (w%wide) then
+            self%slot=word
+            if (self%word>=w%words) call fail_file_io("Window scan",0,"Missing wide count",block)
+            self%word=self%word+1
+            self%length=words(self%word)
+        else
+            self%slot=iand(word,slot_limit)
+            self%length=shiftr(word,slot_bits)
+            if (self%length==0) then
+                if (self%word>=w%words) call fail_file_io("Window scan",0,"Missing long count",block)
+                self%word=self%word+1
+                self%length=words(self%word)
+                if (self%length<=short_count) call fail_file_io("Window scan",0,"Bad long count",block)
+            end if
+        end if
+        if (self%slot<1 .or. self%slot>b%group_count) call fail_file_io("Window scan",0,"Invalid slot",block)
+        if (self%slot>self%discovered) then
+            if (self%slot/=self%discovered+1) call fail_file_io("Window scan",0,"Invalid slot sequence",block)
+            self%discovered=self%slot
+        end if
+        previous=self%index
+        self%index=b%canonical_index(self%slot)
+        if (self%index<=previous) call fail_file_io("Window scan",0,"Unordered group",block)
+        if (self%length<=0 .or. self%length>w%records-self%total) &
+            call fail_file_io("Window scan",0,"Invalid group length",block)
+        self%total=self%total+self%length
+    end subroutine
+
+    subroutine finish_groups(self,w,block)
+        class(window_group_cursor), intent(in) :: self
+        type(window_extent), intent(in) :: w
+        integer, intent(in) :: block
+        if (self%word/=w%words .or. self%total/=w%records) call fail_file_io("Window scan",0,"Bad window totals",block)
+        if (w%wide.neqv.(self%discovered>slot_limit .and. w%groups>0)) &
+            call fail_file_io("Window scan",0,"Invalid directory encoding",block)
+    end subroutine
+
     pure elemental integer(int64) function structure_bytes(h,b) result(bytes)
         type(angular_sparse_header), intent(in) :: h
         type(angular_sparse_block), intent(in) :: b
@@ -61,7 +146,16 @@ contains
         w%rows=fields(1)
         w%records=fields(2)
         w%groups=fields(3)
-        w%words=fields(4)
+        ! Widen before negating to reject INT32_MIN even with overflow traps.
+        w%wide=fields(4)<0
+        if (w%wide) then
+            if (b%group_count<=slot_limit .or. -int(fields(4),int64)/=2_int64*w%groups .or. &
+                2_int64*w%groups>huge(w%words)) call fail_file_io("Window",0,"Invalid wide directory",block)
+            w%words=-fields(4)
+        else
+            w%words=fields(4)
+            if (w%groups>slot_limit) call fail_file_io("Window",0,"Compact group count exceeds slot capacity",block)
+        end if
         if (w%rows/=min(int(window_width(file%header),int64),b%sparse_positions-base) .or. w%rows<=0 .or. &
             w%records<0 .or. w%groups<0 .or. w%groups>b%group_count .or. w%groups>w%records .or. &
             ((w%records==0).neqv.(w%groups==0)) .or. w%words<w%groups .or. w%words>2_int64*w%groups) &
@@ -77,47 +171,30 @@ contains
         w%after=offset+bytes
     end subroutine
 
-    subroutine load_window_block(file,b,block)
+    ! An LBL import needs only column endpoints and a dictionary. Keep the
+    ! row list out of this routine so the parent can be streamed one window at a time.
+    subroutine load_window_index(file,b,block)
         type(angular_sparse_file), intent(in) :: file
         type(angular_sparse_block), intent(inout) :: b
         integer, intent(in) :: block
-        type(window_extent) :: w
         character(:), allocatable :: raw
         character(256) :: message
         integer, allocatable :: slots(:)
-        integer :: status,base,i,j,c,previous,column,n,slot,channels
-        integer(int64) :: cursor,total
+        integer :: status,i,c,previous,n,slot,channels
+        integer(int64) :: cursor
         channels=file%header%max_multipole_rank+2
         n=int(b%group_count)
-        allocate(b%column_ends(b%local_columns+1),b%row_indices(b%sparse_positions), &
+        allocate(b%column_ends(b%local_columns+1), &
             b%channel_offsets(channels+1),b%labels(n),b%canonical_index(n),slots(n),stat=status)
         if (status/=0) call fail_file_io("Window index",status,"Allocation failed",block)
         call read_words(file%unit,b%sparse_offset,b%column_ends,block)
         if (b%column_ends(1)/=0 .or. b%column_ends(b%local_columns+1)/=b%sparse_positions) &
             call fail_file_io("Window index",0,"Invalid column endpoints",block)
-        cursor=b%data_offset
-        base=0
-        total=0
-        do while (base<b%sparse_positions)
-            call read_extent(file,b,block,base,cursor,w)
-            call read_words(file%unit,w%row_offset,b%row_indices(base+1:base+w%rows),block)
-            base=base+w%rows
-            total=total+w%records
-            cursor=w%after
-        end do
-        if (cursor/=b%directory_offset .or. total/=b%contribution_count) &
-            call fail_file_io("Window index",0,"Inconsistent window totals",block)
         do i=1,int(b%local_columns)
             if (b%column_ends(i+1)<=b%column_ends(i) .or. b%column_ends(i+1)>b%sparse_positions) &
                 call fail_file_io("Window index",0,"Invalid column extent",block)
-            column=file%header%rank+1+(i-1)*file%header%rank_count
-            previous=0
-            do j=b%column_ends(i)+1,b%column_ends(i+1)
-                if (b%row_indices(j)<=previous) call fail_file_io("Window index",0,"Unordered rows",block)
-                previous=b%row_indices(j)
-            end do
-            if (previous/=column) call fail_file_io("Window index",0,"Missing diagonal",block)
         end do
+        cursor=b%directory_offset
         allocate(character(8*(channels+1)) :: raw)
         read(file%unit,pos=cursor+1,iostat=status) raw
         if (status/=0) call fail_file_io("Window index",status,"Missing channel offsets",block)
@@ -148,6 +225,54 @@ contains
                 if (message/="") call fail_file_io("Window index",0,message,block)
             end do
         end do
+    end subroutine
+
+    subroutine check_window_rows(h,b,block,base,rows,local,previous)
+        type(angular_sparse_header), intent(in) :: h
+        type(angular_sparse_block), intent(in) :: b
+        integer, intent(in) :: block,base,rows(:)
+        integer, intent(inout) :: local,previous
+        integer :: i,column
+        do i=1,size(rows)
+            if (local>b%local_columns) call fail_file_io("Window index",0,"Row beyond last column",block)
+            if (rows(i)<=previous) call fail_file_io("Window index",0,"Unordered rows",block)
+            previous=rows(i)
+            if (base+i==b%column_ends(local+1)) then
+                column=h%rank+1+(local-1)*h%rank_count
+                if (previous/=column) call fail_file_io("Window index",0,"Missing diagonal",block)
+                local=local+1
+                previous=0
+            end if
+        end do
+    end subroutine
+
+    subroutine load_window_block(file,b,block)
+        type(angular_sparse_file), intent(in) :: file
+        type(angular_sparse_block), intent(inout) :: b
+        integer, intent(in) :: block
+        type(window_extent) :: w
+        integer :: status,base,local,previous
+        integer(int64) :: cursor,total
+        call load_window_index(file,b,block)
+        allocate(b%row_indices(b%sparse_positions),stat=status)
+        if (status/=0) call fail_file_io("Window index",status,"Cannot allocate row indices",block)
+        cursor=b%data_offset
+        base=0
+        total=0
+        local=1
+        previous=0
+        do while (base<b%sparse_positions)
+            call read_extent(file,b,block,base,cursor,w)
+            associate(rows=>b%row_indices(base+1:base+w%rows))
+                call read_words(file%unit,w%row_offset,rows,block)
+                call check_window_rows(file%header,b,block,base,rows,local,previous)
+            end associate
+            base=base+w%rows
+            total=total+w%records
+            cursor=w%after
+        end do
+        if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. local/=b%local_columns+1) &
+            call fail_file_io("Window index",0,"Inconsistent window totals",block)
     end subroutine
 
     subroutine read_window_segment(unit,block,offset,rows,positions,values,buffer)

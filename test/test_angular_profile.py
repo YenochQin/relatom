@@ -55,6 +55,28 @@ class AngularProfileTests(unittest.TestCase):
             with self.assertRaises(analyze.ProfileError):
                 analyze.memory_report([log])
 
+    def test_window_cache_lifetime_fields(self) -> None:
+        log = self.root / "cache.log"
+        prefix = "memory stage=cache_lifetime rank=0 epoch=1 generation=1 mode=EOL "
+        log.write_text(
+            prefix + "source=epoch covered=3 requests=1 hits=0 hit_orbitals=0 builds=1 "
+            "table_uses=2 replays=0 probes=2 table_B=120 used_B=120 batch_records=1 "
+            "segment_B=12 optional_peak_B=180 lookup_B=156 bitmap_B=24\n"
+        )
+        report = analyze.memory_report([log])
+        event, = report["events"]
+        self.assertEqual(event["batch_records"], 1)
+        self.assertEqual(event["segment_B"], 12)
+        self.assertEqual(event["lookup_B"] + event["bitmap_B"], event["optional_peak_B"])
+        self.assertNotIn("batch_records", report["max_single_observation"]["cache_lifetime"])
+        for bad in ("batch_records=-1", "batch_records=1.5", "batch_records=1 batch_records=2"):
+            log.write_text(prefix + bad + "\n")
+            with self.assertRaises(analyze.ProfileError):
+                analyze.memory_report([log])
+        log.write_text(prefix + "batch_record=1\n")
+        with self.assertRaisesRegex(analyze.ProfileError, r"unexpected memory field batch_record$"):
+            analyze.memory_report([log])
+
     def test_cache_fallbacks_and_density_scans(self) -> None:
         old = self.root / "old.log"
         old.write_text(
@@ -120,6 +142,32 @@ class AngularProfileTests(unittest.TestCase):
         write_csv(path, analyze.GENERATION_HEADER, rows)
         with self.assertRaises(analyze.ProfileError):
             analyze.generation_report([path])
+
+    def test_window_writes_and_copied_prefix(self) -> None:
+        path = self.root / "generation.rank000.csv"
+        for generated in (0, 12):
+            with self.subTest(generated=generated):
+                stages = [
+                    ("pair_generation_and_buffering", generated),
+                    ("window_prefix_copy", 6),
+                    ("window_block_finalize", 3),
+                    ("window_peak_bytes", 512),
+                    ("sort_formal_sparse_bytes", 64),
+                    ("sort_formal_directory_bytes", 48),
+                    ("sort_formal_payload_bytes", 72),
+                    ("directory_and_publish", 3),
+                ]
+                if generated:
+                    stages.append(("window_sort_and_write", generated))
+                write_csv(path, analyze.GENERATION_HEADER, [
+                    dict(stage=name, channel=-1, block=1, wall_seconds=0, records=count, storage="window")
+                    for name, count in stages
+                ])
+                report = analyze.generation_report([path])
+                self.assertEqual(report["sort_resources"]["max_single_observation"]["window_peak_bytes"], 512)
+                self.assertEqual(report["breakdown"]["readback"]["status"], "present")
+                self.assertEqual(report["breakdown"]["grouping_and_final_write"]["status"], "present")
+                self.assertTrue(all(name.startswith("pair_loop_") for name in report["missing_stages"]))
 
     def test_merge_direct_without_materialization(self) -> None:
         path = self.root / "generation.rank000.csv"

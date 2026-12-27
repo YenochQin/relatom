@@ -18,14 +18,14 @@
 | `release` | 先释放，再按原规则封池 | 单独测量释放顺序及同步等待变化 |
 | `hybrid` | 同 `release`，尝试保留有序尾部 | 与 `release` 配对，隔离存储算法变化 |
 
-[页池](../../src/apps/spin-angular/common/angular_page_pool.f90)冻结追加，逐通道检查新增数等于磁盘前缀加尾部。
+[页池](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)冻结追加，逐通道检查新增数等于磁盘前缀加尾部。
 已写的前缀和已排队的数据都保持原发射顺序。没有页池授权时继续走连续数组。
 候选只用原排序额度，释放 CSF 不自动增加授权。按页对齐的子批在原页仍在时计入拼接、稳定排序副本、
 计数表和区间描述符。排序成功才归还相应页。已保留数组在后续通道排序期间仍收费。
 局部压力或申请失败时，先把已排序而尚未消费的前缀写成原格式帧，再处理余下页链。
 区间过多或最低工作区不足时继续使用原排空路径。封池后仍由原有共同归并预检决定可用工作区。
 
-[归并器](../../src/apps/spin-angular/common/angular_runs.f90)只允许驻留区间加入末轮直出，磁盘帧和内存区间总数最多 64。
+[归并器](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)只允许驻留区间加入末轮直出，磁盘帧和内存区间总数最多 64。
 堆按标签和原区间序裁决。内存区间转交数组所有权，额外申请只含游标、堆、磁盘输入窗和输出窗。
 磁盘长度、目录和尾标仍只按磁盘前缀核验。区间连续性、有效数值、同键位置和最终消费数另验。
 共用原来的分组写者和父层合入逻辑。窗口分配失败可在输出前缩窗，输出开始后不重放已消费区间。
@@ -57,8 +57,8 @@
 25% 是单次进程占比。缺少同一时间窗内的进程 CPU 时间增量、等待点序列、作业身份核对和设备计数，
 无法据此解释所报的 1% CPU，或判定设备持续饱和。未取得完整运行日志及作业号。
 
-沿 `Plan 0024 [pool-spill]` 标记区分[页池同步排空](../../src/apps/spin-angular/common/angular_page_pool.f90)、
-[临时排序帧写入](../../src/apps/spin-angular/common/angular_runs.f90)和[稀疏行写入](../../src/apps/spin-angular/common/angular_columns.f90)。
+沿 `Plan 0024 [pool-spill]` 标记区分[页池同步排空](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)、
+[临时排序帧写入](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)和[稀疏行写入](../../src/apps/spin-angular/common/angular_columns.f90)。
 CSV 只记录已完成的批次，不含尚未返回的写入。等待点不能识别具体文件。
 
 ## 2. MCDHF 的缓存和求解器
@@ -87,9 +87,9 @@ CSV 只记录已完成的批次，不含尚未返回的写入。等待点不能�
 
 | 夹具 | 结果 |
 | --- | --- |
-| [30 万条同输入、1 MiB 排序额度](../../test/rangular/test_angular_pool.py) | 初始流从 6,002,736 B 降到 5,491,088 B。保留 25,568 条，少写 4 个帧头尾。中间物化从 12,005,472 B 降到 0 B |
-| [页池与有序流](../../test/rangular/angular_pool_probe.f90) | 两热通道、驻留分段、磁盘加尾部、单记录窗、重复项和负零逐位核对。拒绝少 1 B、漏区间、错序、坏尾标与计数不符。压力突降和后段分配失败回退 |
-| [正式写者](../../test/rangular/angular_budget_probe.f90)及 [MPI](../../test/mpi_memory_budget_probe.f90) | 固定代次普通分片及 LBL 父子分片逐字节一致。1、2、4 rank 核对混合归并和空 rank 参与 |
+| [30 万条同输入、1 MiB 排序额度](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_pool.py) | 初始流从 6,002,736 B 降到 5,491,088 B。保留 25,568 条，少写 4 个帧头尾。中间物化从 12,005,472 B 降到 0 B |
+| [页池与有序流](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_pool_probe.f90) | 两热通道、驻留分段、磁盘加尾部、单记录窗、重复项和负零逐位核对。拒绝少 1 B、漏区间、错序、坏尾标与计数不符。压力突降和后段分配失败回退 |
+| [正式写者](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)及 [MPI](../../test/mpi_memory_budget_probe.f90) | 固定代次普通分片及 LBL 父子分片逐字节一致。1、2、4 rank 核对混合归并和空 rank 参与 |
 | [收缩](../../test/test_contraction_budget.py) | 120 B 完整组表、119 B 和零额度回放，分开核对密度预计算、列映射、查列、相位绕过和覆盖失效。两块 EOL 收缩值与手算逐位一致 |
 | [矩阵与初猜](../../test/solver_memory_probe.f90) | 12 CSF、本地 20 位置、3 列的 MPI 夹具，6 条贡献时旧装配估算 576 B，旁路 628 B。换成 1,024 条、固定读窗，旁路仍为 628 B。另查冷热启动、非连续根、单 CSF、工作 rank 和溢出 |
 

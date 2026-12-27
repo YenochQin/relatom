@@ -60,9 +60,6 @@ program mpi_memory_budget_probe
     call check_contractions()
     call release_shared_csf()
     call require(resident_csf_bytes() == 0,'released descriptor')
-    call check_merge()
-    call check_paged_merge(.false.)
-    call check_paged_merge(.true.)
     data = snapshot(available=2000,address_limit=unlimited)
     identity = group_identity(mount='fixture',member='/job')
     request = memory_request(mandatory=10,pending=2,demand=1000,shared=40,shared_pending=4)
@@ -159,139 +156,6 @@ program mpi_memory_budget_probe
     call require(.not. result%job_ready .and. result%source == 'inactive_domain','released domain')
     call mpi_finalize(status)
 contains
-    subroutine check_merge()
-        use iso_fortran_env, only: real64
-        use angular_output, only: angular_writer,angular_parent
-        use angular_runs, only: merge_bytes
-        use coefficient_staging, only: coefficient_channel,initialize_channels,seal_channels
-        use angular_sort_budget, only: sort_limits
-        use angular_merge_budget, only: merge_plan,measure_merge
-        use angular_sort_budget_mpi, only: plan_mpi_merge
-        type(angular_writer) :: writer
-        type(angular_parent) :: parent
-        type(coefficient_channel) :: data(31:32)
-        type(merge_plan) :: plan
-        type(sort_limits) :: old
-        type(sort_policy) :: policy
-        integer, allocatable :: col(:),pos(:),labels(:)
-        real(real64), allocatable :: values(:)
-        integer :: j,done,used
-        integer(int64) :: live
-
-        ! CSF communicator is already released. Only rank 0 has work.
-        writer%header%rank = rank
-        writer%shared_ranks = n
-        writer%block = 2
-        allocate(writer%current%labels(256))
-        call initialize_channels(data,"fixture_merge",rank,2,11)
-        if (rank == 0) then
-            do j = 1,97
-                call data(31)%append(1,1,217,real(j,real64))
-                if (j <= 3) call data(32)%append(1,1,217,real(j,real64))
-            end do
-        end if
-        call seal_channels(data)
-        live = merge(220,0,rank == 0)
-        old = sort_limits(applied=live+merge_bytes(2,11),source="host")
-        policy = sort_policy(mode=auto_policy,cap=old%applied)
-        call measure_merge(writer,parent,data,policy,old,plan,"slurm")
-        call require(.not. plan%refresh .and. plan%live == live,"reuse within explicit cap")
-        call plan_mpi_merge(domain,policy,plan,"slurm")
-        call require(plan%source == "reuse" .and. plan%workspace <= policy%cap-live,"unchanged grant")
-        policy%cap = unlimited
-        call measure_merge(writer,parent,data,policy,sort_limits(applied=2*mib,source="unknown_headroom"), &
-            plan,"unreadable")
-        call require(plan%workspace <= merge_bytes(2,11),"emergency allowance never expands")
-        call measure_merge(writer,parent,data,policy,old,plan,"slurm")
-        call require(plan%refresh .eqv. (rank == 0),"only one local renewal request")
-        call require(plan%pending == merge(1360,0,rank == 0),"unused slots and output segment")
-        call plan_mpi_merge(domain,policy,plan,"slurm")
-        call require(plan%source == "renewed","all ranks enter the same renewal")
-        call require(plan%workspace == merge(merge_bytes(9,11),0_int64,rank == 0),"replace, never add grants")
-        if (rank == 0) then
-            call data(31)%merge_runs(2,31,plan%workspace)
-            associate(r=>data(31)%runs)
-                call require(r%final_inputs == 9 .and. r%passes == 0,"nine-way direct")
-                call r%take_output(col,pos,labels,values)
-                done = 0
-                do while (done < 97)
-                    call r%next(col,pos,labels,values,used)
-                    do j = 1,used
-                        call require(transfer(values(j),0_int64) == transfer(real(done+j,real64),0_int64),"stable order")
-                    end do
-                    done = done+used
-                end do
-            end associate
-        end if
-        ! A missing observation on renewal cannot expand the old allowance.
-        plan = merge_plan(rank=rank,block=3,minimum=10,target=80,workspace=20,refresh=rank == n-1)
-        call plan_mpi_merge(domain,policy,plan,"unreadable")
-        call require(plan%workspace == 20 .and. plan%source == "previous_only","unknown renewal")
-    end subroutine
-
-    subroutine check_paged_merge(hybrid)
-        use iso_fortran_env, only: real64
-        use angular_output, only: angular_writer,angular_parent
-        use coefficient_staging, only: coefficient_channel,initialize_channels
-        use angular_page_pool, only: page_pool
-        use angular_sort_budget, only: sort_limits
-        use angular_merge_budget, only: merge_plan,measure_merge
-        use angular_sort_budget_mpi, only: plan_mpi_merge
-        type(angular_writer) :: writer
-        type(angular_parent) :: parent
-        logical, intent(in) :: hybrid
-        type(coefficient_channel) :: data(31:32)
-        type(page_pool) :: pages
-        type(merge_plan) :: plan
-        type(sort_limits) :: old
-        type(sort_policy) :: policy
-        integer, allocatable :: cols(:),pos(:),labels(:)
-        real(real64), allocatable :: values(:)
-        integer :: j,done,used
-        character(48) :: path
-        write(path,'("paged_",i0)') rank
-        writer%header%rank = rank
-        writer%shared_ranks = n
-        writer%block = 3
-        allocate(writer%current%labels(256))
-        call initialize_channels(data,trim(path),rank,3,11,shared_ranks=n)
-        old = sort_limits(applied=32768,source="host")
-        policy = sort_policy(mode=auto_policy,cap=old%applied)
-        call pages%start(data,policy,old,page_records=11)
-        if (rank == 0) then
-            do j = 1,2301
-                call pages%append(data,31,1,1,217,real(j,real64))
-            end do
-            call pages%append(data,32,1,1,218,0.125_real64)
-        end if
-        call pages%freeze(data)
-        call pages%seal(data,hybrid)
-        call measure_merge(writer,parent,data,policy,old,plan,"slurm")
-        call require(plan%live == pages%live,"pool capacity and directory charged once")
-        call plan_mpi_merge(domain,policy,plan,"slurm")
-        call require(plan%workspace+plan%live <= policy%cap,"paged cap")
-        if (rank /= 0) then
-            call require(plan%workspace == 0 .and. pages%live == 0,"empty page pool")
-            return
-        end if
-        call require(data(31)%batches > 1 .and. plan%live == 20+pages%directory+data(31)%runs%resident_bytes(), &
-            "resident plus index")
-        call require(hybrid .eqv. (data(31)%runs%retained > 0),"MPI retained suffix")
-        call data(31)%merge_runs(3,31,plan%workspace)
-        associate(r=>data(31)%runs)
-            call r%take_output(cols,pos,labels,values)
-            done = 0
-            do while (done < 2301)
-                call r%next(cols,pos,labels,values,used)
-                do j = 1,used
-                    call require(transfer(values(j),0_int64) == transfer(real(done+j,real64),0_int64),"paged order")
-                end do
-                done = done+used
-            end do
-            call require(.not. allocated(r%frames),"paged stream close")
-        end associate
-    end subroutine
-
     subroutine check_water_fill()
         type(memory_request) :: needs
         type(snapshot) :: host
@@ -375,24 +239,27 @@ contains
         use angular_contractions, only: reset_density_epochs, begin_density_epoch
         use contraction_budget, only: cache_budget,policy,density_policy,cache_local_ranks
         use mcp_density_contractions, only: plan_density_epoch
+        use fixed_orbital_flags, only: is_orbital_fixed
         type(mpi_comm) :: cache_domain
         integer :: report_mode
         allocate(angular_input%file%blocks(1))
+        angular_input%file%header%orbital_count = 3
+        is_orbital_fixed = .false.
         angular_input%file%header%rank = rank
         angular_input%file%header%rank_count = n
         angular_input%file%header%segment_capacity = 1
         associate(b=>angular_input%file%blocks(1))
             b%data_offset = 8
             b%directory_offset = 8
-            b%block_end = 48
+            b%block_end = 40
             if (rank == 0) then
                 b%group_count = 1
                 b%contribution_count = 1
                 b%sparse_positions = 3
                 b%local_columns = 2
-                b%data_offset = 24
-                b%directory_offset = 40
-                b%block_end = 96
+                b%data_offset = 16
+                b%directory_offset = 72
+                b%block_end = 112
             end if
         end associate
         call reset_density_epochs(parallel=.true.)
@@ -400,10 +267,10 @@ contains
         call open_memory_domain(cache_domain,report_mode,policy%mode,policy%cap,merge(1,0,density_policy == 'direct'))
         call begin_density_epoch()
         call plan_density_epoch(cache_domain)
-        call require(cache_budget == merge(92,48,rank == 0) .or. cache_budget == 0,'per-rank density budget')
+        call require(cache_budget == merge(240,48,rank == 0) .or. cache_budget == 0,'per-rank density budget')
         call plan_density_epoch(cache_domain,'slurm')
-        call require(cache_budget == merge(92,48,rank == 0),'unverified job retains group table')
-        call require(cache_local_ranks == n,'density pressure recheck domain')
+        call require(cache_budget == merge(240,48,rank == 0),'unverified job retains group table')
+        call require(cache_local_ranks == n,'contraction grant domain')
         call close_memory_domain(cache_domain)
         deallocate(angular_input%file%blocks)
     end subroutine

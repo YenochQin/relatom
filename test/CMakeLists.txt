@@ -170,7 +170,7 @@ if(TARGET mpi_module)
                 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.mpi_memory_budget> ${MPIEXEC_POSTFLAGS})
             set_tests_properties(mpi_memory_budget_${ranks} PROPERTIES TIMEOUT 30 PROCESSORS ${ranks}
                 WORKING_DIRECTORY "${memory_test_dir}"
-                ENVIRONMENT_MODIFICATION "RELATOM_MEMORY_POLICY=unset:;SLURM_MEM_PER_CPU=unset:"
+                ENVIRONMENT_MODIFICATION "RELATOM_MEMORY_POLICY=unset:;RELATOM_POTENTIAL_INDEX=unset:;SLURM_MEM_PER_CPU=unset:"
                 ENVIRONMENT "SLURM_JOB_ID=123;SLURM_MEM_PER_NODE=4096;RELATOM_MEMORY_REPORT=${memory_report};OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;TMPDIR=${memory_test_dir};RELATOM_CONTRACTION_MIB=1;RELATOM_DENSITY_MODE=block")
         endforeach()
     endif()
@@ -355,13 +355,23 @@ if(Python3_Interpreter_FOUND)
             ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp" LABELS "f2018_unit;f2018_mpi")
     endif()
     if(TARGET rangular_support)
+        add_executable(test.potential_index potential_index_probe.f90)
+        target_link_libraries_Fortran(test.potential_index PRIVATE rmcdhf_common core relatom_base)
+        add_test(NAME potential_group_index COMMAND "${CMAKE_COMMAND}" -E env
+            --unset=RELATOM_POTENTIAL_INDEX $<TARGET_FILE:test.potential_index>)
+        set_tests_properties(potential_group_index PROPERTIES TIMEOUT 30)
         add_executable(test.windowed_csc rangular/windowed_csc_probe.f90)
         target_link_libraries_Fortran(test.windowed_csc PRIVATE rangular_support rmcdhf_common core relatom_base)
-        file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp/windowed-csc")
-        add_test(NAME windowed_csc_segments COMMAND test.windowed_csc)
-        set_tests_properties(windowed_csc_segments PROPERTIES TIMEOUT 30
-            WORKING_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp/windowed-csc"
-            ENVIRONMENT "RELATOM_ANGULAR_WINDOW_POWER=1")
+        add_test(NAME windowed_csc_segments COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_compact.py" $<TARGET_FILE:test.windowed_csc>)
+        set_tests_properties(windowed_csc_segments PROPERTIES TIMEOUT 60
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+        add_executable(test.windowed_boundary rangular/windowed_boundary_probe.f90)
+        target_link_libraries_Fortran(test.windowed_boundary PRIVATE rangular_support rmcdhf_common core relatom_base)
+        add_test(NAME windowed_csc_boundaries COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_boundaries.py" $<TARGET_FILE:test.windowed_boundary>)
+        set_tests_properties(windowed_csc_boundaries PROPERTIES TIMEOUT 300
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1;RELATOM_ANGULAR_WINDOW_POWER=1")
         add_executable(test.solver_memory solver_memory_probe.f90)
         target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core relatom_base)
         add_test(NAME solver_memory COMMAND "${Python3_EXECUTABLE}"
@@ -379,29 +389,6 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
         set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")
-        set_source_files_properties(rangular/angular_budget_probe.f90 rangular/angular_pool_probe.f90
-            PROPERTIES Fortran_PREPROCESS ON)
-        add_executable(test.angular_pool rangular/angular_pool_probe.f90)
-        add_executable(test.angular_budget rangular/angular_budget_probe.f90)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-            foreach(probe IN ITEMS test.angular_budget test.angular_pool)
-                target_sources(${probe} PRIVATE angular_cache_allocation.c)
-                target_compile_definitions(${probe} PRIVATE CACHE_WRAP_MALLOC)
-                target_link_options(${probe} PRIVATE "LINKER:--wrap=malloc")
-            endforeach()
-        endif()
-        target_link_libraries_Fortran(test.angular_budget PRIVATE rangular_support core relatom_base)
-        target_link_libraries_Fortran(test.angular_pool PRIVATE rangular_support core relatom_base)
-        add_test(NAME angular_pool COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_pool.py"
-            $<TARGET_FILE:test.angular_pool> $<TARGET_FILE:test.angular_budget>)
-        set_tests_properties(angular_pool PROPERTIES TIMEOUT 120 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
-        add_executable(test.angular_staging rangular/angular_staging_probe.f90)
-        target_link_libraries_Fortran(test.angular_staging PRIVATE rangular_support core relatom_base)
-        add_test(NAME angular_staging COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_angular_staging.py" $<TARGET_FILE:test.angular_staging>
-            $<TARGET_FILE:test.angular_budget>)
-        set_tests_properties(angular_staging PROPERTIES TIMEOUT 120 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_executable(test.angular_diagnostics rangular/angular_diagnostics_probe.f90)
         target_link_libraries_Fortran(test.angular_diagnostics PRIVATE rangular_support core relatom_base)
         add_test(NAME angular_diagnostics COMMAND "${Python3_EXECUTABLE}"
@@ -567,7 +554,7 @@ if(Python3_Interpreter_FOUND)
                 add_test(NAME spin-angular_lbl_reuse
                     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_lbl_angular.py"
                     $<TARGET_FILE_DIR:spin-angular> --mpiexec "${MPIEXEC_EXECUTABLE}" --numproc-flag=${MPIEXEC_NUMPROC_FLAG})
-                set_tests_properties(spin-angular_lbl_reuse PROPERTIES TIMEOUT 180 PROCESSORS 4 LABELS "f2018_io;f2018_mpi")
+                set_tests_properties(spin-angular_lbl_reuse PROPERTIES TIMEOUT 420 PROCESSORS 4 LABELS "f2018_io;f2018_mpi")
             endif()
             add_test(NAME spin-angular_pair_coefficients
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_pair_coefficients.py"

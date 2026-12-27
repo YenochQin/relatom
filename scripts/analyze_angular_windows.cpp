@@ -151,7 +151,7 @@ static T field(const std::array<char,N>& bytes, size_t offset) {
 }
 
 struct Block {
-    u64 positions, groups, count, sparse, data, directory, end;
+    u64 columns, positions, groups, count, sparse, data, directory, end;
     std::array<char,24> symmetry;
 };
 
@@ -201,9 +201,9 @@ static Shard inspect(const fs::path& path) {
         std::array<char,88> entry;
         read_at(in, 184 + j * 88, entry.data(), entry.size());
         auto b = [&](size_t off) { return field<u64>(entry, off); };
-        Block x{b(32), b(40), b(48), b(56), b(64), b(72), b(80), {}};
+        Block x{b(24), b(32), b(40), b(48), b(56), b(64), b(72), b(80), {}};
         std::copy_n(entry.begin(), 24, x.symmetry.begin());
-        const u64 n = b(8), columns = b(24);
+        const u64 n = b(8), columns = x.columns;
         require(n && n <= q(120) && b(16) <= n && (i(176) || !b(16)) &&
                 columns == (n <= s.rank ? 0 : 1 + (n - 1 - s.rank) / s.ranks), "invalid column partition");
         require(columns <= x.positions && x.positions < INT32_MAX && (columns || !x.positions) &&
@@ -287,6 +287,7 @@ struct Histogram {
 struct Stats {
     u64 positions = 0, groups = 0, contributions = 0, windows = 0, runs = 0;
     u64 dictionary = 0, directory = 0, packed_directory = 0, structure = 0;
+    u64 physical_structure = 0, wide_windows = 0;
     u64 peak_count = 0, peak_groups = 0;
     Histogram hist;
     Traffic all;
@@ -301,6 +302,8 @@ struct Stats {
         directory += b.directory;
         packed_directory += b.packed_directory;
         structure += b.structure;
+        physical_structure += b.physical_structure;
+        wide_windows += b.wide_windows;
         peak_count = std::max(peak_count,b.peak_count);
         peak_groups = std::max(peak_groups,b.peak_groups);
         hist.merge(b.hist);
@@ -311,21 +314,23 @@ struct Stats {
 };
 
 struct Window {
-    u64 count = 0, groups = 0, mask = 0, extended = 0;
+    u64 count = 0, groups = 0, mask = 0, extended = 0, introduced = 0;
     unsigned used = 0;
+    bool wide(u64 discovered) const { return groups && discovered >= (1u << 21); }
+    u64 directory_bytes(u64 discovered) const {
+        return wide(discovered) ? 8*groups : align8(4*(groups+extended));
+    }
 };
 
 // Each tile has just one unfinished physical segment. A bit denotes one selection.
 // Charge each touched segment once even across groups and channel boundaries.
 struct Layout {
     unsigned power, capacity, packed_width;
-    bool narrow;
     vector<Window> tiles;
     Stats stats;
     u64 start = 0;
     Layout(unsigned p, unsigned cap, const Shard& s, const Block& b, size_t masks)
-        : power(p), capacity(cap), packed_width(p && p <= 24 ? 3 : 4),
-          narrow(p && b.groups < (1u << 21)) {
+        : power(p), capacity(cap), packed_width(p && p <= 24 ? 3 : 4) {
         u64 size = p ? u64(1) << p : u64(1) << 31;
         const u64 k = (b.positions + size - 1) / size;
         require(k <= 1000000, "too many windows per rank/block, increase --powers");
@@ -335,6 +340,9 @@ struct Layout {
         stats.groups = b.groups;
         stats.windows = k;
         stats.structure = b.data - b.sparse;
+        // All full row lists are even. Only the column table and last window
+        // can need padding, independently of each other.
+        stats.physical_structure = p ? align8(4*(b.columns+1)) + align8(4*b.positions) + 16*k : stats.structure;
         if (p) stats.dictionary = 8 * (b.groups + s.channels + 1);
         else stats.directory = stats.packed_directory = b.end - b.directory;
     }
@@ -348,9 +356,10 @@ struct Layout {
         w.mask = 0;
     }
 
-    void append(size_t index, u64 n, u64 mask) {
+    void append(size_t index, u64 n, u64 mask, bool first) {
         auto& w = tiles[index];
         ++w.groups;
+        w.introduced += first;
         w.count += n;
         w.extended += n > 2047;
         stats.hist.record(n);
@@ -364,17 +373,22 @@ struct Layout {
     }
 
     void finish(const Block& b) {
+        u64 discovered = 0;
         for (auto& w : tiles) {
             if (w.used) flush(w);
+            discovered += w.introduced;
             stats.contributions += w.count;
             stats.runs += w.groups;
             stats.peak_count = std::max(stats.peak_count,w.count);
             stats.peak_groups = std::max(stats.peak_groups,w.groups);
             if (!power) continue;
-            require(w.count <= UINT32_MAX, "window needs wide counts, reduce --powers");
+            require(w.count < INT32_MAX && 2*w.groups <= INT32_MAX, "window too large, reduce --powers");
             stats.directory += 8*w.groups;
-            stats.packed_directory += narrow ? align8(4*(w.groups+w.extended)) : 8*w.groups;
+            // Already emitted windows retain their compact directories.
+            stats.packed_directory += w.directory_bytes(discovered);
+            stats.wide_windows += w.wide(discovered);
         }
+        require(discovered == b.groups, "lost dictionary keys");
         require(stats.contributions == b.count, "lost contributions");
         if (!power) require(stats.runs == b.groups && stats.all.bytes == b.directory-b.data,
                             "source payload accounting mismatch");
@@ -422,7 +436,7 @@ static vector<Layout> analyze(const Shard& s, const Block& b, const Options& o) 
         if (begin >= end || end > b.count || (channels[channel] != g && labels[g-1] >= labels[g]))
             throw std::runtime_error("invalid offsets or key order in group " + to_string(g+1));
         const u64 mask = selection(labels[g],channel,s,request);
-        layouts.back().append(0,end-begin,mask);
+        layouts.back().append(0,end-begin,mask,true);
         u32 previous = 0;
         for (size_t l = 0; l < last; ++l) layouts[l].start = begin;
         for (u64 j = begin; j < end;) {
@@ -442,7 +456,7 @@ static vector<Layout> analyze(const Shard& s, const Block& b, const Options& o) 
                 if (j != begin && (changed >> o.powers.front())) {
                     for (size_t l = 0; l < last && (changed >> layouts[l].power); ++l) {
                         auto& a = layouts[l];
-                        a.append(previous >> a.power,j-a.start,mask);
+                        a.append(previous >> a.power,j-a.start,mask,a.start == begin);
                         a.start = j;
                     }
                 }
@@ -451,7 +465,7 @@ static vector<Layout> analyze(const Shard& s, const Block& b, const Options& o) 
         }
         for (size_t l = 0; l < last; ++l) {
             auto& a = layouts[l];
-            a.append(previous >> a.power,end-a.start,mask);
+            a.append(previous >> a.power,end-a.start,mask,a.start == begin);
         }
     }
     require(next == b.directory, "source segment offset mismatch");
@@ -482,20 +496,25 @@ struct Report {
         summary << "rank,block,window_positions,positions,contributions,global_groups,windows,local_groups,"
                    "mean_length,p50,p90,p99,max_length,singleton_fraction,groups_per_key,"
                    "max_window_contributions,max_window_groups,structure_B,dictionary_B,directory_B,"
-                   "packed_directory_B,payload_B,packed_payload_B,body_B,packed_body_B\n";
+                   "packed_directory_B,payload_B,packed_payload_B,body_B,packed_body_B,"
+                   "wide_windows,physical_structure_B,physical_body_B\n";
         reads << "rank,block,window_positions,request,segments,hit_segments,segment_fraction,"
                  "payload_B,hit_B,byte_fraction,packed_payload_B,packed_hit_B,packed_byte_fraction\n";
         lengths << "block,window_positions,length,groups,contributions\n";
-        windows << "rank,block,window_positions,window,positions,contributions,groups,mean_length,over_2047\n";
+        windows << "rank,block,window_positions,window,positions,contributions,groups,mean_length,over_2047,"
+                   "new_keys,keys_so_far,wide,packed_directory_B\n";
     }
     void detail(u32 rank, size_t block, const Layout& a) {
         if (!a.power) return;
         const u64 width = u64(1) << a.power;
+        u64 discovered = 0;
         for (size_t i = 0; i < a.tiles.size(); ++i) {
             const Window& w = a.tiles[i];
+            discovered += w.introduced;
             windows << rank << ',' << block << ',' << width << ',' << i+1 << ','
                     << std::min(width,a.stats.positions-i*width) << ',' << w.count << ',' << w.groups
-                    << ',' << fraction(w.count,w.groups) << ',' << w.extended << '\n';
+                    << ',' << fraction(w.count,w.groups) << ',' << w.extended << ',' << w.introduced
+                    << ',' << discovered << ',' << w.wide(discovered) << ',' << w.directory_bytes(discovered) << '\n';
         }
     }
     void row(const string& rank, const string& block, u64 width, const Stats& a) {
@@ -519,7 +538,12 @@ struct Report {
                 << a.structure << ',' << a.dictionary << ',' << a.directory << ',' << a.packed_directory << ','
                 << a.all.bytes << ',' << a.all.packed << ','
                 << a.structure+a.dictionary+a.directory+a.all.bytes << ','
-                << a.structure+a.dictionary+a.packed_directory+a.all.packed << '\n';
+                << a.structure+a.dictionary+a.packed_directory+a.all.packed << ',' << a.wide_windows << ',';
+        if (width <= (1u << 23))
+            summary << a.physical_structure << ',' << a.physical_structure+a.dictionary+a.packed_directory+a.all.packed;
+        else
+            summary << ','; // Exploratory powers outside the production writer's range.
+        summary << '\n';
         for (size_t k = 0; k < a.hit.size(); ++k) {
             const auto& t = a.hit[k];
             reads << key << (k ? to_string(o.required[k-1]) : "required") << ','

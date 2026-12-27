@@ -61,7 +61,7 @@ Cd-114 SrDT-SS3pf 偶宇称 AS6，共 2,117,069 个 CSF，75 条轨道，四块�
 `20 × 6,709,248 + 72 = 134,185,032` B。全部帧头尾共 317,592 B。四列主体加帧头尾恰为 591,890,176,152 B。
 第 3、4 块正式稀疏区另占 22.55、32.38 GiB，含列端点和对齐。
 
-在[现有页池](../../src/apps/spin-angular/common/angular_page_pool.f90)下，设某 rank 生成 N 条，
+在[现有页池](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)下，设某 rank 生成 N 条，
 授权为 G，页池给拼接和排序等保留 R。遍历结束时，未写出的记录必须全部留在页池中。
 忽略页头、目录、空槽及帧头尾，至少外排 `max(0, 20N − (G − R))` B。若保持满帧，逐 rank 将此值
 除以 134,184,960 向上取整，再乘实际帧长。最后在同一块内求和。下表第 3、4 块按时间先后执行。

@@ -2,28 +2,17 @@
 from itertools import combinations_with_replacement
 import os
 from pathlib import Path
-import struct
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_angular_sparse_storage import BLOCK, FOOTER, HEADER, parse_file
+from test_angular_sparse_storage import make_shard, parse_file
 
 
 def fixture(empty: bool) -> bytes:
-    groups = int(not empty)
-    sparse = struct.pack("<6i", 0, 1, 3, 1, 1, 2)
-    directory = struct.pack("<5q", 0, groups, groups, groups, 0)
-    if groups:
-        directory += struct.pack("<qi4x", 1, 217)
-    payload = struct.pack("<i4xd", 2, 0.125) if groups else b""
-    start = HEADER.size + BLOCK.size
-    end = start + len(sparse) + len(directory) + len(payload)
-    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
-                         42, 1, 2, 2, 2, 0, HEADER.size, end, 1e-10, 0, 1)
-    block = BLOCK.pack(0, 1, 2, 0, 2, 3, groups, groups, start, start + len(sparse), end - len(directory), end)
-    return header + block + sparse + payload + directory + FOOTER.pack(end + 24, 42, b"ANG-DONE")
+    groups = [] if empty else [(31, 217, [(2, 0.125)])]
+    return make_shard([(2, [0, 1, 3], [1, 1, 2], groups)], orbitals=2)
 
 
 def quartet_fixture(slots: tuple[int, ...]) -> bytes:
@@ -31,20 +20,7 @@ def quartet_fixture(slots: tuple[int, ...]) -> bytes:
     # supplies 1 and the two symmetric positions cancel the factor 1/(2q).
     a, b, c, d = slots
     label = ((a * 215 + c) * 215 + b) * 215 + d
-    sparse = struct.pack("<6i", 0, 1, 3, 1, 1, 2)
-    directory = struct.pack("<6qi4x", 0, 0, 0, 1, 0, 1, label)
-    start = HEADER.size + 2 * BLOCK.size
-    blocks = bytearray()
-    data = bytearray()
-    for two_j, weight in ((0, 0.5), (2, -0.125)):
-        payload = struct.pack("<i4xd", 2, weight)
-        end = start + len(sparse) + len(directory) + len(payload)
-        blocks.extend(BLOCK.pack(two_j, 1, 2, 0, 2, 3, 1, 1, start, start + len(sparse), end - len(directory), end))
-        data.extend(sparse + payload + directory)
-        start = end
-    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
-                         42, 2, 4, 3, 2, 0, HEADER.size, start, 1e-10, 0, 1)
-    return header + blocks + data + FOOTER.pack(start + 24, 42, b"ANG-DONE")
+    return make_shard([(2, [0, 1, 3], [1, 1, 2], [(33, label, [(2, weight)])]) for weight in (0.5, -0.125)])
 
 
 def check_quartets(binary: Path, path: Path) -> None:
@@ -91,7 +67,7 @@ def main(binary: Path) -> None:
             if case == "truncated":
                 data.pop()
             elif case in ("bad-magic", "rank", "flags", "position"):
-                data[{"bad-magic": 0, "rank": 88, "flags": 176, "position": -96}[case]] ^= 8
+                data[{"bad-magic": 0, "rank": 88, "flags": 176, "position": -80}[case]] ^= 8
             if case != "missing":
                 path.write_bytes(data)
             valid = case in ("valid", "empty")
@@ -101,9 +77,10 @@ def main(binary: Path) -> None:
                 env = os.environ | {"RELATOM_MEMORY_POLICY": "auto", "RELATOM_DENSITY_MODE": "block",
                                     "RELATOM_MEMORY_REPORT": "detail"}
                 env.pop("RELATOM_CONTRACTION_MIB", None)
+                env.pop("RELATOM_POTENTIAL_INDEX", None)
                 paths = subprocess.run([binary, "paths"], cwd=root, capture_output=True, text=True, timeout=15, env=env)
                 assert paths.returncode == 0, paths.stderr + paths.stdout
-                assert "mode=direct mapped=T" in paths.stderr and "mode=direct mapped=F" in paths.stderr
+                assert "group table to on-demand replay" in paths.stderr
             for budget in ("64", "0") if valid else ("64",):
                 result = subprocess.run([binary, case], cwd=root, capture_output=True, text=True, timeout=15,
                                         env=os.environ | {"RELATOM_CONTRACTION_MIB": budget, "RELATOM_MEMORY_POLICY": "auto"})

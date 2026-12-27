@@ -1,31 +1,19 @@
 """Two independent two-CSF blocks, one T group each, no atomic solvers."""
 import os
-import struct
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from test_angular_sparse_storage import BLOCK, FOOTER, HEADER, parse_file
+from test_angular_sparse_storage import make_shard, parse_file
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from analyze_angular_profile import memory_report
 
 
 def fixture() -> bytes:
-    sparse = struct.pack("<6i", 0, 1, 3, 1, 1, 2)
-    directory = struct.pack("<6qi4x", 0, 1, 1, 1, 0, 3, 217)
-    offset = HEADER.size + 2 * BLOCK.size
-    entries, records = bytearray(), bytearray()
-    for index in range(2):
-        payload = b"".join(struct.pack("<i4xd", 2, x) for x in (0.125, -0.25, 0.5))
-        data = offset + len(sparse) + len(payload)
-        entries += BLOCK.pack(2 * index, 1, 2, 0, 2, 3, 1, 3, offset, offset + len(sparse), data, data + len(directory))
-        records += sparse + payload + directory
-        offset = data + len(directory)
-    header = HEADER.pack(b"ANG-CSFS", bytes(range(32)).hex().encode(), HEADER.size, 88, 1, 1, 0, 1, 215, 1,
-                         42, 2, 4, 3, 2, 0, HEADER.size, offset, 1e-10, 0, 1)
-    return header + entries + records + FOOTER.pack(offset + FOOTER.size, 42, b"ANG-DONE")
+    groups = [(31, 217, [(2, value) for value in (0.125, -0.25, 0.5)])]
+    return make_shard([(2, [0, 1, 3], [1, 1, 2], groups)] * 2)
 
 
 def main(binary: Path) -> None:
@@ -39,17 +27,19 @@ def main(binary: Path) -> None:
         for mode in ("block", "direct"):
             env["RELATOM_DENSITY_MODE"] = mode
             result = subprocess.run([binary, "fixture"], cwd=root, env=env, text=True, capture_output=True, timeout=30)
-            assert result.returncode == 0, result.stderr + result.stdout
-            assert "mode=direct mapped=T" in result.stderr and "mode=direct mapped=F" in result.stderr
-            assert ("mode=block" in result.stderr) == (mode == "block")
+            # The temporary directory disappears on failure. Keep the raw record in CTest's log.
+            print(mode, result.stdout.strip(), result.stderr, sep="\n", flush=True)
+            assert result.returncode == 0, result.returncode
             assert "real EOL bits verified" in result.stdout
             assert "67200108" in result.stdout.split()
-            if "map fault injected" in result.stdout:
-                assert "column map allocation failed, using lookup" in result.stderr
             log = root / f"{mode}.log"
             log.write_text(result.stderr)
             events = memory_report([log])["events"]
             lifetimes = [row for row in events if row["stage"] == "cache_lifetime"]
+            assert len(lifetimes) == 7, lifetimes
+            for row in lifetimes:
+                assert row["batch_records"] == 1 and row["segment_B"] == 12, row
+                assert row["lookup_B"] + row["bitmap_B"] == row["optional_peak_B"], row
             assert lifetimes[0]["table_uses"] == 2 and lifetimes[0]["probes"] == 2
             assert lifetimes[0]["used_B"] == lifetimes[0]["table_B"] == 120
             assert lifetimes[6]["replays"] == 2 and lifetimes[6]["probes"] == 2
@@ -60,12 +50,13 @@ def main(binary: Path) -> None:
                     assert row["reads"] == row["sparse_B"] == row["directory_B"] == row["payload_B"] == 0
                 else:
                     assert row["reads"] == 6 and row["payload_B"] == 96, row
-                    assert row["sparse_B"] % 24 == 0 and row["directory_B"] % 56 == 0, row
-            print(mode, result.stdout.strip(), result.stderr, sep="\n")
+                    assert row["sparse_B"] % 48 == 0 and row["directory_B"] % 8 == 0, row
         env.update(RELATOM_DENSITY_MODE="block", RELATOM_CONTRACTION_MIB="0")
         subprocess.run([binary, "zero"], cwd=root, env=env, check=True, timeout=30)
         env["RELATOM_CONTRACTION_MIB"] = "64"
-        result = subprocess.run([binary], cwd=root, env=env, capture_output=True, text=True, check=True, timeout=30)
+        result = subprocess.run([binary], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+        print("EAL", result.stdout.strip(), result.stderr, sep="\n", flush=True)
+        result.check_returncode()
         log = root / "eal.log"
         log.write_text(result.stderr)
         lifetimes = [row for row in memory_report([log])["events"] if row["stage"] == "cache_lifetime"]

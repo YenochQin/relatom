@@ -1,5 +1,5 @@
 module angular_solver_input
-    use angular_reader, only: angular_dataset, angular_group
+    use angular_reader, only: angular_dataset
     use csf_descriptor_reader, only: descriptor_block_label
     use atomic_calculation_state, only: electron_count
     use first_order_csf_cutoffs, only: first_order_csf_cutoff
@@ -7,7 +7,7 @@ module angular_solver_input
     use orbital_csf_basis, only: csf_count, orbital_count
     implicit none (type, external)
     private
-    public :: angular_input, install_angular_metadata, angular_group
+    public :: angular_input, install_angular_metadata
     public :: mcp_diagonal_only, mcp_first_order_perturbation
     type(angular_dataset) :: angular_input
 contains

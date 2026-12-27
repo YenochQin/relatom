@@ -87,10 +87,11 @@ contains
         integer, intent(out) :: status
         character(*), intent(out) :: message
         integer(int8) :: bytes(16384)
-        integer :: first, n
+        integer(int64) :: first
+        integer :: n
         status = 0
-        do first=1,size(values),size(bytes)/4
-            n = min(size(values)-first+1,size(bytes)/4)
+        do first=1,size(values,kind=int64),size(bytes)/4
+            n = int(min(size(values,kind=int64)-first+1,size(bytes,kind=int64)/4))
             read(unit,pos=offset+4_int64*(first-1)+1,iostat=status,iomsg=message) bytes(:4*n)
             if (status /= 0) return
             if (.not.little_endian) call reverse_words(bytes(:4*n),4)

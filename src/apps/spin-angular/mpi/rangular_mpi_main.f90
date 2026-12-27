@@ -12,7 +12,7 @@ program rangular_mpi_main
     use angular_output, only: angular_writer, angular_parent
     use mpi_mcp_calculation_input, only: angular_shard_path, open_angular_shards
     use angular_parent_input, only: open_parent, read_reuse_choice
-    use angular_sort_budget, only: read_sort_policy, sort_policy, read_seal_mode
+    use angular_sort_budget, only: read_sort_policy, sort_policy
     use mpi_memory_budget, only: open_memory_domain, close_memory_domain
     use mpi_f08, only: mpi_comm, mpi_barrier, mpi_comm_world, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
@@ -60,7 +60,6 @@ program rangular_mpi_main
     character(len=8):: block_labels(maximum_input_symmetry_blocks)
     type(mpi_angular_input_options) :: input_options
     type(sort_policy) :: policy
-    integer :: seal_mode
     type(mpi_comm) :: memory_domain
     integer :: barrier_status, report_mode
     character(:), allocatable :: path
@@ -68,7 +67,7 @@ program rangular_mpi_main
     type(terminal_report) :: report
     type(angular_writer) :: output
     character(state_name_length+1) :: state_name
-    integer(int64) :: program_start_count, stage_start_count
+    integer(int64) :: program_start_count, stage_start_count, completion_start
     character(len=16) :: input_format_name
     call parse_mpi_angular_options(input_options)
     startup_directory = " "
@@ -82,8 +81,7 @@ program rangular_mpi_main
         input_files=angular_startup_files(""))
     report = report_for_rank(mpi_rank, mpi_process_count)
     policy = read_sort_policy()
-    seal_mode = read_seal_mode(policy)
-    call open_memory_domain(memory_domain,report_mode,policy%mode,policy%cap,variant=seal_mode)
+    call open_memory_domain(memory_domain,report_mode,policy%mode,policy%cap)
     call read_mpi_state_name(state_name)
     call read_mpi_state_settings("Use zero-first partition from CSF header? (y/n)", use_zero_first_partition)
     reuse_previous_layer = .false.
@@ -145,31 +143,40 @@ program rangular_mpi_main
         if (allocated(reuse%blocks)) reuse%block = reuse%blocks(symmetry_block_index)
         ! Plan 0024 [block-entry] This detail snapshot lies between the load and coefficient-buffer timers.
         call angular_snapshot("loaded_csf",mpi_rank,symmetry_block_index,resident_csf_bytes())
-        call compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy, &
-            seal_mode)
+        call compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy)
     end do
     call close_memory_domain(memory_domain)
     if (allocated(reuse%blocks)) call reuse%dataset%close()
     stage_start_count = stage_clock()
     call output%prepare_completion()
+    completion_start=stage_clock()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Prepare angular shards")
+    call record_stage("formal_prepare_wait",0,completion_start,storage="mpi")
     call output%finish()
+    completion_start=stage_clock()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Complete angular shards")
+    call record_stage("formal_seal_wait",0,completion_start,storage="mpi")
     call output%publish()
     call angular_snapshot("published",mpi_rank,0)
+    completion_start=stage_clock()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Publish angular shards")
+    call record_stage("formal_publish_wait",0,completion_start,storage="mpi")
+    completion_start=stage_clock()
     block
         use angular_reader, only: angular_dataset
         type(angular_dataset) :: published
         call open_angular_shards(published,output%path,symmetry_block_count)
         call output%verify_publication(published)
     end block
+    call record_stage("formal_reopen_verify",0,completion_start,storage="formal")
     call angular_snapshot("verified",mpi_rank,0)
+    completion_start=stage_clock()
     call mpi_barrier(mpi_comm_world,barrier_status)
     if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Verify published angular shards")
+    call record_stage("formal_verify_wait",0,completion_start,storage="mpi")
     call record_stage("directory_and_publish",0,stage_start_count,output%group_count,storage="ANG-CSFS")
     call close_angular_record_trace()
     call close_mpi_angular_input(input_options)

@@ -85,19 +85,19 @@ CPU 持续空等是重要故障信号，最终按相同科学结果下的端到�
    新记录含列号、位置、标签与系数，共 20 B。LBL 父层前缀单列，未新增贡献也可能需要输出父层组。
 2. [排序入口](../../src/apps/spin-angular/common/angular_sort_budget.f90)仍计算 `20(C+5)` 的容量。
    有效 `auto` 使用字节授权建池，日志中的 `channel_capacity` 仅作旧模型对照。
-   [连续数组路径](../../src/apps/spin-angular/common/coefficient_staging.f90)仍用于固定策略、报告对照及特定回退。
+   [连续数组路径](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90)仍用于固定策略、报告对照及特定回退。
    用当前 `fixed` 不能复原旧程序的整帧两路归并。
-3. [页池](../../src/apps/spin-angular/common/angular_page_pool.f90)的 `acquire` 首先复用空闲页。
+3. [页池](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)的 `acquire` 首先复用空闲页。
    新页增长按最多 64 MiB 一次的本地复核收紧。空间不足时同步进入 `drain`，拼接连续前缀、稳定排序、写帧，
    校验后才归还页。单批主体上限 128 MiB，48 rank 同时排空可提交约 6 GiB。这是并发情景，不能当作一次设备写入。
    主线程在此等待时，所属 rank 的 CSF 遍历也停止。
 4. `pair_generation_and_buffering` 计时结束后先调 `pool%seal`。第一阶段把已有外排前缀的尾部全部分批写出。
    第二阶段才尝试把其他通道拼成等长驻留数组，不足时继续排空。`trim_idle` 释放空闲页，
    不保证进程立即降低 RSS。此时 CSF 与计算核缓冲尚未释放。
-5. 随后释放共享 CSF 和计算核缓冲，完成列端点交接，调用[归并预算](../../src/apps/spin-angular/common/angular_merge_budget.f90)。
+5. 随后释放共享 CSF 和计算核缓冲，完成列端点交接，调用[归并预算](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_merge_budget.f90)。
    I8 此刻才知道可复用的工作区。此前已经写出的尾部无法通过归并重新授权撤回。
-6. [有序流](../../src/apps/spin-angular/common/angular_runs.f90)按相邻源区间归并。
-   [分组写者](../../src/apps/spin-angular/common/angular_group_sort.f90)按通道调用 `next` 和 `emit`，
+6. [有序流](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)按相邻源区间归并。
+   [分组写者](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)按通道调用 `next` 和 `emit`，
    合入 LBL 后由[正式写者](../../src/apps/spin-angular/common/angular_output.f90)写位置与系数及尾部目录。
    正式记录主体仍需约 `12N` B，另有稀疏行、列末端、目录、对齐和发布。应分别计量初排、物化、正式分片及校验。
 
@@ -111,9 +111,9 @@ CPU 持续空等是重要故障信号，最终按相同科学结果下的端到�
 无法由这一瞬间的进程占比推出持续 1% 的 CPU 利用率、具体受阻文件或设备饱和时间。
 
 按源码标记 `Plan 0024 [pool-spill]` 追踪两条写入路径。
-[页池](../../src/apps/spin-angular/common/angular_page_pool.f90)在没有可复用页且无法增长时，
+[页池](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_page_pool.f90)在没有可复用页且无法增长时，
 由配对线程同步执行 `acquire → drain → pack_prefix → runs%append`。
-[临时帧写者](../../src/apps/spin-angular/common/angular_runs.f90)完成稳定排序、写帧和位置检查后才归还页并记录批次。
+[临时帧写者](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)完成稳定排序、写帧和位置检查后才归还页并记录批次。
 写调用受阻时该 rank 停止生成贡献。批次计时包含拼接和排序，既不单独测量写调用，也不表示设备已经完成写回。
 此外，[稀疏行写者](../../src/apps/spin-angular/common/angular_columns.f90)在遍历中将行号写入未发布分片，
 这部分字节不计入临时流，可能与外排流共享写回资源。
@@ -421,8 +421,8 @@ SLURM 只有配额而无同域用量时不按整机扩张。未知硬约束不�
   编译器、MPI、数学库、线程绑定、文件系统、设备、可见限制、并发负载和启动脏页。
   计时、详细诊断、峰值采样分开，沿用[原验收矩阵](../reviews/evidence-0125-cd-as6-memory.md#6-原验收矩阵与完成条件)
   的轮换配对原则。报告每对差值、中位数、范围与缺测。单次历史观测只用于定位。
-- [ ] **先合成。** 从[页池](../../test/rangular/angular_pool_probe.f90)、[暂存](../../test/rangular/angular_staging_probe.f90)、
-  [写出](../../test/rangular/angular_budget_probe.f90)、[收缩](../../test/angular_cache_probe.F90)、
+- [ ] **先合成。** 从[页池](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_pool_probe.f90)、[暂存](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_staging_probe.f90)、
+  [写出](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/angular_budget_probe.f90)、[收缩](../../test/angular_cache_probe.F90)、
   [求解器](../../test/test_solver_memory.py)和 [MPI 授权](../../test/mpi_memory_budget_probe.f90)探针扩展。
   覆盖早热晚冷、压力突变、空列、连续块重复、父子 cgroup、共享与私有截断、最小工作集及少 1 B、溢出、
   跨窗同键、短尾、错误目录、低磁盘、分配失败和中断。检查串行及 1、2、4 rank，失败一致且无挂起。
@@ -452,7 +452,8 @@ SLURM 只有配额而无同域用量时不按整机扩张。未知硬约束不�
 按[作业 175 生成、176 修正预检后求解](../reviews/evidence-0131-angular-windowed-csc.md#77-作业-177-的程序用时与分片长度)合计，
 作业 177 的 SCF 耗时缩短 18.76%，两阶段合计缩短 52.60%。两次求解的最终 `.mix` 和 `.wfn` 摘要分别一致。
 后续分开定位第 4 块写窗延迟及用表阶段的势系数开销。后者平均占本次求解总用时的 35.36%。
-按[测试机验收步骤](../reviews/evidence-0131-angular-windowed-csc.md#7-实验实现与测试机验收)先检查跨窗收缩顺序，
+以 `a341cc5b` 和作业 177 为对照，先按[分窗验收清单](../reviews/evidence-0131-angular-windowed-csc.md#9-后续改造与验收)
+复核紧凑文件、跨窗收缩顺序、宽目录与 MPI LBL 复用。新增路径待测试机验收，保留全局分组默认值。
 再对照 $2^{20}$ 与 $2^{21}$ 的实际排序峰值和端到端用时。
 
 **当前顺序。** 先分解已完成的写入，再用相同四列记录做 [I12 后端对照](#临时排序流的写入后端)。
@@ -472,7 +473,7 @@ SLURM 只有配额而无同域用量时不按整机扩张。未知硬约束不�
 [稀疏列查找](../../src/lib/core/angular_sparse_storage.f90)的 `sparse_position_column`
 返回满足 `ends(j)<p≤ends(j+1)` 的本地列 `j`，其中 `ends(1)=0`。
 [现有读者](../../src/lib/core/angular_reader.f90)用 `rank+1+(j−1)×rank_count` 恢复全局列。
-[稳定排序](../../src/apps/spin-angular/common/angular_runs.f90)按标签散布，列号只随记录搬运。
+[稳定排序](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)按标签散布，列号只随记录搬运。
 
 **结论限于位置可逆。** [写出器](../../src/apps/spin-angular/common/angular_output.f90)现在以原列号检查本 rank 归属、
 位置区间及 T 通道禁用列末对角位置。反查得到的列号天然满足区间条件，不能发现原始列号与位置曾不一致。
@@ -588,7 +589,7 @@ E、F 若需改变物理帧距，给 B、D 各加一份同布局对照。用只�
 
 #### 文件所有权、对齐和完成条件
 
-1. **统一持有文件。** [临时流](../../src/apps/spin-angular/common/angular_runs.f90)创建后立即解链。
+1. **统一持有文件。** [临时流](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)创建后立即解链。
    C 后端应从创建起持有 fd，负责定位、读写、长度检查和关闭，保留私有路径、独占创建及异常清理。
    不从 Fortran unit 猜 fd，不依赖重新打开已解链路径。Fortran 的 `POS` 从 1 开始，C 偏移从 0 开始。
    以受检的 64 位运算转换，保留文件空间和描述符预检。

@@ -22,6 +22,7 @@ from spin_angular_compare import Dataset, compare
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 from test_angular_sparse_storage import parse_file
 from test_rmcdhf_mcp_paths import ANSWERS, execute, make_basis
+from windowed_lbl import check_chain
 
 
 def check_files(work: Path, ranks: int) -> None:
@@ -51,6 +52,7 @@ def split(rcsfs: str, root: Path, descriptor: Path, header: Path, spaces: tuple[
 
 
 def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
+    os.environ.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
     rcsfs = os.environ.get("RCSFS_TEST_CLI") or shutil.which("rcsfs")
     assert rcsfs, "set RCSFS_TEST_CLI to an rcsfs with csfs-split and match-csfs"
 
@@ -101,10 +103,21 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         check_files(chain, ranks)
         if ranks == 1:
             shard = chain / "mpi_000.spin-angular"
-            expected = generation_independent_hash(shard)
-            for answer in ("s", ""):
-                execute(program, chain, f"as1\nn\n{answer}\n", name="compatibility")
-                assert generation_independent_hash(shard) == expected
+            expected = shard.read_bytes()
+            for reply in ("s\n", "\n", "yes\n"):
+                execute(program, chain, "as1\nn\n" + reply, name="bad-choice", failure="Expected n or y for LBL reuse")
+                assert shard.read_bytes() == expected
+            # Redirect stdin inside the rank. Some MPI launchers do not forward EOF.
+            (chain / "missing-choice.in").write_text("as1\nn\n")
+            redirect = (
+                "import os, sys\n"
+                "with open('missing-choice.in', 'rb') as answers:\n"
+                "    os.dup2(answers.fileno(), 0)\n"
+                "os.execv(sys.argv[1], sys.argv[1:])\n"
+            )
+            rank_input = [*program[:-1], sys.executable, "-c", redirect, program[-1]]
+            execute(rank_input, chain, name="missing-choice", failure="Missing LBL reuse choice")
+            assert shard.read_bytes() == expected
         for layer in (2, 3):
             previous = sum(n * (n + 1) // 2 for n in Dataset(chain).ncfs)
             answers = f"as{layer}\nn\ny\n"
@@ -113,9 +126,9 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
                 path = broken / "mpi_000.spin-angular"
                 with path.open("r+b") as stream:
                     stream.seek(84)
-                    stream.write(struct.pack("<i", 0))
+                    stream.write(struct.pack("<i", 1))
                 payload = path.read_bytes()
-                execute(program, broken, answers, name="retired-order", failure="requires canonical order")
+                execute(program, broken, answers, name="retired-order", failure="Global CSC is no longer supported")
                 assert path.read_bytes() == payload
             if layer == 2 and ranks == 2:
                 execute(command("spin-angular", 1), chain, answers, name="layout", failure="Incompatible rank")
@@ -136,6 +149,8 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
                     shard = parse_file(chain / "mpi_001.spin-angular")
                     assert any(block["local_columns"] == 0 for block in shard["blocks"])
             print(f"MPI {ranks} AS{layer}: {previous} pairs reused, identical to full MPI")
+        check_chain(root / f"windows-{ranks}", binaries, [mpiexec, numproc_flag, str(ranks)], ranks,
+                    layers, ["as1", "as2", "as3"], power=1)
 
     # Optimize 1s in the parent. Import it into the child and estimate only missing orbitals.
     pool = root / "pool"
@@ -168,6 +183,8 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
         assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
         outputs.append([(work / ("lblnew" + suffix)).read_bytes() for suffix in (".initial.wfn", ".mix", ".wfn")])
     assert outputs[0] == outputs[1], "changed fixed-iteration result after orbital transfer"
+    check_chain(root / "window-scf", binaries, [mpiexec, numproc_flag, "2"], 2, pool, ["lblold", "lblnew"],
+                power=20, scf_answers=ANSWERS.replace("case", "lblnew"))
 
 
 if __name__ == "__main__":

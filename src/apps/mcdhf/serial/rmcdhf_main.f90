@@ -35,6 +35,7 @@ program rmcdhf_main
     use rmcdhf_summary_file, only: open_summary_file
     use angular_solver_input, only: angular_input
     use angular_verification, only: open_verification, close_verification
+    use potential_index_profile, only: open_potential_profile,close_potential_profile
     use connect_mcp_files_interface, only: connect_mcp_files
     use load_csf_basis_data_interface, only: load_csf_basis_data
     use read_scf_options_interface, only: read_scf_options
@@ -109,6 +110,7 @@ program rmcdhf_main
         if (verify_requested .and. timings_filename(basename_start:) == trim(state_name)//".spin-angular.bits") &
             error stop "Timings conflict with verification output"
         call open_solver_profile(timings_filename)
+        call open_potential_profile(trim(state_name)//".spin-angular","new")
     end if
     if (snapshots%replay=="") call check_orbital_output(calculation_files%orbitals, writing_initial=.false.)
     if (snapshots%replay/="") then
@@ -175,6 +177,7 @@ program rmcdhf_main
     ! Report elapsed time.
 
     call close_verification()
+    call close_potential_profile()
     call angular_input%close()
     call close_solver_profile()
     call finish_run_timer (start_clock_count)

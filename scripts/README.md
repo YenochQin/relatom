@@ -34,6 +34,11 @@
 - [analyze_angular_windows.cpp](analyze_angular_windows.cpp) 以 C++17 流式读取规范的 `ANG-CSFS` 分片。
   一次位置扫描比较多个窗宽的局部组长、目录字节和轨道筛选的整段覆盖，可对照 MCDHF 建表日志。
   构建、独立夹具和测试机运行命令见[证据 0131](../docs/reviews/evidence-0131-angular-windowed-csc.md#4-测试机运行)。
+- [check_windowed_as6.py](check_windowed_as6.py) 对照[作业 177 清单](windowed_as6_177.json)只读核对分片统计、
+  SCF 逐轮日志及输入输出摘要。支持回传归档和测试机目录。详见[分窗验收](../docs/reviews/evidence-0131-angular-windowed-csc.md#9-后续改造与验收)。
+- [run_as6_potential.py](run_as6_potential.py) 仅运行一次 MCDHF，直接复用作业 177 的 48 个原始分片。
+  [Slurm 入口](as6_potential.sbatch)从测试包根目录提交。[汇总工具](analyze_as6_potential.py)配对势系数和用表记录，
+  按轮次、轨道和 rank 提供时间与计数。运行和判据见[分片复测](../docs/reviews/evidence-0131-angular-windowed-csc.md#10-作业-177-分片复测)。
 
 ## SCF 周期离线筛查
 

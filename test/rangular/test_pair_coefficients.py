@@ -109,7 +109,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
     full = generate(root / "full-serial", [str(args.serial)], descriptor, "y\n")
     first_order = generate(root / "first-order-serial", [str(args.serial)], descriptor, "n\n" + cutoffs)
     validate_restriction(full, first_order)
-    for mode, reference, mpi_answer in (("full", full, "n\n"), ("first-order", first_order, "y\n")):
+    for mode, reference, mpi_answer in (("full", full, "n\nn\n"), ("first-order", first_order, "y\n")):
         assert reference.ncfs == tuple(map(len, blocks))
         validate_phases(reference)
         for ranks in (1, 2, 4):

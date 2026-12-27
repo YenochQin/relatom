@@ -1,17 +1,22 @@
 ! One global column, with all ranks participating in collective metadata validation.
 program sparse_empty_rank
     use iso_fortran_env, only: int64
-    use angular_sparse_storage, only: angular_sparse_header, angular_sparse_block, write_angular_sparse_file
-    use angular_reader, only: angular_dataset, angular_threshold
+    use angular_output, only: angular_writer, angular_parent
+    use angular_window_prefix, only: import_window_prefix
+    use angular_sort_budget, only: slot_bytes
+    use angular_columns, only: sparse_columns
+    use angular_window_writer, only: window_builder
+    use angular_reader, only: angular_dataset
     use mpi_mcp_calculation_input, only: open_angular_shards, angular_shard_path
-    use grasp_parameters, only: orbital_index_radix
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_comm_world, mpi_init, mpi_comm_rank, mpi_comm_size, mpi_finalize
     implicit none (type, external)
-    type(angular_sparse_header) :: header
-    type(angular_sparse_block) :: block
+    type(angular_writer) :: writer
+    type(angular_parent) :: parent
+    integer(int64) :: grant
+    type(sparse_columns) :: columns
+    type(window_builder) :: tiles
     type(angular_dataset) :: shard
     integer :: status, owned
-    character(512) :: message
     character(:), allocatable :: path
 
     call mpi_init(status)
@@ -19,34 +24,36 @@ program sparse_empty_rank
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
     path = angular_shard_path(".",".")
     owned = merge(1,0,mpi_rank == 0)
-    header%basis_sha256 = repeat("b",64)
-    header%rank = mpi_rank
-    header%rank_count = mpi_process_count
-    header%orbital_radix = orbital_index_radix
-    header%orbital_count = 1
-    header%electron_count = 2
-    header%csf_count = 1
-    header%block_count = 1
-    header%segment_capacity = 1
-    header%order_kind = 1
-    header%max_multipole_rank = 1
-    header%angular_convention = 1
-    header%cutoff = angular_threshold
-    block%parity = 1
-    block%csf_count = 1
-    block%local_columns = owned
-    block%sparse_positions = owned
-    allocate(block%column_ends(owned+1),block%row_indices(owned),block%labels(0),block%positions(0),block%coefficients(0))
-    block%column_ends = 0
-    block%column_ends(owned+1) = owned
-    block%row_indices = 1
-    block%channel_offsets = [0_int64,0_int64,0_int64,0_int64]
-    block%group_offsets = [0_int64]
-    call write_angular_sparse_file(path,header,[block],status,message)
-    if (status /= 0) error stop trim(message)
+    call writer%open(path,mpi_rank,mpi_process_count,42_int64,0,1,2,1,[1],0,repeat("b",64))
+    call writer%begin_block(1,1,1,0)
+    call tiles%start(writer%header,writer%current,1,1048576_int64,columns,writer%stream)
+    if (owned == 1) call columns%append(1,1,1)
+    call columns%finish(owned)
+    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+    call writer%close_block()
+    call writer%prepare_completion()
+    call writer%finish()
+    call writer%publish()
+    ! Reuse the sole column with the minimum generation grant on empty ranks.
+    parent%block = 1
+    parent%orbitals = [1]
+    call open_angular_shards(parent%dataset,path,1)
+    path = path//".next"
+    call writer%open(path,mpi_rank,mpi_process_count,43_int64,0,1,2,1,[1],0,repeat("b",64))
+    call writer%begin_block(1,1,1,0)
+    grant = merge(4194304_int64,slot_bytes(3),owned==1)
+    call tiles%start(writer%header,writer%current,1,grant,columns,writer%stream)
+    call import_window_prefix(tiles,writer,parent,columns)
+    call parent%dataset%close()
+    call columns%finish(owned)
+    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+    call writer%close_block()
+    call writer%prepare_completion()
+    call writer%finish()
+    call writer%publish()
     call open_angular_shards(shard,path,1)
     call shard%select_block(1)
-    if (shard%current%sparse_positions /= owned .or. any(shard%current%column_ends /= block%column_ends) .or. &
+    if (shard%current%sparse_positions /= owned .or. any(shard%current%column_ends /= [0,columns%ends]) .or. &
         any(shard%current%row_indices /= 1)) error stop "sparse ownership"
     call shard%close()
     call mpi_finalize(status)

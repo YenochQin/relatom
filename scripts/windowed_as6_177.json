@@ -1,0 +1,69 @@
+{
+  "job": 177,
+  "relatom": "a341cc5b32dd7b475c0e87dcb74b6e83cfedee36",
+  "workspace": "990b9a23cae39281574dead95ba7556cd22784c6",
+  "package": "relatom-windowed-csc-0131-fix1.tar.gz",
+  "package_sha256": "f09d80f4065b23774d5476ab10326a5deb7cf6f0109c64cd32a55e9939293921",
+  "manifest_sha256": "19c803bfc491a2bf4fb9d5f885d0e58de4d5609a4111734d436c8fdc991ed855",
+  "report_sha256": "9321f433f37d37efdab91cc5247f8aaad664b99b77ea97e44e0fdee97bba7057",
+  "files": {
+    "state": "srdt_ss3pf_e_as6",
+    "mpi": true,
+    "ranks": 48,
+    "threads": 1,
+    "sha256": {
+      "scf.in": "2aee044460f46e9643c140ad9ea91de07d5c8175626dc5237a5f04ff4778b2c4",
+      "nucleus.nml": "23cfe436c6c1a2193ddbf36b663c04355af5e678aa07b131ddc1be1193d043e8",
+      "srdt_ss3pf_e_as6.initial.wfn": "bdbb296f0c60e798357a29f0b4c4c3a0b822b17c402a2bc0cb0ff415443127e3",
+      "srdt_ss3pf_e_as6.mix": "4a6c94e41409f9aee367da567ed4638713706bd65ef14093925abe6017f66047",
+      "srdt_ss3pf_e_as6.wfn": "8475dc50c55b1d96e7002ff399b167f319b57b4b92c34e2e1c62cc433c30e825"
+    }
+  },
+  "shards": {
+    "ranks": 48,
+    "blocks": 4,
+    "order_kind": 120,
+    "segment_capacity": 65536,
+    "interaction_flags": 0,
+    "angular_convention": 1,
+    "basis_sha256": "ab6faea6bf0bb02d22373dc50597efe9ce80e0132292dfa33fbe3f026c3a91a7",
+    "groups": 252652364,
+    "contributions": 64751478273,
+    "file_bytes": 803050126440,
+    "body_bytes": 803050099560
+  },
+  "generation": {
+    "windows": 17239,
+    "payload_B": 712266321728,
+    "directory_B": 18901501304,
+    "sparse_B": 71882276528,
+    "sort_run_B": 0,
+    "merge_B_per_direction": 0
+  },
+  "saved_run": {
+    "generation_id": 2040293770068725,
+    "orbital_count": 75,
+    "block_csf_counts": [158236, 451793, 682697, 824343],
+    "scf_seconds": 6468.821578009054,
+    "potential_seconds_per_epoch": 67.28,
+    "group_seconds_per_epoch": 60.75041867614522,
+    "stored_groups_per_epoch": 135514659,
+    "constraints_per_epoch": 12,
+    "orbital_baseline": {
+      "75": {"name": "11s", "group_s": 1.8819103111801472, "potential_s": 2.4771391515110293},
+      "72": {"name": "10p", "group_s": 4.075465075405025, "potential_s": 4.603542394816176},
+      "71": {"name": "10p-", "group_s": 1.2102125630208334, "potential_s": 1.6053707825067403},
+      "74": {"name": "10d", "group_s": 6.733633827186274, "potential_s": 7.355391293615196},
+      "73": {"name": "10d-", "group_s": 3.892551580322917, "potential_s": 4.424080021789216},
+      "65": {"name": "9f", "group_s": 8.051890790244485, "potential_s": 8.683010986292892},
+      "64": {"name": "9f-", "group_s": 6.584754879194854, "potential_s": 7.164189000588235},
+      "67": {"name": "9g", "group_s": 7.465150696572917, "potential_s": 8.128035579816176},
+      "66": {"name": "9g-", "group_s": 7.786861949219364, "potential_s": 8.421363422873775},
+      "69": {"name": "9h", "group_s": 5.735782309477941, "potential_s": 6.415769541942402},
+      "68": {"name": "9h-", "group_s": 7.332204694320466, "potential_s": 7.9993453189583335}
+    },
+    "request_order": [75, 72, 71, 74, 73, 65, 75, 64, 67, 66, 69, 68, 75, 72, 71, 74, 73, 65, 64, 67, 66, 69, 68]
+  },
+  "iterations": 34,
+  "scf_section_sha256": "38c228af0b4de36e0f5749e092ce654b2e24656b6a9c9f926e16a6161e6006f4"
+}

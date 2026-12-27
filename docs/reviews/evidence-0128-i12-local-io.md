@@ -7,7 +7,7 @@
 ## 1. 测试边界
 
 - 源码基于 `042aa0b` 加 [0126 工作树](evidence-0126-angular-memory-redesign.md)和后续注释。
-  [angular_runs.f90](../../src/apps/spin-angular/common/angular_runs.f90) 原件 SHA-256 为
+  [angular_runs.f90](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90) 原件 SHA-256 为
   `9bb243cc82c0ac658ffd4bdaf85f8993db6d0c02a88e37e27e1e82f51422adcf`。
   独立副本沿用变长帧目录、Fortran 稳定基数排序、帧头尾与顺序检查、多路归并和末轮直出。
   在帧读写处分流，保留 A 的 Fortran 无格式流语句。C 后端直接持有私有文件描述符。各 rank 各开一个新文件并立即解链。

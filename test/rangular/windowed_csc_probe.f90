@@ -3,8 +3,10 @@ program windowed_csc_probe
     use iso_fortran_env, only: int64, real64
     use grasp_parameters, only: radix => orbital_index_radix
     use angular_output, only: angular_writer
+    use rangular_profile, only: open_stage_profile,close_stage_profile
     use angular_columns, only: sparse_columns
     use angular_window_writer, only: window_builder
+    use angular_window_storage, only: pack_window_directory,slot_limit
     use angular_solver_input, only: angular_input
     use angular_window_operations, only: window_result, evaluate_windows
     use scf_iteration_state, only: level_average_weights
@@ -13,10 +15,16 @@ program windowed_csc_probe
     type(sparse_columns) :: columns
     type(window_builder) :: tiles
     type(window_result) :: sums
-    integer :: p, i
+    integer :: p, i, words(4),field
     integer, parameter :: small=(radix+1)*(radix*radix+1), large=2*small
     real(real64), parameter :: big=2.0_real64**55
 
+    ! A negative compact *word* (all bits set) must remain a one-word run.
+    ! The wide marker belongs only to the fourth window header field.
+    words=[slot_limit,2047,1,2048]
+    call pack_window_directory(words,2,slot_limit,field)
+    if (field/=3 .or. any(words(:3)/=[-1,1,2048])) error stop "Bad compact boundary"
+    call open_stage_profile("writer.csv")
     call writer%open("probe.spin-angular",0,1,1_int64,0,1,2,2,[5],0,repeat("a",64))
     writer%header%segment_capacity=128
     call writer%begin_block(1,5,1,0)
@@ -45,6 +53,7 @@ program windowed_csc_probe
     call writer%prepare_completion()
     call writer%finish()
     call writer%publish()
+    call close_stage_profile()
 
     allocate(level_average_weights(5))
     level_average_weights=1
@@ -62,7 +71,76 @@ program windowed_csc_probe
     if (transfer(sums%absolute(2),0_int64)/=transfer(2*big,0_int64)) error stop "Bad absolute sum"
     call angular_input%close()
     deallocate(level_average_weights)
+    call check_phase()
 contains
+    ! The first window ends inside column 2. The T group spans all three
+    ! windows. A single orbital phase change flips just two off-diagonals.
+    subroutine check_phase()
+        use iso_fortran_env, only: int8
+        use orbital_csf_basis, only: csf_subshell_occupations
+        use hamiltonian_symmetry_blocks, only: csf_counts_by_block,eigenvector_counts_by_block
+        use symmetry_block_offsets, only: csf_offsets_by_block,eigenvalue_offsets_by_block,mixing_offsets_by_block
+        use eigenstate_expansions, only: csf_mixing_coefficients
+        use sparse_density, only: configure_density,density_policy
+        integer, parameter :: row(6)=[1,1,2,1,2,3],col(6)=[1,2,2,3,3,3]
+        integer, parameter :: phases(2,3)=reshape([0,0,1,0,1,2],[2,3])
+        real(real64), parameter :: expected(3)=[-3.5_real64,-0.5_real64,-3.5_real64]
+        integer :: j
+        call configure_density()
+        call writer%open("phase.spin-angular",0,1,2_int64,0,1,2,2,[3],0,repeat("b",64))
+        call writer%begin_block(1,3,1,0)
+        call tiles%start(writer%header,writer%current,1,1048576_int64,columns,writer%stream)
+        do j=1,6
+            call columns%append(col(j),row(j),j)
+            select case(j)
+            case(2)
+                call tiles%append(columns,2,1,j,31,radix+2,2.0_real64)
+            case(3)
+                call tiles%append(columns,2,2,j,33,small,-4.0_real64)
+            case(4,5)
+                call tiles%append(columns,3,row(j),j,31,radix+2,merge(4.0_real64,8.0_real64,j==4))
+            end select
+            if (columns%pending==tiles%width) &
+                call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+        end do
+        call columns%finish(6)
+        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+        call writer%close_block()
+        call writer%prepare_completion()
+        call writer%finish()
+        call writer%publish()
+
+        allocate(csf_counts_by_block(1),eigenvector_counts_by_block(1),csf_subshell_occupations(2,3))
+        allocate(csf_offsets_by_block(1),eigenvalue_offsets_by_block(1),mixing_offsets_by_block(1))
+        allocate(csf_mixing_coefficients(3),level_average_weights(3))
+        csf_counts_by_block=3
+        eigenvector_counts_by_block=1
+        csf_offsets_by_block=0
+        eigenvalue_offsets_by_block=0
+        mixing_offsets_by_block=0
+        csf_subshell_occupations=reshape([2_int8,0_int8,1_int8,1_int8,0_int8,2_int8],[2,3])
+        csf_mixing_coefficients=[0.5_real64,0.25_real64,-0.5_real64]
+        level_average_weights=1
+        call angular_input%open("phase.spin-angular",0,1,1)
+        call angular_input%select_block(1)
+        do j=1,3
+            call evaluate_windows(1,sums,no_clock,1,eol=.true.,required=[.true.,.false.], &
+                flips=phases(:,j),absolute=.true.)
+            if (transfer(sums%values(1),0_int64)/=transfer(expected(j),0_int64) .or. &
+                transfer(sums%values(2),0_int64)/=transfer(-0.25_real64,0_int64) .or. &
+                transfer(sums%absolute(1),0_int64)/=transfer(4.5_real64,0_int64)) error stop "EOL phase mismatch"
+            if ((sums%density_bytes==0).neqv.(density_policy=="direct")) error stop "Incorrect density path"
+        end do
+        level_average_weights=[0.25_real64,0.5_real64,0.25_real64]
+        call evaluate_windows(1,sums,no_clock,1,eol=.false.,required=[.true.,.true.])
+        if (transfer(sums%values(1),0_int64)/=transfer(0.0_real64,0_int64) .or. &
+            transfer(sums%values(2),0_int64)/=transfer(-2.0_real64,0_int64)) error stop "AL mismatch"
+        call angular_input%close()
+        deallocate(csf_counts_by_block,eigenvector_counts_by_block,csf_subshell_occupations)
+        deallocate(csf_offsets_by_block,eigenvalue_offsets_by_block,mixing_offsets_by_block)
+        deallocate(csf_mixing_coefficients,level_average_weights)
+    end subroutine
+
     real(real64) function no_clock()
         no_clock=0
     end function

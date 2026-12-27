@@ -247,7 +247,7 @@ $$
 
 B 原型基于 A 提交 `4a7cae5`。当时默认 `GRASP_ANGULAR_BATCH=0` 保留原暂存。
 设置为 1–65536 时启用[逐块列构建器](../../src/apps/spin-angular/common/angular_columns.f90)
-和[分通道暂存](../../src/apps/spin-angular/common/coefficient_staging.f90)。两端在原配对循环为每对保留一个位置，
+和[分通道暂存](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90)。两端在原配对循环为每对保留一个位置，
 列末对角触发列结束。串行按三角上界预判能否一次写出 MC2 组合记录，超出行号预算则报告并走旧通道 30。
 MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最后回填列末端。父层前缀也按段验证与传输。
 
@@ -255,7 +255,7 @@ MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最�
   初次超出容量时才新建私有流文件。每批写序号、有效长度和四个有效数组切片。封口时写尾批、总数和批数，
   回读直接填入旧堆排序数组，检查头、序号、长度、记录总数、尾标和文件边界。成功回读后关闭删除。
   失败时不发布 MPI 分片，保留现场。串行沿用 MC2 原有直接写出约定，重试用干净目录。
-- [容量与故障夹具](../../test/rangular/test_angular_staging.py) 检查 1、3、256、1024、4096、16384、65536，
+- [容量与故障夹具](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_staging.py) 检查 1、3、256、1024、4096、16384、65536，
   包括部分溢出、零条、整批前后、空 rank、跨段前缀和 11 种异常。
   早期 MC2 串行排序及 GMCPIDX1 双 rank 对照记录保留在历史提交，当前验收见第 7.5 节。
 - B 原型的合成回归不证明 D 实际溢出时的行为。原型条目记录当时实现，当前路径以第 5 节为准。
@@ -289,7 +289,7 @@ MPI 预留列末端区，在现有未发布分片中顺序写入行号段，最�
   超过 2 GiB 的稀疏元数据和最大局部位置检查；底层流式段读取接口与 `angular_sparse_storage` 测试已接入 CMake。
 - D1b 取消。生成器直接从已加载的 V3 描述符和当前交互设置取得元数据，逐块保存零阶截止。
 - [x] D2 已接入[共享写者](../../src/apps/spin-angular/common/angular_output.f90)、
-  [堆排序与父层合并](../../src/apps/spin-angular/common/angular_group_sort.f90)和
+  [堆排序与父层合并](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)和
   [分段读取器](../../src/lib/core/angular_reader.f90)。两端直接访问新文件，缺失、损坏或错基组时失败。
   MPI 保留同 rank 布局的相邻层复用。旧版预制列及来源凭据选项退出生成器。
 
@@ -660,10 +660,10 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
   MPI 对照分片排序标识。父子 1→1 直接拼接经验证的前缀，不再生成原序子层。
   0→1 在轨道严格递增映射后，逐组用原位置作键，按下述同一算法重排。跨批保留上一个位置，
   同组位置相等则要求用 `n` 和模式 1 重算父层。当前入口不接受外部发射次序证明。
-- [生成器](../../src/apps/spin-angular/common/angular_group_sort.f90)先检查每通道输入位置非递减，再对正整数标签做四轮 8 位稳定基数排序，
+- [生成器](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_group_sort.f90)先检查每通道输入位置非递减，再对正整数标签做四轮 8 位稳定基数排序，
   以固定 256 个计数槽替代动态标签散列表，计时名 `sort_stable_order`。
   两端直接使用各通道 `appended` 的 i64 计数，只有驻留批次进入整数组窄接口。
-- [有序段](../../src/apps/spin-angular/common/angular_runs.f90)按实际帧宽 `B` 限制每路条数。
+- [有序段](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)按实际帧宽 `B` 限制每路条数。
   不超过 B 时留在内存。超过后逐批排序，完整批及尾批使用私有无标记流。每批头记录块、通道、
   源区间、输出偏移、贡献数、批内组数和字节长度，另有尾标。每批 `72+20n` B，按偏移定位，不保留段表。
   两路按源区间顺序归并，相等时取左路，奇数尾段原样传递。每轮在两个文件之间交替，
@@ -680,7 +680,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
   `group_lookups` 计追加和转置时按贡献查组的逻辑次数，`peak_index_words` 与 `peak_position_words`
   分别计单批辅助索引和位置的逻辑元素峰值，`tail_slots` 为累计空槽。
   Python 读入完整证据，计时只含批内构建，不能据此推断 Fortran 端到端时间或进程 RSS。
-- [x] 手动运行 [angular_staging](../../test/rangular/test_angular_staging.py)，核对容量 1、恰好装满、
+- [x] 手动运行 [angular_staging](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/test/rangular/test_angular_staging.py)，核对容量 1、恰好装满、
   多轮奇数尾段、重复键、负零、损坏头和尾部多写。
 - [ ] 大文件边界按第 6.6 节另验。
 - [ ] 原序文件隔离重排实验仍可独立运行。上面的直接对照没有使用该副本。

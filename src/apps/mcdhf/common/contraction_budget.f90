@@ -6,15 +6,16 @@ module contraction_budget
     use memory_budget, only: checked_add, checked_product, remaining, mib, unlimited
     use memory_snapshot, only: observation
     use angular_solver_input, only: angular_input
+    use grasp_parameters, only: max_orbitals
+    use fixed_orbital_flags, only: is_orbital_fixed
+    use potential_group_index, only: configure_potential_index, index_demand, index_mode
     use angular_reader_memory, only: reader_layout,measure_reader,reader_arrays
-    use angular_sparse_storage, only: sparse_segment_length
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
     private
     public :: allocate_group_storage
-    public :: configure_density, measure_cache, apply_cache_grant, plan_serial_cache, density_bytes, map_bytes
+    public :: configure_density, measure_cache, apply_cache_grant, plan_serial_cache
     type, public :: cache_requirements
-        integer(int64) :: shadow_workspace=0
         integer(int64) :: groups=0, table=0, workspace=0, peak=0, demand=0
     end type
     type(memory_policy), public, protected :: policy
@@ -31,6 +32,7 @@ contains
         cache_local_ranks = 1
         parallel_cache = .false.
         if (present(parallel)) parallel_cache = parallel
+        call configure_potential_index()
         policy = read_memory_policy('RELATOM_CONTRACTION_MIB',.true.)
         call get_environment_variable('RELATOM_DENSITY_MODE',value,status=status)
         if (status == 1) value = 'block'
@@ -42,106 +44,47 @@ contains
         if (cache_budget == unlimited) cache_budget = merge(0_int64,64*mib,policy%mode == auto_policy)
     end subroutine
 
-    pure integer(int64) function density_bytes(positions) result(bytes)
-        integer(int64), intent(in) :: positions
-        integer(int64) :: words
-        words = positions/64+merge(1,0,mod(positions,64_int64) /= 0)
-        bytes = checked_product(8_int64,checked_add(positions,words))
-    end function
-
-    pure integer(int64) function map_bytes(positions,window) result(bytes)
-        integer(int64), intent(in) :: positions,window
-        bytes = checked_product(4_int64,checked_add(positions,window))
-    end function
-
     subroutine measure_cache(read_capacity,needs)
         integer, intent(in) :: read_capacity
         type(cache_requirements), intent(out) :: needs
-        integer :: block
-        integer(int64) :: channels,n,structure,directory,segment,decode,optional_peak,window,extra
-        integer(int64) :: resident,retained_segment,read_peak,masks,initial_segment
+        integer :: block,orbitals,columns
+        integer(int64) :: channels,masks,optional_peak,extra
         type(reader_layout) :: layout
         if (read_capacity < 1) call fail_file_io('Contraction budget',0,'Invalid read window')
         associate(h=>angular_input%file%header)
             channels = h%max_multipole_rank+2
-            n = min(read_capacity,h%segment_capacity)
             masks = 2_int64*h%orbital_count*(storage_size(.true.)/8)
         end associate
-        if (angular_input%file%header%order_kind/=1) n=0 ! physical segment is in contraction_work
-        resident = 0
-        if (angular_input%block > 0) resident = angular_input%current%data_offset-angular_input%current%sparse_offset
-        if (angular_input%file%header%order_kind/=1) resident=reader_arrays()
-        retained_segment = 0
-        if (allocated(angular_input%values)) retained_segment = 12*size(angular_input%values,kind=int64)
-        initial_segment = retained_segment
-        optional_peak = 0
-        ! Keep the historical authorization as the control. The current
-        ! trailing-directory model is reported independently below.
+        ! Each block replaces the previous dictionary. A complete physical segment
+        ! and its encoded bytes are already counted in the window workspace.
         do block = 1,size(angular_input%file%blocks)
             associate(b=>angular_input%file%blocks(block))
                 needs%groups = checked_add(needs%groups,b%group_count)
-                if (angular_input%file%header%order_kind/=1) then
-                    layout=measure_reader(block)
-                    if (density_policy=="direct") layout%contraction_work=layout%assembly_work+8*b%group_count
-                    needs%peak=max(needs%peak,layout%decode,layout%arrays+layout%contraction_work)
-                    cycle
-                end if
-                ! During decode the encoded region coexists with its arrays.
-                structure = b%directory_offset-b%sparse_offset
-                directory = b%data_offset-b%directory_offset
-                segment = min(int(angular_input%file%header%segment_capacity,int64),b%contribution_count)
-                decode = sparse_segment_length(segment)
-                read_peak = max(2*structure,structure+2*directory)+retained_segment
-                read_peak = max(read_peak,structure+directory+12*segment+decode)
-                needs%peak = max(needs%peak,read_peak)
-                retained_segment = max(retained_segment,12*segment)
-                if (b%group_count == 0 .or. b%sparse_positions == 0) cycle
-                window = min(n,b%contribution_count)
-                extra = map_bytes(b%sparse_positions,window)
-                if (density_policy == 'block') extra = max(extra,density_bytes(b%sparse_positions))
-                optional_peak = max(optional_peak,extra)
+                layout = measure_reader(block)
+                if (density_policy == "direct") layout%contraction_work = layout%assembly_work+8*b%group_count
+                needs%peak = max(needs%peak,layout%decode,layout%arrays+layout%contraction_work)
             end associate
         end do
-        needs%workspace = checked_add(remaining(needs%peak,resident+initial_segment),12*n+masks)
-        if (memory_report_mode() == 2) then
-            if (angular_input%file%header%order_kind/=1) then
-                needs%shadow_workspace=needs%workspace
-            else
-                needs%shadow_workspace=replay_workspace(12*n+masks,initial_segment)
-            end if
-        end if
-        needs%peak = checked_add(needs%peak,12*n+masks)
+        needs%workspace = checked_add(remaining(needs%peak,reader_arrays()),masks)
+        needs%peak = checked_add(needs%peak,masks)
+        optional_peak = 0
         needs%table = checked_add(checked_product(12_int64,needs%groups), &
             checked_product(16*channels,size(angular_input%file%blocks,kind=int64)))
+        ! Indexes are built after the last block's temporary density has been released.
+        ! The actual coverage (including requested frozen orbitals) is checked at allocation.
+        if (index_mode/="scan" .and. needs%groups>0) then
+            if (angular_input%file%header%orbital_count<1 .or. angular_input%file%header%orbital_count>max_orbitals) &
+                call fail_file_io("Contraction budget",0,"Invalid orbital count for potential index")
+            orbitals=int(angular_input%file%header%orbital_count)
+            columns=max(1,count(.not.is_orbital_fixed(:orbitals)))
+            extra=index_demand(needs%groups,orbitals,columns)
+            if (extra>=0) optional_peak=max(optional_peak,extra)
+        end if
         needs%demand = checked_add(needs%table,optional_peak)
         if (min(needs%demand,needs%workspace) < 0) call fail_file_io('Contraction budget',0,'Byte count overflow')
         if (policy%cap /= unlimited) needs%demand = min(needs%demand,policy%cap)
         if (policy%mode /= auto_policy .and. policy%cap == unlimited) needs%demand = min(needs%demand,64*mib)
     end subroutine
-
-    ! Bound a complete scan. Skipped groups can leave a previous segment
-    ! resident. The old segment is not live during a new segment decode.
-    integer(int64) function replay_workspace(window,initial_segment) result(bytes)
-        integer(int64), intent(in) :: window,initial_segment
-        integer(int64) :: peak,retained,live
-        type(reader_layout) :: layout
-        integer :: block
-
-        live = reader_arrays()+initial_segment
-        peak = live
-        retained = initial_segment
-        do block = 1,size(angular_input%file%blocks)
-            layout = measure_reader(block)
-            if (layout%decode < 0) then
-                bytes = layout%decode
-                return
-            end if
-            if (block /= 1 .or. angular_input%block /= 1) peak = max(peak,layout%decode+retained)
-            peak = max(peak,layout%arrays+layout%segment+layout%encoded)
-            retained = max(retained,layout%segment)
-        end do
-        bytes = checked_add(window,remaining(peak,live))
-    end function
 
     ! Allocate only the full table. A partial allocation cannot become a cache hit.
     subroutine allocate_group_storage(needs,labels,values,bounds,success)
@@ -174,8 +117,7 @@ contains
             cache_budget = max(0_int64,min(needs%demand,grant))
         end if
         if (memory_report_mode() == 2) write(error_unit,'(*(g0))') 'memory stage=replay_model rank=', &
-            angular_input%file%header%rank,' legacy_B=',needs%workspace, &
-            ' modeled_B=',trim(observation(needs%shadow_workspace)),' reader_arrays_B=',reader_arrays()
+            angular_input%file%header%rank,' workspace_B=',needs%workspace,' reader_arrays_B=',reader_arrays()
         if (report_cache) write(error_unit,'(*(g0))') 'memory stage=contraction rank=',angular_input%file%header%rank, &
             ' workspace_B=',needs%workspace,' table_B=',needs%table,' demand_B=',needs%demand, &
             ' grant_B=',trim(observation(grant)),' applied_B=',cache_budget,' source=',trim(source), &

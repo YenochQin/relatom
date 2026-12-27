@@ -35,7 +35,7 @@ class MpiDescriptorTests(unittest.TestCase):
 
     def execute(
         self, label: str, ranks: int, options: list[str], *,
-        interactive_input: str = "n\n", default_text: bool = False,
+        interactive_input: str = "n\nn\n", default_text: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], Path]:
         directory = self.root / label
         directory.mkdir()
@@ -61,7 +61,7 @@ class MpiDescriptorTests(unittest.TestCase):
 
     def successful_run(
         self, label: str, ranks: int, options: list[str], *,
-        interactive_input: str = "n\n", default_text: bool = False,
+        interactive_input: str = "n\nn\n", default_text: bool = False,
     ) -> Path:
         result, directory = self.execute(
             label, ranks, options, interactive_input=interactive_input, default_text=default_text
@@ -113,7 +113,7 @@ class MpiDescriptorTests(unittest.TestCase):
             basic_blocks(), zero_order_counts=[1, 2, 2],
         )
         full = self.successful_run(
-            "full", 2, ["--csf-descriptors", str(parquet_path)], interactive_input="n\n"
+            "full", 2, ["--csf-descriptors", str(parquet_path)], interactive_input="n\nn\n"
         )
         candidate = self.successful_run(
             "first", 2,

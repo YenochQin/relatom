@@ -3,7 +3,9 @@
 核查日期：2026-11-10。源码基准：`d181bf4c14c6aecf55f5549cc1faebabd75cb095`。
 
 输入入口核对到 `0f35673`。普通串行入口使用 [Rust 原生 V3 输入](design-0001-native-csf-descriptors.md)。
-以下保留历史内核简称以便对照上游公式。MPI 文件格式见 [MPI 自旋角系数说明](design-0020-rmcdhf-mcp-io.md)。
+以下保留历史内核简称以便对照上游公式。本文的输出流程对应历史修订。
+当前串行和 MPI 统一使用[分窗 ANG-CSFS](design-0034-cache-restart-mcp-names.md#ang-csfs)，
+求解和诊断见 [MPI 自旋角系数说明](design-0020-rmcdhf-mcp-io.md)。
 
 初次核查状态：依据源码完成串行主路径的静态梳理；当时没有修改计算实现，也没有运行新的物理计算或性能测试。
 本文覆盖普通串行目标 `rangular`，入口为 [rangular_main](../../src/apps/spin-angular/serial/rangular_main.f90)。

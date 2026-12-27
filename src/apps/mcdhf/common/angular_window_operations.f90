@@ -5,13 +5,12 @@ module angular_window_operations
     use angular_solver_input, only: angular_input
     use angular_reader, only: decode_mcp_label
     use angular_sparse_storage, only: window_width,sparse_is_diagonal_position
-    use angular_window_storage, only: window_extent,read_extent,read_window_segment,read_words, &
-        slot_limit,slot_bits,short_count
+    use angular_window_storage, only: window_extent,read_extent,read_window_segment,read_words,window_group_cursor
     use binary_stream_codec, only: checked_align8
     use input_error_handling, only: fail_file_io
     use one_electron_radial_integral, only: integrate_one_electron_radial
     use slater_radial_integral, only: calculate_slater_radial_integral
-    use sparse_density, only: density_phase,block_density,density_policy
+    use sparse_density, only: density_phase,direct_density,density_policy
     use csf_density_matrix_element_interface, only: csf_density_matrix_element
     implicit none (type,external)
     private
@@ -41,17 +40,18 @@ contains
         logical, optional, intent(in) :: eol,required(:),absolute
         integer, optional, intent(in) :: only_channel,flips(2)
         integer :: c,g,n,status,orbitals(4),width,cap,base,column_index,phase(2)
-        integer :: group,j,word,index,previous,slot,length,consumed,offset,seg,loaded,first,last
-        integer :: i,p,prior_pos,step,segment_size
+        integer :: group,index,length,consumed,offset,seg,loaded,first,last
+        integer :: i,p,prior_pos,step,segment_size,discovered
         integer, allocatable :: words(:),positions(:)
-        logical, allocatable :: seen(:),diagonal(:)
+        logical, allocatable :: diagonal(:)
         logical :: assembly,ready,extended,track,direct,is_diag
         integer(int64) :: cursor,total,address,bytes,full_size
         character(:), allocatable :: buffer
         real(real64), allocatable :: values(:),density(:)
         real(real64) :: start,term,acc,scale,abs_acc,element
-        type(block_density) :: lookup
+        type(direct_density) :: lookup
         type(window_extent) :: w
+        type(window_group_cursor) :: entry
 
         assembly=present(matrix)
         extended=.false.
@@ -70,7 +70,7 @@ contains
             n=int(b%group_count)
             width=int(min(int(window_width(h),int64),b%sparse_positions))
             cap=h%segment_capacity
-            allocate(result%values(n),result%selected(n),seen(n),stat=status)
+            allocate(result%values(n),result%selected(n),stat=status)
             if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate group table",block)
             if (track) then
                 allocate(result%absolute(n),stat=status)
@@ -79,7 +79,7 @@ contains
             end if
             result%values=0
             result%selected=.false.
-            seen=.false.
+            discovered=0
             start=clock()
             do c=31,32+h%max_multipole_rank
                 if (present(only_channel)) then
@@ -105,7 +105,7 @@ contains
                 if (.not.any(result%selected)) return
             end if
             full_size=checked_align8(3_int64*cap)+8_int64*cap
-            allocate(words(2*n),positions(cap),values(cap),stat=status)
+            allocate(words(2_int64*n),positions(cap),values(cap),stat=status)
             if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate segment",block)
             allocate(character(full_size) :: buffer,stat=status)
             if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate encoded segment",block)
@@ -126,29 +126,14 @@ contains
                 result%directory_time=result%directory_time+(clock()-start)
                 angular_input%directory_bytes=angular_input%directory_bytes+16+checked_align8(4_int64*w%words)
                 result%skipped_bytes=result%skipped_bytes+(w%after-w%payload)
-                previous=0
-                j=0
+                entry=window_group_cursor(discovered=discovered)
                 offset=0
                 loaded=-1
                 ready=.false.
                 do group=1,w%groups
-                    if (j>=w%words) call fail_file_io("Window scan",0,"Missing group",block)
-                    j=j+1
-                    word=words(j)
-                    slot=iand(word,slot_limit)
-                    if (slot==0 .or. slot>n) call fail_file_io("Window scan",0,"Invalid slot",block)
-                    index=b%canonical_index(slot)
-                    if (index<=previous) call fail_file_io("Window scan",0,"Unordered group",block)
-                    previous=index
-                    seen(index)=.true.
-                    length=shiftr(word,slot_bits)
-                    if (length==0) then
-                        if (j>=w%words) call fail_file_io("Window scan",0,"Missing long count",block)
-                        j=j+1
-                        length=words(j)
-                        if (length<=short_count) call fail_file_io("Window scan",0,"Bad long count",block)
-                    end if
-                    if (length>w%records-offset) call fail_file_io("Window scan",0,"Invalid group length",block)
+                    call entry%advance(w,b,words,block)
+                    index=entry%index
+                    length=entry%length
                     if (.not.result%selected(index)) then
                         offset=offset+length
                         cycle
@@ -214,13 +199,15 @@ contains
                     if (.not.assembly) result%values(index)=acc
                     if (track) result%absolute(index)=abs_acc
                 end do
-                if (j/=w%words .or. offset/=w%records) call fail_file_io("Window scan",0,"Bad window totals",block)
+                call entry%finish(w,block)
+                discovered=entry%discovered
+                if (offset/=w%records) call fail_file_io("Window scan",0,"Bad window totals",block)
                 base=base+w%rows
                 cursor=w%after
                 total=total+offset
             end do
             if (direct) result%evaluations=lookup%evaluations
-            if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. .not.all(seen)) &
+            if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. discovered/=n) &
                 call fail_file_io("Window scan",0,"Incomplete block",block)
         end associate
     end subroutine

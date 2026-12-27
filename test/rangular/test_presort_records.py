@@ -113,7 +113,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         # MPI full interaction with one, two and four ranks, including empty rank/block partitions.
         for ranks in (1, 2, 4):
             result, directory = generate(
-                root, args, f"mpi-full-{ranks}", ranks, descriptor, "case\nn\n"
+                root, args, f"mpi-full-{ranks}", ranks, descriptor, "case\nn\nn\n"
             )
             assert_complete(result)
             files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
@@ -149,7 +149,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         timing_prefix = mpi_timing_dir / "timings.csv"
         result = run_command(
             [str(args.mpiexec), args.numproc_flag, "2", str(args.mpi), "--csf-descriptors", str(descriptor),
-             "--timings", str(timing_prefix), "--timing-detail"], mpi_timing_dir, "case\nn\n",
+             "--timings", str(timing_prefix), "--timing-detail"], mpi_timing_dir, "case\nn\nn\n",
         )
         assert_complete(result)
         timing_files = [mpi_timing_dir / f"timings.rank{rank:03d}.csv" for rank in range(2)]

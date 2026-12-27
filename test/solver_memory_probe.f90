@@ -8,7 +8,7 @@ program solver_memory_probe
     use mcdhf_initial_basis, only: valid_previous_basis, reuse_complete_basis
     use eigenstate_expansions, only: csf_mixing_coefficients
     implicit none (type, external)
-    type(solver_requirements) :: plan,worker,shadow
+    type(solver_requirements) :: plan,worker
     type(davidson_options) :: options
     real(real64) :: basis(36)
     character(4096) :: prefix
@@ -73,46 +73,40 @@ program solver_memory_probe
         b%csf_count = 12
         b%local_columns = 3
         b%sparse_positions = 20
+        b%group_count = 1
         b%contribution_count = 6
-        b%directory_offset = 96
-        b%data_offset = 152
+        b%data_offset = 16
+        b%directory_offset = 192
+        b%block_end = b%directory_offset+40
     end associate
+    ! 96 B of rows and ends, 40 B of dictionary. Scratch holds one group,
+    ! decoded and encoded segments and the bounded codec buffer.
+    total = 16+storage_size(.true.)/8+12*4+11*4+7+16384
     plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.false.,.false.,.false.,.false.)
-    if (plan%assembly /= 344+16+152+48+24+48 .or. plan%initial /= 344+3288+200+80+480) error stop 14
+    if (plan%assembly /= 344+16+136+total .or. plan%initial /= 344+3288+136+80+480) error stop 14
     worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.,.false.)
-    if (worker%initial /= 344+312+200 .or. worker%packed /= 0 .or. .not. worker%warm) error stop 15
+    if (worker%initial /= 344+312+136 .or. worker%packed /= 0 .or. .not. worker%warm) error stop 15
     worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.false.,.false.,.false.,.false.,assess=.true.)
-    if (worker%assembly/=plan%assembly.or.worker%results/=344+200+8*12) error stop "assessment image"
+    if (worker%assembly/=plan%assembly.or.worker%results/=344+136+8*12) error stop "assessment image"
     if (worker%workspace/=0.or.worker%initial/=0.or.worker%iteration/=0) error stop "unexpected Davidson workspace"
+    associate(b=>angular_input%file%blocks(1))
+        b%contribution_count = 1024
+        b%directory_offset = 16+104+12*1024
+        b%block_end = b%directory_offset+40
+        worker = mcdhf_block_plan(1,3,2,options,1,.true.,.false.,.true.,.false.,.false.,.false.)
+        if (worker%assembly /= plan%assembly) error stop "payload charged as sparse"
+        worker = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.)
+        if (worker%assembly /= plan%assembly-16 .or. worker%matrix /= 344) error stop "serial extra columns"
+    end associate
     angular_input%block = 1
     angular_input%current = angular_input%file%blocks(1)
-    allocate(angular_input%values(4))
-    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.true.,.false.,.false.,.false.)
-    if (plan%assembly /= 344+16+24+48 .or. plan%initial /= 344+3288) error stop "duplicate reader charge"
-    ! Actual trailing-directory spans. The legacy estimate misses a
-    ! directory for small files and counts the payload for large files.
-    angular_input%block = 0
-    deallocate(angular_input%values)
-    associate(b=>angular_input%file%blocks(1))
-        b%group_count = 1
-        b%data_offset = 96
-        b%directory_offset = 168
-        b%block_end = 224
-        plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.false.,.false.,.false.,.false.,shadow=shadow)
-        if (plan%assembly /= 576 .or. shadow%assembly /= 628) error stop "directory omission"
-        if (shadow%initial /= 344+3288+196+80+480) error stop "index residency"
-        b%contribution_count = 1024
-        b%directory_offset = 96+12*1024
-        b%block_end = b%directory_offset+56
-        plan = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.,.false.,shadow=shadow)
-        if (shadow%assembly /= 628 .or. plan%assembly <= shadow%assembly) error stop "payload charged as sparse"
-        if (shadow%initial /= 344+312+196 .or. shadow%limit /= 0) error stop "worker storage"
-        plan = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.,shadow=shadow)
-        if (shadow%assembly /= 612 .or. shadow%matrix /= 344) error stop "serial extra columns"
-        b%block_end = b%directory_offset-1
-        plan = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.,shadow=shadow)
-        if (shadow%peak() >= 0) error stop "invalid directory accepted"
+    associate(b=>angular_input%current)
+        allocate(b%row_indices(20),b%column_ends(4),b%channel_offsets(4),b%labels(1),b%canonical_index(1))
     end associate
+    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.true.,.false.,.false.,.false.)
+    if (plan%assembly /= 344+16+total .or. plan%initial /= 344+3288) error stop "duplicate reader charge"
+    plan = mcdhf_block_plan(1,3,2,options,0,.true.,.true.,.true.,.false.,.false.,.false.)
+    if (plan%peak() >= 0) error stop "invalid read batch"
     allocate(csf_mixing_coefficients(36),source=0.0_real64)
     csf_mixing_coefficients([1,14,27]) = 1
     if (valid_previous_basis([1,3],3,12,0)) error stop "gapped warm basis"

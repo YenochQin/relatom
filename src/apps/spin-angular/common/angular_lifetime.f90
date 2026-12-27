@@ -8,9 +8,8 @@ module angular_lifetime
     use csf_coupling_data, only: csf_subshell_quantum_codes,csf_angular_codes
     use orbital_csf_basis, only: csf_subshell_occupations
     use angular_columns, only: sparse_columns
-    use angular_output, only: angular_writer,angular_parent
-    use angular_sparse_storage, only: angular_sparse_block
-    use coefficient_staging, only: coefficient_channel
+    use angular_output, only: angular_writer
+    use angular_window_writer, only: window_builder
     use memory_settings, only: memory_report_mode,report_memory_boundary
     implicit none (type,external)
     private
@@ -44,62 +43,31 @@ contains
             ' private_csf_B=',private_csf,' shared_csf_mapping_B=',shared_csf
     end subroutine
 
-    pure integer(int64) function directory_bytes(b) result(bytes)
-        type(angular_sparse_block), intent(in) :: b
-        bytes = 0
-        if (allocated(b%labels)) bytes = bytes+4*size(b%labels,kind=int64)
-        if (allocated(b%group_offsets)) bytes = bytes+8*size(b%group_offsets,kind=int64)
-        if (allocated(b%channel_offsets)) bytes = bytes+8*size(b%channel_offsets,kind=int64)
-    end function
-
-    subroutine angular_boundary(operation,output,parent,channels,structure,channel,shared_bytes)
+    subroutine angular_boundary(operation,output,tiles,structure,shared_bytes)
         character(*), intent(in) :: operation
         type(angular_writer), intent(in) :: output
-        type(angular_parent), intent(in) :: parent
-        type(coefficient_channel), intent(in) :: channels(:)
+        type(window_builder), intent(in) :: tiles
         type(sparse_columns), intent(in) :: structure
-        integer, optional, intent(in) :: channel
         integer(int64), optional, intent(in) :: shared_bytes
-        integer :: i,current
-        integer(int64) :: frames,intervals,arrays,segment,sparse,reader,kernel
-        character(48) :: label
+        integer(int64) :: arrays,sparse,groups,kernel
 
         if (memory_report_mode() /= 2) return
-        current = 0
-        if (present(channel)) current = channel
-        label = operation
-        if (present(channel)) write(label,'(a,i0)') trim(operation)//'_',channel
-        call angular_snapshot(trim(label),output%header%rank,output%block,shared_bytes)
-        frames = 0
-        intervals = 0
+        call angular_snapshot(operation,output%header%rank,output%block,shared_bytes)
+        ! Prefix import and encoded segment buffers are released before these boundaries.
         arrays = 0
-        do i = 1,size(channels)
-            associate(ch=>channels(i))
-                frames = frames+ch%runs%directory_bytes()
-                intervals = intervals+ch%runs%resident_bytes()
-                if (allocated(ch%labels)) arrays = arrays+20*size(ch%labels,kind=int64)
-            end associate
-        end do
+        if (allocated(tiles%input%key)) arrays = 20*size(tiles%input%key,kind=int64)
+        groups = 0
+        if (allocated(tiles%keys)) groups = 12*size(tiles%keys,kind=int64)
+        if (allocated(output%current%channel_offsets)) &
+            groups = groups+8*size(output%current%channel_offsets,kind=int64)
         kernel = 0
         if (allocated(angular_coefficients)) kernel = 8*size(angular_coefficients,kind=int64)
         if (allocated(angular_coefficient_labels)) kernel = kernel+4*size(angular_coefficient_labels,kind=int64)
-        segment = 0
         sparse = 0
         if (allocated(structure%rows)) sparse = 4*size(structure%rows,kind=int64)
         if (allocated(structure%ends)) sparse = sparse+4*size(structure%ends,kind=int64)
-        associate(b=>output%current)
-            if (allocated(b%positions)) segment = 12*size(b%positions,kind=int64)
-            if (allocated(b%column_ends)) sparse = sparse+4*size(b%column_ends,kind=int64)
-        end associate
-        associate(b=>parent%dataset%current)
-            reader = directory_bytes(b)
-            if (allocated(b%column_ends)) reader = reader+4*size(b%column_ends,kind=int64)
-            if (allocated(b%row_indices)) reader = reader+4*size(b%row_indices,kind=int64)
-            if (allocated(parent%dataset%values)) reader = reader+12*size(parent%dataset%values,kind=int64)
-        end associate
         write(error_unit,'(*(g0))') 'memory stage=angular_objects operation=',operation,' rank=',output%header%rank, &
-            ' block=',output%block,' channel=',current,' frames_B=',frames,' intervals_B=',intervals, &
-            ' arrays_B=',arrays,' segment_B=',segment,' sparse_B=',sparse,' kernel_B=',kernel, &
-            ' parent_B=',reader,' groups_B=',directory_bytes(output%current)
+            ' block=',output%block,' channel=0 frames_B=0 intervals_B=0 arrays_B=',arrays, &
+            ' segment_B=0 sparse_B=',sparse,' kernel_B=',kernel,' parent_B=0 groups_B=',groups
     end subroutine
 end module angular_lifetime

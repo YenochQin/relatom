@@ -77,8 +77,8 @@ contains
         use radial_grid_state, only: radial_derivative_over_radius
         use radial_quadrature_workspace, only: integration_last_index
         type(cache_requirements) :: needs
-        integer, parameter :: grants(*) = [92,91,76,75,60,59,0]
-        integer, parameter :: extras(*) = [32,16,16,0,0,0,0]
+        integer, parameter :: grants(*) = [132,131,116,76,60,59,0]
+        integer, parameter :: extras(*) = [72,56,56,16,0,0,0]
         integer :: i,status
         real(real64) :: matrix(3),field(2),zero(2),multiplier
         integer(int64) :: bits(5),reference(5)
@@ -91,14 +91,13 @@ contains
         zero = 0
         call reset_density_epochs(parallel=.true.)
         call measure_cache(1,needs)
-        if (needs%table /= 60 .or. needs%demand /= 92) error stop "incorrect cache demand"
+        if (needs%table /= 60 .or. needs%demand /= 132) error stop "incorrect cache demand"
         do i = 1,size(grants)
             call begin_density_epoch()
             call apply_cache_grant(needs,int(grants(i),int64),"fixture")
             call check_weight(1,1.0_real64,0.125_real64)
             if (on_demand .neqv. (grants(i) < 60)) error stop "replay threshold"
             if (density_peak_bytes /= extras(i)) error stop "optional cache threshold"
-            if (allocated(angular_input%column_by_position)) error stop "stale map"
             field = direct_coefficients(1)
             multiplier = varied_pair_multiplier(1,2,1.0_real64,1.0_real64,field,zero,zero,zero,zero,zero,1)
             if (multiplier /= 0.0625_real64) error stop "multiplier projection"

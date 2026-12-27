@@ -489,7 +489,7 @@
 
 #### 何时重新评估共享实现
 
-本轮不新建通用存储库、角系数库或共享 CSR 接口。现有 [coefficient_staging](../../src/apps/spin-angular/common/coefficient_staging.f90)、[angular_runs](../../src/apps/spin-angular/common/angular_runs.f90)、[angular_sort_budget](../../src/apps/spin-angular/common/angular_sort_budget.f90) 和 [angular_storage.c](../../src/apps/spin-angular/common/angular_storage.c) 于 2026-12-18 首次提交，预算实现 12-19 仍有更新。继续使用已有 core 工具。至少两个实际使用者各有峰值、容量不足、溢写或外排收益证据，且顺序和生命周期相容时，再单独评估抽取相同操作。三个 CSR 数组相似不足以建立跨程序依赖。
+本轮不新建通用存储库、角系数库或共享 CSR 接口。现有 [coefficient_staging](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/coefficient_staging.f90)、[angular_runs](https://github.com/YenochQin/relatom/blob/a341cc5b32dd7b475c0e87dcb74b6e83cfedee36/src/apps/spin-angular/common/angular_runs.f90)、[angular_sort_budget](../../src/apps/spin-angular/common/angular_sort_budget.f90) 和 [angular_storage.c](../../src/apps/spin-angular/common/angular_storage.c) 于 2026-12-18 首次提交，预算实现 12-19 仍有更新。继续使用已有 core 工具。至少两个实际使用者各有峰值、容量不足、溢写或外排收益证据，且顺序和生命周期相容时，再单独评估抽取相同操作。三个 CSR 数组相似不足以建立跨程序依赖。
 
 五批不改 spin-angular，不以其全算、LBL 或 MCDHF 回归为前置条件。未来若改动生成器，先按同布局比较全算与 LBL 的文件字节，单列代次字段。仅生成器变化且输入产物逐字节一致时可省略下游复跑，记录未执行。字节有差异时先定位，再用同一冻结的 MCDHF 构建、运行库与设置分别消费，避免混入 0019/0022 停止逻辑变化。读者本身有改动时独立回归。
 

@@ -26,9 +26,15 @@ module binary_stream_writer
     end interface
 
     integer, parameter :: default_capacity = 1048576
+    ! Optional timing at the actual Fortran stream calls. It does not imply device completion.
+    type, public :: stream_write_metrics
+        logical :: enabled=.false.
+        integer(int64) :: calls=0,bytes=0,ticks=0,longest=0,flushes=0,flush_ticks=0
+    end type
     type :: stream_writer
         private
         type(stream_error), public :: error
+        type(stream_write_metrics), public :: metrics
         type(stream_publication) :: file
         integer(int8), allocatable :: buffer(:)
         integer :: used = 0, unit = -1
@@ -92,6 +98,7 @@ contains
             return
         end if
         self%error = stream_error()
+        self%metrics = stream_write_metrics()
         self%file = stream_publication()
         self%file%path = path
         self%cursor = 0
@@ -244,14 +251,29 @@ contains
         call self%file%discard(self%error)
     end subroutine
 
+    subroutine finish_write(metrics,started,n)
+        type(stream_write_metrics), intent(inout) :: metrics
+        integer(int64), intent(in) :: started
+        integer, intent(in) :: n
+        integer(int64) :: now
+        call system_clock(now)
+        metrics%calls=metrics%calls+1
+        metrics%bytes=metrics%bytes+n
+        metrics%ticks=metrics%ticks+(now-started)
+        metrics%longest=max(metrics%longest,now-started)
+    end subroutine
+
     ! Logical cursor includes buffered bytes. The underlying POS is never used
     ! to compute lengths after a read, a backpatch or a failed write.
     subroutine drain(self)
         class(stream_writer), intent(inout) :: self
         integer :: status
+        integer(int64) :: started
         character(512) :: message
         if (self%error%code /= 0 .or. self%used == 0) return
+        if (self%metrics%enabled) call system_clock(started)
         write(self%unit,pos=self%cursor-self%used+1,iostat=status,iomsg=message) self%buffer(:self%used)
+        if (self%metrics%enabled) call finish_write(self%metrics,started,self%used)
         if (status /= 0) call self%fail("Write",message,status)
         self%used = 0
     end subroutine
@@ -259,6 +281,7 @@ contains
     subroutine flush_buffer(self)
         class(stream_writer), intent(inout) :: self
         integer :: status
+        integer(int64) :: started,now
         character(512) :: message
         call self%drain()
         if (self%error%code /= 0) return
@@ -266,7 +289,13 @@ contains
             call self%fail("Flush","Writer is not connected")
             return
         end if
+        if (self%metrics%enabled) call system_clock(started)
         flush(self%unit,iostat=status,iomsg=message)
+        if (self%metrics%enabled) then
+            call system_clock(now)
+            self%metrics%flushes=self%metrics%flushes+1
+            self%metrics%flush_ticks=self%metrics%flush_ticks+(now-started)
+        end if
         if (status /= 0) call self%fail("Flush",message,status)
     end subroutine
 
@@ -346,7 +375,7 @@ contains
     subroutine write_bytes(self,bytes)
         class(stream_writer), intent(inout) :: self
         integer(int8), intent(in) :: bytes(:)
-        integer(int64) :: total, first, next
+        integer(int64) :: total, first, next, started
         integer :: n, status
         character(512) :: message
         if (self%error%code /= 0) return
@@ -364,7 +393,9 @@ contains
         do while (first <= total)
             if (self%used == 0 .and. total-first+1 >= size(self%buffer)) then
                 n = int(min(total-first+1,1048576_int64))
+                if (self%metrics%enabled) call system_clock(started)
                 write(self%unit,pos=self%cursor+1,iostat=status,iomsg=message) bytes(first:first+n-1)
+                if (self%metrics%enabled) call finish_write(self%metrics,started,n)
                 if (status /= 0) then
                     call self%fail("Write bytes",message,status)
                     return

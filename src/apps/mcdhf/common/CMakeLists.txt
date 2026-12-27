@@ -21,6 +21,8 @@ add_library(rmcdhf_common STATIC
     angular_reader_memory.f90
     angular_window_operations.f90
     angular_group_operations.f90
+    potential_group_index.f90
+    potential_index_profile.f90
     angular_contractions.f90
     contraction_budget.f90
     sparse_density.f90

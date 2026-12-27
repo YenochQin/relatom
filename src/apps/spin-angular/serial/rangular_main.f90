@@ -12,7 +12,7 @@ program rangular_main
     use grasp_parameters,   only:  max_orbitals
     use rangular_input, only: angular_input_options, parse_angular_options, load_angular_header, &
         load_angular_block, close_angular_input
-    use angular_output, only: angular_writer, angular_parent
+    use angular_output, only: angular_writer
     use angular_record_trace, only: close_angular_record_trace
     use rangular_profile, only: stage_clock, record_stage, close_stage_profile
     use calculation_input_defaults, only: nondefault_options_flag
@@ -47,7 +47,6 @@ program rangular_main
     type(angular_input_options) :: input_options
     type(terminal_report) :: report
     type(angular_writer) :: output
-    type(angular_parent) :: no_parent
     type(state_files) :: calculation_files
     character(state_name_length+1) :: state_name
     integer(int64) :: program_start_count, stage_start_count
@@ -94,18 +93,20 @@ program rangular_main
         call load_angular_block(input_options, core_subshell_count, symmetry_block_index)
         call record_stage("csf_load", symmetry_block_index, stage_start_count, int(csf_count,int64), storage=input_format_name)
         call angular_snapshot("loaded_csf",0,symmetry_block_index)
-        call compute_spin_angular_coefficients(symmetry_block_index,output,no_parent)
+        call compute_spin_angular_coefficients(symmetry_block_index,output)
     end do
     call output%prepare_completion()
     call output%finish()
     call output%publish()
     call angular_snapshot("published",0,0)
+    stage_start_count=stage_clock()
     block
         use angular_reader, only: angular_dataset
         type(angular_dataset) :: published
         call published%open(output%path,0,1,symmetry_block_count)
         call output%verify_publication(published)
     end block
+    call record_stage("formal_reopen_verify",0,stage_start_count,storage="formal")
     call angular_snapshot("verified",0,0)
     call close_angular_input(input_options)
     call close_angular_record_trace()

@@ -5,6 +5,7 @@ module rmcdhf_mcp_io
     use angular_window_storage, only: structure_bytes
     use angular_contractions, only: mcp_epoch => density_epoch
     use angular_group_operations, only: channel_scan
+    use potential_index_profile, only: open_potential_profile,close_potential_profile
     use angular_verification, only: verification_enabled, open_verification, close_verification, log_bits, log_radial_grid
     use mpi_io_errors, only: fail_input_io_mpi
     use mpi_state, only: mpi_rank, mpi_wtime
@@ -16,8 +17,9 @@ module rmcdhf_mcp_io
         profile_cache, log_bits, log_radial_grid, mcp_epoch, verification_enabled, logging_enabled, mcp_now
 
     logical :: logging_enabled = .false., verify_requested = .false.
-    integer, parameter :: max_read_batch_records = 262144  ! 4 MiB of contributions per rank
-    integer, protected, public :: read_batch_records = 65536  ! Default to 1 MiB per rank
+    ! Limit the inner loop. The shard header determines the physical segment size.
+    integer, parameter :: max_read_batch_records = 262144
+    integer, protected, public :: read_batch_records = 65536
     integer :: trace_unit = -1
 contains
 
@@ -62,6 +64,7 @@ contains
         if (logging_enabled) then
             open(newunit=trace_unit,file=trim(log_file_prefix)//".io.csv",status="replace",action="write",iostat=open_status)
             if (open_status /= 0) call fail_input_io_mpi(open_status,trace_unit,"spin-angular open I/O log")
+            call open_potential_profile(log_file_prefix,"replace")
             write(trace_unit,"(A)") "phase,source,epoch,rank,orbital,block,channel,sparse_blocks,groups_read,groups_skipped,"// &
                 "contributions,skipped_contributions,bytes_read,bytes_skipped,max_group,wall_seconds,structure_bytes,"// &
                 "table_bytes,solver_bytes,peak_estimate_bytes,reason"
@@ -72,6 +75,7 @@ contains
     subroutine close_mcp_input()
         call angular_input%close()
         if (logging_enabled) close(trace_unit)
+        call close_potential_profile()
         call close_verification()
     end subroutine close_mcp_input
 

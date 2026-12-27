@@ -1,0 +1,143 @@
+"""Real MPI LBL chains, using V3 split layers and the installed reader."""
+
+from __future__ import annotations
+
+import csv
+import filecmp
+import os
+import re
+import shutil
+import struct
+import subprocess
+from pathlib import Path
+
+from compare_windowed import compare_shard, without_generation
+from reuse_output import pair_counts
+from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS
+
+
+def block_table(path: Path) -> list[dict[str, int]]:
+    with path.open("rb") as stream:
+        header = dict(zip(HEADER_FIELDS, HEADER.unpack(stream.read(HEADER.size)), strict=True))
+        return [dict(zip(BLOCK_FIELDS, BLOCK.unpack(stream.read(BLOCK.size)), strict=True))
+                for _ in range(header["block_count"])]
+
+
+def check_chain(
+    root: Path, binaries: Path, launcher: list[str], ranks: int, layers: Path, states: list[str],
+    power: int, threads: int = 1, scf_answers: str | None = None,
+) -> None:
+    """Compare each child to independent full runs at another width and at the requested width."""
+    assert len(states) >= 2 and 1 <= power <= 23 and ranks > 0 and threads > 0
+    root.mkdir()
+    shards = [f"mpi_{rank:03d}.spin-angular" for rank in range(ranks)]
+    template = root / "inputs"
+    template.mkdir()
+    for state in states:
+        for suffix in ("_desc.parquet", "_header.toml"):
+            shutil.copyfile(layers / (state + suffix), template / (state + suffix))
+    if scf_answers:
+        assert scf_answers.splitlines()[0] == states[-1]
+        for name in ("nucleus.nml", states[-1] + ".initial.wfn"):
+            shutil.copyfile(layers / name, template / name)
+
+    def launch(
+        work: Path, state: str, k: int, reuse: bool, *, error: str | None = None, solver: bool = False,
+    ) -> str:
+        env = {key: value for key, value in os.environ.items() if not key.startswith("RELATOM_")}
+        env.update({key: str(threads) for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                                                 "MKL_NUM_THREADS", "BLIS_NUM_THREADS")})
+        env.update(MPI_TMP=str(work), TMPDIR=str(work), PYTHONDONTWRITEBYTECODE="1")
+        if solver:
+            cmd = [*launcher, str(binaries / "mcdhf_mpi"), "--spin-angular-verify"]
+            answers = scf_answers
+            name = "scf"
+        else:
+            if k:
+                env["RELATOM_ANGULAR_WINDOW_POWER"] = str(k)
+            cmd = [*launcher, str(binaries / "spin-angular_mpi"), "--timings", str(work / f"{state}.csv")]
+            answers = state + ("\nn\ny\n" if reuse else "\nn\nn\n")
+            name = state
+        proc = subprocess.run(cmd, input=answers, env=env, cwd=work, capture_output=True, text=True, timeout=240)
+        (work / f"{name}.stdout").write_text(proc.stdout)
+        (work / f"{name}.stderr").write_text(proc.stderr)
+        log = proc.stdout + proc.stderr
+        if error:
+            assert proc.returncode and error in log and "SIGSEGV" not in log, (error, log)
+        else:
+            assert proc.returncode == 0 and "Calculation Completed :" in log, log
+        return log
+
+    chain = shutil.copytree(template, root / "chain")
+    launch(chain, states[0], power, False)
+    # Test both layout mismatches and a failure inside an unpublished import.
+    for case, k in (("order", power), ("width", 1 if power != 1 else 2), ("capacity", power), ("corrupt", power)):
+        work = shutil.copytree(chain, root / f"reject-{case}")
+        error = "Incompatible LBL layout"
+        if case == "order":
+            error = "Global CSC is no longer supported"
+            for name in shards:
+                with (work / name).open("r+b") as stream:
+                    stream.seek(84)
+                    stream.write(struct.pack("<i", 1))
+        elif case == "capacity":
+            for name in shards:
+                with (work / name).open("r+b") as stream:
+                    stream.seek(80)
+                    capacity, = struct.unpack("<i", stream.read(4))
+                    stream.seek(80)
+                    stream.write(struct.pack("<i", 1 if capacity != 1 else 2))
+        elif case == "corrupt":
+            path, block = next((work / name, b) for name in shards
+                               for b in block_table(work / name) if b["group_count"])
+            with path.open("r+b") as stream:
+                stream.seek(100)
+                kmax, = struct.unpack("<i", stream.read(4))
+                stream.seek(block["directory_offset"] + 8 * (kmax + 3) + 4 * block["group_count"])
+                stream.write(struct.pack("<i", 0))
+            error = "Invalid slot"
+        before = [(work / name).read_bytes() for name in shards]
+        launch(work, states[1], k, True, error=error)
+        assert all((work / name).read_bytes() == data for name, data in zip(shards, before, strict=True))
+
+    def pairs(path: Path) -> int:
+        return sum(b["csf_count"] * (b["csf_count"] + 1) // 2 for b in block_table(path))
+
+    for state in states[1:]:
+        retained = pairs(chain / shards[0])
+        records = sum(b["contribution_count"] for name in shards for b in block_table(chain / name))
+        log = launch(chain, state, power, True)
+        counts = pair_counts(log, "LBL")
+        assert len(counts) == len(block_table(chain / shards[0])) * ranks, counts
+        assert sum(c[0] for c in counts) == retained > 0
+        assert sum(c[1] for c in counts) == pairs(chain / shards[0]) - retained
+        copied = tail = 0
+        timings = list(chain.glob(f"{state}*.csv"))
+        assert len(timings) == ranks, timings
+        for path in timings:
+            with path.open(newline="") as stream:
+                for row in csv.DictReader(stream):
+                    if row["stage"] == "window_prefix_copy":
+                        copied += int(row["records"])
+                    elif row["stage"] == "window_prefix_tail":
+                        tail += int(row["records"])
+        assert copied + tail == records, (copied, tail, records)
+        reference = shutil.copytree(template, root / f"reference-{state}")
+        full = shutil.copytree(template, root / f"full-{state}")
+        launch(reference, state, 1 if power == 20 else 0, False)
+        launch(full, state, power, False)
+        for name in shards:
+            compare_shard(reference / name, chain / name, power)
+            assert without_generation(full / name) == without_generation(chain / name), (state, name)
+        print(f"LBL {state} k={power} ranks={ranks} retained_pairs={retained} copied={copied} tail={tail}", flush=True)
+        if state == states[-1] and scf_answers:
+            for work in (reference, full, chain):
+                log = launch(work, state, 0, False, solver=True)
+                assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
+            names = [f"{state}.mix", f"{state}.wfn"]
+            names.extend(f"{rank:03d}/{state}.spin-angular.bits" for rank in range(ranks))
+            for name in names:
+                assert (reference / name).is_file(), name
+                for candidate in (full, chain):
+                    assert filecmp.cmp(reference / name, candidate / name, shallow=False), (name, candidate)
+            print(f"LBL {state} SCF trace, mixing and orbital bytes agree", flush=True)

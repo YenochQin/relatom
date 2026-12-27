@@ -3,18 +3,17 @@
 module angular_contractions
     use iso_fortran_env, only: int64, real64, error_unit
     use angular_solver_input, only: angular_input
-    use angular_group_operations, only: group_window, contract_channel, channel_report, wall_clock
-    use angular_group_operations, only: scan_window_block,window_result
-    use sparse_density, only: block_density, cache_budget, configure_density, report_fallback
+    use angular_group_operations, only: channel_report, wall_clock, scan_window_block, window_result
+    use sparse_density, only: cache_budget, configure_density, report_fallback
     use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
-        report_cache, policy, allocate_group_storage, density_bytes, cache_local_ranks
-    use memory_settings, only: report_policy, observed_room, growth_room, memory_report_mode, report_memory_boundary
-    use memory_snapshot, only: observation
-    use memory_budget, only: mib, unknown
+        report_cache, allocate_group_storage
+    use memory_settings, only: memory_report_mode, report_memory_boundary
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix,max_orbitals
     use orbital_csf_basis, only: orbital_count
     use fixed_orbital_flags, only: is_orbital_fixed
+    use potential_group_index, only: potential_index
+    use potential_index_profile, only: potential_tick,record_index_build
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels
     implicit none (type, external)
     private
@@ -32,6 +31,7 @@ module angular_contractions
         logical :: hit_orbitals(max_orbitals)=.false.
     end type
     type(lifetime) :: usage
+    type(potential_index), public :: replay_index
     logical :: detail=.false.
     integer(int64) :: generation=0
     public :: begin_scan,finish_scan
@@ -97,15 +97,16 @@ contains
                 ' source=',trim(cause),' covered=',count(covered),' requests=',usage%requests, &
                 ' hits=',usage%hits,' hit_orbitals=',count(usage%hit_orbitals),' builds=',merge(0,1,on_demand), &
                 ' table_uses=',usage%uses,' replays=',usage%replays,' probes=',usage%probes,' table_B=',table_bytes, &
-                ' used_B=',used,' window_B=',12_int64*demand_capacity,' optional_peak_B=',density_peak_bytes
+                ' used_B=',used,' batch_records=',demand_capacity, &
+                ' segment_B=',12_int64*angular_input%file%header%segment_capacity,' optional_peak_B=',density_peak_bytes, &
+                ' lookup_B=',replay_index%lookup_bytes,' bitmap_B=',replay_index%bitmap_bytes
         end if
         usage = lifetime()
+        call replay_index%clear()
         if (allocated(covered)) deallocate(covered)
         if (allocated(contracted_labels)) deallocate(contracted_labels)
         if (allocated(contracted_values)) deallocate(contracted_values)
         if (allocated(group_bounds)) deallocate(group_bounds)
-        if (allocated(angular_input%column_by_position)) deallocate(angular_input%column_by_position)
-        angular_input%column_map_attempted = .false.
         on_demand = .false.
         table_bytes = 0
         density_peak_bytes = 0
@@ -141,10 +142,9 @@ contains
         procedure(channel_report) :: report
         logical, intent(out) :: rebuilt
         integer(int64), intent(out) :: stored
-        type(group_window) :: window
         logical :: required(orbital_count),success
-        integer :: i,pair,channel,block,status,n,last_channel,blocks
-        integer(int64) :: available,room
+        integer :: i,pair,channel,block,last_channel,blocks
+        integer(int64) :: started
         type(cache_requirements) :: needs
         type(scan_sample) :: sample
 
@@ -189,15 +189,9 @@ contains
         call measure_cache(read_capacity,needs)
         if (.not. parallel_cache) call plan_serial_cache(needs)
         last_channel = 32+angular_input%file%header%max_multipole_rank
-        n = min(read_capacity,angular_input%file%header%segment_capacity)
-        demand_capacity = n
+        demand_capacity = min(read_capacity,angular_input%file%header%segment_capacity)
         success = .false.
         if (needs%table <= cache_budget) then
-            ! The decoding window is mandatory and takes precedence over the table.
-            if (angular_input%file%header%order_kind==1) then
-                allocate(window%positions(n),window%values(n),stat=status)
-                if (status /= 0) call fail_file_io("Prepare angular contractions",status,"Cannot allocate minimum window")
-            end if
             call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
         end if
         if (.not. success) then
@@ -220,51 +214,24 @@ contains
         workspace_peak_bytes = needs%peak
         table_bytes = needs%table
 
-        ! Each block returns its entire optional allowance at the end of the scan.
+        ! Only the current block's window workspace is live while building the table.
         do block = 1,blocks
             block
-                type(block_density) :: density
                 type(window_result) :: sums
                 integer :: g
-                if (angular_input%file%header%order_kind/=1) then
-                    call scan_window_block(block,0,sums,clock,report,read_capacity,eol=eol,required=required)
-                    associate(b=>angular_input%current)
-                        do channel=31,last_channel
-                            group_bounds(1,channel,block)=stored+1
-                            do g=int(b%channel_offsets(channel-30))+1,int(b%channel_offsets(channel-29))
-                                if (.not.sums%selected(g)) cycle
-                                stored=stored+1
-                                contracted_labels(stored)=b%labels(g)
-                                contracted_values(stored)=sums%values(g)
-                            end do
-                            group_bounds(2,channel,block)=stored
+                call scan_window_block(block,0,sums,clock,report,read_capacity,eol=eol,required=required)
+                associate(b=>angular_input%current)
+                    do channel=31,last_channel
+                        group_bounds(1,channel,block)=stored+1
+                        do g=int(b%channel_offsets(channel-30))+1,int(b%channel_offsets(channel-29))
+                            if (.not.sums%selected(g)) cycle
+                            stored=stored+1
+                            contracted_labels(stored)=b%labels(g)
+                            contracted_values(stored)=sums%values(g)
                         end do
-                    end associate
-                    ! The slice is included in mandatory workspace, not the elastic density cache.
-                    cycle
-                end if
-                available = cache_budget-table_bytes
-                room = unknown
-                if (policy%mode /= report_policy .and. available > mib) then
-                    if (report_cache) then
-                        room = observed_room(pressure=.true.,operation='density',block=block, &
-                            rank=angular_input%file%header%rank,shared_ranks=cache_local_ranks)
-                    else
-                        room = growth_room(pressure=.true.,shared_ranks=cache_local_ranks)
-                    end if
-                    available = max(0_int64,min(available,room))
-                end if
-                do channel = 31,last_channel
-                    group_bounds(1,channel,block) = stored+1
-                    call contract_channel(block,channel,eol,required,contracted_labels,contracted_values,stored, &
-                        window,density,available,clock,report)
-                    group_bounds(2,channel,block) = stored
-                end do
-                density_peak_bytes = max(density_peak_bytes,density%bytes)
-                if (report_cache) call report_block(block,density,allocated(window%columns),room,available)
-                if (allocated(angular_input%column_by_position)) deallocate(angular_input%column_by_position)
-                angular_input%column_map_attempted = .false.
-                if (allocated(window%columns)) deallocate(window%columns)
+                        group_bounds(2,channel,block)=stored
+                    end do
+                end associate
             end block
         end do
         covered = required
@@ -272,20 +239,10 @@ contains
         rebuilt = .true.
         usage%stored = stored
         call finish_scan(sample,orbital,"build")
+        started=potential_tick()
+        call replay_index%build(contracted_labels,group_bounds,stored,required,cache_budget-table_bytes)
+        call record_index_build(potential_tick()-started)
+        density_peak_bytes=max(density_peak_bytes,replay_index%lookup_bytes+replay_index%bitmap_bytes)
         if (detail) call report_memory_boundary("table_ready",angular_input%file%header%rank,0)
-    end subroutine
-
-    subroutine report_block(block,density,mapped,room,available)
-        integer, intent(in) :: block
-        type(block_density), intent(in) :: density
-        logical, intent(in) :: mapped
-        integer(int64), intent(in) :: room,available
-        write(error_unit,'(*(g0))') 'memory stage=density rank=',angular_input%file%header%rank, &
-            ' epoch=',density_epoch,' generation=',generation, &
-            ' block=',block,' mode=',trim(density%mode),' mapped=',mapped, &
-            ' table_B=',table_bytes,' optional_B=',density%bytes,' evaluations=',density%evaluations,' hits=',density%hits, &
-            ' budget_B=',cache_budget,' pressure_room_B=',trim(observation(room)),' available_B=',available, &
-            ' block_density_B=',trim(observation(density_bytes(angular_input%current%sparse_positions))), &
-            ' local_ranks=',cache_local_ranks
     end subroutine
 end module angular_contractions

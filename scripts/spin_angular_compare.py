@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from angular_report import emit_report
+from angular_window_data import decode_windows
 
 import numpy as np
 from numpy.typing import NDArray
@@ -192,7 +193,7 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
             fail("unsupported sparse spin-angular header layout")
         if not 1 <= header["segment_capacity"] <= 65536:
             fail("invalid segment capacity")
-        if header["order_kind"] != 1:
+        if header["order_kind"] != 1 and not 101 <= header["order_kind"] <= 123:
             fail("invalid order kind")
         if not (0 <= header["rank"] < header["rank_count"] and header["rank_count"] >= 1):
             fail("invalid rank metadata")
@@ -200,6 +201,8 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
                 or header["orbital_count"] >= header["orbital_radix"]):
             fail("invalid orbital metadata")
         kmax = header["max_multipole_rank"]
+        if header["order_kind"] != 1 and not 1 <= kmax <= 67:
+            fail("invalid window multipole rank")
         if kmax < 0 or (kmax != 0 and kmax % 2 == 0):
             fail("invalid multipole rank")
         if (header["generation"] < 0 or header["block_count"] < 1 or header["csf_count"] < 1
@@ -271,116 +274,136 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
                 fail(f"block {block_index + 1}: group and contribution zero state differs")
             if block["group_count"] > block["contribution_count"]:
                 fail(f"block {block_index + 1}: group count exceeds contribution count")
-            sparse_len = ((4 * (block["local_columns"] + 1 + block["sparse_positions"]) + 7) // 8) * 8
-            directory_len = ((8 * (channels + 1) + 8 * (block["group_count"] + 1)
-                              + 4 * block["group_count"] + 7) // 8) * 8
-            if block["sparse_offset"] != expected_offset:
-                fail(f"block {block_index + 1}: sparse offset is not contiguous")
-            if block["data_offset"] != block["sparse_offset"] + sparse_len:
-                fail(f"block {block_index + 1}: data offset mismatch")
-            count = block["contribution_count"]
-            if count == 0:
-                data_len = 0
+            if header["order_kind"] != 1:
+                if block["sparse_offset"] != expected_offset or block["block_end"] > header["footer_start"]:
+                    fail(f"block {block_index + 1}: unexpected window block extent")
+                try:
+                    decoded = decode_windows(
+                        stream, block, power=header["order_kind"] - 100, capacity=header["segment_capacity"],
+                        channels=channels, rank=rank, ranks=rank_count,
+                    )
+                except ValueError as error:
+                    fail(f"block {block_index + 1}: {error}")
+                column_ends = np.asarray(decoded["column_ends"], dtype=np.int64)
+                rows = np.asarray(decoded["rows"], dtype=np.int64)
+                channel_offsets = np.asarray(decoded["channel_offsets"], dtype=np.int64)
+                group_offsets = np.asarray(decoded["group_offsets"], dtype=np.int64)
+                labels = np.asarray(decoded["labels"], dtype=np.int64)
+                positions = np.asarray(decoded["positions"], dtype=np.int64)
+                coefficients = np.asarray(decoded["coefficients"], dtype="<f8")
+                del decoded
             else:
-                capacity = header["segment_capacity"]
-                full, remainder = divmod(count, capacity)
-                data_len = full * (((4 * capacity + 7) // 8) * 8 + 8 * capacity)
-                if remainder:
-                    data_len += ((4 * remainder + 7) // 8) * 8 + 8 * remainder
-            if block["directory_offset"] != block["data_offset"] + data_len:
-                fail(f"block {block_index + 1}: directory offset mismatch")
-            if block["block_end"] != block["directory_offset"] + directory_len:
-                fail(f"block {block_index + 1}: block end mismatch")
-            if block["block_end"] > header["footer_start"]:
-                fail(f"block {block_index + 1}: block extends beyond footer")
+                # Archived global CSC baselines may still be compared offline.
+                sparse_len = ((4 * (block["local_columns"] + 1 + block["sparse_positions"]) + 7) // 8) * 8
+                directory_len = ((8 * (channels + 1) + 8 * (block["group_count"] + 1)
+                                  + 4 * block["group_count"] + 7) // 8) * 8
+                if block["sparse_offset"] != expected_offset:
+                    fail(f"block {block_index + 1}: sparse offset is not contiguous")
+                if block["data_offset"] != block["sparse_offset"] + sparse_len:
+                    fail(f"block {block_index + 1}: data offset mismatch")
+                count = block["contribution_count"]
+                if count == 0:
+                    data_len = 0
+                else:
+                    capacity = header["segment_capacity"]
+                    full, remainder = divmod(count, capacity)
+                    data_len = full * (((4 * capacity + 7) // 8) * 8 + 8 * capacity)
+                    if remainder:
+                        data_len += ((4 * remainder + 7) // 8) * 8 + 8 * remainder
+                if block["directory_offset"] != block["data_offset"] + data_len:
+                    fail(f"block {block_index + 1}: directory offset mismatch")
+                if block["block_end"] != block["directory_offset"] + directory_len:
+                    fail(f"block {block_index + 1}: block end mismatch")
+                if block["block_end"] > header["footer_start"]:
+                    fail(f"block {block_index + 1}: block extends beyond footer")
 
-            ncol, npos = block["local_columns"], block["sparse_positions"]
-            ngroups, ncoef = block["group_count"], block["contribution_count"]
-            stream.seek(block["sparse_offset"])
-            sparse_bytes = stream.read(sparse_len)
-            if len(sparse_bytes) != sparse_len:
-                fail(f"block {block_index + 1}: truncated sparse region")
-            logical_sparse = 4 * (ncol + 1 + npos)
-            if any(sparse_bytes[logical_sparse:]):
-                fail(f"block {block_index + 1}: nonzero sparse padding")
-            column_ends = np.frombuffer(sparse_bytes, dtype="<i4", count=ncol + 1, offset=0).astype(np.int64)
-            rows = np.frombuffer(sparse_bytes, dtype="<i4", count=npos, offset=4 * (ncol + 1)).astype(np.int64)
-            if column_ends[0] != 0 or column_ends[-1] != npos:
-                fail(f"block {block_index + 1}: invalid sparse column endpoints")
-            if np.any(column_ends[1:] <= column_ends[:-1]):
-                fail(f"block {block_index + 1}: sparse column endpoints not increasing")
-            if npos:
-                starts = column_ends[:-1]
-                start_mask = np.zeros(npos, dtype=bool)
-                start_mask[starts] = True
-                if np.any(~start_mask[1:] & (rows[1:] <= rows[:-1])):
-                    fail(f"block {block_index + 1}: row indices not strictly increasing in column")
-                positions_index = np.arange(npos, dtype=np.int64)
-                local_columns = np.searchsorted(column_ends[1:], positions_index, side="right")
-                global_columns = rank + 1 + local_columns * rank_count
-                if np.any(rows < 1) or np.any(rows > global_columns):
-                    fail(f"block {block_index + 1}: row index outside its column")
-                if np.any(rows[column_ends[1:] - 1] != (rank + 1 + np.arange(ncol, dtype=np.int64) * rank_count)):
-                    fail(f"block {block_index + 1}: column does not end at its diagonal row")
+                ncol, npos = block["local_columns"], block["sparse_positions"]
+                ngroups, ncoef = block["group_count"], block["contribution_count"]
+                stream.seek(block["sparse_offset"])
+                sparse_bytes = stream.read(sparse_len)
+                if len(sparse_bytes) != sparse_len:
+                    fail(f"block {block_index + 1}: truncated sparse region")
+                logical_sparse = 4 * (ncol + 1 + npos)
+                if any(sparse_bytes[logical_sparse:]):
+                    fail(f"block {block_index + 1}: nonzero sparse padding")
+                column_ends = np.frombuffer(sparse_bytes, dtype="<i4", count=ncol + 1, offset=0).astype(np.int64)
+                rows = np.frombuffer(sparse_bytes, dtype="<i4", count=npos, offset=4 * (ncol + 1)).astype(np.int64)
+                if column_ends[0] != 0 or column_ends[-1] != npos:
+                    fail(f"block {block_index + 1}: invalid sparse column endpoints")
+                if np.any(column_ends[1:] <= column_ends[:-1]):
+                    fail(f"block {block_index + 1}: sparse column endpoints not increasing")
+                if npos:
+                    starts = column_ends[:-1]
+                    start_mask = np.zeros(npos, dtype=bool)
+                    start_mask[starts] = True
+                    if np.any(~start_mask[1:] & (rows[1:] <= rows[:-1])):
+                        fail(f"block {block_index + 1}: row indices not strictly increasing in column")
+                    positions_index = np.arange(npos, dtype=np.int64)
+                    local_columns = np.searchsorted(column_ends[1:], positions_index, side="right")
+                    global_columns = rank + 1 + local_columns * rank_count
+                    if np.any(rows < 1) or np.any(rows > global_columns):
+                        fail(f"block {block_index + 1}: row index outside its column")
+                    if np.any(rows[column_ends[1:] - 1] != (rank + 1 + np.arange(ncol, dtype=np.int64) * rank_count)):
+                        fail(f"block {block_index + 1}: column does not end at its diagonal row")
 
-            stream.seek(block["directory_offset"])
-            directory_bytes = stream.read(directory_len)
-            if len(directory_bytes) != directory_len:
-                fail(f"block {block_index + 1}: truncated directory region")
-            logical_directory = 8 * (channels + 1) + 8 * (ngroups + 1) + 4 * ngroups
-            if any(directory_bytes[logical_directory:]):
-                fail(f"block {block_index + 1}: nonzero directory padding")
-            channel_offsets = np.frombuffer(directory_bytes, dtype="<i8", count=channels + 1, offset=0).astype(np.int64)
-            group_offset_byte = 8 * (channels + 1)
-            group_offsets = np.frombuffer(directory_bytes, dtype="<i8", count=ngroups + 1,
-                                          offset=group_offset_byte).astype(np.int64)
-            labels = np.frombuffer(directory_bytes, dtype="<i4", count=ngroups,
-                                   offset=group_offset_byte + 8 * (ngroups + 1)).astype(np.int64)
-            if channel_offsets[0] != 0 or channel_offsets[-1] != ngroups or np.any(np.diff(channel_offsets) < 0):
-                fail(f"block {block_index + 1}: invalid channel offsets")
-            if group_offsets[0] != 0 or group_offsets[-1] != ncoef or np.any(np.diff(group_offsets) <= 0):
-                fail(f"block {block_index + 1}: invalid group offsets")
-            if ngroups and np.any(labels <= 0):
-                fail(f"block {block_index + 1}: nonpositive integral label")
-            for channel_slot in range(channels):
-                slice_labels = labels[channel_offsets[channel_slot]:channel_offsets[channel_slot + 1]]
-                if np.any(np.diff(slice_labels) <= 0):
-                    fail(f"block {block_index + 1}: labels not strictly ascending within channel")
+                stream.seek(block["directory_offset"])
+                directory_bytes = stream.read(directory_len)
+                if len(directory_bytes) != directory_len:
+                    fail(f"block {block_index + 1}: truncated directory region")
+                logical_directory = 8 * (channels + 1) + 8 * (ngroups + 1) + 4 * ngroups
+                if any(directory_bytes[logical_directory:]):
+                    fail(f"block {block_index + 1}: nonzero directory padding")
+                channel_offsets = np.frombuffer(directory_bytes, dtype="<i8", count=channels + 1, offset=0).astype(np.int64)
+                group_offset_byte = 8 * (channels + 1)
+                group_offsets = np.frombuffer(directory_bytes, dtype="<i8", count=ngroups + 1,
+                                              offset=group_offset_byte).astype(np.int64)
+                labels = np.frombuffer(directory_bytes, dtype="<i4", count=ngroups,
+                                       offset=group_offset_byte + 8 * (ngroups + 1)).astype(np.int64)
+                if channel_offsets[0] != 0 or channel_offsets[-1] != ngroups or np.any(np.diff(channel_offsets) < 0):
+                    fail(f"block {block_index + 1}: invalid channel offsets")
+                if group_offsets[0] != 0 or group_offsets[-1] != ncoef or np.any(np.diff(group_offsets) <= 0):
+                    fail(f"block {block_index + 1}: invalid group offsets")
+                if ngroups and np.any(labels <= 0):
+                    fail(f"block {block_index + 1}: nonpositive integral label")
+                for channel_slot in range(channels):
+                    slice_labels = labels[channel_offsets[channel_slot]:channel_offsets[channel_slot + 1]]
+                    if np.any(np.diff(slice_labels) <= 0):
+                        fail(f"block {block_index + 1}: labels not strictly ascending within channel")
 
-            if ncoef:
-                capacity = header["segment_capacity"]
-                positions = np.empty(ncoef, dtype=np.int64)
-                coefficients = np.empty(ncoef, dtype="<f8")
-                segment_offset = block["data_offset"]
-                q0 = 0
-                while q0 < ncoef:
-                    m = min(capacity, ncoef - q0)
-                    payload_len = ((4 * m + 7) // 8) * 8 + 8 * m
-                    stream.seek(segment_offset)
-                    payload = stream.read(payload_len)
-                    if len(payload) != payload_len:
-                        fail(f"block {block_index + 1}: truncated coefficient segment")
-                    aligned = ((4 * m + 7) // 8) * 8
-                    if any(payload[4 * m:aligned]):
-                        fail(f"block {block_index + 1}: nonzero segment padding")
-                    positions[q0:q0 + m] = np.frombuffer(payload, dtype="<i4", count=m, offset=0)
-                    coefficients[q0:q0 + m] = np.frombuffer(payload, dtype="<f8", count=m, offset=aligned)
-                    segment_offset += payload_len
-                    q0 += m
-                if np.any((positions < 1) | (positions > npos)):
-                    fail(f"block {block_index + 1}: contribution position outside sparse structure")
-                if not np.all(np.isfinite(coefficients)):
-                    fail(f"block {block_index + 1}: non-finite coefficient")
-                if header["order_kind"] == 1 and ncoef > 1:
-                    boundary = np.zeros(ncoef - 1, dtype=bool)
-                    boundaries = group_offsets[1:-1]
-                    if boundaries.size:
-                        boundary[boundaries - 1] = True
-                    if np.any(~boundary & (np.diff(positions) < 0)):
-                        fail(f"block {block_index + 1}: canonical order decreases within group")
-            else:
-                positions = np.empty(0, dtype=np.int64)
-                coefficients = np.empty(0, dtype="<f8")
+                if ncoef:
+                    capacity = header["segment_capacity"]
+                    positions = np.empty(ncoef, dtype=np.int64)
+                    coefficients = np.empty(ncoef, dtype="<f8")
+                    segment_offset = block["data_offset"]
+                    q0 = 0
+                    while q0 < ncoef:
+                        m = min(capacity, ncoef - q0)
+                        payload_len = ((4 * m + 7) // 8) * 8 + 8 * m
+                        stream.seek(segment_offset)
+                        payload = stream.read(payload_len)
+                        if len(payload) != payload_len:
+                            fail(f"block {block_index + 1}: truncated coefficient segment")
+                        aligned = ((4 * m + 7) // 8) * 8
+                        if any(payload[4 * m:aligned]):
+                            fail(f"block {block_index + 1}: nonzero segment padding")
+                        positions[q0:q0 + m] = np.frombuffer(payload, dtype="<i4", count=m, offset=0)
+                        coefficients[q0:q0 + m] = np.frombuffer(payload, dtype="<f8", count=m, offset=aligned)
+                        segment_offset += payload_len
+                        q0 += m
+                    if np.any((positions < 1) | (positions > npos)):
+                        fail(f"block {block_index + 1}: contribution position outside sparse structure")
+                    if not np.all(np.isfinite(coefficients)):
+                        fail(f"block {block_index + 1}: non-finite coefficient")
+                    if ncoef > 1:
+                        boundary = np.zeros(ncoef - 1, dtype=bool)
+                        boundaries = group_offsets[1:-1]
+                        if boundaries.size:
+                            boundary[boundaries - 1] = True
+                        if np.any(~boundary & (np.diff(positions) < 0)):
+                            fail(f"block {block_index + 1}: canonical order decreases within group")
+                else:
+                    positions = np.empty(0, dtype=np.int64)
+                    coefficients = np.empty(0, dtype="<f8")
 
             blocks.append(SparseBlock(block["csf_count"], rank, rank_count,
                                       column_ends[1:].astype(np.int64), rows))

@@ -6,7 +6,7 @@ module rangular_profile
 
     ! Module interface
     private
-    public :: record_stage_seconds
+    public :: record_stage_seconds, stage_seconds
     public :: open_stage_profile, close_stage_profile, stage_clock, record_stage, detailed_stage_timing
 
     type, public :: stage_total
@@ -24,7 +24,8 @@ module rangular_profile
 
     ! Module state
     integer, save :: profile_unit = 0
-    logical, save :: profile_enabled = .false.
+    logical, public, protected, save :: profile_enabled = .false.
+    integer(int64), save :: ticks_per_second=0
     logical, save :: detailed_stage_timing = .false.
 contains
     subroutine open_stage_profile(filename, detailed)
@@ -48,6 +49,8 @@ contains
         if (exists) error stop "Cannot create timings file (it must not already exist)"
         open(newunit=profile_unit, file=filename, status="new", action="write", iostat=open_status)
         if (open_status /= 0) error stop "Cannot create timings file (it must not already exist)"
+        call system_clock(count_rate=ticks_per_second)
+        if (ticks_per_second<=0) error stop "Monotonic wall clock unavailable"
         profile_enabled = .true.
         write(profile_unit, "(A)") "stage,block,channel,wall_seconds,records,storage"
     end subroutine open_stage_profile
@@ -58,6 +61,12 @@ contains
         clock_count = 0_int64
         if (profile_enabled) call system_clock(count=clock_count)
     end function stage_clock
+
+    real(real64) function stage_seconds(ticks) result(seconds)
+        integer(int64), intent(in) :: ticks
+        seconds=0
+        if (profile_enabled) seconds=real(ticks,real64)/real(ticks_per_second,real64)
+    end function
 
     function stage_elapsed_seconds(start_count) result(elapsed_seconds)
         ! Arguments

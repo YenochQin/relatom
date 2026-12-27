@@ -33,6 +33,11 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 [轨道势回放](../common/angular_potential_replay.f90)使用当前占据权重，同一密度周期内的追加轨道更新可以复用组表。
 计时中的 `contraction_scan` 覆盖建表，`potential_coefficients` 不含建表时间。
 
+[势系数索引与计时](../README.md#势系数索引与计时)对串行和 MPI 生效。各 rank 使用同一组环境变量。
+启用 `--spin-angular-trace` 和 `RELATOM_POTENTIAL_PROFILE=first` 后，逐 rank 的
+`name.spin-angular.potential.csv` 可与 `.io.csv` 的轨道请求逐项配对。
+索引建表包含在 `contraction_scan` 中，查找和筛选包含在 `potential_coefficients` 中。
+
 可选 `--spin-angular-verify` 在每个 rank 工作目录写入 `name.spin-angular.bits`，沿用覆盖模式。
 其中 `H` 和 `H_shifted` 分别记录平移前和送入求解器前的本地矩阵，`group` 和 `normalized` 分别为原始及归一化组值，
 另记录直接、交换、Y 势系数、径向势和乘子。逐项输出量大，性能测量时关闭。
@@ -40,11 +45,14 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 ## 稀疏密度策略
 
 [分窗分片](../../../../docs/reviews/evidence-0131-angular-windowed-csc.md#7-实验实现与测试机验收)由文件头自动识别。
+同一块允许先有紧凑目录再有宽目录，各 rank 可在不同窗切换。原紧凑分片可直接读取。
+写出宽目录后，需配套更新求解程序。所有 rank 的分片必须具有一致的代次、基组、布局和段容量。
 装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
 该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
 `RELATOM_CONTRACTION_MIB=0` 仍能逐轨道回放，会按通道重扫窗目录。全块多通道扫描的跟踪记录使用 `channel=0`。
 
-以下为默认全局分组格式的缓存策略。
+只接受分窗 ANG-CSFS（`order_kind=101..123`）。窗宽从文件头读取，求解时无需设置生成端变量。
+旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式对 LBL 提问回答 `n`。
 
 未设置 `RELATOM_MEMORY_POLICY` 时，MPI 收缩缓存默认使用 `auto`，按节点协调后的额度增长。
 所有 rank 的策略、缓存上限、密度模式和报告级别应相同。EAL 在首次扫描前协调一次，
@@ -52,12 +60,13 @@ EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分�
 [自适应内存管理](../../../../docs/implemented/design-0048-adaptive-memory-management.md) 的 `auto` 在已知余量下允许超过旧上限。SLURM 作业余量未证实时，基线最多 64 MiB/rank。
 `fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。
 
-- `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及块缓存，不含必要的解码工作区。
+- `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及可选索引，不含必要的解码工作区。
   设为 0 强制逐轨道回放，此时没有 `contraction_scan` 建表行。表放不下或分配失败时也回放。
-- `RELATOM_DENSITY_MODE=block` 默认按稀疏位置预计算密度和对角位图。`auto` 或 `fixed` 下，
-  整块放不下时先尝试列映射和列号窗口，再按列末端查找。显式 `direct` 跳过整块预计算，仍可使用映射。
-- `RELATOM_MEMORY_REPORT=summary` 或 `detail` 在标准错误中记录工作区增量、表需求、授予额度和实际块路径。
-  `mapped=T` 表示直接求值使用列映射。块结束释放映射与密度，进入 Hamiltonian 求解前释放组表。
+- `RELATOM_DENSITY_MODE=block` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
+- `RELATOM_POTENTIAL_INDEX=both` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
+  两项独立申请，未获授权的部分使用顺序扫描。求解前释放组表和索引。
+- `RELATOM_MEMORY_REPORT=summary` 或 `detail` 输出工作区增量、需求和授予额度。详细报告的
+  `cache_lifetime` 给出实际 `lookup_B`、`bitmap_B`。额外计时默认关闭。
 
 [内存诊断与部署](../../../../scripts/README.md#内存诊断与部署)说明如何离线分析标准错误。
 详细报告中的 `operation` 可区分组表预算与求解器采样。

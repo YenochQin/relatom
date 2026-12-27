@@ -241,27 +241,28 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
             calls = [row for row in trace if row["phase"] == "potential_coefficients"]
             assert {(row["epoch"], row["orbital"]) for row in calls} == {("1", "1"), ("2", "1")}
             assert len(calls) > 2
-            scans = [row for row in trace if row["source"] == "contraction"]
+            scans = [row for row in trace if row["source"] == "contraction" and row["phase"] == "channel"]
             densities = {row["source"] for row in trace if row["phase"] == "density"}
+            assert densities == {"direct" if mode == "direct" else "window"}
             if budget == "0":
-                assert scans and densities == {"demand"} and all(row["orbital"] == "1" for row in scans)
+                assert scans and all(row["orbital"] == "1" and int(row["channel"]) >= 31 for row in scans)
                 continue
-            assert densities == {mode or "block"} | ({"empty"} if rank else set())
-            assert max(Counter((r["epoch"], r["block"], r["channel"]) for r in scans).values()) == 1
+            assert scans and all(row["channel"] == "0" for row in scans)
+            assert max(Counter((r["epoch"], r["block"]) for r in scans).values()) == 1
             for epoch in ("1", "2"):
                 used = check_group_sums(lines, rank, int(epoch))
                 assert sum(int(r["groups_read"]) for r in scans if r["epoch"] == epoch) == used
-                if rank:
-                    assert any(r["epoch"] == epoch and r["channel"] == "33" and
-                               int(r["groups_skipped"]) == 1 and int(r["bytes_skipped"]) > 0 for r in scans)
+                for row in (r for r in scans if r["epoch"] == epoch):
+                    block = shard["blocks"][int(row["block"]) - 1]
+                    assert int(row["groups_read"]) + int(row["groups_skipped"]) == block["group_count"]
+                    assert int(row["contributions"]) + int(row["skipped_contributions"]) == block["contribution_count"]
             assert not any(row["source"] == "matrix_skip" for row in trace)
             for row in trace:
                 if row["source"] == "matrix" and row["phase"] == "channel":
                     block = shard["blocks"][int(row["block"]) - 1]
-                    channel = int(row["channel"]) - 31
-                    first, end = block["channel_offsets"][channel:channel+2]
-                    assert int(row["groups_read"]) == end - first
-                    assert int(row["contributions"]) == block["group_offsets"][end] - block["group_offsets"][first]
+                    assert row["channel"] == "0"
+                    assert int(row["groups_read"]) == block["group_count"]
+                    assert int(row["contributions"]) == block["contribution_count"]
                     assert row["reason"].startswith("ANG-CSFS batch_records=")
         assert {b"group", b"normalized", b"DA", b"YA", b"XA", b"H", b"H_shifted", b"multiplier", b"radial"} <= stages
     check_multiplier_sides(indexed, solver)

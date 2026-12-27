@@ -16,11 +16,10 @@ contains
         use angular_verification, only: log_bits, verification_enabled
         use angular_reader, only: decode_mcp_label
         use angular_contractions, only: contraction_bounds, contracted_labels, contracted_values, on_demand, demand_capacity
-        use angular_contractions, only: scan_sample,begin_scan,finish_scan
-        use angular_group_operations, only: group_window, channel_scan, wall_clock, channel_report, &
-            start_channel, next_group, skip_group, contract_group
-        use angular_group_operations, only: scan_window_block,window_result
-        use sparse_density, only: block_density
+        use angular_contractions, only: scan_sample,begin_scan,finish_scan,replay_index,density_epoch
+        use potential_group_index, only: da,ya,xa
+        use potential_index_profile, only: potential_sample,potential_tick
+        use angular_group_operations, only: wall_clock,channel_report,scan_window_block,window_result
         use input_error_handling, only: fail_file_io
         use solver_profile, only: solver_now, solver_profile_enabled, record_solver_stage
         use, intrinsic :: iso_fortran_env, only: real64, int64
@@ -45,16 +44,16 @@ contains
         integer, intent(in) :: orbital_index, mpi_rank, mpi_process_count
         integer, optional, intent(in) :: density_flips(2)
         real(real64), optional, intent(out) :: group_sums(2,2)
-        logical :: direct_scan,window_replay,requested(orbital_count)
+        logical :: direct_scan,requested(orbital_count)
         type(window_result) :: window_sums
         logical, intent(in) :: extended_optimal_level
         procedure(wall_clock) :: clock
         procedure(channel_report) :: report
-        type(channel_scan) :: scan
         type(scan_sample) :: sample
-        type(group_window) :: window
-        type(block_density) :: direct_density
-        integer :: status
+        type(potential_sample) :: stats
+        logical :: indexed
+        integer :: bitmap_column,diagonal_y,diagonal_x
+        integer(int64) :: setup_started
 
         integer :: one_electron_partner_orbital_index
         integer :: decoded_integral_orbital_indices(4)
@@ -73,18 +72,14 @@ contains
         ! Phase probes always reread the local groups. Never consume a
         ! contraction table built for a different phase convention.
         direct_scan = on_demand.or.present(density_flips).or.present(group_sums)
-        window_replay=direct_scan .and. angular_input%file%header%order_kind/=1
-        if (window_replay) then
+        indexed=.not.direct_scan .and. allocated(replay_index%slots)
+        bitmap_column=0
+        if (.not.direct_scan) bitmap_column=replay_index%column(orbital_index)
+        if (direct_scan) then
             requested=.false.
             requested(orbital_index)=.true.
         end if
-        if (present(density_flips)) direct_density%phase_orbitals = density_flips
         if (present(group_sums)) group_sums = 0
-        if (direct_scan .and. .not.window_replay) then
-            allocate(window%positions(demand_capacity),window%values(demand_capacity),stat=status)
-            if (status /= 0) call fail_file_io("Replay group",status,"Cannot allocate minimum window")
-            direct_density%eol = extended_optimal_level
-        end if
         potential_setup_start_time = solver_now()
         direct_coefficient_count = 0
         exchange_coefficient_count = 0
@@ -182,14 +177,13 @@ contains
             solver_now()-potential_setup_start_time,source="potential")
         ! Replay the one-electron groups in block and label order.
         call begin_scan(sample)
+        call stats%begin(density_epoch,.not.direct_scan)
+        if (indexed) replay_index%slots(:orbital_count)=0
+        diagonal_y=y_potential_coefficient_count
+        diagonal_x=exchange_coefficient_count
         do coefficient_symmetry_block_index = 1, symmetry_block_count
             call begin_groups(coefficient_symmetry_block_index,31,report)
-            do while (advance_group(report))
-                first_scalar_orbital_index = mod(packed_integral_label,orbital_index_radix)
-                partner_orbital_index = packed_integral_label/orbital_index_radix
-                if (first_scalar_orbital_index /= orbital_index .and. partner_orbital_index /= orbital_index) then
-                    cycle
-                end if
+            do while (selected_group(.true.))
                 contracted_coefficient = normalized_sum(coefficient_symmetry_block_index,31)
 
                 ! Merge contributions for the same partner orbital across blocks.
@@ -201,12 +195,12 @@ contains
                 end if
 
                 if (coefficient_symmetry_block_index > 1) then
-                    do coefficient_index = 1, direct_coefficient_count
-                        if (direct_orbital_indices(coefficient_index) /= one_electron_partner_orbital_index) cycle
+                    coefficient_index=matching_index(da,one_electron_partner_orbital_index, &
+                        direct_orbital_indices,direct_coefficient_count)
+                    if (coefficient_index>0) then
                         direct_coefficients(coefficient_index) = direct_coefficients(coefficient_index) + contracted_coefficient
-                        exit
-                    end do
-                    if (coefficient_index <= direct_coefficient_count) cycle
+                        cycle
+                    end if
                 end if
 
                 direct_coefficient_count = direct_coefficient_count + 1
@@ -216,6 +210,7 @@ contains
                 end if
                 direct_coefficients(direct_coefficient_count) = contracted_coefficient
                 direct_orbital_indices(direct_coefficient_count) = one_electron_partner_orbital_index
+                if (indexed) call replay_index%remember(da,one_electron_partner_orbital_index,direct_coefficient_count)
 
             end do
         end do
@@ -223,12 +218,19 @@ contains
         ! Accumulate direct and exchange terms in multipole, symmetry-block, and label order.
         do mcp_channel = 32, 32 + angular_input%file%header%max_multipole_rank
             multipole_rank = mcp_channel - 32
+            if (indexed) then
+                if (stats%timed) setup_started=potential_tick()
+                if (diagonal_x>0) then
+                    call replay_index%start_channel(multipole_rank,y_potential_coefficient_labels(:diagonal_y), &
+                        exchange_coefficient_labels(:diagonal_x))
+                else
+                    call replay_index%start_channel(multipole_rank,y_potential_coefficient_labels(:diagonal_y),[integer ::])
+                end if
+                if (stats%timed) stats%setup_ticks=stats%setup_ticks+(potential_tick()-setup_started)
+            end if
             do coefficient_symmetry_block_index = 1, symmetry_block_count
                 call begin_groups(coefficient_symmetry_block_index,mcp_channel,report)
-                do while (advance_group(report))
-                    call decode_mcp_label(packed_integral_label,.false.,decoded_integral_orbital_indices)
-                    current_orbital_occurrence_count = count(decoded_integral_orbital_indices == orbital_index)
-                    if (current_orbital_occurrence_count == 0) cycle
+                do while (selected_group(.false.))
                     contracted_coefficient = normalized_sum(coefficient_symmetry_block_index,mcp_channel)
 
                     select case (current_orbital_occurrence_count)
@@ -255,26 +257,7 @@ contains
                             packed_potential_label = (second_potential_orbital_index*orbital_index_radix + &
                                 & first_potential_orbital_index)*orbital_index_radix + multipole_rank
 
-                            if (coefficient_symmetry_block_index > 1) then
-                                do coefficient_index = 1, y_potential_coefficient_count
-                                    if (y_potential_coefficient_labels(coefficient_index) /= packed_potential_label) cycle
-                                    y_potential_coefficients(coefficient_index) = &
-                                        & y_potential_coefficients(coefficient_index) + contracted_coefficient + &
-                                        & contracted_coefficient
-                                    exit
-                                end do
-                                if (coefficient_index <= y_potential_coefficient_count) cycle
-                            end if
-
-                            y_potential_coefficient_count = y_potential_coefficient_count + 1
-                            if (y_potential_coefficient_count > y_potential_coefficient_capacity) then
-                                call reserve_potential_coefficients(y_potential_coefficient_labels, y_potential_coefficients, &
-                                    y_potential_coefficient_capacity, y_potential_coefficient_count)
-                            end if
-                            y_potential_coefficients(y_potential_coefficient_count) = contracted_coefficient + &
-                                & contracted_coefficient
-                            y_potential_coefficient_labels(y_potential_coefficient_count) = packed_potential_label
-
+                            call add_direct(.false.)
                         else
                             ! Each radial pair supplies its own partner and the other pair supplies Y.
                             call add_exchange(first_matching_slot)
@@ -296,29 +279,7 @@ contains
                             call add_exchange(mod(integral_orbital_slot+1,4)+1)
                         end do
 
-                        ! Merge matching direct coefficients.
-                        if (coefficient_symmetry_block_index > 1) then
-                            do coefficient_index = 1, y_potential_coefficient_count
-                                if (y_potential_coefficient_labels(coefficient_index) /= packed_potential_label) cycle
-                                y_potential_coefficients(coefficient_index) = &
-                                    & y_potential_coefficients(coefficient_index) + contracted_coefficient + contracted_coefficient
-                                exit
-                            end do
-                        end if
-
-                        ! Add a direct contribution if the search found no match.
-                        if (coefficient_symmetry_block_index <= 1) coefficient_index = y_potential_coefficient_count + 1
-                        if (coefficient_index > y_potential_coefficient_count) then
-                            y_potential_coefficient_count = y_potential_coefficient_count + 1
-                            if (y_potential_coefficient_count > y_potential_coefficient_capacity) then
-                                call reserve_potential_coefficients(y_potential_coefficient_labels, y_potential_coefficients, &
-                                    y_potential_coefficient_capacity, y_potential_coefficient_count)
-                            end if
-                            y_potential_coefficients(y_potential_coefficient_count) = contracted_coefficient + &
-                                & contracted_coefficient
-                            y_potential_coefficient_labels(y_potential_coefficient_count) = packed_potential_label
-
-                        end if
+                        call add_direct(.false.)
 
                     case (4)
 
@@ -329,25 +290,7 @@ contains
                         packed_potential_label = (second_potential_orbital_index*orbital_index_radix + &
                             & first_potential_orbital_index)*orbital_index_radix + multipole_rank
 
-                        ! Merge matching direct coefficients.
-                        if (coefficient_symmetry_block_index > 1) then
-                            do coefficient_index = 1, y_potential_coefficient_count
-                                if (y_potential_coefficient_labels(coefficient_index) /= packed_potential_label) cycle
-                                y_potential_coefficients(coefficient_index) = &
-                                    & y_potential_coefficients(coefficient_index) + 4.0_real64*contracted_coefficient
-                                exit
-                            end do
-                            if (coefficient_index <= y_potential_coefficient_count) cycle
-                        end if
-
-                        y_potential_coefficient_count = y_potential_coefficient_count + 1
-                        if (y_potential_coefficient_count > y_potential_coefficient_capacity) then
-                            call reserve_potential_coefficients(y_potential_coefficient_labels, y_potential_coefficients, &
-                                y_potential_coefficient_capacity, y_potential_coefficient_count)
-                        end if
-                        y_potential_coefficients(y_potential_coefficient_count) = 4.0_real64*contracted_coefficient
-                        y_potential_coefficient_labels(y_potential_coefficient_count) = packed_potential_label
-
+                        call add_direct(.true.)
                     end select
 
                 end do
@@ -358,7 +301,13 @@ contains
         else if (direct_scan) then
             call finish_scan(sample,orbital_index,"replay")
         else
+            if (stats%active) then
+                stats%elapsed=potential_tick()-stats%started
+                stats%appended=[direct_coefficient_count,y_potential_coefficient_count-diagonal_y, &
+                    exchange_coefficient_count-diagonal_x]
+            end if
             call finish_scan(sample,orbital_index,"table")
+            call stats%report(density_epoch,mpi_rank,orbital_index,replay_index)
         end if
         if (verification_enabled.and..not.present(density_flips)) then
             do coefficient_index = 1, direct_coefficient_count
@@ -377,6 +326,90 @@ contains
 
     contains
 
+        ! Time selection by runs of skipped groups, avoiding a clock read for every rejection.
+        logical function selected_group(one_electron) result(selected)
+            logical, intent(in) :: one_electron
+            integer(int64) :: started
+            if (stats%timed) started=potential_tick()
+            selected=.false.
+            do while (advance_group())
+                if (stats%active) stats%examined=stats%examined+1
+                if (one_electron) then
+                    first_scalar_orbital_index=mod(packed_integral_label,orbital_index_radix)
+                    partner_orbital_index=packed_integral_label/orbital_index_radix
+                    if (first_scalar_orbital_index/=orbital_index .and. partner_orbital_index/=orbital_index) cycle
+                else
+                    call decode_mcp_label(packed_integral_label,.false.,decoded_integral_orbital_indices)
+                    current_orbital_occurrence_count=count(decoded_integral_orbital_indices==orbital_index)
+                    if (current_orbital_occurrence_count==0) cycle
+                end if
+                selected=.true.
+                if (stats%active) stats%selected=stats%selected+1
+                exit
+            end do
+            if (stats%timed) stats%select_ticks=stats%select_ticks+(potential_tick()-started)
+        end function
+
+        ! Lists retain their insertion order, including duplicate entries. On a hit the
+        ! first matching subscript also gives the exact comparison count of the old search.
+        integer function matching_index(kind,label,labels,n) result(position)
+            integer, intent(in) :: kind,label,n
+            integer, allocatable, intent(in) :: labels(:)
+            integer :: i
+            integer(int64) :: started
+            if (stats%timed) started=potential_tick()
+            if (indexed) then
+                position=replay_index%find(kind,label)
+            else
+                position=0
+                do i=1,n
+                    if (labels(i)/=label) cycle
+                    position=i
+                    exit
+                end do
+            end if
+            if (stats%timed) stats%search_ticks(kind)=stats%search_ticks(kind)+(potential_tick()-started)
+            if (stats%timed .and. indexed .and. position/=0) then
+                if (position<1 .or. position>n) call fail_file_io("Potential index",0,"Invalid coefficient index")
+                if (labels(position)/=label) call fail_file_io("Potential index",0,"Wrong coefficient label")
+            end if
+            if (stats%active) then
+                stats%searches(kind)=stats%searches(kind)+1
+                if (position>0) stats%hits(kind)=stats%hits(kind)+1
+                stats%equivalent(kind)=stats%equivalent(kind)+merge(position,n,position>0)
+            end if
+        end function
+
+        subroutine add_direct(four_matches)
+            logical, intent(in) :: four_matches
+            integer :: i
+            if (coefficient_symmetry_block_index>1) then
+                i=matching_index(ya,packed_potential_label,y_potential_coefficient_labels,y_potential_coefficient_count)
+                if (i>0) then
+                    if (four_matches) then
+                        y_potential_coefficients(i)=y_potential_coefficients(i)+4.0_real64*contracted_coefficient
+                    else
+                        ! Keep both additions in the original order.
+                        y_potential_coefficients(i)=y_potential_coefficients(i)+contracted_coefficient+contracted_coefficient
+                    end if
+                    return
+                end if
+            end if
+            y_potential_coefficient_count=y_potential_coefficient_count+1
+            i=y_potential_coefficient_count
+            if (i>y_potential_coefficient_capacity) then
+                call reserve_potential_coefficients(y_potential_coefficient_labels,y_potential_coefficients, &
+                    y_potential_coefficient_capacity,i)
+            end if
+            if (four_matches) then
+                y_potential_coefficients(i)=4.0_real64*contracted_coefficient
+            else
+                y_potential_coefficients(i)=contracted_coefficient+contracted_coefficient
+            end if
+            y_potential_coefficient_labels(i)=packed_potential_label
+            if (indexed) call replay_index%remember(ya,packed_potential_label,i)
+        end subroutine
+
         subroutine add_exchange(slot)
             integer, intent(in) :: slot
             integer :: source, first, second, label, index
@@ -393,11 +426,11 @@ contains
             label = ((source*orbital_index_radix + second)*orbital_index_radix + first)*orbital_index_radix + multipole_rank
 
             if (coefficient_symmetry_block_index > 1 .or. current_orbital_occurrence_count == 2) then
-                do index = 1, exchange_coefficient_count
-                    if (exchange_coefficient_labels(index) /= label) cycle
+                index=matching_index(xa,label,exchange_coefficient_labels,exchange_coefficient_count)
+                if (index>0) then
                     exchange_coefficients(index) = exchange_coefficients(index) + contracted_coefficient
                     return
-                end do
+                end if
             end if
             exchange_coefficient_count = exchange_coefficient_count + 1
             if (exchange_coefficient_count > exchange_coefficient_capacity) then
@@ -406,6 +439,7 @@ contains
             end if
             exchange_coefficients(exchange_coefficient_count) = contracted_coefficient
             exchange_coefficient_labels(exchange_coefficient_count) = label
+            if (indexed) call replay_index%remember(xa,label,exchange_coefficient_count)
         end subroutine add_exchange
 
         subroutine begin_groups(block_index, mcp_channel_index, report_channel)
@@ -413,7 +447,7 @@ contains
             procedure(channel_report) :: report_channel
 
             csf_count = csf_counts_by_block(block_index)
-            if (window_replay) then
+            if (direct_scan) then
                 call scan_window_block(block_index,orbital_index,window_sums,clock,report_channel,max(1,demand_capacity), &
                     eol=extended_optimal_level,required=requested,only_channel=mcp_channel_index, &
                     flips=density_flips,absolute=present(group_sums))
@@ -421,21 +455,13 @@ contains
                 last_group_index=angular_input%current%channel_offsets(mcp_channel_index-29)
                 return
             end if
-            if (direct_scan) then
-                direct_density%block = block_index
-                call start_channel(scan,block_index,mcp_channel_index,clock)
-                scan%density_mode = "demand"
-                return
-            end if
             call contraction_bounds(block_index,mcp_channel_index,first_group_index,last_group_index)
             group_index = first_group_index-1
         end subroutine begin_groups
 
-        logical function advance_group(report_channel) result(has_next_group)
-            procedure(channel_report) :: report_channel
-            integer :: orbitals(4)
+        logical function advance_group() result(has_next_group)
 
-            if (window_replay) then
+            if (direct_scan) then
                 has_next_group=.false.
                 do while (group_index<last_group_index)
                     group_index=group_index+1
@@ -446,41 +472,27 @@ contains
                 end do
                 return
             end if
-            if (direct_scan) then
-                do while (next_group(scan,orbitals,clock))
-                    if (any(orbitals == orbital_index)) then
-                        packed_integral_label = scan%group%label
-                        has_next_group = .true.
-                        return
-                    end if
-                    call skip_group(scan,clock)
-                end do
-                call report_channel("contraction",orbital_index,scan)
-                has_next_group = .false.
-                return
+            if (bitmap_column>0) then
+                has_next_group=replay_index%next_match(bitmap_column,group_index,last_group_index)
+            else
+                group_index = group_index + 1
+                has_next_group = group_index <= last_group_index
             end if
-            group_index = group_index + 1
-            has_next_group = group_index <= last_group_index
             if (has_next_group) packed_integral_label = contracted_labels(group_index)
         end function advance_group
 
         real(real64) function normalized_sum(block_index, mcp_channel_index) result(normalized_group_coefficient)
             integer, intent(in) :: block_index, mcp_channel_index
-            real(real64) :: absolute_sum
             integer :: channel
-            if (window_replay) then
+            integer(int64) :: started
+            if (stats%timed) started=potential_tick()
+            if (direct_scan) then
                 normalized_group_coefficient=window_sums%values(group_index)
                 if (present(group_sums)) then
                     channel=merge(1,2,mcp_channel_index==31)
                     group_sums(:,channel)=group_sums(:,channel)+ &
                         [normalized_group_coefficient,window_sums%absolute(group_index)]
                 end if
-            else if (present(group_sums)) then
-                call contract_group(scan,window,direct_density,clock,normalized_group_coefficient,absolute_sum)
-                channel = merge(1,2,mcp_channel_index==31)
-                group_sums(:,channel) = group_sums(:,channel)+[normalized_group_coefficient,absolute_sum]
-            else if (direct_scan) then
-                call contract_group(scan,window,direct_density,clock,normalized_group_coefficient)
             else
                 normalized_group_coefficient = contracted_values(group_index)
             end if
@@ -491,6 +503,7 @@ contains
             if (verification_enabled.and..not.present(density_flips)) &
                 call log_bits("normalized",orbital_index,block_index,mcp_channel_index, &
                 int(packed_integral_label,int64),normalized_group_coefficient)
+            if (stats%timed) stats%normalization_ticks=stats%normalization_ticks+(potential_tick()-started)
         end function normalized_sum
     end subroutine replay_potential
 end module angular_potential_replay
