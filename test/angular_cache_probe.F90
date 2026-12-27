@@ -45,12 +45,34 @@ program angular_cache_probe
     allocate(level_average_weights(4))
     level_average_weights = [0.1_real64,0.2_real64,0.3_real64,0.4_real64]
     call get_command_argument(1,scenario)
+    if (scenario == "preload-failure") then
+#ifdef CACHE_WRAP_MALLOC
+        ! Fail the 257-element coefficient array just after its position array.
+        call fail_allocation(4_int64*257,8_int64*257)
+        call angular_input%preload()
+        error stop "unexpected preload success"
+#else
+        stop 77
+#endif
+    end if
     if (scenario == "fixture") then
         call check_real_density()
         call angular_input%close()
         stop
     end if
     call reset_density_epochs()
+    if (scenario == "table-failure") then
+#ifdef CACHE_WRAP_MALLOC
+        call angular_input%preload()
+        call begin_density_epoch()
+        stored = sum(angular_input%file%blocks%group_count)
+        call fail_allocation(4*stored,8*stored)
+        call prepare()
+        error stop "unexpected resident table success"
+#else
+        stop 77
+#endif
+    end if
     if (scenario == "zero") then
         block
             use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant
@@ -82,6 +104,10 @@ program angular_cache_probe
     if (.not. on_demand .or. table_bytes /= 0 .or. allocated(contracted_labels) .or. &
         allocated(contracted_values)) error stop "partial table survived"
 #endif
+    call angular_input%close()
+    call angular_input%open("case.spin-angular",0,1,2)
+    call angular_input%preload()
+    if (angular_input%file%unit /= -1) error stop "serial input still open"
     call begin_density_epoch()
     call prepare()
     if (.not. rebuilt .or. stored == 0 .or. on_demand) error stop "first build"
@@ -99,6 +125,22 @@ program angular_cache_probe
     call begin_density_epoch()
     call prepare()
     if (.not. rebuilt .or. density_epoch /= 1) error stop "reentry build"
+    block
+        use angular_contractions, only: replay_index
+        use grasp_parameters, only: orbital_index_radix
+        use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_orbital_pair_labels
+
+        ! The serial multiplier also needs the frozen partner of orbital 1.
+        if (replay_index%bitmap_bytes /= 16) error stop "two variational columns"
+        lagrange_multiplier_count = 1
+        allocate(lagrange_orbital_pair_labels(1))
+        lagrange_orbital_pair_labels(1) = orbital_index_radix + 3
+        call prepare_group_table(.false.,1,.true.,1,clock,report,rebuilt,stored)
+        if (.not. rebuilt .or. replay_index%bitmap_bytes /= 24 .or. replay_index%column(3) == 0) &
+            error stop "missing frozen multiplier column"
+        deallocate(lagrange_orbital_pair_labels)
+        lagrange_multiplier_count = 0
+    end block
     call reset_density_epochs()
     call angular_input%close()
     deallocate(level_average_weights)

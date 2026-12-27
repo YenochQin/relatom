@@ -20,7 +20,6 @@ contains
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use angular_solver_input, only: angular_input
-        use angular_window_storage, only: structure_bytes
         use angular_verification, only: log_matrix
         use, intrinsic :: iso_fortran_env, only: error_unit
         use calculation_file_units, only: mixing_output_unit
@@ -66,8 +65,7 @@ contains
             block_mixing_offset, csf_index
         real(real64), pointer :: mixing_vector_workspace(:)
         real(real64) :: stage_started
-        integer(int64) :: stage_bytes, skipped_records
-        logical :: load_block
+        integer(int64) :: skipped_records
 
         previous_bytes = 0
         checking = .false.
@@ -95,7 +93,7 @@ contains
             if (eigenvector_counts_by_block(symmetry_block_index) == 0) then
                 skipped_records = angular_input%file%blocks(symmetry_block_index)%contribution_count
                 if (solver_profile_enabled()) call record_solver_stage("skipped_block_read", symmetry_block_index, 0, &
-                    0, solver_now()-stage_started, skipped_records, 12*skipped_records, source="matrix")
+                    0, solver_now()-stage_started, skipped_records, 0_int64, source="matrix")
                 cycle
             end if
             block_csf_offset = csf_offsets_by_block(symmetry_block_index)
@@ -112,20 +110,14 @@ contains
                 angular_input%file%header%segment_capacity,.false.,mpi_rank == 0,warm,.false., &
                 .false.,detailed_scf,assess=checking)
             call check_serial_solver(plan,symmetry_block_index)
-            load_block = angular_input%block /= symmetry_block_index
             call angular_input%select_block(symmetry_block_index)
             stored_matrix_element_count = angular_input%current%sparse_positions
             allocate(matrix_partner_indices(stored_matrix_element_count),stored_segment_end_offsets(0:csf_count))
             call matrix_boundary("matrix_indices",symmetry_block_index,iteration,previous=previous_bytes)
             matrix_partner_indices = angular_input%current%row_indices
             stored_segment_end_offsets = int(angular_input%current%column_ends,int64)
-            if (solver_profile_enabled()) then
-                stage_bytes = merge(structure_bytes(angular_input%file%header,angular_input%current)+ &
-                    angular_input%current%block_end-angular_input%current%directory_offset, &
-                    0_int64,load_block)
-                call record_solver_stage("sparse_structure_read", symmetry_block_index, 0, 30, &
-                    solver_now()-stage_started, stored_matrix_element_count, stage_bytes, source="matrix")
-            end if
+            if (solver_profile_enabled()) call record_solver_stage("sparse_structure_read",symmetry_block_index,0,30, &
+                solver_now()-stage_started,stored_matrix_element_count,0_int64,source="matrix")
 
             ! Assemble the Hamiltonian before computing the diagonal shift.
             allocate(hamiltonian_values(stored_matrix_element_count))

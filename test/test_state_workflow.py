@@ -93,7 +93,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 assert [lines.index(x) for x in sections] == sorted(lines.index(x) for x in sections)
                 assert lines.index("[Input]") > next(i for i,x in enumerate(lines) if "maximum_scf_iterations):" in x)
                 files = result.stdout.split("[Output]")[1].split("Calculation Completed")[0]
-                assert all("  "+role in files for role in ("Orbitals", "Mixing", "Log", "Summary"))
+                assert all("  " + role in files for role in ("Orbitals", "Mixing", "Log", "Summary")), files
             if program.startswith("spin-angular"):
                 lines = result.stdout.splitlines()
                 blocks = [i for i, line in enumerate(lines) if line.startswith("Block = ")]

@@ -41,19 +41,20 @@ contains
         integer, optional, intent(in) :: only_channel,flips(2)
         integer :: c,g,n,status,orbitals(4),width,cap,base,column_index,phase(2)
         integer :: group,index,length,consumed,offset,seg,loaded,first,last
-        integer :: i,p,prior_pos,step,segment_size,discovered
+        integer :: prior_pos,step,segment_size,discovered,window_number
         integer, allocatable :: words(:),positions(:)
         logical, allocatable :: diagonal(:)
-        logical :: assembly,ready,extended,track,direct,is_diag
+        logical :: assembly,ready,extended,track,direct,resident
         integer(int64) :: cursor,total,address,bytes,full_size
         character(:), allocatable :: buffer
         real(real64), allocatable :: values(:),density(:)
-        real(real64) :: start,term,acc,scale,abs_acc,element
+        real(real64) :: start,acc,scale,abs_acc
         type(direct_density) :: lookup
         type(window_extent) :: w
         type(window_group_cursor) :: entry
 
         assembly=present(matrix)
+        resident=allocated(angular_input%resident)
         extended=.false.
         if (present(eol)) extended=eol
         track=.false.
@@ -104,11 +105,13 @@ contains
             if (present(only_channel)) then
                 if (.not.any(result%selected)) return
             end if
-            full_size=checked_align8(3_int64*cap)+8_int64*cap
-            allocate(words(2_int64*n),positions(cap),values(cap),stat=status)
-            if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate segment",block)
-            allocate(character(full_size) :: buffer,stat=status)
-            if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate encoded segment",block)
+            if (.not.resident) then
+                full_size=checked_align8(3_int64*cap)+8_int64*cap
+                allocate(words(2_int64*n),positions(cap),values(cap),stat=status)
+                if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate segment",block)
+                allocate(character(full_size) :: buffer,stat=status)
+                if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate encoded segment",block)
+            end if
             if (.not.assembly .and. .not.direct) then
                 allocate(density(width),diagonal(width),stat=status)
                 if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate density slice",block)
@@ -119,21 +122,34 @@ contains
             cursor=b%data_offset
             total=0
             column_index=1
+            window_number=0
             do while (base<b%sparse_positions)
-                start=clock()
-                call read_extent(angular_input%file,b,block,base,cursor,w)
-                call read_words(unit,w%directory,words(:w%words),block)
-                result%directory_time=result%directory_time+(clock()-start)
-                angular_input%directory_bytes=angular_input%directory_bytes+16+checked_align8(4_int64*w%words)
-                result%skipped_bytes=result%skipped_bytes+(w%after-w%payload)
-                entry=window_group_cursor(discovered=discovered)
+                if (resident) then
+                    window_number=window_number+1
+                    w=angular_input%resident(block)%windows(window_number)%extent
+                else
+                    start=clock()
+                    call read_extent(angular_input%file,b,block,base,cursor,w)
+                    call read_words(unit,w%directory,words(:w%words),block)
+                    result%directory_time=result%directory_time+(clock()-start)
+                    angular_input%directory_bytes=angular_input%directory_bytes+16+checked_align8(4_int64*w%words)
+                    result%skipped_bytes=result%skipped_bytes+(w%after-w%payload)
+                    entry=window_group_cursor(discovered=discovered)
+                end if
                 offset=0
                 loaded=-1
                 ready=.false.
                 do group=1,w%groups
-                    call entry%advance(w,b,words,block)
-                    index=entry%index
-                    length=entry%length
+                    if (resident) then
+                        associate(data=>angular_input%resident(block)%windows(window_number))
+                            index=data%group_index(group)
+                            length=data%group_length(group)
+                        end associate
+                    else
+                        call entry%advance(w,b,words,block)
+                        index=entry%index
+                        length=entry%length
+                    end if
                     if (.not.result%selected(index)) then
                         offset=offset+length
                         cycle
@@ -152,6 +168,13 @@ contains
                     acc=result%values(index)
                     scale=acc
                     if (track) abs_acc=result%absolute(index)
+                    if (resident) then
+                        associate(data=>angular_input%resident(block)%windows(window_number))
+                            call accumulate(data%positions,data%values,offset+1,offset+length)
+                        end associate
+                        offset=offset+length
+                        consumed=length
+                    end if
                     do while (consumed<length)
                         seg=offset/cap
                         segment_size=min(cap,w%records-seg*cap)
@@ -170,46 +193,62 @@ contains
                         first=mod(offset,cap)+1
                         step=min(length-consumed,segment_size-first+1,batch)
                         last=first+step-1
-                        do i=first,last
-                            p=positions(i)
-                            if (p<prior_pos) call fail_file_io("Window scan",0,"Decreasing group position",block)
-                            if (index<=b%channel_offsets(2)) then
-                                if (sparse_is_diagonal_position(b,int(base+p,int64))) &
-                                    call fail_file_io("Window scan",0,"Diagonal T entry",block)
-                            end if
-                            prior_pos=p
-                            if (assembly) then
-                                matrix(base+p)=matrix(base+p)+scale*values(i)
-                            else
-                                if (direct) then
-                                    call lookup%lookup(base+p,element,is_diag)
-                                else
-                                    element=density(p)
-                                    is_diag=diagonal(p)
-                                end if
-                                term=element*values(i)
-                                if (.not.is_diag) term=term+term
-                                acc=acc+term
-                                if (track) abs_acc=abs_acc+abs(term)
-                            end if
-                        end do
+                        call accumulate(positions,values,first,last)
                         offset=offset+step
                         consumed=consumed+step
                     end do
                     if (.not.assembly) result%values(index)=acc
                     if (track) result%absolute(index)=abs_acc
                 end do
-                call entry%finish(w,block)
-                discovered=entry%discovered
+                if (.not.resident) then
+                    call entry%finish(w,block)
+                    discovered=entry%discovered
+                end if
                 if (offset/=w%records) call fail_file_io("Window scan",0,"Bad window totals",block)
                 base=base+w%rows
                 cursor=w%after
                 total=total+offset
             end do
             if (direct) result%evaluations=lookup%evaluations
-            if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. discovered/=n) &
+            if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. (.not.resident .and. discovered/=n)) &
                 call fail_file_io("Window scan",0,"Incomplete block",block)
         end associate
+    contains
+        ! Both readers visit each contribution in the same order. Resident records
+        ! have already passed position and diagonal checks during preload.
+        subroutine accumulate(pos,coeff,lo,hi)
+            integer, intent(in) :: pos(:),lo,hi
+            real(real64), intent(in) :: coeff(:)
+            integer :: p
+            integer(int64) :: i
+            real(real64) :: term,element
+            logical :: is_diag
+            do i=lo,hi
+                p=pos(i)
+                if (.not.resident) then
+                    if (p<prior_pos) call fail_file_io("Window scan",0,"Decreasing group position",block)
+                    if (index<=angular_input%current%channel_offsets(2)) then
+                        if (sparse_is_diagonal_position(angular_input%current,int(base+p,int64))) &
+                            call fail_file_io("Window scan",0,"Diagonal T entry",block)
+                    end if
+                    prior_pos=p
+                end if
+                if (assembly) then
+                    matrix(base+p)=matrix(base+p)+scale*coeff(i)
+                else
+                    if (direct) then
+                        call lookup%lookup(base+p,element,is_diag)
+                    else
+                        element=density(p)
+                        is_diag=diagonal(p)
+                    end if
+                    term=element*coeff(i)
+                    if (.not.is_diag) term=term+term
+                    acc=acc+term
+                    if (track) abs_acc=abs_acc+abs(term)
+                end if
+            end do
+        end subroutine
     end subroutine
 
     ! Advance through local columns even when a window begins in the middle

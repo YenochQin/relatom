@@ -1,4 +1,4 @@
-! Private cache demand for a complete density epoch. Only one block is live.
+! Private cache demand for a complete density epoch. One block's scratch is live.
 module contraction_budget
     use iso_fortran_env, only: int64, real64, error_unit
     use memory_settings, only: memory_policy, read_memory_policy, report_policy, auto_policy, observed_room, &
@@ -44,9 +44,10 @@ contains
         if (cache_budget == unlimited) cache_budget = merge(0_int64,64*mib,policy%mode == auto_policy)
     end subroutine
 
-    subroutine measure_cache(read_capacity,needs)
+    subroutine measure_cache(read_capacity,needs,required)
         integer, intent(in) :: read_capacity
         type(cache_requirements), intent(out) :: needs
+        logical, optional, intent(in) :: required(:)
         integer :: block,orbitals,columns
         integer(int64) :: channels,masks,optional_peak,extra
         type(reader_layout) :: layout
@@ -55,8 +56,7 @@ contains
             channels = h%max_multipole_rank+2
             masks = 2_int64*h%orbital_count*(storage_size(.true.)/8)
         end associate
-        ! Each block replaces the previous dictionary. A complete physical segment
-        ! and its encoded bytes are already counted in the window workspace.
+        ! The reader model includes any resident blocks and the current scratch space.
         do block = 1,size(angular_input%file%blocks)
             associate(b=>angular_input%file%blocks(block))
                 needs%groups = checked_add(needs%groups,b%group_count)
@@ -71,12 +71,16 @@ contains
         needs%table = checked_add(checked_product(12_int64,needs%groups), &
             checked_product(16*channels,size(angular_input%file%blocks,kind=int64)))
         ! Indexes are built after the last block's temporary density has been released.
-        ! The actual coverage (including requested frozen orbitals) is checked at allocation.
+        ! Serial requests know the exact coverage. MPI plans before individual requests.
         if (index_mode/="scan" .and. needs%groups>0) then
             if (angular_input%file%header%orbital_count<1 .or. angular_input%file%header%orbital_count>max_orbitals) &
                 call fail_file_io("Contraction budget",0,"Invalid orbital count for potential index")
             orbitals=int(angular_input%file%header%orbital_count)
-            columns=max(1,count(.not.is_orbital_fixed(:orbitals)))
+            if (present(required)) then
+                columns = count(required)
+            else
+                columns = max(1,count(.not.is_orbital_fixed(:orbitals)))
+            end if
             extra=index_demand(needs%groups,orbitals,columns)
             if (extra>=0) optional_peak=max(optional_peak,extra)
         end if
@@ -128,6 +132,12 @@ contains
         type(cache_requirements), intent(in) :: needs
         integer(int64) :: room
         character(24) :: source
+        if (allocated(angular_input%resident)) then
+            ! Serial input is already in memory. Honor explicit table limits without
+            ! depending on Linux node telemetry or re-reading the angular file.
+            call apply_cache_grant(needs,needs%demand,"resident")
+            return
+        end if
         if (policy%mode == report_policy .and. .not. report_cache) return
         if (policy%mode == auto_policy) then
             room = observed_room(source=source,operation='contraction',block=0, &

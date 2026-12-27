@@ -467,17 +467,21 @@ if(Python3_Interpreter_FOUND)
     if(TARGET wfn-estimator AND TARGET spin-angular AND TARGET mcdhf)
         add_executable(test.angular_cache angular_cache_probe.F90)
         target_link_libraries_Fortran(test.angular_cache PRIVATE rmcdhf_common core relatom_base)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
             target_sources(test.angular_cache PRIVATE angular_cache_allocation.c)
             target_compile_definitions(test.angular_cache PRIVATE CACHE_WRAP_MALLOC)
-            target_link_options(test.angular_cache PRIVATE "LINKER:--wrap=malloc")
+            if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                target_link_options(test.angular_cache PRIVATE "LINKER:--wrap=malloc")
+            endif()
         endif()
         add_test(NAME contraction_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_contraction_budget.py" $<TARGET_FILE:test.angular_cache>)
         set_tests_properties(contraction_budget PROPERTIES TIMEOUT 60 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
         add_test(NAME windowed_csc_serial COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_csc.py" $<TARGET_FILE_DIR:mcdhf>)
-        set_tests_properties(windowed_csc_serial PROPERTIES TIMEOUT 180
+        add_test(NAME windowed_csc_reference_serial COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/windowed_reference.py" $<TARGET_FILE_DIR:mcdhf>)
+        set_tests_properties(windowed_csc_serial windowed_csc_reference_serial PROPERTIES TIMEOUT 180
             ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME serial_mcp_identity COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_serial_mcp_identity.py" $<TARGET_FILE_DIR:mcdhf> --probe $<TARGET_FILE:test.angular_cache>)
@@ -498,6 +502,14 @@ if(Python3_Interpreter_FOUND)
             --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(windowed_csc_mpi PROPERTIES PROCESSORS 2 TIMEOUT 180
             ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+        foreach(ranks IN ITEMS 1 2 4)
+            add_test(NAME windowed_csc_reference_mpi_${ranks} COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/windowed_reference.py" $<TARGET_FILE_DIR:mcdhf_mpi>
+                --mpiexec "${MPIEXEC_EXECUTABLE}" --ranks ${ranks})
+            set_tests_properties(windowed_csc_reference_mpi_${ranks} PROPERTIES PROCESSORS ${ranks} TIMEOUT 180
+                LABELS "f2018_io;f2018_mpi"
+                ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+        endforeach()
         add_test(NAME mcdhf_mcp_paths COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_rmcdhf_mcp_paths.py" $<TARGET_FILE_DIR:wfn-estimator>
             --mpiexec "${MPIEXEC_EXECUTABLE}")

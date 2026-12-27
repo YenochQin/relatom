@@ -54,15 +54,36 @@ def main(binary: Path) -> None:
         env.update(RELATOM_DENSITY_MODE="block", RELATOM_CONTRACTION_MIB="0")
         subprocess.run([binary, "zero"], cwd=root, env=env, check=True, timeout=30)
         env["RELATOM_CONTRACTION_MIB"] = "64"
+        # The streaming allocation probe must actually attempt the table before
+        # switching to resident input. With no procfs, auto grants zero bytes.
+        if not Path("/proc/meminfo").exists():
+            env["RELATOM_MEMORY_POLICY"] = "report"
         result = subprocess.run([binary], cwd=root, env=env, capture_output=True, text=True, timeout=30)
         print("EAL", result.stdout.strip(), result.stderr, sep="\n", flush=True)
         result.check_returncode()
         log = root / "eal.log"
         log.write_text(result.stderr)
-        lifetimes = [row for row in memory_report([log])["events"] if row["stage"] == "cache_lifetime"]
+        events = memory_report([log])["events"]
+        scans = [row for row in events if row["stage"] == "cache_scan" and row["operation"] == "build"]
+        assert scans and all(row["reads"] == row["payload_B"] == row["sparse_B"] == row["directory_B"] == 0
+                             for row in scans), scans
+        lifetimes = [row for row in events if row["stage"] == "cache_lifetime"]
         coverage = next(row for row in lifetimes if row["source"] == "coverage")
         assert coverage["mode"] == "EAL" and coverage["hits"] == coverage["hit_orbitals"] == 1
         assert coverage["requests"] == 2 and coverage["builds"] == 1
+
+        groups = [(31, 217, [(2, 0.125)] * 257)]
+        path.write_bytes(make_shard([(2, [0, 1, 3], [1, 1, 2], groups)] * 2, capacity=257))
+        for scenario, message in (("preload-failure", "angular coefficients"), ("table-failure", "serial group table")):
+            failure = subprocess.run([binary, scenario], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            if failure.returncode == 77:  # Other toolchains do not link the allocation probe.
+                print("Skipped allocation injection", scenario)
+                continue
+            assert failure.returncode > 0 and f"Insufficient memory for {message}" in failure.stderr, failure
+            assert "on-demand replay" not in failure.stderr, failure
+            if scenario == "preload-failure":
+                assert "Symmetry block 1" in failure.stderr, failure
+            print("Verified allocation failure", scenario)
 
 
 if __name__ == "__main__":

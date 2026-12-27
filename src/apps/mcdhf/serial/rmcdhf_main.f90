@@ -11,7 +11,7 @@ program rmcdhf_main
     use scf_report, only: report_input, report_output
     use scf_orthogonality_control, only: enforce_orbital_orthogonality
     use scf_policy, only: read_orthogonalization_order, resolve_default_phase
-    use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: calculation_log_unit
     use calculation_input_defaults, only: nondefault_options_flag
@@ -22,7 +22,7 @@ program rmcdhf_main
     use calculation_state_files, only: serial_angular_path
     use program_banners, only: mcdhf_banner, mcdhf_startup
     use run_timer, only: begin_run_timer, finish_run_timer
-    use solver_profile, only: open_solver_profile, close_solver_profile
+    use solver_profile, only: open_solver_profile, close_solver_profile, solver_now, record_solver_stage
 
     ! Procedure interfaces
     use configure_debug_output_interface, only: configure_debug_output
@@ -58,6 +58,7 @@ program rmcdhf_main
     integer, parameter :: maximum_input_symmetry_blocks = 50
     integer :: closed_core_subshell_count, core_subshell_count
     integer(int64) :: start_clock_count
+    real(real64) :: preload_started
     type(state_files) :: calculation_files
     character(state_name_length+1) :: state_name
     logical :: extended_optimal_level, use_default_settings, sort_by_error
@@ -140,6 +141,13 @@ program rmcdhf_main
         serial_angular_path(state_name))
     call load_csf_basis_data (calculation_files%descriptors, closed_core_subshell_count, core_subshell_count, block_labels)
     if (closed_core_subshell_count /= core_subshell_count) error stop "RMCDHF: closed-core subshell count mismatch"
+
+    ! Serial SCF consumes only the decoded in-memory dataset after this point.
+    preload_started = solver_now()
+    call angular_input%preload()
+    call record_solver_stage("angular_preload",0,0,0,solver_now()-preload_started, &
+        sum(angular_input%file%blocks%contribution_count), &
+        angular_input%sparse_bytes+angular_input%directory_bytes+angular_input%payload_bytes,"input")
 
     if (mpi_rank == 0) then
         call report_symmetry_blocks(block_labels)

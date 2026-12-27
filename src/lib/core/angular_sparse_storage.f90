@@ -219,7 +219,12 @@ contains
             text = "unsupported angular_convention"
             return
         end if
-        if (.not. ieee_is_finite(header%cutoff) .or. header%cutoff < 0.0_real64) then
+        ! A comparison with NaN can trap before the invalid input is reported.
+        if (.not. ieee_is_finite(header%cutoff)) then
+            text = "cutoff must be finite and nonnegative"
+            return
+        end if
+        if (header%cutoff < 0.0_real64) then
             text = "cutoff must be finite and nonnegative"
             return
         end if

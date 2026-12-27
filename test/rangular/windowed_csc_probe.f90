@@ -70,6 +70,26 @@ program windowed_csc_probe
     if (transfer(sums%values(1),0_int64)/=transfer(2048.0_real64,0_int64)) error stop "Bad long sum"
     if (transfer(sums%absolute(2),0_int64)/=transfer(2*big,0_int64)) error stop "Bad absolute sum"
     call angular_input%close()
+    block
+        type(window_result) :: cached
+        integer(int64) :: bytes
+        call angular_input%open("probe.spin-angular",0,1,1)
+        call angular_input%preload()
+        if (angular_input%file%unit/=-1 .or. angular_input%reads/=18) error stop "Expected one complete preload"
+        bytes = angular_input%sparse_bytes+angular_input%directory_bytes+angular_input%payload_bytes
+        if (bytes/=angular_input%file%blocks(1)%block_end-angular_input%file%blocks(1)%sparse_offset) &
+            error stop "Preload byte count"
+        call angular_input%select_block(1)
+        call evaluate_windows(1,cached,no_clock,1,required=[.false.,.true.])
+        if (cached%contributions/=3 .or. cached%values(2)/=1.0_real64) error stop "Resident selection"
+        call evaluate_windows(1,cached,no_clock,17,required=[.true.,.true.],absolute=.true.)
+        if (any(transfer(sums%values,[0_int64])/=transfer(cached%values,[0_int64])) .or. &
+            any(transfer(sums%absolute,[0_int64])/=transfer(cached%absolute,[0_int64]))) &
+            error stop "Resident scan changed accumulation"
+        if (angular_input%reads/=18 .or. cached%skipped_bytes/=0) error stop "Resident scan performed I/O"
+        call angular_input%close()
+        if (allocated(angular_input%resident) .or. angular_input%resident_bytes/=0) error stop "Resident storage leaked"
+    end block
     deallocate(level_average_weights)
     call check_phase()
 contains
@@ -131,6 +151,12 @@ contains
                 transfer(sums%absolute(1),0_int64)/=transfer(4.5_real64,0_int64)) error stop "EOL phase mismatch"
             if ((sums%density_bytes==0).neqv.(density_policy=="direct")) error stop "Incorrect density path"
         end do
+        ! The interactive reader rejects a blank block. Exercise the lower-level
+        ! EOL interface with no roots and ensure no previous sum is retained.
+        eigenvector_counts_by_block=0
+        call evaluate_windows(1,sums,no_clock,1,eol=.true.,required=[.true.,.true.],absolute=.true.)
+        if (any(abs(sums%values)>0.0_real64) .or. any(sums%absolute>0.0_real64)) error stop "Nonzero empty EOL block"
+        eigenvector_counts_by_block=1
         level_average_weights=[0.25_real64,0.5_real64,0.25_real64]
         call evaluate_windows(1,sums,no_clock,1,eol=.false.,required=[.true.,.true.])
         if (transfer(sums%values(1),0_int64)/=transfer(0.0_real64,0_int64) .or. &

@@ -3,7 +3,6 @@ module angular_group_operations
     use iso_fortran_env, only: int64, real64
     use angular_solver_input, only: angular_input
     use angular_window_operations, only: window_result,evaluate_windows,wall_clock
-    use angular_window_storage, only: structure_bytes
     use input_error_handling, only: fail_file_io
     use contraction_budget, only: density_policy
     implicit none (type, external)
@@ -43,8 +42,9 @@ contains
         scan%channel = channel
         started = clock()
         if (angular_input%block /= block) then
+            scan%sparse_bytes = angular_input%sparse_bytes
             call angular_input%select_block(block)
-            scan%sparse_bytes = structure_bytes(angular_input%file%header,angular_input%current)
+            scan%sparse_bytes = angular_input%sparse_bytes-scan%sparse_bytes
         end if
         scan%directory_bytes = angular_input%unreported_directory_bytes
         angular_input%unreported_directory_bytes = 0

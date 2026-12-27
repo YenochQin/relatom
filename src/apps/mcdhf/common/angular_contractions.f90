@@ -186,13 +186,15 @@ contains
         if (detail) call report_memory_boundary("cache_request",angular_input%file%header%rank,0)
 
         blocks = size(angular_input%file%blocks)
-        call measure_cache(read_capacity,needs)
+        call measure_cache(read_capacity,needs,required)
         if (.not. parallel_cache) call plan_serial_cache(needs)
         last_channel = 32+angular_input%file%header%max_multipole_rank
         demand_capacity = min(read_capacity,angular_input%file%header%segment_capacity)
         success = .false.
         if (needs%table <= cache_budget) then
             call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
+            if (.not.success .and. allocated(angular_input%resident)) &
+                call fail_file_io("Angular contractions",0,"Insufficient memory for serial group table")
         end if
         if (.not. success) then
             call release_contractions("rollback")

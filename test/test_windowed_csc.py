@@ -13,7 +13,8 @@ from pathlib import Path
 from compare_windowed import compare_shard, without_generation
 from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS
 from test_rmcdhf_mcp_paths import (
-    ANSWERS, MAX_BATCH_RECORDS, check_group_sums, check_root_energies, density_environment, execute, make_basis,
+    ANSWERS, MAX_BATCH_RECORDS, check_group_sums, check_root_energies, density_environment, execute, expect_replay,
+    make_basis,
 )
 
 
@@ -60,7 +61,6 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
             env.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
             env.pop("RELATOM_POTENTIAL_PROFILE", None)
             env.pop("RELATOM_POTENTIAL_INDEX", None)
-            env.pop("RELATOM_MEMORY_POLICY", None)
             requested = {(1, "block"): "scan", (20, "block"): "lookup", (23, "block"): "bitmap",
                          (1, "direct"): "both"}.get((power, mode))
             if requested and budget != "0":
@@ -76,6 +76,13 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
                 if power in (1, 23):
                     batch.append(f"--spin-angular-read-batch={1 if power == 1 else MAX_BATCH_RECORDS}")
             log = execute([*solver, "--spin-angular-verify", *batch], work, ANSWERS, name="scf", environment=env)
+            if not mpiexec:
+                with (work / "solver.csv").open(newline="") as stream:
+                    timings = list(csv.DictReader(stream))
+                preload = [row for row in timings if row["stage"] == "angular_preload"]
+                assert len(preload) == 1 and int(preload[0]["bytes"]) > 0, preload
+                reads = {"sparse_structure_read", "matrix_payload_read", "potential_payload_read"}
+                assert all(int(row["bytes"]) == 0 for row in timings if row["stage"] in reads)
             profiles = list(work.rglob("*.potential.csv"))
             if "RELATOM_POTENTIAL_PROFILE" in env:
                 assert len(profiles) == len(shards), profiles
@@ -89,7 +96,7 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
                 assert any(int(row["bitmap_B"]) > 0 for row in readings) == (requested in ("bitmap", "both"))
             else:
                 assert not profiles
-            assert ("group table to on-demand replay" in log) == (budget == "0"), log
+            assert ("group table to on-demand replay" in log) == expect_replay(budget, mpi=bool(mpiexec)), log
             assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
             if mpiexec:
                 check_root_energies(log, work)

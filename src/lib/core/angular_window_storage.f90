@@ -3,7 +3,7 @@ module angular_window_storage
     use iso_fortran_env, only: int64, real64
     use ieee_arithmetic, only: ieee_is_finite
     use angular_sparse_storage, only: angular_sparse_file,angular_sparse_header,angular_sparse_block, &
-        window_width,validate_t_label,validate_v_label
+        window_width,validate_t_label,validate_v_label,sparse_is_diagonal_position
     use binary_stream_codec, only: read_i32_at,get_i64,get_f64,checked_align8,little_endian
     use input_error_handling, only: fail_file_io
     implicit none (type,external)
@@ -16,6 +16,13 @@ module angular_window_storage
         integer :: rows,records,groups,words
         integer(int64) :: row_offset,directory,payload,after
         logical :: wide
+    end type
+
+    ! Serial SCF retains decoded records in their original accumulation order.
+    type, public :: resident_window
+        type(window_extent) :: extent
+        integer, allocatable :: group_index(:), group_length(:), positions(:)
+        real(real64), allocatable :: values(:)
     end type
 
     ! Both the SCF reader and the LBL writer must validate skipped groups too.
@@ -246,16 +253,27 @@ contains
         end do
     end subroutine
 
-    subroutine load_window_block(file,b,block)
+    subroutine load_window_block(file,b,block,windows)
         type(angular_sparse_file), intent(in) :: file
         type(angular_sparse_block), intent(inout) :: b
         integer, intent(in) :: block
+        type(resident_window), allocatable, optional, intent(out) :: windows(:)
         type(window_extent) :: w
-        integer :: status,base,local,previous
+        integer :: status,base,local,previous,width,cap,discovered
         integer(int64) :: cursor,total
+        character(:), allocatable :: buffer
         call load_window_index(file,b,block)
         allocate(b%row_indices(b%sparse_positions),stat=status)
         if (status/=0) call fail_file_io("Window index",status,"Cannot allocate row indices",block)
+        if (present(windows)) then
+            width = window_width(file%header)
+            cap = file%header%segment_capacity
+            allocate(windows((b%sparse_positions+width-1)/width),stat=status)
+            if (status/=0) call fail_file_io("Angular preload",status,"Cannot allocate window table",block)
+            allocate(character(checked_align8(3_int64*cap)+8_int64*cap) :: buffer,stat=status)
+            if (status/=0) call fail_file_io("Angular preload",status,"Cannot allocate segment buffer",block)
+            discovered = 0
+        end if
         cursor=b%data_offset
         base=0
         total=0
@@ -267,12 +285,62 @@ contains
                 call read_words(file%unit,w%row_offset,rows,block)
                 call check_window_rows(file%header,b,block,base,rows,local,previous)
             end associate
+            if (present(windows)) call load_records(file%unit,b,block,base,w,cap,buffer,discovered,windows(base/width+1))
             base=base+w%rows
             total=total+w%records
             cursor=w%after
         end do
         if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. local/=b%local_columns+1) &
             call fail_file_io("Window index",0,"Inconsistent window totals",block)
+        if (present(windows)) then
+            if (discovered/=b%group_count) call fail_file_io("Angular preload",0,"Incomplete block dictionary",block)
+        end if
+    end subroutine
+
+    subroutine load_records(unit,b,block,base,w,cap,buffer,discovered,data)
+        integer, intent(in) :: unit,block,base,cap
+        type(angular_sparse_block), intent(in) :: b
+        type(window_extent), intent(in) :: w
+        character(*), intent(inout) :: buffer
+        integer, intent(inout) :: discovered
+        type(resident_window), intent(out) :: data
+        type(window_group_cursor) :: entry
+        integer, allocatable :: words(:)
+        integer :: status,offset,n,g,previous,p
+        integer(int64) :: address,i
+
+        data%extent = w
+        allocate(words(w%words),data%group_index(w%groups),data%group_length(w%groups), &
+            data%positions(w%records),data%values(w%records),stat=status)
+        if (status/=0) call fail_file_io("Angular preload",status,"Insufficient memory for angular coefficients",block)
+        call read_words(unit,w%directory,words,block)
+        address = w%payload
+        offset = 0
+        do while (offset<w%records)
+            n = min(cap,w%records-offset)
+            call read_window_segment(unit,block,address,w%rows,data%positions(offset+1:offset+n), &
+                data%values(offset+1:offset+n),buffer)
+            address = address+checked_align8(3_int64*n)+8_int64*n
+            offset = offset+n
+        end do
+        entry%discovered = discovered
+        do g=1,w%groups
+            call entry%advance(w,b,words,block)
+            data%group_index(g) = entry%index
+            data%group_length(g) = entry%length
+            previous = 0
+            do i=entry%total-entry%length+1_int64,entry%total
+                p = data%positions(i)
+                if (p<previous) call fail_file_io("Angular preload",0,"Decreasing group position",block)
+                if (entry%index<=b%channel_offsets(2)) then
+                    if (sparse_is_diagonal_position(b,int(base+p,int64))) &
+                        call fail_file_io("Angular preload",0,"Diagonal T entry",block)
+                end if
+                previous = p
+            end do
+        end do
+        call entry%finish(w,block)
+        discovered = entry%discovered
     end subroutine
 
     subroutine read_window_segment(unit,block,offset,rows,positions,values,buffer)

@@ -396,6 +396,10 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
         "reduction": {"status": "not_applicable", "seconds": None,
                       "reason": "serial solver has no MPI reduction"},
     }
+    if "angular_preload" in stage_totals:
+        selectors["angular_preload"] = ["angular_preload"]
+        categories["directory"] = {"status": "included_in_angular_preload", "seconds": None,
+                                   "reason": "Serial preload includes the window and block directories"}
     missing = []
     for category, stages in selectors.items():
         present = [stage for stage in stages if stage in stage_totals]
@@ -423,13 +427,14 @@ def solver_profile_report(paths: list[Path]) -> dict[str, Any]:
     skipped_blocks = stage_totals.get("skipped_block_read", {"bytes": 0, "records": 0, "wall_seconds": 0.0})
     payload_bytes = categories["payload"]["bytes"] or 0
     sparse_bytes = categories["sparse_structure"]["bytes"] or 0
+    preload_bytes = stage_totals.get("angular_preload", {}).get("bytes", 0)
     return {
         "files": [str(path.resolve()) for path in files],
         "density_by_mode": dict(density),
         "stage_totals": stage_totals,
         "categories": categories,
         "io": {
-            "effective_bytes": payload_bytes + sparse_bytes,
+            "effective_bytes": preload_bytes + payload_bytes + sparse_bytes,
             "skipped_bytes": skipped["bytes"] + skipped_blocks["bytes"],
             "skipped_block_contributions": skipped_blocks["records"],
             "skipped_groups": skipped["records"],

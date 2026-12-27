@@ -21,6 +21,8 @@ program mcp_reader_io
     blocks = merge(2,1,scenario == "quartet")
     call connect_mcp_files(core,blocks,labels(:blocks),"case.spin-angular")
     if (core /= 0 .or. trim(adjustl(labels(1))) /= "0+") error stop "block metadata"
+    call angular_input%preload()
+    if (angular_input%file%unit /= -1) error stop "serial input still open"
     orbital_kappa(:3) = -1
     orbital_two_j(:3) = 1
     is_orbital_fixed = .false.

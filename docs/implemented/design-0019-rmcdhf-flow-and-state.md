@@ -3,7 +3,8 @@
 核查日期：2026-11-10。源码基准：`d181bf4c14c6aecf55f5549cc1faebabd75cb095`。
 
 状态：依据源码完成普通串行主路径的静态梳理；没有修改计算实现，也没有运行新的物理计算或性能测试。
-范围是 `src/apps/mcdhf/serial/` 的串行目标及其主要共享库依赖。输入入口核对到 `0f35673`。
+范围是 `src/apps/mcdhf/serial/` 的串行目标及其主要共享库依赖。输入入口原核对到 `0f35673`。
+串行 AS0 角系数预读说明基于 `274d73ce` 后的工作树。
 以下保留历史内核简称以便对照上游公式。MPI 路径见 [MPI 自旋角系数说明](design-0020-rmcdhf-mcp-io.md)。
 strict/diag 独立变体已按用户决定[移除](adr-0002-retire-strict-and-diagnostic-rmcdhf.md)。
 本文是计算与状态导航，不是所有深层例程的完整线程安全证明。
@@ -33,7 +34,7 @@ strict/diag 独立变体已按用户决定[移除](adr-0002-retire-strict-and-di
 | `nucleus.nml` | 核与同位素输入，由串行和 MPI 选项读取例程调用公共读入模块。 |
 | `name_desc.parquet` 与配套 TOML | `load_csf_basis_data` 安装 V3 占据和对称块信息，并与自旋角系数元数据核对。 |
 | `name.initial.wfn` | 径向初猜或续算轨道。 |
-| `spin-angular.30`、`spin-angular.31`、`spin-angular.(32+k)` | 稀疏结构、一电子/二电子角系数及选项元数据；初始化后在矩阵和系数构造中复读。 |
+| `name.spin-angular` | ANG-CSFS 稀疏结构、一电子和二电子角系数及选项元数据。串行启动时读入内存。 |
 | 交互输入 | 优化目标与权重、冻结轨道、改善顺序、求解方法、阻尼、精度和迭代上限。 |
 | `name.wfn` | 写出当前径向轨道，收敛状态见计算摘要。 |
 | EOL 的 `name.mix` | 保存混合结果。 |
@@ -42,6 +43,7 @@ strict/diag 独立变体已按用户决定[移除](adr-0002-retire-strict-and-di
 ## 2. 初始化与 EOL 主流程
 
 入口初始化常量和摘要，经 `connect_mcp_files` 和 `load_csf_basis_data` 安装自旋角系数与 CSF。
+基组与核心核对通过后，[读者](../../src/lib/core/angular_reader.f90)逐块预读所有角系数并关闭文件。预读分配失败时直接报错退出。
 随后读取 SCF 设置、写入输入摘要、为 EOL 打开混合输出、初始化阶乘表并进入 SCF。
 核心轨道数不一致时直接 `ERROR STOP`。
 
@@ -93,23 +95,21 @@ graph TD
 
 ### MATRIX → SETHAM → MANEIG → NEWCO
 
-[MATRIX](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90) 复位自旋角系数文件位置并逐 block 执行：
+[MATRIX](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90) 逐块使用内存中的角系数。
 
-1. 切换当前 `NCF/NELMNT`，分配并读入 `IROW/IENDC` 等稀疏结构，分配 `EMT`。
+1. 切换当前 `NCF/NELMNT`，从常驻结构复制 `IROW/IENDC`，分配 `EMT`。
 2. `SETHAM` 用当前径向轨道生成矩阵元素；返回后 `MATRIX` 计算对角元素的平均值，
    保存到 `EAVBLK`，并从对角线上减去该值。
 3. `MANEIG` 求选定的本征态。后续处理包括混合系数阻尼和正交化、结果写出，随后释放该 block 的矩阵工作区。
 
-若某 block 的 `NEVBLK=0`，则消费并跳过它的系数记录，不执行该 block 的矩阵构造和求本征态步骤。
+若某块的 `NEVBLK=0`，则跳过该块的矩阵构造和本征态求解。
 
 [SETHAM](../../src/apps/mcdhf/serial/assemble_hamiltonian_block.f90) 同时包含两类贡献：
 
 - 用 `IQ/FCO/GCO` 等计算角系数的解析对角项，配合 `RINTI/SLATER` 累加。
-- 读 `spin-angular.31` 的一电子标签及贡献列表，或 `spin-angular.(32+k)` 的二电子列表；
-  每个积分标签计算一次对应径向积分，再按 `INDX` 将 `TEGRAL*COEFF` 加入 `EMT`。
+- 从常驻字典取得一电子和二电子标签，每个积分标签计算一次对应径向积分，再按原窗序和组内位置将 `TEGRAL*COEFF` 加入 `EMT`。
 
-不同积分标签的贡献可以落到相同的 `EMT` 元素，因此“积分可独立算”不意味着
-“矩阵可无同步地独立写”。文件当前位置、读取缓冲和矩阵累加也属于该阶段的数据依赖。
+不同积分标签的贡献可以落到相同的 `EMT` 元素，因此并发装配仍须处理写入冲突和累加顺序。
 
 [MANEIG](../../src/apps/mcdhf/serial/diagonalize_hamiltonian_block.f90) 的路径不能一概称为 Davidson：
 
@@ -223,7 +223,7 @@ IMPROV
 | 候选边界 | 困难程度及原因 | 前置条件 |
 | --- | --- | --- |
 | 固定轨道快照下的一批径向积分 | 中到高；数学输入可固定，但 `TA/TB/MTP`、延迟/积分工作区和 `YZK` 缓存隐式共享。 | 显式工作区或可靠的线程隔离；明确缓存初始化；先分离积分计算与 `EMT` 累加/文件读取。 |
-| `SETHAM` 按积分标签分工 | 高；多个标签散加同一矩阵位置，自旋角系数顺序读取及缓冲增长也共享。 | 预先解析有界批次、定义输出归并顺序，并控制线程局部累加的内存开销。 |
+| `SETHAM` 按积分标签分工 | 高，多个标签可散加到同一矩阵位置。 | 定义输出归并顺序，并控制线程局部累加的内存开销。 |
 | `SPICMV2` 稀疏矩阵乘 | 中到高；直接并行 `ICOL` 循环时，`DMERGE` 对其他分量的散加产生竞争。 | 选用无冲突表示、局部累加归并或其他明确的同步方案；实际带宽和内存代价需测量。 |
 | `SPICMV2` 按向量分工 | 相对清楚，但并行宽度可能不足。 | 不同向量列可分开写；需实测回调的 M，当前 `MANEIG` 设置 `MBLOCK=1`，不能假定每次都有很多向量。 |
 | 独立对称性 block 的 CI | 高；当前矩阵指针、block 上下文、文件位置及 Davidson 持久状态共享。 | 独立矩阵/求解器上下文，加上有序输入输出；还需评估多个大矩阵并存的峰值内存。 |

@@ -64,6 +64,7 @@ def check_chain(
         log = proc.stdout + proc.stderr
         if error:
             assert proc.returncode and error in log and "SIGSEGV" not in log, (error, log)
+            assert "Calculation Completed :" not in log, log
         else:
             assert proc.returncode == 0 and "Calculation Completed :" in log, log
         return log
@@ -71,7 +72,8 @@ def check_chain(
     chain = shutil.copytree(template, root / "chain")
     launch(chain, states[0], power, False)
     # Test both layout mismatches and a failure inside an unpublished import.
-    for case, k in (("order", power), ("width", 1 if power != 1 else 2), ("capacity", power), ("corrupt", power)):
+    for case, k in (("order", power), ("width", 1 if power != 1 else 2), ("capacity", power),
+                    ("threshold", power), ("corrupt", power)):
         work = shutil.copytree(chain, root / f"reject-{case}")
         error = "Incompatible LBL layout"
         if case == "order":
@@ -87,6 +89,14 @@ def check_chain(
                     capacity, = struct.unpack("<i", stream.read(4))
                     stream.seek(80)
                     stream.write(struct.pack("<i", 1 if capacity != 1 else 2))
+        elif case == "threshold":
+            for name in shards:
+                with (work / name).open("r+b") as stream:
+                    stream.seek(168)
+                    raw, = struct.unpack("<Q", stream.read(8))
+                    stream.seek(168)
+                    stream.write(struct.pack("<Q", raw ^ 1))
+            error = "Incompatible rank, dimensions, radix or cutoff"
         elif case == "corrupt":
             path, block = next((work / name, b) for name in shards
                                for b in block_table(work / name) if b["group_count"])
@@ -141,3 +151,35 @@ def check_chain(
                 for candidate in (full, chain):
                     assert filecmp.cmp(reference / name, candidate / name, shallow=False), (name, candidate)
             print(f"LBL {state} SCF trace, mixing and orbital bytes agree", flush=True)
+
+    if ranks > 1 and len(states) >= 3:
+        # Model a stopped per-rank rename. Both generations are valid for the
+        # same parent, so the basis, layout and payload cannot catch this mix.
+        parent, child = states[-2:]
+        previous = root / f"full-{parent}"
+        new = shutil.copytree(template, root / "new-parent")
+        launch(new, parent, power, False)
+        last = shards[-1]
+        assert without_generation(previous / last) == without_generation(new / last)
+        assert (previous / last).read_bytes() != (new / last).read_bytes()
+        for case, message in (("mixed", "inconsistent spin-angular shard"), ("missing", "cannot open input file")):
+            work = shutil.copytree(new, root / f"reject-{case}")
+            (work / last).rename(work / f"{last}.part")
+            if case == "mixed":
+                shutil.copyfile(previous / last, work / last)
+            before = {p.name: p.read_bytes() for p in work.glob("*.spin-angular*") if p.suffix != ".lock"}
+            launch(work, child, power, True, error=message)
+            assert before == {p.name: p.read_bytes() for p in work.glob("*.spin-angular*") if p.suffix != ".lock"}
+
+        retry = shutil.copytree(template, root / "rebuild")
+        launch(retry, parent, power, False)
+        retained = pairs(retry / shards[0])
+        for name in shards:
+            assert without_generation(previous / name) == without_generation(retry / name)
+        counts = pair_counts(launch(retry, child, power, True), "LBL")
+        assert sum(old for old, _ in counts) == retained > 0
+        assert sum(added for _, added in counts) == pairs(retry / shards[0]) - retained
+        for name in shards:
+            assert without_generation(retry / name) == without_generation(chain / name)
+        assert not list(retry.glob("*.spin-angular.part*"))
+        print(f"LBL {parent} mixed/missing shards rejected, full rebuild and {child} reuse verified", flush=True)

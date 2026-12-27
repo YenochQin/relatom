@@ -93,8 +93,17 @@ def make_basis(folder: Path, *, reversed_order: bool = False) -> None:
     shutil.copyfile(ISODATA, folder / "nucleus.nml")
 
 
+def expect_replay(budget: str | None, *, mpi: bool) -> bool:
+    # An unmeasured MPI domain has no automatic cache grant. Keep testing this
+    # default as well as explicit table/replay runs on hosts without procfs.
+    return budget == "0" or (mpi and budget is None and not Path("/proc/meminfo").exists())
+
+
 def density_environment(mode: str | None = None, budget: str | None = None) -> dict[str, str]:
     env = os.environ.copy()
+    env.pop("RELATOM_MEMORY_POLICY", None)
+    if budget is not None and not Path("/proc/meminfo").exists():
+        env["RELATOM_MEMORY_POLICY"] = "report"
     for key, value in (("RELATOM_DENSITY_MODE", mode), ("RELATOM_CONTRACTION_MIB", budget)):
         if value is None:
             env.pop(key, None)
@@ -173,7 +182,9 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
         for name, answers in [("ordinary", "case\ny\n" + controls),
                               ("debug", debug + "n\nn\n" + controls + "n\n1\n")]:
             work = shutil.copytree(indexed, parent / f"multipliers-{varied}-{name}")
-            execute([*solver, "--spin-angular-verify", "--spin-angular-trace"], work, answers, name="scf")
+            # The frozen-side comparator requires one table build per epoch.
+            execute([*solver, "--spin-angular-verify", "--spin-angular-trace"], work, answers, name="scf",
+                    environment=density_environment(budget="64"))
             runs.append(work)
         ordinary, diagnostic = runs
         for output in ("case.mix", "case.wfn"):
@@ -225,7 +236,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
         log = execute([*solver, "--spin-angular-trace", "--spin-angular-verify", *args], work, ANSWERS,
                       name="scf", environment=density_environment(mode, budget))
         assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
-        assert ("group table to on-demand replay" in log) == (budget == "0"), log
+        assert ("group table to on-demand replay" in log) == expect_replay(budget, mpi=True), log
         assert "SCF stop reason=limit iteration=2" in log
         check_root_energies(log, work)
         for filename in ("case.mix", "case.wfn", "000/case.spin-angular.bits", "001/case.spin-angular.bits"):
@@ -244,7 +255,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
             scans = [row for row in trace if row["source"] == "contraction" and row["phase"] == "channel"]
             densities = {row["source"] for row in trace if row["phase"] == "density"}
             assert densities == {"direct" if mode == "direct" else "window"}
-            if budget == "0":
+            if expect_replay(budget, mpi=True):
                 assert scans and all(row["orbital"] == "1" and int(row["channel"]) >= 31 for row in scans)
                 continue
             assert scans and all(row["channel"] == "0" for row in scans)

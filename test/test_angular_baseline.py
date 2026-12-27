@@ -79,8 +79,10 @@ class BaselineCaptureTests(unittest.TestCase):
 
         self.binary_serial = self.root / "spin-angular"
         self.binary_mpi = self.root / "spin-angular_mpi"
-        shutil.copyfile("/bin/true", self.binary_serial)
-        shutil.copyfile("/bin/false", self.binary_mpi)
+        for program, target in (("true", self.binary_serial), ("false", self.binary_mpi)):
+            executable = shutil.which(program)
+            assert executable is not None, program
+            shutil.copyfile(executable, target)
         self.binary_serial.chmod(0o755)
         self.binary_mpi.chmod(0o755)
 

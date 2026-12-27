@@ -76,15 +76,16 @@
 
 串行 `mcdhf` 新增可选 `--timings NEW_FILE.csv`（默认关闭），通过 [solver_profile](../../src/lib/core/solver_profile.f90)
 记录以下阶段（`stage,block,orbital,channel,wall_seconds,records,bytes,source`）：
-`scf_iteration`、`lagrange_multipliers`、`orbital_update`、`extra_orbital_update`、
+`angular_preload`、`scf_iteration`、`lagrange_multipliers`、`orbital_update`、`extra_orbital_update`、
 `solve_hamiltonian_blocks`、`update_scf_mixing`、`orthogonalize_radials`、`write_wavefunctions`、
 `sparse_structure_read`、`skipped_block_read`、`matrix_assembly`、`diagonalization`、
 `matrix_diagonal_terms`、`matrix_decode`、`matrix_radial_integral`、`matrix_payload_read`、
 `matrix_accumulation`、`density_evaluation`、`potential_coefficients`、`radial_direct_potential`、
 `radial_exchange_potential`、`potential_constraints`、`potential_decode`、`potential_payload_read`、
 `contraction`、`potential_skipped`。
-串行结构读量包括矩阵与势计算重复读取的列末端和行号，跳过字节包括未选根块和势筛选跳过的贡献。
-串行 MC2 没有独立组目录、MPI 等待和归约，分析器把这三项标为 `not_applicable`，不伪造为零。
+基于 `274d73ce` 后的串行 AS0 实现，`angular_preload` 统计全部块的结构、目录、贡献读量和解码时间。
+读量不含文件头、块表及尾标。后续装配和收缩的读盘字节为零。跳过的块和组仍计数。
+分析器将预读字节计入 `effective_bytes` 一次，并兼容旧版按阶段读盘的报告。MPI 等待和归约标为 `not_applicable`。
 `density_evaluation` 对应势系数装填前的对角密度项；`contraction` 包含 MCP 组的密度求值与加权累加。
 
 ## 3. 报告归一化与外部 I/O

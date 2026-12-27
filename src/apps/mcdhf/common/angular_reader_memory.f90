@@ -23,10 +23,17 @@ contains
         associate(b=>angular_input%file%blocks(block),h=>angular_input%file%header)
             layout%sparse = structure_bytes(h,b)
             layout%directory = b%block_end-b%directory_offset
-            rows = checked_product(4_int64,checked_add(b%sparse_positions,1+b%local_columns))
-            ! Decoded labels and inverse slots persist. Input slots exist only during decode.
             flag=storage_size(.true.)/8
             width=min(int(window_width(h),int64),b%sparse_positions)
+            if (allocated(angular_input%resident)) then
+                ! Preloaded arrays are already charged. Scans need only sums, flags and a density slice.
+                layout%arrays = angular_input%resident_bytes
+                layout%assembly_work = (8+flag)*b%group_count
+                layout%contraction_work = layout%assembly_work+8*b%group_count+(8+flag)*width
+                return
+            end if
+            rows = checked_product(4_int64,checked_add(b%sparse_positions,1+b%local_columns))
+            ! Decoded labels and inverse slots persist. Input slots exist only during decode.
             layout%arrays=rows+layout%directory
             layout%decode=layout%arrays+4*b%group_count+16384+8_int64*(h%max_multipole_rank+3)
             layout%segment=12_int64*h%segment_capacity
@@ -40,7 +47,8 @@ contains
 
     ! Only count storage the caller can observe, not the entire file range.
     integer(int64) function reader_arrays() result(bytes)
-        bytes = 0
+        bytes = angular_input%resident_bytes
+        if (allocated(angular_input%resident) .or. .not.allocated(angular_input%current)) return
         associate(b=>angular_input%current)
             if (allocated(b%row_indices)) bytes = bytes+4*size(b%row_indices,kind=int64)
             if (allocated(b%column_ends)) bytes = bytes+4*size(b%column_ends,kind=int64)

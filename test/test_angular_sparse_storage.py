@@ -185,6 +185,75 @@ def records(parsed: dict) -> list[tuple[int, int, int, int]]:
     return result
 
 
+def check_large_extents(probe: Path, path: Path) -> None:
+    """Exercise 64-bit addressing without allocating the middle of a 64 GiB file."""
+    with path.open("wb") as out:
+        # APFS may physically fill short gaps, even on a sparse-capable volume.
+        out.seek(1 << 26)
+        out.write(b"\0")
+    if path.stat().st_blocks * 512 >= 1 << 26:
+        print("Skipping large extents on a filesystem without sparse holes")
+        return
+
+    limit = MAX_LOCAL_POSITION
+    columns = 65536
+    boundary = 1 << 31
+    wide = (1 << 30) - 1
+    start = HEADER.size + BLOCK.size
+    data = start + align8(4 * (columns + 1))
+    end = 1 << 36
+    tail = end - 8 * (4 + limit)
+    header = HEADER.pack(MAGIC, bytes(range(32)).hex().encode(), HEADER.size, BLOCK.size, 65536, 106,
+                         0, 1, 215, 1, 42, 1, columns, 214, 2, 0, HEADER.size, end, 1e-10, 0, 1)
+    entry = BLOCK.pack(0, 1, columns, 0, columns, limit, limit, boundary, start, data, tail, end)
+    with path.open("wb") as out:
+        out.write(header + entry)
+        out.seek(data)
+        out.write(struct.pack("<4i", 64, wide, wide, -2 * wide))
+        out.seek(tail - 288)
+        out.write(struct.pack("<4i", 62, 1, 1, -2))
+        out.write(struct.pack("<62i", *range(columns - 61, columns + 1)))
+        out.write(struct.pack("<2iB7xd", limit, 1, 61, -1.25))
+        assert out.tell() == tail
+        out.seek(end)
+        out.write(FOOTER.pack(end + FOOTER.size, 42, FOOTER_MAGIC))
+
+    def run() -> subprocess.CompletedProcess[str]:
+        return subprocess.run([probe, path, "--large-extents"], cwd=path.parent, text=True,
+                              capture_output=True, timeout=20)
+
+    for count in (boundary - 1, boundary, boundary + 1, boundary + 17):
+        with path.open("r+b") as out:
+            out.seek(HEADER.size + 48)
+            out.write(struct.pack("<q", count))
+        result = run()
+        assert result.returncode == 0, result.stderr
+        assert list(map(int, result.stdout.split())) == [limit, limit, count, end]
+        print("Sparse file extents", result.stdout.strip(), "allocated bytes", path.stat().st_blocks * 512)
+    # Change one dimension at a time. A short read, crash or allocation
+    # failure must not be mistaken for the intended bounds rejection.
+    for offset, fmt, value, message in (
+        (112, "q", (1 << 63) // BLOCK.size + 1, "block table length overflow"),
+        (112, "q", (1 << 31) // BLOCK.size + 1, "block table exceeds addressable size"),
+        (HEADER.size + 32, "q", limit + 1, "sparse position count out of range"),
+        (HEADER.size + 40, "q", limit + 1, "window dictionary exceeds int32 index capacity"),
+        (HEADER.size + 48, "q", (1 << 63) - 1, "inconsistent window dimensions"),
+        (data + 4, "3i", (1 << 30, 1 << 30, -(1 << 31)), "Invalid wide directory"),
+        (tail - 16, "B", 62, "Invalid local position or coefficient"),
+    ):
+        patch = struct.pack("<" + fmt, *(value if isinstance(value, tuple) else (value,)))
+        with path.open("r+b") as out:
+            out.seek(offset)
+            original = out.read(len(patch))
+            out.seek(offset)
+            out.write(patch)
+        result = run()
+        assert result.returncode > 0 and message in result.stderr, (offset, result)
+        with path.open("r+b") as out:
+            out.seek(offset)
+            out.write(original)
+
+
 def main(probe: Path, cprobe: Path) -> None:
     label = (215 + 1) * (215**2 + 1)
     sample: FixtureBlock = (3, [0, 1, 3, 6], [1, 1, 2, 1, 2, 3], [
@@ -195,6 +264,7 @@ def main(probe: Path, cprobe: Path) -> None:
     empty: FixtureBlock = (1, [0, 1], [1], [])
     with tempfile.TemporaryDirectory(prefix="window-storage-") as directory:
         path = Path(directory) / "sample.spin-angular"
+        check_large_extents(probe, path)
 
         def check(data: bytes, *, invalid: bool = False) -> None:
             path.write_bytes(data)
@@ -212,8 +282,38 @@ def main(probe: Path, cprobe: Path) -> None:
         for power in (1, 2, 20, 23):
             for capacity in (1, 2, 3, 65536):
                 check(make_shard([sample, empty], power=power, capacity=capacity))
-        for count in (2047, 2048, 65537):
+        for capacity in (1, 3, 65536):
+            for count in sorted({n + delta for n in (capacity, 2 * capacity) for delta in (-1, 0, 1)}):
+                groups = [(33, label, [(1, -0.5)] * count)] if count else []
+                check(make_shard([(1, [0, 1], [1], groups)], capacity=capacity))
+        for count in (2047, 2048):
             check(make_shard([(1, [0, 1], [1], [(33, label, [(1, -0.5)] * count)])], capacity=65536))
+        # The first position of the second segment must follow the previous
+        # one even though each segment is individually sorted.
+        csfs, ends, rows, _ = sample
+        check(make_shard([(csfs, ends, rows, [(31, 217, [(4, 0.25), (5, 0.75), (2, 0.5)])])], capacity=2),
+              invalid=True)
+
+        # Both native readers accept these well-formed files. Only a comparison
+        # against the reference detects a finite bit flip or a different column.
+        from compare_windowed import compare_shard
+
+        def semantic(position: int = 2, value: float = 0.125, zero: float = -0.0) -> bytes:
+            group = (31, 217, [(position, value), (5, zero)])
+            return make_shard([(csfs, ends, rows, [group])], capacity=1)
+
+        reference = path.with_name("reference.spin-angular")
+        reference.write_bytes(semantic())
+        check(semantic())
+        compare_shard(reference, path, 20)
+        for changed_bytes in (semantic(value=math.nextafter(0.125, 1.0)), semantic(position=4), semantic(zero=0.0)):
+            check(changed_bytes)
+            try:
+                compare_shard(reference, path, 20)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("logical comparison missed a changed contribution")
 
         good = make_shard([sample], power=1, capacity=2)
         check(good[:-1], invalid=True)

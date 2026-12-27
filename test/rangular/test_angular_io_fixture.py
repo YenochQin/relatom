@@ -16,6 +16,14 @@ from pathlib import Path
 ARGUMENTS: argparse.Namespace
 
 
+def check_counters(*values: int | float) -> None:
+    # The Fortran fixture reports -1 when procfs accounting is unavailable.
+    if os.access("/proc/self/io", os.R_OK):
+        assert all(value >= 0 for value in values), values
+    else:
+        assert all(value == -1 for value in values), values
+
+
 def parse_metrics(text: str) -> dict[str, int | float]:
     metrics: dict[str, int | float] = {}
     for line in text.splitlines():
@@ -109,7 +117,7 @@ class AngularIoFixtureTests:
                     assert not path.exists()
                     assert metrics["write_seconds"] >= 0 and metrics["read_seconds"] >= 0
                     if count:
-                        assert metrics["write_wchar"] >= 0 and metrics["read_rchar"] >= 0
+                        check_counters(metrics["write_wchar"], metrics["read_rchar"])
                     reference = run("construct", "--payload", str(payload), "--count", str(count),
                                     "--seed", "23")
                     assert metrics["checksum"] == reference["checksum"]
@@ -181,8 +189,8 @@ class AngularIoFixtureTests:
                 assert sequential["checksum"] == written["checksum"] == stream["checksum"]
                 assert sequential["file_bytes"] == stream["file_bytes"] == len(original)
                 assert stream["markers_checked"] == 2 * (321 + 1)
-                assert sequential["read_syscr"] >= 0 and stream["read_syscr"] >= 0
-                assert sequential["read_rchar"] >= 0 and stream["read_rchar"] >= 0
+                check_counters(sequential["read_syscr"], stream["read_syscr"],
+                               sequential["read_rchar"], stream["read_rchar"])
                 assert sequential["read_seconds"] >= 0 and stream["read_seconds"] >= 0
 
     def test_short_read_and_close_failure(self) -> None:

@@ -5,7 +5,7 @@ program angular_sparse_storage_probe
         close_angular_sparse_file,sparse_is_diagonal_position,sparse_position_column
     use angular_window_storage, only: window_extent,window_group_cursor,load_window_block,read_extent, &
         read_words,read_window_segment
-    use binary_stream_codec, only: checked_align8
+    use binary_stream_codec, only: checked_add,checked_mul,checked_align8
     implicit none (type, external)
     type(angular_sparse_file) :: file
     character(2048) :: path,message
@@ -15,12 +15,46 @@ program angular_sparse_storage_probe
     if (status /= 0) error stop "missing input"
     call open_angular_sparse_file(trim(path),file,status,message)
     if (status /= 0) error stop trim(message)
-    do number=1,size(file%blocks)
-        call read_block(number)
-    end do
+    if (command_argument_count()==2) then
+        call get_command_argument(2,message)
+        if (message/="--large-extents") error stop "unknown option"
+        call check_extents()
+    else
+        do number=1,size(file%blocks)
+            call read_block(number)
+        end do
+    end if
     call close_angular_sparse_file(file,status,message)
     if (status /= 0) error stop trim(message)
 contains
+    ! A sparse filesystem fixture contains two real headers and one final
+    ! segment. Never materialize the skipped payload or block dictionary.
+    subroutine check_extents()
+        integer(int64), parameter :: limit=huge(0_int64)
+        type(window_extent) :: w
+        integer(int64) :: cursor
+        integer :: positions(1),words(2)
+        real(real64) :: values(1)
+        character(18) :: buffer
+
+        if (checked_add(limit-1,1_int64)/=limit .or. checked_add(limit,1_int64)/=-1) error stop "addition boundary"
+        if (checked_mul(shiftr(limit,1),2_int64)/=limit-1 .or. &
+            checked_mul(shiftr(limit,1)+1,2_int64)/=-1) error stop "product boundary"
+        if (checked_align8(limit-7)/=limit-7 .or. checked_align8(limit-6)/=-1) error stop "alignment boundary"
+        associate(b=>file%blocks(1))
+            call read_extent(file,b,1,0,b%data_offset,w)
+            if (.not.w%wide .or. w%words/=huge(0)-1 .or. w%after<=huge(0)) error stop "wide extent"
+            call read_extent(file,b,1,huge(0)-63,b%directory_offset-288,w)
+            call read_words(file%unit,w%directory,words,1)
+            if (any(words/=[huge(0)-1,1])) error stop "last dictionary slot"
+            cursor=w%payload
+            call read_window_segment(file%unit,1,cursor,w%rows,positions,values,buffer)
+            if (cursor+16/=b%directory_offset .or. cursor+16/=w%after .or. positions(1)/=62 .or. &
+                transfer(values(1),0_int64)/=transfer(-1.25_real64,0_int64)) error stop "last segment"
+            print '(4(i0,1x))', b%sparse_positions,b%group_count,b%contribution_count,b%block_end
+        end associate
+    end subroutine check_extents
+
     subroutine read_block(block)
         integer, intent(in) :: block
         type(angular_sparse_block) :: b

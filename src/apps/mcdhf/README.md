@@ -3,7 +3,9 @@
 [公共实现](common/) · [串行实现](serial/) · [MPI 实现](mpi/) · [构建入口](CMakeLists.txt)
 
 `mcdhf` 通过自洽场（SCF）迭代优化径向轨道及组态态函数的混合系数。
-在组装哈密顿量和构造轨道方程时，程序按需从磁盘读取自旋角系数数据。
+串行 `mcdhf` 面向 AS0。核对描述符基组后，[串行入口](serial/rmcdhf_main.f90)一次读入全部自旋角系数，
+校验各块、窗目录和贡献记录，再关闭输入文件。矩阵装配、轨道势收缩及相位诊断均访问内存。
+预读所需内存不足时程序报错退出。MPI 版继续按进程、按窗读取分片。
 
 输入包括 `nucleus.nml`、`name_desc.parquet`、`name_header.toml`、`wfn-estimator` 生成的
 `name.initial.wfn`，以及 `spin-angular` 生成的 `name.spin-angular`。
@@ -26,7 +28,9 @@
 ## 阶段计时
 
 可选 `mcdhf --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
-势系数、径向势和轨道势收缩等阶段墙钟与字节计数；默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。结构与目录在选块时共同读取。串行 MPI 等待和归约
+势系数、径向势和轨道势收缩等阶段墙钟与字节计数。默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。
+`angular_preload` 记录一次预读的耗时、贡献数和各块的文件字节数，不含文件头、块表和尾标。
+后续选块和扫描的读盘字节数为零。串行 MPI 等待和归约
 在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
 [基准与计时工具](../../../docs/implemented/design-0038-angular-baseline-and-timing.md)。
 
@@ -47,7 +51,8 @@
 `both`，同时请求直接查找表和轨道位图。设为 `lookup` 可按标签直接查找 DA、YA、XA 的首次匹配位置。
 设为 `bitmap` 可在每个块和通道内按原顺序只访问含目标轨道的组。设为 `scan` 可关闭两项索引，
 仍按分窗文件的格式读入并建表。索引随组表释放，预算或分配不足时各自回退。
-相位探针和按需读盘仍走原路径。查找表保存下标，重用时仍按当前占据权重归一化并按原序合并。
+串行位图按本次实际覆盖的轨道申请，包含拉格朗日约束所需的固定轨道。
+查找表保存下标，重用时仍按当前占据权重归一化并按原序合并。
 
 配合串行 `--timings` 或 MPI `--spin-angular-trace` 可设置 `RELATOM_POTENTIAL_PROFILE`。
 `off` 为默认，`counts` 记录访问量、查找次数和大段计时，`first` 仅首个密度周期细分计时，
@@ -61,17 +66,16 @@
 原紧凑分片可直接读取。写出宽目录后，需配套更新求解程序。
 装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
 该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
-`RELATOM_CONTRACTION_MIB=0` 仍能逐轨道回放，会按通道重扫窗目录。全块多通道扫描的跟踪记录使用 `channel=0`。
+`RELATOM_CONTRACTION_MIB=0` 可逐轨道回放，串行直接扫描内存中的数据。全块多通道扫描的跟踪记录使用 `channel=0`。
 
 只接受分窗 ANG-CSFS（`order_kind=101..123`）。窗宽从文件头读取，求解时无需设置生成端变量。
 旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式对 LBL 提问回答 `n`。
 
-串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求保留收缩表及其索引。
-[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的 `auto` 在已知余量下允许超过旧上限。SLURM 作业余量未证实时，基线最多 64 MiB/rank。
-`fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。
+串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求申请收缩表及其索引，不依赖节点余量采样。
+`fixed` 和 `report` 的收缩缓存默认上限为 64 MiB。MPI 版的进程间预算分配见[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md)。
 
-- `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及可选索引，不含必要的解码工作区。
-  设为 0 强制逐轨道回放，此时没有 `contraction_scan` 建表行。表放不下或分配失败时也回放。
+- `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，只限制收缩表及可选索引，不限制常驻角系数。
+  设为 0 或表超过指定上限时逐轨道回放，此时没有 `contraction_scan` 建表行。串行组表实际分配失败时程序报错退出。
 - `RELATOM_DENSITY_MODE=block` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
 - `RELATOM_POTENTIAL_INDEX=both` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
   两项独立申请，未获授权的部分使用顺序扫描。求解前释放组表和索引。
@@ -87,7 +91,7 @@
 设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
-装配前核算本地稀疏行、值、列偏移、角系数读取器及解码窗口。迭代初猜先检查上一轮向量的覆盖、
+装配前核算本地稀疏行、值、列偏移及临时工作区。已常驻的角系数不重复计入新增需求。迭代初猜先检查上一轮向量的覆盖、
 有限性和正交归一性。跳号、缺列或检查失败时预算包含冷启动的打包初猜和 LAPACK 工作区。
 
 ## 计算流程

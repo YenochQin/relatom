@@ -313,6 +313,18 @@ class AngularProfileTests(unittest.TestCase):
         self.assertEqual(report["io"]["skipped_groups"], 4)
         self.assertEqual(report["missing_categories"], [])
 
+    def test_serial_preload_counts_input_once(self) -> None:
+        profile = self.root / "resident.csv"
+        write_csv(profile, analyze.SOLVER_PROFILE_HEADER, [
+            {"stage": stage, "block": 0, "orbital": 0, "channel": 0, "wall_seconds": 0.1,
+             "records": 6, "bytes": size, "source": "input"}
+            for stage, size in (("angular_preload", 320), ("sparse_structure_read", 0),
+                                ("matrix_payload_read", 0), ("potential_payload_read", 0))
+        ])
+        report = analyze.solver_profile_report([profile])
+        self.assertEqual(report["categories"]["angular_preload"]["bytes"], 320)
+        self.assertEqual(report["io"]["effective_bytes"], 320)
+
     def test_mpi_solver_trace_channels_details_and_categories(self) -> None:
         trace_path = self.root / "case.rank000.spin-angular.io.csv"
         header = [
