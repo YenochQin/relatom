@@ -20,8 +20,10 @@
 第 1 节给出 Ni 基线，第 4 节列出首批对照，第 5 节规定临时通道契约，第 9 节定义验收和回退。
 
 [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plan-0023-1-spin-angular-mcdhf-sparse-storage.md)
-细化生成器与求解器的联合改造。先在现行 MC2 和 GMCPIDX1 下分离读写与排序成本。
-新格式及组内次序变化由子计划单独对照和验收，本计划第 5 节的临时 I/O 对照仍保持最终格式与顺序不变。
+已实施分窗 ANG-CSFS 与 MPI 相邻层复用。该子计划的大样本性能已用 Cd I AS6 替代 Zn I AS5。
+Zn-67 已完成连续两次复用的分片核对，AS3 复用求解中断，见[验收记录](../reviews/evidence-0132-angular-storage-closeout.md)和[剩余工作](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#closeout)。
+本计划第 5 节按历史 MC2 和 GMCPIDX1 基线隔离临时 I/O 成本，最终格式与顺序保持不变。
+子计划的分窗与复用结果不能替代本计划的跨编译器归因试验。
 
 **边界。** 本计划补充 [Plan 0021 的容量、文件和缓存审计](plan-0021-runtime-correctness-and-scaling.md)，
 沿用 [Plan 0003 的读盘与等待诊断](plan-0003-rmcdhf-mpi-stall-diagnostics.md)、
