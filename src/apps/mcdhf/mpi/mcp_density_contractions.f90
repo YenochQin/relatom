@@ -3,6 +3,7 @@ module mcp_density_contractions
     use iso_fortran_env, only: int64, real64
     use debug_output_settings, only: rmcdhf_debug_flags
     use angular_solver_input, only: angular_input
+    use angular_window_storage, only: sparse_span=>structure_bytes
     use angular_contractions, only: prepare_group_table, table_bytes, density_peak_bytes, workspace_peak_bytes
     use mpi_io_errors, only: fail_input_io_mpi
     use rmcdhf_mcp_io, only: profile_channel, profile_cache, mcp_now, profile_stage, read_batch_records, logging_enabled
@@ -64,7 +65,7 @@ contains
         if (.not. rebuilt .or. .not. logging_enabled) return
         associate(b=>angular_input%file%blocks,h=>angular_input%file%header)
             bounds_bytes = 16_int64*(h%max_multipole_rank+2)*h%block_count
-            structure_bytes = maxval(b%data_offset-b%sparse_offset)
+            structure_bytes = maxval(sparse_span(h,b))
             peak_bytes = max(solver_workspace_reserve_bytes,workspace_peak_bytes+table_bytes+density_peak_bytes)
         end associate
         call profile_cache(structure_bytes,table_bytes,solver_workspace_reserve_bytes,peak_bytes,"allocated peak bounds")

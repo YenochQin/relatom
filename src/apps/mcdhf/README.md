@@ -43,6 +43,13 @@
 
 ## 稀疏密度策略
 
+[分窗分片](../../../docs/reviews/evidence-0131-angular-windowed-csc.md#7-实验实现与测试机验收)由文件头自动识别。
+装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
+该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
+`RELATOM_CONTRACTION_MIB=0` 仍能逐轨道回放，会按通道重扫窗目录。全块多通道扫描的跟踪记录使用 `channel=0`。
+
+以下为默认全局分组格式的缓存策略。
+
 串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求保留收缩表和单块密度。
 [自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的 `auto` 在已知余量下允许超过旧上限。SLURM 作业余量未证实时，基线最多 64 MiB/rank。
 `fixed` 默认上限为 64 MiB，仍受可用余量约束。`report` 沿用原预算并可报告建议。

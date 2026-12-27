@@ -22,7 +22,8 @@ module angular_sparse_storage
     public :: sparse_is_diagonal_position, sparse_position_column
     public :: build_header_bytes, build_block_entry_bytes, append_directory, append_segment
     public :: put_i32, put_i64, validate_directory_arrays, validate_block_metadata, validate_header_metadata
-    public :: reset_sparse_order_state
+    public :: reset_sparse_order_state, validate_t_label, validate_v_label, window_width
+    integer, parameter, public :: window_order_base = 100
 
     integer, parameter :: sparse_header_bytes = 184
     integer, parameter :: sparse_block_entry_bytes = 88
@@ -74,6 +75,7 @@ module angular_sparse_storage
         integer(int64), allocatable :: channel_offsets(:), group_offsets(:)
         integer(int32), allocatable :: labels(:), positions(:)
         real(real64), allocatable :: coefficients(:)
+        integer(int32), allocatable :: canonical_index(:)
     end type angular_sparse_block
 
     type :: angular_sparse_file
@@ -95,6 +97,13 @@ module angular_sparse_storage
     end type angular_sparse_order_state
 
 contains
+
+    pure integer function window_width(header) result(width)
+        type(angular_sparse_header), intent(in) :: header
+        width = 0
+        if (header%order_kind > window_order_base .and. header%order_kind <= window_order_base+23) &
+            width = shiftl(1,header%order_kind-window_order_base)
+    end function
 
     pure integer(int64) function align8(value) result(aligned)
         integer(int64), intent(in) :: value
@@ -327,7 +336,8 @@ contains
         message = text
     end subroutine set_error
 
-    subroutine validate_header_metadata(header, allow_layout_fixture, layout_only, text)
+    subroutine validate_header_metadata(header, allow_layout_fixture, layout_only, text, allow_windows)
+        logical, optional, intent(in) :: allow_windows
         type(angular_sparse_header), intent(in) :: header
         logical, intent(in) :: allow_layout_fixture
         logical, intent(out) :: layout_only
@@ -353,7 +363,10 @@ contains
         end if
         if (header%order_kind /= 1) then
             text = "ANG-CSFS requires canonical order"
-            return
+            if (present(allow_windows)) then
+                if (allow_windows .and. window_width(header) > 0) text = ""
+            end if
+            if (text /= "") return
         end if
         if (header%rank_count < 1 .or. header%rank < 0 .or. header%rank >= header%rank_count) then
             text = "rank or rank_count invalid"
@@ -953,7 +966,8 @@ contains
         end if
     end subroutine close_angular_sparse_file
 
-    subroutine open_angular_sparse_file(path, file, status, message, allow_layout_fixture)
+    subroutine open_angular_sparse_file(path, file, status, message, allow_layout_fixture, allow_windows)
+        logical, optional, intent(in) :: allow_windows
         character(*), intent(in) :: path
         type(angular_sparse_file), intent(out) :: file
         integer, intent(out) :: status
@@ -1020,7 +1034,7 @@ contains
         file%header%cutoff = get_f64(header_bytes, 169)
         file%header%interaction_flags = get_i32(header_bytes, 177)
         file%header%angular_convention = get_i32(header_bytes, 181)
-        call validate_header_metadata(file%header, file%allow_layout_fixture, layout_only, text)
+        call validate_header_metadata(file%header, file%allow_layout_fixture, layout_only, text, allow_windows)
         if (len_trim(text) /= 0) then
             call set_error(status, message, "header: "//trim(text))
             call abort_open(file)
@@ -1127,52 +1141,76 @@ contains
                 call abort_open(file)
                 return
             end if
-            call compute_block_sparse_length(file%blocks(block_index), sparse_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": sparse region length overflow")
-                call abort_open(file)
-                return
-            end if
-            expected_data = checked_add(file%blocks(block_index)%sparse_offset, sparse_length)
-            if (expected_data < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": data offset overflow")
-                call abort_open(file)
-                return
-            end if
-            if (file%blocks(block_index)%data_offset /= expected_data) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": data offset is not contiguous")
-                call abort_open(file)
-                return
-            end if
-            call compute_block_data_length(file%header, file%blocks(block_index), data_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": data region length overflow")
-                call abort_open(file)
-                return
-            end if
-            expected_directory = checked_add(file%blocks(block_index)%data_offset, data_length)
-            if (expected_directory < 0_int64) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory offset overflow")
-                call abort_open(file)
-                return
-            end if
-            if (file%blocks(block_index)%directory_offset /= expected_directory) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory offset is not contiguous")
-                call abort_open(file)
-                return
-            end if
-            call compute_block_directory_length(file%header, file%blocks(block_index), directory_length, ok)
-            if (.not. ok) then
-                call set_error(status, message, "block "//trim(int_to_text(block_index))// &
-                    ": directory region length overflow")
-                call abort_open(file)
-                return
+            if (window_width(file%header) > 0) then
+                ! Only column ends precede the windows. Rows travel with their window.
+                associate(b=>file%blocks(block_index))
+                    expected_data = checked_add(expected_offset,align8(4*(b%local_columns+1)))
+                    if (expected_data < 0 .or. b%data_offset /= expected_data .or. &
+                        b%directory_offset < b%data_offset .or. b%directory_offset > expected_footer_start .or. &
+                        b%group_count > 2097151 .or. channels > 69) then
+                        call set_error(status,message,"invalid window block extent")
+                        call abort_open(file)
+                        return
+                    end if
+                    sparse_length = 4*b%sparse_positions+16*((b%sparse_positions+window_width(file%header)-1) / &
+                        window_width(file%header))
+                    data_length = b%directory_offset-b%data_offset
+                    if (data_length < sparse_length .or. b%contribution_count > (data_length-sparse_length)/11 .or. &
+                        mod(data_length,8_int64) /= 0) then
+                        call set_error(status,message,"inconsistent window dimensions")
+                        call abort_open(file)
+                        return
+                    end if
+                    directory_length = 8*(channels+1+b%group_count)
+                end associate
+            else
+                call compute_block_sparse_length(file%blocks(block_index), sparse_length, ok)
+                if (.not. ok) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": sparse region length overflow")
+                    call abort_open(file)
+                    return
+                end if
+                expected_data = checked_add(file%blocks(block_index)%sparse_offset, sparse_length)
+                if (expected_data < 0_int64) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": data offset overflow")
+                    call abort_open(file)
+                    return
+                end if
+                if (file%blocks(block_index)%data_offset /= expected_data) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": data offset is not contiguous")
+                    call abort_open(file)
+                    return
+                end if
+                call compute_block_data_length(file%header, file%blocks(block_index), data_length, ok)
+                if (.not. ok) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": data region length overflow")
+                    call abort_open(file)
+                    return
+                end if
+                expected_directory = checked_add(file%blocks(block_index)%data_offset, data_length)
+                if (expected_directory < 0_int64) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": directory offset overflow")
+                    call abort_open(file)
+                    return
+                end if
+                if (file%blocks(block_index)%directory_offset /= expected_directory) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": directory offset is not contiguous")
+                    call abort_open(file)
+                    return
+                end if
+                call compute_block_directory_length(file%header, file%blocks(block_index), directory_length, ok)
+                if (.not. ok) then
+                    call set_error(status, message, "block "//trim(int_to_text(block_index))// &
+                        ": directory region length overflow")
+                    call abort_open(file)
+                    return
+                end if
             end if
             expected_block_end = checked_add(file%blocks(block_index)%directory_offset, directory_length)
             if (expected_block_end < 0_int64) then

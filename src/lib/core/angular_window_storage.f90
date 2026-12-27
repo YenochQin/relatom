@@ -1,0 +1,179 @@
+! Windowed CSC uses the existing envelope and footer. Offsets below are zero based.
+module angular_window_storage
+    use iso_fortran_env, only: int64, real64
+    use ieee_arithmetic, only: ieee_is_finite
+    use angular_sparse_storage, only: angular_sparse_file,angular_sparse_header,angular_sparse_block, &
+        window_width,validate_t_label,validate_v_label
+    use binary_stream_codec, only: read_i32_at,get_i64,get_f64,checked_align8,little_endian
+    use input_error_handling, only: fail_file_io
+    implicit none (type,external)
+    private
+    public :: window_extent,read_extent,load_window_block,read_window_segment,read_words,structure_bytes
+    integer, parameter, public :: slot_bits=21,slot_limit=2097151,short_count=2047
+
+    type :: window_extent
+        integer :: rows,records,groups,words
+        integer(int64) :: row_offset,directory,payload,after
+    end type
+contains
+    pure elemental integer(int64) function structure_bytes(h,b) result(bytes)
+        type(angular_sparse_header), intent(in) :: h
+        type(angular_sparse_block), intent(in) :: b
+        integer(int64) :: width
+        bytes = b%data_offset-b%sparse_offset
+        width = window_width(h)
+        if (width>0) then
+            ! Full windows have an even row count. Only the last row list can need padding.
+            bytes = bytes+checked_align8(4*b%sparse_positions)+16*((b%sparse_positions+width-1)/width)
+        end if
+    end function
+
+    subroutine read_words(unit,offset,words,block,packed)
+        logical, optional, intent(in) :: packed
+        integer, intent(in) :: unit,block
+        integer(int64), intent(in) :: offset
+        integer, intent(out) :: words(:)
+        integer :: status,pad(1)
+        character(256) :: message
+        call read_i32_at(unit,offset,words,status,message)
+        if (status/=0) call fail_file_io("Read angular window",status,message,block)
+        ! The two dictionary arrays share one aligned extent.
+        if (present(packed)) then
+            if (packed) return
+        end if
+        if (mod(size(words),2)==1) then
+            call read_i32_at(unit,offset+4*size(words,kind=int64),pad,status,message)
+            if (status/=0) call fail_file_io("Read angular padding",status,message,block)
+            if (pad(1)/=0) call fail_file_io("Angular window",0,"Invalid word padding",block)
+        end if
+    end subroutine
+
+    subroutine read_extent(file,b,block,base,offset,w)
+        type(angular_sparse_file), intent(in) :: file
+        type(angular_sparse_block), intent(in) :: b
+        integer, intent(in) :: block,base
+        integer(int64), intent(in) :: offset
+        type(window_extent), intent(out) :: w
+        integer :: fields(4),cap
+        integer(int64) :: bytes,tail
+        if (offset<0 .or. offset>b%directory_offset-16) call fail_file_io("Window",0,"Missing header",block)
+        call read_words(file%unit,offset,fields,block)
+        w%rows=fields(1)
+        w%records=fields(2)
+        w%groups=fields(3)
+        w%words=fields(4)
+        if (w%rows/=min(int(window_width(file%header),int64),b%sparse_positions-base) .or. w%rows<=0 .or. &
+            w%records<0 .or. w%groups<0 .or. w%groups>b%group_count .or. w%groups>w%records .or. &
+            ((w%records==0).neqv.(w%groups==0)) .or. w%words<w%groups .or. w%words>2_int64*w%groups) &
+            call fail_file_io("Window",0,"Invalid dimensions",block)
+        cap=file%header%segment_capacity
+        tail=mod(w%records,cap)
+        bytes=(w%records/cap)*(checked_align8(3_int64*cap)+8_int64*cap)+checked_align8(3*tail)+8*tail
+        bytes=bytes+16+checked_align8(4_int64*w%rows)+checked_align8(4_int64*w%words)
+        if (bytes>b%directory_offset-offset) call fail_file_io("Window",0,"Payload out of bounds",block)
+        w%row_offset=offset+16
+        w%directory=w%row_offset+checked_align8(4_int64*w%rows)
+        w%payload=w%directory+checked_align8(4_int64*w%words)
+        w%after=offset+bytes
+    end subroutine
+
+    subroutine load_window_block(file,b,block)
+        type(angular_sparse_file), intent(in) :: file
+        type(angular_sparse_block), intent(inout) :: b
+        integer, intent(in) :: block
+        type(window_extent) :: w
+        character(:), allocatable :: raw
+        character(256) :: message
+        integer, allocatable :: slots(:)
+        integer :: status,base,i,j,c,previous,column,n,slot,channels
+        integer(int64) :: cursor,total
+        channels=file%header%max_multipole_rank+2
+        n=int(b%group_count)
+        allocate(b%column_ends(b%local_columns+1),b%row_indices(b%sparse_positions), &
+            b%channel_offsets(channels+1),b%labels(n),b%canonical_index(n),slots(n),stat=status)
+        if (status/=0) call fail_file_io("Window index",status,"Allocation failed",block)
+        call read_words(file%unit,b%sparse_offset,b%column_ends,block)
+        if (b%column_ends(1)/=0 .or. b%column_ends(b%local_columns+1)/=b%sparse_positions) &
+            call fail_file_io("Window index",0,"Invalid column endpoints",block)
+        cursor=b%data_offset
+        base=0
+        total=0
+        do while (base<b%sparse_positions)
+            call read_extent(file,b,block,base,cursor,w)
+            call read_words(file%unit,w%row_offset,b%row_indices(base+1:base+w%rows),block)
+            base=base+w%rows
+            total=total+w%records
+            cursor=w%after
+        end do
+        if (cursor/=b%directory_offset .or. total/=b%contribution_count) &
+            call fail_file_io("Window index",0,"Inconsistent window totals",block)
+        do i=1,int(b%local_columns)
+            if (b%column_ends(i+1)<=b%column_ends(i) .or. b%column_ends(i+1)>b%sparse_positions) &
+                call fail_file_io("Window index",0,"Invalid column extent",block)
+            column=file%header%rank+1+(i-1)*file%header%rank_count
+            previous=0
+            do j=b%column_ends(i)+1,b%column_ends(i+1)
+                if (b%row_indices(j)<=previous) call fail_file_io("Window index",0,"Unordered rows",block)
+                previous=b%row_indices(j)
+            end do
+            if (previous/=column) call fail_file_io("Window index",0,"Missing diagonal",block)
+        end do
+        allocate(character(8*(channels+1)) :: raw)
+        read(file%unit,pos=cursor+1,iostat=status) raw
+        if (status/=0) call fail_file_io("Window index",status,"Missing channel offsets",block)
+        do c=1,channels+1
+            b%channel_offsets(c)=get_i64(raw,8*(c-1)+1)
+        end do
+        if (b%channel_offsets(1)/=0 .or. b%channel_offsets(channels+1)/=n .or. &
+            any(b%channel_offsets(2:)<b%channel_offsets(:channels))) &
+            call fail_file_io("Window index",0,"Bad channel boundaries",block)
+        cursor=cursor+len(raw)
+        call read_words(file%unit,cursor,b%labels,block,packed=.true.)
+        call read_words(file%unit,cursor+4_int64*n,slots,block,packed=.true.)
+        b%canonical_index=0
+        do c=1,channels
+            previous=0
+            do i=int(b%channel_offsets(c))+1,int(b%channel_offsets(c+1))
+                slot=slots(i)
+                if (slot<1 .or. slot>n) call fail_file_io("Window index",0,"Invalid slot",block)
+                if (b%canonical_index(slot)/=0 .or. b%labels(i)<=previous) &
+                    call fail_file_io("Window index",0,"Duplicate slot or unordered label",block)
+                b%canonical_index(slot)=i
+                previous=b%labels(i)
+                if (c==1) then
+                    call validate_t_label(file%header,previous,message)
+                else
+                    call validate_v_label(file%header,int(c-2,int64),previous,message)
+                end if
+                if (message/="") call fail_file_io("Window index",0,message,block)
+            end do
+        end do
+    end subroutine
+
+    subroutine read_window_segment(unit,block,offset,rows,positions,values,buffer)
+        integer, intent(in) :: unit,block,rows
+        integer(int64), intent(in) :: offset
+        integer, intent(out) :: positions(:)
+        real(real64), intent(out) :: values(:)
+        character(*), intent(inout) :: buffer
+        integer :: i,j,n,start,status
+        n=size(positions)
+        start=int(checked_align8(3_int64*n))
+        read(unit,pos=offset+1,iostat=status) buffer(:start+8*n)
+        if (status/=0) call fail_file_io("Angular window",status,"Truncated segment",block)
+        do i=1,n
+            j=3*i-2
+            positions(i)=1+iachar(buffer(j:j))+256*iachar(buffer(j+1:j+1))+65536*iachar(buffer(j+2:j+2))
+            if (little_endian) then
+                values(i)=transfer(buffer(start+8*i-7:start+8*i),0.0_real64)
+            else
+                values(i)=get_f64(buffer,start+8*(i-1)+1)
+            end if
+            if (positions(i)>rows .or. .not.ieee_is_finite(values(i))) &
+                call fail_file_io("Angular window",0,"Invalid local position or coefficient",block)
+        end do
+        do i=3*n+1,start
+            if (iachar(buffer(i:i))/=0) call fail_file_io("Angular window",0,"Invalid position padding",block)
+        end do
+    end subroutine
+end module angular_window_storage

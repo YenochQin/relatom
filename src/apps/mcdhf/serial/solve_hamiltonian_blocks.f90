@@ -20,6 +20,7 @@ contains
         use scf_iteration_state, only: first_hamiltonian_solve
         ! Module dependencies
         use angular_solver_input, only: angular_input
+        use angular_window_storage, only: structure_bytes
         use angular_verification, only: log_matrix
         use, intrinsic :: iso_fortran_env, only: error_unit
         use calculation_file_units, only: mixing_output_unit
@@ -119,7 +120,7 @@ contains
             matrix_partner_indices = angular_input%current%row_indices
             stored_segment_end_offsets = int(angular_input%current%column_ends,int64)
             if (solver_profile_enabled()) then
-                stage_bytes = merge(angular_input%current%data_offset-angular_input%current%sparse_offset+ &
+                stage_bytes = merge(structure_bytes(angular_input%file%header,angular_input%current)+ &
                     angular_input%current%block_end-angular_input%current%directory_offset, &
                     0_int64,load_block)
                 call record_solver_stage("sparse_structure_read", symmetry_block_index, 0, 30, &

@@ -37,7 +37,7 @@ contains
 
         !  Local declarations
         logical :: busy,any_busy
-        integer :: interaction_input_status
+        integer :: interaction_input_status,order
         character(len=64) :: basis_id
 
         interaction_input_status = 0
@@ -69,5 +69,9 @@ contains
         call output%open(path,mpi_rank,mpi_process_count,generation,core_subshell_count,max_coulomb_multipole_rank, &
             electron_count,orbital_count,csf_counts_by_block(1:symmetry_block_count), &
             merge(1,0,diagonal_only)+merge(2,0,use_first_order_restriction),basis_id)
+        order=output%header%order_kind
+        call mpi_bcast(order,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success .or. order/=output%header%order_kind) &
+            call fail_input_io_mpi(mpi_error_code,-1,"Inconsistent RELATOM_ANGULAR_WINDOW_POWER")
     end subroutine open_mcp_outputs_mpi
 end module open_mcp_outputs_mpi_interface

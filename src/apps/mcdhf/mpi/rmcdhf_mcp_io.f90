@@ -2,6 +2,7 @@
 module rmcdhf_mcp_io
     use iso_fortran_env, only: int64, real64
     use angular_solver_input, only: angular_input
+    use angular_window_storage, only: structure_bytes
     use angular_contractions, only: mcp_epoch => density_epoch
     use angular_group_operations, only: channel_scan
     use angular_verification, only: verification_enabled, open_verification, close_verification, log_bits, log_radial_grid
@@ -149,9 +150,10 @@ contains
         if (.not. logging_enabled) return
         associate(b=>angular_input%file%blocks(symmetry_block_index))
             call profile("sparse","matrix_skip",0,symmetry_block_index,30,0,0_int64,0_int64,0_int64,0_int64, &
-                0_int64,b%data_offset-b%sparse_offset,0_int64,0.0_real64,0_int64,0_int64,0_int64,0_int64,"")
+                0_int64,structure_bytes(angular_input%file%header,b),0_int64,0.0_real64,0_int64,0_int64,0_int64,0_int64,"")
             call profile("channel","matrix_skip",0,symmetry_block_index,0,0,0_int64,b%group_count,0_int64, &
-                b%contribution_count,0_int64,b%block_end-b%data_offset,0_int64,0.0_real64, &
+                b%contribution_count,0_int64,b%block_end-b%sparse_offset-structure_bytes(angular_input%file%header,b), &
+                0_int64,0.0_real64, &
                 0_int64,0_int64,0_int64,0_int64,"ANG-CSFS")
         end associate
     end subroutine profile_indexed_matrix_skip
@@ -183,8 +185,9 @@ contains
         call angular_input%select_block(symmetry_block_index)
         sparse_column_ends = angular_input%current%column_ends(2:)
         sparse_row_indices = angular_input%current%row_indices
-        if (load_block) call profile_sparse(source,0,symmetry_block_index,angular_input%current%data_offset- &
-            angular_input%current%sparse_offset,sparse_column_count,sparse_entry_count,mcp_now()-timing_start)
+        if (load_block) call profile_sparse(source,0,symmetry_block_index, &
+            structure_bytes(angular_input%file%header,angular_input%current),sparse_column_count,sparse_entry_count, &
+            mcp_now()-timing_start)
     end subroutine
 
 end module rmcdhf_mcp_io

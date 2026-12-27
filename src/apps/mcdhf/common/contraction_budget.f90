@@ -60,14 +60,17 @@ contains
         integer :: block
         integer(int64) :: channels,n,structure,directory,segment,decode,optional_peak,window,extra
         integer(int64) :: resident,retained_segment,read_peak,masks,initial_segment
+        type(reader_layout) :: layout
         if (read_capacity < 1) call fail_file_io('Contraction budget',0,'Invalid read window')
         associate(h=>angular_input%file%header)
             channels = h%max_multipole_rank+2
             n = min(read_capacity,h%segment_capacity)
             masks = 2_int64*h%orbital_count*(storage_size(.true.)/8)
         end associate
+        if (angular_input%file%header%order_kind/=1) n=0 ! physical segment is in contraction_work
         resident = 0
         if (angular_input%block > 0) resident = angular_input%current%data_offset-angular_input%current%sparse_offset
+        if (angular_input%file%header%order_kind/=1) resident=reader_arrays()
         retained_segment = 0
         if (allocated(angular_input%values)) retained_segment = 12*size(angular_input%values,kind=int64)
         initial_segment = retained_segment
@@ -77,6 +80,12 @@ contains
         do block = 1,size(angular_input%file%blocks)
             associate(b=>angular_input%file%blocks(block))
                 needs%groups = checked_add(needs%groups,b%group_count)
+                if (angular_input%file%header%order_kind/=1) then
+                    layout=measure_reader(block)
+                    if (density_policy=="direct") layout%contraction_work=layout%assembly_work+8*b%group_count
+                    needs%peak=max(needs%peak,layout%decode,layout%arrays+layout%contraction_work)
+                    cycle
+                end if
                 ! During decode the encoded region coexists with its arrays.
                 structure = b%directory_offset-b%sparse_offset
                 directory = b%data_offset-b%directory_offset
@@ -93,8 +102,14 @@ contains
                 optional_peak = max(optional_peak,extra)
             end associate
         end do
-        if (memory_report_mode() == 2) needs%shadow_workspace = replay_workspace(12*n+masks,initial_segment)
         needs%workspace = checked_add(remaining(needs%peak,resident+initial_segment),12*n+masks)
+        if (memory_report_mode() == 2) then
+            if (angular_input%file%header%order_kind/=1) then
+                needs%shadow_workspace=needs%workspace
+            else
+                needs%shadow_workspace=replay_workspace(12*n+masks,initial_segment)
+            end if
+        end if
         needs%peak = checked_add(needs%peak,12*n+masks)
         needs%table = checked_add(checked_product(12_int64,needs%groups), &
             checked_product(16*channels,size(angular_input%file%blocks,kind=int64)))

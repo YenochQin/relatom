@@ -16,6 +16,7 @@ contains
     subroutine compute_spin_angular_coefficients_mpi(symmetry_block_index,output,reuse,memory_domain,report_mode,policy, &
             seal_mode)
         use angular_output, only: angular_writer, angular_parent
+        use angular_window_writer, only: window_builder
         use angular_merge_budget, only: merge_plan,measure_merge
         use angular_group_sort, only: sort_angular_channel, check_sort_storage
         use level_symmetry_metadata, only: packed_block_symmetries
@@ -76,6 +77,8 @@ contains
         type(pair_loop_profile) :: timing
         type(merge_plan) :: plan
         type(page_pool) :: pool
+        type(window_builder) :: tiles
+        logical :: windowed
         type(sparse_columns) :: structure
         type(sort_limits) :: limits
         type(coefficient_channel), allocatable :: channels(:)
@@ -116,10 +119,17 @@ contains
         call initialize_channels(channels,output%staging_path,mpi_rank,symmetry_block_index, &
             min(batch_capacity,output%sort_capacity),limit=output%sort_capacity,adaptive=output%adaptive, &
             shared_ranks=output%shared_ranks)
-        call pool%start(channels,policy,limits)
-        ! The zero sentinel occupies four bytes before the local column ends.
-        call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
-            batch_capacity,output%stream,output%next_position+4_int64)
+        windowed=output%header%order_kind/=1
+        if (windowed) then
+            if (allocated(reuse%blocks)) call fail_file_io("Window generation",0,"Use full generation without LBL")
+            if (seal_mode/=baseline_seal) call fail_file_io("Window generation",0,"Incompatible RELATOM_ANGULAR_SEAL")
+            call tiles%start(output%header,output%current,symmetry_block_index,limits%applied,structure,output%stream)
+        else
+            call pool%start(channels,policy,limits)
+            ! The zero sentinel occupies four bytes before the local column ends.
+            call structure%initialize(symmetry_block_index,mpi_rank,mpi_process_count,csf_count, &
+                batch_capacity,output%stream,output%next_position+4_int64)
+        end if
         if (reuse%block > 0) then
             call reuse%dataset%select_block(reuse%block)
             associate(parent=>reuse%dataset%current)
@@ -240,15 +250,19 @@ contains
                         end if
                     end if
                 end do
+                if (windowed) then
+                    if (structure%pending==tiles%width) &
+                        call tiles%flush(output%header,output%current,structure,output%stream,output%staging_path)
+                end if
             end do
         end do
         ! Plan 0024 [pool-spill] In each rank's CSV this separates traversal spills from seal-time tail writes.
         call record_stage("pair_generation_and_buffering",symmetry_block_index,stage_start_count, &
             channels(31)%appended+sum(channels(32:)%appended), &
             storage="batch")
-        call pool%freeze(channels)
+        if (.not.windowed) call pool%freeze(channels)
         call angular_boundary("pairs_done",output,reuse,channels,structure,shared_bytes=resident_csf_bytes())
-        if (seal_mode == baseline_seal) then
+        if (.not.windowed .and. seal_mode == baseline_seal) then
             call pool%seal(channels)
             call angular_boundary("sealed",output,reuse,channels,structure,shared_bytes=resident_csf_bytes())
         end if
@@ -258,7 +272,7 @@ contains
         call manage_angular_coefficient_buffer (3)
         call record_stage("csf_and_pair_buffer_release",symmetry_block_index,stage_start_count)
         call angular_boundary("csf_released",output,reuse,channels,structure)
-        if (seal_mode /= baseline_seal) then
+        if (.not.windowed .and. seal_mode /= baseline_seal) then
             call pool%seal(channels,hybrid=seal_mode == hybrid_seal)
             call angular_boundary("sealed",output,reuse,channels,structure)
         end if
@@ -272,36 +286,56 @@ contains
         end if
         stage_start_count = stage_clock()
         call structure%finish(matrix_element_position)
-        call output%set_columns(structure%ends,structure%count)
-        deallocate(structure%rows)
-        call angular_boundary("columns_ready",output,reuse,channels,structure)
-        call measure_merge(output,reuse,channels,policy,limits,plan)
-        call plan_mpi_merge(memory_domain,policy,plan)
-        call check_sort_storage(output,reuse,channels,plan)
-        call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
-        call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
-            int(matrix_element_position,int64),storage="direct")
-        do channel = 31, 32+max_coulomb_multipole_rank
-            stage_start_count = stage_clock()
-            storage = channels(channel)%storage()
-            call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
-            call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
-                channel,storage)
-            call angular_boundary("channel_done",output,reuse,channels,structure,channel)
+        if (windowed) then
+            call tiles%finish(output%header,output%current,structure,output%stream,output%staging_path)
+            if (sum(channels%appended)/=output%current%contribution_count) &
+                call fail_file_io("Window generation",0,"Incorrect contribution count",symmetry_block_index)
+            deallocate(structure%ends,structure%rows)
+            call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
             if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
-                if (channel == 31) then
-                    write(summary_output_unit,*) distinct_radial_integral_count," I(ab) integrals;"
-                else
-                    write(summary_output_unit,*) "multipole_rank = ",channel-32, ", distinct Slater integrals = ", &
-                            distinct_radial_integral_count
-                end if
+                associate(bounds=>output%current%channel_offsets)
+                    write(summary_output_unit,*) bounds(2)," I(ab) integrals;"
+                    do channel=32,32+max_coulomb_multipole_rank
+                        write(summary_output_unit,*) "multipole_rank = ",channel-32,", distinct Slater integrals = ", &
+                            bounds(channel-29)-bounds(channel-30)
+                    end do
+                end associate
             end if
-        end do
-        stage_start_count = stage_clock()
-        ! Channel 31 holds T. The remaining channels hold V(k), including retained groups.
-        sorted_groups(1) = output%current%channel_offsets(2)
-        sorted_groups(2) = output%current%group_count - sorted_groups(1)
-        call output%end_block()
+            sorted_groups(1)=output%current%channel_offsets(2)
+            sorted_groups(2)=output%current%group_count-sorted_groups(1)
+            call output%close_block()
+        else
+            call output%set_columns(structure%ends,structure%count)
+            deallocate(structure%rows)
+            call angular_boundary("columns_ready",output,reuse,channels,structure)
+            call measure_merge(output,reuse,channels,policy,limits,plan)
+            call plan_mpi_merge(memory_domain,policy,plan)
+            call check_sort_storage(output,reuse,channels,plan)
+            call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
+            call record_stage("sparsity_final_write",symmetry_block_index,stage_start_count, &
+                int(matrix_element_position,int64),storage="direct")
+            do channel = 31, 32+max_coulomb_multipole_rank
+                stage_start_count = stage_clock()
+                storage = channels(channel)%storage()
+                call sort_angular_channel(output,reuse,channels(channel),distinct_radial_integral_count,plan)
+                call record_stage("sort_and_output",symmetry_block_index,stage_start_count,channels(channel)%appended, &
+                    channel,storage)
+                call angular_boundary("channel_done",output,reuse,channels,structure,channel)
+                if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
+                    if (channel == 31) then
+                        write(summary_output_unit,*) distinct_radial_integral_count," I(ab) integrals;"
+                    else
+                        write(summary_output_unit,*) "multipole_rank = ",channel-32, ", distinct Slater integrals = ", &
+                                distinct_radial_integral_count
+                    end if
+                end if
+            end do
+            stage_start_count = stage_clock()
+            ! Channel 31 holds T. The remaining channels hold V(k), including retained groups.
+            sorted_groups(1) = output%current%channel_offsets(2)
+            sorted_groups(2) = output%current%group_count - sorted_groups(1)
+            call output%end_block()
+        end if
         call record_stage("write_angular_block",symmetry_block_index,stage_start_count,storage="ANG-CSFS")
         call angular_boundary("block_done",output,reuse,channels,structure)
         if (allocated(reuse%blocks)) call report_pair_counts("LBL",symmetry_block_index,mpi_rank,reused_pairs, &
@@ -321,7 +355,13 @@ contains
             integer, intent(in) :: channel_index, label
             real(real64), intent(in) :: coefficient
             if (detailed_stage_timing) detail_start = stage_clock()
-            call pool%append(channels,channel_index,bra_csf_column_index,matrix_element_position,label,coefficient)
+            if (windowed) then
+                call tiles%append(structure,bra_csf_column_index,ket_csf_row_index,matrix_element_position, &
+                    channel_index,label,coefficient)
+                channels(channel_index)%appended=channels(channel_index)%appended+1
+            else
+                call pool%append(channels,channel_index,bra_csf_column_index,matrix_element_position,label,coefficient)
+            end if
             if (detailed_stage_timing) call timing%staging%add(detail_start)
         end subroutine
     end subroutine compute_spin_angular_coefficients_mpi

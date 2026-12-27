@@ -4,6 +4,7 @@ module angular_contractions
     use iso_fortran_env, only: int64, real64, error_unit
     use angular_solver_input, only: angular_input
     use angular_group_operations, only: group_window, contract_channel, channel_report, wall_clock
+    use angular_group_operations, only: scan_window_block,window_result
     use sparse_density, only: block_density, cache_budget, configure_density, report_fallback
     use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
         report_cache, policy, allocate_group_storage, density_bytes, cache_local_ranks
@@ -193,8 +194,10 @@ contains
         success = .false.
         if (needs%table <= cache_budget) then
             ! The decoding window is mandatory and takes precedence over the table.
-            allocate(window%positions(n),window%values(n),stat=status)
-            if (status /= 0) call fail_file_io("Prepare angular contractions",status,"Cannot allocate minimum window")
+            if (angular_input%file%header%order_kind==1) then
+                allocate(window%positions(n),window%values(n),stat=status)
+                if (status /= 0) call fail_file_io("Prepare angular contractions",status,"Cannot allocate minimum window")
+            end if
             call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
         end if
         if (.not. success) then
@@ -221,6 +224,25 @@ contains
         do block = 1,blocks
             block
                 type(block_density) :: density
+                type(window_result) :: sums
+                integer :: g
+                if (angular_input%file%header%order_kind/=1) then
+                    call scan_window_block(block,0,sums,clock,report,read_capacity,eol=eol,required=required)
+                    associate(b=>angular_input%current)
+                        do channel=31,last_channel
+                            group_bounds(1,channel,block)=stored+1
+                            do g=int(b%channel_offsets(channel-30))+1,int(b%channel_offsets(channel-29))
+                                if (.not.sums%selected(g)) cycle
+                                stored=stored+1
+                                contracted_labels(stored)=b%labels(g)
+                                contracted_values(stored)=sums%values(g)
+                            end do
+                            group_bounds(2,channel,block)=stored
+                        end do
+                    end associate
+                    ! The slice is included in mandatory workspace, not the elastic density cache.
+                    cycle
+                end if
                 available = cache_budget-table_bytes
                 room = unknown
                 if (policy%mode /= report_policy .and. available > mib) then

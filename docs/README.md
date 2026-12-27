@@ -137,6 +137,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [高 κ 向外传播起点](reviews/evidence-0119-high-kappa-outward-start.md) | 首步矩阵、延迟反馈、Cd 偶 AS1 全 SCF 与 AS1–AS3 冻结场。 |
 | [Cd 偶 AS0、AS1 起点配对](reviews/evidence-0120-cd-even-outward-pair.md) | 统一 T6 与按 κ 选择的 100 轮轨迹、原点系数和联合确认后漂移。 |
 | [SCF 稳定性结项审查](reviews/evidence-0121-scf-stability-closeout.md) | Plan 0034 的边界修正、合成回归、历史结果回放和生产验证范围。 |
+| [角系数分窗与离线统计](reviews/evidence-0131-angular-windowed-csc.md) | AS6 八种窗宽的离线对比。作业 177 实测无外排、34 轮双收敛，逐窗和逐轮核对读段，分析第 4 块写入延迟、SCF 读盘和势系数耗时。 |
 | [按矩阵位置直接写出角系数](reviews/evidence-0130-angular-position-order.md) | Plan 0024 的替代布局分析。作业 175 容量模型、两种求和的顺序和合成访存对照。 |
 | [Cd AS6 作业 175 与收缩预检复算](reviews/evidence-0129-cd-as6-hybrid-replay.md) | Plan 0024 四块混合封池实测、遍历写回、初始对角化后的误拒和隔离恢复条件。 |
 | [I12 临时排序流本机对照](reviews/evidence-0128-i12-local-io.md) | Plan 0024 生成期 A–F 和两组对齐对照，区分突发写入、排序后立即归并和强制写回。 |

@@ -51,6 +51,7 @@ contains
         call open_angular_shards(parent%dataset,path,symmetry_block_count)
         unit = parent%dataset%file%unit
         associate(h=>parent%dataset%file%header,b=>parent%dataset%file%blocks)
+            if (h%order_kind/=1) call fail_input_io_mpi(0,unit,"Windowed LBL parent is unsupported")
             if (h%interaction_flags /= 0 .or. h%max_multipole_rank > maxval(orbital_two_j(:orbital_count)) .or. &
                 h%core_subshell_count /= core .or. h%electron_count /= electron_count .or. &
                 h%orbital_count > orbital_count) call fail_input_io_mpi(0,unit,"Incompatible LBL source")

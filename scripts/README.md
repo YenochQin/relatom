@@ -31,6 +31,9 @@
   和 `sample_rmcdhf_mpi.py` 的 `/proc` 样本，分开报告应用字节、进程 I/O 计数、设备字节和页缓存。
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
   [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
+- [analyze_angular_windows.cpp](analyze_angular_windows.cpp) 以 C++17 流式读取规范的 `ANG-CSFS` 分片。
+  一次位置扫描比较多个窗宽的局部组长、目录字节和轨道筛选的整段覆盖，可对照 MCDHF 建表日志。
+  构建、独立夹具和测试机运行命令见[证据 0131](../docs/reviews/evidence-0131-angular-windowed-csc.md#4-测试机运行)。
 
 ## SCF 周期离线筛查
 

@@ -12,6 +12,7 @@ add_library(rangular_support STATIC
     csf_block_cutoffs.f90
     "${CMAKE_CURRENT_BINARY_DIR}/angular_staging_config.f90"
     angular_columns.f90
+    angular_window_writer.f90
     angular_output.f90
     angular_runs.f90
     angular_storage.c

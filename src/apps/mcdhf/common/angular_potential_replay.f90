@@ -19,6 +19,7 @@ contains
         use angular_contractions, only: scan_sample,begin_scan,finish_scan
         use angular_group_operations, only: group_window, channel_scan, wall_clock, channel_report, &
             start_channel, next_group, skip_group, contract_group
+        use angular_group_operations, only: scan_window_block,window_result
         use sparse_density, only: block_density
         use input_error_handling, only: fail_file_io
         use solver_profile, only: solver_now, solver_profile_enabled, record_solver_stage
@@ -44,7 +45,8 @@ contains
         integer, intent(in) :: orbital_index, mpi_rank, mpi_process_count
         integer, optional, intent(in) :: density_flips(2)
         real(real64), optional, intent(out) :: group_sums(2,2)
-        logical :: direct_scan
+        logical :: direct_scan,window_replay,requested(orbital_count)
+        type(window_result) :: window_sums
         logical, intent(in) :: extended_optimal_level
         procedure(wall_clock) :: clock
         procedure(channel_report) :: report
@@ -71,9 +73,14 @@ contains
         ! Phase probes always reread the local groups. Never consume a
         ! contraction table built for a different phase convention.
         direct_scan = on_demand.or.present(density_flips).or.present(group_sums)
+        window_replay=direct_scan .and. angular_input%file%header%order_kind/=1
+        if (window_replay) then
+            requested=.false.
+            requested(orbital_index)=.true.
+        end if
         if (present(density_flips)) direct_density%phase_orbitals = density_flips
         if (present(group_sums)) group_sums = 0
-        if (direct_scan) then
+        if (direct_scan .and. .not.window_replay) then
             allocate(window%positions(demand_capacity),window%values(demand_capacity),stat=status)
             if (status /= 0) call fail_file_io("Replay group",status,"Cannot allocate minimum window")
             direct_density%eol = extended_optimal_level
@@ -176,8 +183,8 @@ contains
         ! Replay the one-electron groups in block and label order.
         call begin_scan(sample)
         do coefficient_symmetry_block_index = 1, symmetry_block_count
-            call begin_groups(coefficient_symmetry_block_index,31)
-            do while (advance_group())
+            call begin_groups(coefficient_symmetry_block_index,31,report)
+            do while (advance_group(report))
                 first_scalar_orbital_index = mod(packed_integral_label,orbital_index_radix)
                 partner_orbital_index = packed_integral_label/orbital_index_radix
                 if (first_scalar_orbital_index /= orbital_index .and. partner_orbital_index /= orbital_index) then
@@ -217,8 +224,8 @@ contains
         do mcp_channel = 32, 32 + angular_input%file%header%max_multipole_rank
             multipole_rank = mcp_channel - 32
             do coefficient_symmetry_block_index = 1, symmetry_block_count
-                call begin_groups(coefficient_symmetry_block_index,mcp_channel)
-                do while (advance_group())
+                call begin_groups(coefficient_symmetry_block_index,mcp_channel,report)
+                do while (advance_group(report))
                     call decode_mcp_label(packed_integral_label,.false.,decoded_integral_orbital_indices)
                     current_orbital_occurrence_count = count(decoded_integral_orbital_indices == orbital_index)
                     if (current_orbital_occurrence_count == 0) cycle
@@ -401,9 +408,19 @@ contains
             exchange_coefficient_labels(exchange_coefficient_count) = label
         end subroutine add_exchange
 
-        subroutine begin_groups(block_index, mcp_channel_index)
+        subroutine begin_groups(block_index, mcp_channel_index, report_channel)
             integer, intent(in) :: block_index, mcp_channel_index
+            procedure(channel_report) :: report_channel
+
             csf_count = csf_counts_by_block(block_index)
+            if (window_replay) then
+                call scan_window_block(block_index,orbital_index,window_sums,clock,report_channel,max(1,demand_capacity), &
+                    eol=extended_optimal_level,required=requested,only_channel=mcp_channel_index, &
+                    flips=density_flips,absolute=present(group_sums))
+                group_index=angular_input%current%channel_offsets(mcp_channel_index-30)
+                last_group_index=angular_input%current%channel_offsets(mcp_channel_index-29)
+                return
+            end if
             if (direct_scan) then
                 direct_density%block = block_index
                 call start_channel(scan,block_index,mcp_channel_index,clock)
@@ -414,8 +431,21 @@ contains
             group_index = first_group_index-1
         end subroutine begin_groups
 
-        logical function advance_group() result(has_next_group)
+        logical function advance_group(report_channel) result(has_next_group)
+            procedure(channel_report) :: report_channel
             integer :: orbitals(4)
+
+            if (window_replay) then
+                has_next_group=.false.
+                do while (group_index<last_group_index)
+                    group_index=group_index+1
+                    if (.not.window_sums%selected(group_index)) cycle
+                    packed_integral_label=angular_input%current%labels(group_index)
+                    has_next_group=.true.
+                    exit
+                end do
+                return
+            end if
             if (direct_scan) then
                 do while (next_group(scan,orbitals,clock))
                     if (any(orbitals == orbital_index)) then
@@ -425,7 +455,7 @@ contains
                     end if
                     call skip_group(scan,clock)
                 end do
-                call report("contraction",orbital_index,scan)
+                call report_channel("contraction",orbital_index,scan)
                 has_next_group = .false.
                 return
             end if
@@ -438,7 +468,14 @@ contains
             integer, intent(in) :: block_index, mcp_channel_index
             real(real64) :: absolute_sum
             integer :: channel
-            if (present(group_sums)) then
+            if (window_replay) then
+                normalized_group_coefficient=window_sums%values(group_index)
+                if (present(group_sums)) then
+                    channel=merge(1,2,mcp_channel_index==31)
+                    group_sums(:,channel)=group_sums(:,channel)+ &
+                        [normalized_group_coefficient,window_sums%absolute(group_index)]
+                end if
+            else if (present(group_sums)) then
                 call contract_group(scan,window,direct_density,clock,normalized_group_coefficient,absolute_sum)
                 channel = merge(1,2,mcp_channel_index==31)
                 group_sums(:,channel) = group_sums(:,channel)+[normalized_group_coefficient,absolute_sum]

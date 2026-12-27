@@ -2,6 +2,7 @@
 module angular_reader
     use iso_fortran_env, only: int64, real64
     use angular_sparse_storage
+    use angular_window_storage, only: load_window_block, structure_bytes
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix, max_orbitals
     implicit none (type, external)
@@ -41,7 +42,7 @@ contains
         integer, intent(in) :: rank, ranks, maximum_blocks
         character(512) :: message
         integer :: status
-        call open_angular_sparse_file(path,self%file,status,message)
+        call open_angular_sparse_file(path,self%file,status,message,allow_windows=.true.)
         if (status /= 0) call fail_file_io("Error [Input] Open "//path,status,message)
         associate(h=>self%file%header)
             if (h%rank /= rank .or. h%rank_count /= ranks .or. h%orbital_radix /= orbital_index_radix .or. &
@@ -70,15 +71,19 @@ contains
         if (allocated(self%column_by_position)) deallocate(self%column_by_position)
         self%column_map_attempted = .false.
         self%current = self%file%blocks(block)
-        associate(b=>self%current)
-            call read_angular_sparse_sparse(self%file,int(block,int64),b%column_ends,b%row_indices,status,message)
-            if (status /= 0) call fail_file_io("Read angular structure",status,message,block)
-            call read_angular_sparse_directory(self%file,int(block,int64),b%channel_offsets,b%group_offsets, &
-                b%labels,status,message)
-            if (status /= 0) call fail_file_io("Read angular directory",status,message,block)
-        end associate
+        if (window_width(self%file%header) > 0) then
+            call load_window_block(self%file,self%current,block)
+        else
+            associate(b=>self%current)
+                call read_angular_sparse_sparse(self%file,int(block,int64),b%column_ends,b%row_indices,status,message)
+                if (status /= 0) call fail_file_io("Read angular structure",status,message,block)
+                call read_angular_sparse_directory(self%file,int(block,int64),b%channel_offsets,b%group_offsets, &
+                    b%labels,status,message)
+                if (status /= 0) call fail_file_io("Read angular directory",status,message,block)
+            end associate
+        end if
         self%unreported_directory_bytes = self%current%block_end-self%current%directory_offset
-        self%sparse_bytes = self%sparse_bytes+self%current%data_offset-self%current%sparse_offset
+        self%sparse_bytes = self%sparse_bytes+structure_bytes(self%file%header,self%current)
         self%directory_bytes = self%directory_bytes+self%unreported_directory_bytes
         self%block = block
         call reset_sparse_order_state(self%order)
@@ -92,6 +97,7 @@ contains
         integer(int64), intent(inout) :: index
         type(angular_group), intent(out) :: group
         integer :: slot
+        if (window_width(self%file%header)>0) call fail_file_io("Angular group",0,"Window reader required")
         slot = channel-30
         associate(b=>self%current)
             if (slot < 1 .or. slot >= size(b%channel_offsets)) call fail_file_io("Angular group",0,"Invalid channel")
@@ -135,6 +141,7 @@ contains
         integer :: status
         character(512) :: message
 
+        if (window_width(self%file%header)>0) call fail_file_io("Angular payload",0,"Window reader required")
         if (offset < 0 .or. offset > self%current%contribution_count-size(values) .or. &
             size(positions) /= size(values)) call fail_file_io("Read angular window",0,"Invalid range",self%block)
         if (present(columns)) then

@@ -5,6 +5,7 @@ module angular_output
     use binary_stream_writer, only: stream_writer, require_stream
     use ieee_arithmetic, only: ieee_is_finite
     use angular_sparse_storage
+    use angular_window_writer, only: selected_order
     use angular_reader, only: angular_dataset, angular_group, angular_threshold
     use angular_staging_config, only: segment_capacity, batch_capacity
     use angular_runs, only: check_storage
@@ -38,6 +39,7 @@ module angular_output
         procedure :: add_group
         procedure :: end_channel
         procedure :: end_block
+        procedure :: close_block
         procedure :: prepare_completion
         procedure :: finish
         procedure :: verify_publication
@@ -90,7 +92,7 @@ contains
         if (file_storage_size /= 8 .or. storage_size(0) /= 32) call self%check(1,"Unsupported angular byte layout")
         if (kmax > 67) call self%check(1,"Unsupported multipole rank")
         associate(h=>self%header)
-            h%order_kind = 1
+            h%order_kind = selected_order()
             h%rank = rank
             h%rank_count = ranks
             h%generation = generation
@@ -106,7 +108,7 @@ contains
             h%cutoff = angular_threshold
             if (len_trim(basis) /= 64) call self%check(1,"Invalid basis identifier")
             h%basis_sha256 = basis
-            call validate_header_metadata(h,.false.,layout,message)
+            call validate_header_metadata(h,.false.,layout,message,allow_windows=.true.)
             if (len_trim(message) /= 0) call self%check(1,message)
             self%next_position = 1+sparse_header_bytes+h%block_count*sparse_block_entry_bytes
         end associate
@@ -131,6 +133,12 @@ contains
             b%csf_count = csfs
             b%cutoff = cutoff
             b%sparse_offset = self%next_position-1
+            if (window_width(self%header)>0) then
+                allocate(b%channel_offsets(self%header%max_multipole_rank+3),stat=status)
+                call self%check(status,"Allocate window channels")
+                b%channel_offsets=0
+                return
+            end if
             allocate(b%channel_offsets(self%header%max_multipole_rank+3),b%labels(256),b%group_offsets(257), &
                 b%positions(segment_capacity),b%coefficients(segment_capacity),stat=status)
             call self%check(status,"Allocate angular directory")
@@ -264,7 +272,6 @@ contains
 
     subroutine end_block(self)
         class(angular_writer), intent(inout) :: self
-        character(:), allocatable :: bytes
         character(512) :: message
         integer(int64) :: expected_length
         call self%flush_segment()
@@ -291,6 +298,19 @@ contains
             call record_stage_seconds("sort_formal_payload_bytes",self%block,0.0_real64,expected_length,storage="ANG-CSFS")
             call record_stage_seconds("sort_formal_directory_bytes",self%block,0.0_real64,b%block_end-b%directory_offset, &
                 storage="ANG-CSFS")
+        end associate
+        call self%close_block()
+    end subroutine
+
+    subroutine close_block(self)
+        class(angular_writer), intent(inout) :: self
+        character(:), allocatable :: bytes
+        character(512) :: message
+        associate(b=>self%current)
+            if (window_width(self%header)>0) then
+                call validate_block_metadata(self%header,b,message)
+                if (message/="") call self%check(1,message)
+            end if
             self%next_position = b%block_end+1
             self%group_count = self%group_count+b%group_count
             call build_block_entry_bytes(b,b%sparse_offset,b%directory_offset,b%data_offset,b%block_end,bytes)

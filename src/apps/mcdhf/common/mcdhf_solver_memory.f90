@@ -58,6 +58,17 @@ contains
         if (angular_input%block > 0) live = angular_input%current%data_offset-angular_input%current%sparse_offset
         old_segment = 0
         if (allocated(angular_input%values)) old_segment = 12*size(angular_input%values,kind=int64)
+        if (angular_input%file%header%order_kind/=1) then
+            layout=measure_reader(block)
+            decode=0
+            if (angular_input%block/=block) decode=remaining(layout%decode,reader_arrays())
+            reader=remaining(layout%arrays,reader_arrays())
+            window=layout%assembly_work
+            encoded=0
+            call complete(plan,decode,reader)
+            if (present(shadow)) shadow=plan
+            return
+        end if
         if (compare .or. present(shadow)) then
             layout = measure_reader(block)
             model = plan

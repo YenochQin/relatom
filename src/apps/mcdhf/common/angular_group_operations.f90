@@ -3,6 +3,8 @@ module angular_group_operations
     use iso_fortran_env, only: int64, real64
     use angular_reader, only: decode_mcp_label
     use angular_solver_input, only: angular_input, angular_group
+    use angular_window_operations, only: window_result,evaluate_windows,wall_clock
+    use angular_window_storage, only: structure_bytes
     use input_error_handling, only: fail_file_io
     use one_electron_radial_integral, only: integrate_one_electron_radial
     use slater_radial_integral, only: calculate_slater_radial_integral
@@ -15,6 +17,7 @@ module angular_group_operations
     public :: group_window, channel_scan, channel_report, wall_clock, add_angular_matrix, contract_channel
 
     public :: start_channel, next_group, contract_group, skip_group
+    public :: scan_window_block,window_result
 
     type :: channel_scan
         character(8) :: density_mode = ""
@@ -39,11 +42,6 @@ module angular_group_operations
     end type
 
     abstract interface
-        function wall_clock() result(seconds)
-            import real64
-            implicit none (type, external)
-            real(real64) :: seconds
-        end function
         subroutine channel_report(source,orbital,cursor)
             import channel_scan
             implicit none (type, external)
@@ -64,7 +62,7 @@ contains
         started = clock()
         if (angular_input%block /= block) then
             call angular_input%select_block(block)
-            scan%sparse_bytes = angular_input%current%data_offset-angular_input%current%sparse_offset
+            scan%sparse_bytes = structure_bytes(angular_input%file%header,angular_input%current)
         end if
         scan%directory_bytes = angular_input%unreported_directory_bytes
         angular_input%unreported_directory_bytes = 0
@@ -118,6 +116,52 @@ contains
         window%last = scan%consumed == scan%group%count
     end subroutine
 
+    ! One block scan covers multiple channels. Charge shared segments once.
+    subroutine scan_window_block(block,orbital,result,clock,report,batch,matrix,eol,required,only_channel,flips,absolute)
+        integer, intent(in) :: block,orbital,batch
+        type(window_result), intent(out) :: result
+        procedure(wall_clock) :: clock
+        procedure(channel_report) :: report
+        real(real64), optional, intent(inout) :: matrix(:)
+        logical, optional, intent(in) :: eol,required(:),absolute
+        integer, optional, intent(in) :: only_channel,flips(2)
+        type(channel_scan) :: scan
+        integer(int64) :: bytes,reads,directory
+        real(real64) :: started
+
+        call start_channel(scan,block,0,clock)
+        if (present(only_channel)) scan%channel=only_channel
+        bytes=angular_input%payload_bytes
+        reads=angular_input%reads
+        directory=angular_input%directory_bytes
+        started=clock()
+        call evaluate_windows(block,result,clock,batch,matrix,eol,required,only_channel,flips,absolute)
+        scan%accumulate_seconds=max(0.0_real64,clock()-started-result%radial_time-result%density_time &
+            -result%payload_time-result%directory_time)
+        scan%directory_seconds=scan%directory_seconds+result%directory_time
+        scan%largest_group_contribution_count=result%largest
+        scan%bytes_skipped=result%skipped_bytes
+        scan%payload_reads=angular_input%reads-reads
+        scan%directory_bytes=scan%directory_bytes+(angular_input%directory_bytes-directory)
+        scan%bytes_read=scan%directory_bytes+(angular_input%payload_bytes-bytes)
+        scan%payload_seconds=result%payload_time
+        scan%groups_read=count(result%selected,kind=int64)
+        scan%groups_skipped=angular_input%current%group_count-scan%groups_read
+        scan%contributions=result%contributions
+        scan%skipped_contributions=angular_input%current%contribution_count-result%contributions
+        if (present(matrix)) then
+            scan%radial_seconds=result%radial_time
+            call report("matrix",orbital,scan)
+        else
+            scan%density_mode=merge("direct","window",density_policy=="direct")
+            scan%precompute_seconds=result%density_time
+            scan%density_bytes=result%density_bytes
+            if (density_policy/="direct") scan%hits=result%contributions
+            scan%evaluations=result%evaluations
+            call report("contraction",orbital,scan)
+        end if
+    end subroutine
+
     subroutine add_angular_matrix(block,values,read_capacity,clock,report)
         integer, intent(in) :: block,read_capacity
         real(real64), intent(inout) :: values(:)
@@ -130,6 +174,13 @@ contains
 
         if (angular_input%block /= block .or. size(values,kind=int64) /= angular_input%current%sparse_positions) &
             call fail_file_io("Angular matrix",0,"Wrong block or matrix extent",block)
+        if (angular_input%file%header%order_kind/=1) then
+            block
+                type(window_result) :: radial_table
+                call scan_window_block(block,0,radial_table,clock,report,read_capacity,matrix=values)
+            end block
+            return
+        end if
         n = min(read_capacity,angular_input%file%header%segment_capacity)
         allocate(window%positions(n),window%values(n),stat=status)
         if (status /= 0) call fail_file_io("Angular matrix",status,"Cannot allocate window",block)

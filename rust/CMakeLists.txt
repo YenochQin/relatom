@@ -6,38 +6,50 @@ foreach(legacy RCSFS_DESCRIPTOR_SOURCE_DIR RCSFS_DESCRIPTOR_LIBRARY)
             "the suite builds rust/ into its own lib directory.")
     endif()
 endforeach()
-option(GRASP_CSF_READER_OFFLINE "Run Cargo offline for the bundled reader" OFF)
-set(GRASP_RUST_VERSION "1.99.0" CACHE STRING "Minimum Rust release version for the bundled reader")
-if(NOT GRASP_RUST_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "GRASP_RUST_VERSION must be a numeric major.minor.patch version")
-endif()
-find_program(GRASP_CARGO cargo REQUIRED)
-find_program(GRASP_RUSTC rustc REQUIRED)
-if(NOT UNIX)
-    message(FATAL_ERROR "Native reader linking is currently validated on Unix; provide a platform linker implementation")
-endif()
+# Server tests can reuse a supplied reader archive without a Rust toolchain.
+if(DEFINED RUST_READER_LIB OR DEFINED ENV{RUST_READER_LIB})
+    set(RUST_READER_LIB "$ENV{RUST_READER_LIB}" CACHE FILEPATH "Prebuilt server libcsf_descriptor.a")
+    if(NOT IS_READABLE "${RUST_READER_LIB}" OR IS_DIRECTORY "${RUST_READER_LIB}")
+        message(FATAL_ERROR "Cannot read RUST_READER_LIB='${RUST_READER_LIB}'")
+    endif()
+    file(REAL_PATH "${RUST_READER_LIB}" reader_archive)
+    message(STATUS "Using prebuilt CSF descriptor reader: ${reader_archive}")
+else()
+    option(GRASP_CSF_READER_OFFLINE "Run Cargo offline for the bundled reader" OFF)
+    set(GRASP_RUST_VERSION "1.99.0" CACHE STRING "Minimum Rust release version for the bundled reader")
+    if(NOT GRASP_RUST_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        message(FATAL_ERROR "GRASP_RUST_VERSION must be a numeric major.minor.patch version")
+    endif()
+    find_program(GRASP_CARGO cargo REQUIRED)
+    find_program(GRASP_RUSTC rustc REQUIRED)
+    if(NOT UNIX)
+        message(FATAL_ERROR "Native reader linking is currently validated on Unix; provide a platform linker implementation")
+    endif()
 
-get_filename_component(build_parent "${PROJECT_BINARY_DIR}" DIRECTORY)
-set(GRASP_RUST_CACHE_DIR "${build_parent}/.relatom-rust" CACHE PATH
-    "Shared Cargo target directory and validated CSF reader archives")
-if(NOT IS_ABSOLUTE "${GRASP_RUST_CACHE_DIR}")
-    message(FATAL_ERROR "GRASP_RUST_CACHE_DIR must be an absolute path")
+    get_filename_component(build_parent "${PROJECT_BINARY_DIR}" DIRECTORY)
+    set(GRASP_RUST_CACHE_DIR "${build_parent}/.relatom-rust" CACHE PATH
+        "Shared Cargo target directory and validated CSF reader archives")
+    if(NOT IS_ABSOLUTE "${GRASP_RUST_CACHE_DIR}")
+        message(FATAL_ERROR "GRASP_RUST_CACHE_DIR must be an absolute path")
+    endif()
+    set(reader_archive "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}/libcsf_descriptor.a")
+    set(reader_cache "${CMAKE_CURRENT_SOURCE_DIR}/reader_cache.cmake")
+    set(reader_options
+        "-DGRASP_RUST_CACHE_DIR=${GRASP_RUST_CACHE_DIR}"
+        "-DGRASP_RUSTC=${GRASP_RUSTC}" "-DGRASP_CARGO=${GRASP_CARGO}"
+        "-DGRASP_RUST_VERSION=${GRASP_RUST_VERSION}"
+        "-DGRASP_CSF_READER_OFFLINE=${GRASP_CSF_READER_OFFLINE}")
+    include("${reader_cache}")
+    add_custom_target(csf_descriptor_build
+        COMMAND "${CMAKE_COMMAND}" ${reader_options} "-Dreader_output=${reader_archive}" -P "${reader_cache}"
+        BYPRODUCTS "${reader_archive}"
+        VERBATIM)
 endif()
-set(reader_archive "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}/libcsf_descriptor.a")
-set(reader_cache "${CMAKE_CURRENT_SOURCE_DIR}/reader_cache.cmake")
-set(reader_options
-    "-DGRASP_RUST_CACHE_DIR=${GRASP_RUST_CACHE_DIR}"
-    "-DGRASP_RUSTC=${GRASP_RUSTC}" "-DGRASP_CARGO=${GRASP_CARGO}"
-    "-DGRASP_RUST_VERSION=${GRASP_RUST_VERSION}"
-    "-DGRASP_CSF_READER_OFFLINE=${GRASP_CSF_READER_OFFLINE}")
-include("${reader_cache}")
-add_custom_target(csf_descriptor_build
-    COMMAND "${CMAKE_COMMAND}" ${reader_options} "-Dreader_output=${reader_archive}" -P "${reader_cache}"
-    BYPRODUCTS "${reader_archive}"
-    VERBATIM)
 add_library(csf_descriptor STATIC IMPORTED GLOBAL)
 set_target_properties(csf_descriptor PROPERTIES IMPORTED_LOCATION "${reader_archive}")
-add_dependencies(csf_descriptor csf_descriptor_build)
+if(TARGET csf_descriptor_build)
+    add_dependencies(csf_descriptor csf_descriptor_build)
+endif()
 target_link_libraries(csf_descriptor INTERFACE ${CMAKE_DL_LIBS} m)
 if(APPLE)
     # The native Rust archive uses CoreFoundation for system time-zone lookup.
@@ -76,14 +88,14 @@ end program check_pthread
 endblock()
 
 set(reader_install_dependencies)
-if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+if(TARGET csf_descriptor_build AND CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
     set(reader_install_dependencies BUILD_DEPENDS csf_descriptor_build)
 endif()
 install(FILES "${reader_archive}" DESTINATION lib ${reader_install_dependencies})
 install(FILES include/rcsfs_descriptor.h DESTINATION include)
 install(FILES LICENSE DESTINATION share/licenses/grasp-csf-descriptor)
 
-if(BUILD_TESTING)
+if(BUILD_TESTING AND TARGET csf_descriptor_build)
     get_filename_component(rustc_bin_dir "${GRASP_RUSTC}" DIRECTORY)
     find_program(GRASP_RUSTDOC rustdoc HINTS "${rustc_bin_dir}" NO_DEFAULT_PATH NO_CACHE)
     set(reader_test_environment "RUSTC=${GRASP_RUSTC}")

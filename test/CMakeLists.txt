@@ -213,8 +213,10 @@ if(Python3_Interpreter_FOUND)
         "${PROJECT_BINARY_DIR}" "${CMAKE_Fortran_COMPILER}")
     add_test(NAME configure_toolchains COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/test_configure_toolchains.py")
-    add_test(NAME rust_reader_cache COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/test_rust_cache.py" "${CMAKE_Fortran_COMPILER}" "${GRASP_RUSTC}")
+    if(TARGET csf_descriptor_build)
+        add_test(NAME rust_reader_cache COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_rust_cache.py" "${CMAKE_Fortran_COMPILER}" "${GRASP_RUSTC}")
+    endif()
     add_executable(test.terminal_output terminal_output_probe.f90)
     target_link_libraries_Fortran(test.terminal_output PRIVATE rmcdhf_common core relatom_base)
     add_test(NAME terminal_output_layout COMMAND "${Python3_EXECUTABLE}"
@@ -353,6 +355,13 @@ if(Python3_Interpreter_FOUND)
             ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp" LABELS "f2018_unit;f2018_mpi")
     endif()
     if(TARGET rangular_support)
+        add_executable(test.windowed_csc rangular/windowed_csc_probe.f90)
+        target_link_libraries_Fortran(test.windowed_csc PRIVATE rangular_support rmcdhf_common core relatom_base)
+        file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp/windowed-csc")
+        add_test(NAME windowed_csc_segments COMMAND test.windowed_csc)
+        set_tests_properties(windowed_csc_segments PROPERTIES TIMEOUT 30
+            WORKING_DIRECTORY "${PROJECT_BINARY_DIR}/test-tmp/windowed-csc"
+            ENVIRONMENT "RELATOM_ANGULAR_WINDOW_POWER=1")
         add_executable(test.solver_memory solver_memory_probe.f90)
         target_link_libraries_Fortran(test.solver_memory PRIVATE rmcdhf_common core relatom_base)
         add_test(NAME solver_memory COMMAND "${Python3_EXECUTABLE}"
@@ -479,6 +488,10 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME contraction_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_contraction_budget.py" $<TARGET_FILE:test.angular_cache>)
         set_tests_properties(contraction_budget PROPERTIES TIMEOUT 60 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp")
+        add_test(NAME windowed_csc_serial COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_csc.py" $<TARGET_FILE_DIR:mcdhf>)
+        set_tests_properties(windowed_csc_serial PROPERTIES TIMEOUT 180
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME serial_mcp_identity COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_serial_mcp_identity.py" $<TARGET_FILE_DIR:mcdhf> --probe $<TARGET_FILE:test.angular_cache>)
     endif()
@@ -493,6 +506,11 @@ if(Python3_Interpreter_FOUND)
         endif()
     endif()
     if(TARGET wfn-estimator AND TARGET spin-angular_mpi AND TARGET mcdhf_mpi AND MPIEXEC_EXECUTABLE)
+        add_test(NAME windowed_csc_mpi COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_csc.py" $<TARGET_FILE_DIR:mcdhf_mpi>
+            --mpiexec "${MPIEXEC_EXECUTABLE}")
+        set_tests_properties(windowed_csc_mpi PROPERTIES PROCESSORS 2 TIMEOUT 180
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME mcdhf_mcp_paths COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_rmcdhf_mcp_paths.py" $<TARGET_FILE_DIR:wfn-estimator>
             --mpiexec "${MPIEXEC_EXECUTABLE}")

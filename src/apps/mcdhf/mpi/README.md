@@ -39,6 +39,13 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 ## 稀疏密度策略
 
+[分窗分片](../../../../docs/reviews/evidence-0131-angular-windowed-csc.md#7-实验实现与测试机验收)由文件头自动识别。
+装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
+该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
+`RELATOM_CONTRACTION_MIB=0` 仍能逐轨道回放，会按通道重扫窗目录。全块多通道扫描的跟踪记录使用 `channel=0`。
+
+以下为默认全局分组格式的缓存策略。
+
 未设置 `RELATOM_MEMORY_POLICY` 时，MPI 收缩缓存默认使用 `auto`，按节点协调后的额度增长。
 所有 rank 的策略、缓存上限、密度模式和报告级别应相同。EAL 在首次扫描前协调一次，
 EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分组循环内不发起预算集合通信。
