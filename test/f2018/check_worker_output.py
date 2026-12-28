@@ -10,7 +10,7 @@ import tempfile
 
 
 def main() -> None:
-    compiler, mpifort, mpiexec = sys.argv[1:4]
+    compiler, mpifort, mpiexec, version_dir = sys.argv[1:]
     root = Path(__file__).resolve().parents[2]
     text = (root / "src/lib/mpi/mpi_utilities.f90").read_text()
     declaration = re.search(r"(?im)^[ \t]*subroutine[ \t]+start_mpi_application[ \t]*\(", text)
@@ -50,6 +50,7 @@ end program
         subprocess.run([mpifort, "-std=f2018", "-fcheck=all",
                         "-ffree-line-length-none", str(root / "src/lib/core/program_banners.f90"),
                         str(root / "src/lib/core/terminal_output.f90"),
+                        "-I", version_dir, str(root / "src/lib/version/relatom_version.f90"),
                         str(root / "src/lib/core/run_timer.f90"),
                         str(root / "src/lib/core/csf_progress.f90"),
                         str(root / "src/lib/relatom_base/cal_constants.f90"),

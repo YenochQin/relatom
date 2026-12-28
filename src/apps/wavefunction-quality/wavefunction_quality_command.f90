@@ -3,6 +3,7 @@
 ! A report that cannot be written stops with code 1.
 module wavefunction_quality_command
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit, error_unit
+    use run_timer, only: write_version
     use run_report, only: terminal_report, stage_input, stage_checks
     use terminal_output, only: write_line
     use quality_report_format, only: integer_text
@@ -177,7 +178,9 @@ contains
             return
         end if
 
-        write(output_unit, "(a,/,/,a)") program_name, "    Inspect saved radial orbitals and mixing coefficients."
+        write(output_unit, "(a,/)") program_name
+        call write_version(output_unit)
+        write(output_unit, "(a)") "    Inspect saved radial orbitals and mixing coefficients."
         call report%stage(stage_input)
         call report%field("State", state)
         call report%field("Input directory", input_dir)

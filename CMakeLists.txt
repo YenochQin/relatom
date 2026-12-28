@@ -181,6 +181,7 @@ message("* LAPACK_LINKER_FLAGS:             ${LAPACK_LINKER_FLAGS}")
 # GRASP libraries
 add_subdirectory("rust")
 add_subdirectory("src/lib/relatom_base")
+add_subdirectory("src/lib/version")
 add_subdirectory("src/lib/core")
 add_subdirectory("src/lib/davidson_eigensolver")
 add_subdirectory("src/lib/breit_angular_support")

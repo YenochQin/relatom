@@ -102,7 +102,7 @@ add_library(core STATIC
 set_source_files_properties(program_banners.f90 PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-ffree-line-length-none>")
 setup_fortran_modules(core)
 target_link_libraries(core PUBLIC csf_descriptor)
-target_link_libraries_Fortran(core PRIVATE relatom_base)
+target_link_libraries_Fortran(core PRIVATE relatom_base relatom_version)
 install(TARGETS core DESTINATION lib/)
 retire_fortran_modules("core"
     serial_mcp_header calendar_clock file_open integer_vector_copy real_vector_initialization

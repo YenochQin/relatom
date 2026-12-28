@@ -59,6 +59,10 @@ def main(nucleus: Path, estimator: Path) -> None:
                 ("nuclear_mass_number (A, 0 for a point nucleus)", "58"),
             ],
         )
+        lines = output.splitlines()
+        title = lines.index("    Write nuclear parameters to nucleus.nml.")
+        assert "╚" in lines[title - 3] and lines[title - 2] == "", output
+        assert lines[title - 1].startswith("    RelAtom ") and output.count("RelAtom ") == 1, output
         assert (
             code != 0 and "Error [Input]" in errors and "fermi_diffuseness_fm" in errors
         ), errors

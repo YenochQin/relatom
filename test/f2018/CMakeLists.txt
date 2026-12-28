@@ -487,7 +487,7 @@ if(TARGET mpi_module AND Python3_Interpreter_FOUND)
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
         add_test(NAME f2018_worker_output COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/check_worker_output.py ${CMAKE_Fortran_COMPILER}
-            ${MPI_Fortran_COMPILER} ${MPIEXEC_EXECUTABLE})
+            ${MPI_Fortran_COMPILER} ${MPIEXEC_EXECUTABLE} ${PROJECT_BINARY_DIR}/src/lib/version)
         set_tests_properties(f2018_worker_output PROPERTIES TIMEOUT 90 PROCESSORS 2)
     endif()
     add_executable(test.f2018_sparse_empty_rank sparse_empty_rank.f90)

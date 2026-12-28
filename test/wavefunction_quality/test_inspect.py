@@ -148,7 +148,8 @@ class Harness:
         assert digests(input_dir) == before, "inspect changed an input file"
         assert sorted(path.name for path in output.iterdir()) == sorted((*TABLES, "summary.json")), \
             sorted(path.name for path in output.iterdir())
-        assert result.stdout.startswith("wavefunction-quality\n")
+        assert result.stdout.startswith("wavefunction-quality\n\n    RelAtom ")
+        assert result.stdout.splitlines()[3] == "    Inspect saved radial orbitals and mixing coefficients."
         assert "Wall time:" not in result.stdout and "Calculation Completed" not in result.stdout
         assert [line for line in result.stdout.splitlines() if line.startswith("[")] == [
             "[Input]", "[Checks]", "[Results]", "[Output]",

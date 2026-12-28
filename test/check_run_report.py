@@ -54,14 +54,17 @@ def check(probe: Path, mode: str, launcher: list[str]) -> None:
     else:
         assert len(stderr) == 1, run
 
-    assert stdout[:4] == [
+    assert run.stdout.count("RelAtom ") == 1, run
+    assert re.fullmatch(r"    RelAtom \d+\.\d+\.\d+ \(([0-9a-f]{7}|unknown)\)", stdout[3]), run
+    assert stdout[:5] == [
         "",
         "probe",
         "",
+        stdout[3],
         "    Write nuclear parameters to nucleus.nml.",
     ], run
-    assert re.fullmatch("Start Calculation: " + STAMP, stdout[4]), run
-    assert stdout[5:8] == [
+    assert re.fullmatch("Start Calculation: " + STAMP, stdout[5]), run
+    assert stdout[6:9] == [
         "",
         "Input files",
         "  Input source      stdin (nuclear parameters)",

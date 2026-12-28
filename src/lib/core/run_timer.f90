@@ -3,9 +3,11 @@ module run_timer
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use terminal_output, only: write_line, startup_rule
     use program_banners, only: startup_description
+    use relatom_version, only: write_version
     implicit none (type, external)
 
     private
+    public :: write_version
     public :: begin_run_timer, finish_run_timer, write_run_startup, write_timestamp, write_program_banner, write_run_stage
 contains
     subroutine write_run_stage(name, log_unit)
@@ -51,6 +53,7 @@ contains
             write (unit, "(a)") trim(program_name)
             if (present(startup)) write (unit, "(a)") ""
         end if
+        call write_version(unit)
         if (present(startup)) write (unit, "(4x,a)") trim(startup%title)
         if (present(timed)) then
             if (timed) call write_timestamp (unit, "Start Calculation:")
