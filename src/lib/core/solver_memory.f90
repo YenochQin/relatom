@@ -99,7 +99,10 @@ contains
         if (count == 0) return
         plan%workspace = 8_int64*count
         select case(storage)
-        case(mcdhf_sparse,ci_sparse)
+        case(mcdhf_sparse)
+            ! Partner indices stay charged to the angular reader throughout the loan.
+            plan%matrix = checked_add(checked_product(8_int64,entries),8_int64*(n+1_int64))
+        case(ci_sparse)
             plan%matrix = checked_add(checked_product(12_int64,entries),8_int64*(n+1_int64))
         case(ci_dense)
             plan%matrix = checked_product(8_int64,entries)
@@ -202,7 +205,7 @@ contains
         policy = solver_policy()
         mode = memory_report_mode()
         if (policy == report_policy .and. mode == 0) return
-        room = observed_room(source=source,prefix=prefix,operation=plan%stage,block=block)
+        room = observed_room(source=source,prefix=prefix,operation=plan%stage,block=block,mandatory=needed)
         deficit = remaining(needed,room)
         if (mode > 0 .or. deficit /= 0) call report_solver(plan,block,0,room,deficit,source)
         if (deficit > 0 .and. policy /= report_policy) &

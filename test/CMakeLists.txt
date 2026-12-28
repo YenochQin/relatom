@@ -362,6 +362,12 @@ if(Python3_Interpreter_FOUND)
         set_tests_properties(potential_group_index PROPERTIES TIMEOUT 30)
         add_executable(test.windowed_csc rangular/windowed_csc_probe.f90)
         target_link_libraries_Fortran(test.windowed_csc PRIVATE rangular_support rmcdhf_common core relatom_base)
+        add_executable(test.window_reuse rangular/window_reuse_probe.f90)
+        target_link_libraries_Fortran(test.window_reuse PRIVATE rangular_support core relatom_base)
+        add_test(NAME windowed_csc_reuse COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_window_reuse.py" $<TARGET_FILE:test.window_reuse>)
+        set_tests_properties(windowed_csc_reuse PROPERTIES TIMEOUT 60
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME windowed_csc_segments COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_windowed_compact.py" $<TARGET_FILE:test.windowed_csc>)
         set_tests_properties(windowed_csc_segments PROPERTIES TIMEOUT 60
@@ -386,6 +392,11 @@ if(Python3_Interpreter_FOUND)
         endif()
         add_executable(test.memory_probe rangular/memory_probe.f90)
         target_link_libraries_Fortran(test.memory_probe PRIVATE rangular_support core relatom_base)
+        add_test(NAME memory_ledger COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_memory_ledger.py"
+            $<TARGET_FILE:test.memory_probe> $<TARGET_FILE:test.windowed_csc>)
+        set_tests_properties(memory_ledger PROPERTIES TIMEOUT 60
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME memory_budget COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/rangular/test_memory_budget.py" $<TARGET_FILE:test.memory_probe>)
         set_tests_properties(memory_budget PROPERTIES TIMEOUT 30 ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}")

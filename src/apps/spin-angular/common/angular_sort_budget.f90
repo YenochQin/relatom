@@ -75,9 +75,9 @@ contains
                 if (present(columns)) workspace = block_workspace(columns)
                 if (policy%mode == auto_policy) then
                     available = observed_room(operation='sort',block=block_index,source=limits%source, &
-                        cache_workspace=workspace)
+                        cache_workspace=workspace,mandatory=workspace+slot_bytes(channels))
                 else
-                    available = observed_room(operation='sort',block=block_index)
+                    available = observed_room(operation='sort',block=block_index,mandatory=workspace+slot_bytes(channels))
                 end if
                 available = remaining(available,workspace)
                 if (limits%source /= 'slurm_baseline') limits%source = 'memory_first'

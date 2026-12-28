@@ -8,6 +8,9 @@ program windowed_csc_probe
     use angular_window_writer, only: window_builder
     use angular_window_storage, only: pack_window_directory,slot_limit
     use angular_solver_input, only: angular_input
+    use angular_reader, only: row_loan
+    use angular_reader_memory, only: reader_arrays
+    use sparse_hamiltonian_storage, only: matrix_partner_indices
     use angular_window_operations, only: window_result, evaluate_windows
     use scf_iteration_state, only: level_average_weights
     implicit none (type,external)
@@ -48,7 +51,8 @@ program windowed_csc_probe
             call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
     end do
     call columns%finish(5)
-    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+    call columns%release()
     call writer%close_block()
     call writer%prepare_completion()
     call writer%finish()
@@ -59,6 +63,7 @@ program windowed_csc_probe
     level_average_weights=1
     call angular_input%open("probe.spin-angular",0,1,1)
     call angular_input%select_block(1)
+    call check_loan()
     if (any(angular_input%current%canonical_index/=[2,1])) error stop "Slot permutation lost"
     call evaluate_windows(1,sums,no_clock,1,required=[.false.,.true.])
     if (angular_input%reads/=2 .or. sums%skipped_bytes/=16*128*11) error stop "Unexpected segment coverage"
@@ -80,6 +85,7 @@ program windowed_csc_probe
         if (bytes/=angular_input%file%blocks(1)%block_end-angular_input%file%blocks(1)%sparse_offset) &
             error stop "Preload byte count"
         call angular_input%select_block(1)
+        call check_loan()
         call evaluate_windows(1,cached,no_clock,1,required=[.false.,.true.])
         if (cached%contributions/=3 .or. cached%values(2)/=1.0_real64) error stop "Resident selection"
         call evaluate_windows(1,cached,no_clock,17,required=[.true.,.true.],absolute=.true.)
@@ -92,7 +98,34 @@ program windowed_csc_probe
     end block
     deallocate(level_average_weights)
     call check_phase()
+    sums=window_result()
 contains
+    subroutine check_loan()
+        type(row_loan) :: loan
+        integer(int64) :: before
+        character(16) :: scenario
+        call get_command_argument(1,scenario)
+        before=reader_arrays()
+        call angular_input%borrow_row_indices(1,matrix_partner_indices,loan)
+        if (allocated(angular_input%current%row_indices)) error stop "reader kept the rows"
+        if (any(matrix_partner_indices/=[1,2,3,4,5])) error stop "bad borrowed rows"
+        if (reader_arrays()/=before .or. angular_input%borrowed_bytes()/=20) error stop "loan changed charge"
+        select case(scenario)
+        case("close")
+            call angular_input%close()
+        case("select")
+            call angular_input%select_block(1)
+        case("double")
+            call angular_input%borrow_row_indices(1,matrix_partner_indices,loan)
+        case("wrong")
+            call angular_input%return_row_indices(2,matrix_partner_indices,loan)
+        end select
+        call angular_input%return_row_indices(1,matrix_partner_indices,loan)
+        if (allocated(matrix_partner_indices)) error stop "matrix kept the rows"
+        if (any(angular_input%current%row_indices/=[1,2,3,4,5])) error stop "bad returned rows"
+        if (reader_arrays()/=before .or. angular_input%borrowed_bytes()/=0) error stop "return changed charge"
+    end subroutine
+
     ! The first window ends inside column 2. The T group spans all three
     ! windows. A single orbital phase change flips just two off-diagonals.
     subroutine check_phase()
@@ -124,7 +157,8 @@ contains
                 call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
         end do
         call columns%finish(6)
-        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+        call columns%release()
         call writer%close_block()
         call writer%prepare_completion()
         call writer%finish()

@@ -26,7 +26,7 @@ contains
         use angular_scratch, only: reserve_position
         use angular_sort_budget, only: channel_capacity, read_sort_policy, sort_limits, sort_policy
         use angular_columns, only: sparse_columns
-        use angular_lifetime, only: angular_boundary
+        use angular_lifetime, only: serial_descriptors,angular_boundary
         use rangular_reuse, only: reuse_requested, begin_reuse_block, end_reuse_block, load_reused_pair
         use grasp_parameters,   only:  max_orbitals, orbital_index_radix
 
@@ -85,7 +85,7 @@ contains
         output%sort_capacity = channel_capacity(size(generated),1,mpi_rank,symmetry_block_index,policy,limits, &
             columns=csf_count)
         call tiles%start(output%header,output%current,symmetry_block_index,limits%applied,structure,output%stream)
-        call manage_angular_coefficient_buffer (1)
+        call manage_angular_coefficient_buffer(1,rank=mpi_rank,block=symmetry_block_index)
         if (reuse_requested) call begin_reuse_block()
         if (angular_record_trace_active) call write_angular_record_block(symmetry_block_index, csf_count, &
             & mpi_rank, mpi_process_count, orbital_count, orbital_index_radix, 0_int64, 0_int64)
@@ -211,6 +211,7 @@ contains
         deallocate(csf_subshell_occupations)
         deallocate(csf_subshell_quantum_codes)
         deallocate(csf_angular_codes)
+        call serial_descriptors%release()
         call manage_angular_coefficient_buffer (3)
         call record_stage("csf_and_pair_buffer_release", symmetry_block_index, stage_start_count)
         call angular_boundary("csf_released",output,tiles,structure)
@@ -224,10 +225,10 @@ contains
         end if
         stage_start_count = stage_clock()
         call structure%finish(matrix_element_position)
-        call tiles%finish(output%header,output%current,structure,output%stream,output%staging_path)
+        call tiles%finish(output%header,output%current,structure,output%stream,output%staging_path,output%labels)
         if (sum(generated)/=output%current%contribution_count) &
             call fail_file_io("Window generation",0,"Incorrect contribution count",symmetry_block_index)
-        deallocate(structure%ends,structure%rows)
+        call structure%release()
         call write_mcp_sparsity_summary(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             associate(bounds=>output%current%channel_offsets)

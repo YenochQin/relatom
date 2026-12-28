@@ -101,7 +101,7 @@ contains
 
         elements = group_elements(levels,points)
         if (elements == 0) error stop "Isotope group size exceeds count capacity"
-        room = observed_room()
+        room = observed_room(operation='isotope-groups',block=0,mandatory=group_bytes(elements,group_count))
         if (room >= 0 .and. room < group_bytes(elements,group_count)) &
             error stop "Insufficient memory for 384 isotope groups"
         call allocate_groups(levels,points,0,1,status)

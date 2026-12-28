@@ -1,6 +1,7 @@
 ! Windowed CSC uses the existing envelope and footer. Offsets below are zero based.
 module angular_window_storage
     use iso_fortran_env, only: int64, real64
+    use memory_ledger, only: memory_object
     use ieee_arithmetic, only: ieee_is_finite
     use angular_sparse_storage, only: angular_sparse_file,angular_sparse_header,angular_sparse_block, &
         window_width,validate_t_label,validate_v_label,sparse_is_diagonal_position
@@ -11,6 +12,10 @@ module angular_window_storage
     public :: window_extent,read_extent,load_window_block,read_window_segment,read_words,structure_bytes
     public :: window_group_cursor,load_window_index,check_window_rows,pack_window_directory
     integer, parameter, public :: slot_bits=21,slot_limit=2097151,short_count=2047
+
+    type, public :: reader_storage
+        type(memory_object) :: index,rows,payload
+    end type
 
     type :: window_extent
         integer :: rows,records,groups,words
@@ -180,7 +185,10 @@ contains
 
     ! An LBL import needs only column endpoints and a dictionary. Keep the
     ! row list out of this routine so the parent can be streamed one window at a time.
-    subroutine load_window_index(file,b,block)
+    subroutine load_window_index(file,b,block,storage)
+        type(reader_storage), optional, intent(inout) :: storage
+        type(memory_object) :: forward,offsets
+        integer(int64) :: bytes
         type(angular_sparse_file), intent(in) :: file
         type(angular_sparse_block), intent(inout) :: b
         integer, intent(in) :: block
@@ -191,8 +199,13 @@ contains
         integer(int64) :: cursor
         channels=file%header%max_multipole_rank+2
         n=int(b%group_count)
+        bytes=4*(b%local_columns+1)+8_int64*(channels+1)+8_int64*n
+        if (present(storage)) call storage%index%request('reader_index',file%header%rank,block,bytes)
+        call forward%request('reader_slots',file%header%rank,block,4_int64*n)
         allocate(b%column_ends(b%local_columns+1), &
             b%channel_offsets(channels+1),b%labels(n),b%canonical_index(n),slots(n),stat=status)
+        call forward%acquire(status,promised=4_int64*n)
+        if (present(storage)) call storage%index%acquire(status,promised=bytes)
         if (status/=0) call fail_file_io("Window index",status,"Allocation failed",block)
         call read_words(file%unit,b%sparse_offset,b%column_ends,block)
         if (b%column_ends(1)/=0 .or. b%column_ends(b%local_columns+1)/=b%sparse_positions) &
@@ -202,9 +215,12 @@ contains
                 call fail_file_io("Window index",0,"Invalid column extent",block)
         end do
         cursor=b%directory_offset
+        call offsets%request('reader_offsets',file%header%rank,block,8_int64*(channels+1))
         allocate(character(8*(channels+1)) :: raw)
+        call offsets%acquire(0,promised=len(raw,kind=int64))
         read(file%unit,pos=cursor+1,iostat=status) raw
         if (status/=0) call fail_file_io("Window index",status,"Missing channel offsets",block)
+        call offsets%touch()
         do c=1,channels+1
             b%channel_offsets(c)=get_i64(raw,8*(c-1)+1)
         end do
@@ -214,6 +230,7 @@ contains
         cursor=cursor+len(raw)
         call read_words(file%unit,cursor,b%labels,block,packed=.true.)
         call read_words(file%unit,cursor+4_int64*n,slots,block,packed=.true.)
+        call forward%touch()
         b%canonical_index=0
         do c=1,channels
             previous=0
@@ -232,6 +249,7 @@ contains
                 if (message/="") call fail_file_io("Window index",0,message,block)
             end do
         end do
+        if (present(storage)) call storage%index%touch()
     end subroutine
 
     subroutine check_window_rows(h,b,block,base,rows,local,previous)
@@ -253,7 +271,9 @@ contains
         end do
     end subroutine
 
-    subroutine load_window_block(file,b,block,windows)
+    subroutine load_window_block(file,b,block,windows,storage)
+        type(reader_storage), optional, intent(inout) :: storage
+        type(memory_object) :: segment
         type(angular_sparse_file), intent(in) :: file
         type(angular_sparse_block), intent(inout) :: b
         integer, intent(in) :: block
@@ -262,15 +282,23 @@ contains
         integer :: status,base,local,previous,width,cap,discovered
         integer(int64) :: cursor,total
         character(:), allocatable :: buffer
-        call load_window_index(file,b,block)
+        call load_window_index(file,b,block,storage)
+        if (present(storage)) call storage%rows%request('reader_rows',file%header%rank,block,4*b%sparse_positions)
         allocate(b%row_indices(b%sparse_positions),stat=status)
+        if (present(storage)) call storage%rows%acquire(status,promised=4*b%sparse_positions)
         if (status/=0) call fail_file_io("Window index",status,"Cannot allocate row indices",block)
         if (present(windows)) then
             width = window_width(file%header)
             cap = file%header%segment_capacity
             allocate(windows((b%sparse_positions+width-1)/width),stat=status)
             if (status/=0) call fail_file_io("Angular preload",status,"Cannot allocate window table",block)
+            if (present(storage)) then
+                call storage%payload%request('resident_payload',file%header%rank,block,0_int64)
+                call storage%payload%acquire(0)
+            end if
+            call segment%request('preload_segment',file%header%rank,block,checked_align8(3_int64*cap)+8_int64*cap)
             allocate(character(checked_align8(3_int64*cap)+8_int64*cap) :: buffer,stat=status)
+            call segment%acquire(status)
             if (status/=0) call fail_file_io("Angular preload",status,"Cannot allocate segment buffer",block)
             discovered = 0
         end if
@@ -285,11 +313,13 @@ contains
                 call read_words(file%unit,w%row_offset,rows,block)
                 call check_window_rows(file%header,b,block,base,rows,local,previous)
             end associate
-            if (present(windows)) call load_records(file%unit,b,block,base,w,cap,buffer,discovered,windows(base/width+1))
+            if (present(windows)) call load_records(file%unit,b,block,base,w,cap,buffer,discovered, &
+                windows(base/width+1),storage,segment)
             base=base+w%rows
             total=total+w%records
             cursor=w%after
         end do
+        if (present(storage)) call storage%rows%touch()
         if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. local/=b%local_columns+1) &
             call fail_file_io("Window index",0,"Inconsistent window totals",block)
         if (present(windows)) then
@@ -297,7 +327,11 @@ contains
         end if
     end subroutine
 
-    subroutine load_records(unit,b,block,base,w,cap,buffer,discovered,data)
+    subroutine load_records(unit,b,block,base,w,cap,buffer,discovered,data,storage,segment)
+        type(memory_object), intent(inout) :: segment
+        type(reader_storage), optional, intent(inout) :: storage
+        type(memory_object) :: directory
+        integer(int64) :: payload
         integer, intent(in) :: unit,block,base,cap
         type(angular_sparse_block), intent(in) :: b
         type(window_extent), intent(in) :: w
@@ -310,16 +344,23 @@ contains
         integer(int64) :: address,i
 
         data%extent = w
+        payload = 12_int64*w%records+8_int64*w%groups
+        if (present(storage)) call storage%payload%extend(payload)
+        call directory%request('preload_directory',0,block,4_int64*w%words)
         allocate(words(w%words),data%group_index(w%groups),data%group_length(w%groups), &
             data%positions(w%records),data%values(w%records),stat=status)
+        call directory%acquire(status,promised=4_int64*w%words)
+        if (present(storage)) call storage%payload%extend(payload,status)
         if (status/=0) call fail_file_io("Angular preload",status,"Insufficient memory for angular coefficients",block)
         call read_words(unit,w%directory,words,block)
+        call directory%touch()
         address = w%payload
         offset = 0
         do while (offset<w%records)
             n = min(cap,w%records-offset)
             call read_window_segment(unit,block,address,w%rows,data%positions(offset+1:offset+n), &
                 data%values(offset+1:offset+n),buffer)
+            if (offset==0) call segment%observe_prefix(checked_align8(3_int64*n)+8_int64*n)
             address = address+checked_align8(3_int64*n)+8_int64*n
             offset = offset+n
         end do
@@ -341,6 +382,7 @@ contains
         end do
         call entry%finish(w,block)
         discovered = entry%discovered
+        if (present(storage)) call storage%payload%touch()
     end subroutine
 
     subroutine read_window_segment(unit,block,offset,rows,positions,values,buffer)

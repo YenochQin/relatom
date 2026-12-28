@@ -34,7 +34,13 @@ def main(binary: Path) -> None:
             assert "67200108" in result.stdout.split()
             log = root / f"{mode}.log"
             log.write_text(result.stderr)
-            events = memory_report([log])["events"]
+            analysis = memory_report([log])
+            ledger, = analysis["rank_ledgers"]
+            table = ledger["objects"]["group_table"]
+            assert table["max_used_B"] == table["max_capacity_B"] == 67200108
+            assert table["allocations"] == table["releases"] == 6
+            assert not ledger["live"] and not ledger["outstanding"]
+            events = analysis["events"]
             lifetimes = [row for row in events if row["stage"] == "cache_lifetime"]
             assert len(lifetimes) == 7, lifetimes
             for row in lifetimes:
@@ -63,7 +69,13 @@ def main(binary: Path) -> None:
         result.check_returncode()
         log = root / "eal.log"
         log.write_text(result.stderr)
-        events = memory_report([log])["events"]
+        analysis = memory_report([log])
+        ledger, = analysis["rank_ledgers"]
+        assert not ledger["live"] and not ledger["outstanding"]
+        assert ledger["objects"]["group_table"]["max_capacity_B"] == 120
+        assert ledger["objects"]["resident_payload"]["allocations"] == 2
+        assert ledger["objects"]["potential_bitmap"]["max_used_B"] > 0
+        events = analysis["events"]
         scans = [row for row in events if row["stage"] == "cache_scan" and row["operation"] == "build"]
         assert scans and all(row["reads"] == row["payload_B"] == row["sparse_B"] == row["directory_B"] == 0
                              for row in scans), scans
@@ -83,6 +95,11 @@ def main(binary: Path) -> None:
             assert "on-demand replay" not in failure.stderr, failure
             if scenario == "preload-failure":
                 assert "Symmetry block 1" in failure.stderr, failure
+            log = root / f"{scenario}.log"
+            log.write_text(failure.stderr)
+            ledger, = memory_report([log])["rank_ledgers"]
+            name = "resident_payload" if scenario == "preload-failure" else "group_table"
+            assert ledger["objects"][name]["rollbacks"] == 1 and not ledger["outstanding"]
             print("Verified allocation failure", scenario)
 
 

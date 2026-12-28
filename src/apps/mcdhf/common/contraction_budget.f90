@@ -4,6 +4,7 @@ module contraction_budget
     use memory_settings, only: memory_policy, read_memory_policy, report_policy, auto_policy, observed_room, &
         memory_report_mode
     use memory_budget, only: checked_add, checked_product, remaining, mib, unlimited
+    use memory_ledger, only: memory_object
     use memory_snapshot, only: observation
     use angular_solver_input, only: angular_input
     use grasp_parameters, only: max_orbitals
@@ -91,23 +92,30 @@ contains
     end subroutine
 
     ! Allocate only the full table. A partial allocation cannot become a cache hit.
-    subroutine allocate_group_storage(needs,labels,values,bounds,success)
+    subroutine allocate_group_storage(needs,labels,values,bounds,success,storage)
         type(cache_requirements), intent(in) :: needs
         integer, allocatable, intent(out) :: labels(:)
         real(real64), allocatable, intent(out) :: values(:)
         integer(int64), allocatable, intent(out) :: bounds(:,:,:)
         logical, intent(out) :: success
+        type(memory_object), optional, intent(out) :: storage
         integer :: last_channel,blocks,status
         success = .false.
         if (needs%table > cache_budget) return
         last_channel = 32+angular_input%file%header%max_multipole_rank
         blocks = size(angular_input%file%blocks)
+        if (present(storage)) call storage%request('group_table',angular_input%file%header%rank,0,needs%table)
         allocate(labels(needs%groups),values(needs%groups),bounds(2,31:last_channel,blocks),stat=status)
         success = status == 0
-        if (success) return
+        if (success) then
+            if (present(storage)) call storage%acquire(status,12*size(labels,kind=int64)+8*size(bounds,kind=int64), &
+                promised=8*size(bounds,kind=int64))
+            return
+        end if
         if (allocated(labels)) deallocate(labels)
         if (allocated(values)) deallocate(values)
         if (allocated(bounds)) deallocate(bounds)
+        if (present(storage)) call storage%acquire(status)
     end subroutine
 
     subroutine apply_cache_grant(needs,grant,source,shared_ranks)
@@ -141,9 +149,9 @@ contains
         if (policy%mode == report_policy .and. .not. report_cache) return
         if (policy%mode == auto_policy) then
             room = observed_room(source=source,operation='contraction',block=0, &
-                cache_workspace=needs%workspace)
+                cache_workspace=needs%workspace,mandatory=needs%workspace)
         else
-            room = observed_room(source=source,operation='contraction',block=0)
+            room = observed_room(source=source,operation='contraction',block=0,mandatory=needs%workspace)
         end if
         if (room >= 0 .and. room < needs%workspace .and. policy%mode /= report_policy) then
             write(error_unit,'(*(g0))') 'Angular replay workspace deficit_B=',needs%workspace-room

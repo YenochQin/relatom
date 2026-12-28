@@ -10,10 +10,12 @@ module angular_lifetime
     use angular_columns, only: sparse_columns
     use angular_output, only: angular_writer
     use angular_window_writer, only: window_builder
+    use memory_ledger, only: memory_object
     use memory_settings, only: memory_report_mode,report_memory_boundary
     implicit none (type,external)
     private
     public :: angular_boundary,angular_snapshot
+    type(memory_object), public :: serial_descriptors
     interface
         subroutine heap_observation(vmas,used,idle,mapped) bind(c,name="angular_heap_observation")
             import c_int64_t
@@ -53,9 +55,9 @@ contains
 
         if (memory_report_mode() /= 2) return
         call angular_snapshot(operation,output%header%rank,output%block,shared_bytes)
-        ! Prefix import and encoded segment buffers are released before these boundaries.
-        arrays = 0
-        if (allocated(tiles%input%key)) arrays = 20*size(tiles%input%key,kind=int64)
+        ! Prefix temporaries are gone, but the writer retains its reusable workspace.
+        arrays = tiles%scratch_bytes()
+        if (allocated(tiles%input%key)) arrays = arrays+20*size(tiles%input%key,kind=int64)
         groups = 0
         if (allocated(tiles%keys)) groups = 12*size(tiles%keys,kind=int64)
         if (allocated(output%current%channel_offsets)) &

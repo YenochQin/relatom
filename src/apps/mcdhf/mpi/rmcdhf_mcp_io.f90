@@ -13,7 +13,7 @@ module rmcdhf_mcp_io
     private
 
     public :: read_mcp_options, start_mcp_logs, close_mcp_input
-    public :: read_sparse, profile_channel, profile_sparse, profile_indexed_matrix_skip, profile_stage, &
+    public :: select_sparse, profile_channel, profile_sparse, profile_indexed_matrix_skip, profile_stage, &
         profile_cache, log_bits, log_radial_grid, mcp_epoch, verification_enabled, logging_enabled, mcp_now
 
     logical :: logging_enabled = .false., verify_requested = .false.
@@ -175,23 +175,18 @@ contains
             reported_elapsed,4*(columns+rows),0_int64,0_int64,0_int64,"")
     end subroutine profile_sparse
 
-    subroutine read_sparse(symmetry_block_index, sparse_column_ends, sparse_row_indices, source)
+    subroutine select_sparse(symmetry_block_index,source)
         integer, intent(in) :: symmetry_block_index
-        integer, intent(out) :: sparse_column_ends(:), sparse_row_indices(:)
         character(*), intent(in) :: source
-        integer(int64) :: sparse_column_count, sparse_entry_count
         real(real64) :: timing_start
         logical :: load_block
         load_block = angular_input%block /= symmetry_block_index
-        sparse_column_count = size(sparse_column_ends,kind=int64)
-        sparse_entry_count = size(sparse_row_indices,kind=int64)
         timing_start = mcp_now()
         call angular_input%select_block(symmetry_block_index)
-        sparse_column_ends = angular_input%current%column_ends(2:)
-        sparse_row_indices = angular_input%current%row_indices
-        if (load_block) call profile_sparse(source,0,symmetry_block_index, &
-            structure_bytes(angular_input%file%header,angular_input%current),sparse_column_count,sparse_entry_count, &
-            mcp_now()-timing_start)
+        associate(b=>angular_input%current)
+            if (load_block) call profile_sparse(source,0,symmetry_block_index, &
+                structure_bytes(angular_input%file%header,b),b%local_columns,b%sparse_positions,mcp_now()-timing_start)
+        end associate
     end subroutine
 
 end module rmcdhf_mcp_io

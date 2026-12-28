@@ -49,6 +49,8 @@ contains
     integer(int64) function reader_arrays() result(bytes)
         bytes = angular_input%resident_bytes
         if (allocated(angular_input%resident) .or. .not.allocated(angular_input%current)) return
+        ! A loan changes the allocatable handle, not the reader's charge.
+        bytes = angular_input%borrowed_bytes()
         associate(b=>angular_input%current)
             if (allocated(b%row_indices)) bytes = bytes+4*size(b%row_indices,kind=int64)
             if (allocated(b%column_ends)) bytes = bytes+4*size(b%column_ends,kind=int64)

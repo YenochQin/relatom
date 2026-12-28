@@ -134,7 +134,7 @@ program rangular_mpi_main
             call report_angular_block(symmetry_block_index, block_labels(symmetry_block_index), csf_count)
         end if
         stage_start_count = stage_clock()
-        call allocate_shared_csf(csf_count)
+        call allocate_shared_csf(csf_count,block=symmetry_block_index)
         call record_stage("csf_allocation",symmetry_block_index,stage_start_count,int(csf_count,int64))
         stage_start_count = stage_clock()
         call load_mpi_angular_block(input_options,core_subshell_count,symmetry_block_index)

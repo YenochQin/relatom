@@ -1,6 +1,7 @@
 ! Iterate the Hamiltonian solve and radial orbital updates until the SCF stopping criteria are met.
 module run_scf_iterations_interface
     use scf_iteration_output, only: write_orbital_heading, write_iteration_heading
+    use rmcdhf_csf_input, only: occupation_storage
     use scf_report, only: report_result, report_failure, report_radial_issue
     use radial_status, only: radial_issue
     use scf_occupations, only: check_occupations
@@ -22,6 +23,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use build_orbital_potential_interface, only: build_orbital_potential
         use solver_memory, only: solver_requirements, check_serial_solver
+        use memory_ledger, only: memory_object
         use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use calculation_file_units, only: mixing_output_unit
@@ -73,6 +75,7 @@ contains
         integer :: orbital_index, invalid_block, scf_iteration, orbital_update_index, extra_orbital_update, &
             & least_consistent_orbital
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
+        type(memory_object) :: mixing
         type(sweep_trace) :: trace
         type(radial_issue) :: issue
         type(damping_control) :: control
@@ -119,8 +122,10 @@ contains
         if (extended_optimal_level) then
             call check_serial_solver(solver_requirements(stage='mixing', &
                 assembly=8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count),0)
+            call mixing%request('mixing',mpi_rank,0,8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count)
             allocate(shifted_eigenvalues(selected_level_count))
             allocate(csf_mixing_coefficients(mixing_coefficient_storage_size))
+            call mixing%acquire(0,promised=8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count)
 
         end if
 
@@ -139,6 +144,7 @@ contains
         if (.not.extended_optimal_level.and.allocated(snapshots%shards)) error stop "SCF snapshots require EOL"
         if (snapshots%replay/="") then
             call snapshots%restore()
+            call mixing%touch()
             call update_scf_mixing(weighted_average_energy)
             call snapshots%check_density()
             if (snapshots%assess) then
@@ -150,12 +156,15 @@ contains
             call release_contractions("assessment")
             if (mpi_rank==0) close(summary_output_unit)
             call release_scf_workspace(extended_optimal_level)
+            call mixing%release()
             if (allocated(csf_subshell_occupations)) deallocate(csf_subshell_occupations)
+            call occupation_storage%release()
             return
         end if
         if (extended_optimal_level) then
             call_started = solver_now()
             call solve_hamiltonian_blocks (first_davidson_solve,options,0)
+            call mixing%touch()
             if (solver_profile_enabled()) call record_solver_stage("solve_hamiltonian_blocks", 0, 0, 0, &
                 solver_now()-call_started, source="initial")
             call_started = solver_now()
@@ -303,7 +312,9 @@ contains
         end if
         ! Deallocate storage
         call release_scf_workspace(extended_optimal_level)
+        call mixing%release()
         if (allocated(csf_subshell_occupations)) deallocate(csf_subshell_occupations)
+        call occupation_storage%release()
 
         return
     end subroutine run_scf_iterations

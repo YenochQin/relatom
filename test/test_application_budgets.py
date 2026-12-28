@@ -67,6 +67,12 @@ def main(biorth: Path, isotope: Path, launcher: str, flag: str) -> None:
                 for key in ("node_peak_B", "build_peak_B", "publish_private_B", "shared_B", "heap_per_rank_B")
             )
             assert peak == max(build, private + shared + 4 * heap)
+            publication = [dict(item.split("=") for item in line.split()[1:]) for line in log.splitlines()
+                           if line.startswith("memory stage=budget_comparison operation=isotope-publish ")]
+            (host,) = [row for row in publication if row["scope"] == "host"]
+            mappings = [row for row in publication if row["scope"] == "address_space"]
+            assert int(host["delta_B"]) == shared + 4 * (328 + heap)
+            assert len(mappings) == 4 and all(int(row["delta_B"]) == shared + 328 + heap for row in mappings)
             # Restore exactly the modeled peak on top of four 328-byte
             # angular commitments. An equal private share cannot fund it.
             limit.write_text(f"{2 * (peak + 4 * 328)}\n")

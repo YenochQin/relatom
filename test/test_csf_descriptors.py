@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import pyarrow as arrow
 from pyarrow import parquet
 from verify_csf_descriptors import verify_descriptors
+from test_angular_sparse_storage import parse_file
 
 ARGUMENTS: argparse.Namespace
 
@@ -537,10 +538,14 @@ class DescriptorTests(unittest.TestCase):
                         self.assertEqual(
                             sum(item["stage"] == "csf_load" for item in timings), 3
                         )
-                        self.assertEqual(
-                            sum(item["stage"] == "sort_and_output" for item in timings),
-                            15,
-                        )
+                        # Timings follow position windows, not the retired per-channel sorts.
+                        parsed = parse_file(shard)
+                        width = 1 << (parsed["header"]["order_kind"] - 100)
+                        for number, block in enumerate(parsed["blocks"], 1):
+                            windows = [int(row["records"]) for row in timings
+                                       if row["stage"] == "window_sort_and_write" and int(row["block"]) == number]
+                            self.assertEqual(len(windows), (block["sparse_positions"] + width - 1) // width)
+                            self.assertEqual(sum(windows), block["contribution_count"])
                         self.assertEqual(
                             timings[-1]["stage"],
                             "program_total_including_interaction_input",

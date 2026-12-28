@@ -210,6 +210,7 @@ contains
     end subroutine
 
     subroutine check_real_density()
+        use memory_ledger, only: memory_object
         use contraction_budget, only: measure_cache, cache_requirements, apply_cache_grant, allocate_group_storage
         use angular_contractions, only: density_peak_bytes, release_contractions
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block
@@ -218,6 +219,7 @@ contains
         use memory_budget, only: mib, unknown
         use scf_iteration_state, only: direct_coefficient_capacity,exchange_coefficient_capacity,y_potential_coefficient_capacity
         type(cache_requirements) :: needs
+        type(memory_object) :: storage
         ! 120 B table, 156 B dense lookup, 24 B bitmap. Cover both independent fallbacks.
         integer, parameter :: grants(*) = [300,299,276,144,120,119,0]
         integer, parameter :: extras(*) = [180,156,156,24,0,0,0]
@@ -269,17 +271,18 @@ contains
         angular_input%file%blocks(1)%group_count = 5600000
         call measure_cache(1,needs)
         call apply_cache_grant(needs,unknown,"unknown_headroom")
-        call allocate_group_storage(needs,labels,values,bounds,success)
+        call allocate_group_storage(needs,labels,values,bounds,success,storage)
         if (success .or. cache_budget /= 0) error stop "unknown table allowance"
         call apply_cache_grant(needs,64*mib,"synthetic")
-        call allocate_group_storage(needs,labels,values,bounds,success)
+        call allocate_group_storage(needs,labels,values,bounds,success,storage)
         if (success .or. allocated(labels) .or. allocated(values) .or. allocated(bounds)) error stop "limited table"
         call apply_cache_grant(needs,128*mib,"synthetic")
-        call allocate_group_storage(needs,labels,values,bounds,success)
+        call allocate_group_storage(needs,labels,values,bounds,success,storage)
         if (.not. success) error stop "large table allocation"
         labels = 217
         values = 0.25_real64
         bounds = 0
+        call storage%touch()
         bytes = 4*size(labels,kind=int64)+8*size(values,kind=int64)+8*size(bounds,kind=int64)
         if (bytes /= needs%table .or. bytes <= 64*mib) error stop "actual table bytes"
         print *, "allocated table bytes",bytes

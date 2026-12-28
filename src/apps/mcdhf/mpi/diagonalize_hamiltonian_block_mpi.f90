@@ -1,6 +1,7 @@
 ! Solve the shifted Hamiltonian before applying any mixing damping.
 module diagonalize_hamiltonian_block_mpi_interface
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
+    use memory_ledger, only: memory_object
     use mcdhf_solver_memory, only: basis_boundary
     use mcdhf_initial_basis, only: reuse_complete_basis
     use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
@@ -32,6 +33,7 @@ contains
         integer :: n, roots, levels, limit, budget, column, level, root, destination, source, status, iterations, products
         real(real64), allocatable :: workspace(:), diagonal(:)
         type(mpi_davidson_session) :: session
+        type(memory_object) :: basis,diagonal_storage
         logical :: warm
 
         n = csf_count
@@ -55,7 +57,7 @@ contains
                 return
             end if
             limit = options%subspace_limit(n,roots)
-            call allocate_davidson_workspace(n,roots,limit,workspace)
+            call allocate_davidson_workspace(n,roots,limit,workspace,basis,symmetry_block_index)
             warm = .false.
             if (mpi_rank == 0 .and. limit > 0 .and. .not. first_davidson_solve) &
                 warm = reuse_complete_basis(indices,roots,n,block_mixing_offset,workspace,validated_warm)
@@ -68,6 +70,7 @@ contains
             if (.not. warm) call estimate_mpi_initial_eigenvectors(leading_order,n,roots,workspace,hamiltonian_values, &
                 stored_segment_end_offsets,matrix_partner_indices,symmetry_block_index)
 
+            if (mpi_rank==0) call basis%touch(8_int64*n*roots)
             call basis_boundary(symmetry_block_index,roots,limit,warm,workspace)
             if (limit > 0) then
                 budget = options%mcdhf_iteration_limit(n,roots)
@@ -76,9 +79,12 @@ contains
                 if (mpi_rank == 0.and.detailed_scf) write(output_unit,'(a,/,a,t32,a,i0,/,a,t32,a,i0,/,a,l1)') &
                     "Davidson eigensolver", "iteration_limit", "= ", budget, &
                     "requested_davidson_root_count", "= ", roots, "Davidson warm start=", warm
+                call diagonal_storage%request('solver_diagonal',mpi_rank,symmetry_block_index,8_int64*n)
                 allocate(diagonal(n),stat=status)
+                call diagonal_storage%acquire(status,promised=8_int64*n)
                 if (status /= 0) call fail_input_io_mpi(status,-1,"MCDHF diagonal allocation")
                 diagonal = 0
+                call diagonal_storage%touch()
                 do column = mpi_rank+1,n,mpi_process_count
                     diagonal(column) = hamiltonian_values(stored_segment_end_offsets(column))
                 end do

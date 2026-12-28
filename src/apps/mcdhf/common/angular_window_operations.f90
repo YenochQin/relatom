@@ -2,6 +2,7 @@
 ! are canonical across windows, even though on-disk slots are discovery IDs.
 module angular_window_operations
     use iso_fortran_env, only: int64,real64
+    use memory_ledger, only: memory_object
     use angular_solver_input, only: angular_input
     use angular_reader, only: decode_mcp_label
     use angular_sparse_storage, only: window_width,sparse_is_diagonal_position
@@ -25,6 +26,7 @@ module angular_window_operations
     end interface
 
     type :: window_result
+        type(memory_object) :: sums,absolute_sums
         real(real64), allocatable :: values(:),absolute(:)
         logical, allocatable :: selected(:)
         integer(int64) :: contributions=0,evaluations=0,density_bytes=0,skipped_bytes=0,largest=0
@@ -49,6 +51,8 @@ contains
         character(:), allocatable :: buffer
         real(real64), allocatable :: values(:),density(:)
         real(real64) :: start,acc,scale,abs_acc
+        type(memory_object) :: decoded,encoded,slice
+        integer(int64) :: sum_bytes
         type(direct_density) :: lookup
         type(window_extent) :: w
         type(window_group_cursor) :: entry
@@ -71,15 +75,22 @@ contains
             n=int(b%group_count)
             width=int(min(int(window_width(h),int64),b%sparse_positions))
             cap=h%segment_capacity
+            sum_bytes=(8_int64+storage_size(.true.)/8)*n
+            call result%sums%request('scan_sums',h%rank,block,sum_bytes)
             allocate(result%values(n),result%selected(n),stat=status)
+            call result%sums%acquire(status,promised=sum_bytes)
             if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate group table",block)
             if (track) then
+                call result%absolute_sums%request('absolute_sums',h%rank,block,8_int64*n)
                 allocate(result%absolute(n),stat=status)
+                call result%absolute_sums%acquire(status,promised=8_int64*n)
                 if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate absolute sums",block)
                 result%absolute=0
+                call result%absolute_sums%touch()
             end if
             result%values=0
             result%selected=.false.
+            call result%sums%touch()
             discovered=0
             start=clock()
             do c=31,32+h%max_multipole_rank
@@ -107,13 +118,19 @@ contains
             end if
             if (.not.resident) then
                 full_size=checked_align8(3_int64*cap)+8_int64*cap
+                call decoded%request('scan_decode',h%rank,block,8_int64*n+12_int64*cap)
                 allocate(words(2_int64*n),positions(cap),values(cap),stat=status)
+                call decoded%acquire(status)
                 if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate segment",block)
+                call encoded%request('scan_encoded',h%rank,block,full_size)
                 allocate(character(full_size) :: buffer,stat=status)
+                call encoded%acquire(status)
                 if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate encoded segment",block)
             end if
             if (.not.assembly .and. .not.direct) then
+                call slice%request('density_slice',h%rank,block,(8_int64+storage_size(.true.)/8)*width)
                 allocate(density(width),diagonal(width),stat=status)
+                call slice%acquire(status)
                 if (status/=0) call fail_file_io("Window scan",status,"Cannot allocate density slice",block)
                 result%density_bytes=int(width,int64)*(8+storage_size(.true.)/8)
             end if
@@ -185,6 +202,7 @@ contains
                             call read_window_segment(unit,block,address,w%rows,positions(:segment_size), &
                                 values(:segment_size),buffer)
                             result%payload_time=result%payload_time+(clock()-start)
+                            if (loaded<0) call encoded%observe_prefix(bytes)
                             result%skipped_bytes=result%skipped_bytes-bytes
                             angular_input%payload_bytes=angular_input%payload_bytes+bytes
                             angular_input%reads=angular_input%reads+1
@@ -209,6 +227,8 @@ contains
                 cursor=w%after
                 total=total+offset
             end do
+            if (result%evaluations>0) &
+                call slice%touch((8_int64+storage_size(.true.)/8)*min(result%evaluations,int(width,int64)))
             if (direct) result%evaluations=lookup%evaluations
             if (cursor/=b%directory_offset .or. total/=b%contribution_count .or. (.not.resident .and. discovered/=n)) &
                 call fail_file_io("Window scan",0,"Incomplete block",block)

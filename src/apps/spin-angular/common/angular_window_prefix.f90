@@ -3,7 +3,8 @@
 module angular_window_prefix
     use iso_fortran_env, only: int64,real64
     use angular_sparse_storage, only: angular_sparse_block,window_width,sparse_is_diagonal_position
-    use angular_window_storage, only: window_extent,window_group_cursor,load_window_index,check_window_rows, &
+    use memory_ledger, only: memory_object
+    use angular_window_storage, only: reader_storage,window_extent,window_group_cursor,load_window_index,check_window_rows, &
         read_extent,read_words,read_window_segment
     use angular_window_writer, only: window_builder
     use angular_output, only: angular_writer,angular_parent
@@ -23,6 +24,8 @@ contains
         type(angular_parent), intent(in) :: parent
         type(sparse_columns), intent(inout) :: structure
         type(angular_sparse_block) :: b
+        type(reader_storage) :: index
+        type(memory_object) :: decode,encoded
         type(window_extent) :: w
         integer :: source,block,c,i,n,status,cap,local,previous,base,discovered,keep
         integer(int64) :: cursor,started,scratch,columns
@@ -48,23 +51,29 @@ contains
             ! the sentinel and channel offsets even if this rank stays empty.
             if (b%local_columns==0) then
                 call tiles%reserve(4_int64+16_int64*(file%header%max_multipole_rank+3))
-                call load_window_index(file,b,source)
+                call load_window_index(file,b,source,index)
                 return
             end if
             ! The index reader also uses a temporary forward slot table.
             n=int(b%group_count)
             columns=4*(b%local_columns+1)+8_int64*(file%header%max_multipole_rank+3)
             call tiles%reserve(columns+12_int64*n+16384+8_int64*(file%header%max_multipole_rank+3))
-            call load_window_index(file,b,source)
+            call load_window_index(file,b,source,index)
             structure%ends(:b%local_columns)=b%column_ends(2:)
             ! Labels and inverse slots, directory, decoded and encoded segment,
             ! and the bounded scratch used by the stream codec.
             scratch=columns+16_int64*n+23_int64*cap+7+65536
             call tiles%reserve(scratch+12_int64*n)
             deallocate(tiles%keys,tiles%slots)
+            call tiles%dictionary%request('dictionary',h%rank,block,12_int64*n)
+            call decode%request('prefix_decode',h%rank,block,8_int64*n+12_int64*cap)
             allocate(tiles%keys(n),tiles%slots(n),words(2_int64*n),positions(cap),values(cap),stat=status)
+            call tiles%dictionary%acquire(status,promised=12_int64*n)
+            call decode%acquire(status)
             if (status/=0) call fail_file_io("Window LBL",status,"Cannot allocate prefix index",block)
+            call encoded%request('prefix_encoded',h%rank,block,checked_align8(3_int64*cap)+8_int64*cap)
             allocate(character(checked_align8(3_int64*cap)+8_int64*cap) :: buffer,stat=status)
+            call encoded%acquire(status)
             if (status/=0) call fail_file_io("Window LBL",status,"Cannot allocate segment",block)
             do c=1,size(b%channel_offsets)-1
                 do i=int(b%channel_offsets(c))+1,int(b%channel_offsets(c+1))
@@ -75,6 +84,7 @@ contains
                 tiles%slots(b%canonical_index(i))=i
             end do
 
+            call tiles%dictionary%touch()
             cursor=b%data_offset
             base=0
             local=1
@@ -133,6 +143,8 @@ contains
             tiles%keys(tiles%unique)=tiles%keys(i)
             tiles%slots(tiles%unique)=tiles%slots(i)
         end do
+        call tiles%dictionary%touch(12_int64*tiles%unique)
+        call tiles%inputs%touch(20_int64*tiles%used)
         if (tiles%unique/=keep) call fail_file_io("Window LBL",0,"Incorrect retained slots",block)
     contains
         ! A group may span segments, and one segment may serve many groups.

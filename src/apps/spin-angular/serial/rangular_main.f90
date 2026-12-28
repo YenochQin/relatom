@@ -1,6 +1,6 @@
 ! Generate sparse Hamiltonian structure and angular coefficients for serial MCDHF runs.
 program rangular_main
-    use angular_lifetime, only: angular_snapshot
+    use angular_lifetime, only: angular_snapshot,serial_descriptors
     use input_error_handling, only: close_output
     use input_error_handling, only: open_required_file
     ! Module dependencies
@@ -85,12 +85,16 @@ program rangular_main
         csf_count = csf_counts_by_block(symmetry_block_index)
         call report_angular_block(symmetry_block_index, block_labels(symmetry_block_index), csf_count)
         stage_start_count = stage_clock()
+        call serial_descriptors%request('csf',0,symmetry_block_index, &
+            (4_int64*max_orbitals+csf_angular_code_count)*csf_count)
         allocate(csf_subshell_occupations(max_orbitals, csf_count))
         allocate(csf_subshell_quantum_codes(max_orbitals,3,csf_count))
         allocate(csf_angular_codes(csf_angular_code_count, csf_count))
+        call serial_descriptors%acquire(0,promised=(4_int64*max_orbitals+csf_angular_code_count)*csf_count)
         call record_stage("csf_allocation", symmetry_block_index, stage_start_count)
         stage_start_count = stage_clock()
         call load_angular_block(input_options, core_subshell_count, symmetry_block_index)
+        call serial_descriptors%touch()
         call record_stage("csf_load", symmetry_block_index, stage_start_count, int(csf_count,int64), storage=input_format_name)
         call angular_snapshot("loaded_csf",0,symmetry_block_index)
         call compute_spin_angular_coefficients(symmetry_block_index,output)

@@ -3,6 +3,7 @@ module mpi_shared_csf_descriptors
     use iso_c_binding, only: c_f_pointer, c_loc, c_ptr
     use iso_fortran_env, only: int8, int64
     use mpi_f08
+    use memory_ledger, only: memory_object
     use mpi_element_counts, only: max_mpi_count
     use mpi_io_errors, only: fail_input_io_mpi
     use csf_quantum_queries, only: bind_shared_csf_descriptors, clear_shared_csf_descriptors, shared_csf_occupations
@@ -14,6 +15,7 @@ module mpi_shared_csf_descriptors
     public :: resident_csf_bytes
 
     type, public :: shared_csf_pool
+        type(memory_object) :: storage
         integer :: csf_count = 0
         character(len=64) :: basis_ids(2) = ""
         integer, allocatable :: block_ends(:)
@@ -39,11 +41,12 @@ contains
         if (associated(default_pool%descriptor_bytes)) bytes = size(default_pool%descriptor_bytes,kind=int64)
     end function
 
-    subroutine allocate_shared_csf(csf_count, occupation_only)
+    subroutine allocate_shared_csf(csf_count, occupation_only,block)
+        integer, optional, intent(in) :: block
         integer, intent(in) :: csf_count
         logical, optional, intent(in) :: occupation_only
 
-        call default_pool%allocate(csf_count, occupation_only)
+        call default_pool%allocate(csf_count, occupation_only,block)
         call default_pool%bind()
         block
             integer :: status
@@ -61,7 +64,9 @@ contains
     end subroutine release_shared_csf
 
     ! All world ranks participate. The caller fills the pool on rank zero before publication.
-    subroutine allocate_pool(pool, csf_count, occupation_only)
+    subroutine allocate_pool(pool, csf_count, occupation_only,block)
+        integer, optional, intent(in) :: block
+        integer :: current
         integer :: allocation_status
         class(shared_csf_pool), asynchronous, intent(inout) :: pool
         integer, intent(in) :: csf_count
@@ -95,13 +100,18 @@ contains
         call MPI_Comm_split(mpi_comm_world, leader_communicator_color, world_rank, pool%leader_comm, mpi_return_code)
         call check_status(mpi_return_code, "split shared-memory leaders")
 
+        current = 0
+        if (present(block)) current = block
+        call pool%storage%request('csf',world_rank,current,int(total_bytes,int64),local_rank=shared_domain_rank)
         if (shared_domain_process_count == 1) then
             allocate(pool%descriptor_bytes(total_bytes), stat=allocation_status)
+            call pool%storage%acquire(allocation_status,promised=int(total_bytes,int64))
             call check_status(allocation_status, "allocate local CSF arrays")
         else
             locally_allocated_bytes = merge(total_bytes, 0_mpi_address_kind, shared_domain_rank == 0)
             call MPI_Win_allocate_shared(locally_allocated_bytes, 1, mpi_info_null, pool%shared_comm, &
                 local_address, pool%descriptor_window, mpi_return_code)
+            call pool%storage%acquire(mpi_return_code,promised=int(total_bytes,int64))
             call check_status(mpi_return_code, "allocate shared CSF window")
             call MPI_Win_get_attr(pool%descriptor_window, mpi_win_model, memory_model, memory_model_present, mpi_return_code)
             call check_status(mpi_return_code, "check shared CSF window memory model")
@@ -159,6 +169,7 @@ contains
             call check_status(mpi_return_code, "refresh shared CSF loads")
             call MPI_F_sync_reg(pool%descriptor_bytes)
         end if
+        call pool%storage%touch()
     end subroutine publish_pool
 
     subroutine release_pool(pool)
@@ -189,6 +200,7 @@ contains
         call MPI_Comm_free(pool%shared_comm, mpi_return_code)
         call check_status(mpi_return_code, "free shared CSF domain communicator")
         if (allocated(pool%block_ends)) deallocate(pool%block_ends)
+        call pool%storage%release()
         pool%csf_count = 0
         pool%basis_ids = ""
     end subroutine release_pool

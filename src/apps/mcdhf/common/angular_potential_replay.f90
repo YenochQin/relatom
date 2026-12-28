@@ -178,7 +178,10 @@ contains
         ! Replay the one-electron groups in block and label order.
         call begin_scan(sample)
         call stats%begin(density_epoch,.not.direct_scan)
-        if (indexed) replay_index%slots(:orbital_count)=0
+        if (indexed) then
+            replay_index%slots(:orbital_count)=0
+            call replay_index%lookup%observe_prefix(4_int64*orbital_count)
+        end if
         diagonal_y=y_potential_coefficient_count
         diagonal_x=exchange_coefficient_count
         do coefficient_symmetry_block_index = 1, symmetry_block_count

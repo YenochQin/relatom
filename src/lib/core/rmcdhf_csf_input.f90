@@ -2,6 +2,7 @@
 module rmcdhf_csf_input
     ! Module dependencies
     use iso_fortran_env, only: int8, int64
+    use memory_ledger, only: memory_object
     use calculation_state_files, only: descriptor_path
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use csf_descriptor_reader, only: descriptor_source, open_descriptor_source, close_descriptor_source, &
@@ -17,6 +18,7 @@ module rmcdhf_csf_input
     ! Module interface
     private
     public :: load_rmcdhf_descriptors, descriptor_path
+    type(memory_object), public :: occupation_storage
 contains
 
     subroutine load_rmcdhf_descriptors(state_name, expected_core_count, core_subshell_count, block_labels, &
@@ -61,6 +63,7 @@ contains
         ! Local declarations
         integer :: block_index, first_csf, last_csf
         integer(int64) :: csf_offset
+        type(memory_object) :: incoming
         integer(int8), allocatable, target :: new_occupations(:,:)
         integer(int8), pointer, contiguous :: occupation_buffer(:,:)
 
@@ -82,7 +85,9 @@ contains
             if (any(shape(occupations) /= [max_orbitals,csf_count])) return
             occupation_buffer => occupations
         else
+            call incoming%request('csf',0,0,int(max_orbitals,int64)*csf_count)
             allocate(new_occupations(max_orbitals,csf_count), stat=status)
+            call incoming%acquire(status,promised=int(max_orbitals,int64)*csf_count)
             if (status /= 0) return
             occupation_buffer => new_occupations
         end if
@@ -94,7 +99,11 @@ contains
             call read_descriptor_block(basis_reader, block_index, occupation_buffer(:,first_csf:last_csf), status=status)
             if (status /= 0) return
         end do
-        if (.not. present(occupations)) call move_alloc(new_occupations, csf_subshell_occupations)
+        if (.not. present(occupations)) then
+            call incoming%touch()
+            call move_alloc(new_occupations, csf_subshell_occupations)
+            call incoming%move_to(occupation_storage)
+        end if
         core_subshell_count = basis_reader%core_count
         orbital_principal_n(:orbital_count) = basis_reader%principal_numbers
         orbital_kappa(:orbital_count) = basis_reader%relativistic_kappas

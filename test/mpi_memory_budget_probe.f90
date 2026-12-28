@@ -64,7 +64,7 @@ program mpi_memory_budget_probe
     identity = group_identity(mount='fixture',member='/job')
     request = memory_request(mandatory=10,pending=2,demand=1000,shared=40,shared_pending=4)
     if (rank == 0) request%mandatory = 50
-    call coordinate_memory(domain,data,identity,request,result)
+    call coordinate_memory(domain,data,identity,request,result,'shared-fixture',1)
     expected = (800-44-40-12*n)/n
     call require(result%job_ready .and. result%elastic == expected,'shared once and root overhead')
     call require(result%shared_free == 1600 .and. result%source == 'cgroup','visible ancestor')
@@ -77,7 +77,7 @@ program mpi_memory_budget_probe
 
     ! task1 must not include task10. Both share the /job ceiling.
     identity%member = merge('/job/task1 ','/job/task10',mod(rank,2) == 0)
-    call coordinate_memory(domain,data,identity,request,result)
+    call coordinate_memory(domain,data,identity,request,result,'siblings',2)
     expected = 100/((n+1)/2)
     if (mod(rank,2) /= 0) expected = 700/(n/2)
     call require(result%elastic == expected,'overlapping groups')
@@ -140,7 +140,7 @@ program mpi_memory_budget_probe
     data%available = merge(120,600,rank == 0)
     request = memory_request(demand=1000)
     identity%member = '/job'
-    call coordinate_memory(partition,data,identity,request,result)
+    call coordinate_memory(partition,data,identity,request,result,'partition',3)
     expected = 60
     if (rank /= 0) expected = 300/(n-1)
     call require(result%job_ready .and. result%elastic == expected,'heterogeneous domains')

@@ -1,5 +1,6 @@
 program memory_probe
     use iso_fortran_env, only: int64
+    use memory_ledger, only: memory_object
     use memory_budget
     use memory_snapshot
     use memory_settings, only: observed_room, growth_room
@@ -8,6 +9,7 @@ program memory_probe
     implicit none (type, external)
     integer(int64), parameter :: maximum = huge(0_int64), gib = 1024*mib
     type(memory_decision) :: result
+    type(budget_comparison) :: comparison
     type(snapshot) :: data
     type(sort_limits) :: limits
     type(sort_policy) :: policy
@@ -31,7 +33,55 @@ program memory_probe
     if (result%deficit /= 1 .or. result%source /= 'reserve_shortfall') error stop 12
     result = scope_budget(7_int64,2_int64,9_int64)
     if (result%source /= 'mandatory_shortfall') error stop 13
+    result = scope_budget(300*gib,0_int64,200*gib)
+    comparison = compare_budget(300*gib,0_int64,200*gib,unknown,.false.)
+    if (result%deficit /= 50*gib .or. result%source /= 'reserve_shortfall') error stop 17
+    if (comparison%minimum_gap /= 0 .or. comparison%margin /= 100*gib .or. &
+        comparison%gap /= unknown .or. comparison%status /= 'uncalibrated') error stop 18
+    comparison = compare_budget(21_int64,2_int64,9_int64,10_int64,.false.)
+    if (comparison%gap /= 0 .or. comparison%status /= 'within_model') error stop 19
+    comparison = compare_budget(21_int64,2_int64,9_int64,11_int64,.false.)
+    if (comparison%gap /= 1 .or. comparison%status /= 'uncertainty_shortfall') error stop 20
+    comparison = compare_budget(0_int64,1_int64,0_int64,unknown,.true.)
+    if (comparison%minimum_gap /= 1 .or. comparison%status /= 'hard_shortfall') error stop 21
+    comparison = compare_budget(0_int64,0_int64,1_int64,0_int64,.false.)
+    if (comparison%gap /= 1 .or. comparison%status /= 'estimate_shortfall') error stop 22
+    comparison = compare_budget(maximum,maximum,1_int64,unknown,.false.)
+    if (comparison%status /= 'invalid_requirements' .or. comparison%minimum_gap /= unknown) error stop 23
+    comparison = compare_budget(maximum,0_int64,maximum,1_int64,.false.)
+    if (comparison%status /= 'invalid_requirements' .or. comparison%gap /= unknown) error stop 24
+    comparison = compare_budget(unlimited,0_int64,1_int64,unknown,.true.)
+    if (comparison%status /= 'unlimited' .or. comparison%gap /= unknown) error stop 25
+    comparison = compare_budget(read_failed,0_int64,1_int64,unknown,.true.)
+    if (comparison%status /= 'unobserved' .or. comparison%margin /= unknown) error stop 26
     call get_command_argument(1,prefix)
+    if (prefix == 'ledger') then
+        block
+            type(memory_object) :: old,grown,failed
+            integer(int64), allocatable :: values(:),larger(:)
+            integer :: status,i
+            do i=1,3
+                call old%request('fixture',0,i,64_int64)
+                allocate(values(4),stat=status)
+                call old%acquire(status,8*size(values,kind=int64),32_int64)
+                values(:2)=0
+                call old%touch(16_int64)
+                call old%touch(16_int64)
+                call failed%request('fixture',0,i,128_int64,replacing=old)
+                call failed%acquire(1)
+                call grown%request('fixture',0,i,80_int64,replacing=old)
+                allocate(larger(10),stat=status)
+                call grown%acquire(status,promised=16_int64)
+                larger(:2)=values(:2)
+                call grown%touch(16_int64)
+                call move_alloc(larger,values)
+                call grown%move_to(old)
+                deallocate(values)
+                call old%release()
+            end do
+        end block
+        stop
+    end if
     if (command_argument_count() == 2) then
         block
             integer(int64) :: observed,growth,serial

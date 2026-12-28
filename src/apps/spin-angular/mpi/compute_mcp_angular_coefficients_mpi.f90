@@ -106,7 +106,7 @@ contains
             first_bra_csf_column_index = first_bra_csf_column_index+int(retained_columns)*mpi_process_count
             matrix_element_position = structure%count
         end if
-        call manage_angular_coefficient_buffer (1)
+        call manage_angular_coefficient_buffer(1,rank=mpi_rank,block=symmetry_block_index)
         if (angular_record_trace_active) call write_angular_record_block(symmetry_block_index, csf_count, &
             & mpi_rank, mpi_process_count, orbital_count, orbital_index_radix, retained_columns, &
             & int(matrix_element_position, int64))
@@ -235,10 +235,10 @@ contains
         end if
         stage_start_count = stage_clock()
         call structure%finish(matrix_element_position)
-        call tiles%finish(output%header,output%current,structure,output%stream,output%staging_path)
+        call tiles%finish(output%header,output%current,structure,output%stream,output%staging_path,output%labels)
         if (sum(generated)+tiles%retained/=output%current%contribution_count) &
             call fail_file_io("Window generation",0,"Incorrect contribution count",symmetry_block_index)
-        deallocate(structure%ends,structure%rows)
+        call structure%release()
         call write_mcp_sparsity_summary_mpi(angular_debug_flags(4),structure%count,csf_count,symmetry_block_index)
         if (nondefault_options_flag /= 0 .and. mpi_rank == 0) then
             associate(bounds=>output%current%channel_offsets)

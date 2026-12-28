@@ -2,6 +2,7 @@
 module potential_group_index
     use iso_fortran_env, only: int64
     use grasp_parameters, only: max_orbitals, orbital_index_radix
+    use memory_ledger, only: memory_object
     use memory_budget, only: checked_product, checked_add
     use angular_reader, only: decode_mcp_label
     use input_error_handling, only: fail_file_io
@@ -15,6 +16,7 @@ module potential_group_index
     type :: potential_index
         integer :: n=0, column(max_orbitals)=0
         integer(int64) :: entries=0, lookup_bytes=0, bitmap_bytes=0
+        type(memory_object) :: lookup,bitmap
         integer, allocatable :: slots(:)
         integer(int64), allocatable :: bits(:,:)
     contains
@@ -62,6 +64,8 @@ contains
         class(potential_index), intent(inout) :: self
         if (allocated(self%slots)) deallocate(self%slots)
         if (allocated(self%bits)) deallocate(self%bits)
+        call self%lookup%release()
+        call self%bitmap%release()
         self%n=0
         self%column=0
         self%entries=0
@@ -71,7 +75,8 @@ contains
 
     ! The table already exists. Allocate the small coefficient lookup first.
     ! A refused or failed optional allocation always leaves a usable scan path.
-    subroutine build(self,labels,bounds,stored,required,available)
+    subroutine build(self,labels,bounds,stored,required,available,rank)
+        integer, optional, intent(in) :: rank
         class(potential_index), intent(inout) :: self
         integer, intent(in) :: labels(:)
         integer(int64), intent(in) :: bounds(:,31:,:),stored,available
@@ -87,17 +92,22 @@ contains
         if (index_mode=="lookup" .or. index_mode=="both") then
             bytes=lookup_size(self%n)
             if (bytes<=available) then
+                if (present(rank)) call self%lookup%request('potential_lookup',rank,0,bytes)
                 allocate(self%slots(bytes/4),stat=status)
+                call self%lookup%acquire(status)
                 if (status==0) self%lookup_bytes=bytes
             end if
         end if
         if (index_mode/="bitmap" .and. index_mode/="both") return
         bytes=bitmap_size(stored,count(required))
         if (bytes<=0 .or. bytes>available-self%lookup_bytes) return
+        if (present(rank)) call self%bitmap%request('potential_bitmap',rank,0,bytes)
         allocate(self%bits((stored-1)/64+1,count(required)),stat=status)
+        call self%bitmap%acquire(status,promised=bytes)
         if (status/=0) return
         self%bitmap_bytes=bytes
         self%bits=0
+        call self%bitmap%touch()
         col=0
         do i=1,self%n
             if (.not.required(i)) cycle
@@ -186,6 +196,7 @@ contains
         integer, intent(in) :: k,y_labels(:),x_labels(:)
         integer :: i
         self%slots(self%n+1:)=0
+        call self%lookup%observe_prefix(self%lookup_bytes)
         do i=1,size(y_labels)
             if (mod(y_labels(i),orbital_index_radix)==k) call self%remember(ya,y_labels(i),i)
         end do

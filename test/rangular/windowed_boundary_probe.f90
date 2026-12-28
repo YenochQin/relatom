@@ -84,7 +84,7 @@ contains
                 call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
         end do
         call columns%finish(count)
-        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path)
+        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
         call writer%close_block()
         call writer%prepare_completion()
         call writer%finish()

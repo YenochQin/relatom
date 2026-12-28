@@ -5,7 +5,7 @@ module mpi_memory_budget
     use mpi_io_errors, only: fail_input_io_mpi
     use memory_budget, only: checked_add, remaining, scope_budget, memory_decision, unknown, unlimited
     use memory_snapshot, only: snapshot, group_identity, group_headroom, group_depth, group_usage, observation
-    use memory_settings, only: memory_report_mode, report_snapshot, report_group, slurm_cache_share
+    use memory_settings, only: memory_report_mode, report_snapshot, report_group, report_comparison, slurm_cache_share
     implicit none (type, external)
     private
     public :: coordinate_memory, open_memory_domain, close_memory_domain
@@ -221,11 +221,11 @@ contains
         do i = 1,size(paths)
             members = .false.
             members(i) = .true.
-            call constrain(requests(address,i),by_address,members,requests,answers)
+            call constrain(requests(address,i),by_address)
         end do
         members = .true.
         if (any(requests(root_visible,:) < 0) .or. any(requests(root_visible,:) /= requests(root_visible,1))) then
-            call constrain(unknown,by_group,members,requests,answers)
+            call constrain(unknown,by_group)
         else if (requests(root_visible,1) /= legacy_membership) then
             ! The last member visits a prefix after all descendants. Delimit components
             ! so that sibling subgroups such as task1 and task10 never overlap.
@@ -239,38 +239,60 @@ contains
                     end do
                     if (any(members(i+1:))) exit
                     free = group_headroom(mount//paths(i)(:width),width == 0 .and. requests(root_visible,1) == 1,level)
-                    if (mode == 2) call report_group(level,operation,owner,block,group_depth(paths(i)(:width)), &
-                        'node',count(members))
-                    call constrain(free,by_group,members,requests,answers)
+                    call constrain(free,by_group,paths(i)(:width))
                     if (width == 0) exit
                     width = scan(paths(i)(:width),'/',back=.true.)-1
                 end do
             end do
         end if
         members = .true.
-        call constrain(host,by_host,members,requests,answers)
+        call constrain(host,by_host)
+    contains
+        subroutine constrain(room,kind,prefix)
+            integer(int64), intent(in) :: room
+            integer, intent(in) :: kind
+            character(*), optional, intent(in) :: prefix
+            integer(int64) :: needed,committed,raw
+            integer :: member,depth
+            logical :: unconstrained
+
+            unconstrained = room == unlimited .and. kind /= by_host
+            if (unconstrained .and. mode /= 2) return
+            needed = 0
+            committed = 0
+            if (members(1) .or. kind == by_address) then
+                needed = requests(shared,1)
+                committed = requests(shared_pending,1)
+            end if
+            do member = 1,size(members)
+                if (.not. members(member)) cycle
+                needed = checked_add(needed,requests(required,member))
+                committed = checked_add(committed,requests(pending,member))
+            end do
+            if (mode == 2) then
+                raw = room
+                depth = 0
+                if (present(prefix)) then
+                    depth = group_depth(prefix)
+                    if (level%hard /= unknown) raw = remaining(level%hard,level%current)
+                    call report_group(level,operation,owner,block,depth,'node',count(members))
+                end if
+                call report_comparison(operation,block,owner,names(kind),findloc(members,.true.,dim=1)-1, &
+                    count(members),depth,room,committed,needed,raw)
+                if (kind == by_host .and. any(requests(scheduled,:) == 1)) &
+                    call report_comparison(operation,block,owner,'slurm',0,size(members),0,unknown,committed,needed)
+            end if
+            if (.not. unconstrained) call apply_constraint(room,kind,members,requests,answers,committed,needed)
+        end subroutine
     end subroutine
 
-    pure subroutine constrain(free,kind,members,requests,answers)
-        integer(int64), intent(in) :: free,requests(:,:)
+    pure subroutine apply_constraint(free,kind,members,requests,answers,committed,needed)
+        integer(int64), intent(in) :: free,requests(:,:),committed,needed
         integer, intent(in) :: kind
         logical, intent(in) :: members(:)
         integer(int64), intent(inout) :: answers(:,:)
         type(memory_decision) :: budget
-        integer(int64) :: needed,committed
         integer :: i
-        if (free == unlimited .and. kind /= by_host) return
-        needed = 0
-        committed = 0
-        if (members(1) .or. kind == by_address) then
-            needed = requests(shared,1)
-            committed = requests(shared_pending,1)
-        end if
-        do i = 1,size(members)
-            if (.not. members(i)) cycle
-            needed = checked_add(needed,requests(required,i))
-            committed = checked_add(committed,requests(pending,i))
-        end do
         budget = scope_budget(free,committed,needed)
         do i = 1,size(members)
             if (.not. members(i)) cycle

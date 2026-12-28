@@ -906,14 +906,15 @@ def io_sample_report(paths: list[Path], device: str | None) -> dict[str, Any]:
 
 
 MISSING = {"unknown", "unlimited", "invalid", "read_failed"}
-TEXT_FIELDS = {"stage", "mode", "source", "applied_source", "operation", "scope", "slurm_scope", "quota_usage"}
+TEXT_FIELDS = {"stage", "mode", "source", "applied_source", "operation", "scope", "slurm_scope", "quota_usage",
+               "old_source", "candidate", "object"}
 FLAG_FIELDS = {"ready", "mapped", "warm"}
 COUNT_FIELDS = {
     "block", "rank", "owner", "local_ranks", "epoch", "channel_capacity", "roots", "limit",
     "ticks", "ticks_per_s", "high_events", "oom_events", "evaluations", "hits", "spilled_channels",
     "batches", "pressure_stops", "allocation_failures", "depth", "channel", "last_position",
     "generation", "covered", "requests", "builds", "hit_orbitals", "table_uses", "replays", "probes",
-    "batch_records", "elapsed_ticks", "reads", "orbital", "iteration", "levels", "vmas",
+    "batch_records", "elapsed_ticks", "reads", "orbital", "iteration", "levels", "vmas", "first_local_rank", "seq", "replaces",
 }
 FALLBACK_MODES = {
     "block to direct": "direct",
@@ -973,6 +974,143 @@ def cache_summary(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [groups[key] for key in sorted(groups)]
 
 
+class RankLedger:
+    """Replay one process in emission order, retaining live objects and peak witnesses only."""
+
+    def __init__(self) -> None:
+        self.seq = 0
+        self.live: dict[int, dict[str, Any]] = {}
+        self.requests: dict[int, dict[str, Any]] = {}
+        self.peaks: dict[str, dict[str, Any]] = {}
+        self.overlaps: dict[str, dict[str, int]] = {}
+        self.rollbacks = 0
+        self.moves = 0
+        self.cancelled = 0
+        self.objects: dict[str, dict[str, int]] = {}
+        self.last_release: dict[str, dict[str, int | None]] = {}
+        self.block_peaks: dict[int, int] = {}
+
+    def totals(self) -> dict[str, int]:
+        address = owned = pending = reusable = 0
+        for item in self.live.values():
+            address += item["capacity_B"]
+            if item["operation"] == "reuse":
+                reusable += item["capacity_B"]
+            if item["scope"] != "mapping":
+                owned += item["capacity_B"]
+                pending += item["pending_B"]
+        reserved = sum(item["capacity_B"] if item["operation"] == "request" else item["pending_B"]
+                       for item in self.requests.values())
+        return {"address_B": address, "owned_B": owned, "pending_B": pending,
+                "reusable_B": reusable, "reserved_B": reserved, "with_requests_B": address + reserved}
+
+    def record(self, event: dict[str, Any], context: str) -> None:
+        numbers = ("rank", "owner", "block", "ticks", "seq", "generation", "replaces", "capacity_B", "pending_B")
+        require(all(isinstance(event.get(key), int) and 0 <= event[key] <= 2**63 - 1 for key in numbers)
+                and event.get("object") and event.get("scope") in {"private", "shared", "mapping"},
+                f"{context}: incomplete allocation event")
+        require(isinstance(event.get("used_B"), int) or event.get("missing", {}).get("used_B") == "unknown",
+                f"{context}: missing logical usage")
+        require((event["owner"] == event["rank"] if event["scope"] == "private" else event["owner"] == 0),
+                f"{context}: inconsistent owner")
+        require(event["seq"] == self.seq + 1, f"{context}: missing or reordered rank allocation event")
+        self.seq += 1
+        key, op, size = event["generation"], event.get("operation"), event["capacity_B"]
+        stats = self.objects.setdefault(event["object"], {"allocations": 0, "releases": 0, "rollbacks": 0,
+                                                          "max_capacity_B": 0})
+        identity = ("block", "object", "scope", "owner", "replaces")
+        previous = self.requests.get(key) or self.live.get(key)
+        if op != "request":
+            require(previous is not None and all(previous[k] == event[k] for k in identity),
+                    f"{context}: unknown or changed allocation")
+        if op == "request":
+            require(key == self.seq and not previous, f"{context}: duplicate allocation")
+            self.requests[key] = event
+        elif op == "extend":
+            require(key in self.live and key not in self.requests and self.live[key]["capacity_B"] == size,
+                    f"{context}: invalid retained allocation")
+            self.requests[key] = event
+        elif op in ("acquire", "rollback", "retain", "cancel"):
+            request = self.requests.pop(key, None)
+            growing = op in ("retain", "cancel")
+            require(request is not None and (request["operation"] == "extend") == growing,
+                    f"{context}: unmatched allocation response")
+            if op in ("rollback", "cancel"):
+                self.rollbacks += 1
+                stats["rollbacks"] += 1
+                return
+            if growing:
+                require(size == request["capacity_B"] + request["pending_B"], f"{context}: invalid retained size")
+                for field in ("first_touch", "last_touch"):
+                    if field in self.live[key]:
+                        event[field] = self.live[key][field]
+            else:
+                stats["allocations"] += 1
+                require(size <= request["capacity_B"], f"{context}: capacity exceeds request")
+                old = event["replaces"]
+                if old:
+                    require(old in self.live and self.live[old]["object"] == event["object"],
+                            f"{context}: replacement without a live predecessor")
+                    prior = self.live[old]["capacity_B"]
+                    if prior + size > self.overlaps.get(event["object"], {}).get("both_B", -1):
+                        self.overlaps[event["object"]] = {"seq": self.seq, "block": event["block"],
+                                                         "old_B": prior, "new_B": size, "both_B": prior + size}
+            self.live[key] = event
+        else:
+            require(op in ("touch", "move", "reuse", "release") and key in self.live and key not in self.requests
+                    and self.live[key]["capacity_B"] == size, f"{context}: invalid allocation transition")
+            prior_event = self.live[key]
+            require(event["pending_B"] <= prior_event["pending_B"], f"{context}: renewed write promise")
+            if op == "reuse":
+                require(event["used_B"] == 0 and event["pending_B"] == 0, f"{context}: invalid reusable buffer")
+            if op not in ("touch", "reuse"):
+                require(event["used_B"] == prior_event["used_B"] and event["pending_B"] == prior_event["pending_B"],
+                        f"{context}: transfer or release changed accounting")
+            if op == "release":
+                stats["releases"] += 1
+                self.cancelled += prior_event["pending_B"] if event["scope"] != "mapping" else 0
+                self.last_release[event["object"]] = {
+                    "generation": key, "block": event["block"], "first_touch": prior_event.get("first_touch"),
+                    "last_touch": prior_event.get("last_touch"), "release": self.seq, "line": event["line"],
+                    "capacity_B": size, "used_B": event["used_B"], "pending_B": event["pending_B"],
+                }
+                del self.live[key]
+                return
+            if op == "move":
+                self.moves += 1
+            for field in ("first_touch", "last_touch"):
+                if field in prior_event:
+                    event[field] = prior_event[field]
+            if op == "touch" and event["used_B"]:
+                event.setdefault("first_touch", self.seq)
+                event["last_touch"] = self.seq
+            self.live[key] = event
+        if key in self.live:
+            current = self.live[key]
+            stats["max_capacity_B"] = max(stats["max_capacity_B"], current["capacity_B"])
+            if current["used_B"] is not None:
+                stats["max_used_B"] = max(stats.get("max_used_B", 0), current["used_B"])
+            require((current["used_B"] or 0) + current["pending_B"] <= current["capacity_B"],
+                    f"{context}: inconsistent committed size")
+        totals = self.totals()
+        for item in self.live.values():
+            obj = self.objects[item["object"]]
+            obj["peak_during_B"] = max(obj.get("peak_during_B", 0), totals["address_B"])
+        block = event["block"]
+        self.block_peaks[block] = max(self.block_peaks.get(block, 0), totals["address_B"])
+        for metric, value in totals.items():
+            require(value <= 2**63 - 1, f"{context}: ledger byte count overflow")
+            if value > self.peaks.get(metric, {}).get("bytes", 0):
+                self.peaks[metric] = {"bytes": value, "seq": self.seq, "line": event["line"], "block": event["block"],
+                                      "objects": list(self.live.values()), "requests": list(self.requests.values())}
+
+    def report(self) -> dict[str, Any]:
+        return {"objects": self.objects, "last_release": self.last_release, "peak_by_event_block_B": self.block_peaks,
+                "events": self.seq, "peaks": self.peaks, "growth": self.overlaps, "moves": self.moves,
+                "rollbacks": self.rollbacks, "cancelled_pending_B": self.cancelled, "end": self.totals(),
+                "outstanding": list(self.requests.values()), "live": list(self.live.values())}
+
+
 def memory_report(paths: list[Path]) -> dict[str, Any]:
     """Read structured stderr records. Never sum rank or stage peaks."""
     events: list[dict[str, Any]] = []
@@ -980,6 +1118,8 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
     counts: dict[str, int] = defaultdict(int)
     reasons: dict[str, int] = defaultdict(int)
     failures: list[int] = []
+    comparisons: dict[tuple[str, int, str, str, str], int] = defaultdict(int)
+    ledgers: dict[tuple[int, int], RankLedger] = defaultdict(RankLedger)
     for index, path in enumerate(paths):
         with path.open(encoding="utf-8", errors="replace") as stream:
             for line_no, raw in enumerate(stream, 1):
@@ -1029,19 +1169,36 @@ def memory_report(paths: list[Path]) -> dict[str, Any]:
                             f"{context}: incomplete cache row")
                 if stage == "fallback":
                     require(bool(event.get("source")), f"{context}: missing fallback cause")
+                if stage == "budget_comparison":
+                    require(all(event.get(key) for key in ("operation", "scope", "old_source", "candidate"))
+                            and isinstance(event.get("block"), int), f"{context}: incomplete budget comparison")
+                    comparisons[event["operation"], event["block"], event["scope"],
+                                event["old_source"], event["candidate"]] += 1
                 if missing:
                     event["missing"] = missing
                 counts[stage] += 1
+                if stage == "allocation":
+                    ledgers[index + 1, event.get("rank")].record(event, context)
+                    continue
+                if stage == "detail" and (index + 1, event.get("rank")) in ledgers:
+                    event["ledger"] = ledgers[index + 1, event["rank"]].totals()
                 for key, value in event.items():
                     if key.endswith("_B") and value is not None:
                         maxima[stage][key] = max(maxima[stage].get(key, 0), value)
                 if any((event.get(key) or 0) > 0 for key in ("deficit_B", "job_max_deficit_B")):
                     failures.append(len(events))
                 events.append(event)
-    require(bool(events), "no structured memory records in supplied logs")
+    require(bool(events or ledgers), "no structured memory records in supplied logs")
     return {
         "source": "RelAtom memory diagnostics and cache warnings", "byte_unit": "B", "stage_counts": dict(counts),
         "max_single_observation": dict(maxima), "missing_counts": dict(reasons),
+        "rank_ledgers": [{"input": index, "rank": rank, **ledger.report()}
+                         for (index, rank), ledger in sorted(ledgers.items())],
+        "budget_comparisons": [
+            {"operation": operation, "block": block, "scope": scope, "old_source": source,
+             "candidate": candidate, "observations": count}
+            for (operation, block, scope, source, candidate), count in sorted(comparisons.items())
+        ],
         "shortfall_event_indices": failures, "cache_by_block": cache_summary(events), "events": events,
     }
 

@@ -220,6 +220,16 @@ end
   `owner` 是组长的全局 rank。`mandatory_B` 包含各 rank 私有增量及一份共享新增量。
   `reserve_B` 是主机层预留，`min_cgroup_B` 取可见成员约束最小值，不能当作可借用的节点配额。
   求解器的 `elastic_B` 只表示查询到的余量。不同成员限制不同可显示 `mixed`。
+- `detail` 的 [预算对照](../docs/implemented/design-0048-adaptive-memory-management.md#budget-comparison)
+  保存在 `stage=budget_comparison`。`memory.budget_comparisons` 按操作、块、作用域、旧判据和候选判据统计观测行数。
+  同一协调可有多个约束，行数不能当作失败次数。候选行不进入 `shortfall_event_indices`。
+- `detail` 的[逐 rank 台账](../docs/implemented/design-0048-adaptive-memory-management.md#rank-ledger)按输入文件和 rank
+  流式回放 `stage=allocation`，汇总到 `memory.rank_ledgers`，不在 `events` 再复制全部分配事件。
+  一次程序运行使用一份完整日志，允许多个 rank 交错。各 rank 从序号 1 开始，断号或乱序会拒绝分析。
+  `peaks` 保存达到峰值时的对象和日志行号，`growth` 保存各类扩容最大重叠，`last_release` 保留最近一次释放的写入边界。
+  `address_B` 含每个共享映射，`owned_B` 只在拥有者计共享容量。两者均为已登记数组容量。
+  `detail` 快照的 `ledger` 是该 rank 此前事件的合计。日志末端的 `live`、`outstanding` 分别列出未见释放和未见申请结果的对象，
+  不能仅凭它们判断泄漏。不同 rank 的峰值不得相加作为节点峰值。
 - `detail` 追加带采样时钟的 RSS、PSS、虚拟空间和压力信号。`ticks` 按 `ticks_per_s` 换算，仅适合进程内时间差。
   `stage=sort_usage` 记录封批前的容量、外排批数、压力回退和分配失败次数。页池路径的 `resize_bound_B` 取生成期计费峰值。
   `stage=sort_pool` 的 `peak_B` 为页池计费峰值，`live_B` 为移交给归并的数组和目录字节。
@@ -236,7 +246,7 @@ end
   `sort_merge_workspace_bytes` 计已分配窗口、输入游标和堆，`sort_merge_fan_in` 与 `sort_merge_final_inputs` 分别记录选定路数和末轮实际路数。
   `sort_merge_direct` 计末轮消费的记录，耗时已包含在 `sort_scratch_readback` 中，不能重复相加。
   不能把旧 `stage_totals.records` 的跨块和当作峰值，也不能把不同 rank 的峰值相加作为节点实测值。
-- Linux 采样依赖可读的 procfs 和 cgroup v2。SLURM 配额只用于诊断。日志只保存作用域类型，不输出完整 cgroup 路径。
+- Linux 采样依赖可读的 procfs 和 cgroup v2。SLURM 配额可收紧自动缓存基线，不能证明作业余量。日志不输出完整 cgroup 路径。
   部署前需按实际作业系统核对单节点内存限制的可见性，保留原有分支和显式上限作为对照。
 
 ### 核对文件缓存和密度回退

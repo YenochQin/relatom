@@ -7,6 +7,7 @@ module angular_contractions
     use sparse_density, only: cache_budget, configure_density, report_fallback
     use contraction_budget, only: cache_requirements, measure_cache, plan_serial_cache, parallel_cache, &
         report_cache, allocate_group_storage
+    use memory_ledger, only: memory_object
     use memory_settings, only: memory_report_mode, report_memory_boundary
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix,max_orbitals
@@ -33,6 +34,7 @@ module angular_contractions
     type(lifetime) :: usage
     type(potential_index), public :: replay_index
     logical :: detail=.false.
+    type(memory_object) :: table_storage
     integer(int64) :: generation=0
     public :: begin_scan,finish_scan
 
@@ -107,6 +109,7 @@ contains
         if (allocated(contracted_labels)) deallocate(contracted_labels)
         if (allocated(contracted_values)) deallocate(contracted_values)
         if (allocated(group_bounds)) deallocate(group_bounds)
+        call table_storage%release()
         on_demand = .false.
         table_bytes = 0
         density_peak_bytes = 0
@@ -192,7 +195,7 @@ contains
         demand_capacity = min(read_capacity,angular_input%file%header%segment_capacity)
         success = .false.
         if (needs%table <= cache_budget) then
-            call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success)
+            call allocate_group_storage(needs,contracted_labels,contracted_values,group_bounds,success,table_storage)
             if (.not.success .and. allocated(angular_input%resident)) &
                 call fail_file_io("Angular contractions",0,"Insufficient memory for serial group table")
         end if
@@ -240,9 +243,11 @@ contains
         cached_eol = eol
         rebuilt = .true.
         usage%stored = stored
+        call table_storage%touch(12*stored+8*size(group_bounds,kind=int64))
         call finish_scan(sample,orbital,"build")
         started=potential_tick()
-        call replay_index%build(contracted_labels,group_bounds,stored,required,cache_budget-table_bytes)
+        call replay_index%build(contracted_labels,group_bounds,stored,required,cache_budget-table_bytes, &
+            angular_input%file%header%rank)
         call record_index_build(potential_tick()-started)
         density_peak_bytes=max(density_peak_bytes,replay_index%lookup_bytes+replay_index%bitmap_bytes)
         if (detail) call report_memory_boundary("table_ready",angular_input%file%header%rank,0)

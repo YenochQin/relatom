@@ -1,4 +1,4 @@
-! The angular reader and the Hamiltonian own distinct row and column arrays.
+! The angular reader lends its rows. Only the matrix values and offsets are new.
 module mcdhf_solver_memory
     use iso_fortran_env, only: int64,error_unit
     use angular_reader_memory, only: reader_layout,measure_reader,reader_arrays
@@ -10,7 +10,7 @@ module mcdhf_solver_memory
     use angular_solver_input, only: angular_input
     implicit none (type, external)
     private
-    public :: mcdhf_block_plan,matrix_boundary,basis_boundary
+    public :: mcdhf_block_plan,matrix_boundary,basis_boundary,release_block_matrix
 contains
     function mcdhf_block_plan(block,roots,levels,options,read_capacity,parallel,owner,warm,checks,report,detail, &
             assess) result(plan)
@@ -21,7 +21,7 @@ contains
         logical :: checking
         type(solver_requirements) :: plan
         type(reader_layout) :: layout
-        integer(int64) :: ends,decode,reader,load,output
+        integer(int64) :: ends,decode,reader,output
         integer :: n
 
         if (read_capacity < 1) then
@@ -37,21 +37,19 @@ contains
                 ! block and one Hc column are needed, with no Davidson basis.
                 plan%stage = "assess"
                 plan%roots = levels
-                plan%matrix = checked_add(checked_product(12_int64,b%sparse_positions),8_int64*(n+1_int64))
+                plan%matrix = checked_add(checked_product(8_int64,b%sparse_positions),8_int64*(n+1_int64))
             else
                 plan = eigensolver_plan(n,roots,levels,mcdhf_sparse,b%sparse_positions,options,parallel,owner,checks,warm,report)
             end if
             if (plan%peak() < 0) return
             ends = merge(4*(b%local_columns+1),0_int64,parallel)
-            ! Only MPI allocates its partners and end offsets before select_block.
-            load = 0
-            if (parallel) load = 4*b%sparse_positions+8_int64*(n+1_int64)+ends
         end associate
         layout = measure_reader(block)
         decode = 0
         if (angular_input%block /= block) decode = remaining(layout%decode,reader_arrays())
         reader = remaining(layout%arrays,reader_arrays())
-        plan%assembly = max(load+decode,plan%matrix+ends+reader+layout%assembly_work)
+        ! Decoding finishes before either set of column offsets is allocated.
+        plan%assembly = max(decode,plan%matrix+ends+reader+layout%assembly_work)
         if (checking) then
             plan%results = checked_add(plan%matrix,reader+8_int64*n)
         else
@@ -101,6 +99,23 @@ contains
         call report_memory_boundary(trim(operation),rank,block)
     end subroutine
 
+    ! Both the residual-only and eigensolve paths finish with the same loan.
+    subroutine release_block_matrix(block,iteration,previous,rows,values,indices)
+        use angular_reader, only: row_loan
+        use memory_ledger, only: memory_object
+        use sparse_hamiltonian_storage, only: matrix_partner_indices,stored_segment_end_offsets,hamiltonian_values
+        integer, intent(in) :: block,iteration
+        integer(int64), intent(in) :: previous
+        type(row_loan), intent(inout) :: rows
+        type(memory_object), intent(inout) :: values,indices
+
+        call angular_input%return_row_indices(block,matrix_partner_indices,rows)
+        deallocate(hamiltonian_values,stored_segment_end_offsets)
+        call values%release()
+        call indices%release()
+        call matrix_boundary("matrix_released",block,iteration,previous=previous)
+    end subroutine
+
     subroutine matrix_boundary(operation,block,iteration,columns,previous)
         use sparse_hamiltonian_storage, only: matrix_partner_indices,stored_segment_end_offsets,hamiltonian_values
         use eigenstate_expansions, only: csf_mixing_coefficients
@@ -116,14 +131,15 @@ contains
         mixing = 0
         old_mixing = 0
         if (present(previous)) old_mixing = previous
-        if (allocated(matrix_partner_indices)) matrix = 4*size(matrix_partner_indices,kind=int64)
+        if (allocated(matrix_partner_indices)) matrix = 4*size(matrix_partner_indices,kind=int64)-angular_input%borrowed_bytes()
         if (allocated(stored_segment_end_offsets)) matrix = matrix+8*size(stored_segment_end_offsets,kind=int64)
         if (allocated(hamiltonian_values)) matrix = matrix+8*size(hamiltonian_values,kind=int64)
         if (present(columns)) ends = 4*size(columns,kind=int64)
         if (allocated(csf_mixing_coefficients)) mixing = 8*size(csf_mixing_coefficients,kind=int64)
         write(error_unit,'(*(g0))') 'memory stage=matrix_objects operation=',operation,' rank=',angular_input%file%header%rank, &
             ' block=',block,' iteration=',iteration,' matrix_B=',matrix,' ends_B=',ends, &
-            ' reader_arrays_B=',reader_arrays(),' mixing_B=',mixing,' previous_mixing_B=',old_mixing
+            ' borrowed_rows_B=',angular_input%borrowed_bytes(),' reader_arrays_B=',reader_arrays(), &
+            ' mixing_B=',mixing,' previous_mixing_B=',old_mixing
         call report_memory_boundary(operation,angular_input%file%header%rank,block)
     end subroutine
 end module mcdhf_solver_memory

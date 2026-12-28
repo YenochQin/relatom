@@ -4,6 +4,7 @@ module angular_output
     use binary_stream_writer, only: stream_writer, require_stream
     use angular_sparse_storage
     use angular_window_writer, only: selected_order
+    use memory_ledger, only: memory_object
     use angular_reader, only: angular_dataset, angular_threshold
     use angular_staging_config, only: segment_capacity
     use rangular_profile, only: record_stage,stage_clock,record_stage_seconds,profile_enabled,stage_seconds
@@ -28,6 +29,7 @@ module angular_output
         type(stream_writer) :: stream
         integer :: block = 0
         integer(int64) :: next_position, group_count = 0, total_csf = 0
+        type(memory_object) :: channels,labels
         character(:), allocatable :: path, staging_path
     contains
         procedure :: open => open_output
@@ -147,9 +149,12 @@ contains
             b%csf_count = csfs
             b%cutoff = cutoff
             b%sparse_offset = self%next_position-1
+            call self%channels%request('channels',self%header%rank,block,8_int64*(self%header%max_multipole_rank+3))
             allocate(b%channel_offsets(self%header%max_multipole_rank+3),stat=status)
+            call self%channels%acquire(status)
             call self%check(status,"Allocate window channels")
             b%channel_offsets=0
+            call self%channels%touch()
         end associate
     end subroutine
 
@@ -169,6 +174,8 @@ contains
             call require_stream(self%stream)
         end associate
         self%current = angular_sparse_block()
+        call self%channels%release()
+        call self%labels%release()
         call record_stage("formal_block_patch",self%block,started,storage="formal")
     end subroutine
 

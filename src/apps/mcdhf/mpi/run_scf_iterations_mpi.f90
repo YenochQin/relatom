@@ -24,6 +24,7 @@ contains
         use build_orbital_potential_mpi_interface, only: build_orbital_potential_mpi
         use solver_memory, only: solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
+        use memory_ledger, only: memory_object
         use solver_dimensions, only: block_offsets, davidson_options
         use mixing_file_format, only: close_mixing_stream
         use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
@@ -86,6 +87,7 @@ contains
             & least_consistent_orbital
         real(real64) :: iteration_started, orbital_started
         real(real64) :: weighted_average_energy, previous_weighted_average_energy, maximum_orbital_damping
+        type(memory_object) :: mixing
         type(sweep_trace) :: trace
         integer, allocatable :: phase_sites(:,:)
         type(radial_issue) :: issue
@@ -136,8 +138,10 @@ contains
         if (extended_optimal_level) then
             call check_mpi_solver(solver_requirements(stage='mixing', &
                 assembly=8_int64*mixing_coefficient_storage_size+16_int64*selected_level_count),0)
+            call mixing%request('mixing',mpi_rank,0,8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count)
             allocate(shifted_eigenvalues(selected_level_count))
             allocate(csf_mixing_coefficients(mixing_coefficient_storage_size))
+            call mixing%acquire(0,promised=8_int64*mixing_coefficient_storage_size+8_int64*selected_level_count)
             allocate(level_two_j_plus_one(selected_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "run_scf_iterations_mpi: cannot allocate level_two_j_plus_one"
             allocate(level_parity_signs(selected_level_count), stat=storage_status)
@@ -171,6 +175,7 @@ contains
         if (.not.extended_optimal_level.and.allocated(snapshots%shards)) error stop "SCF snapshots require EOL"
         if (snapshots%replay/="") then
             call snapshots%restore()
+            call mixing%touch()
             call update_scf_mixing_mpi(weighted_average_energy)
             call snapshots%check_density()
             if (snapshots%assess) then
@@ -183,6 +188,7 @@ contains
             call release_contractions("assessment")
             if (mpi_rank==0) close(summary_output_unit)
             call release_scf_workspace(extended_optimal_level)
+            call mixing%release()
             call close_memory_domain(cache_domain)
             deallocate(level_two_j_plus_one,level_parity_signs)
             call release_shared_csf()
@@ -190,6 +196,7 @@ contains
         end if
         if (extended_optimal_level) then
             call solve_hamiltonian_blocks_mpi (first_davidson_solve,options,0)
+            call mixing%touch()
             call update_scf_mixing_mpi (weighted_average_energy)
             energy_status = scf_energy_test(0, weighted_average_energy, previous_weighted_average_energy, working_tolerance)
             call agree_scf_action(energy_status, 0, "energy")
@@ -309,6 +316,7 @@ contains
         if (mpi_rank == 0) call finish_summary
         ! Deallocate storage
         call release_scf_workspace(extended_optimal_level)
+        call mixing%release()
         if (extended_optimal_level) deallocate(level_two_j_plus_one,level_parity_signs)
         call release_shared_csf()
 

@@ -12,7 +12,8 @@ contains
     subroutine diagonalize_hamiltonian_block(first_davidson_solve, print_details, symmetry_block_index, &
         block_csf_offset, block_eigenvalue_offset, block_mixing_offset, total_csf_count, options, validated_warm)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: int64, real64, error_unit, output_unit
+        use memory_ledger, only: memory_object
         use solver_dimensions, only: davidson_options, davidson_workspace_size
         use mcdhf_solver_memory, only: basis_boundary
         use mcdhf_initial_basis, only: reuse_complete_basis
@@ -54,6 +55,7 @@ contains
         integer, pointer :: integer_workspace(:), selected_pair_indices(:)
         real(real64) :: eigenvalue_tolerance, coefficient_tolerance, residual_tolerance
         real(real64), pointer :: real_workspace(:), matrix_diagonal(:)
+        type(memory_object) :: basis,diagonal,integers,selected
         logical :: solve_high_end, warm
 
         ! Select the symmetry block for the sparse matrix-vector callback.
@@ -70,7 +72,9 @@ contains
             subspace_limit = options%subspace_limit(csf_count,requested_davidson_root_count)
             real_workspace_size = davidson_workspace_size(csf_count,requested_davidson_root_count,subspace_limit)
             if (real_workspace_size == 0) error stop "MCDHF Davidson workspace offsets overflow"
+            call basis%request('solver_basis',mpi_rank,symmetry_block_index,8_int64*real_workspace_size)
             allocate(real_workspace(real_workspace_size), stat=storage_status)
+            call basis%acquire(storage_status)
             if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate real_workspace"
 
             effective_davidson_root_count = min(requested_davidson_root_count,csf_counts_by_block(symmetry_block_index))
@@ -88,6 +92,7 @@ contains
                     hamiltonian_values, stored_segment_end_offsets, matrix_partner_indices)
             end if
 
+            call basis%touch(8_int64*csf_count*requested_davidson_root_count)
             call basis_boundary(symmetry_block_index,requested_davidson_root_count,subspace_limit,warm,real_workspace)
             ! The packed-submatrix solve supplies the final eigenpairs when it spans the full block.
 
@@ -111,16 +116,23 @@ contains
                 coefficient_tolerance = options%coefficient_tolerance
                 residual_tolerance = options%residual_tolerance
                 ! Store the diagonals in a separate array and make it global
+                call diagonal%request('solver_diagonal',mpi_rank,symmetry_block_index,8_int64*csf_count)
                 allocate(matrix_diagonal(csf_count), stat=storage_status)
+                call diagonal%acquire(storage_status,promised=8_int64*csf_count)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate matrix_diagonal"
 
                 do csf_index = mpi_rank + 1, csf_count, mpi_process_count
                     matrix_diagonal(csf_index) = hamiltonian_values(stored_segment_end_offsets(csf_index))
                 end do
 
+                call diagonal%touch()
+                call integers%request('solver_integers',mpi_rank,symmetry_block_index,4_int64*integer_workspace_size)
                 allocate(integer_workspace(integer_workspace_size), stat=storage_status)
+                call integers%acquire(storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate integer_workspace"
+                call selected%request('solver_selection',mpi_rank,symmetry_block_index,4_int64*subspace_limit)
                 allocate(selected_pair_indices(subspace_limit), stat=storage_status)
+                call selected%acquire(storage_status)
                 if (storage_status /= 0) error stop "diagonalize_hamiltonian_block: cannot allocate selected_pair_indices"
                 call basis_boundary(symmetry_block_index,requested_davidson_root_count,subspace_limit,warm, &
                     real_workspace,matrix_diagonal,integer_workspace,selected_pair_indices)
@@ -133,16 +145,19 @@ contains
 
                 if (associated(matrix_diagonal)) then
                     deallocate(matrix_diagonal)
+                    call diagonal%release()
                 else
                     write(error_unit,'(a)') "diagonalize_hamiltonian_block: matrix_diagonal is not allocated"
                 end if
                 if (associated(integer_workspace)) then
                     deallocate(integer_workspace)
+                    call integers%release()
                 else
                     write(error_unit,'(a)') "diagonalize_hamiltonian_block: integer_workspace is not allocated"
                 end if
                 if (associated(selected_pair_indices)) then
                     deallocate(selected_pair_indices)
+                    call selected%release()
                 else
                     write(error_unit,'(a)') "diagonalize_hamiltonian_block: selected_pair_indices is not allocated"
                 end if
@@ -174,6 +189,7 @@ contains
             ! Deallocate storage
             if (associated(real_workspace)) then
                 deallocate(real_workspace)
+                call basis%release()
             else
                 write(error_unit,'(a)') "diagonalize_hamiltonian_block: real_workspace is not allocated"
             end if
