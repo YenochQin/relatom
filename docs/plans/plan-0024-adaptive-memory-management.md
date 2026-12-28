@@ -199,7 +199,7 @@ extra = 新申请及上述各项未含的同时存活临时量
 [MPI](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)先看最重 rank 的条目限制，再比较稀疏与局部打包矩阵。
 `fits_recorded_share` 只表示候选与原预检记录的本地额度关系，不能证明重新协调后一定可行或不可行。
 
-P2-1 先覆盖现行 `.restart` 格式。Plan 0038 草案负责跨同位素扩展，
+P2-1 先覆盖现行 `.restart` 格式。[Plan 0038 草案](plan-0038-ci-isotope-restart.md)负责跨同位素扩展，
 按本计划的阶段共存口径补计每 rank 的组缓冲、超长行和目录，并按挂载点核算替换期间源分片与目标 `.part` 的同时占盘峰值。
 
 - [ ] 固定矩阵、根和初猜，用真实输入分别核对直接、稀疏、MPI 打包、磁盘、部分恢复与完整恢复。
