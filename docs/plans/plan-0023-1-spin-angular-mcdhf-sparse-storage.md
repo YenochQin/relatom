@@ -1,14 +1,14 @@
 # Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取
 
-**2026-12-28 更新，主体已实施，尚未归档。** 本轮核对 `274d73ce` 之后的工作树，版本与结果见[证据 0132](../reviews/evidence-0132-angular-storage-closeout.md)。
+**2026-12-28 更新，主体已实施，尚未归档。** 首次核对 `274d73ce` 之后的工作树，Linux 复核固定在 `d4535228`，版本与结果见[证据 0132](../reviews/evidence-0132-angular-storage-closeout.md)。
 串行与 MPI 已统一使用[分窗 ANG-CSFS](../implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)。大样本性能按第 8.3 节采用 Cd I AS6，已通过。
 
 **前三项 P0。** P0-1 已完成 GNU Release 四入口和串行预读验收。P0-2 数值和容量检查已通过所列范围。
 P0-3 已核对 Zn-67 奇宇称 AS1 → AS2 → AS3 两次复用的角文件、AS2 求解终态和故障重建。
 Workflows 的[同层角系数恢复](#same-layer-restart)已通过[服务器三项验收](#slurm-restart)。[两轮实测](#slurm-results)保留首次失败原因和补测范围。
-其余测试留在 Linux 完成。历史排序位差单独评审。
+[Linux 复核](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)已完成 GNU 两组定向回归。告警预算、ifx 和 aof 尚未通过，历史排序仍为 `REVIEW`。AS3 全算与相邻层复用的求解对照仍待验收。
 
-[现行实现](#current) · [作业 177–182](#window-evidence) · [本轮实测](#p0-evidence) · [同层恢复方案](#same-layer-restart) · [归档进度](#closeout) · [Linux 待测清单](#linux-checks)
+[现行实现](#current) · [作业 177–182](#window-evidence) · [本轮实测](#p0-evidence) · [同层恢复方案](#same-layer-restart) · [归档进度](#closeout) · [Linux 验收与剩余项目](#linux-checks)
 
 **阅读范围。** 第 1 节的阶段表和第 2–6 节记录迁移过程，第 7.1–7.3 节给出现行操作，第 7.4–7.8 节按版本列出证据。
 第 8 节列出现行验收要求，第 9 节区分仍需补证、已经移交和因路径移除而不再适用的项目。
@@ -639,6 +639,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
    跨大空洞重新查找。只有旧 MC2 和 GMCPIDX1 可直接使用经校验的列号。D 的原序新文件可按窗口把位置索引排序，扫列末端恢复列号后按原窗口序消费。比较恢复列号的代价。收缩表也超预算时，
    分块遍历或按需重算，保留第 5.3 节规定的整段缓冲，保持各消费者原遍历顺序。回退必须有记录并通过同样的数值检查。
 
+<a id="historical-grouping"></a>
 ### 6.4 G · 在新格式上独立改变分组算法
 
 **2026-12-18 决定。** 删除堆排序和 `GRASP_ANGULAR_ORDER` 选择器。串行与 MPI 只生成
@@ -1186,7 +1187,7 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
 ### 8.3 性能验收和发布决定
 
 1. **构建验收部分完成。** GNU 16 Release 启用 MPI 的定向回归 63/63 通过，覆盖串行入口及 MPI 1、2、4 rank。
-   诊断版、独立无 MPI 版、AOCC aof 和 oneAPI ifx 的剩余检查见[第 9.3 节](#linux-checks)。
+   Linux 构建、告警和厂商编译器复核结果见[第 9.3 节](#linux-checks)。
    按实际启用情况固定 OpenMP 和数学库线程数，构建和计算隔离目录沿用母计划第 9 节。
 2. **大样本性能验收通过。** 经确认，以[第 7.7 节](#window-evidence)的 Cd I AS6 结果替代 Zn I MR+CC AS5。
    Cd 覆盖大分片生成、完整 SCF 及同一套分片上的索引回放。相对作业 175 生成和 176 求解的组合基线，
@@ -1237,22 +1238,23 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
   本计划保留固定额度下的文件、失败与数值行为。跨节点扩展、遍历所有窗宽和分离两项索引的各自收益不属于本次单节点归档的前置条件。
 
 <a id="linux-checks"></a>
-### 9.3 Linux 待测清单
+<a id="93-linux-待测清单"></a>
+### 9.3 Linux 验收与剩余项目
 
-后续在另一台 Linux 机器上补齐下列项目。[证据 0132 的候选源码](../reviews/evidence-0132-angular-storage-closeout.md#builds)已提交为
+[Linux 验收记录](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)区分原版结果、环境复测和隔离诊断。[证据 0132 的候选源码](../reviews/evidence-0132-angular-storage-closeout.md#builds)已提交为
 `d4535228`，包含 `274d73ce` 之后的预读与位图改动、[测试注册](../../test/CMakeLists.txt)和[中间量参照](../../test/windowed_reference.py)。
 Rust 读取器源码未改时，使用 Linux 主机上已有的 `libcsf_descriptor.a`，通过 `RUST_READER_LIB` 指定路径。相邻层测试需可用的 V3 `rcsfs`。
 保留实际工具链、输入和二进制摘要，按构建分别记录通过、失败、跳过及未注册项。下列项数用于核对覆盖范围，Linux 以实际注册清单为准。
 
 **P0-1 · 构建和诊断**
 
-- [ ] GNU 16 诊断版启用 MPI。按 `f2018-check` 完整执行所选回归，包含 `spin-angular_mpi_descriptors`。本机最终清单共 63 项，前 23 项通过，执行第 24 项时中断。
-- [ ] GNU 16 独立无 MPI Release。核对最终 39 项所对应的串行检查，含新增的容量、偏移和混合输出用例。
-- [ ] 复核 [GNU 告警预算](../reference/f2018/gfortran16-application-layout.json)。本机诊断版覆盖 841 个输入，预算覆盖 829 个。先核对源文件与目标范围，再区分已有告警和新增告警。
-- [ ] oneAPI ifx 独立 Release，使用匹配的 Intel MPI 与 LP64 MKL。
-- [ ] AOCC aof 独立 Release，使用匹配的 Open MPI 与 LP64 AOCL。
-
-各工具链先做同构建对照，再按第 8.2 节单列跨编译器差异。缺少工具链的项目保留待测。
+- [x] GNU 16.2.1 启用 MPI 的 `f2018-check` 定向回归 63/63 通过，含 `spin-angular_mpi_descriptors`。告警门槛单列。
+- [x] GNU 16.2.1 独立无 MPI Release 39/39 通过，含容量、偏移和混合输出检查。
+- [x] 复核 [GNU 告警预算](../reference/f2018/gfortran16-application-layout.json)对应的单个诊断配置。841 个输入对 829 个，46 条告警仅移行，新增 1 条测试告警、移除 2 条。
+- [ ] 原告警检查器因源文件集合变化拒绝。保留原预算，另行复核与验收更新后的覆盖范围。
+- [ ] oneAPI ifx + Intel MPI + LP64 MKL，Release 58/63。待处理稀疏文件负例消息、串行及 MPI 两个 V3 用例中的 CI 重启文件定位、CI 子矩阵重试和 MPI 诊断折行。
+- [ ] AOCC aof + 匹配的 Open MPI + LP64 AOCL，Release 59/63。优先处理 `--presort-records` 打开已有文件失败后文件消失的问题，另有关闭删除状态和两项诊断折行。
+- [x] 固定五 CSF、两块、相同初猜，在串行和双进程下单列三套 Release 的差异。角系数同布局一致，同构建两条收缩路径各轮输出逐位一致。两轮短算不评定物理精度。
 
 <details>
 <summary>核对本轮 CTest 选择范围（只列清单）</summary>
@@ -1300,7 +1302,7 @@ Zn-67 奇宇称 AS3 共 138,105 个 CSF。原描述符与初猜的 SHA-256 前 1
 
 **第 4 项仍为 `REVIEW`。** [Cd AS2 作业 101](../reviews/evidence-0057-cd-i-angular-memory.md#数值判定)中旧堆排序与规范序贡献内容和重数相同，
 79.51% 的局部组变序，能量最大差 $9.09\times10^{-13}$ Eh。104 复核的是预算开销。
-按第 6.4、8.2 节区分 Ge、Cd 的首次位差、累加顺序和下游影响，给出有依据的接受或否决结论。
+[历史证据复核](../reviews/evidence-0132-angular-storage-closeout.md#linux-order)确认两例所测贡献保真，否决旧新求解逐位等价。Ge 奇宇称首次位差在组收缩，Cd 缺少原始中间位，不能据终态推断首差。
 不得自行设容差，或用规范路径内部一致替代旧新裁决。
 
 **归档操作。** 汇总以上结论、关联证据及回退办法，复核应用说明和格式契约。确认结项后再移动原文件、保留计划编号并更新索引及指向本计划的链接。
