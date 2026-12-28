@@ -80,7 +80,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
-| [Plan 0024 · 按程序与阶段重设计内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 第二轮已开展[封池与 MCDHF](reviews/evidence-0126-angular-memory-redesign.md)、[CI、同位素与双正交](reviews/evidence-0127-ci-isotope-biorth-memory.md)试验。默认策略保留。见[现行规则](implemented/design-0048-adaptive-memory-management.md)和[AS6 证据](reviews/evidence-0125-cd-as6-memory.md)。 |
+| [Plan 0024 · 按程序与阶段管理内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 分窗 CSC 已投产。[公共预算旁路对照](implemented/design-0048-adaptive-memory-management.md#budget-comparison)和[逐 rank 台账](implemented/design-0048-adaptive-memory-management.md#rank-ledger)已在 Cd AS6 单块核对，保留原授权。跨块、受限资源与选窗待验。见[历史实验去向](plans/plan-0024-adaptive-memory-management.md#8-排序与归并改进计划)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | Cd I AS6 大样本性能通过。Zn-67 [服务器中断恢复 3/3 通过](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#slurm-results)。AS3 独立全算与复用求解对照待完成。见[工作树复核](reviews/evidence-0132-angular-storage-closeout.md)和[归档前检查](plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#closeout)。 |
@@ -140,6 +140,12 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [SCF 稳定性结项审查](reviews/evidence-0121-scf-stability-closeout.md) | Plan 0034 的边界修正、合成回归、历史结果回放和生产验证范围。 |
 | [分窗角系数、串行预读和连续 LBL 核对](reviews/evidence-0132-angular-storage-closeout.md) | Plan 0023-1 前三项。GNU Release 63/63，通过中间量、Ge 跨布局、大文件和故障重建核对。记录 Zn-67 AS1–AS3 的分片、终态和未完成项。 |
 | [角系数分窗与离线统计](reviews/evidence-0131-angular-windowed-csc.md) | AS6 八种窗宽对比。作业 177 无外排，179 复用分片后 SCF 耗时缩短 35.54%，均在第 34 轮双收敛。含[默认值与迁移](reviews/evidence-0131-angular-windowed-csc.md#12-默认值与迁移)、[181 单层验收](reviews/evidence-0131-angular-windowed-csc.md#13-作业-181-默认值验收与-lbl-生产范围)和[182 的 Zn-67 相邻层复用与全算对照](reviews/evidence-0131-angular-windowed-csc.md#14-作业-182-zn-67-相邻层复用与全算对照)。 |
+| [Hamiltonian 首次写入与跨轮复用评估](reviews/evidence-0139-hamiltonian-first-write.md) | Plan 0024 P0-2。记录行号借还与窗口复用的本地回归，区分作业 209 的清零实测和跨轮保留的容量估算。后续测试暂缓。 |
+| [Cd AS6 作业 209 对照 203](reviews/evidence-0138-cd-as6-j3-reuse.md) | Plan 0024 P0-2。行号借还使 SCF 登记峰值减少 32.381 GiB。分窗复用减少分配，同时提高节点登记峰值。核对页驻留、缺页、实际读取、用时和终态字节。 |
+| [Cd AS6 作业 203 匿名页与缺页](reviews/evidence-0137-cd-as6-j3-pages.md) | Plan 0024 P0-2。作业 189 的 11 个目标 rank 首次热启动正残差未复现。核对缓存释放、行号复制与矩阵清零，区分进程、数组和全机交换证据。 |
+| [Cd AS6 作业 189 单块共存峰值](reviews/evidence-0136-cd-as6-j3-ledger.md) | Plan 0024 P0-2。3⁺ 块 48 rank，修正外部采样单位后核对窗口、缓存与求解器残差，区分首次和重复装配。两轮到上限。 |
+| [逐 rank 对象台账](reviews/evidence-0135-rank-memory-ledger.md) | Plan 0024 P0-2。分窗、预读、组表与 Davidson 合成检查，分开核对共存容量、扩容、映射、失败和待写入量。 |
+| [公共预算旁路与作业 176 回放](reviews/evidence-0134-budget-comparison.md) | Plan 0024 P0-2。串行与 MPI 约束对照、历史申报量与分阶段模型、实测数组和未标定边界。 |
 | [按矩阵位置直接写出角系数](reviews/evidence-0130-angular-position-order.md) | Plan 0024 的替代布局分析。作业 175 容量模型、两种求和的顺序和合成访存对照。 |
 | [Cd AS6 作业 175 与收缩预检复算](reviews/evidence-0129-cd-as6-hybrid-replay.md) | Plan 0024 四块混合封池实测、遍历写回、初始对角化后的误拒和隔离恢复条件。 |
 | [I12 临时排序流本机对照](reviews/evidence-0128-i12-local-io.md) | Plan 0024 生成期 A–F 和两组对齐对照，区分突发写入、排序后立即归并和强制写回。 |

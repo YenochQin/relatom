@@ -33,7 +33,7 @@ RelAtom 仅面向 Linux。本计划覆盖 `spin-angular`、`mcdhf`、`ci-solver`
 | `src/lib/mpi/mpi_memory_budget.f90` | 节点内协调、按作用域分配额度、全作业传播失败 | 不重复发放同一共享域的余量 |
 | 各业务模块 | 报告对象尺寸与寿命，选择允许的策略，实施分配、释放和计数 | 不各自解释 cgroup、SLURM 或重复计算同一份可用量 |
 
-目前共享的是采样、受检算术和授权接口。具体峰值仍由各业务路径建模，未实现统一的 rank 分配台账。
+各程序共享采样、受检算术和授权接口。生成、读者、收缩和矩阵的主要数组已使用[逐 rank 对象台账](#rank-ledger)。
 `pending` 是调用方申报的承诺，不能由此推断所有已分配未触页对象都已登记。
 
 ## 3. 设备与作业余量
@@ -110,6 +110,72 @@ deficit_s = max(0, mandatory_s - A_s)
 
 **算例。** 一个节点有 4 个 rank。节点可用 48 GiB，作业上限 64 GiB、当前已用 40 GiB，同范围有效余量为 24 GiB。若保留 50%、没有未兑现承诺、下一阶段还需新增 4 GiB，则弹性空间为 8 GiB，全员需求充足时各得 2 GiB。若仅一个 rank 的地址空间只允许再增加 512 MiB 弹性数组，其余三者各得 2.5 GiB。已有数组已经包含在 40 GiB 中。
 
+<a id="budget-comparison"></a>
+
+### 同一快照的预算对照
+
+基于 `28ca7ae` 增加的 [P0-2](../plans/plan-0024-adaptive-memory-management.md#7-公共层只统一观测核算和安全约束)
+仅在 `RELATOM_MEMORY_REPORT=detail` 下输出 `stage=budget_comparison`。
+[本地入口](../../src/lib/core/memory_settings.f90)复用本次采样，[MPI 组长](../../src/lib/mpi/mpi_memory_budget.f90)
+复用同一成员表、地址空间余量和逐级读取值。没有额外采样或集合通信。各行独立比较一个作用域。
+`owner`、`first_local_rank` 和 `depth` 区分同次协调的共享域、成员和同层兄弟组。重复轮次按日志顺序区分。
+若串行无法逐级解释采样器的汇总结果，另报 `cgroup_summary`。调度器只有配额时 `slurm` 行的余量未知。
+
+| 字段 | 解释 |
+| --- | --- |
+| `raw_room_B`、`headroom_B` | cgroup 分别按原始和估算工作集计算余量。主机和地址空间沿用同一读数 |
+| `pending_B`、`delta_B` | 调用方申报的旧承诺和必需新增量。串行暂未登记旧承诺，按现行 0 回放。MPI 对共享实物及承诺只在拥有者路径计一次，对每个映射分别计费 |
+| `old_source`、`old_reserve_B`、`old_deficit_B`、`old_elastic_B` | 对本行重放 3.2 的固定预留，尚未取各域交集、注水或应用上限。最终授权和回退看原节点行与应用行 |
+| `minimum_gap_B`、`margin_B` | 分别为 `pending + delta − H` 的正部和负部绝对值。前者是按申报量计算的缺口下界，后者是能容纳未覆盖开销的最大余额 |
+| `uncertainty_B`、`candidate_gap_B` | 未覆盖开销 U 及含 U 的缺口。生产尚未标定，两项均为 `unknown`。纯函数接受已知 U 供回放 |
+
+[对照函数](../../src/lib/core/memory_budget.f90)对地址映射超过有限余量报 `hard_shortfall`，对主机可用量或
+cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为前提。下界为零且 U 未知时为 `uncalibrated`。
+已知 U 才可得到 `within_model` 或仅因 U 超额的 `uncertainty_shortfall`。
+`unobserved`、`unlimited`、`invalid_requirements` 分别标记缺测、该级无限和需求非法或溢出。
+即使某一级无限，也要保留其他约束。实际分配失败仍由分配点报告。
+
+| 申报方 | 当前对照量与尚待核实的对象 |
+| --- | --- |
+| spin-angular | 块工作区和最低排序单位，MPI 空列只计工作区。分窗输入、字典、扩容副本和父层导入留给 P0-3。串行旧 `report` 路径不使用本次采样 |
+| MCDHF 收缩 | 流式回放工作区。组表和索引看应用授权与生命周期。串行已常驻输入直接按上限建表，未补采快照 |
+| MCDHF 和 CI 求解 | 各 rank 申报的阶段最大值及共享量。查询剩余额度的最大整数不计入。各 rank 峰值之和可能高于同步峰值 |
+| isotope | 固定归约组按实际槽数。MPI 索引按构造、发布各自尚待分配的量核算，发布时不重计已有构造数组 |
+| biorthtransform | MPI 仅查询弹性额度，必需增量为 0。串行无必需量申报。实际重建开销看分组暂存、计数排序与输出边界 |
+
+<a id="rank-ledger"></a>
+
+### 逐 rank 对象台账
+
+本次在 `28ca7ae` 及旁路对照基础上加入[对象记录](../../src/lib/core/memory_ledger.f90)。
+`RELATOM_MEMORY_REPORT=detail` 时由各进程主控线程写出 `memory stage=allocation`。
+台账不分配业务数组、不调用 MPI、不补采系统快照，也不向授权器写入任何额度。
+关闭详细报告时保留固定大小的记录字段，不产生事件。详细模式的输出开销须与性能测量隔离。
+
+每次运行按 rank 维护从 1 开始的 `seq`，`generation` 取本次对象申请序号，与分片代次、缓存代次分别解释。
+同名对象可同时存活。`block=0` 表示跨块或未指定块。私有对象由本 rank 拥有，共享窗口由共享域内 rank 0 拥有。
+
+| 事件 | 计费与证据 |
+| --- | --- |
+| `request → acquire / rollback` | 申请时记录上界，成功换成数组容量，失败撤销申请。按同一分配语句或同寿命数组组记账。无法观察到部分成功后立即回滚的中间峰值 |
+| `touch / reuse` | 在批量写入或边界记录有效量。窗结束后仍持有的输入、排序、目录和位置编码缓冲标记 `reuse`，释放不产生可复用额度。未观测的有效量保留 `unknown` |
+| `extend → retain / cancel` | 每块一个常驻载荷记录，逐窗追加解码容量，失败保留此前窗口。避免额外持有逐窗台账数组 |
+| `move / release` | 扩容由 `replaces` 指向旧代。新代分配到旧代释放之间两份均计费。`move_alloc` 保持新代身份，读者切块转移常驻结构时不复制计费。局部临时数组随作用域退出结束记录 |
+
+**未兑现承诺。** `reserved_B` 汇总申请中尚未确认的地址容量。成功分配后，仅显式声明的待写入字节进入
+台账 `pending_B`。按已确认写入的前缀扣减，同一前缀重复写入不重复扣减。释放时仍未确认的字节累计到
+`cancelled_pending_B`。未使用的排序额度、查询到的求解器余量和全部空闲容量都不自动转为承诺。
+该值反映软件写入边界。首次确认写入可能晚于实际触页，未逐页确认 RSS 或同域用量。它与
+`budget_comparison.pending_B` 分列，不能直接相加，也不能从已计费容量中再扣一次。
+
+**覆盖范围。** [分窗写者](../../src/apps/spin-angular/common/angular_window_writer.f90)记录输入、排序副本、字典、目录、编码段和标签，
+另计列结构、通道、系数缓冲、CSF 及[父层导入](../../src/apps/spin-angular/common/angular_window_prefix.f90)。
+[读者](../../src/lib/core/angular_window_storage.f90)记录索引、行号、常驻载荷和临时解码数组。
+[收缩](../../src/apps/mcdhf/common/angular_contractions.f90)记录组表、可选索引及扫描数组。
+串行和 MPI MCDHF 记录混合数组、矩阵、基向量和对角工作区，另含 [MPI Davidson](../../src/lib/mpi/mpi_davidson.f90) 的批向量等数组。
+尚未穷尽派生类型描述符、窗表、势系数增长、初猜及库内临时量，其他程序只覆盖执行到的共享代码。
+详见[合成验证](../reviews/evidence-0135-rank-memory-ledger.md)。
+
 ### SLURM 的保守基线
 
 **SLURM 作业余量未证实。** [配额解析](../../src/lib/core/memory_snapshot.f90)接受
@@ -150,8 +216,20 @@ deficit_s = max(0, mandatory_s - A_s)
 
 - 每个本地位置的行号占 4 B。待排序贡献每条含 int64 键、int32 窗内位置和 binary64 系数，合计 20 B。
   块字典的键和 slot 占 12 B/项，按分配容量计。扩容时旧数组仍然存活。
-- 每个窗在同一 rank 内稳定排序，合并字典后直接写目标的暂存分片。排序副本、字典增长、
-  窗目录和位置编码缓冲分别按实际同时存活的数组核算。窗结束后保留可复用的输入缓冲和字典。
+- 每个窗在同一 rank 内稳定排序。顺序扫描已有键和窗内各组，按首次发现次序填入 slot 和组长。
+  没有新键时直接编码目录。否则按组长倒序定位新键，原地向后归并。有效键数与分配容量分开，
+  容量不足时优先扩至原容量的 1.5 倍或所需项数中的较大值，受格式上限约束。若扩容重叠或
+  后续工作区无法保证，先回退到精确项数。写出时只取有效标签和 slot。
+- 令 `W` 为本地行号容量（至少 1），`A`、`S`、`D`、`Q` 分别为输入、排序、字典和目录字的容量，
+  `K` 为位置编码缓冲字节数。每次申请检查 `4W + 20A + 20S + 12D + 4Q + K + extra`。
+  `extra` 含新申请及同时存活的外部临时量，扩容时旧数组仍计费。窗间保留可复用的工作区，
+  排序缓冲按已遇到的最大记录数增长。[对象快照](../../src/apps/spin-angular/common/angular_lifetime.f90)
+  的 `arrays_B` 包含输入、排序、目录和位置编码缓冲。块结束在分配标签前释放后三项。
+- `4W + 63A + 24D` 只用于判断能否保留余量。它按最多 `A` 个组、`2A` 个目录字、`3A` 个编码字节
+  和新旧字典同时存在估算。余量不足时按当前窗的实际需求申请。输入增长前先释放装不下新窗的排序缓冲，
+  必要时释放其他空闲缓冲并收紧字典容量，再检查新旧输入重叠。父层尚待处理的 slot 不能提前收紧。
+  宽松额度下，大窗后的小窗可能保留更大的工作区，分配次数下降时共存峰值仍可能上升。
+  [多窗回归](../../test/test_window_reuse.py)核对分配次数、台账峰值和少 1 B 时的拒绝。
 - [LBL 导入](../../src/apps/spin-angular/common/angular_window_prefix.f90)会占用同一额度。
   父层列末端、slot 映射和段解码缓冲随导入释放。未满尾窗若还有后续新列，需和新增贡献共同排序。
 - 额度不足会报告请求量和获授量并停止，不自动变更窗宽。可在起始层降低指数或提高可用额度。
@@ -189,7 +267,13 @@ MPI [读者](../../src/apps/mcdhf/common/angular_reader_memory.f90)每次常驻�
 ### I5 · Hamiltonian 与 Davidson 分配前预检
 
 - 统一[串行 MCDHF](../../src/apps/mcdhf/serial/solve_hamiltonian_blocks.f90)、[MPI MCDHF](../../src/apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90) 和 [CI 串行](../../src/apps/ci-solver/serial/diagonalize_hamiltonian_block.f90)、MPI 对应分支的需求描述。先算矩阵装配峰值，再算求解峰值，二者以存活对象为准。
-- 对当前 MPI 稀疏矩阵，`n` 为当前块 CSF 数，`P` 为本地位置数，`L` 为本地列数。值和行号为 `12P`，全块偏移 `8(n+1)`，装配时另有本地列末端 `4(L+1)`。检查读取器自身缓存是否同时存在。不能把局部矩阵大小再除以 rank 数。
+- `n` 为当前块 CSF 数，`P` 为本地位置数，`L` 为本地列数。串行与 MPI 的 `mcdhf_sparse` 及残差评估
+  新增矩阵容量为 `8P + 8(n+1)`，包括值和全块偏移。MPI 装配时另有本地列末端 `4(L+1)`。
+  `ci_sparse` 仍自行分配伙伴行号，矩阵容量为 `12P + 8(n+1)`。本地位置数不再除以 rank 数。
+- MCDHF 先选块，再分配偏移。求解和残差评估期间，[读者](../../src/lib/core/angular_reader.f90)
+  通过 `move_alloc` 借出整型行号，台账令牌随数组移交，归还前禁止选块或关闭读者。
+  `reader_arrays_B` 始终包含这份 `4P`，`matrix_B` 只计新增矩阵数组，`borrowed_rows_B` 只标识借用量。
+  两条路径都先归还行号，再释放值和偏移。
 - 直接调用 [davidson_workspace_size](../../src/lib/core/solver_dimensions.f90)，与实际分配共用参数，不复制近似公式。返回零时沿用尺寸非法或溢出的失败语义。根数以实际求解范围为准，保留占位根，不能只数最终输出的能级。
 - 对照 [mpi_davidson](../../src/lib/mpi/mpi_davidson.f90) 的根进程完整子空间和工作 rank 的 `limit=0` 工作区。两者均计输入、乘积及诊断副本，根进程另计选择和整数工作数组。覆盖单 CSF、直接求解、冷启动、热启动、打包初猜和 LAPACK 临时工作区。
 - CI 分别评估稀疏、打包稠密和磁盘分支的矩阵、重启读取和向量空间。只作预检，不自动改变已有存储分支。若需新增切换另列数值验收。
@@ -200,7 +284,9 @@ MPI [读者](../../src/apps/mcdhf/common/angular_reader_memory.f90)每次常驻�
 估算后资源仍会变化，未知余量时记录缺测并保留原分配检查。矩阵分支、CSF、根范围和收敛参数不随余量改变。
 
 - [MCDHF 块预检](../../src/apps/mcdhf/common/mcdhf_solver_memory.f90)先检查混合数组及后续轮次的上一轮副本，
-  每块在装配前核算独立的读取器、稀疏矩阵、物理段和解码窗口。热启动使用已验证的完整向量集合，
+  每块取读者切块解码与矩阵装配的较大新增量。解码结束后才有矩阵偏移和 MPI 列末端。
+  装配、初猜、迭代和结果阶段按新块读者容量超出现有容量的部分计费，首次加载包括行号，
+  同块复用和串行预读不再追加。热启动使用已验证的完整向量集合，
   否则保留完整的冷初猜。单 CSF 跳过 Davidson。MPI 的诊断比较副本在更新混合系数前另行检查。
 - CI 在装配前检查描述符和行缓冲，取得实际存储量后在对角化前复核当前分支。串行迭代沿用稀疏或磁盘选择。
   [MPI CI](../../src/apps/ci-solver/mpi/diagonalize_hamiltonian_block.f90)的打包分支按本地循环列长度求和，
