@@ -48,7 +48,7 @@ OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 
 - `transform_asf_to_ls_serial` 保留原来的单线程直接变换循环。
 - `transform_ls_row` 完整计算一行 LS-CSF 的所有所选能级系数。每行保持原来的
-  jj-CSF 求和次序、`EPSNEW` 和角动量计算，不引入占据预筛或浮点归约。
+  jj-CSF 相对次序、阈值和角动量计算。串行和 OpenMP 按[结构零判据](../plans/plan-0023-6-jj2lsj-transformation-storage.md#structural-zeros)选择候选列，仍由单线程完成整行求和。
 - `transform_asf_to_ls` 用 OpenMP `parallel do` 动态分配批内各行。批次按原 LS 顺序提交，
   按原比较式累积权重并检查 `MINCOMP`；首个满足条件的行之后的预计算结果被丢弃，
   原有零尾部不写入。不同批次之间不提前提交或跨序执行截断判定。

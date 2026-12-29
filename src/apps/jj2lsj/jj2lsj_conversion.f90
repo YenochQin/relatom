@@ -3,6 +3,7 @@ module jj2lsj_conversion
     use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
     use jj2lsj_report, only: conversion_run
+    use jj2lsj_configurations, only: row_candidates, prepare_candidates
     use csf_progress, only: csf_progress_reporter
     use input_error_handling, only: flush_answer_prompt
     ! Module dependencies
@@ -12,6 +13,7 @@ module jj2lsj_conversion
     implicit none (type, external)
 
     ! Module interface
+    private :: row_candidates, prepare_candidates, finite_columns, needs_full_row
     private :: open_required_file, close_output
     private :: real64, write_line, conversion_run, csf_progress_reporter
     character(1), parameter, private :: orbital_letters(0:20) = [ &
@@ -117,6 +119,7 @@ module jj2lsj_conversion
 
     ! Derived types
     type, public :: csf_basis_ls
+        type(row_candidates) :: candidates
         ! Components
         integer :: ls_csf_count         ! Number of CSF in the basis.
         integer :: shell_count      ! Number of (nonrelativistic) shells.
@@ -164,7 +167,7 @@ module jj2lsj_conversion
     end type lsj_list
 
     ! Module state
-    type(asf_basis_ls), public :: asf_set_ls
+    type(asf_basis_ls), public, target :: asf_set_ls
     integer, private :: limit_omitted_weight, d_shell_label_convention
     integer,pointer:: jj_intermediate_two_j(:, :) ! xJ values
     real(real64) :: coefficient_threshold, max_omitted_percent
@@ -202,6 +205,36 @@ contains
         end do
     end subroutine collect_retained_csfs
 
+    ! Omitting a zero product must never hide Inf*0 or NaN*0.
+    logical function finite_columns(retained, levels) result(finite)
+        use eigenstate_expansions, only: csf_mixing_coefficients
+        use orbital_csf_basis, only: csf_count
+        use iso_fortran_env, only: int64
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        integer, intent(in) :: retained(:), levels(:)
+        integer :: level
+        integer(int64) :: offset, position
+
+        finite = .false.
+        if (.not. ieee_is_finite(coefficient_threshold)) return
+        if (coefficient_threshold < 0.0_real64) return
+        do level = 1, size(levels)
+            offset = (levels(level)-1_int64)*csf_count
+            do position = 1, size(retained, kind=int64)
+                if (.not. ieee_is_finite(csf_mixing_coefficients(offset+retained(position)))) return
+            end do
+        end do
+        finite = .true.
+    end function
+
+    ! A skipped +0 could turn a negative zero into +0. Replay before committing
+    ! that row, including exceptional results, with the original sequence of terms.
+    recursive logical function needs_full_row(amplitudes)
+        use, intrinsic :: ieee_arithmetic, only: ieee_class, ieee_negative_zero, ieee_is_finite, operator(==)
+        real(real64), intent(in) :: amplitudes(:)
+        needs_full_row = any(ieee_class(amplitudes) == ieee_negative_zero) .or. .not. all(ieee_is_finite(amplitudes))
+    end function
+
     ! Commit parallel rows in the same LS order as the scalar reference.
     subroutine transform_asf_to_ls(parity_reference_index,retained_csfs,selected_level_count,symmetry_block_index, &
         selected_global_levels,max_threads)
@@ -224,6 +257,10 @@ contains
         logical, allocatable :: batch_row_active(:)
         logical :: weight_target_reached
 
+        if (allocated(asf_set_ls%csf_set_ls%candidates%restricted)) then
+            if (.not. finite_columns(retained_csfs, selected_global_levels(symmetry_block_index,1:selected_level_count))) &
+                asf_set_ls%csf_set_ls%candidates = row_candidates()
+        end if
         if (max_threads <= 1) then
             call transform_asf_to_ls_serial(parity_reference_index,retained_csfs,selected_level_count, &
                 symmetry_block_index,selected_global_levels)
@@ -290,7 +327,9 @@ contains
 
         ! Arguments
         integer, intent(in) :: ls_csf_index, parity_reference_index
-        integer, intent(in) :: retained_csfs(:), batch_level_indices(:)
+        integer, intent(in) :: batch_level_indices(:)
+        integer, target, intent(in) :: retained_csfs(:)
+        integer, pointer :: columns(:)
         real(real64), intent(out) :: ls_amplitudes(:)
         logical, intent(out) :: row_matches_parity
 
@@ -305,15 +344,22 @@ contains
             (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. reference_parity_sign == -1)
         if (.not. row_matches_parity) return
         mixing_column_stride = csf_count
-        do retained_position = 1, size(retained_csfs, kind=int64)
-            jj_csf_index = retained_csfs(retained_position)
-            if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
-            transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-            do selection_index = 1,size(batch_level_indices)
-                level_mixing_offset = (batch_level_indices(selection_index)-1)*mixing_column_stride
-                ls_amplitudes(selection_index) = ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+ &
-                    level_mixing_offset)*transformation_coefficient
+        call asf_set_ls%csf_set_ls%candidates%select_columns(ls_csf_index, retained_csfs, columns)
+        do
+            ls_amplitudes = 0.0_real64
+            do retained_position = 1, size(columns, kind=int64)
+                jj_csf_index = columns(retained_position)
+                if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
+                transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
+                do selection_index = 1,size(batch_level_indices)
+                    level_mixing_offset = (batch_level_indices(selection_index)-1)*mixing_column_stride
+                    ls_amplitudes(selection_index) = ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+ &
+                        level_mixing_offset)*transformation_coefficient
+                end do
             end do
+            if (size(columns) == size(retained_csfs)) exit
+            if (.not. needs_full_row(ls_amplitudes)) exit
+            columns => retained_csfs
         end do
     end subroutine transform_ls_row
 
@@ -335,7 +381,8 @@ contains
 
         ! Arguments and local declarations
         integer, intent(in) :: parity_reference_index, selected_level_count,symmetry_block_index
-        integer, intent(in) :: retained_csfs(:)
+        integer, target, intent(in) :: retained_csfs(:)
+        integer, pointer :: columns(:)
         integer, intent(in) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
         integer      :: jj_csf_index, selection_index, level_index, ls_csf_index
         integer      :: weight_target_reached
@@ -352,18 +399,24 @@ contains
                 csf_parity_code(parity_reference_index) == 1) .or. &
                 (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. &
                 csf_parity_code(parity_reference_index) == -1)) then
-                ls_amplitudes = zero
-                do retained_position = 1, size(retained_csfs, kind=int64)
-                    jj_csf_index = retained_csfs(retained_position)
-                    if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
-                    transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-                    do selection_index = 1,selected_level_count
-                        level_index = selected_global_levels(symmetry_block_index,selection_index)
-                        level_mixing_offset = (level_index-1)*csf_count_int64
-                        ls_amplitudes(selection_index) =                                         &
-                            ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+level_mixing_offset)* &
-                                transformation_coefficient
+                call asf_set_ls%csf_set_ls%candidates%select_columns(ls_csf_index, retained_csfs, columns)
+                do
+                    ls_amplitudes = 0.0_real64
+                    do retained_position = 1, size(columns, kind=int64)
+                        jj_csf_index = columns(retained_position)
+                        if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
+                        transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
+                        do selection_index = 1,selected_level_count
+                            level_index = selected_global_levels(symmetry_block_index,selection_index)
+                            level_mixing_offset = (level_index-1)*csf_count_int64
+                            ls_amplitudes(selection_index) =                                         &
+                                ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+level_mixing_offset)* &
+                                    transformation_coefficient
+                        end do
                     end do
+                    if (size(columns) == size(retained_csfs)) exit
+                    if (.not. needs_full_row(ls_amplitudes)) exit
+                    columns => retained_csfs
                 end do
                 weight_target_reached = 1
                 do selection_index = 1,selected_level_count
@@ -917,6 +970,7 @@ contains
         type(asf_basis_ls), intent(inout) :: expansion
         integer :: ls_csf_index
         integer :: level_index
+        expansion%csf_set_ls%candidates = row_candidates()
         deallocate(expansion%csf_set_ls%shell)
         deallocate(expansion%csf_set_ls%parent)
         do ls_csf_index = 1, expansion%csf_set_ls%ls_csf_count, 1
@@ -2484,6 +2538,19 @@ contains
             end if
         end do
         if (next_ls_csf_index /= total_rows) error stop "JJ2LSJ incomplete LS basis"
+        ! Only prune when every mapped orbital is represented by the overlap kernel.
+        if (allocated(groups%occupation)) then
+            do jj_orbital_index = 1, orbital_count
+                ls_shell_index = orbital_shell(jj_orbital_index)
+                associate (parent => asf_set_ls%csf_set_ls%parent(ls_shell_index))
+                    if (jj_orbital_index /= parent%parent_minus .and. jj_orbital_index /= parent%parent_plus) exit
+                    if (parent%parent_minus /= 0 .and. parent%parent_plus /= 0 .and. &
+                        parent%parent_minus+1 /= parent%parent_plus) exit
+                end associate
+            end do
+            if (jj_orbital_index > orbital_count) call prepare_candidates(groups, &
+                asf_set_ls%csf_set_ls%closed_shell_count+1, asf_set_ls%csf_set_ls%candidates)
+        end if
         deallocate(representative_csfs%items)
         deallocate(ls_nl_codes);  deallocate(jj_nl_codes)
         deallocate(shell_two_quasispin);   deallocate(shell_term_indices);    deallocate(ls_occupations)

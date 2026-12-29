@@ -16,6 +16,7 @@ program coefficients
     use, intrinsic :: iso_fortran_env, only: real64, int64
     implicit none (type, external)
     type(conversion_run) :: run
+    character(32) :: option
     integer :: coefficient_output_unit
     integer :: counts(max_symmetry_blocks)
     integer, allocatable :: levels(:,:)
@@ -24,6 +25,7 @@ program coefficients
     integer(int64) :: stride
     real(real64) :: threshold, weight
 
+    call get_command_argument(1, option)
     call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
@@ -49,7 +51,11 @@ program coefficients
         call collect_retained_csfs(first, mask(first:last), retained_csfs)
         if (size(retained_csfs) /= count(mask == 1)) error stop "Wrong retained count"
         if (any(retained_csfs /= pack([(i, i=first,last)], mask(first:last) == 1))) error stop "Wrong retained indices"
-        call build_ls_basis(retained_csfs)
+        if (option == "--all-columns") then
+            call build_ls_basis(retained_csfs, 0_int64)
+        else
+            call build_ls_basis(retained_csfs)
+        end if
         allocate(asf_set_LS%asf(active_level_count))
         do i = 1,active_level_count
             allocate(asf_set_LS%asf(i)%eigenvector(asf_set_LS%csf_set_LS%ls_csf_count))

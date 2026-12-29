@@ -162,6 +162,49 @@ def vectors(raw: bytes) -> list[list[list[float]]]:
     return blocks
 
 
+def check_structural_zeros(root: Path, coefficients: Path) -> None:
+    def compare(work: Path, answers: str) -> list[list[float]]:
+        for threads, flags in ((1, ["--all-columns"]), (1, []), (4, [])):
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", JJ2LSJ_SERIAL="0")
+            subprocess.run([coefficients, *flags], cwd=work, env=env, input=answers, text=True,
+                           capture_output=True, timeout=30, check=True)
+            raw = (work / "coefficients.raw").read_bytes()
+            if flags:
+                expected = raw
+            else:
+                assert raw == expected, (work, answers, threads)
+        return vectors(expected)[0]
+
+    # 2p 3d 4s and 2p 3d 5s share a nontrivial 3d factor before the mismatch.
+    work = root / "late-mismatch"
+    prepare(work, "threshold", identity=True)
+    for mode in ("default", "full"):
+        assert compare(work, input_text(mode))[1][3] == 0.0
+
+    def cross_term(cutoff: float) -> float:
+        return compare(work, f"test\nn\nn\nn\ny\n1\n{cutoff!r}\n0.001\ny\ny\n1\n")[1][3]
+
+    # Derive the exact boundary from this build, not a rounded report.
+    value = cross_term(0.5)
+    assert -0.32 < value < -0.31
+    assert cross_term(abs(value)) == value
+    assert cross_term(math.nextafter(abs(value), 1.0)) == value
+    assert cross_term(math.nextafter(abs(value), 0.0)) == 0.0
+
+    # Signed-zero mixing entries and an active, nontrivial restricted group.
+    work = root / "signed-zeros"
+    prepare(work, "even", identity=True)
+    blocks = read_stream(work / "test.mix")
+    for block in blocks:
+        values = bytearray(block.coefficients)
+        for i in range(block.csf_count):
+            for j in range(i):
+                struct.pack_into("<d", values, 8 * (i * block.csf_count + j), -0.0)
+        block.coefficients = bytes(values)
+    write_stream(work / "test.mix", 2, 16, blocks, work / "test_desc.parquet")
+    compare(work, input_text("full"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -176,6 +219,7 @@ def main() -> None:
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
+        check_structural_zeros(root, coefficients)
         # Multiple 2D terms must retain their distinct seniority or Nielson-Koster suffixes.
         for case, default, seniority in (("d3", "12", "13"), ("d5", "123", "135")):
             for mode, suffixes in (("default", default), ("seniority", seniority)):
@@ -239,6 +283,11 @@ def main() -> None:
                 run(coefficients, scalar, mode, 4, force_serial=True)
                 expected = (scalar / "coefficients.raw").read_bytes()
                 assert expected
+                # Use the unindexed 4.1 path as a separate reference for every frozen fixture.
+                subprocess.run([coefficients, "--all-columns"], cwd=scalar, text=True, input=input_text(mode),
+                               env=dict(os.environ, OMP_NUM_THREADS="1", JJ2LSJ_PROFILE="0"), capture_output=True,
+                               timeout=30, check=True)
+                assert (scalar / "coefficients.raw").read_bytes() == expected, (case, mode, "full scan")
                 direct_digest.update(expected)
                 parsed = vectors(expected)
                 assert all(math.isfinite(x) for b in parsed for v in b for x in v)

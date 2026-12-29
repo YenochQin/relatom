@@ -77,6 +77,15 @@ partner sums, J and parity, growth and budget fallback. The last synthetic
 case gives the first group no allowed LS row and checks that the next group
 fills row one with the same quantum numbers with and without the index.
 
+The test driver accepts `--all-columns` to force the unindexed reference path.
+Each of the 12 frozen cases also checks its signed doubles against this path.
+[`threshold.c`](threshold.c) has two jj columns with the same 2p and 3d
+couplings followed by 4s or 5s. At the cutoff the old kernel retains a nonzero
+cross-configuration product. The regression derives the boundary from the
+unrounded coefficient and checks both adjacent binary64 values, default settings,
+zero omission and signed zeros. Candidate tests include a zero-row group, a
+shared prefix, interleaved columns, and directed rounding when supported.
+
 The postprocessing regression also checks optional `JJ2LSJ_PROFILE=1`, exact
 reported output sizes, serial versus parallel ASF ranking, and unchanged unique
 labels. `test.jj2lsj_ranking` compares against an independent insertion-sort

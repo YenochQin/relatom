@@ -1,6 +1,6 @@
 ! Block-local index for LS basis construction. Group order is first occurrence in jj order.
 module jj2lsj_configurations
-    use iso_fortran_env, only: int64
+    use iso_fortran_env, only: int64, real64
     use memory_settings, only: growth_room
     use csf_quantum_queries, only: csf_occupation, csf_parity_code, csf_total_j_code
     implicit none (type, external)
@@ -10,6 +10,15 @@ module jj2lsj_configurations
     integer(int64), parameter :: word = storage_size(0)/8, wide = storage_size(0_int64)/8
     integer(int64), parameter :: small_index_bytes = 64_int64*1024
 
+    type, public :: row_candidates
+        integer, allocatable :: members(:)
+        integer(int64), allocatable :: member_offset(:), row_offset(:)
+        logical, allocatable :: restricted(:)
+    contains
+        procedure :: select_columns
+    end type
+    public :: prepare_candidates
+
     type, public :: configuration_groups
         integer, allocatable :: occupation(:,:)     ! All shells, including the closed core.
         integer, allocatable :: column_group(:)     ! Indexed by position in retained_csfs.
@@ -18,6 +27,86 @@ module jj2lsj_configurations
         integer(int64) :: probes = 0
     end type
 contains
+    ! The first non-core shell has a special kernel, without the later occupation
+    ! check. Starting at the NEXT shell, find the first occupied shell (or end).
+    ! A unique position proves that every outside column mismatches before any
+    ! common occupied shell can leave a small nonzero product below the cutoff.
+    subroutine prepare_candidates(groups, first_shell, candidates)
+        type(configuration_groups), intent(inout) :: groups
+        integer, intent(in) :: first_shell
+        type(row_candidates), intent(out) :: candidates
+        integer :: group, shell, n, status
+        integer :: owner(size(groups%occupation,1)+1)
+
+        n = size(groups%row_offset)-1
+        if (n < 2 .or. first_shell >= size(groups%occupation,1)) return
+        owner = 0
+        do group = 1, n
+            do shell = first_shell+1, size(groups%occupation,1)
+                if (groups%occupation(shell,group) /= 0) exit
+            end do
+            ! Include groups without LS rows: their jj columns still contribute.
+            owner(shell) = merge(group, -1, owner(shell) == 0)
+        end do
+
+        ! Reuse the space released by the column-to-group map for the per-group flags.
+        deallocate(groups%column_group)
+        allocate(candidates%restricted(n), stat=status)
+        if (status /= 0) return
+        candidates%restricted = .false.
+        do shell = first_shell+1, size(owner)
+            group = owner(shell)
+            if (group <= 0) cycle
+            ! For occupation 0 or 1 the first kernel returns only zero or +/-one.
+            ! Larger occupations can invoke angular algebra before the mismatch.
+            if (groups%occupation(first_shell,group) > 1) cycle
+            if (groups%row_offset(group) == groups%row_offset(group-1)) cycle
+            candidates%restricted(group) = .true.
+        end do
+        if (.not. any(candidates%restricted)) then
+            deallocate(candidates%restricted)
+            return
+        end if
+        call move_alloc(groups%members, candidates%members)
+        call move_alloc(groups%member_offset, candidates%member_offset)
+        call move_alloc(groups%row_offset, candidates%row_offset)
+    end subroutine
+
+    ! Locate the first group ending at or after this one-based LS row. Equal
+    ! offsets represent empty groups. Both lists preserve the original jj order.
+    recursive subroutine select_columns(self, row, retained, columns)
+        use, intrinsic :: ieee_arithmetic, only: ieee_get_rounding_mode, ieee_round_type, ieee_nearest, &
+            ieee_support_rounding, ieee_support_underflow_control, ieee_get_underflow_mode, operator(==)
+        class(row_candidates), target, intent(in) :: self
+        integer, intent(in) :: row
+        integer, target, intent(in) :: retained(:)
+        integer, pointer, intent(out) :: columns(:)
+        integer :: low, high, mid
+        type(ieee_round_type) :: rounding
+        logical :: gradual
+
+        columns => retained
+        if (.not. allocated(self%restricted)) return
+        low = 1
+        high = size(self%restricted)
+        do while (low < high)
+            mid = low + (high-low)/2
+            if (self%row_offset(mid) < row) then
+                low = mid+1
+            else
+                high = mid
+            end if
+        end do
+        if (.not. self%restricted(low)) return
+        if (.not. ieee_support_rounding(ieee_nearest)) return
+        call ieee_get_rounding_mode(rounding)
+        if (.not. (rounding == ieee_nearest)) return
+        if (.not. ieee_support_underflow_control(0.0_real64)) return
+        call ieee_get_underflow_mode(gradual)
+        if (.not. gradual) return
+        columns => self%members(self%member_offset(low-1)+1:self%member_offset(low))
+    end subroutine
+
     subroutine shell_occupations(column, orbital_shell, occupation)
         integer, intent(in) :: column, orbital_shell(:)
         integer, intent(out) :: occupation(:)
