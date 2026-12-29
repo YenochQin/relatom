@@ -24,9 +24,16 @@ module transition_basis_blocks
 
     ! Indexed in first-request order. Only the current multipole owns an open unit.
     integer, parameter :: active = 0, forbidden = 1, excluded_by_option = 2
+    ! Zero-based, half-open bounds of one block in the final angular stream.
+    type, public :: angular_block_index
+        integer(int64) :: first = 0, after = 0
+        integer :: groups = 0, terms = 0
+    end type
+
     type :: multipole_run
         integer :: selection = forbidden
         logical, allocatable :: allowed(:,:)
+        type(angular_block_index), allocatable :: angular(:,:)
         logical :: local_hit = .false.
         integer :: unit = -1, written = 0
         integer(int64), allocatable :: counts(:)

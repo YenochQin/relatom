@@ -13,7 +13,6 @@ program transition_sort
     use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
         emit_transition_pair, sort_transition_angular_coefficients
     use transition_pair_staging, only: transition_batch_capacity
-    use transition_matrix_workspace, only: requested_multipole_count
     implicit none (type, external)
 
     integer :: i, j, status, keys(81)
@@ -37,7 +36,6 @@ program transition_sort
     if (status /= 0) error stop "final orbital allocation"
     initial_radial_orbitals%last_grid_index = 8
     final_radial_orbitals%last_grid_index = 8
-    requested_multipole_count = 2
     keys = [((i*radix+j,j=1,9),i=2,10)]
     call get_command_argument(1,mode)
     select case (mode)
@@ -86,7 +84,7 @@ contains
         integer :: capacity, disk_pairs
         type(stream_writer) :: output, scratch
         type(transition_block_counts) :: counts
-        integer :: unit, sorted, j, k, stride, head(4), groups, label, length, bra, ket
+        integer :: unit, sorted, j, k, stride, head(2), emitted_groups, groups, label, length, bra, ket
         integer :: pair_labels(size(labels))
         integer(int64) :: pair_bits(size(labels))
         integer :: rows(2,size(labels))
@@ -148,14 +146,14 @@ contains
             ! Bypass the writer's finite-value check to test replay of damaged data.
             write(unit,pos=17) ieee_value(0.0_real64,ieee_quiet_nan)
         end select
-        call sort_transition_angular_coefficients(counts,unit,output,total,.false.,2,3,zero_labels=skipped)
+        call sort_transition_angular_coefficients(counts,unit,output,total,.false.,2,3,emitted_groups,zero_labels=skipped)
         if (unit /= -1) close(unit)
         if (total /= count(labels/=0,kind=int64)) error stop "contribution count"
         if (skipped /= count(labels==0,kind=int64)) error stop "zero label count"
         call output%release_unit(sorted)
         call require_stream(output)
         read(sorted,pos=1) head,groups
-        if (any(head /= [2,3,10,2])) error stop "block header"
+        if (any(head /= [2,3]) .or. groups /= emitted_groups) error stop "block header"
         do k=1,size(keys)
             if (.not.any(labels==keys(k))) cycle
             read(sorted) label,length

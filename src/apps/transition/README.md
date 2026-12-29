@@ -19,6 +19,10 @@
 
 程序在探测角缓存或打开 CSV 前核对两侧混合文件和基组。[块目录](common/transition_basis_blocks.f90)根据总 J 三角条件、算符宇称和异 J 答案确定允许的块对。仍按多极逐个生成和收缩。某类型没有允许块对时，终端报告一次选择定则禁戒或选项筛空，保留该类型历史缓存。全部跳过时成功结束，不创建或覆盖 CSV。目录中的已有 CSV 可能属于上次运行。存在允许块对但没有谱线通过能隙或跃迁率筛选时，本轮 CSV 只有表头。
 
+## 单类型角缓存
+
+每个多极独立复用。调整请求顺序、增减其他类型或更改其他类型的异 J 限制，不会使当前类型失效。串行和 phase 共用相同布局。MPI 的进程数和 rank 都须匹配。命中前按块检查全片。旧格式或结构不符时只重算受影响的片。关闭保存后仍读取有效缓存，未命中只使用无名流，已有文件保持不变。升级后首次运行可能重建旧缓存。详见[二进制布局和检出边界](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。
+
 ## 跃迁 CSV
 
 唯一的跃迁参数文件是 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。列名和顺序与 RelAtom Kit 的
@@ -99,7 +103,7 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`transition_angular_cache.f90`](common/transition_angular_cache.f90) | 核对 [TRN--ANG](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 文件头中的基组摘要、多极代码、J 筛选及进程布局，并检查首块头、长度与完成标记。旧格式、截断或身份不符的角缓存会重算。 |
+| [`transition_angular_cache.f90`](common/transition_angular_cache.f90) | 核对 [TRN--ANG](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 版本 2 的单类型身份和有序轨道、分块、rank 布局。命中前检查全部块和文件尾。旧片与结构损坏片按保存选项重算。 |
 | [`radiative_line_strengths.f90`](common/radiative_line_strengths.f90) | 按多极阶、频率和上下能级简并度计算各规范的 A、gf 与 S，并应用跃迁率阈值。 |
 | [`transition_line_report.f90`](common/transition_line_report.f90) | 按发射方向写 CSV。相位入口在每条谱线的末两列记录带符号矩阵元。 |
 

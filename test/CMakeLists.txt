@@ -773,6 +773,10 @@ if(Python3_Interpreter_FOUND)
         set_tests_properties(biorthogonal_states_mpi PROPERTIES TIMEOUT 180 PROCESSORS 2)
     endif()
     if(TARGET biorthtransform AND TARGET transition AND TARGET transition_phase)
+        add_test(NAME transition_cache_serial COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_transition_cache.py $<TARGET_FILE:transition>
+            --reader $<TARGET_FILE:test.angular_stream>)
+        set_tests_properties(transition_cache_serial PROPERTIES TIMEOUT 180)
         add_test(NAME radiative_transitions_serial COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition>
             --reader $<TARGET_FILE:test.angular_stream>)
@@ -782,6 +786,10 @@ if(Python3_Interpreter_FOUND)
         set_tests_properties(radiative_transitions_serial radiative_transitions_phase PROPERTIES TIMEOUT 180)
     endif()
     if(TARGET biorthtransform_mpi AND TARGET transition_mpi AND MPIEXEC_EXECUTABLE)
+        add_test(NAME transition_cache_mpi COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_transition_cache.py $<TARGET_FILE:transition_mpi>
+            --reader $<TARGET_FILE:test.angular_stream> --mpiexec "${MPIEXEC_EXECUTABLE}")
+        set_tests_properties(transition_cache_mpi PROPERTIES TIMEOUT 180 PROCESSORS 2)
         add_test(NAME radiative_transitions_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_radiative_transitions.py $<TARGET_FILE:transition_mpi>
             --reader $<TARGET_FILE:test.angular_stream>

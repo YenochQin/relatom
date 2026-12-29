@@ -1,6 +1,7 @@
 module transition_angular_generation
     use, intrinsic :: iso_fortran_env, only: int64
     use binary_stream_writer, only: stream_writer, require_stream
+    use transition_angular_cache, only: read_angular_block, cutoff, open_cache, finish_cache
     use transition_pair_staging, only: transition_batch_capacity
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
@@ -31,7 +32,6 @@ contains
         use debug_output_settings,         only: angular_debug_flags
         use orbital_csf_basis, only: orbital_count
         ! Procedure interfaces
-        use transition_angular_cache, only: open_cache, finish_cache
         use calculation_input_defaults, only: angular_output_dump_flag
         use biorthogonal_state_files, only: report_cache_hits
 
@@ -50,9 +50,6 @@ contains
         integer, intent(in), optional :: process_layout(2)
         procedure(sum_angular_sort_counts), optional :: reduce_angular_counts
 
-        ! Local constants
-        real(real64), parameter :: cutoff = 1.0e-10_real64
-
         ! Local declarations
         integer :: storage_status
         integer :: coefficient_scratch_unit, batch_capacity
@@ -68,7 +65,7 @@ contains
             process_rank = process_layout(2)
         end if
         phase = "Transition "//op%name//" angular coefficients"
-        call open_cache(name,op,process_count,process_rank,run%unit,run%local_hit,output,run%path)
+        call open_cache(name,op,blocks,process_count,process_rank,run,output)
         ! One reduction per multipole, even if only workers had a cache miss.
         last_pair = 1 + size(blocks%initial) * size(blocks%final)
         allocate(run%counts(last_pair + process_count), source=0_int64)
@@ -90,8 +87,13 @@ contains
                     call scratch%release_unit(coefficient_scratch_unit)
                     call check_scratch()
                 end if
-                call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,run%counts(pair_index), &
-                    angular_debug_flags(2),initial_block_index,final_block_index,process_layout)
+                associate (entry => run%angular(initial_block_index,final_block_index))
+                    entry%first = output%tell()
+                    call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,run%counts(pair_index), &
+                        angular_debug_flags(2),initial_block_index,final_block_index,entry%groups)
+                    entry%terms = int(run%counts(pair_index))
+                    entry%after = output%tell()
+                end associate
                 if (coefficient_scratch_unit /= -1) then
                     close(coefficient_scratch_unit,iostat=storage_status)
                     if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
@@ -99,7 +101,7 @@ contains
                 call require_stream(output)
             end do
         end do
-        call finish_cache(output,run%unit)
+        call finish_cache(output,run%unit,op,blocks,process_count,process_rank)
         call report_sorted_coefficients(reduce_angular_counts)
 
     contains
@@ -195,82 +197,4 @@ contains
         end subroutine report_sorted_coefficients
     end subroutine prepare_angular_coefficients
 
-    subroutine read_angular_block(transition_angular_unit, initial_block, final_block, process_layout)
-        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        use grasp_parameters, only: orbital_index_radix
-        use transition_basis_blocks, only: transition_block
-        ! Module dependencies
-        use orbital_csf_basis, only: orbital_count
-        use transition_angular_cache, only: check_transition_allocation
-        use map_merged_orbitals_interface, only: valid_transition_orbitals
-        use transition_matrix_workspace, only: reserve_transition_groups, &
-            transition_coefficient_capacity, transition_angular_coefficients, transition_bra_csf_indices, &
-            transition_ket_csf_indices, transition_integral_count, &
-            transition_integral_coefficient_offsets, packed_transition_integral_labels, requested_multipole_count
-
-        ! Procedure interfaces
-        use resize_transition_integral_arrays_interface, only: resize_transition_integral_arrays
-        implicit none (type, external)
-
-        ! Arguments
-        integer, intent(in) :: transition_angular_unit
-        type(transition_block), intent(in) :: initial_block, final_block
-        integer, optional, intent(in) :: process_layout(2)
-
-        ! Local declarations
-        integer :: preceding_coefficient_count, status, header(4), layout(2), stored_integral_index, &
-            packed_integral_label, record_pair_count, record_pair_index, nbra, nket, group_count
-        preceding_coefficient_count = 0
-        nbra = initial_block%csfs
-        nket = final_block%csfs
-        read(transition_angular_unit,iostat=status) header
-        if (status /= 0) call fail_file_io("Read TRN--ANG block",status,"Truncated header")
-        if (any(header /= [initial_block%index,final_block%index,orbital_count,requested_multipole_count])) &
-            call fail_file_io("Read TRN--ANG block",1,"Unexpected block identity")
-        if (present(process_layout)) then
-            read(transition_angular_unit,iostat=status) layout
-            if (status /= 0) call fail_file_io("Read TRN--ANG layout",status,"Truncated rank layout")
-            if (any(layout /= process_layout)) call fail_file_io("Read TRN--ANG layout",1,"Unexpected rank")
-        end if
-        read(transition_angular_unit,iostat=status) group_count
-        if (status /= 0) call fail_file_io("Read TRN--ANG groups",status,"Missing group count")
-        if (group_count < 0 .or. group_count > orbital_count**2) &
-            call fail_file_io("Read TRN--ANG groups",1,"Invalid group count")
-        call reserve_transition_groups(group_count,status)
-        call check_transition_allocation(status)
-        do stored_integral_index = 1, group_count
-            read(transition_angular_unit,iostat=status) packed_integral_label, record_pair_count
-            if (status /= 0) call fail_file_io("Read TRN--ANG group",status,"Truncated group")
-            if (record_pair_count < 1 .or. record_pair_count > huge(0)-preceding_coefficient_count .or. &
-                record_pair_count > int(nbra,int64)*nket) call fail_file_io("Read TRN--ANG group",1,"Invalid count")
-            if (.not.valid_transition_orbitals(packed_integral_label/orbital_index_radix, &
-                mod(packed_integral_label,orbital_index_radix))) &
-                call fail_file_io("Read TRN--ANG group",1,"Invalid orbital label, mapping or radial endpoint")
-            packed_transition_integral_labels(stored_integral_index) = packed_integral_label
-            ! Read configuration pairs and coefficients for this integral
-            do while (record_pair_count + preceding_coefficient_count > transition_coefficient_capacity)
-                call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
-                    transition_angular_coefficients, transition_coefficient_capacity, 2, populated=preceding_coefficient_count)
-            end do
-            transition_integral_coefficient_offsets(stored_integral_index) = preceding_coefficient_count
-            read (transition_angular_unit,iostat=status) &
-                (transition_bra_csf_indices(record_pair_index + preceding_coefficient_count), &
-                transition_ket_csf_indices(record_pair_index + preceding_coefficient_count), &
-                transition_angular_coefficients(record_pair_index + preceding_coefficient_count),record_pair_index=1, &
-                    record_pair_count)
-            if (status /= 0) call fail_file_io("Read TRN--ANG pairs",status,"Truncated coefficients")
-            do record_pair_index=preceding_coefficient_count+1,preceding_coefficient_count+record_pair_count
-                if (transition_bra_csf_indices(record_pair_index) < 1 .or. transition_bra_csf_indices(record_pair_index) > nbra &
-                    .or. transition_ket_csf_indices(record_pair_index) < 1 &
-                    .or. transition_ket_csf_indices(record_pair_index) > nket &
-                    .or. .not.ieee_is_finite(transition_angular_coefficients(record_pair_index))) &
-                    call fail_file_io("Read TRN--ANG pairs",1,"Invalid index or nonfinite coefficient")
-            end do
-            preceding_coefficient_count = preceding_coefficient_count + record_pair_count
-        end do
-
-        ! Offsets count preceding coefficients. The final sentinel gives the end of the last group.
-        transition_integral_coefficient_offsets(group_count+1) = preceding_coefficient_count
-        transition_integral_count = group_count
-    end subroutine read_angular_block
 end module transition_angular_generation

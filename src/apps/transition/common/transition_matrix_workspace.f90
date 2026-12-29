@@ -13,10 +13,20 @@ module transition_matrix_workspace
     integer, allocatable :: transition_bra_csf_indices(:), transition_ket_csf_indices(:)
     integer :: transition_integral_count
     integer, allocatable :: transition_integral_coefficient_offsets(:), packed_transition_integral_labels(:)
-    integer :: requested_multipole_count
     logical :: transition_option_flags(10)
     integer :: initial_mixing_unit, final_mixing_unit
 contains
+    ! Allocation failures must abort the communicator before the next reduction.
+    subroutine check_transition_allocation(status,output)
+        use binary_stream_writer, only: stream_writer
+        use input_error_handling, only: fail_file_io
+        integer, intent(in) :: status
+        type(stream_writer), optional, intent(inout) :: output
+        if (status == 0) return
+        if (present(output)) call output%abort()
+        call fail_file_io("Transition angular workspace",status,"Cannot allocate array")
+    end subroutine
+
     ! The group count is known before any labels are read. Only the offsets
     ! need an extra element, including the zero sentinel for an empty block.
     subroutine reserve_transition_groups(groups, status)

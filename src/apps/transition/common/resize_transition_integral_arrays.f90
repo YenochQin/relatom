@@ -1,5 +1,5 @@
 module resize_transition_integral_arrays_interface
-    use transition_angular_cache, only: check_transition_allocation
+    use transition_matrix_workspace, only: check_transition_allocation
     implicit none (type, external)
 
     ! Module interface

@@ -1,0 +1,176 @@
+"""Check TRN--ANG v2 reuse and rejection on disposable Ni shards."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import shutil
+import struct
+import subprocess
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+
+from test_descriptor_pipeline import execute
+
+
+def replace_i32(raw: bytes, offset: int, value: int) -> bytes:
+    return raw[:offset] + struct.pack("<i", value) + raw[offset + 4:]
+
+
+def directories(raw: bytes) -> list[tuple[int, int, list[tuple[int, int]]]]:
+    """Locate every block and group without reading a Fortran object."""
+    assert raw[:8] == b"TRN--ANG" and struct.unpack_from("<i", raw, 8)[0] == 2
+    orbitals, ni, nf = struct.unpack_from("<3i", raw, 20)
+    pos = 192 + 16 * orbitals + 12 * (ni + nf)
+    blocks = []
+    for i in range(1, ni + 1):
+        for f in range(1, nf + 1):
+            start = pos
+            a, b, groups = struct.unpack_from("<3i", raw, pos)
+            assert (a, b) == (i, f)
+            pos += 12
+            entries = []
+            for _ in range(groups):
+                _, count = struct.unpack_from("<ii", raw, pos)
+                entries.append((pos, count))
+                pos += 8 + 16 * count
+            blocks.append((start, pos, entries))
+    assert raw[pos:] == struct.pack("<q8s", pos, b"TRN-DONE")
+    return blocks
+
+
+def corruptions(raw: bytes) -> Iterator[tuple[str, bytes]]:
+    """Use a correct footer even for structural changes to the payload."""
+    for field, offset in (
+        ("version", 8), ("convention", 12), ("radix", 16), ("orbitals", 20),
+        ("initial blocks", 24), ("final blocks", 28), ("multipole", 32), ("option", 36),
+        ("ranks", 40), ("rank", 44), ("cutoff", 48), ("tensor threshold", 56),
+        ("orbital n", 192), ("orbital kappa", 196), ("initial map", 200), ("final map", 204),
+    ):
+        yield field, raw[:offset] + bytes([raw[offset] ^ 1]) + raw[offset + 1:]
+    side = 192 + 16 * struct.unpack_from("<i", raw, 20)[0]
+    for j in (0, 4, 8):
+        yield "partition", replace_i32(raw, side + j, 0)
+
+    def sealed(body: bytes) -> bytes:
+        return body + struct.pack("<q8s", len(body), b"TRN-DONE")
+
+    blocks = directories(raw)
+    start, end, gs = next(b for b in blocks[2:-2] if len(b[2]) >= 2)
+    yield "missing block", sealed(raw[:start] + raw[end:-16])
+    yield "duplicate block", sealed(raw[:end] + raw[start:-16])
+    yield "missing last block", sealed(raw[:blocks[-1][0]])
+    yield "extra body", sealed(raw[:-16] + bytes(8))
+    yield "extra trailer", raw + b"x"
+    yield "truncation", raw[:-1]
+    yield "wrong block", replace_i32(raw, start + 4, 0)
+    yield "group count", replace_i32(raw, start + 8, 2**31 - 1)
+    first, second = gs[0][0], gs[1][0]
+    yield "duplicate label", raw[:second] + raw[first:first + 4] + raw[second + 4:]
+    yield "decreasing label", raw[:first] + raw[second:second + 4] + raw[first + 4:second] + raw[first:first + 4] + raw[second + 4:]
+    yield "invalid label", replace_i32(raw, first, -1)
+    yield "zero count", replace_i32(raw, first + 4, 0)
+    yield "oversized group", replace_i32(raw, first + 4, 2**31 - 1)
+    yield "bad initial row", replace_i32(raw, first + 8, 0)
+    yield "bad final row", replace_i32(raw, first + 12, 2**31 - 1)
+    for value in (float("inf"), float("nan")):
+        yield "nonfinite weight", raw[:first + 16] + struct.pack("<d", value) + raw[first + 24:]
+    longest, n = max((g for _, _, entries in blocks for g in entries), key=lambda x: x[1])
+    assert n > 1024
+    pair = longest + 8 + 1024 * 16
+    yield "out of order across pages", raw[:pair] + raw[pair - 16:pair - 8] + raw[pair + 8:]
+
+
+def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> None:
+    data = Path(__file__).resolve().parents[1] / "data"
+    for name in ("nucleus.nml", "test.wfn", "test.mix", "test_desc.parquet", "test_header.toml"):
+        shutil.copyfile(data / name, work / name)
+    ranks = 2 if launcher else 1
+    report = work / "test.test.mcdhf.transition.csv"
+
+    def run(request: str, hits: int, *, rebuilds: int = 0, save: bool = True, m1: str = "n") -> bytes:
+        prefix = "y\nn" if save else "n\nn\nn"
+        options = "".join((m1 if op == "M1" else "n") + "\n" for op in dict.fromkeys(request.split(",")) if op in ("M1", "E2"))
+        answers = f"{prefix}\ntest\ntest\n" + ("" if save else "n\n") + request + "\n" + options
+        execute(binary, work, answers + ("" if save else "n\n"), launcher, native=True)
+        stdout = (work / (binary.name + ".stdout")).read_text()
+        stderr = (work / (binary.name + ".stderr")).read_text()
+        assert stdout.count("Angular data read from file:") == hits, stdout
+        assert stderr.count("Rebuilding incompatible") == rebuilds, stderr
+        assert not list(work.rglob("*.cache.part*"))
+        return report.read_bytes()
+
+    # One operator alone, then in a different order with a duplicate and a forbidden type.
+    m1_lines = run("M1", 0)
+    m1_files = sorted(work.rglob("*.m1.angular.cache"))
+    assert len(m1_files) == ranks
+    snapshots = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in m1_files}
+    original = run("M1,E2", ranks)
+    files = sorted(work.rglob("*.e2.angular.cache"))
+    assert len(files) == ranks
+    for op, paths in ((1, m1_files), (2, files)):
+        for rank, path in enumerate(paths):
+            subprocess.run([reader, path, str(op), str(rank if launcher else -1), str(ranks)], check=True)
+    run("E2,E1,M1,E2", 2 * ranks)
+    assert not list(work.rglob("*.e1.angular.cache"))
+    with report.open(newline="") as stream:
+        order = [row["transition_type"] for row in csv.DictReader(stream)]
+    assert order == sorted(order) and set(order) == {"E2", "M1"}
+    assert run("M1", ranks, save=False) == m1_lines
+    assert run("M1,E2", 2 * ranks, save=False) == original
+    assert snapshots == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in m1_files}
+
+    shard = files[-1]
+    raw = shard.read_bytes()
+    shard.unlink()
+    assert run("M1,E2", 2 * ranks - 1, save=False) == original
+    assert not shard.exists()
+    shard.write_bytes(raw)
+    damaged = replace_i32(raw, 16, 216)
+    shard.write_bytes(damaged)
+    stamp = shard.stat().st_mtime_ns
+    assert run("M1,E2", 2 * ranks - 1, rebuilds=1, save=False) == original
+    assert shard.read_bytes() == damaged and shard.stat().st_mtime_ns == stamp
+    assert run("M1,E2", 2 * ranks - 1, rebuilds=1) == original
+    assert shard.read_bytes() == raw
+
+    if launcher:
+        other = files[0].stat().st_mtime_ns
+        # Change the first owned even row to the preceding odd row, in bounds and still ordered.
+        group = next(gs[0][0] for _, _, gs in directories(raw)[2:] if gs)
+        row, = struct.unpack_from("<i", raw, group + 8)
+        assert row >= 2 and row % 2 == 0
+        shard.write_bytes(replace_i32(raw, group + 8, row - 1))
+        assert run("M1,E2", 3, rebuilds=1) == original
+        assert files[0].stat().st_mtime_ns == other and shard.read_bytes() == raw
+        shard.unlink()
+        assert run("M1,E2", 3) == original
+        assert files[0].stat().st_mtime_ns == other and shard.read_bytes() == raw
+    else:
+        for case, bad in corruptions(raw):
+            shard.write_bytes(bad)
+            assert run("M1,E2", 1, rebuilds=1) == original, case
+            assert shard.read_bytes() == raw, case
+        # Structural validation cannot detect an arbitrary finite weight change.
+        group = next(gs[0][0] for _, _, gs in directories(raw) if gs)
+        bit = group + 16
+        changed = raw[:bit] + bytes([raw[bit] ^ 1]) + raw[bit + 1:]
+        shard.write_bytes(changed)
+        run("M1,E2", 2)
+        assert shard.read_bytes() == changed != raw
+        shard.write_bytes(raw)
+    stamp = shard.stat().st_mtime_ns
+    run("M1,E2", ranks, rebuilds=ranks, m1="y")
+    assert shard.read_bytes() == raw and shard.stat().st_mtime_ns == stamp
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--reader", type=Path, required=True)
+    parser.add_argument("--mpiexec")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="transition-cache-") as tmp:
+        regression(Path(tmp), args.binary.resolve(), args.reader.resolve(),
+                   [args.mpiexec, "-n", "2"] if args.mpiexec else [])

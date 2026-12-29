@@ -376,7 +376,9 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
             files = sorted(work.rglob(f"4.left.right.rtransition.{kind}.angular.cache"))
             assert len(files) == ranks
             for rank, path in enumerate(files):
-                subprocess.run([reader, path, code, str(rank if launcher else -1)], check=True)
+                subprocess.run(
+                    [reader, path, code, str(rank if launcher else -1), str(ranks), "strong"], check=True
+                )
 
     def repeat(message: str, count: int, restricted: bool = False, *, diagnostic: bool = False) -> None:
         assert transition(work, restricted=restricted) == strong
@@ -417,6 +419,21 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
         shard.write_bytes(damaged)
         repeat("Rebuilding incompatible", 1, diagnostic=True)
         assert shard.read_bytes() == original
+    # Both digest slots are valid hex but they identify the opposite direction.
+    swapped = original[:64] + original[128:192] + original[64:128] + original[192:]
+    assert swapped != original
+    shard.write_bytes(swapped)
+    repeat("Rebuilding incompatible", 1, diagnostic=True)
+    assert shard.read_bytes() == original
+    # Orbital 4 exists only on the final side. The in-range label (4,4)
+    # cannot refer to an initial radial function.
+    radix, orbitals, ni, nf = struct.unpack_from("<4i", original, 16)
+    label_offset = 192 + 16 * orbitals + 12 * (ni + nf) + 12
+    wrong_side = bytearray(original)
+    struct.pack_into("<i", wrong_side, label_offset, 4 * radix + 4)
+    shard.write_bytes(wrong_side)
+    repeat("Rebuilding incompatible", 1, diagnostic=True)
+    assert shard.read_bytes() == original
     shutil.copyfile(root / "donor" / shard.relative_to(work), shard)
     repeat("Rebuilding incompatible", 1, diagnostic=True)
     shard.write_bytes(shard.read_bytes()[:-8])

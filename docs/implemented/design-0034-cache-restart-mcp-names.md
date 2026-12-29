@@ -6,7 +6,7 @@
 | 用途 | 原文件名 | 现行文件名 | 复用和恢复条件 |
 | --- | --- | --- | --- |
 | 双正交一体角系数 | `S.TB` | `S.biorth.angular.cache` | 校验该侧的描述符摘要、基组尺寸、κ 分组、J 筛选和 rank 布局。 |
-| 辐射跃迁角系数 | `A.B.±nT` | `L.A.B.rtransition.eN.angular.cache` 或 `L.A.B.rtransition.mN.angular.cache` | 保留原路径中的初态名字节数 `L`，例如 `4.left.right.rtransition.e1.angular.cache`。校验有序的基组摘要、电或磁多极算符、J 筛选、现有块头及 rank 布局。 |
+| 辐射跃迁角系数 | `A.B.±nT` | `L.A.B.rtransition.eN.angular.cache` 或 `L.A.B.rtransition.mN.angular.cache` | 保留原路径中的初态名字节数 `L`，例如 `4.left.right.rtransition.e1.angular.cache`。按单类型身份核对基组、轨道、分块、算符和 rank 布局，消费前逐块验证。 |
 | 同位素位移角系数 | `S.IOB`、`S.ITB` | `S.isotope.one-body.angular.cache`、`S.isotope.two-body.angular.cache` | 校验基组摘要、一体或二体算符、轨道标签基数和筛选阈值。串行和 MPI 共用完整缓存。 |
 | jj–LSJ 变换 | `S.lsj.T`、`S.lsj.transform.cache` | — | 已移除磁盘缓存。[直接变换](../../src/apps/jj2lsj/README.md#零省略量输入迁移)忽略旧文件。 |
 | 串行 RCI 重启 | — | `S.rci.restart` | 核对 `RCI-SERL` 签名及 V3 基组身份，恢复原自能截止、核模型、哈密顿量选项、网格、径向轨道和稀疏矩阵。 |
@@ -58,18 +58,30 @@
 
 ### TRN--ANG
 
-[跃迁缓存](../../src/apps/transition/common/transition_angular_cache.f90)沿用原文件名。旧 `RADKT001`、身份不符或尾部不完整时按原保存选项重新生成。串行、相位和 MPI 共用布局。
+[跃迁缓存](../../src/apps/transition/common/transition_angular_cache.f90)沿用原文件名。版本 2 的身份只取决于本算符、两套有序基组和当前计算布局。其他多极的开关、请求顺序与数量不参与身份。普通串行和 phase 可共用，MPI 单秩与串行分开。旧 `RADKT001`、无版本的 152 B 头及其他不能确认兼容性的片按保存选项重算。升级时不要让旧二进制消费新缓存。
 
-| 顺序 | 字段 |
+下表按零基字节偏移列出小端布局。无填充，区间右端不含。除另注外整数为 int32。$O$ 为合并轨道数，$B_i,B_f$ 为两侧块数。
+
+| 偏移或顺序 | 字段与约束 |
 | --- | --- |
-| 文件头，152 字节 | `TRN--ANG`，初态和末态基组身份，有符号多极代码、异 J 筛选标志、进程数、rank。串行最后两项为 1、−1 |
-| 块对 | 初态块号、末态块号、轨道数、请求多极数。MPI 另写进程数和 rank。随后写积分组数，允许 0 |
-| 每组 | 打包轨道标签、项数，随后每项为块内初态 CSF 行号、末态 CSF 行号、系数，共 16 字节 |
-| 文件尾，16 字节 | 尾部之前的总字节数（int64），紧接 `TRN-DONE` 和 EOF |
+| [0,8) | ASCII `TRN--ANG` |
+| [8,32) | 格式版本 2、角张量约定版本 1、标签基数 R、$O,B_i,B_f$ |
+| [32,48) | 有符号多极代码、该类型异 J 限制 0 或 1、进程数、rank。串行为 1、−1，MPI 单秩为 1、0 |
+| [48,64) | 两个 binary64，依次为发射阈值和角张量内部容差。比较完整位模式 |
+| [64,192) | 初态、末态描述符 SHA-256，各 64 个十六进制 ASCII 字符 |
+| 192 起 | 合并轨道逐条写 n、κ、初态映射、末态映射，每条 16 B。映射为 0 表示该侧无此轨道 |
+| 轨道表之后 | 依次为初态、末态目录。每块写 $2J+1$、宇称符号、CSF 行数，共 12 B，不含能级数或能量 |
+| 各有序块对 | 初态块号、末态块号、积分组数 K，共 12 B。初态块外循环，末态块内循环。空块也写块头，K 为 0 |
+| 各组 | 严格递增的打包标签和正项数，共 8 B。随后交错写每项初态行、末态行、binary64 权重，每项 16 B |
+| 文件尾 | 尾部之前的总字节数（int64）、`TRN-DONE` 和 EOF，共 16 B |
 
-有符号多极代码为算符宇称乘以阶数。标签为初态轨道编号乘以构建时的 `orbital_index_radix` 加末态轨道编号。初态块为外循环，末态块为内循环，读到文件尾前 16 字节为止。长度检查不提供内容校验和。
+有符号代码为算符宇称乘以阶数。标签为合并空间的初态轨道编号乘以 R 加末态轨道编号。组内块局部行号从 1 开始，按初态行、末态行严格递增。MPI 按初态行循环分配。修改张量相位、筛选或其他影响生成的约定时应同步调整角张量约定版本。
 
-不保存时使用相同格式的临时流。另一个[排序前临时流](../../src/apps/transition/common/transition_angular_generation.f90)每个块对单独创建，无头尾。每个 CSF 对写块内初末行号、项数，随后依次写全部 int32 打包标签与全部 double 系数。每对为 `12 + 12n` B，直到 EOF。
+[探测与消费](../../src/apps/transition/common/transition_angular_cache.f90#L164)共用解析器。头部大小由已验证的运行态决定。命中前检查整片，记录每块的字节起止、K 和贡献数，校验标签的方向映射、径向终点、行号归属、顺序、有限性与载荷终点。可读的结构损坏按片重建，访问失败按 I/O 错误报告。关闭保存时仍可复用有效片，未命中只写相同格式的无名流。新写入的流在排序时记录边界，封存后核对身份和文件尾，读块时复核记录。未另行计算全片摘要，合法范围内的有限权重换位或改位可能无法检出。
+
+[独立 C 读者](../../test/angular_stream.c) · [恢复和损坏测试](../../test/test_transition_cache.py) · [版本迁移与测量](../reviews/evidence-0150-transition-cache-identity.md)
+
+[排序前的私有暂存](../../src/apps/transition/common/transition_pair_staging.f90)保持按 CSF 对写入，只在溢写时创建无名流。每对写块内两侧行号、项数、全部 int32 标签、全部 binary64 系数，共 `12 + 12n` B，无批头或文件尾。
 
 ### LSJ-TRAN
 

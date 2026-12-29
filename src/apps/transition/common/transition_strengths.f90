@@ -33,7 +33,7 @@ contains
         use transition_matrix_workspace, only: transition_coefficient_capacity, &
             transition_angular_coefficients, &
             transition_bra_csf_indices, transition_ket_csf_indices, transition_integral_coefficient_offsets, &
-            packed_transition_integral_labels, requested_multipole_count, &
+            packed_transition_integral_labels, &
             transition_multipole_rank, transition_multipole_type
         use selected_level_indices, only: final_level_indices, initial_level_indices
         use level_symmetry_metadata, only: final_level_parity_signs, initial_level_parity_signs, final_level_two_j_plus_one, &
@@ -75,9 +75,7 @@ contains
         call open_transition_mixing_pair(initial_mixing,final_mixing,paths,transition_csf_basis_ids, &
             same_initial_and_final_state)
         call build_directory(initial_mixing,final_mixing,blocks)
-        ! Keep the existing cache header field tied to the unique request list.
-        requested_multipole_count = size(requests)
-        allocate(runs(requested_multipole_count))
+        allocate(runs(size(requests)))
         do k = 1,size(requests)
             call select_blocks(requests(k),blocks,runs(k))
         end do
@@ -117,7 +115,7 @@ contains
                 final_mixing%current_block_index = 0
                 do final_block_index = 1,size(blocks%final)
                     call read_transition_mixing_coefficients(final_mixing,2)
-                    call read_angular_block(runs(k)%unit,blocks%initial(initial_block_index), &
+                    call read_angular_block(runs(k),blocks%initial(initial_block_index), &
                         blocks%final(final_block_index),process_layout)
                     if (runs(k)%allowed(initial_block_index,final_block_index)) then
                         call process_transition_block(same_initial_and_final_state,report_here,signed_elements,reduce_amplitudes)
@@ -180,7 +178,7 @@ contains
             end do
             close(runs(k)%unit)
             runs(k)%unit = -1
-            deallocate(runs(k)%counts)
+            deallocate(runs(k)%counts,runs(k)%angular)
         end do
         call close_inputs()
         if (allocated(packed_transition_integral_labels)) &

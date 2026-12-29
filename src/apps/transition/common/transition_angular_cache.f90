@@ -1,141 +1,322 @@
-! Cache one radiative multipole for an ordered pair of CSF bases.
+! One ordered pair of CSF bases, one multipole and one rank per angular stream.
 module transition_angular_cache
-    use, intrinsic :: iso_fortran_env, only: int64
-    use binary_stream_writer, only: stream_writer, stream_error, require_stream
-    use binary_stream_codec, only: check_native_input
+    use iso_fortran_env, only: int32, int64, real64, error_unit
+    use binary_stream_writer, only: stream_writer, require_stream
+    use binary_stream_codec, only: put_i32, put_f64, check_native_input, stream_error
     use input_error_handling, only: fail_file_io
     use angular_cache_encoding, only: require_angular_cache_encoding
-    use terminal_output, only: rank_prefix
-    use calculation_state_files, only: state_pair_output_path
-    use calculation_input_defaults, only: angular_output_dump_flag
     use orbital_csf_basis, only: orbital_count
-    use transition_basis_blocks, only: transition_csf_basis_ids
-    use transition_matrix_workspace, only: requested_multipole_count
+    use grasp_parameters, only: orbital_index_radix
+    use transition_basis_blocks, only: transition_csf_basis_ids, block_directory, transition_block, &
+        multipole_run, angular_block_index
+    use transition_matrix_workspace, only: check_transition_allocation
     use transition_multipoles, only: multipole
     implicit none (type, external)
     private
-    public :: open_cache, finish_cache, check_transition_allocation
+    public :: open_cache, finish_cache, read_angular_block, cutoff
 
-    ! 152-byte identity followed by block pairs, then the preceding byte count and completion tag.
+    ! Increment tensor_version if the angular conventions or selection rules change.
+    integer, parameter :: format_version = 2, tensor_version = 1
+    real(real64), parameter :: cutoff = 1.0e-10_real64
     character(8), parameter :: completion = "TRN-DONE"
     integer(int64), parameter :: trailer_bytes = 16
-    type :: transition_cache_key
-        character(8) :: signature = "TRN--ANG"
-        character(64) :: bases(2)
-        integer :: multipole, different_j, ranks, rank
-    end type
-
 contains
-    ! Allocation failures must abort the communicator before the next reduction.
-    subroutine check_transition_allocation(status,output)
-        integer, intent(in) :: status
-        type(stream_writer), optional, intent(inout) :: output
-        if (status == 0) return
-        if (present(output)) call output%abort()
-        call fail_file_io("Transition angular workspace",status,"Cannot allocate array")
-    end subroutine
+    ! Build only from validated live metadata. Compare the complete encoding,
+    ! including threshold bits, without trusting any on-disk dimension.
+    function cache_identity(op, blocks, ranks, rank) result(header)
+        use numeric_constants, only: angular_tolerance
+        use orbital_csf_basis, only: orbital_principal_n, orbital_kappa
+        use map_merged_orbitals_interface, only: merged_to_initial_orbital_index, merged_to_final_orbital_index
+        type(multipole), intent(in) :: op
+        type(block_directory), intent(in) :: blocks
+        integer, intent(in) :: ranks, rank
+        character(:), allocatable :: header
+        integer :: i, next, status
 
-    subroutine open_cache(names, op, ranks, rank, unit, available, output, path)
-        use, intrinsic :: iso_fortran_env, only: error_unit
+        allocate(character(192+16*orbital_count+12*(size(blocks%initial)+size(blocks%final))) :: header,stat=status)
+        call check_transition_allocation(status)
+        header(:8) = "TRN--ANG"
+        next = 9
+        call pack([format_version,tensor_version,orbital_index_radix,orbital_count,size(blocks%initial), &
+            size(blocks%final),op%code,merge(1,0,op%different_j),ranks,rank])
+        header(49:64) = put_f64(cutoff)//put_f64(angular_tolerance)
+        header(65:192) = transition_csf_basis_ids(1)//transition_csf_basis_ids(2)
+        next = 193
+        do i = 1,orbital_count
+            call pack([orbital_principal_n(i),orbital_kappa(i),merged_to_initial_orbital_index(i), &
+                merged_to_final_orbital_index(i)])
+        end do
+        call pack_side(blocks%initial)
+        call pack_side(blocks%final)
+    contains
+        subroutine pack(values)
+            integer, intent(in) :: values(:)
+            integer :: j
+            do j = 1,size(values)
+                header(next:next+3) = put_i32(values(j))
+                next = next+4
+            end do
+        end subroutine pack
+
+        subroutine pack_side(side)
+            type(transition_block), intent(in) :: side(:)
+            integer :: j
+            do j = 1,size(side)
+                call pack([side(j)%j_code,side(j)%parity,side(j)%csfs])
+            end do
+        end subroutine pack_side
+    end function cache_identity
+
+    subroutine open_cache(names, op, blocks, ranks, rank, run, output)
+        use iso_c_binding, only: c_null_char
+        use posix_services, only: check_target, stream_stored_size
+        use terminal_output, only: rank_prefix
+        use calculation_state_files, only: state_pair_output_path
+        use calculation_input_defaults, only: angular_output_dump_flag
         character(*), intent(in) :: names(2)
         type(multipole), intent(in) :: op
+        type(block_directory), intent(in) :: blocks
         integer, intent(in) :: ranks, rank
-        integer, intent(out) :: unit
-        logical, intent(out) :: available
+        type(multipole_run), intent(inout) :: run
         type(stream_writer), intent(inout) :: output
+        character(:), allocatable :: header
         type(stream_error) :: error
-        type(transition_cache_key) :: key, stored
-        character(8) :: marker
-        integer(int64) :: bytes, preceding_bytes
-        character(16) :: initial_name_length, multipole_rank
-        character :: multipole_kind
-        character(:), allocatable, intent(out) :: path
-        integer :: status, header(6), fields
+        character(16) :: initial_name_length
+        character(2) :: label
+        integer(int64) :: bytes
+        integer :: status
         logical :: exists
 
         call require_angular_cache_encoding()
-        key%bases = transition_csf_basis_ids
-        key%multipole = op%code
-        key%different_j = merge(1, 0, op%different_j)
-        key%ranks = ranks
-        key%rank = rank
-        ! Keep the length-prefixed cache path for existing caches.
-        write(initial_name_length, "(I0)") len_trim(names(1))
-        write(multipole_rank, "(I0)") op%rank
-        multipole_kind = merge("e", "m", op%electric)
-        path = state_pair_output_path(names(1), names(2), ".rtransition."//multipole_kind//trim(multipole_rank)// &
-            ".angular.cache", prefix=trim(initial_name_length)//".", create_directory=angular_output_dump_flag == 1)
-        inquire(file=path, exist=exists)
-        available = .false.
+        header = cache_identity(op,blocks,ranks,rank)
+        allocate(run%angular(size(blocks%initial),size(blocks%final)),stat=status)
+        call check_transition_allocation(status)
+        write(initial_name_length,"(i0)") len_trim(names(1))
+        label = merge("e","m",op%electric)//op%name(2:2)
+        run%path = state_pair_output_path(names(1),names(2),".rtransition."//label//".angular.cache", &
+            prefix=trim(initial_name_length)//".",create_directory=angular_output_dump_flag == 1)
+        inquire(file=run%path,exist=exists,iostat=status)
+        if (status /= 0) call fail_file_io("Locate transition cache",status,run%path)
+        run%local_hit = .false.
         if (exists) then
-            unit = -1
-            open(newunit=unit, file=path, status="old", action="read", form="unformatted", access="stream", &
-                iostat=status)
-            if (status /= 0) call fail_file_io("Open transition cache",status,path)
-            call require_angular_cache_encoding(unit)
-            inquire(unit=unit, size=bytes, iostat=status)
-            if (status == 0) then
-                if (bytes < 152 + 20 + trailer_bytes) status = 1
-            end if
-            if (status == 0) read(unit, pos=bytes-trailer_bytes+1, iostat=status) preceding_bytes, marker
-            if (status == 0) then
-                if (marker /= completion .or. preceding_bytes /= bytes-trailer_bytes) status = 1
-            end if
-            if (status == 0) read(unit, pos=1, iostat=status) stored
-            if (status == 0) then
-                available = stored%signature == key%signature .and. all(stored%bases == key%bases) .and. &
-                    stored%multipole == op%code .and. stored%different_j == key%different_j .and. &
-                    stored%ranks == ranks .and. stored%rank == rank
-            end if
-            if (available) then
-                ! MPI block headers contain two additional fields, including in single-rank runs.
-                fields = merge(6, 4, rank >= 0)
-                read(unit, iostat=status) header(:fields)
-                available = status == 0
-                if (available) available = all(header(:4) == [1, 1, orbital_count, requested_multipole_count])
-                if (available .and. rank >= 0) available = all(header(5:6) == [ranks, rank])
-            end if
-            if (available) then
-                read(unit, pos=1, iostat=status) stored
-                available = status == 0
-            end if
-            if (available) return
-            close(unit,iostat=status)
-            if (status /= 0) call fail_file_io("Close transition cache",status,path)
-            write(error_unit,*) rank_prefix(rank, ranks)// &
-                "Rebuilding incompatible or incomplete transition cache: ", path
+            ! Reject devices and directories before a stream read can block or mimic EOF.
+            status = stream_stored_size(run%path//c_null_char,bytes)
+            if (status /= 0) call fail_file_io("Inspect transition cache",status,run%path)
+            open(newunit=run%unit,file=run%path,status="old",action="read",form="unformatted",access="stream",iostat=status)
+            if (status /= 0) call fail_file_io("Open transition cache",status,run%path)
+            call probe_cache(run,blocks,header,ranks,rank)
+            if (run%local_hit) return
+            close(run%unit,iostat=status)
+            if (status /= 0) call fail_file_io("Close transition cache",status,run%path)
+            run%unit = -1
+            write(error_unit,*) rank_prefix(rank,ranks)// &
+                "Rebuilding incompatible or incomplete transition cache: ",run%path
+        else
+            ! INQUIRE can also report a missing path for an inaccessible parent.
+            status = check_target(run%path//c_null_char)
+            if (status /= 0) call fail_file_io("Locate transition cache",status,run%path)
         end if
-        ! Scratch and persistent files use the same angular record layout.
         if (angular_output_dump_flag == 1) then
-            call output%open_staged(path)
+            call output%open_staged(run%path)
         else
             call output%open_scratch()
         end if
-        call output%append(key%signature)
-        call output%append(key%bases(1))
-        call output%append(key%bases(2))
-        call output%append([key%multipole,key%different_j,key%ranks,key%rank])
-        call output%check_size(152_int64)
+        call output%append(header)
+        call output%check_size(len(header,kind=int64))
         call require_stream(output)
         call check_native_input(output%handle(),error)
         if (error%code /= 0) call output%fail(error%operation,error%message)
         call require_stream(output)
-    end subroutine
+    end subroutine open_cache
 
-    subroutine finish_cache(output,unit)
+    ! EOF or an invalid field means a miss. Other I/O failures are fatal.
+    logical function readable(status) result(ok)
+        integer, intent(in) :: status
+        ok = status == 0
+        if (.not.ok .and. .not.is_iostat_end(status)) &
+            call fail_file_io("Read transition cache",status,"TRN--ANG stream read failed")
+    end function readable
+
+    subroutine check_envelope(unit, header, limit, ok)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: header
+        integer(int64), intent(out) :: limit
+        logical, intent(out) :: ok
+        character(len(header)) :: stored
+        character(8) :: marker
+        integer(int64) :: bytes, preceding
+        integer :: status
+
+        ok = .false.
+        inquire(unit=unit,size=bytes,iostat=status)
+        if (status /= 0) call fail_file_io("Measure transition cache",status,"Cannot determine stream size")
+        limit = bytes-trailer_bytes
+        if (limit < len(header)) return
+        call require_angular_cache_encoding(unit)
+        read(unit,pos=1,iostat=status) stored
+        if (.not.readable(status)) return
+        if (stored /= header) return
+        read(unit,pos=limit+1,iostat=status) preceding,marker
+        if (.not.readable(status)) return
+        ok = preceding == limit .and. marker == completion
+    end subroutine check_envelope
+
+    subroutine probe_cache(run, blocks, header, ranks, rank)
+        type(multipole_run), intent(inout) :: run
+        type(block_directory), intent(in) :: blocks
+        character(*), intent(in) :: header
+        integer, intent(in) :: ranks, rank
+        integer(int64) :: pos, limit
+        integer :: i, f
+        logical :: ok
+
+        call check_envelope(run%unit,header,limit,ok)
+        if (.not.ok) return
+        pos = len(header,kind=int64)
+        do i = 1,size(blocks%initial)
+            do f = 1,size(blocks%final)
+                call parse_block(run%unit,blocks%initial(i),blocks%final(f),run%allowed(i,f),ranks,rank, &
+                    pos,limit,.false.,run%angular(i,f),ok)
+                if (.not.ok) return
+                pos = run%angular(i,f)%after
+            end do
+        end do
+        run%local_hit = pos == limit
+    end subroutine probe_cache
+
+    subroutine finish_cache(output, unit, op, blocks, ranks, rank)
         type(stream_writer), intent(inout) :: output
         integer, intent(out) :: unit
-        integer(int64) :: bytes
-        integer :: status
-        type(transition_cache_key) :: stored
+        type(multipole), intent(in) :: op
+        type(block_directory), intent(in) :: blocks
+        integer, intent(in) :: ranks, rank
+        integer(int64) :: bytes, limit
+        logical :: ok
 
         bytes = output%tell()
         call output%append(bytes)
         call output%append(completion)
         call output%finish_for_read(unit)
         call require_stream(output)
-        call require_angular_cache_encoding(unit)
-        read(unit,pos=1,iostat=status) stored
-        if (status /= 0) call fail_file_io("Reopen transition cache",status,"Unreadable header")
-    end subroutine
+        call check_envelope(unit,cache_identity(op,blocks,ranks,rank),limit,ok)
+        if (.not.ok .or. bytes /= limit) call fail_file_io("Reopen transition cache",1,"Invalid TRN--ANG header or trailer")
+    end subroutine finish_cache
+
+    subroutine read_angular_block(run, bra, ket, process_layout)
+        type(multipole_run), intent(in) :: run
+        type(transition_block), intent(in) :: bra, ket
+        integer, optional, intent(in) :: process_layout(2)
+        type(angular_block_index) :: actual
+        integer :: ranks, rank
+        logical :: ok
+
+        ranks = 1
+        rank = -1
+        if (present(process_layout)) then
+            ranks = process_layout(1)
+            rank = process_layout(2)
+        end if
+        associate (entry => run%angular(bra%index,ket%index))
+            call parse_block(run%unit,bra,ket,run%allowed(bra%index,ket%index),ranks,rank, &
+                entry%first,entry%after,.true.,actual,ok)
+            if (.not.ok) call fail_file_io("Read transition block",1,run%path)
+            if (actual%after /= entry%after .or. actual%groups /= entry%groups .or. actual%terms /= entry%terms) &
+                call fail_file_io("Changed transition block",1,run%path)
+        end associate
+    end subroutine read_angular_block
+
+    ! Walk the same records for probing and consumption. Only consumption can
+    ! grow the contraction workspace. Positions are zero-based byte offsets.
+    subroutine parse_block(unit, bra, ket, allowed, ranks, rank, first, limit, load, entry, ok)
+        use ieee_arithmetic, only: ieee_is_finite
+        use map_merged_orbitals_interface, only: valid_transition_orbitals
+        use resize_transition_integral_arrays_interface, only: resize_transition_integral_arrays
+        use transition_matrix_workspace, only: reserve_transition_groups, transition_coefficient_capacity, &
+            transition_angular_coefficients, transition_bra_csf_indices, transition_ket_csf_indices, &
+            transition_integral_count, transition_integral_coefficient_offsets, packed_transition_integral_labels
+        integer, intent(in) :: unit, ranks, rank
+        type(transition_block), intent(in) :: bra, ket
+        logical, intent(in) :: allowed, load
+        integer(int64), intent(in) :: first, limit
+        type(angular_block_index), intent(out) :: entry
+        logical, intent(out) :: ok
+        integer, parameter :: page_size = 1024
+        integer(int32) :: words(4,page_size)
+        integer :: status, header(3), label, previous, n, k, left, take, j, row, col, last_row, last_col, used
+        integer(int64) :: pos, max_pairs, owned
+        real(real64) :: weight
+
+        ok = .false.
+        if (limit-first < 12) return
+        read(unit,pos=first+1,iostat=status) header
+        if (.not.readable(status)) return
+        if (any(header(:2) /= [bra%index,ket%index])) return
+        if (header(3) < 0 .or. header(3) > orbital_count**2) return
+        if (.not.allowed .and. header(3) /= 0) return
+        owned = (int(bra%csfs,int64)+ranks-1-max(0,rank))/ranks
+        max_pairs = owned*ket%csfs
+        entry%first = first
+        entry%groups = header(3)
+        if (load) then
+            call reserve_transition_groups(entry%groups,status)
+            call check_transition_allocation(status)
+        end if
+        pos = first+12
+        previous = 0
+        used = 0
+        do k = 1,entry%groups
+            if (limit-pos < 8) return
+            read(unit,iostat=status) label,n
+            if (.not.readable(status)) return
+            pos = pos+8
+            if (label <= previous) return
+            if (.not.valid_transition_orbitals(label/orbital_index_radix,mod(label,orbital_index_radix))) return
+            if (n < 1 .or. n > max_pairs .or. n > huge(0)-used .or. n > (limit-pos)/16) return
+            previous = label
+            if (load) then
+                packed_transition_integral_labels(k) = label
+                transition_integral_coefficient_offsets(k) = used
+                do while (used+n > transition_coefficient_capacity)
+                    call resize_transition_integral_arrays(transition_bra_csf_indices,transition_ket_csf_indices, &
+                        transition_angular_coefficients,transition_coefficient_capacity,2,populated=used)
+                end do
+            end if
+            last_row = 0
+            last_col = 0
+            left = n
+            do while (left > 0)
+                take = min(left,page_size)
+                read(unit,iostat=status) words(:,:take)
+                if (.not.readable(status)) return
+                do j = 1,take
+                    row = words(1,j)
+                    col = words(2,j)
+                    if (row < 1 .or. row > bra%csfs .or. col < 1 .or. col > ket%csfs) return
+                    if (rank >= 0) then
+                        if (mod(row-1,ranks) /= rank) return
+                    end if
+                    if (row < last_row .or. (row == last_row .and. col <= last_col)) return
+                    last_row = row
+                    last_col = col
+                    weight = transfer(words(3:4,j),0.0_real64)
+                    if (.not.ieee_is_finite(weight)) return
+                    if (load) then
+                        transition_bra_csf_indices(used+j) = row
+                        transition_ket_csf_indices(used+j) = col
+                        transition_angular_coefficients(used+j) = weight
+                    end if
+                end do
+                used = used+take
+                pos = pos+16_int64*take
+                left = left-take
+            end do
+        end do
+        if (load) then
+            transition_integral_coefficient_offsets(entry%groups+1) = used
+            transition_integral_count = entry%groups
+        end if
+        entry%after = pos
+        entry%terms = used
+        ok = .true.
+    end subroutine parse_block
 end module transition_angular_cache

@@ -4,7 +4,7 @@ module sort_transition_angular_coefficients_interface
     use orbital_csf_basis, only: orbital_count
     use binary_stream_writer, only: stream_writer, require_stream
     use transition_pair_staging, only: pair_buffer
-    use transition_angular_cache, only: check_transition_allocation
+    use transition_matrix_workspace, only: check_transition_allocation
     implicit none (type, external)
     private
     public :: transition_block_counts, begin_transition_block, emit_transition_pair, sort_transition_angular_coefficients
@@ -70,24 +70,23 @@ contains
     end subroutine emit_transition_pair
 
     subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, print_details, &
-        initial_block_index, final_block_index, process_layout, zero_labels)
+        initial_block_index, final_block_index, group_count, zero_labels)
         use ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use map_merged_orbitals_interface, only: valid_transition_orbitals
-        use transition_matrix_workspace, only: requested_multipole_count
         type(transition_block_counts), intent(inout) :: counts
         integer(int64), intent(out) :: total
         integer, intent(in) :: coefficient_scratch_unit, initial_block_index, final_block_index
         type(stream_writer), intent(inout) :: output
         logical, intent(in) :: print_details
-        integer, optional, intent(in) :: process_layout(2)
+        integer, intent(out) :: group_count
         integer(int64), optional, intent(out) :: zero_labels
 
         type(integral_group), allocatable :: groups(:,:)
         integer, allocatable :: bra_rows(:), ket_rows(:)
         real(real64), allocatable :: weights(:)
-        integer :: labels(max_orbitals), bra, ket, n, j, a, b, status, group_count
+        integer :: labels(max_orbitals), bra, ket, n, j, a, b, status
         real(real64) :: coefficients(max_orbitals)
         integer(int64) :: first, last, position, pair, prefix, replayed, skipped
         character(160) :: message
@@ -146,9 +145,7 @@ contains
         call counts%staging%finish_replay(coefficient_scratch_unit,output)
         if (replayed /= total .or. skipped /= counts%skipped) call reject("Inconsistent scratch counts")
 
-        call output%append([initial_block_index,final_block_index,orbital_count,requested_multipole_count])
-        if (present(process_layout)) call output%append(process_layout)
-        call output%append(group_count)
+        call output%append([initial_block_index,final_block_index,group_count])
         call require_stream(output)
         if (total == 0) return
         if (print_details) then
