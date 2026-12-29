@@ -84,7 +84,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0024 · 按程序与阶段管理内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 分窗 CSC 已投产。[公共预算旁路对照](implemented/design-0048-adaptive-memory-management.md#budget-comparison)和[逐 rank 台账](implemented/design-0048-adaptive-memory-management.md#rank-ledger)已在 Cd AS6 单块核对，保留原授权。跨块、受限资源与选窗待验。见[历史实验去向](plans/plan-0024-adaptive-memory-management.md#8-排序与归并改进计划)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
-| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成至 C2。按 CSF 对有界暂存，按需溢写并单遍回放。C3、联合生成及 Zn 完整规模验收待做。 |
+| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成至 C3。等预算对照后保留按 CSF 对有界暂存。联合生成、最终角流布局对照及 Zn 完整规模验收待做。 |
 | [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 已完成第 4.4 节，34 组逐位对照及提前停止边界通过。第 5 节待实施，先核查 f⁶ 项表及 f⁸ 对应，再分步评估工作区和角向系数复用。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
@@ -96,6 +96,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [跃迁暂存布局与固定轨迹对照](reviews/evidence-0147-transition-staging-layouts.md) | Plan 0023-3 C3。按对和逐贡献四列的等预算对照、A2 逐位复核、C2 计时与分页回读对照。 |
 | [跃迁有界暂存与按需溢写](reviews/evidence-0146-transition-pair-staging.md) | Plan 0023-3 C2。不同容量下的落盘前缀、内存尾批、A2 逐位复核及 C1 性能对照。 |
 | [跃迁发射计数与单遍回读](reviews/evidence-0145-transition-emission-counts.md) | Plan 0023-3 C1。保持暂存格式，按 A2 逐位验证并与 B 交替计时。 |
 | [跃迁稳定计数排序](reviews/evidence-0144-transition-stable-sort.md) | Plan 0023-3 B。Ni 串行首次保存含读排序缩短 51.77%，端到端缩短 17.72%。 |

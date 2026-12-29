@@ -1,8 +1,8 @@
 # Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率
 
-2026-12-19 制定，初次复核版本 `aa5029ad`。本次按 RelAtom `e7bfd38` 复核三个入口及共享库，核对 Workflows `94a9e76`、Kit `72f0cf2` 的消费路径。以下将现行格式、源码推导、待验证风险和拟实施方案分开记录。2026-12-29 按 `572a8c7` 完成[替代输入的原版冻结与数值复核](../reviews/evidence-0141-transition-baseline-bessel.md)。同日按 `1379f84` 加工作树补丁完成 [A1 修复与 A2 冻结](../reviews/evidence-0142-transition-bessel-a2.md)。[A3 分段计时](../reviews/evidence-0143-transition-a3-profile.md)已按冻结的 A2 完成 GNU 单节点测量。[B 稳定计数排序](../reviews/evidence-0144-transition-stable-sort.md)已完成同布局逐位验证与 A3 对照。[C1 发射时计数](../reviews/evidence-0145-transition-emission-counts.md)已完成，暂存仍按对写入，[C2 有界暂存](../reviews/evidence-0146-transition-pair-staging.md)已完成，C3 待实施。
+2026-12-19 制定，初次复核版本 `aa5029ad`。本次按 RelAtom `e7bfd38` 复核三个入口及共享库，核对 Workflows `94a9e76`、Kit `72f0cf2` 的消费路径。以下将现行格式、源码推导、待验证风险和拟实施方案分开记录。2026-12-29 按 `572a8c7` 完成[替代输入的原版冻结与数值复核](../reviews/evidence-0141-transition-baseline-bessel.md)。同日按 `1379f84` 加工作树补丁完成 [A1 修复与 A2 冻结](../reviews/evidence-0142-transition-bessel-a2.md)。[A3 分段计时](../reviews/evidence-0143-transition-a3-profile.md)已按冻结的 A2 完成 GNU 单节点测量。[B 稳定计数排序](../reviews/evidence-0144-transition-stable-sort.md)已完成同布局逐位验证与 A3 对照。[C1 发射时计数](../reviews/evidence-0145-transition-emission-counts.md)已完成，暂存仍按对写入，[C2 有界暂存](../reviews/evidence-0146-transition-pair-staging.md)已完成。[C3 等预算布局对照](../reviews/evidence-0147-transition-staging-layouts.md)后保留 C2 按对暂存。D 尚未实施。
 
-**已完成的范围。** 2026-12-25 完成[无 Fortran 记录标记的二进制流和 TRN--ANG 的 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md#L61) 接入公共缓冲写入器、暂存按对分列、单文件发布和消费端边界检查。现有 [C 读者](../../test/angular_stream.c#L52) 检查最终缓存的特定夹具。**排序前的按对暂存和排序后的按标签缓存都仍需评估数据结构。** C 可解码、写入有缓冲及文件能发布，均不能证明布局适合当前访问模式。
+**已完成的范围。** 2026-12-25 完成[无 Fortran 记录标记的二进制流和 TRN--ANG 的 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md#L61) 接入公共缓冲写入器、暂存按对分列、单文件发布和消费端边界检查。现有 [C 读者](../../test/angular_stream.c#L52) 检查最终缓存的特定夹具。**排序前的暂存已完成结构对照，排序后的按标签缓存仍待 F 阶段评估。** C 可解码、写入有缓冲及文件能发布，均不能证明布局适合当前访问模式。
 
 **目标。** 消除链尾搜索和计数回读，同一初末态一次指定全部多极，每个需要生成的块对只遍历一轮本 rank 的 CSF 对，共享占据检查与耦合准备。按类型分写报告，独立恢复缓存分片。两种二进制数据各自做结构对照，分别决定是否更换布局，保留数值次序。
 
@@ -54,6 +54,8 @@ MPI 按初态块内行循环分派。初末行号均从本块的 1 开始，允�
 | 按贡献建立 `i,f,p,t` 四列批缓冲 | $20N$ | 单项转移多时省去对头计数，便于连续散布。多项重复行号，须按原序恢复对边界 |
 
 两者之差为 $8N-12P$ B。$P>0$ 时，平均每对超过 1.5 项就会使四列载荷更大。单项对分别为 24 和 20 B，双项对分别为 36 和 40 B。另计批头、尾批、续段及对边界开销。实测记录每对项数分布、单项比例、批次数和序列化成本，优先选一种可维护的表示。仅凭理论交点不引入逐块多格式切换。
+
+[C3 实测](../reviews/evidence-0147-transition-staging-layouts.md)中，Ni M1/E2 平均每对 1.316 项，四列累计载荷少 5.28%。默认 192 KiB 下两者均无溢写，四列没有稳定的端到端收益。部分溢写时四列回放较快，同一按对字节流改为分页回读也能获得该收益。保留完整对边界和现有读取路径。若代表性大块频繁溢写，先单独评估按对分页回读。
 
 ### 2.2 排序后角流 · 按积分标签归组，供能级对复用
 
@@ -127,7 +129,10 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 <a id="stage-c2"></a>
 
 - [x] **C2** [有界按对暂存](../../src/apps/transition/README.md#pair-staging)默认 192 KiB/进程，保留完整对头、标签和权重。只在首次溢写时创建私有 scratch，先回放已落盘前缀，再回放内存尾批。核对 P、N、零标签、两段边界、精确长度和组末游标。[证据 0146](../reviews/evidence-0146-transition-pair-staging.md)记录 A2 逐位复核和 C1 配对计时。
-- [ ] **C3** 按第 2.1 节固定发射轨迹和相同字节预算，对比按对和逐贡献批布局。覆盖全驻留、部分及全部溢写、容量 1、恰好满批、多一项、末批不足、单对跨三批、矩形块与空 rank。用独立解码器检查测试导出的私有流样例，逐对恢复边界、行号、标签和系数位。报告实际批头与载荷、内存拷贝、回放次数、暂存盘量和端到端耗时。生产路径无需持久保存此流。
+
+<a id="stage-c3"></a>
+
+- [x] **C3** 固定 A2 发射轨迹，在相同字节预算下对照按对和逐贡献四列布局。覆盖全驻留、部分及全部溢写、容量 1、恰好满批、多一项、末批不足、单对跨三批、矩形块与空 rank。独立解码私有流，逐对恢复边界、行号、标签和系数位。[证据 0147](../reviews/evidence-0147-transition-staging-layouts.md)记录批头、载荷、逻辑拷贝、回放、临时盘量与 C2 配对计时。保留 C2 单一布局和默认容量，试验版仅归档。
 
 #### 容量和授权边界
 
