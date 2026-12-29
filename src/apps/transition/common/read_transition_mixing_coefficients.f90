@@ -1,4 +1,6 @@
 module read_transition_mixing_coefficients_interface
+    use input_error_handling, only: fail_file_io
+    use iso_fortran_env, only: int64, real64
     implicit none (type, external)
 
     ! Module interface
@@ -15,12 +17,17 @@ contains
         character(*), intent(in) :: basis_ids(2)
         logical, intent(in) :: same_state
 
-        call open_mixing_input(initial, paths(1)%mixing, basis_ids(1))
+        integer :: status
+        character(:), allocatable :: message
+
+        call open_mixing_input(initial,paths(1)%mixing,basis_ids(1),status,message)
+        if (status /= 0) call fail_file_io("Open initial mix",status,message)
         if (same_state) then
             ! Independent block cursors use positional reads on the same connected unit.
             final = initial
         else
-            call open_mixing_input(final, paths(2)%mixing, basis_ids(2))
+            call open_mixing_input(final,paths(2)%mixing,basis_ids(2),status,message)
+            if (status /= 0) call fail_file_io("Open final mix",status,message)
         end if
     end subroutine open_transition_mixing_pair
 
@@ -41,51 +48,37 @@ contains
         type(mixing_file), intent(inout) :: input_file
         integer , intent(in) :: basis_side_code
 
-        ! Local declarations
-        integer :: storage_status
-        integer :: mixing_block_index, block_two_j_plus_one, block_parity_sign
-
         if (basis_side_code == 1) then
-            call next_mixing_block(input_file, mixing_block_index, initial_csf_count, initial_level_count, &
-                block_two_j_plus_one, block_parity_sign)
-            allocate(initial_shifted_eigenvalues(initial_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate initial_shifted_eigenvalues"
-            allocate(initial_csf_mixing_coefficients(initial_csf_count*initial_level_count), stat=storage_status)
-            if (storage_status /= 0) &
-                error stop "read_transition_mixing_coefficients: cannot allocate initial_csf_mixing_coefficients"
-            allocate(initial_level_indices(initial_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate initial_level_indices"
-            allocate(initial_level_two_j_plus_one(initial_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate initial_level_two_j_plus_one"
-            allocate(initial_level_parity_signs(initial_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate initial_level_parity_signs"
-            initial_level_two_j_plus_one(:initial_level_count) = block_two_j_plus_one
-            initial_level_parity_signs(:initial_level_count) = block_parity_sign
-            call read_mixing_levels(input_file, initial_level_indices, initial_hamiltonian_energy_shift, &
-                initial_shifted_eigenvalues)
-            call read_mixing_vectors(input_file, initial_csf_mixing_coefficients, initial_csf_count)
-
+            call read_side(initial_csf_count,initial_level_count,initial_level_indices,initial_level_two_j_plus_one, &
+                initial_level_parity_signs,initial_hamiltonian_energy_shift,initial_shifted_eigenvalues, &
+                initial_csf_mixing_coefficients)
         else
-
-            call next_mixing_block(input_file, mixing_block_index, final_csf_count, final_level_count, block_two_j_plus_one, &
-                block_parity_sign)
-            allocate(final_shifted_eigenvalues(final_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate final_shifted_eigenvalues"
-            allocate(final_csf_mixing_coefficients(final_csf_count*final_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate final_csf_mixing_coefficients"
-            allocate(final_level_indices(final_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate final_level_indices"
-            allocate(final_level_two_j_plus_one(final_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate final_level_two_j_plus_one"
-            allocate(final_level_parity_signs(final_level_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_transition_mixing_coefficients: cannot allocate final_level_parity_signs"
-            final_level_two_j_plus_one(:final_level_count) = block_two_j_plus_one
-            final_level_parity_signs(:final_level_count) = block_parity_sign
-            call read_mixing_levels(input_file, final_level_indices, final_hamiltonian_energy_shift, &
-                final_shifted_eigenvalues)
-            call read_mixing_vectors(input_file, final_csf_mixing_coefficients, final_csf_count)
+            call read_side(final_csf_count,final_level_count,final_level_indices,final_level_two_j_plus_one, &
+                final_level_parity_signs,final_hamiltonian_energy_shift,final_shifted_eigenvalues, &
+                final_csf_mixing_coefficients)
         end if
+    contains
+        subroutine read_side(csfs,levels,indices,j_codes,parities,shift,energies,coefficients)
+            integer, intent(out) :: csfs, levels
+            integer, pointer, intent(out) :: indices(:), j_codes(:), parities(:)
+            real(real64), intent(out) :: shift
+            real(real64), pointer, intent(out) :: energies(:), coefficients(:)
+            integer :: block, j_code, parity, status
+            integer(int64) :: entries
+            character(:), allocatable :: message
 
-        return
+            call next_mixing_block(input_file,block,csfs,levels,j_code,parity,status)
+            if (status /= 0) call fail_file_io("Advance transition mix",status,"Missing block")
+            entries = int(csfs,int64)*levels
+            if (entries > huge(0)) call fail_file_io("Read transition mix",1,"Level offset capacity exceeded",block)
+            allocate(energies(levels),coefficients(entries),indices(levels),j_codes(levels),parities(levels),stat=status)
+            if (status /= 0) call fail_file_io("Allocate transition mix",status,"Insufficient memory",block)
+            j_codes = j_code
+            parities = parity
+            call read_mixing_levels(input_file,indices,shift,energies,status,message)
+            if (status /= 0) call fail_file_io("Read transition levels",status,message,block)
+            call read_mixing_vectors(input_file,coefficients,csfs,status,message)
+            if (status /= 0) call fail_file_io("Read transition vectors",status,message,block)
+        end subroutine read_side
     end subroutine read_transition_mixing_coefficients
 end module read_transition_mixing_coefficients_interface

@@ -4,7 +4,7 @@ module transition_pair_staging
     use binary_stream_writer, only: stream_writer, require_stream
     implicit none (type, external)
     private
-    public :: transition_batch_capacity, pair_buffer
+    public :: transition_batch_capacity, pair_buffer, spill_buffer_bytes
 
     ! One single-term record occupies six 32-bit words. Keep complete pairs
     ! in the tail, without padding between the labels and binary64 weights.

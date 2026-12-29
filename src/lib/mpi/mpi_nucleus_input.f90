@@ -1,4 +1,5 @@
 module mpi_nucleus_input
+    use mpi_io_errors, only: check_mpi_status
     implicit none (type, external)
 
     ! Module interface
@@ -22,15 +23,22 @@ contains
         if (mpi_rank == 0) call read_nucleus_data (nucleus_file_path, abort_input_mpi)
 
         call mpi_bcast (nuclear_charge,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_charge")
         call mpi_bcast (nuclear_mass_in_electron_masses,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_mass_in_electron_masses")
         call mpi_bcast (nuclear_model_parameters,size(nuclear_model_parameters),mpi_double_precision,0,mpi_comm_world, &
             mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_model_parameters")
         call mpi_bcast (nuclear_model_parameter_count,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_model_parameter_count")
         call mpi_bcast (nuclear_spin,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_spin")
         call mpi_bcast (nuclear_magnetic_dipole_moment,1,mpi_double_precision,0,mpi_comm_world, &
             mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_magnetic_dipole_moment")
         call mpi_bcast (nuclear_electric_quadrupole_moment,1,mpi_double_precision,0,mpi_comm_world, &
             mpi_error_code)
+        call check_mpi_status(mpi_error_code,"bcast nuclear_electric_quadrupole_moment")
 
         return
     end subroutine read_mpi_nucleus_data

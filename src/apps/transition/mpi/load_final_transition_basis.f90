@@ -1,5 +1,6 @@
 ! Load the final-state descriptor basis and retain its original orbital and block metadata.
 module load_final_transition_basis_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -29,7 +30,8 @@ contains
 
         ! Load the descriptor pair for this state.
         call load_csf_basis_mpi(trim(state_path_prefix),final_core_subshell_count,pool)
-        if (basis_block_count > size(final_cumulative_csf_counts)) error stop "Transition block capacity exceeded"
+        if (basis_block_count > size(final_cumulative_csf_counts)) &
+            call fail_file_io("Load final basis",1,"Transition block capacity exceeded")
         final_transition_block_count=basis_block_count
         final_cumulative_csf_counts=0
         final_cumulative_csf_counts(:basis_block_count)=cumulative_csf_counts(:basis_block_count)

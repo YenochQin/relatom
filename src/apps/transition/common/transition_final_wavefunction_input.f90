@@ -1,4 +1,5 @@
 module transition_final_wavefunction_input
+    use input_error_handling, only: fail_file_io, close_output
     implicit none (type, external)
 
     ! Module interface
@@ -33,9 +34,9 @@ contains
         type(wavefunction_layout) :: layout
         if (report_progress) write (output_unit, *) "Reading radial wavefunctions for the final state"
         call open_wavefunction_input(wavefunction_input_unit, orbital_path, io_status)
-        if (io_status /= 0) error stop "Cannot open radial wavefunction: "//trim(orbital_path)
+        if (io_status /= 0) call fail_file_io("Cannot open radial wavefunction",io_status,orbital_path)
         call allocate_radial_orbital_set(final_radial_orbitals, final_orbital_count, storage_status)
-        if (storage_status /= 0) error stop "read_final_radial_wavefunctions: cannot allocate radial orbital set"
+        if (storage_status /= 0) call fail_file_io("Read radial wavefunction",storage_status,"cannot allocate radial orbital set")
         ! Use |kappa| for the finite-nucleus origin exponent and sqrt(kappa**2 - (Z/c)**2) for a point nucleus.
         squared_nuclear_coupling = nuclear_charge/speed_of_light_au
         squared_nuclear_coupling = squared_nuclear_coupling*squared_nuclear_coupling
@@ -59,22 +60,22 @@ contains
                         final_orbital_symmetry_labels(orbital_index), " orbital; the"
                     write (error_unit, *) " point model for the nucleus"
                     write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
-                    stop
+                    call fail_file_io("Read radial wavefunction",1,"Imaginary gamma parameter")
                 end if
             end if
         end do
         call read_wavefunction_header(wavefunction_input_unit, layout, io_status)
-        if (io_status /= 0) error stop "Invalid radial wavefunction header"
+        if (io_status /= 0) call fail_file_io("Read radial wavefunction",io_status,"Invalid radial wavefunction header")
 
         do
             call read_orbital_metadata(layout, stored_principal_n, stored_kappa, stored_orbital_energy, &
                 stored_radial_point_count, io_status)
             if (is_iostat_end(io_status)) exit
-            if (io_status /= 0) error stop "Invalid orbital metadata"
+            if (io_status /= 0) call fail_file_io("Read radial wavefunction",io_status,"Invalid orbital metadata")
             allocate(stored_large_component(stored_radial_point_count), &
                 stored_small_component(stored_radial_point_count), &
                 stored_radial_grid(stored_radial_point_count), stat=storage_status)
-            if (storage_status /= 0) error stop "read_final_radial_wavefunctions: cannot allocate orbital samples"
+            if (storage_status /= 0) call fail_file_io("Read radial wavefunction",storage_status,"cannot allocate orbital samples")
             ! Read the full payload. Copy P and Q at their existing indices for integration on the common grid.
             call read_orbital_payload(layout, stored_origin_parameter, stored_large_component, stored_small_component, &
                 stored_radial_grid)
@@ -84,7 +85,7 @@ contains
                     stored_kappa /= final_orbital_kappa(orbital_index)) cycle
                 if (final_orbital_energy_parameters(orbital_index) >= 0.0_real64) cycle
                 if (stored_radial_point_count > max_radial_points) &
-                    error stop "read_final_radial_wavefunctions: orbital exceeds radial capacity"
+                    call fail_file_io("Read radial wavefunction",1,"orbital exceeds radial capacity")
                 final_radial_orbitals%origin_parameters(orbital_index) = stored_origin_parameter
                 final_orbital_energy_parameters(orbital_index) = stored_orbital_energy
                 final_radial_orbitals%last_grid_index(orbital_index) = stored_radial_point_count
@@ -95,10 +96,10 @@ contains
             end do
             deallocate(stored_large_component, stored_small_component, stored_radial_grid)
         end do
-        close(wavefunction_input_unit)
+        call close_output(wavefunction_input_unit,"radial input")
         if (any(final_radial_orbitals%last_grid_index == 0)) then
             deallocate(final_radial_orbitals)
-            error stop "read_final_radial_wavefunctions: missing required final-state orbitals"
+            call fail_file_io("Read radial wavefunction",1,"missing required final-state orbitals")
         end if
         if (report_progress) write (output_unit, *) "Finished reading radial wavefunctions for the final state."
 

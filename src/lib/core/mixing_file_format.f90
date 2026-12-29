@@ -520,7 +520,12 @@ contains
         integer(int8), allocatable :: packed_coefficient_bytes(:)
 
         if (present(status)) status = 0
-        allocate(packed_coefficient_bytes(8*min(coefficient_buffer_capacity,file%current_block_csf_count)))
+        allocate(packed_coefficient_bytes(8*min(coefficient_buffer_capacity,file%current_block_csf_count)), &
+            stat=coefficient_read_status)
+        if (coefficient_read_status /= 0) then
+            call reject_mixing_read(file,coefficient_read_status,"Cannot allocate mixing read buffer",status,message)
+            return
+        end if
         coefficient_stream_position = file%block_directory(6,file%current_block_index)+1
         do level_index = 1, file%current_block_level_count
             destination_level_offset = int(level_index-1,int64)*stride

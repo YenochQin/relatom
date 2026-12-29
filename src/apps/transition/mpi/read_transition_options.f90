@@ -1,6 +1,7 @@
 ! Read the multipole, radial-grid, and output options for the transition calculation.
 module read_transition_options_interface
-    use input_error_handling, only: flush_answer_prompt
+    use mpi_io_errors, only: check_mpi_status
+    use input_error_handling, only: flush_answer_prompt, fail_input_answer, fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -45,6 +46,7 @@ contains
         type(terminal_report), intent(inout) :: report
 
         ! Local declarations
+        integer :: status
         logical :: revise_speed_of_light
         logical :: revise_radial_grid
         ! Rank zero reads changes to the speed of light and broadcasts its choice.
@@ -57,13 +59,15 @@ contains
                 if (revise_speed_of_light) then
                     write (output_unit, *)  "Enter speed_of_light_au in atomic units:"
                     call flush_answer_prompt()
-                    read *,speed_of_light_au
+                    read(input_unit,*,iostat=status) speed_of_light_au
+                    if (status /= 0) call fail_input_answer(status,"speed_of_light_au",terminal_abort)
                     write (output_unit, "(a)") ""
                 else
                     speed_of_light_au = vacuum_speed_of_light_au
                 end if
             end if
             call mpi_bcast(speed_of_light_au,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+            call check_mpi_status(mpi_error_code,"bcast speed_of_light_au")
         else
             speed_of_light_au = vacuum_speed_of_light_au
         end if
@@ -93,27 +97,37 @@ contains
                 if (revise_radial_grid) then
                     write (output_unit, *) "Enter radial_grid_scale (Bohr radii):"
                     call flush_answer_prompt()
-                    read (input_unit, *) radial_grid_scale
+                    read(input_unit,*,iostat=status) radial_grid_scale
+                    if (status /= 0) call fail_input_answer(status,"radial_grid_scale",terminal_abort)
                     write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter transformed_grid_step (dimensionless):"
                     call flush_answer_prompt()
-                    read (input_unit, *) transformed_grid_step
+                    read(input_unit,*,iostat=status) transformed_grid_step
+                    if (status /= 0) call fail_input_answer(status,"transformed_grid_step",terminal_abort)
                     write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter asymptotic_grid_step (Bohr radii, zero for an exponential grid):"
                     call flush_answer_prompt()
-                    read (input_unit, *) asymptotic_grid_step
+                    read(input_unit,*,iostat=status) asymptotic_grid_step
+                    if (status /= 0) call fail_input_answer(status,"asymptotic_grid_step",terminal_abort)
                     write (output_unit, "(a)") ""
                     write (output_unit, *) "Enter radial_point_count (number of grid points):"
                     call flush_answer_prompt()
-                    read (input_unit, *) radial_point_count
+                    read(input_unit,*,iostat=status) radial_point_count
+                    if (status /= 0) call fail_input_answer(status,"radial_point_count",terminal_abort)
                     write (output_unit, "(a)") ""
                 end if
             end if
             call mpi_bcast(radial_grid_scale,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+            call check_mpi_status(mpi_error_code,"bcast radial_grid_scale")
             call mpi_bcast(transformed_grid_step,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+            call check_mpi_status(mpi_error_code,"bcast transformed_grid_step")
             call mpi_bcast(asymptotic_grid_step,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)
+            call check_mpi_status(mpi_error_code,"bcast asymptotic_grid_step")
             call mpi_bcast (radial_point_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
+            call check_mpi_status(mpi_error_code,"bcast radial_point_count")
         end if
+        if (radial_point_count < 1 .or. radial_point_count > max_radial_points) &
+            call fail_file_io("Transition radial grid",1,"Invalid grid point count")
         ! Derive the numerical tolerance from the final, shared grid spacing.
         working_tolerance = transformed_grid_step**6
         call initialize_radial_stencil_weights

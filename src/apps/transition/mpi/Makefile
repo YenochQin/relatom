@@ -13,6 +13,7 @@ OBJS = \
 	load_final_transition_basis.o \
 	merge_transition_basis_records.o \
 	merge_transition_csf_bases.o \
+	transition_mpi_coordination.o \
 	rtransition_mpi_main.o
 
 include ../common/legacy-transition.mk

@@ -97,7 +97,12 @@ contains
                 return
             end if
             write(suffix,'(".part.",i0,".",2z16.16)') get_process_id(),nonce
-            self%staging = self%path//trim(suffix)
+            ! Keep a unique sibling even when the destination already exhausts NAME_MAX.
+            if (len(self%path)-index(self%path,"/",back=.true.)+len_trim(suffix) > 255) then
+                self%staging = self%path(:index(self%path,"/",back=.true.))//trim(suffix)
+            else
+                self%staging = self%path//trim(suffix)
+            end if
         end if
         open(newunit=unit,file=self%staging,access="stream",form="unformatted",status="new",action="readwrite", &
             iostat=status,iomsg=message)

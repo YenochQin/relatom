@@ -1,5 +1,6 @@
 ! Summarize MPI rank information and report block-local progress.
 module mpi_run_logging
+    use mpi_io_errors, only: check_mpi_status
     use terminal_output, only: write_line
     use, intrinsic :: iso_fortran_env, only: output_unit
     use csf_progress, only: csf_progress_reporter
@@ -25,6 +26,7 @@ contains
         allocate (gathered_rank_values(merge(process_count, 1, rank == 0)))
         call mpi_gather (local_value, len(local_value), mpi_character, gathered_rank_values, len(local_value), &
             mpi_character, 0, mpi_comm_world, mpi_return_code)
+        call check_mpi_status(mpi_return_code,"gather local_value")
         if (rank /= 0) return
 
         allocate (rank_groups(process_count), group_sizes(process_count))

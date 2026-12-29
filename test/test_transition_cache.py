@@ -7,6 +7,7 @@ import csv
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -82,6 +83,39 @@ def corruptions(raw: bytes) -> Iterator[tuple[str, bytes]]:
     yield "out of order across pages", raw[:pair] + raw[pair - 16:pair - 8] + raw[pair + 8:]
 
 
+def failed_write(work: Path, binary: Path, launcher: list[str], limited: Path | None) -> None:
+    """Failure on one rank must leave even the successful peer's old target intact."""
+    data = Path(__file__).resolve().parents[1] / "data"
+    for name in ("nucleus.nml", "test.wfn", "test.mix", "test_desc.parquet", "test_header.toml"):
+        shutil.copyfile(data / name, work / name)
+    report = work / "test.test.mcdhf.transition.csv"
+    report.write_bytes(b"previous complete report\n")
+    foreign = work / "other.angular.cache.part.foreign"
+    foreign.write_bytes(b"unrelated")
+    directories = [work / "000", work / "001"] if launcher else [work]
+    files = [d / "4.test.test.rtransition.e2.angular.cache" for d in directories]
+    for path in files:
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"old shard")
+    answers = "y\nn\ntest\ntest\nE2\nn\n"
+    if limited is not None:
+        execute(limited, work, answers, launcher, native=True, failure="file size limit exceeded")
+    else:
+        limit = (
+            "import os, resource, sys; "
+            "resource.setrlimit(resource.RLIMIT_FSIZE, (131072, 131072)); "
+            "os.execv(sys.argv[1], sys.argv[1:])"
+        )
+        execute(binary, work, answers, [sys.executable, "-c", limit], native=True, failure="file size limit exceeded")
+    assert report.read_bytes() == b"previous complete report\n"
+    assert all(p.read_bytes() == b"old shard" for p in files)
+    assert list(work.rglob("*.part*")) == [foreign] and foreign.read_bytes() == b"unrelated"
+    execute(binary, work, answers, launcher, native=True)
+    assert report.read_bytes().startswith(b"upper_file,")
+    assert all(p.read_bytes().endswith(b"TRN-DONE") for p in files)
+    assert list(work.rglob("*.part*")) == [foreign] and foreign.read_bytes() == b"unrelated"
+
+
 def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> None:
     data = Path(__file__).resolve().parents[1] / "data"
     for name in ("nucleus.nml", "test.wfn", "test.mix", "test_desc.parquet", "test_header.toml"):
@@ -136,6 +170,14 @@ def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> N
     assert shard.read_bytes() == raw
 
     if launcher:
+        # Each rank hits one type and rebuilds the other, in opposite order.
+        m1_files[0].unlink()
+        files[1].unlink()
+        untouched = [m1_files[1], files[0]]
+        stamps = [p.stat().st_mtime_ns for p in untouched]
+        assert run("M1,E2", 2) == original
+        assert stamps == [p.stat().st_mtime_ns for p in untouched]
+        assert run("M1,E2", 4) == original
         other = files[0].stat().st_mtime_ns
         # Change the first owned even row to the preceding odd row, in bounds and still ordered.
         group = next(gs[0][0] for _, _, gs in directories(raw)[2:] if gs)
@@ -170,7 +212,14 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--reader", type=Path, required=True)
     parser.add_argument("--mpiexec")
+    parser.add_argument("--limited", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="transition-cache-") as tmp:
-        regression(Path(tmp), args.binary.resolve(), args.reader.resolve(),
-                   [args.mpiexec, "-n", "2"] if args.mpiexec else [])
+        launcher = [args.mpiexec, "-n", "2"] if args.mpiexec else []
+        if args.limited:
+            failed_write(Path(tmp), args.binary.resolve(), launcher, args.limited.resolve())
+        else:
+            regression(Path(tmp), args.binary.resolve(), args.reader.resolve(), launcher)
+            if not launcher:
+                with tempfile.TemporaryDirectory(prefix="transition-failure-") as other:
+                    failed_write(Path(other), args.binary.resolve(), [], None)

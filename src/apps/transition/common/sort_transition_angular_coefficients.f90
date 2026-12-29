@@ -4,7 +4,6 @@ module sort_transition_angular_coefficients_interface
     use orbital_csf_basis, only: orbital_count
     use binary_stream_writer, only: stream_writer, require_stream
     use transition_pair_staging, only: pair_buffer
-    use transition_matrix_workspace, only: check_transition_allocation
     implicit none (type, external)
     private
     public :: transition_block_counts, begin_transition_block, emit_transition_pair, sort_transition_angular_coefficients
@@ -36,7 +35,10 @@ contains
         call require_stream(output)
         ! Fortran's first index varies fastest, so (ket,bra) preserves packed order.
         allocate(counts%groups(orbital_count,orbital_count),stat=status)
-        call check_transition_allocation(status,output)
+        if (status /= 0) then
+            call output%fail("Transition sort","Cannot allocate workspace",status)
+            return
+        end if
     end subroutine begin_transition_block
 
     subroutine emit_transition_pair(counts, scratch, bra, ket, labels, coefficients)
@@ -70,7 +72,7 @@ contains
     end subroutine emit_transition_pair
 
     subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, print_details, &
-        initial_block_index, final_block_index, group_count, zero_labels)
+        initial_block_index, final_block_index, group_count, zero_labels, scatter_limit)
         use ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
@@ -82,6 +84,7 @@ contains
         logical, intent(in) :: print_details
         integer, intent(out) :: group_count
         integer(int64), optional, intent(out) :: zero_labels
+        integer(int64), optional, intent(in) :: scatter_limit
 
         type(integral_group), allocatable :: groups(:,:)
         integer, allocatable :: bra_rows(:), ket_rows(:)
@@ -96,6 +99,14 @@ contains
         total = counts%total
         if (present(zero_labels)) zero_labels = counts%skipped
         if (total > huge(0)) call reject("Block exceeds transition offset capacity")
+        if (present(scatter_limit)) then
+            if (16_int64*total > scatter_limit) then
+                write(message,'(a,i0,a,i0,a,i0,a,i0)') "Blocks ",initial_block_index," -> ",final_block_index, &
+                    " scatter bytes required=",16_int64*total," available=",scatter_limit
+                call output%fail("Transition memory grant",trim(message))
+                return
+            end if
+        end if
         call counts%staging%start_replay(coefficient_scratch_unit,12_int64*(counts%pairs+total+counts%skipped),output)
 
         ! Turn counts into disjoint, zero-based half-open ranges.
@@ -118,7 +129,10 @@ contains
         ! Replay each pair once, including zero-only pairs. Keep weights in
         ! emission order within each group without arithmetic on them.
         allocate(bra_rows(total),ket_rows(total),weights(total),stat=status)
-        call check_transition_allocation(status,output)
+        if (status /= 0) then
+            call output%fail("Transition sort","Cannot allocate workspace",status)
+            return
+        end if
         replayed = 0
         skipped = 0
         do pair = 1,counts%pairs
@@ -146,8 +160,7 @@ contains
         if (replayed /= total .or. skipped /= counts%skipped) call reject("Inconsistent scratch counts")
 
         call output%append([initial_block_index,final_block_index,group_count])
-        call require_stream(output)
-        if (total == 0) return
+        if (output%error%code /= 0 .or. total == 0) return
         if (print_details) then
             call ensure_debug_output()
             write (angular_debug_unit, '(/,/,"  k"/," d  (rs)  Coefficients:"/,"  ab"/,/,/,&
@@ -165,7 +178,7 @@ contains
                     call output%append(ket_rows(position))
                     call output%append(weights(position))
                 end do
-                call require_stream(output)
+                if (output%error%code /= 0) return
                 if (print_details) then
                     write (angular_debug_unit, '(2(2x,i2,a2))') orbital_principal_n(a),orbital_symmetry_labels(a), &
                         orbital_principal_n(b),orbital_symmetry_labels(b)

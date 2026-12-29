@@ -1,5 +1,6 @@
 add_library(transition_common STATIC
     transition_basis_blocks.f90
+    transition_coordination.f90
     transition_bessel_workspace.f90
     transition_matrix_workspace.f90
     transition_multipoles.f90

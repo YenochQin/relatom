@@ -13,6 +13,12 @@
 
 [多极输入和跳过规则](../README.md#multipole-selection)同普通入口。rank 0 解析完整请求并广播去重列表和选项。各 rank 在探测缓存前核对逐类型选择结果，只有 rank 0 报告跳过原因。没有本地行的 rank 仍参与有效类型的归约。
 
+## 同步与内存
+
+每个有效多极都按探测、生成预算、准备确认、计数归约、分片发布确认、收缩预算、振幅归约和关闭检查的顺序执行。全命中、部分命中与没有本地贡献的进程都参加共同同步。发布失败时不进入该多极的收缩，其他 rank 已发布的完整片可在重跑时复用。[合并 CSV 与恢复规则](../README.md#发布与失败恢复)
+
+沿用公共内存协调器与 50% 预留。默认 `RELATOM_MEMORY_POLICY=auto`，`fixed` 也检查授权，`report` 仅观察。通过 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 查看每个多极的生成和收缩请求。批容量仍由 `RELATOM_TRANSITION_BATCH` 限定，内存不足时可缩小至直接落盘。当前类型整块稳定散布必须放得下。程序不会通过改变配对顺序或反复遍历来规避预算。
+
 ## 计算流程
 
 1. 广播初末态、CI 模式与多极设置，协调基组合并。各 rank 关联自己的角记录，使用同一频率和径向网格获得单电子径向矩阵元。[MPI 主程序](rtransition_mpi_main.f90) · [多极径向内核](../common/single_particle_transition_element.f90)

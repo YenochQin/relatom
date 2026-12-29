@@ -21,6 +21,7 @@ DRIVER = """program file_errors
     case ("entropy")
         call read_random_identity(identity, status, message)
         if (status /= 0) call fail_file_io("Random source", status, message)
+        if (transfer(identity,repeat(" ",16)) /= "0123456789abcdef") error stop "Wrong identity bytes"
     case ("unwritable")
         call open_required_file(unit, "missing/summary", "write", "new")
     case ("read_only")
@@ -59,6 +60,13 @@ def main(compiler: str) -> None:
                                      ("read_only", "Symmetry block 3"), ("close", "simulated close failure")):
             result = subprocess.run([work / "probe", scenario], cwd=work, capture_output=True, text=True)
             assert result.returncode != 0 and diagnostic in result.stderr, (scenario, result)
+        # The staging identity must be complete, even if the stream has a short tail.
+        source = work / "missing-entropy"
+        source.write_bytes(b"0123456789abcde")
+        short = subprocess.run([work / "probe", "entropy"], cwd=work, capture_output=True, text=True)
+        assert short.returncode != 0 and "Incomplete staging identity" in short.stderr, short
+        source.write_bytes(b"0123456789abcdefextra")
+        subprocess.run([work / "probe", "entropy"], cwd=work, check=True)
         assert (work / "input").read_text() == "original"
         assert not (work / "receipt").exists()
 

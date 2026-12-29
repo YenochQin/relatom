@@ -73,11 +73,14 @@ contains
     end subroutine read_requests
 
     subroutine set_requests(codes, restrictions)
+        use input_error_handling, only: fail_file_io
         integer, intent(in) :: codes(:), restrictions(:)
+        integer :: allocation_status
         integer :: i
 
         if (allocated(requests)) deallocate(requests)
-        allocate(requests(size(codes)))
+        allocate(requests(size(codes)),stat=allocation_status)
+        if (allocation_status /= 0) call fail_file_io("Allocate multipole list",allocation_status,"Insufficient memory")
         do i = 1,size(codes)
             associate (op => requests(i))
                 op%code = codes(i)

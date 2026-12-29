@@ -55,6 +55,9 @@ def check(writer: Path, reader: Path, swap: bool) -> None:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         (work / "records").write_bytes(b"old")
+        subprocess.run([writer, "deferred"], cwd=work, env=env, check=True, timeout=20)
+        assert (work / "delayed").read_bytes() == b"peer"
+        assert not (work / "unpublished").exists()
         interrupt_write(writer, work, env, "interrupt")
         subprocess.run([writer], cwd=work, env=env, check=True, timeout=20)
         subprocess.run([reader], cwd=work, check=True)

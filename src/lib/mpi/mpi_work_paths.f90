@@ -1,4 +1,5 @@
 module mpi_work_paths
+    use mpi_io_errors, only: check_mpi_status
     use calculation_state_files, only: mpi_rank_label
     implicit none (type, external)
 
@@ -83,11 +84,13 @@ contains
                 if (disks_file_exists) call read_disk_path(scratch_path, "disks rank "//mpi_rank_label(destination_rank))
                 call mpi_send(scratch_path, len(scratch_path), mpi_character, destination_rank, destination_rank, &
                     mpi_comm_world, mpi_return_code)
+                call check_mpi_status(mpi_return_code,"send scratch_path")
             end do
             if (disks_file_exists) close(disk_configuration_unit)
         else
             call mpi_recv(scratch_path, len(scratch_path), mpi_character, 0, mpi_rank, &
                 mpi_comm_world, mpi_status_ignore, mpi_return_code)
+            call check_mpi_status(mpi_return_code,"recv scratch_path")
             call check_path_length("Scratch root", len_trim(scratch_path), len(rank_scratch_root), abort_input_mpi)
             rank_scratch_root = scratch_path
         end if
@@ -106,8 +109,10 @@ contains
         ! Count ranks that could not enter their work directories and abort collectively on any failure.
         directory_status_sum = merge(1, 0, mpi_error_code /= 0)
         call mpi_barrier(mpi_comm_world, mpi_return_code)
+        call check_mpi_status(mpi_return_code,"barrier mpi_comm_world")
         call mpi_allreduce (mpi_in_place,directory_status_sum,1, &
             mpi_integer, mpi_sum, mpi_comm_world, mpi_return_code)
+        call check_mpi_status(mpi_return_code,"allreduce mpi_in_place")
         if (directory_status_sum /= 0) then
             write (error_unit, *)  " error201 MPI work directory setup status = ", mpi_error_code, ", rank = ", mpi_rank
             if (mpi_rank == 0) then

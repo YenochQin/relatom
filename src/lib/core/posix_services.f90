@@ -129,25 +129,61 @@ module posix_services
         end subroutine c_free
     end interface
 contains
-    ! Use one system entropy read for the two words shared by all restart shards.
+    ! Disable read-ahead on this private stream. A buffered Fortran read
+    ! can fetch 128 KiB of entropy for each 16-byte staging identity.
     subroutine read_random_identity(identity, status, message)
         use, intrinsic :: iso_fortran_env, only: int64
+        use, intrinsic :: iso_c_binding, only: c_sizeof
         integer(int64), intent(out) :: identity(2)
         integer, intent(out) :: status
         character(*), intent(out) :: message
-        integer :: unit, close_status
-        character(512) :: close_message
+        type(c_ptr) :: file
+        integer(c_size_t) :: count
+        interface
+            function open_random(path,mode) bind(c,name="fopen") result(handle)
+                import :: c_ptr,c_char
+                implicit none (type, external)
+                character(kind=c_char), intent(in) :: path(*),mode(*)
+                type(c_ptr) :: handle
+            end function
+            subroutine set_buffer(handle,buffer) bind(c,name="setbuf")
+                import :: c_ptr
+                implicit none (type, external)
+                type(c_ptr), value :: handle,buffer
+            end subroutine
+            function read_random(data,width,items,handle) bind(c,name="fread") result(n)
+                import :: c_ptr,c_size_t
+                implicit none (type, external)
+                type(*) :: data(*)
+                integer(c_size_t), value :: width,items
+                type(c_ptr), value :: handle
+                integer(c_size_t) :: n
+            end function
+            function close_random(handle) bind(c,name="fclose") result(code)
+                import :: c_ptr,c_int
+                implicit none (type, external)
+                type(c_ptr), value :: handle
+                integer(c_int) :: code
+            end function
+        end interface
 
-        open(newunit=unit, file="/dev/urandom", status="old", action="read", access="stream", &
-            form="unformatted", iostat=status, iomsg=message)
-        if (status /= 0) return
-        read(unit, iostat=status, iomsg=message) identity
-        close(unit, iostat=close_status, iomsg=close_message)
-        if (status == 0 .and. close_status /= 0) then
-            status = close_status
-            message = close_message
+        file = open_random("/dev/urandom"//c_null_char,"rb"//c_null_char)
+        if (.not.c_associated(file)) then
+            status = 1
+            message = "Cannot open system random source"
+            return
         end if
-    end subroutine
+        call set_buffer(file,c_null_ptr)
+        count = read_random(identity,1_c_size_t,c_sizeof(identity),file)
+        status = close_random(file)
+        message = ""
+        if (count /= c_sizeof(identity)) then
+            status = 1
+            message = "Incomplete staging identity from system random source"
+        else if (status /= 0) then
+            message = "Cannot close system random source"
+        end if
+    end subroutine read_random_identity
 
     ! Stage next to the destination so the completion record becomes visible only after close.
     subroutine open_receipt(unit, path, staging_path)

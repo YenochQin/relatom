@@ -16,7 +16,7 @@ contains
 
     ! Traverse angular and mixing records in the same multipole and block-pair order.
     subroutine calculate_oscillator_strengths(report, name, paths, signed_elements, process_layout, &
-        reduce_amplitudes, report_directory, reduce_angular_counts, confirm)
+        reduce_amplitudes, report_directory, reduce_angular_counts, confirm, agree, grant)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use calculation_state_files, only: state_files
@@ -46,7 +46,9 @@ contains
         use read_transition_mixing_coefficients_interface, only: open_transition_mixing_pair, read_transition_mixing_coefficients
 
         use transition_level_pairs, only: process_transition_block, sum_amplitudes
-        use transition_line_report, only: open_transition_csv, close_transition_csv
+        use transition_line_report, only: open_transition_csv, close_transition_csv, check_transition_csv
+        use transition_coordination, only: agree_transition, grant_transition, plan_contraction
+        use input_error_handling, only: fail_file_io
         implicit none (type, external)
 
         ! Arguments
@@ -56,6 +58,8 @@ contains
         procedure(sum_amplitudes), optional :: reduce_amplitudes
         procedure(sum_angular_sort_counts), optional :: reduce_angular_counts
         procedure(confirm_selection), optional :: confirm
+        procedure(agree_transition), optional :: agree
+        procedure(grant_transition), optional :: grant
         character(*), intent(in), optional :: report_directory
 
         logical, intent(in) :: signed_elements
@@ -66,7 +70,7 @@ contains
         type(multipole_run), allocatable :: runs(:)
         character(:), allocatable :: csv_path
         type(state_files), intent(in) :: paths(2)
-        integer :: k, initial_block_index, final_block_index
+        integer :: k, initial_block_index, final_block_index, status
         logical :: same_initial_and_final_state, report_here
 
         same_initial_and_final_state = name(1) == name(2)
@@ -75,7 +79,8 @@ contains
         call open_transition_mixing_pair(initial_mixing,final_mixing,paths,transition_csf_basis_ids, &
             same_initial_and_final_state)
         call build_directory(initial_mixing,final_mixing,blocks)
-        allocate(runs(size(requests)))
+        allocate(runs(size(requests)),stat=status)
+        if (status /= 0) call fail_file_io("Allocate transition runs",status,"Insufficient memory")
         do k = 1,size(requests)
             call select_blocks(requests(k),blocks,runs(k))
         end do
@@ -99,6 +104,7 @@ contains
 
         ! All ranks contract their local coefficients. Only rank zero writes the shared CSV.
         if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, csv_path, report_directory)
+        call check_transition_csv(agree)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 1)
         call map_merged_orbitals
@@ -106,7 +112,9 @@ contains
             if (runs(k)%selection /= active) cycle
             transition_multipole_rank = requests(k)%rank
             transition_multipole_type = merge(0,1,requests(k)%electric)
-            call prepare_angular_coefficients(requests(k),blocks,name,runs(k),process_layout,reduce_angular_counts)
+            call prepare_angular_coefficients(requests(k),blocks,name,runs(k),process_layout,reduce_angular_counts, &
+                agree,grant)
+            call plan_contraction(requests(k)%code,blocks,runs(k),grant)
 
             ! Independent positional cursors, including for a shared same-state unit.
             initial_mixing%current_block_index = 0
@@ -176,7 +184,8 @@ contains
                 end if
 
             end do
-            close(runs(k)%unit)
+            close(runs(k)%unit,iostat=status)
+            call check_transition_csv(agree,status,runs(k)%path)
             runs(k)%unit = -1
             deallocate(runs(k)%counts,runs(k)%angular)
         end do
@@ -185,8 +194,8 @@ contains
             deallocate(packed_transition_integral_labels, transition_integral_coefficient_offsets)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 3)
+        call close_transition_csv(report_here,agree)
         if (report_here) then
-            call close_transition_csv()
             call report%output(merge("Phase CSV     ", "Transition CSV", signed_elements), csv_path)
             do k = 1,size(runs)
                 if (runs(k)%selection /= active) cycle
@@ -201,8 +210,12 @@ contains
         end if
     contains
         subroutine close_inputs()
-            if (.not.same_initial_and_final_state) close(final_mixing%unit)
-            close(initial_mixing%unit)
+            integer :: final_status
+            final_status = 0
+            if (.not.same_initial_and_final_state) close(final_mixing%unit,iostat=final_status)
+            close(initial_mixing%unit,iostat=status)
+            if (final_status /= 0) status = final_status
+            call check_transition_csv(agree,status,"Mixing stream")
         end subroutine close_inputs
 
         subroutine report_skip(index, reason)

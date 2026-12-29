@@ -3,7 +3,7 @@ module calculation_state_files
     ! Module dependencies
     use terminal_output, only: write_line, report_csf_inputs
     use iso_fortran_env, only: input_unit, error_unit, output_unit, iostat_end
-    use input_error_handling, only: abort_input, read_input_record
+    use input_error_handling, only: abort_input, read_input_record, fail_file_io
     use run_timer, only: write_run_stage
     use yes_no_input, only: read_yes_no
     implicit none (type, external)
@@ -166,7 +166,8 @@ contains
         if (present(create_directory)) ensure_output_directory = create_directory
         if (ensure_output_directory) then
             call make_directory(output_directory_prefix, directory_creation_status)
-            if (directory_creation_status /= 0) error stop "Cannot create state pair directory: "//output_directory_prefix
+            if (directory_creation_status /= 0) &
+                call fail_file_io("Cannot create state pair directory",directory_creation_status,output_directory_prefix)
         end if
         path = output_directory_prefix//"/"//trim(final_state)//suffix
     end function state_pair_output_path

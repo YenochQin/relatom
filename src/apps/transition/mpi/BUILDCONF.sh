@@ -10,6 +10,7 @@ load_initial_transition_basis.f90
 load_final_transition_basis.f90
 merge_transition_basis_records.f90
 merge_transition_csf_bases.f90
+transition_mpi_coordination.f90
 rtransition_mpi_main.f90
 
 # Not referenced in the original makefile

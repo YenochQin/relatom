@@ -64,13 +64,15 @@ contains
         type(mixing_file), intent(inout) :: input
         integer, intent(in) :: side, electrons, orbitals, csfs, ends(:), offset
         type(transition_block), allocatable, intent(out) :: blocks(:)
+        integer :: allocation_status
         integer :: i, row, previous
         character(*), parameter :: context(2) = [character(25) :: "Initial transition mix", "Final transition mix"]
 
         if (input%basis_id /= transition_csf_basis_ids(side) .or. input%electron_count /= electrons .or. &
             input%orbital_count /= orbitals .or. input%csf_count /= csfs .or. input%block_count /= size(ends)) &
             call fail_file_io(context(side),1,"Mixing dimensions or digest do not match the descriptor basis")
-        allocate(blocks(size(ends)))
+        allocate(blocks(size(ends)),stat=allocation_status)
+        if (allocation_status /= 0) call fail_file_io("Allocate side directory",allocation_status,"Insufficient memory")
         previous = 0
         input%current_block_index = 0
         do i = 1,size(ends)
@@ -93,13 +95,16 @@ contains
     end subroutine check_side
 
     subroutine select_blocks(op, blocks, run)
+        use input_error_handling, only: fail_file_io
         use angular_momentum_triangle, only: satisfies_angular_triangle
         type(multipole), intent(in) :: op
         type(block_directory), intent(in) :: blocks
         type(multipole_run), intent(out) :: run
+        integer :: allocation_status
         integer :: i, f
 
-        allocate(run%allowed(size(blocks%initial),size(blocks%final)),source=.false.)
+        allocate(run%allowed(size(blocks%initial),size(blocks%final)),source=.false.,stat=allocation_status)
+        if (allocation_status /= 0) call fail_file_io("Allocate selection table",allocation_status,"Insufficient memory")
         do i = 1,size(blocks%initial)
             do f = 1,size(blocks%final)
                 associate (bra => blocks%initial(i), ket => blocks%final(f))

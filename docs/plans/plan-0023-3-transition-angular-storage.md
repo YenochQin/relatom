@@ -1,6 +1,6 @@
 # Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率
 
-2026-12-19 制定，初次复核版本 `aa5029ad`。本次按 RelAtom `e7bfd38` 复核三个入口及共享库，核对 Workflows `94a9e76`、Kit `72f0cf2` 的消费路径。以下将现行格式、源码推导、待验证风险和拟实施方案分开记录。2026-12-29 按 `572a8c7` 完成[替代输入的原版冻结与数值复核](../reviews/evidence-0141-transition-baseline-bessel.md)。同日按 `1379f84` 加工作树补丁完成 [A1 修复与 A2 冻结](../reviews/evidence-0142-transition-bessel-a2.md)。[A3 分段计时](../reviews/evidence-0143-transition-a3-profile.md)已按冻结的 A2 完成 GNU 单节点测量。[B 稳定计数排序](../reviews/evidence-0144-transition-stable-sort.md)已完成同布局逐位验证与 A3 对照。[C1 发射时计数](../reviews/evidence-0145-transition-emission-counts.md)已完成，暂存仍按对写入，[C2 有界暂存](../reviews/evidence-0146-transition-pair-staging.md)已完成。[C3 等预算布局对照](../reviews/evidence-0147-transition-staging-layouts.md)后保留 C2 按对暂存。[D1 算符与块目录](../reviews/evidence-0149-transition-operator-directory.md)已接入逐多极路径。[E.1 单类型身份与消费前检查](../reviews/evidence-0150-transition-cache-identity.md)已完成。E.2 和 D2–D4 待实施。
+2026-12-19 制定，初次复核版本 `aa5029ad`。本次按 RelAtom `e7bfd38` 复核三个入口及共享库，核对 Workflows `94a9e76`、Kit `72f0cf2` 的消费路径。以下将现行格式、源码推导、待验证风险和拟实施方案分开记录。2026-12-29 按 `572a8c7` 完成[替代输入的原版冻结与数值复核](../reviews/evidence-0141-transition-baseline-bessel.md)。同日按 `1379f84` 加工作树补丁完成 [A1 修复与 A2 冻结](../reviews/evidence-0142-transition-bessel-a2.md)。[A3 分段计时](../reviews/evidence-0143-transition-a3-profile.md)已按冻结的 A2 完成 GNU 单节点测量。[B 稳定计数排序](../reviews/evidence-0144-transition-stable-sort.md)已完成同布局逐位验证与 A3 对照。[C1 发射时计数](../reviews/evidence-0145-transition-emission-counts.md)已完成，暂存仍按对写入，[C2 有界暂存](../reviews/evidence-0146-transition-pair-staging.md)已完成。[C3 等预算布局对照](../reviews/evidence-0147-transition-staging-layouts.md)后保留 C2 按对暂存。[D1 算符与块目录](../reviews/evidence-0149-transition-operator-directory.md)已接入逐多极路径。[E.1 单类型身份与消费前检查](../reviews/evidence-0150-transition-cache-identity.md)已完成。[E.2 MPI 分片发布](../reviews/evidence-0151-transition-shard-publication.md)已按逐多极路径验收。D2–D4、E.3 和 E.4 尚未实施。
 
 **已完成的范围。** 2026-12-25 完成[无 Fortran 记录标记的二进制流和 TRN--ANG 的 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md#L61) 接入公共缓冲写入器、暂存按对分列、单文件发布和消费端边界检查。[C 读者](../../test/angular_stream.c#L52) 已支持按文件目录解码版本 2，并对指定单电子夹具额外核对已知权重。**排序前的暂存已完成结构对照，排序后的按标签缓存仍待 F 阶段评估。** C 可解码、写入有缓冲及文件能发布，均不能证明布局适合当前访问模式。
 
@@ -8,7 +8,7 @@
 
 ## 1. 范围、顺序与数值约束
 
-覆盖 [transition 和 transition_phase](../../src/apps/transition/serial/transition_serial_driver.f90#L7)、[transition_mpi](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L97) 及[共享驱动](../../src/apps/transition/common/transition_strengths.f90#L75)。遵循[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)。仅做单节点验收，真实计算、采样和作业提交分别另行授权。A–I 为本页内部编号。
+覆盖 [transition 和 transition_phase](../../src/apps/transition/serial/transition_serial_driver.f90#L7)、[transition_mpi](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L102) 及[共享驱动](../../src/apps/transition/common/transition_strengths.f90#L79)。遵循[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)。仅做单节点验收，真实计算、采样和作业提交分别另行授权。A–I 为本页内部编号。
 
 | 实施顺序 | 交付和比较对象 |
 | --- | --- |
@@ -28,10 +28,10 @@
 | 环节 | 保持的判断和验收量 |
 | --- | --- |
 | 张量内部 | [同壳](../../src/lib/spin_angular/one_electron_tensor_same_subshell.f90#L46)要求 W 的绝对值大于 [angular_tolerance](../../src/lib/relatom_base/numeric_constants.f90#L21)（当前 `1e-8`），[转移](../../src/lib/spin_angular/one_electron_tensor_between_subshells.f90#L57)对 CG、CFP 绝对值小于该值时返回。保留各自等值行为和转移方向相位 |
-| 角数据 | [生成器](../../src/apps/transition/common/transition_angular_generation.f90#L135)保留绝对值大于 `1e-10` 的有限系数，对角按轨道顺序发射多项，非对角至多一项 |
+| 角数据 | [生成器](../../src/apps/transition/common/transition_angular_generation.f90#L162)保留绝对值大于 `1e-10` 的有限系数，对角按轨道顺序发射多项，非对角至多一项 |
 | 径向及收缩 | 轨道宇称检查后，[单粒子电、磁分支](../../src/apps/transition/common/single_particle_transition_element.f90#L48)各自要求角前因子绝对值大于 `1e-10`。收缩独立要求 $\lvert u\rvert>10^{-10}$。不能用径向或混合筛选裁剪角缓存 |
 | 能级与频率 | 保持[配对、能隙符号、同态去重和零频跳过](../../src/apps/transition/common/transition_level_pairs.f90#L36)。$\omega=-(E_f-E_i)$，用带符号频率构造 Bessel 函数，按上、下态报告发射方向 |
-| 振幅与报告 | 电跃迁分别累加 Coulomb、Babushkin，磁跃迁只累加主振幅。先归约带符号 $M_g$，再算[线强、gf 和跃迁率](../../src/apps/transition/common/radiative_line_strengths.f90#L36)。[phase 列](../../src/apps/transition/common/transition_line_report.f90#L16)取 $\sqrt{S_g}$，仅在 $M_g<0$ 时取负。分别检查原始振幅、矩阵元、零和负零 |
+| 振幅与报告 | 电跃迁分别累加 Coulomb、Babushkin，磁跃迁只累加主振幅。先归约带符号 $M_g$，再算[线强、gf 和跃迁率](../../src/apps/transition/common/radiative_line_strengths.f90#L36)。[phase 列](../../src/apps/transition/common/transition_line_report.f90#L17)取 $\sqrt{S_g}$，仅在 $M_g<0$ 时取负。分别检查原始振幅、矩阵元、零和负零 |
 | 输出阈值 | [跃迁率](../../src/apps/transition/common/transition_output_cutoff.f90#L11)按原统计权重及单位换算，包含等值，电跃迁两规范都要通过。正式入口默认零，非零阈值使用[测试驱动](../../test/transition_rate_cutoff.f90)覆盖单边通过、上下及等值 |
 
 MPI 按初态块内行循环分派。初末行号均从本块的 1 开始，允许矩形块、初态行号大于末态行号、换初态行后末态行号递减。同态两侧也使用各自的合并空间 CSF 位置。空 rank 保持相同集合通信顺序。
@@ -43,7 +43,7 @@ MPI 按初态块内行循环分派。初末行号均从本块的 1 开始，允�
 
 ### 2.1 排序前私有流 · 按 CSF 对追加，按发射顺序回放
 
-[生成器](../../src/apps/transition/common/transition_angular_generation.f90#L82)按块对初始化暂存，首次溢写时才开无名 scratch，每个非空对写 `i,f,n`、连续 `p[1:n]`、连续 `t[1:n]`。仅对内分列，跨对仍是变长序列，无文件头尾。排序只需要顺序回放，寿命到该块稳定散布结束。[现行暂存](../../src/apps/transition/common/transition_pair_staging.f90)按完整对排空，过大的单对直接写出，不添加批头。
+[生成器](../../src/apps/transition/common/transition_angular_generation.f90#L105)按块对初始化暂存，首次溢写时才开无名 scratch，每个非空对写 `i,f,n`、连续 `p[1:n]`、连续 `t[1:n]`。仅对内分列，跨对仍是变长序列，无文件头尾。排序只需要顺序回放，寿命到该块稳定散布结束。[现行暂存](../../src/apps/transition/common/transition_pair_staging.f90)按完整对排空，过大的单对直接写出，不添加批头。
 
 - C1 [每对三次 append](https://github.com/YenochQin/relatom/blob/c14a4e8fd0483b5a6586a8fb9caa2283f3bacc1b/src/apps/transition/common/sort_transition_angular_coefficients.f90#L65)，[每对两次有效 read](https://github.com/YenochQin/relatom/blob/c14a4e8fd0483b5a6586a8fb9caa2283f3bacc1b/src/apps/transition/common/sort_transition_angular_coefficients.f90#L211) 分别取对头和载荷。原版[建树](https://github.com/YenochQin/relatom/blob/e5f3f1f0e0965ffe1c00d87f9bfc055781e4db38/src/apps/transition/common/sort_transition_angular_coefficients.f90#L65)与[逆置换填充](https://github.com/YenochQin/relatom/blob/e5f3f1f0e0965ffe1c00d87f9bfc055781e4db38/src/apps/transition/common/sort_transition_angular_coefficients.f90#L174)各扫一次非空块。B 保留两遍读取，空块跳过第二遍。C1 在发射时按实际写入的标签计数，已知对数后只回放一遍，空块不读。定位、EOF、缓冲刷出与系统调用分别计数。
 - 文件长 $S=12P+12N$ B，B 的正常非空块写一次、读两次共 $3S$。C1 保持同样的文件，写一次、读一次共 $2S$。C2 全驻留时磁盘载荷为零。若落盘前缀为 D 字节，逻辑磁盘载荷为 $2D$，其余 $S-D$ 字节从内存回放。逻辑字节下降不能直接换算成墙钟收益。
@@ -59,7 +59,7 @@ MPI 按初态块内行循环分派。初末行号均从本块的 1 开始，允�
 
 ### 2.2 排序后角流 · 按积分标签归组，供能级对复用
 
-[写者](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L147)按初态块外循环、末态块内循环顺序写出。每组先写 `p,n_p`，再逐项交错写 `i,f,t`。[读者](../../src/apps/transition/common/transition_angular_cache.f90#L261)按组数预留标签和偏移，逐组读取初末行号及权重。已有片命中前全量检查一次，收缩时每块载入一次，留在内存供 $Q$ 个能级对重复遍历。关保存且未命中时，[最终角流](../../src/apps/transition/common/transition_angular_cache.f90#L122)仍需供后续收缩读取，和上一节的排序暂存分开核算。
+[写者](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L162)按初态块外循环、末态块内循环顺序写出。每组先写 `p,n_p`，再逐项交错写 `i,f,t`。[读者](../../src/apps/transition/common/transition_angular_cache.f90#L295)按组数预留标签和偏移，逐组读取初末行号及权重。已有片命中前全量检查一次，收缩时每块载入一次，留在内存供 $Q$ 个能级对重复遍历。关保存且未命中时，[最终角流](../../src/apps/transition/common/transition_angular_cache.f90#L148)仍需供后续收缩读取，和上一节的排序暂存分开核算。
 
 现行 [`TRN--ANG` 版本 2](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 含 192 B 固定头、合并轨道表、两侧分块表和 16 B 尾。令 $O$ 为合并轨道数，$B_i,B_f$ 为初末块数。串行及 MPI 的块头均为 12 B，单片总量为
 
@@ -124,7 +124,7 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 <a id="stage-c1"></a>
 ### C · 生成时计数、有界暂存与统一内存预算（必做）
 
-- [x] **C1** [发射时计数](../../src/apps/transition/common/transition_angular_generation.f90#L152)，沿用 B 的组前缀和与[单遍稳定散布](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L102)。检查暂存长度、对数、零标签、有效项总数和组末游标。Ni 原始对流的逻辑回读量从 5,522,232 B 降至 2,761,116 B，见[A2 逐位复核及 B 配对计时](../reviews/evidence-0145-transition-emission-counts.md)。C2 以 C1 为直接对照。
+- [x] **C1** [发射时计数](../../src/apps/transition/common/transition_angular_generation.f90#L179)，沿用 B 的组前缀和与[单遍稳定散布](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L110)。检查暂存长度、对数、零标签、有效项总数和组末游标。Ni 原始对流的逻辑回读量从 5,522,232 B 降至 2,761,116 B，见[A2 逐位复核及 B 配对计时](../reviews/evidence-0145-transition-emission-counts.md)。C2 以 C1 为直接对照。
 
 <a id="stage-c2"></a>
 
@@ -145,7 +145,7 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 | 收缩 | 两侧混合向量、径向工作区、角数据和可选驻留副本 | 逐类型复用读取与径向工作区，F、G 的新增驻留量纳入同一预算 |
 
 - [ ] 写者缓冲、未释放的读数组、新旧扩容副本与临时解码区按实际寿命计费。公共流[每个写者默认 1 MiB](../../src/lib/core/binary_stream_writer.f90#L28)，若 18 类各开最终和暂存写者，缓冲上限示例为 36 MiB/rank。仅为待生成类型保留写者，按块对允许集合惰性分配计数表及暂存。登记文件句柄、每 rank 私有量、节点共享量、最慢 rank 和实测峰值。
-- [ ] 配对数、标签乘积、容量、前缀、字节、文件位置及混合向量的[分配乘积](../../src/apps/transition/common/read_transition_mixing_coefficients.f90#L53)和[能级下标](../../src/apps/transition/common/transition_csf_contraction.f90#L85)从运算前提升至 int64，检查加乘溢出及窄化。旧格式的组长、读端累计偏移及数组容量分别预检。[从 1 倍增](../../src/apps/transition/common/resize_transition_integral_arrays.f90#L39)在 int32 下会拒绝 $2^{30}+1$ 项，改用受检需求容量或明确拒绝。维数不符不得依赖收缩中的 `cycle` 静默漏项。
+- [ ] 配对数、标签乘积、容量、前缀、字节、文件位置及混合向量的[分配乘积](../../src/apps/transition/common/read_transition_mixing_coefficients.f90#L72)和[能级下标](../../src/apps/transition/common/transition_csf_contraction.f90#L85)从运算前提升至 int64，检查加乘溢出及窄化。旧格式的组长、读端累计偏移及数组容量分别预检。[从 1 倍增](../../src/apps/transition/common/resize_transition_integral_arrays.f90#L39)在 int32 下会拒绝 $2^{30}+1$ 项，改用受检需求容量或明确拒绝。维数不符不得依赖收缩中的 `cycle` 静默漏项。
 - [ ] 批缓冲只限制暂存。稳定散布仍需当前类型整块输出，至少 $16N$ B 加标签和索引，一亿项仅主体约 1.49 GiB。排空后仍放不下最小工作区或整块输出时，报告 rank、块对、类型、所需和可用字节，按 E.2 协调退出。F 的读窗口只缓解收缩驻留。仅当实测排序工作集超限时再评估保序外排或分段散布，禁止以重新遍历 CSF 对或变更求和次序规避。
 
 ## 4. 联合生成和分片管理
@@ -159,10 +159,10 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 
 - [x] [串行](../../src/apps/transition/serial/read_multipole_options.f90)和 [MPI](../../src/apps/transition/mpi/read_multipole_options.f90)共用[多极解析](../../src/apps/transition/common/transition_multipoles.f90#L17)。用 [read_input_record](../../src/lib/relatom_base/input_error_handling.f90#L165) 读取完整行，支持空格、逗号和分号分隔，行末结算。只接受 E/M 加单个 1–9 数字，拒绝 E0、M0。整行有效才采用首次出现顺序的去重结果。M1、E2 按该顺序各问一次异 J 限制。MPI 由 rank 0 读取并广播代码和选项。
 - [x] 算符描述存 L、电磁类型、宇称、带符号代码、异 J 选项和名称。按去重顺序关联[运行状态](../../src/apps/transition/common/transition_basis_blocks.f90#L33)，区分选择结果、块对允许表、本地命中、句柄、计数与缓存路径。D1 当时保留合并 CSV 和块头请求数。E.1 已移除块头请求数。
-- [x] 在打开角缓存和 CSV 前[一次打开两侧混合文件](../../src/apps/transition/common/transition_strengths.f90#L75)。[逐侧检查](../../src/apps/transition/common/transition_basis_blocks.f90#L60)摘要、电子数、原轨道数、块数、分区及每条合并 CSF 的对称性。使用 [next_mixing_block](../../src/lib/core/mixing_file_format.f90#L433) 取块号、$2J+1$、宇称、CSF 和能级数。块内 1 至 CSF 数对应合并空间的闭区间，末态偏移为初态 CSF 总数。
+- [x] 在打开角缓存和 CSV 前[一次打开两侧混合文件](../../src/apps/transition/common/transition_strengths.f90#L79)。[逐侧检查](../../src/apps/transition/common/transition_basis_blocks.f90#L60)摘要、电子数、原轨道数、块数、分区及每条合并 CSF 的对称性。使用 [next_mixing_block](../../src/lib/core/mixing_file_format.f90#L433) 取块号、$2J+1$、宇称、CSF 和能级数。块内 1 至 CSF 数对应合并空间的闭区间，末态偏移为初态 CSF 总数。
 - [x] 保持[基组加载](../../src/apps/transition/mpi/load_final_transition_basis.f90#L32)取得的分块，两侧各限 10 块，[公共表](../../src/lib/relatom_base/csf_basis_blocks.f90#L5)容量 20。拒绝零 CSF 或零能级。预检只读目录，逐多极复位位置游标，同态共享单元并保持独立游标。
-- [x] [允许表](../../src/apps/transition/common/transition_basis_blocks.f90#L95)先判断总 J 三角条件及宇称积，再检查本类型异 J 选项。电多极宇称为 $(-1)^L$，磁多极为 $(-1)^{L+1}$。目录冲突即报错。逐多极路径中禁戒块不进入张量循环，仍写空块并保留读序。能隙、同态去重及阈值沿用原规则。
-- [x] [探测缓存前核对各 rank 的选择结果](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L122)。按下表正常跳过的类型仅在串行或 rank 0 报告一次初末态、类型和原因，不触碰该类型缓存，不进入收缩或逐类型归约。全部跳过时不打开 CSV，关闭混合单元后返回原入口释放共享池和读锁并完成 MPI 收尾。[证据 0149](../reviews/evidence-0149-transition-operator-directory.md)记录 A2 逐位验证、边界和 C3 配对计时。
+- [x] [允许表](../../src/apps/transition/common/transition_basis_blocks.f90#L97)先判断总 J 三角条件及宇称积，再检查本类型异 J 选项。电多极宇称为 $(-1)^L$，磁多极为 $(-1)^{L+1}$。目录冲突即报错。逐多极路径中禁戒块不进入张量循环，仍写空块并保留读序。能隙、同态去重及阈值沿用原规则。
+- [x] [探测缓存前核对各 rank 的选择结果](../../src/apps/transition/mpi/transition_mpi_coordination.f90#L71)。按下表正常跳过的类型仅在串行或 rank 0 报告一次初末态、类型和原因，不触碰该类型缓存，不进入收缩或逐类型归约。全部跳过时不打开 CSV，关闭混合单元后返回原入口释放共享池和读锁并完成 MPI 收尾。[证据 0149](../reviews/evidence-0149-transition-operator-directory.md)记录 A2 逐位验证、边界和 C3 配对计时。
 
 | 判定 | 处理 | 本次 CSV |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 
 #### D4 · 逐类型切换算符与收缩
 
-- [ ] 将[角数据制备](../../src/apps/transition/common/transition_strengths.f90#L109)移出收缩循环。按全局有效列表依次绑定该类型的角数据、阶数、宇称、电磁类型和异 J 选项。优先显式传递算符描述。仍读取共享状态的过程须在每次切换时从描述重新赋值，沿用[D1 的逐类型绑定](../../src/apps/transition/common/transition_strengths.f90#L107)，不能依赖联合生成结束时的残留状态，缓存命中也执行同一步骤。
+- [ ] 将[角数据制备](../../src/apps/transition/common/transition_strengths.f90#L115)移出收缩循环。按全局有效列表依次绑定该类型的角数据、阶数、宇称、电磁类型和异 J 选项。优先显式传递算符描述。仍读取共享状态的过程须在每次切换时从描述重新赋值，沿用[D1 的逐类型绑定](../../src/apps/transition/common/transition_strengths.f90#L113)，不能依赖联合生成结束时的残留状态，缓存命中也执行同一步骤。
 - [ ] 每个类型复位初末混合文件游标及角数据读位置，同态保留同一文件上的独立游标。保持原能级顺序、能隙符号和去重规则。核对 [Bessel 阶次](../../src/apps/transition/common/build_transition_bessel_functions.f90#L47)、径向矩阵元、局部振幅、归约后振幅、[辐射参数](../../src/apps/transition/common/radiative_line_strengths.f90#L36)及 CSV 类型标签。用反序、同阶电磁交替和部分命中验证状态切换。
 
 ### E · 缓存、通信和报告（必做）
@@ -221,24 +221,26 @@ F2 每块目录和数据为 $4K+8(K+1)+16N$ B，另计新块头、文件头尾�
 
 - [x] [版本 2 身份](../../src/apps/transition/common/transition_angular_cache.f90#L26)包含有序基组摘要、单个算符、该类型异 J 选项、进程布局、轨道标签基数、合并轨道映射、初末分块、发射和张量阈值及张量约定版本。区分串行与 MPI 单秩。旧片不能证明兼容时按保存选项重建，保留原交错组载荷。
 - [x] 块头只写初末块号和组数。请求数量、次序、其他选项及本地待生成集合均不参与身份。没有根据能隙、混合向量、径向参数或报告阈值裁剪角数据。
-- [x] [完整探测](../../src/apps/transition/common/transition_angular_cache.f90#L164)和[收缩读块](../../src/apps/transition/common/transition_angular_cache.f90#L205)共用受检解析器，检查两侧维数、块序、禁止块、标签顺序和方向映射、组长与累计偏移、行对原序、MPI 行归属、有限性、精确终点和尾标。探测不分配整块贡献数组。结构损坏按片重建，访问与资源错误独立报告。
+- [x] [完整探测](../../src/apps/transition/common/transition_angular_cache.f90#L189)和[收缩读块](../../src/apps/transition/common/transition_angular_cache.f90#L239)共用受检解析器，检查两侧维数、块序、禁止块、标签顺序和方向映射、组长与累计偏移、行对原序、MPI 行归属、有限性、精确终点和尾标。探测不分配整块贡献数组。结构损坏按片重建，访问与资源错误独立报告。
 - [x] [证据 0150](../reviews/evidence-0150-transition-cache-identity.md)列出探测读量、耗时及有限权重改位反例。合法位模式仍可能通过结构检查，不增加全片摘要扫描。
-- [x] 冻结 D1 字段偏移、空块、尾部和旧读者结果。更新[小端协议说明](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)和[独立 C 读者](../../test/angular_stream.c)。[单片故障测试](../../test/test_transition_cache.py)覆盖请求组合、不同保存模式、身份变化、缺片、中间块、非有限值、错序、MPI 分派和尾部损坏。仍沿用逐多极生成和现有发布时机。
+- [x] 冻结 D1 字段偏移、空块、尾部和旧读者结果。更新[小端协议说明](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)和[独立 C 读者](../../test/angular_stream.c)。[单片故障测试](../../test/test_transition_cache.py)覆盖请求组合、不同保存模式、身份变化、缺片、中间块、非有限值、错序、MPI 分派和尾部损坏。E.1 保留逐多极生成，后续 E.2 调整了发布时机。
 
-#### E.2 · MPI 与分片发布顺序
+<a id="stage-e2"></a>
+#### E.2 · MPI 与分片发布顺序（逐多极路径已完成）
 
-[当前生成器](../../src/apps/transition/common/transition_angular_generation.f90#L104)在计数归约前调用 [finish_for_read](../../src/lib/core/binary_stream_writer.f90#L626)，持久文件已封存、打开同一文件并发布。推迟发布时须分开封存、取得读取句柄和发布，保留同一文件的读取保证，禁止发布后仅按目标路径重开。
+[证据 0151](../reviews/evidence-0151-transition-shard-publication.md)记录版本、故障注入、A2 验证及 E.1 同机计时。D1 路径以当前有效多极为一次准备和发布的单位。仍按原顺序先生成、再收缩该多极，之后才切到下一类型。
 
-1. 全体校验输入与有效列表。各 rank 独立探测缺片，在共同安全点按 C 协调预算。[预算协调器](../../src/lib/mpi/mpi_memory_budget.f90#L91)含集合通信，不能放入命中、缺片、单类型或空块分支。
-2. 各 rank 在授权内独立生成，封存所有本地新片并打开对应读取句柄。无名流刷新后转交句柄。全体确认准备状态，再按全局有效顺序执行[逐类型计数归约](../../src/apps/transition/common/transition_angular_generation.f90#L180)。命中者贡献零重建数，空片新建仍计一次。
-3. 发布已封存的持久分片，汇合检查结果后才进入收缩。已完整发布的独立分片允许重跑复用。所有 rank 按同一能级对顺序归约带符号振幅，无贡献时传零。全命中者也必须经过共同同步点。
-4. 串行进程或根进程按 E.3 关闭、发布报告，MPI 同步成功或失败。全部跳过仍完成本轮清单、关闭和[共享池、MPI 与读锁收尾](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L114)。
+1. 全体校验输入与有效列表。每个 rank 在本地探测该类型的片。在[公共同步点](../../src/apps/transition/common/transition_angular_generation.f90#L72)确认探测状态，协调本轮生成与排序预算。命中者不请求生成工作区，仍参与调用。块内与各 rank 不等长的生成循环不调用[集合预算协调器](../../src/lib/mpi/mpi_memory_budget.f90#L91)。
+2. 未命中者独立生成。[封存并取得读取句柄](../../src/lib/core/binary_stream_writer.f90#L629)时，持久文件先关闭写者并核对长度，再打开暂存文件，无名流刷新后转交。所有 rank 确认准备状态，再[归约当前类型计数](../../src/apps/transition/common/transition_angular_generation.f90#L90)。命中者贡献零重建数，空片新建仍计一次。
+3. 只有需保存的新片执行发布。全体确认发布结果后，[按实际块目录协调收缩预算](../../src/apps/transition/common/transition_strengths.f90#L117)并使用原句柄，禁止按目标路径重新打开。已完整发布的独立片可重跑复用。空 rank 按同一能级对顺序归约带符号振幅，无贡献时传零。
+4. 串行或根进程暂存本轮合并 CSV，全体完成收缩并检查输入关闭状态后，[封存并发布单份报告](../../src/apps/transition/common/transition_line_report.f90#L63)，所有 rank 确认结果。全部跳过时沿用 D1 的无报告路径，正常[释放共享池、MPI 与读锁](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L123)。
 
-- [ ] 可安全汇合的失败先统一处理，无法汇合的致命错误走[已注册的 MPI 文件中止路径](../../src/lib/mpi/mpi_runtime.f90#L46)或现有 MPI 中止回调。审查读输入、径向读入、mix 分配、块数、目录创建及根进程 CSV 错误中的直接 stop，逐次检查集合操作返回值。注入临时盘满、分配失败、短写、关闭失败、目标受阻和单 rank 中断，检查退出码、超时、旧目标、残留与重跑。只清理确认归本次所有的暂存文件。
+- [x] [安全汇合的失败](../../src/apps/transition/common/transition_coordination.f90#L25)统一清理后终止。无法安全汇合的错误走[已注册的 MPI 文件中止路径](../../src/lib/mpi/mpi_runtime.f90#L46)或中止回调。核查输入、径向文件、mix 分配、分块、目录创建、合并 CSV 和相关集合操作。验证写者限额、模拟盘满、分配和关闭失败、短文件、发布失败、目标受阻、单秩中断与重跑。只清理能确认所有权的私有文件。
+- [ ] D2–D4 联合生成后，将上述准备边界扩展到本地全部待生成类型，统一封存和取得读取句柄，再按全局有效顺序逐类型归约和发布。E.3 再加入分类型 CSV、本轮清单与多文件恢复规则。
 
 #### E.3 · 分类型 CSV 与本轮结果清单
 
-- [ ] 将[当前合并报告](../../src/apps/transition/common/transition_line_report.f90#L37)改为逐类型写出。拟用大写多极标识，单项请求同样带类型。一次请求 E1、M2、E3 时，普通串行和 MPI 的 CI 结果如下。
+- [ ] 将[当前合并报告](../../src/apps/transition/common/transition_line_report.f90#L38)改为逐类型写出。拟用大写多极标识，单项请求同样带类型。一次请求 E1、M2、E3 时，普通串行和 MPI 的 CI 结果如下。
 
 ```text
 even.odd.ci.transition.E1.csv
@@ -272,11 +274,11 @@ even.odd.ci.transition.E3.csv
 - [ ] [当前收缩](../../src/apps/transition/common/transition_csf_contraction.f90#L79)先求单粒子矩阵元，再筛混合乘积。统计每个能级对通过宇称筛选的组数、实际贡献组数和整组无有效乘积的径向调用数。若无效调用耗时显著且可重复，试验首次通过乘积筛选时才计算一次[径向矩阵元](../../src/apps/transition/common/single_particle_transition_element.f90)，不跨频率复用。核对 Bessel 输入、调试输出与逐项振幅。
 - [ ] 单独统计[静态角前因子](../../src/apps/transition/common/single_particle_transition_element.f90#L58)与[相对论 3-j](../../src/lib/core/relativistic_three_j.f90#L9)重复求值。若占时显著，按算符和实际标签复用解码、侧向映射、宇称、有效终点及角因子。轨道、算符或相关设置变化时失效。Bessel 和频率相关积分仍按能级对计算。
 - [ ] 仅在径向乘积构造重复且与预算相容时，评估高复用标签的 $P_a Q_b\pm Q_a P_b$ 和 $P_aP_b+(c/c_0)^2Q_aQ_b$。固定轨道、网格、光速和原运算次序。三列 binary64 在 590 点需 14,160 B/轨道对，1 万对约 135 MiB/rank，不默认全量缓存。
-- [ ] [共享驱动](../../src/apps/transition/common/transition_strengths.f90#L112)每个初态块重置末态游标，每个有效多极重置初态游标，两侧混合单元在 D1 中已改为复用。统计重复读取字节和分配次数。若耗时可重复且内存允许，单独试验末态块复用，保留[同态双游标](../../src/apps/transition/common/read_transition_mixing_coefficients.f90#L18)语义和根顺序。
+- [ ] [共享驱动](../../src/apps/transition/common/transition_strengths.f90#L120)每个初态块重置末态游标，每个有效多极重置初态游标，两侧混合单元在 D1 中已改为复用。统计重复读取字节和分配次数。若耗时可重复且内存允许，单独试验末态块复用，保留[同态双游标](../../src/apps/transition/common/read_transition_mixing_coefficients.f90#L24)语义和根顺序。
 
 ### H · MPI 振幅归约（独立试验）
 
-- [ ] H0 冻结[每个能级对两次 Allreduce](../../src/apps/transition/mpi/rtransition_mpi_main.f90#L157)。H1 试验电跃迁一次归约两个 real64，磁跃迁一次归约一个。当前[仅根进程形成辐射参数](../../src/apps/transition/common/transition_level_pairs.f90#L47)，H2 单独对比同长度 Reduce，明确根与非根的诊断语义。仍有通信瓶颈时才试 H3 同序批量归约多个能级对，计入缓冲和尾批，所有 rank 使用相同批边界。
+- [ ] H0 冻结[每个能级对两次 Allreduce](../../src/apps/transition/mpi/transition_mpi_coordination.f90#L105)。H1 试验电跃迁一次归约两个 real64，磁跃迁一次归约一个。当前[仅根进程形成辐射参数](../../src/apps/transition/common/transition_level_pairs.f90#L47)，H2 单独对比同长度 Reduce，明确根与非根的诊断语义。仍有通信瓶颈时才试 H3 同序批量归约多个能级对，计入缓冲和尾批，所有 rank 使用相同批边界。
 - [ ] 角系数计数归约保持独立。比较调用数、等待、负载偏差和墙钟。消息长度及集合算法可能改变归约顺序，先查局部振幅位，再查归约首差、绝对差、相对差及 ULP。单列近零、变号、阈值跨越及行集合变化，无法解释时回退。
 
 <a id="joint-e1"></a>

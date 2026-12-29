@@ -1,7 +1,7 @@
 ! One ordered pair of CSF bases, one multipole and one rank per angular stream.
 module transition_angular_cache
     use iso_fortran_env, only: int32, int64, real64, error_unit
-    use binary_stream_writer, only: stream_writer, require_stream
+    use binary_stream_writer, only: stream_writer
     use binary_stream_codec, only: put_i32, put_f64, check_native_input, stream_error
     use input_error_handling, only: fail_file_io
     use angular_cache_encoding, only: require_angular_cache_encoding
@@ -13,7 +13,7 @@ module transition_angular_cache
     use transition_multipoles, only: multipole
     implicit none (type, external)
     private
-    public :: open_cache, finish_cache, read_angular_block, cutoff
+    public :: open_cache, begin_cache, seal_cache, read_angular_block, cutoff
 
     ! Increment tensor_version if the angular conventions or selection rules change.
     integer, parameter :: format_version = 2, tensor_version = 1
@@ -67,7 +67,7 @@ contains
         end subroutine pack_side
     end function cache_identity
 
-    subroutine open_cache(names, op, blocks, ranks, rank, run, output)
+    subroutine open_cache(names, op, blocks, ranks, rank, run, header, output)
         use iso_c_binding, only: c_null_char
         use posix_services, only: check_target, stream_stored_size
         use terminal_output, only: rank_prefix
@@ -79,8 +79,7 @@ contains
         integer, intent(in) :: ranks, rank
         type(multipole_run), intent(inout) :: run
         type(stream_writer), intent(inout) :: output
-        character(:), allocatable :: header
-        type(stream_error) :: error
+        character(:), allocatable, intent(out) :: header
         character(16) :: initial_name_length
         character(2) :: label
         integer(int64) :: bytes
@@ -96,38 +95,64 @@ contains
         run%path = state_pair_output_path(names(1),names(2),".rtransition."//label//".angular.cache", &
             prefix=trim(initial_name_length)//".",create_directory=angular_output_dump_flag == 1)
         inquire(file=run%path,exist=exists,iostat=status)
-        if (status /= 0) call fail_file_io("Locate transition cache",status,run%path)
+        if (status /= 0) then
+            run%unit = -1
+            call output%fail("Locate transition cache",run%path,status)
+            return
+        end if
         run%local_hit = .false.
         if (exists) then
             ! Reject devices and directories before a stream read can block or mimic EOF.
             status = stream_stored_size(run%path//c_null_char,bytes)
-            if (status /= 0) call fail_file_io("Inspect transition cache",status,run%path)
+            if (status /= 0) then
+                run%unit = -1
+                call output%fail("Inspect transition cache",run%path,status)
+                return
+            end if
             open(newunit=run%unit,file=run%path,status="old",action="read",form="unformatted",access="stream",iostat=status)
-            if (status /= 0) call fail_file_io("Open transition cache",status,run%path)
+            if (status /= 0) then
+                run%unit = -1
+                call output%fail("Open transition cache",run%path,status)
+                return
+            end if
             call probe_cache(run,blocks,header,ranks,rank)
             if (run%local_hit) return
             close(run%unit,iostat=status)
-            if (status /= 0) call fail_file_io("Close transition cache",status,run%path)
+            if (status /= 0) then
+                run%unit = -1
+                call output%fail("Close transition cache",run%path,status)
+                return
+            end if
             run%unit = -1
             write(error_unit,*) rank_prefix(rank,ranks)// &
                 "Rebuilding incompatible or incomplete transition cache: ",run%path
         else
             ! INQUIRE can also report a missing path for an inaccessible parent.
             status = check_target(run%path//c_null_char)
-            if (status /= 0) call fail_file_io("Locate transition cache",status,run%path)
+            if (status /= 0) then
+                run%unit = -1
+                call output%fail("Locate transition cache",run%path,status)
+                return
+            end if
         end if
+    end subroutine open_cache
+
+    subroutine begin_cache(output,path,header)
+        use calculation_input_defaults, only: angular_output_dump_flag
+        type(stream_writer), intent(inout) :: output
+        character(*), intent(in) :: path, header
+        type(stream_error) :: error
         if (angular_output_dump_flag == 1) then
-            call output%open_staged(run%path)
+            call output%open_staged(path)
         else
             call output%open_scratch()
         end if
         call output%append(header)
         call output%check_size(len(header,kind=int64))
-        call require_stream(output)
+        if (output%error%code /= 0) return
         call check_native_input(output%handle(),error)
         if (error%code /= 0) call output%fail(error%operation,error%message)
-        call require_stream(output)
-    end subroutine open_cache
+    end subroutine begin_cache
 
     ! EOF or an invalid field means a miss. Other I/O failures are fatal.
     logical function readable(status) result(ok)
@@ -184,23 +209,32 @@ contains
         run%local_hit = pos == limit
     end subroutine probe_cache
 
-    subroutine finish_cache(output, unit, op, blocks, ranks, rank)
+    subroutine seal_cache(output, unit, header)
+        use input_error_handling, only: track_staging
         type(stream_writer), intent(inout) :: output
         integer, intent(out) :: unit
-        type(multipole), intent(in) :: op
-        type(block_directory), intent(in) :: blocks
-        integer, intent(in) :: ranks, rank
+        character(*), intent(in) :: header
         integer(int64) :: bytes, limit
+        integer :: status
         logical :: ok
+        character(:), allocatable :: staging
 
         bytes = output%tell()
         call output%append(bytes)
         call output%append(completion)
-        call output%finish_for_read(unit)
-        call require_stream(output)
-        call check_envelope(unit,cache_identity(op,blocks,ranks,rank),limit,ok)
-        if (.not.ok .or. bytes /= limit) call fail_file_io("Reopen transition cache",1,"Invalid TRN--ANG header or trailer")
-    end subroutine finish_cache
+        call output%seal_for_read(unit)
+        if (output%error%code /= 0) return
+        staging = output%staging_path()
+        if (len(staging) > 0) then
+            call track_staging(unit,staging,status)
+            if (status /= 0) then
+                call output%fail("Track sealed cache",staging,status)
+                return
+            end if
+        end if
+        call check_envelope(unit,header,limit,ok)
+        if (.not.ok .or. bytes /= limit) call output%fail("Reopen transition cache","Invalid TRN--ANG header or trailer")
+    end subroutine seal_cache
 
     subroutine read_angular_block(run, bra, ket, process_layout)
         type(multipole_run), intent(in) :: run

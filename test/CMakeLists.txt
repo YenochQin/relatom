@@ -801,6 +801,21 @@ if(Python3_Interpreter_FOUND)
         set_tests_properties(radiative_transitions_serial radiative_transitions_phase PROPERTIES TIMEOUT 180)
     endif()
     if(TARGET biorthtransform_mpi AND TARGET transition_mpi AND MPIEXEC_EXECUTABLE)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+            # Exercise the real entry point with a rank-local limit on the application writer only.
+            get_target_property(transition_sources transition_mpi SOURCES)
+            get_target_property(transition_directory transition_mpi SOURCE_DIR)
+            get_target_property(transition_libraries transition_mpi LINK_LIBRARIES)
+            list(TRANSFORM transition_sources PREPEND "${transition_directory}/")
+            add_executable(test.transition_limited_mpi transition_writer_limit.f90 ${transition_sources})
+            target_link_libraries_Fortran(test.transition_limited_mpi PRIVATE ${transition_libraries})
+            target_link_options(test.transition_limited_mpi PRIVATE "LINKER:--wrap=stream_size_limit")
+            add_test(NAME transition_publication_mpi COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_transition_cache.py $<TARGET_FILE:transition_mpi>
+                --reader $<TARGET_FILE:test.angular_stream> --mpiexec "${MPIEXEC_EXECUTABLE}"
+                --limited $<TARGET_FILE:test.transition_limited_mpi>)
+            set_tests_properties(transition_publication_mpi PROPERTIES TIMEOUT 60 PROCESSORS 2)
+        endif()
         add_test(NAME transition_cache_mpi COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test_transition_cache.py $<TARGET_FILE:transition_mpi>
             --reader $<TARGET_FILE:test.angular_stream> --mpiexec "${MPIEXEC_EXECUTABLE}")

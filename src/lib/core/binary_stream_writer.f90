@@ -68,6 +68,7 @@ module binary_stream_writer
         procedure :: seal
         procedure :: publish
         procedure :: finish_and_publish
+        procedure :: seal_for_read
         procedure :: finish_for_read
         procedure :: abort
         procedure :: fail
@@ -625,7 +626,7 @@ contains
 
     ! Open the sealed inode before renaming it. A concurrent replacement of
     ! the destination must not change the data consumed by this calculation.
-    subroutine finish_for_read(self,unit)
+    subroutine seal_for_read(self,unit)
         class(stream_writer), intent(inout) :: self
         integer, intent(out) :: unit
         integer :: status
@@ -645,6 +646,15 @@ contains
             call self%fail("Reopen staged stream",message,status)
             return
         end if
+    end subroutine seal_for_read
+
+    subroutine finish_for_read(self,unit)
+        class(stream_writer), intent(inout) :: self
+        integer, intent(out) :: unit
+        integer :: status
+
+        call self%seal_for_read(unit)
+        if (self%error%code /= 0 .or. .not.self%file%owned) return
         call self%publish()
         if (self%error%code /= 0) then
             close(unit,iostat=status)

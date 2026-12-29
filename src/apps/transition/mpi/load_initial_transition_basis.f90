@@ -1,5 +1,6 @@
 ! Load the initial-state descriptor basis and retain its original orbital and block metadata.
 module load_initial_transition_basis_interface
+    use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
     ! Module interface
@@ -31,7 +32,8 @@ contains
         integer :: orbital_index
         ! Load the initial V3 descriptor pair before loading the final state.
         call load_csf_basis_mpi(trim(state_path_prefix),initial_core_subshell_count,pool)
-        if (basis_block_count > size(initial_cumulative_csf_counts)) error stop "Transition block capacity exceeded"
+        if (basis_block_count > size(initial_cumulative_csf_counts)) &
+            call fail_file_io("Load initial basis",1,"Transition block capacity exceeded")
         initial_transition_block_count=basis_block_count
         initial_cumulative_csf_counts=0
         initial_cumulative_csf_counts(:basis_block_count)=cumulative_csf_counts(:basis_block_count)
