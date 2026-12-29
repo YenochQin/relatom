@@ -19,6 +19,12 @@ and `n` for another generation. The expanded ordinary CSFs are checked in.
 The hand-written `d10.c` fixture has a single filled \(3d^{10}\) shell in the
 peel and checks the label in both Nielson–Koster and seniority notation.
 
+The [intermediate J regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)
+uses a closed 1s core, 2p and 3p with opposite partners missing, and a final 4s.
+It swaps the partners, checks the printed jj couplings and signed LS components,
+and requires bitwise equality when unused 2s and 5s orbitals are added.
+The profile test requires `transform` and `jj_stdout` and rejects the retired `jcoup` phase.
+
 Mixing vectors are either identity columns (complete transformation) or
 normalized vectors concentrated in the first two jj-CSFs with small signed
 components elsewhere. The latter ensure the other configurations survive

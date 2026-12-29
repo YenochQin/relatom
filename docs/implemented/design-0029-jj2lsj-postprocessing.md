@@ -30,10 +30,14 @@ OMP_NUM_THREADS=8 OMP_DYNAMIC=FALSE JJ2LSJ_PROFILE=1 \
 CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不适用。
 能级编号为输入 mixing 数据中的全局编号。`total` 包括交互等待，应使用固定问答文件做性能对照。
 
+[Plan 0023-6 第 5.1 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)移除了全局中间角动量表。
+旧版的 `jcoup` 记录分配与填表耗时，新版不再输出该行。跨版本比较输入初始化时，旧版累加
+`csf_read_parse`、`jcoup` 和 `mix_read`，新版累加 `csf_read_parse` 和 `mix_read`。
+按需查询的开销分别计入调用它的 `transform` 和 `jj_stdout`。
+
 | phase | 范围或 items 含义 |
 | --- | --- |
 | `csf_read_parse` | CSF 文件读取和解析；items 为 jj-CSF 数 |
-| `jcoup` | 耦合表分配及建立；items 为 jj-CSF 数 |
 | `mix_read` | 混合系数加载；items 为输入能级数 |
 | `screen`、`ls_basis` | 筛选和 LS 基生成；items 分别为入选 jj-CSF 数、LS-CSF 数 |
 | `workspace`、`release` | 主要转换工作区分配、释放 |

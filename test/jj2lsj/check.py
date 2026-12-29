@@ -166,6 +166,41 @@ def vectors(raw: bytes) -> list[list[list[float]]]:
     return blocks
 
 
+def check_intermediate_j(root: Path, executable: Path, coefficients: Path) -> None:
+    # Closed 1s, one partner of each p shell and a final s shell. Swap which
+    # partner is missing so both the first and the following shell see each case.
+    for first, second, j1, j2, sign in (("2p-", "3p ", "1/2", "3/2", 1), ("2p ", "3p-", "3/2", "1/2", -1)):
+        for padded in (False, True):
+            work = root / f"partners-{first.strip()}-{padded}"
+            work.mkdir()
+            peel = f"  {first}  {second}  4s"
+            if padded:
+                peel = "  2s " + peel + "   5s"
+            csf = work / "test.c"
+            csf.write_text(f"Core subshells:\n  1s\nPeel subshells:\n{peel}\nCSF(s):\n"
+                           f"  {first}( 1)  {second}( 1)  4s ( 1)\n{j1:>9}{j2:>9}      1/2\n"
+                           "                 1       1/2+\n")
+            descriptors(csf)
+            block = Block(1, 1, 1, [1], [-10.0], struct.pack("<d", 1.0))
+            write_stream(work / "test.mix", 5, 1 + len(peel.split()), [block], work / "test_desc.parquet")
+            write_nucleus(work)
+            output = run(executable, work, "full", 4)
+            report = output.split("Definition of leading CSF:", 1)[1].strip().splitlines()
+            assert report[1].split() == [j1, j2, "1/2"]
+            assert report[2].split() == ["1", "1/2"]
+            run(coefficients, work, "full", 4)
+            raw = (work / "coefficients.raw").read_bytes()
+            if padded:
+                assert raw == reference
+            else:
+                reference = raw
+                # Signed LS components in the order produced by 4c2d579.
+                expected = [0.0, sign * math.sqrt(8 / 27), -sign / 3, math.sqrt(1 / 3),
+                            math.sqrt(1 / 6), sign * math.sqrt(5 / 54)]
+                for value, target in zip(vectors(raw)[0][0], expected, strict=True):
+                    assert abs(value - target) < 2e-12, (first, second, value, target)
+
+
 def check_structural_zeros(root: Path, coefficients: Path) -> None:
     def compare(work: Path, answers: str) -> list[list[float]]:
         for threads, flags in ((1, ["--all-columns"]), (1, []), (4, [])):
@@ -264,6 +299,7 @@ def main() -> None:
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
+        check_intermediate_j(root, executable, coefficients)
         check_structural_zeros(root, coefficients)
         check_row_commits(root / "row-commits", coefficients, bool(args.openmp))
         # Multiple 2D terms must retain their distinct seniority or Nielson-Koster suffixes.
@@ -536,8 +572,10 @@ def main() -> None:
                 measured = next(int(r["items"]) for r in rows if r["phase"] == phase)
                 assert measured == (work / f"test.mcdhf.lsj.{suffix}").stat().st_size
             assert all(float(r["seconds"]) >= 0 for r in rows)
-            assert {"csf_read_parse", "jcoup", "mix_read", "ls_rank_wall", "label_format", "label_write"} <= {
-                r["phase"] for r in rows}
+            phases = {r["phase"] for r in rows}
+            assert "jcoup" not in phases
+            assert {"csf_read_parse", "mix_read", "transform", "jj_stdout", "ls_rank_wall",
+                    "label_format", "label_write"} <= phases
             workers = [int(r["items"]) for r in rows if r["phase"] == "ls_rank_wall"]
             assert max(workers) == (1 if single_post or not args.openmp else 4)
         assert not list((root / "even-full-scalar").glob("*.profile.csv"))

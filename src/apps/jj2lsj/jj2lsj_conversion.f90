@@ -38,7 +38,7 @@ module jj2lsj_conversion
     ! A spectroscopic notation of shell in LS coupling is return.
     public  :: format_ls_csf_label
     ! A spectroscopic notation of shell in LS coupling is return.
-    public  :: select_ls_transition_labels
+    private :: intermediate_two_j
     public  :: enumerate_ls_subshell_terms
     ! This procedure return all allowed subshell terms
     ! (l, w, Q, L, S) for given l^N which must be 0, 1, 2 or 3.
@@ -169,7 +169,6 @@ module jj2lsj_conversion
     ! Module state
     type(asf_basis_ls), public, target :: asf_set_ls
     integer, private :: limit_omitted_weight, d_shell_label_convention
-    integer,pointer:: jj_intermediate_two_j(:, :) ! xJ values
     real(real64) :: coefficient_threshold, max_omitted_percent
 
     ! Module constants
@@ -1117,18 +1116,14 @@ contains
             term_letters(asf_set_ls%csf_set_ls%csf(csf_index)%intermediate_two_l(shell_index)/2)
     end subroutine format_ls_csf_label
 
-    subroutine select_ls_transition_labels
-        use orbital_csf_basis, only: csf_count, orbital_count
+    ! The compact orbital and global CSF indices address a stored 2J+1 code.
+    recursive integer function intermediate_two_j(orbital_index, csf_index) result(two_j)
         use csf_quantum_queries, only: csf_cumulative_coupling
         implicit none (type, external)
-        integer :: csf_index, orbital_index
+        integer, intent(in) :: orbital_index, csf_index
 
-        do csf_index = 1, csf_count
-            do orbital_index = 1, orbital_count
-                jj_intermediate_two_j(orbital_index,csf_index) = csf_cumulative_coupling(orbital_index,csf_index) - 1
-            end do
-        end do
-    end subroutine  select_ls_transition_labels
+        two_j = csf_cumulative_coupling(orbital_index, csf_index) - 1
+    end function intermediate_two_j
 
     !     This procedure returns all allowed subshell terms (l,w,Q,L,S)
     !     for given l^N, N = 0, 1, 2 or 3.
@@ -1350,7 +1345,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: output_unit
         use run_report, only: stage_input
         use input_error_handling, only: fail_input_answer
-        use orbital_csf_basis,           only: csf_count, orbital_count
+        use orbital_csf_basis,           only: csf_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
         use jj2lsj_basis_blocks, only: mixing_level_counts_by_block
@@ -1374,7 +1369,7 @@ contains
         real(real64), intent(out) :: reporting_weight_threshold
         integer, intent(out) :: level_counts_by_block(max_symmetry_blocks)
         integer, intent(out) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
-        real(real64) :: mix_read_start, csf_read_start, csf_read_elapsed, coupling_start, coupling_elapsed
+        real(real64) :: mix_read_start, csf_read_start, csf_read_elapsed
         integer            :: block_index, block_level_index, global_level_index, mixing_file_kind, io_status
         integer            :: requested_block, requested_level_count
         logical            :: reply_yes, invalid_selection
@@ -1393,10 +1388,6 @@ contains
         call load_csf_basis(state_name,core_orbital_count,io_status)
         if (io_status /= 0) error stop "JJ2LSJ descriptor basis load failed"
         csf_read_elapsed = profile_time() - csf_read_start
-        coupling_start = profile_time()
-        allocate(jj_intermediate_two_j(1:orbital_count,1:csf_count))
-        call select_ls_transition_labels
-        coupling_elapsed = profile_time() - coupling_start
         reply_yes = read_yes_no("Mixing coefficients from a CI calc.? (y/n)")
         if (reply_yes) then
             mixing_file_kind = 0
@@ -1407,7 +1398,6 @@ contains
         ! The profile filename is known once the source has been selected.
         call profile_open(report_stem//".profile.csv", run%profile)
         call profile_emit("csf_read_parse",csf_read_start,items=csf_count,elapsed=csf_read_elapsed)
-        call profile_emit("jcoup",coupling_start,items=csf_count,elapsed=coupling_elapsed)
         label_path = lsj_label_path(state_name, mixing_file_kind == 0)
         csf_list_path = report_stem//".csf-list"
         expansion_path = report_stem//".expansion"
@@ -2046,7 +2036,6 @@ contains
         if(write_ls_expansion == 1) call profile_file_size("vector_bytes",ls_expansion_unit)
         if (ls_expansion_unit /= -1) call close_output(ls_expansion_unit, "JJ2LSJ ls expansion unit")
         ls_expansion_unit = -1
-        deallocate(jj_intermediate_two_j)
         call profile_finish()
         call run%finish_conversion()
     end subroutine run_ls_coupling_conversion
@@ -2148,6 +2137,7 @@ contains
         ! Arguments and local declarations
         integer, intent(in) :: csf_index, csf_number_local
         integer                                 :: occupied_orbital_index, orbital_index, occupied_orbital_count, text_length
+        integer :: coupled_two_j
         integer, pointer          :: occupied_orbital_indices(:)
         character(len=4), pointer :: shell_j_labels(:), intermediate_j_labels(:)
         character(len=4)                        :: formatted_j
@@ -2169,10 +2159,11 @@ contains
                     call format_half_integer(csf_subshell_quantum_code(3,orbital_index,csf_index)-1,formatted_j,text_length)
                     shell_j_labels(occupied_orbital_count) = formatted_j(1:text_length)
                 end if
-                if (jj_intermediate_two_j(orbital_index,csf_index) == 0) then
+                coupled_two_j = intermediate_two_j(orbital_index, csf_index)
+                if (coupled_two_j == 0) then
                     intermediate_j_labels(occupied_orbital_count) = ""
                 else
-                    call format_half_integer(jj_intermediate_two_j(orbital_index,csf_index),formatted_j,text_length)
+                    call format_half_integer(coupled_two_j,formatted_j,text_length)
                     intermediate_j_labels(occupied_orbital_count) =  formatted_j(1:text_length)
                 end if
             end if
@@ -2726,9 +2717,9 @@ contains
             lower_occupation   = csf_occupation(lower_j_orbital_index,jj_csf_index)
             lower_two_quasispin   = (lower_orbital_two_j +1)/2 - csf_subshell_quantum_code(1,lower_j_orbital_index,jj_csf_index)
             lower_term_two_j = csf_subshell_quantum_code(3,lower_j_orbital_index,jj_csf_index)-1
-            first_peel_coupled_two_j       = jj_intermediate_two_j(lower_j_orbital_index,jj_csf_index)
         end if
         if (upper_j_orbital_index == 0) then
+            first_peel_coupled_two_j = intermediate_two_j(lower_j_orbital_index, jj_csf_index)
             upper_orbital_two_j = iabs(orbital_kappa(lower_j_orbital_index))*2 + 1
             upper_occupation  = 0;    upper_term_two_j = 0;   upper_two_quasispin = (upper_orbital_two_j + 1)/2
         else
@@ -2736,7 +2727,7 @@ contains
             upper_occupation   = csf_occupation(upper_j_orbital_index,jj_csf_index)
             upper_two_quasispin   = (upper_orbital_two_j + 1)/2 - csf_subshell_quantum_code(1,upper_j_orbital_index,jj_csf_index)
             upper_term_two_j = csf_subshell_quantum_code(3,upper_j_orbital_index,jj_csf_index)-1
-            first_peel_coupled_two_j       = jj_intermediate_two_j(upper_j_orbital_index,jj_csf_index)
+            first_peel_coupled_two_j = intermediate_two_j(upper_j_orbital_index, jj_csf_index)
         end if
         l_shell=asf_set_ls%csf_set_ls%shell(shell_number)%l
         ls_occupation   =asf_set_ls%csf_set_ls%csf(ls_csf_index)%occupation(shell_number)
@@ -2805,32 +2796,24 @@ contains
             lower_j_orbital_index*upper_j_orbital_index  /= 0) then
             stop "tranLSjjmp(): program stop A."
         end if
-        previous_last_jj_orbital=asf_set_ls%csf_set_ls%parent(shell_number-1)%parent_plus
-        if (previous_last_jj_orbital == 0) then
-            previous_last_jj_orbital =                                            &
-                asf_set_ls%csf_set_ls%parent(shell_number-1)%parent_minus
-        end if
         if (lower_j_orbital_index == 0) then
             lower_orbital_two_j  = iabs(orbital_kappa(upper_j_orbital_index))*2 - 1
             lower_occupation   = 0;    lower_term_two_j = 0;    lower_two_quasispin = (lower_orbital_two_j + 1)/2
-            through_lower_two_j    = jj_intermediate_two_j(previous_last_jj_orbital,jj_csf_index)
         else
             lower_orbital_two_j  = iabs(orbital_kappa(lower_j_orbital_index))*2 - 1
             lower_occupation   = csf_occupation(lower_j_orbital_index,jj_csf_index)
             lower_two_quasispin   = (lower_orbital_two_j + 1)/2 - csf_subshell_quantum_code(1,lower_j_orbital_index,jj_csf_index)
             lower_term_two_j = csf_subshell_quantum_code(3,lower_j_orbital_index,jj_csf_index)-1
-            through_lower_two_j    = jj_intermediate_two_j(lower_j_orbital_index,jj_csf_index)
         end if
         if (upper_j_orbital_index == 0) then
             upper_orbital_two_j  = iabs(orbital_kappa(lower_j_orbital_index))*2 - 1
             upper_two_quasispin   = (upper_orbital_two_j + 1)/2
-            upper_occupation   = 0;         upper_term_two_j = 0;         through_shell_two_j   = through_lower_two_j
+            upper_occupation   = 0;         upper_term_two_j = 0
         else
             upper_orbital_two_j  = iabs(orbital_kappa(upper_j_orbital_index))*2 - 1
             upper_occupation   = csf_occupation(upper_j_orbital_index,jj_csf_index)
             upper_two_quasispin   = (upper_orbital_two_j + 1)/2 - csf_subshell_quantum_code(1,upper_j_orbital_index,jj_csf_index)
             upper_term_two_j = csf_subshell_quantum_code(3,upper_j_orbital_index,jj_csf_index)-1
-            through_shell_two_j     = jj_intermediate_two_j(upper_j_orbital_index,jj_csf_index)
         end if
         min_shell_two_j = iabs(lower_term_two_j - upper_term_two_j);   max_shell_two_j = lower_term_two_j + upper_term_two_j
         l_shell = asf_set_ls%csf_set_ls%shell(shell_number)%l
@@ -2841,16 +2824,25 @@ contains
         if (ls_occupation == lower_occupation + upper_occupation .and. ls_occupation == 0) then
             coefficient_value = one
         else if (ls_occupation == lower_occupation + upper_occupation .and. ls_occupation /= 0) then
+            ! A missing partner carries forward the coupling of the last existing orbital.
+            previous_last_jj_orbital = asf_set_ls%csf_set_ls%parent(shell_number-1)%parent_plus
+            if (previous_last_jj_orbital == 0) then
+                previous_last_jj_orbital = asf_set_ls%csf_set_ls%parent(shell_number-1)%parent_minus
+            end if
+            previous_shell_two_j = intermediate_two_j(previous_last_jj_orbital, jj_csf_index)
+            through_lower_two_j = previous_shell_two_j
+            if (lower_j_orbital_index /= 0) through_lower_two_j = intermediate_two_j(lower_j_orbital_index, jj_csf_index)
+            through_shell_two_j = through_lower_two_j
+            if (upper_j_orbital_index /= 0) through_shell_two_j = intermediate_two_j(upper_j_orbital_index, jj_csf_index)
+
             shell_two_l = asf_set_ls%csf_set_ls%csf(ls_csf_index)%shell_two_l(shell_number)
             shell_two_s = asf_set_ls%csf_set_ls%csf(ls_csf_index)%shell_two_s(shell_number)
             through_shell_two_l = asf_set_ls%csf_set_ls%csf(ls_csf_index)%intermediate_two_l(shell_number)
             through_shell_two_s = asf_set_ls%csf_set_ls%csf(ls_csf_index)%intermediate_two_s(shell_number)
             if (shell_number == 2) then
-                previous_shell_two_j = jj_intermediate_two_j(previous_last_jj_orbital,jj_csf_index)
                 previous_shell_two_l =asf_set_ls%csf_set_ls%csf(ls_csf_index)%shell_two_l(shell_number-1)
                 previous_shell_two_s =asf_set_ls%csf_set_ls%csf(ls_csf_index)%shell_two_s(shell_number-1)
             else
-                previous_shell_two_j =jj_intermediate_two_j(previous_last_jj_orbital,jj_csf_index)
                 previous_shell_two_l =asf_set_ls%csf_set_ls%csf(ls_csf_index)%intermediate_two_l(shell_number-1)
                 previous_shell_two_s =asf_set_ls%csf_set_ls%csf(ls_csf_index)%intermediate_two_s(shell_number-1)
             end if
