@@ -18,7 +18,7 @@ module jj2lsj_conversion
         "s","p","d","f","g","h","i","k","l","m","n", &
             "o","q","r","t","u","v","w","x","y","z" ]
     ! R o u t i n e s
-    public  :: transform_asf_to_ls
+    public  :: transform_asf_to_ls, collect_retained_csfs
     ! Expands an atomic state function, which is represented
     ! in a jj-coupling CSF basis into a basis of LS-coupling CSF.
     public  :: ls_jj_recoupling_coefficient
@@ -183,18 +183,36 @@ module jj2lsj_conversion
     integer, private :: unique_label_unit = -1
 
 contains
+    ! Preserve the global jj indices within each mixing vector, in summation order.
+    subroutine collect_retained_csfs(first_csf_index, block_mask, retained_csfs)
+        use iso_fortran_env, only: int64
+        integer, intent(in) :: first_csf_index, block_mask(:)
+        integer, allocatable, intent(out) :: retained_csfs(:)
+        integer(int64) :: block_start, position, retained_count
+
+        block_start = int(first_csf_index, int64) - 1_int64
+        if (block_start < 0 .or. block_start + size(block_mask, kind=int64) > huge(first_csf_index)) &
+            error stop "JJ2LSJ block exceeds the global CSF index range"
+        allocate(retained_csfs(count(block_mask == 1, kind=int64)))
+        retained_count = 0
+        do position = 1, size(block_mask, kind=int64)
+            if (block_mask(position) /= 1) cycle
+            retained_count = retained_count + 1
+            retained_csfs(retained_count) = int(block_start + position)
+        end do
+    end subroutine collect_retained_csfs
+
     ! Commit parallel rows in the same LS order as the scalar reference.
-    subroutine transform_asf_to_ls(parity_reference_position,retained_csf_mask,selected_level_count,symmetry_block_index, &
-        selected_global_levels,first_csf_index,last_csf_index,max_threads)
+    subroutine transform_asf_to_ls(parity_reference_index,retained_csfs,selected_level_count,symmetry_block_index, &
+        selected_global_levels,max_threads)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use selected_level_indices, only: active_level_indices
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: parity_reference_position, selected_level_count, symmetry_block_index, first_csf_index, &
-            last_csf_index
-        integer, intent(in) :: retained_csf_mask(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
+        integer, intent(in) :: parity_reference_index, selected_level_count, symmetry_block_index
+        integer, intent(in) :: retained_csfs(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
 
         ! Local declarations
         integer, intent(in) :: max_threads
@@ -207,8 +225,8 @@ contains
         logical :: weight_target_reached
 
         if (max_threads <= 1) then
-            call transform_asf_to_ls_serial(parity_reference_position,retained_csf_mask,selected_level_count, &
-                symmetry_block_index,selected_global_levels,first_csf_index,last_csf_index)
+            call transform_asf_to_ls_serial(parity_reference_index,retained_csfs,selected_level_count, &
+                symmetry_block_index,selected_global_levels)
             return
         end if
         if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) return
@@ -228,13 +246,12 @@ contains
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
             last_ls_row = min(first_ls_row+ls_rows_per_batch-1,asf_set_ls%csf_set_ls%ls_csf_count)
 !$omp parallel do default(none) schedule(dynamic,1) &
-!$omp shared(first_ls_row,last_ls_row,parity_reference_position,retained_csf_mask,batch_level_indices, &
-!$omp& first_csf_index,last_csf_index,batch_amplitudes, &
-!$omp& batch_row_active) private(batch_row_index,ls_csf_index)
+!$omp shared(first_ls_row,last_ls_row,parity_reference_index,retained_csfs,batch_level_indices, &
+!$omp& batch_amplitudes,batch_row_active) private(batch_row_index,ls_csf_index)
             do ls_csf_index = first_ls_row, last_ls_row
                 batch_row_index = ls_csf_index-first_ls_row+1
-                call transform_ls_row(ls_csf_index,parity_reference_position,retained_csf_mask,batch_level_indices, &
-                    first_csf_index,last_csf_index,batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
+                call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
+                    batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
             end do
 !$omp end parallel do
 
@@ -262,8 +279,8 @@ contains
         deallocate(batch_amplitudes,batch_row_active,cumulative_weights,batch_level_indices)
     end subroutine transform_asf_to_ls
 
-    recursive subroutine transform_ls_row(ls_csf_index,parity_reference_position,retained_csf_mask,batch_level_indices, &
-        first_csf_index,last_csf_index,ls_amplitudes,row_matches_parity)
+    recursive subroutine transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
+        ls_amplitudes,row_matches_parity)
         ! Module dependencies
         use eigenstate_expansions, only: csf_mixing_coefficients
         use orbital_csf_basis, only: csf_count
@@ -272,24 +289,24 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: ls_csf_index, parity_reference_position, first_csf_index, last_csf_index
-        integer, intent(in) :: retained_csf_mask(:), batch_level_indices(:)
+        integer, intent(in) :: ls_csf_index, parity_reference_index
+        integer, intent(in) :: retained_csfs(:), batch_level_indices(:)
         real(real64), intent(out) :: ls_amplitudes(:)
         logical, intent(out) :: row_matches_parity
 
         ! Local declarations
         integer :: jj_csf_index, selection_index, reference_parity_sign
-        integer(int64) :: level_mixing_offset, mixing_column_stride
+        integer(int64) :: retained_position, level_mixing_offset, mixing_column_stride
         real(real64) :: transformation_coefficient
 
         ls_amplitudes = 0.0_real64
-        reference_parity_sign = csf_parity_code(first_csf_index+parity_reference_position-1)
+        reference_parity_sign = csf_parity_code(parity_reference_index)
         row_matches_parity = (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+" .and. reference_parity_sign == 1) .or. &
             (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. reference_parity_sign == -1)
         if (.not. row_matches_parity) return
         mixing_column_stride = csf_count
-        do jj_csf_index = first_csf_index, last_csf_index
-            if (retained_csf_mask(jj_csf_index) /= 1) cycle
+        do retained_position = 1, size(retained_csfs, kind=int64)
+            jj_csf_index = retained_csfs(retained_position)
             if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
             transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
             do selection_index = 1,size(batch_level_indices)
@@ -304,8 +321,8 @@ contains
     ! which is represented in a jj-coupling CSF basis into a basis
     ! of LS-coupling CSF.
     !
-    subroutine transform_asf_to_ls_serial(parity_reference_position,retained_csf_mask,selected_level_count, &
-        symmetry_block_index,selected_global_levels,first_csf_index,last_csf_index)
+    subroutine transform_asf_to_ls_serial(parity_reference_index,retained_csfs,selected_level_count, &
+        symmetry_block_index,selected_global_levels)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
@@ -317,42 +334,36 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        integer, intent(in) :: parity_reference_position, selected_level_count,symmetry_block_index
-        integer, intent(in) :: first_csf_index, last_csf_index
-        integer, intent(in) :: retained_csf_mask(:)
+        integer, intent(in) :: parity_reference_index, selected_level_count,symmetry_block_index
+        integer, intent(in) :: retained_csfs(:)
         integer, intent(in) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
         integer      :: jj_csf_index, selection_index, level_index, ls_csf_index
         integer      :: weight_target_reached
         type(csf_progress_reporter) :: progress
         real(real64) :: transformation_coefficient
         real(real64), allocatable :: ls_amplitudes(:), cumulative_weights(:)
-        integer(int64) :: level_mixing_offset, csf_count_int64
+        integer(int64) :: retained_position, level_mixing_offset, csf_count_int64
         allocate(ls_amplitudes(selected_level_count), cumulative_weights(selected_level_count))
         cumulative_weights = zero
         csf_count_int64 = csf_count
         do ls_csf_index = 1, asf_set_ls%csf_set_ls%ls_csf_count
             call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
-            if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+"       &
-                ! states
-                ! .and.  ISPAR(iw1) == 1)  .or.                              &
-                .and.  csf_parity_code(first_csf_index+parity_reference_position-1) == 1)  .or.                     &
-                (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity  == "-"       &
-                ! .and.  ISPAR(iw1) == -1)) then
-                .and.  csf_parity_code(first_csf_index+parity_reference_position-1) == -1)) then
+            if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+" .and. &
+                csf_parity_code(parity_reference_index) == 1) .or. &
+                (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. &
+                csf_parity_code(parity_reference_index) == -1)) then
                 ls_amplitudes = zero
-                do jj_csf_index = first_csf_index, last_csf_index
-                    if(retained_csf_mask(jj_csf_index) == 1 .and.                        &
-                        (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j ==       &
-                        csf_total_j_code(jj_csf_index)-1)) then
-                        transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-                        do selection_index = 1,selected_level_count
-                            level_index = selected_global_levels(symmetry_block_index,selection_index)
-                            level_mixing_offset = (level_index-1)*csf_count_int64
-                            ls_amplitudes(selection_index) =                                         &
-                                ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+level_mixing_offset)* &
-                                    transformation_coefficient
-                        end do
-                    end if
+                do retained_position = 1, size(retained_csfs, kind=int64)
+                    jj_csf_index = retained_csfs(retained_position)
+                    if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
+                    transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
+                    do selection_index = 1,selected_level_count
+                        level_index = selected_global_levels(symmetry_block_index,selection_index)
+                        level_mixing_offset = (level_index-1)*csf_count_int64
+                        ls_amplitudes(selection_index) =                                         &
+                            ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+level_mixing_offset)* &
+                                transformation_coefficient
+                    end do
                 end do
                 weight_target_reached = 1
                 do selection_index = 1,selected_level_count
@@ -1700,6 +1711,7 @@ contains
     !
     subroutine run_ls_coupling_conversion
         use jj2lsj_profile, only: profile_finish
+        use run_report, only: stage_lsj
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
@@ -1708,7 +1720,7 @@ contains
         use selected_level_indices,          only: active_level_indices, active_level_count
         use numeric_constants, only: zero
         use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block
-        use csf_basis_blocks, only: basis_block_count
+        use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use half_integer_format, only: format_half_integer
         implicit none (type, external)
@@ -1735,26 +1747,24 @@ contains
         integer, pointer     :: reported_ls_csf_indices(:)
         integer, pointer       :: ranked_csf_indices(:)
         real(real64), pointer  :: ranked_component_values(:), ranked_ls_weights(:)
-        integer, pointer  :: retained_csf_mask(:)
+        integer, allocatable :: retained_csf_mask(:), retained_csfs(:)
+        integer :: leading_jj_index
+        character(128) :: screening_error
         character(len=164), allocatable :: leading_level_labels(:)
-        integer(int64) :: level_mixing_offset, csf_count_int64
+        integer(int64) :: retained_position, level_mixing_offset, csf_count_int64
         allocate(selected_global_levels(max_symmetry_blocks, max_selected_levels))
         allocate(leading_ls_csf_indices(max_selected_levels), leading_level_labels(max_selected_levels))
         reported_sms = zero;   reported_g_j = zero;   reported_ls_g_j = zero;    wrote_first_level = 0
         call read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
             write_csf_list,write_ls_expansion,write_unique_labels,run)
-        allocate(retained_csf_mask(csf_count))
         csf_count_int64 = csf_count
-        do  symmetry_block_index = 1, basis_block_count
-            if(symmetry_block_index == 1) then
-                first_csf_index = 1
-                last_csf_index = mixing_csf_counts_by_block(symmetry_block_index)
-            else
-                first_csf_index = last_csf_index + 1
-                last_csf_index = first_csf_index + mixing_csf_counts_by_block(symmetry_block_index) - 1
-            end if
+        do symmetry_block_index = 1, basis_block_count
             if (level_counts_by_block(symmetry_block_index) == 0) cycle
+            ! The mixing reader has already checked each block against these descriptor offsets.
+            last_csf_index = cumulative_csf_counts(symmetry_block_index)
+            first_csf_index = last_csf_index - mixing_csf_counts_by_block(symmetry_block_index) + 1
             phase_start=profile_time()
+            allocate(retained_csf_mask(first_csf_index:last_csf_index))
             retained_csf_mask = 0
             do  jj_csf_index = first_csf_index, last_csf_index
                 sum_absolute_coefficients = zero
@@ -1766,11 +1776,17 @@ contains
                 end do
                 if(abs(sum_absolute_coefficients) >= abs(coefficient_threshold)) retained_csf_mask(jj_csf_index) = 1
             end do
-            call profile_emit("screen",phase_start,symmetry_block_index,items= &
-                & count(retained_csf_mask(first_csf_index:last_csf_index)==1))
+            call collect_retained_csfs(first_csf_index, retained_csf_mask, retained_csfs)
+            deallocate(retained_csf_mask)
+            call profile_emit("screen",phase_start,symmetry_block_index,items=size(retained_csfs))
+            if (size(retained_csfs) == 0) then
+                write(screening_error, "(a,i0)") "No jj-CSFs retained in block ", symmetry_block_index
+                call run%report%error(stage_lsj, screening_error)
+                error stop 1
+            end if
             phase_start=profile_time()
             write(output_unit,*)"The program generates a list of CSFs in LS-coupling"
-            call build_ls_basis(retained_csf_mask,first_csf_index,last_csf_index)
+            call build_ls_basis(retained_csfs)
             call profile_emit("ls_basis",phase_start,symmetry_block_index,items=asf_set_ls%csf_set_ls%ls_csf_count)
             phase_start=profile_time()
             ! Write the LS-coupled basis for this block.
@@ -1794,29 +1810,34 @@ contains
             allocate (ranked_ls_weights(ranking_capacity))
             allocate (ranked_csf_indices(ranking_capacity))
             allocate (reported_ls_csf_indices(ranking_capacity))
-            csf_count_int64 = csf_count
             call profile_emit("workspace",phase_start,symmetry_block_index)
             do  selection_index = 1, level_counts_by_block(symmetry_block_index)
                 level_index = selected_global_levels(symmetry_block_index,selection_index)
                 phase_start=profile_time()
                 ranked_component_values = zero;    ranked_csf_indices = 0;    jj_weight_sum = zero
-                do  jj_csf_index = first_csf_index, last_csf_index
-                    if(retained_csf_mask(jj_csf_index) == 1) then
-                        level_mixing_offset = (level_index-1)*csf_count_int64
-                        jj_component_weight = csf_mixing_coefficients(jj_csf_index+level_mixing_offset) * &
-                            csf_mixing_coefficients(jj_csf_index+level_mixing_offset)
-                        jj_weight_sum = jj_weight_sum + jj_component_weight
-                        do  component_rank = 1,999
-                            if (jj_component_weight > ranked_component_values(component_rank)) then
-                                ranked_component_values(component_rank+1:1000) = ranked_component_values(component_rank:999)
-                                ranked_component_values(component_rank)       = jj_component_weight
-                                ranked_csf_indices(component_rank+1:1000)      = ranked_csf_indices(component_rank:999)
-                                ranked_csf_indices(component_rank)            = jj_csf_index - first_csf_index + 1
-                                exit
-                            end if
-                        end do
-                    end if
+                level_mixing_offset = (level_index-1)*csf_count_int64
+                do retained_position = 1, size(retained_csfs, kind=int64)
+                    jj_csf_index = retained_csfs(retained_position)
+                    jj_component_weight = csf_mixing_coefficients(jj_csf_index+level_mixing_offset) * &
+                        csf_mixing_coefficients(jj_csf_index+level_mixing_offset)
+                    jj_weight_sum = jj_weight_sum + jj_component_weight
+                    do  component_rank = 1,999
+                        if (jj_component_weight > ranked_component_values(component_rank)) then
+                            ranked_component_values(component_rank+1:1000) = ranked_component_values(component_rank:999)
+                            ranked_component_values(component_rank)       = jj_component_weight
+                            ranked_csf_indices(component_rank+1:1000)      = ranked_csf_indices(component_rank:999)
+                            ranked_csf_indices(component_rank)            = jj_csf_index - first_csf_index + 1
+                            exit
+                        end if
+                    end do
                 end do
+                if (ranked_csf_indices(1) == 0) then
+                    write(screening_error, "(a,i0,a,i0)") "No leading jj-CSF in block ", symmetry_block_index, &
+                        " for level ", level_index
+                    call run%report%error(stage_lsj, screening_error)
+                    error stop 1
+                end if
+                leading_jj_index = (first_csf_index - 1) + ranked_csf_indices(1)
                 call profile_emit("jj_rank",phase_start,symmetry_block_index,level_index)
                 if(selection_index == 1) then
                     write (output_unit, *)  " "
@@ -1835,10 +1856,8 @@ contains
                     write(output_unit,*)                                              &
                         "The program generates a list of transformation matrix"
                     phase_start=profile_time()
-                    call transform_asf_to_ls                                             &
-                        (ranked_csf_indices(1),retained_csf_mask,level_counts_by_block(symmetry_block_index), &
-                            symmetry_block_index,selected_global_levels,&
-                        first_csf_index,last_csf_index,run%row_threads)
+                    call transform_asf_to_ls(leading_jj_index, retained_csfs, level_counts_by_block(symmetry_block_index), &
+                        symmetry_block_index, selected_global_levels, run%row_threads)
                     call profile_emit("transform",phase_start,symmetry_block_index)
                     allocate(rankings(level_counts_by_block(symmetry_block_index)))
                     post_worker_count_used=post_worker_count(level_counts_by_block(symmetry_block_index))
@@ -1879,14 +1898,14 @@ contains
                         exit
                     end if
                 end do
-                if(csf_parity_code(ranked_csf_indices(1)+first_csf_index-1) == -1) then
+                if(csf_parity_code(leading_jj_index) == -1) then
                     asf_set_ls%asf(level_index)%parity = "-"
-                else if(csf_parity_code(ranked_csf_indices(1)+first_csf_index-1) == 1) then
+                else if(csf_parity_code(leading_jj_index) == 1) then
                     asf_set_ls%asf(level_index)%parity = "+"
                 else
                     stop "run_ls_coupling_conversion: program stop D."
                 end if
-                asf_set_ls%asf(level_index)%two_j = csf_total_j_code(ranked_csf_indices(1)+first_csf_index-1) - 1
+                asf_set_ls%asf(level_index)%two_j = csf_total_j_code(leading_jj_index) - 1
                 call format_half_integer(asf_set_ls%asf(level_index)%two_j,j_text,j_text_length)
                 write (output_unit, &
                     '(1x,i4,1x,2a4,2x,100(2(3x,f8.5," of ",i0),:,/,16x))')  &
@@ -1898,7 +1917,7 @@ contains
                 write (output_unit, *)  "Definition of leading CSF:"
                 write (output_unit, *)  " "
                 ! CGG            call prCSFjj(-1,iw(1))
-                call write_jj_csf(ranked_csf_indices(1)+first_csf_index-1,ranked_csf_indices(1))
+                call write_jj_csf(leading_jj_index,ranked_csf_indices(1))
                 ! output to the screen LS- coupling
                 write (output_unit, *)  " "
                 write (output_unit, *)  " "
@@ -2015,10 +2034,9 @@ contains
             deallocate(ranked_ls_weights)
             deallocate(ranked_csf_indices)
             deallocate(reported_ls_csf_indices)
-            deallocate(rankings)
+            deallocate(rankings, retained_csfs)
             call profile_emit("release",phase_start,symmetry_block_index)
         end do
-        deallocate(retained_csf_mask)
         if(write_csf_list == 1) call profile_file_size("csf_bytes",ls_csf_output_unit)
         if (ls_csf_output_unit /= -1) call close_output(ls_csf_output_unit, "JJ2LSJ ls csf output unit")
         ls_csf_output_unit = -1
@@ -2302,22 +2320,22 @@ contains
     !          * recursive subroutine  setLS_job_count
     !          * function              setLS_equivalent_csfs
     !
-    subroutine build_ls_basis(retained_csf_mask,first_csf_index,last_csf_index)
+    subroutine build_ls_basis(retained_csfs)
         ! Module dependencies
+        use iso_fortran_env, only: int64
         use atomic_calculation_state,           only: electron_count
-        use orbital_csf_basis,           only: orbital_count, orbital_principal_n, orbital_kappa, csf_count
+        use orbital_csf_basis,           only: orbital_count, orbital_principal_n, orbital_kappa
         use csf_pair_angular_state,             only: core_orbital_count
         use csf_quantum_queries, only: csf_total_j_code, csf_occupation
         implicit none (type, external)
 
         ! Arguments and local declarations
-        integer, intent(in)  :: retained_csf_mask(:)
-        integer, intent(in)  :: first_csf_index, last_csf_index
+        integer, intent(in) :: retained_csfs(:)
+        integer(int64) :: retained_position, earlier_position
         type(nonrelativistic_subshell_label), pointer :: unique_shell_labels(:)
         integer, pointer  :: ls_nl_codes(:), jj_nl_codes(:)
         type(lsj_list)                  :: representative_csfs
-        integer :: ls_shell_index, comparison_orbital_index, jj_csf_index, earlier_jj_csf_index, representative_csf_index, &
-            next_ls_csf_index
+        integer :: ls_shell_index, comparison_orbital_index, jj_csf_index, representative_csf_index, next_ls_csf_index
         integer :: generated_csf_count, basis_action
         logical :: is_new_entry, found_parent_minus, found_parent_plus
         integer, pointer :: ls_occupations(:)
@@ -2388,23 +2406,21 @@ contains
         ! 3. form the list of "nonequivalent" csfs_jj
         !    (i.e. csfs_jj different in J,parity, or
         !     some l's occupation numbers Ni = N_(i+) + N_(i-))
-        allocate(representative_csfs%items(csf_count))
+        allocate(representative_csfs%items(size(retained_csfs)))
         representative_csfs%list_size = 0
-        do jj_csf_index = first_csf_index, last_csf_index
+        do retained_position = 1, size(retained_csfs, kind=int64)
+            jj_csf_index = retained_csfs(retained_position)
             is_new_entry = .true.
-            if(retained_csf_mask(jj_csf_index) == 1) then
-                do earlier_jj_csf_index = first_csf_index , jj_csf_index - 1
-                    if(retained_csf_mask(earlier_jj_csf_index) == 1) then
-                        if(are_ls_csfs_equivalent(jj_csf_index,earlier_jj_csf_index)) then
-                            is_new_entry = .false.
-                            exit
-                        end if
-                    end if
-                end do
-                if(is_new_entry) then
-                    representative_csfs%list_size = representative_csfs%list_size + 1
-                    representative_csfs%items(representative_csfs%list_size) = jj_csf_index
+            ! Compare all earlier retained columns in jj order, just as in the mask scan.
+            do earlier_position = 1, retained_position - 1
+                if (are_ls_csfs_equivalent(jj_csf_index, retained_csfs(earlier_position))) then
+                    is_new_entry = .false.
+                    exit
                 end if
+            end do
+            if (is_new_entry) then
+                representative_csfs%list_size = representative_csfs%list_size + 1
+                representative_csfs%items(representative_csfs%list_size) = jj_csf_index
             end if
         end do
         ! 4. for each nonequivalent csf_jj find all the csfs_LS
@@ -2628,7 +2644,7 @@ contains
             implicit none (type, external)
 
             ! Arguments
-            integer :: first_csf_index, second_csf_index
+            integer, intent(in) :: first_csf_index, second_csf_index
             logical :: equivalent
 
             ! Local declarations

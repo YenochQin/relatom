@@ -88,6 +88,9 @@ def input_text(mode: str, unique: bool = False, *, ci: bool = False, state: str 
         return head + "y\n"
     if mode == "omitted":
         return head + "n\ny\n25\n0.000000000001\n0.001\ny\ny\n1\n"
+    if mode == "sparse":
+        # Identity columns 25, 46 and 72 globally. Skip intervening blocks.
+        return head + "n\nn\n3\n22 1\ny\n6\n4\nn\n0\n0.001\n1\n"
     if mode == "selected":
         # Skip the first and later blocks and reverse two selected level IDs.
         head += "n\nn\n2\n2 1\nn\n"
@@ -267,6 +270,62 @@ def main() -> None:
                         assert (parallel / name).read_bytes() == data, (case, mode, threads, name)
                     comparisons += 1
         assert truncated, "Fixture did not exercise early truncation with a zero LS tail"
+
+        # Compare sparse identity columns with the nonzero entries of the full transform.
+        full = vectors((root / "even-full-scalar" / "coefficients.raw").read_bytes())
+        for threads in (1, 4):
+            work = root / f"sparse-{threads}"
+            prepare(work, "even", identity=True)
+            run(coefficients, work, "sparse", threads)
+            raw = (work / "coefficients.raw").read_bytes()
+            sparse = vectors(raw)
+            assert [len(b) for b in sparse] == [2, 1]
+            for actual, original in zip(sparse[0] + sparse[1], [full[2][0], full[2][21], full[5][3]], strict=True):
+                assert [x for x in actual if x != 0] == [x for x in original if x != 0]
+            output = run(executable, work, "sparse", threads, profile=True)
+            with (work / "test.mcdhf.lsj.profile.csv").open() as handle:
+                kept = [(int(r["block"]), int(r["items"])) for r in csv.DictReader(handle) if r["phase"] == "screen"]
+            assert kept == [(3, 2), (6, 1)]
+            # The input parser sorts the requested root numbers. Never print the compact position.
+            for root_id, j in ((1, 2), (22, 2), (4, 5)):
+                assert re.search(rf"(?m)^\s*{root_id}\s+{j}\s+\+\s+1\.00000 of {root_id}$", output)
+            if threads == 1:
+                sparse_reference = raw
+            else:
+                assert raw == sparse_reference
+
+        # At the default cutoff the two roots together retain the third column exactly.
+        work = root / "joint-mask"
+        prepare(work, "even")
+        blocks = read_stream(work / "test.mix")
+        n = blocks[0].csf_count
+        values = [0.0] * (2 * n)
+        values[0] = values[-1] = math.sqrt(1.0 - 0.0025**2 - 0.002**2)
+        values[2], values[n + 2] = 0.0025, -0.0025
+        values[3], values[n + 3] = 0.002, -0.002
+        blocks[0].coefficients = struct.pack(f"<{len(values)}d", *values)
+        write_stream(work / "test.mix", 2, 16, blocks, work / "test_desc.parquet")
+        run(executable, work, "default", 4, profile=True)
+        with (work / "test.mcdhf.lsj.profile.csv").open() as handle:
+            assert next(int(r["items"]) for r in csv.DictReader(handle) if r["phase"] == "screen") == 3
+
+        # A root can lose all leading components even if another root keeps the block nonempty.
+        values[n:] = [0.0] * n
+        blocks[0].coefficients = struct.pack(f"<{len(values)}d", *values)
+        write_stream(work / "test.mix", 2, 16, blocks, work / "test_desc.parquet")
+        failed = subprocess.run([executable], cwd=work, input=input_text("default"), text=True, capture_output=True,
+                                env=dict(os.environ, OMP_NUM_THREADS="1"), timeout=30, check=False)
+        assert failed.returncode != 0 and "No leading jj-CSF in block 1 for level 2" in failed.stderr, failed
+
+        # An empty list cannot supply a parity or a leading CSF, even in a noninitial block.
+        work = root / "empty-mask"
+        prepare(work, "even", identity=True)
+        for block in (1, 3):
+            answers = f"test\nn\nn\nn\nn\n{block}\n1\nn\n1\n2\n0.001\nn\nn\n1\n"
+            failed = subprocess.run([executable], cwd=work, input=answers, text=True, capture_output=True,
+                                    timeout=30, check=False)
+            assert failed.returncode != 0 and f"No jj-CSFs retained in block {block}" in failed.stderr, failed
+            assert "out of range" not in failed.stderr and "[Output]" not in failed.stdout
 
         work = root / "long-csf"
         prepare(work, "nine-shells", identity=True)

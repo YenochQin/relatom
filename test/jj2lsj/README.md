@@ -63,6 +63,14 @@ These tests establish numerical and file-format compatibility for the fixtures;
 they are not a production performance benchmark or an atomic-accuracy study.
 
 
+The coefficient driver checks the compact global indices against an independent
+`pack` of the original mask. A separate identity fixture requests roots 22 and 1
+in block 3, then root 4 in block 6. The parser orders them by root number.
+The test checks global columns 25, 46 and 72 against the full expansion, and
+checks block-local labels and counts. Other cases cover the joint cutoff at
+equality, an empty mask in the first or a later block, and a root with zero
+retained weight in a nonempty block. These cases do not change the frozen digest.
+
 The postprocessing regression also checks optional `JJ2LSJ_PROFILE=1`, exact
 reported output sizes, serial versus parallel ASF ranking, and unchanged unique
 labels. `test.jj2lsj_ranking` compares against an independent insertion-sort

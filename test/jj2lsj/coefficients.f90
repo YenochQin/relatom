@@ -3,7 +3,7 @@
 program coefficients
     use jj2lsj_report, only: conversion_run
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
-        & coefficient_threshold, &
+        & coefficient_threshold, collect_retained_csfs, &
         & read_ls_conversion_options, build_ls_basis, max_selected_levels
     use orbital_csf_basis, only: csf_count
     use selected_level_indices, only: active_level_count
@@ -20,7 +20,7 @@ program coefficients
     integer :: counts(max_symmetry_blocks)
     integer, allocatable :: levels(:,:)
     integer :: block, first, last, lev, level, i, outc, outj, unique
-    integer, allocatable :: mask(:)
+    integer, allocatable :: mask(:), retained_csfs(:)
     integer(int64) :: stride
     real(real64) :: threshold, weight
 
@@ -46,18 +46,22 @@ program coefficients
             end do
             if (abs(weight) >= abs(coefficient_threshold)) mask(i) = 1
         end do
-        call build_ls_basis(mask,first,last)
+        call collect_retained_csfs(first, mask(first:last), retained_csfs)
+        if (size(retained_csfs) /= count(mask == 1)) error stop "Wrong retained count"
+        if (any(retained_csfs /= pack([(i, i=first,last)], mask(first:last) == 1))) error stop "Wrong retained indices"
+        call build_ls_basis(retained_csfs)
         allocate(asf_set_LS%asf(active_level_count))
         do i = 1,active_level_count
             allocate(asf_set_LS%asf(i)%eigenvector(asf_set_LS%csf_set_LS%ls_csf_count))
             asf_set_LS%asf(i)%eigenvector = 0.0_real64
         end do
-        call transform_asf_to_ls(1,mask,counts(block),block,levels,first,last,run%row_threads)
+        call transform_asf_to_ls(first,retained_csfs,counts(block),block,levels,run%row_threads)
         write(coefficient_output_unit) block, counts(block), asf_set_LS%csf_set_LS%ls_csf_count
         do lev = 1,counts(block)
             write(coefficient_output_unit) asf_set_LS%asf(levels(block,lev))%eigenvector
         end do
         call release_ls_expansion(asf_set_LS)
+        deallocate(retained_csfs)
     end do
     close(coefficient_output_unit)
     print *, "Coefficient dump complete"

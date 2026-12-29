@@ -55,7 +55,7 @@ OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 - 每批最多 256 行，通常为最大线程数的四倍，并将系数缓冲限制在约 8 MiB。
   所选能级、累计权重、标志数组和线程缓存另有小额内存开销。
 - 各省略量均直接计算。输入、LS 基生成、标签输出和唯一标签分配串行执行。
-  同块全部所选能级共用保留掩码，转换后的[稳定排序](design-0029-jj2lsj-postprocessing.md)可按能级并行。
+  同块全部所选能级共用按原 jj 序排列的[保留列索引](../plans/plan-0023-6-jj2lsj-transformation-storage.md#retained-columns)，行线程只读。转换后的[稳定排序](design-0029-jj2lsj-postprocessing.md)可按能级并行。
 
 为了隔离历史静态变量，[应用 CMake](../../src/apps/jj2lsj/CMakeLists.txt) 仅在自身目录
 去掉 `-fno-automatic`，GNU 构建加 `-frecursive`。串行控制例程用显式 `SAVE`
