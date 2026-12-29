@@ -1,22 +1,18 @@
 program wfn_merge
-    use, intrinsic :: iso_c_binding, only: c_null_char
-    use, intrinsic :: iso_fortran_env, only: output_unit, int64
-    use posix_services, only: stream_stored_size
-    use state_file_services, only: file_sha256
+    use iso_fortran_env, only: output_unit
     use run_timer, only: write_version
     use run_report, only: terminal_report, stage_input, stage_checks, stage_output
-    use wfn_merge_command, only: selection_request, parse_command, usage
-    use radial_orbital_mapping, only: stored_wavefunction, orbital_mapping, load_stored_wavefunction, resolve_mapping
-    use orbital_merge_report, only: publish_selection
+    use wfn_merge_command, only: merge_request, parse_command, usage
+    use orbital_merge_validation, only: merge_plan, prepare_plan
+    use radial_orbital_projection, only: project_additional_orbitals, projection_report
+    use orbital_merge_report, only: publish_result
     implicit none (type, external)
 
-    type(selection_request) :: request
-    type(stored_wavefunction) :: data
-    type(orbital_mapping) :: mapping
+    type(merge_request) :: request
+    type(merge_plan) :: plan
+    type(projection_report) :: checks
     type(terminal_report) :: report
     logical :: help
-    integer(int64) :: bytes
-    character(64) :: input_hash
     character(:), allocatable :: problem
 
     call parse_command(request, help, problem)
@@ -29,31 +25,47 @@ program wfn_merge
         call usage()
         stop 0, quiet=.true.
     end if
-    write(output_unit,"(a)") "wfn-merge select"
+    write(output_unit,"(a)") "wfn-merge "//request%mode
     call write_version(output_unit)
     call report%stage(stage_input)
     call report%field("WFN",request%input)
-    call report%field("Map",request%mapping)
-    if (stream_stored_size(request%input//c_null_char,bytes) /= 0) then
-        problem = "Expected a regular input file: "//request%input
-    else if (file_sha256(request%input//c_null_char,input_hash) /= 0) then
-        problem = "Cannot hash input: "//request%input
-    else
-        call load_stored_wavefunction(request%input, data, problem)
-    end if
-    if (.not. allocated(problem)) call resolve_mapping(data, request%mapping, mapping, problem)
+    if (allocated(request%mapping)) call report%field("Map",request%mapping)
+    call prepare_plan(request,plan,problem)
     if (allocated(problem)) then
         call report%error(stage_input,problem)
         stop 3, quiet=.true.
     end if
     call report%stage(stage_checks)
-    call report%field("Input SHA-256",input_hash)
-    call publish_selection(request, data, mapping, input_hash, problem)
+    call report%field("Input SHA-256",plan%files(0)%digest)
+    if (request%mode /= "select") then
+        call report%field("Grid",plan%grid%family)
+        call project_additional_orbitals(plan%data,plan%group,checks)
+        if (.not. plan%calibrated .and. .not. allocated(checks%rejection)) then
+            if (request%mode == "merge") then
+                checks%rejection = "No calibrated publication budget for this production grid length"
+            else
+                call report%warning(stage_checks,"Uncalibrated grid length. Diagnostics only.")
+            end if
+        end if
+    end if
+    call publish_result(request,plan,checks,problem)
     if (allocated(problem)) then
         call report%error(stage_output,problem)
         stop 1, quiet=.true.
     end if
-    call report%result("Selected payload verified bit for bit. No projection performed.")
-    call report%output("WFN",request%output)
+    if (allocated(checks%rejection)) then
+        call report%error(stage_checks,checks%rejection)
+        stop 4, quiet=.true.
+    end if
+    select case (request%mode)
+    case ("select")
+        call report%result("Selected payload verified bit for bit. No projection performed.")
+    case ("inspect")
+        call report%result("Projection checks passed. No WFN written.")
+        if (.not. allocated(request%header)) call report%warning(stage_checks,"Target header not checked")
+    case ("merge")
+        call report%result("Projected basis verified. Production loading and CSF binding remain unchecked.")
+    end select
+    if (allocated(request%output)) call report%output("WFN",request%output)
     call report%output("Report",request%report_dir//"/summary.json")
 end program wfn_merge

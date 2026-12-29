@@ -76,3 +76,14 @@ int stream_create_directory(const char *path)
 {
     return mkdir(path, 0700) == 0 ? 0 : errno;
 }
+
+/* Follow input aliases so repeated columns are keyed by the underlying file. */
+int stream_file_identity(const char *path, int64_t identity[2])
+{
+    struct stat st;
+    if (stat(path, &st) != 0) return errno;
+    if (!S_ISREG(st.st_mode)) return EINVAL;
+    identity[0] = (int64_t)st.st_dev;
+    identity[1] = (int64_t)st.st_ino;
+    return 0;
+}

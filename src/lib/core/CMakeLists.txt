@@ -69,6 +69,9 @@ add_library(core STATIC
     mixing_file_format.f90
     radial_wavefunction_format.f90
     radial_orbital_mapping.f90
+    radial_header_table.f90
+    radial_subspace_analysis.f90
+    radial_orbital_projection.f90
     radial_wavefunction_records.f90
     solver_dimensions.f90
     solver_memory.f90

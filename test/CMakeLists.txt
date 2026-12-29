@@ -365,6 +365,13 @@ if(Python3_Interpreter_FOUND)
             "${CMAKE_CURRENT_SOURCE_DIR}/wfn_merge/test_select.py"
             $<TARGET_FILE:wfn-merge> $<TARGET_FILE:test.wfn_merge_readback>)
         set_tests_properties(wfn_merge_select PROPERTIES TIMEOUT 60 LABELS "f2018_io;f2018_serial")
+        add_executable(test.wfn_merge_production wfn_merge/production_probe.f90)
+        target_link_libraries_Fortran(test.wfn_merge_production PRIVATE core relatom_base)
+        add_test(NAME wfn_merge_projection COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/wfn_merge/test_projection.py"
+            $<TARGET_FILE:wfn-merge> $<TARGET_FILE:test.wfn_merge_production>)
+        set_tests_properties(wfn_merge_projection PROPERTIES TIMEOUT 60 LABELS "f2018_io;f2018_serial"
+            ENVIRONMENT "OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;PYTHONDONTWRITEBYTECODE=1")
     endif()
     # Plan 0019 read-only evaluator: analytic, corrupted and read-only fixtures.
     if(TARGET wavefunction-quality)

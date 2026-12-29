@@ -2,9 +2,8 @@
 module wfn_estimator_input
     ! Module dependencies
     use iso_fortran_env, only: error_unit
-    use iso_c_binding, only: c_char, c_int32_t, c_null_char, c_size_t
-    use csf_descriptor_c_bindings, only: rust_descriptor_read_radial_header
-    use grasp_parameters, only: max_orbitals, csf_orbital_letters
+    use radial_header_table, only: radial_header, read_radial_header
+    use grasp_parameters, only: csf_orbital_letters
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_kappa, orbital_l, orbital_two_j, &
         orbital_symmetry_labels
     use atomic_calculation_state, only: electron_count
@@ -85,39 +84,23 @@ contains
         integer, intent(out) :: core_subshell_count
 
         ! Local declarations
-        character(kind=c_char,len=1024) :: header_error_message
-        integer(c_int32_t) :: header_read_status, header_counts(3), header_orbital_table(2,max_orbitals)
-        integer :: header_orbital_count, header_electron_count, orbital_index, angular_momentum
-        integer :: header_orbital_kappa(max_orbitals), header_orbital_l(max_orbitals)
+        type(radial_header) :: header
+        character(:), allocatable :: problem
+        integer :: orbital_index, angular_momentum
 
-        header_read_status = rust_descriptor_read_radial_header(input_options%header_path//c_null_char, header_orbital_table, &
-            int(max_orbitals,c_size_t), header_counts, header_error_message, len(header_error_message,kind=c_size_t))
-        if (header_read_status /= 0) call require_input(.false., header_error_message(:index(header_error_message,c_null_char)-1))
-
-        ! Counts are ordered as orbitals, closed-core subshells and electrons. The table stores (n, kappa) pairs.
-        header_orbital_count = int(header_counts(1))
-        core_subshell_count = int(header_counts(2))
-        header_electron_count = int(header_counts(3))
-        header_orbital_kappa(:header_orbital_count) = int(header_orbital_table(2,:header_orbital_count))
-        header_orbital_l(:header_orbital_count) = merge(header_orbital_kappa(:header_orbital_count), &
-            -header_orbital_kappa(:header_orbital_count)-1, header_orbital_kappa(:header_orbital_count) > 0)
-        call require_input(all(header_orbital_l(:header_orbital_count) < len(csf_orbital_letters)), &
-            "unsupported orbital letter for radial estimation")
-        call require_input(header_electron_count >= sum(2*abs(header_orbital_kappa(:core_subshell_count))), &
-            "electron_count is smaller than the closed-core population")
-        call require_input(header_electron_count <= sum(2*abs(header_orbital_kappa(:header_orbital_count))), &
-            "electron_count exceeds the orbital table capacity")
-
-        orbital_count = header_orbital_count
-        electron_count = header_electron_count
-        orbital_principal_n(:header_orbital_count) = int(header_orbital_table(1,:header_orbital_count))
-        orbital_kappa(:header_orbital_count) = header_orbital_kappa(:header_orbital_count)
-        orbital_l(:header_orbital_count) = header_orbital_l(:header_orbital_count)
-        orbital_two_j(:header_orbital_count) = 2*abs(header_orbital_kappa(:header_orbital_count))-1
-        do orbital_index = 1, header_orbital_count
-            angular_momentum = header_orbital_l(orbital_index)
+        call read_radial_header(input_options%header_path, header, problem)
+        if (allocated(problem)) call require_input(.false.,problem)
+        orbital_count = header%count
+        core_subshell_count = header%core_count
+        electron_count = header%electrons
+        orbital_principal_n(:orbital_count) = header%n
+        orbital_kappa(:orbital_count) = header%kappa
+        orbital_l(:orbital_count) = header%l
+        orbital_two_j(:orbital_count) = 2*abs(header%kappa)-1
+        do orbital_index = 1, orbital_count
+            angular_momentum = header%l(orbital_index)
             orbital_symmetry_labels(orbital_index) = csf_orbital_letters(angular_momentum+1:angular_momentum+1)// &
-                merge("-", " ", header_orbital_kappa(orbital_index) > 0)
+                merge("-", " ", header%kappa(orbital_index) > 0)
         end do
     end subroutine load_radial_header
 end module wfn_estimator_input
