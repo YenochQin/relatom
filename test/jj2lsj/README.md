@@ -63,6 +63,15 @@ Two orthogonal mixtures near equal weight must produce distinct leading labels
 with the expected signed amplitudes in both label reports. This catches a
 repeated term even when other fixtures and the historical digest still pass.
 
+For [compact mixing](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing),
+`--check-mixing` builds a rectangular reference for a small seven-block fixture.
+It checks global bounds, offsets, every coefficient bit (including negative zero),
+root identities, symmetries and energies. A directory-only case crosses 2³¹
+elements without allocating the payload. The last block has root IDs 10, 2
+and 5. The test selects positions 3 and 1, then exercises the opposite order
+with `--reverse` because the parser sorts input. Empty blocks, invalid root IDs,
+bad offsets, short payloads and positions outside the selected block must fail.
+
 The tests cover default settings, full transformation, 25% maximum omitted norm,
 selected levels in reverse order with skipped blocks, and unique labels. Full
 conversion takes the d-shell convention immediately after the print cutoff.

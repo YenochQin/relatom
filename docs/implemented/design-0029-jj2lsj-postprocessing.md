@@ -38,7 +38,8 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 | phase | 范围或 items 含义 |
 | --- | --- |
 | `csf_read_parse` | CSF 文件读取和解析；items 为 jj-CSF 数 |
-| `mix_read` | 混合系数加载；items 为输入能级数 |
+| `mix_read` | 读取并校验块目录，分配[紧凑数组](../plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing)，加载全部根的能量和系数。items 为输入能级数 |
+| `mix_release` | 最后一个所选块完成后，解除所有块视图并释放混合系数数组。全程一次，独立于各块的 `release` |
 | `screen`、`ls_basis` | 筛选和 LS 基生成；items 分别为入选 jj-CSF 数、LS-CSF 数 |
 | `workspace`、`release` | 主要转换工作区分配、释放 |
 | `jj_rank` | 单个 ASF 的 jj 主要成分选择 |

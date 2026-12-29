@@ -52,7 +52,8 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`jj2lsj_main.f90`](jj2lsj_main.f90) | 初始化计时、物理常数和角动量所需的对数阶乘表，读取 `nucleus.nml`，调用 LSJ 转换控制器并输出计时汇总。 |
-| [`read_mixing_blocks.f90`](read_mixing_blocks.f90) | 验证 `CSF--MIX` 和电子数、CSF 数、块数。按块加载根编号、能量和系数向量，保留经描述符压缩的轨道数。能量恢复各块偏移后，以有已计算能级的各块按 CSF 数加权得到的平均能量作共同基准。 |
+| [`jj2lsj_basis_blocks.f90`](jj2lsj_basis_blocks.f90) | 从已校验的目录计算各块的全局 CSF 和能级范围及 64 位元素偏移。每块在[紧凑数组](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing)中占用本块 CSF 数乘以文件内本块根数的连续空间。 |
+| [`read_mixing_blocks.f90`](read_mixing_blocks.f90) | 验证 `CSF--MIX` 和电子数、CSF 数、块数。选根前按块加载全部根编号、能量和系数向量，保留经描述符压缩的轨道数。块内按全局 jj-CSF 号及文件向量序号访问，物理根号用于报告。能量恢复各块偏移后，以有已计算能级的各块按 CSF 数加权得到的平均能量作共同基准。 |
 
 ### 矩阵与角向系数
 

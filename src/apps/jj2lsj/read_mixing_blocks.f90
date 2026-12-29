@@ -1,10 +1,15 @@
 ! Load level energies and mixing coefficients from the selected block-structured mixing file.
 module read_mixing_blocks_interface
+    use, intrinsic :: iso_fortran_env, only: real64
+    use jj2lsj_basis_blocks, only: mixing_block, max_symmetry_blocks, build_mixing_layout
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: read_mixing_blocks
+    public :: read_mixing_blocks, release_mixing_blocks, mixing_blocks
+
+    type(mixing_block), protected :: mixing_blocks(max_symmetry_blocks)
+    real(real64), allocatable, target :: coefficients(:)
 contains
 
     subroutine read_mixing_blocks(state_name, mixing_file_kind)
@@ -14,16 +19,13 @@ contains
             read_mixing_levels, assemble_mixing_block
         use csf_descriptor_reader, only: loaded_csf_basis_id
         use run_report, only: terminal_report, stage_input
-        use, intrinsic :: iso_fortran_env, only: real64, int64
         use calculation_state_files, only: mixing_input_path
         use atomic_calculation_state, only: electron_count
-        use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
+        use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues
         use orbital_csf_basis, only: csf_count, orbital_count
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
-        use jj2lsj_basis_blocks, only: mixing_level_counts_by_block, mixing_csf_counts_by_block, &
-            mixing_two_j_by_block
         use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
         implicit none (type, external)
 
@@ -34,9 +36,8 @@ contains
         type(terminal_report) :: report
         integer :: total_csf_count, block_count, expected_block_index, block_index
         integer :: block_csf_count, block_level_count, two_j_plus_one, parity_sign
-        integer :: total_level_count, preceding_level_count, preceding_csf_count, energy_shift_csf_count
+        integer :: total_level_count, energy_shift_csf_count, status
         real(real64) :: csf_weighted_energy_shift
-        integer(int64) :: preceding_mixing_value_count, mixing_vector_stride
         character(:), allocatable :: mixing_file_path
         type(mixing_file) :: input_file
 
@@ -54,24 +55,12 @@ contains
         end if
         if (total_level_count < 1 .or. total_level_count > csf_count) error stop "JJ2LSJ invalid mixing level count"
         call report_mixing_counts(electron_count, total_csf_count, mix_orbital_count, block_count, "mix_orbital_count")
-        mixing_vector_stride = total_csf_count
+        call build_mixing_layout(input_file, mixing_blocks)
+        allocate(coefficients(input_file%coefficient_count), stat=status)
+        if (status /= 0) error stop "JJ2LSJ cannot allocate compact mixing coefficients"
+        allocate(shifted_eigenvalues(total_level_count), active_level_indices(total_level_count), &
+            level_two_j_plus_one(total_level_count), level_parity_signs(total_level_count))
 
-        ! Allocate the flattened level and CSF arrays used by LSJ conversion.
-
-        allocate (shifted_eigenvalues(total_level_count))
-        allocate (csf_mixing_coefficients(mixing_vector_stride*total_level_count))
-        allocate (active_level_indices(total_level_count))
-        allocate (level_two_j_plus_one(total_level_count))
-        allocate (level_parity_signs(total_level_count))
-
-        ! Initialize mixing coefficients to zero; others are fine
-        csf_mixing_coefficients(:total_level_count*mixing_vector_stride) = 0.0_real64
-
-        ! Track preceding levels, CSFs and vector entries, and accumulate the block energy origins.
-
-        preceding_level_count = 0
-        preceding_csf_count = 0
-        preceding_mixing_value_count = 0
         energy_shift_csf_count = 0
         csf_weighted_energy_shift = 0.0_real64
 
@@ -80,44 +69,24 @@ contains
 
             call next_mixing_block(input_file, block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign)
             call report_mixing_block(block_index, block_csf_count, block_level_count, two_j_plus_one, parity_sign, stored=.false.)
-            if (expected_block_index /= block_index .or. &
-                block_csf_count /= cumulative_csf_counts(expected_block_index) - preceding_csf_count) then
-                error stop "JJ2LSJ mixing block does not match descriptor CSF partition"
-            end if
-            if (block_level_count < 0 .or. block_level_count > block_csf_count .or. block_level_count > total_level_count - &
-                preceding_level_count) then
-                error stop "JJ2LSJ invalid mixing block level count"
-            end if
-            if (block_level_count > 0) then
-                if (two_j_plus_one /= csf_total_j_code(preceding_csf_count+1) .or. &
-                    parity_sign /= csf_parity_code(preceding_csf_count+1)) then
+            associate (part => mixing_blocks(expected_block_index))
+                if (expected_block_index /= block_index .or. part%last_csf /= cumulative_csf_counts(expected_block_index)) &
+                    error stop "JJ2LSJ mixing block does not match descriptor CSF partition"
+                if (two_j_plus_one /= csf_total_j_code(part%first_csf) .or. parity_sign /= csf_parity_code(part%first_csf)) &
                     error stop "JJ2LSJ mixing block does not match descriptor symmetry"
-                end if
-            end if
-            mixing_level_counts_by_block(block_index) = block_level_count
-            mixing_csf_counts_by_block(block_index) = block_csf_count
-            mixing_two_j_by_block(block_index) = two_j_plus_one - 1
 
-            if (block_level_count > 0) then
-
-                call read_mixing_levels(input_file, active_level_indices(preceding_level_count+1:preceding_level_count+ &
-                    block_level_count), &
-                    hamiltonian_energy_shift, shifted_eigenvalues(preceding_level_count+1:preceding_level_count+block_level_count))
-                call assemble_mixing_block(input_file, shifted_eigenvalues(preceding_level_count+1:preceding_level_count+ &
-                    block_level_count), &
-                    level_two_j_plus_one(preceding_level_count+1:preceding_level_count+block_level_count), &
-                    level_parity_signs(preceding_level_count+1:preceding_level_count+block_level_count), &
-                    csf_mixing_coefficients(preceding_mixing_value_count+preceding_csf_count+1:), total_csf_count, &
-                    two_j_plus_one, parity_sign, hamiltonian_energy_shift, csf_weighted_energy_shift, energy_shift_csf_count)
-            end if
-            preceding_level_count = preceding_level_count + block_level_count
-            preceding_csf_count = preceding_csf_count + block_csf_count
-            preceding_mixing_value_count = preceding_mixing_value_count + block_level_count*mixing_vector_stride
+                call read_mixing_levels(input_file, active_level_indices(part%first_level:part%last_level), &
+                    hamiltonian_energy_shift, shifted_eigenvalues(part%first_level:part%last_level))
+                call assemble_mixing_block(input_file, shifted_eigenvalues(part%first_level:part%last_level), &
+                    level_two_j_plus_one(part%first_level:part%last_level), level_parity_signs(part%first_level:part%last_level), &
+                    coefficients(part%offset+1:part%end_offset), block_csf_count, two_j_plus_one, parity_sign, &
+                    hamiltonian_energy_shift, csf_weighted_energy_shift, energy_shift_csf_count)
+                ! Publish the view only after every column of this block has been read.
+                part%values(part%first_csf:part%last_csf,part%first_level:part%last_level) => &
+                    coefficients(part%offset+1:part%end_offset)
+            end associate
         end do
 
-        ! Weight the energy origin by CSF counts only for blocks with a computed level.
-
-        if (preceding_level_count /= total_level_count) error stop "JJ2LSJ mixing blocks disagree with total level count"
         hamiltonian_energy_shift = csf_weighted_energy_shift/energy_shift_csf_count
 
         if (total_csf_count /= energy_shift_csf_count) call report%warning(stage_input, &
@@ -129,4 +98,13 @@ contains
         active_level_count = total_level_count
         return
     end subroutine read_mixing_blocks
+
+    subroutine release_mixing_blocks()
+        integer :: b
+
+        do b = 1, size(mixing_blocks)
+            nullify(mixing_blocks(b)%values)
+        end do
+        deallocate(coefficients)
+    end subroutine release_mixing_blocks
 end module read_mixing_blocks_interface

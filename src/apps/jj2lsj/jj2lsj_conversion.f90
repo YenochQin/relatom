@@ -3,6 +3,8 @@ module jj2lsj_conversion
     use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
     use jj2lsj_report, only: conversion_run
+    use jj2lsj_basis_blocks, only: mixing_block, max_symmetry_blocks
+    use read_mixing_blocks_interface, only: mixing_blocks, release_mixing_blocks
     use jj2lsj_configurations, only: row_candidates, prepare_candidates
     use csf_progress, only: csf_progress_reporter
     use input_error_handling, only: flush_answer_prompt
@@ -13,6 +15,7 @@ module jj2lsj_conversion
     implicit none (type, external)
 
     ! Module interface
+    private :: mixing_block, mixing_blocks, release_mixing_blocks
     private :: row_candidates, prepare_candidates, finite_columns, needs_full_row
     private :: open_required_file, close_output
     private :: real64, write_line, conversion_run, csf_progress_reporter
@@ -175,7 +178,7 @@ module jj2lsj_conversion
     character(len=1), private, parameter :: term_letters(0:20) =&
         [ "S","P","D","F","G","H","I","K","L","M","N","O","Q",   &
         "R","T","U","V","W","X","Y","Z" ]
-    integer, parameter :: max_symmetry_blocks  = 20
+    public :: max_symmetry_blocks
     integer, parameter :: max_selected_levels = 100000
     ! Module state
     integer, private :: ls_csf_output_unit = -1
@@ -205,22 +208,20 @@ contains
     end subroutine collect_retained_csfs
 
     ! Omitting a zero product must never hide Inf*0 or NaN*0.
-    logical function finite_columns(retained, levels) result(finite)
-        use eigenstate_expansions, only: csf_mixing_coefficients
-        use orbital_csf_basis, only: csf_count
+    logical function finite_columns(part, retained, levels) result(finite)
         use iso_fortran_env, only: int64
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        type(mixing_block), intent(in) :: part
         integer, intent(in) :: retained(:), levels(:)
         integer :: level
-        integer(int64) :: offset, position
+        integer(int64) :: position
 
         finite = .false.
         if (.not. ieee_is_finite(coefficient_threshold)) return
         if (coefficient_threshold < 0.0_real64) return
         do level = 1, size(levels)
-            offset = (levels(level)-1_int64)*csf_count
             do position = 1, size(retained, kind=int64)
-                if (.not. ieee_is_finite(csf_mixing_coefficients(offset+retained(position)))) return
+                if (.not. ieee_is_finite(part%values(retained(position),levels(level)))) return
             end do
         end do
         finite = .true.
@@ -255,10 +256,21 @@ contains
         logical, allocatable :: batch_row_active(:)
         logical :: parallel_rows, weight_target_reached
 
-        if (allocated(asf_set_ls%csf_set_ls%candidates%restricted)) then
-            if (.not. finite_columns(retained_csfs, selected_global_levels(symmetry_block_index,1:selected_level_count))) &
-                asf_set_ls%csf_set_ls%candidates = row_candidates()
-        end if
+        if (symmetry_block_index < 1 .or. symmetry_block_index > max_symmetry_blocks) &
+            error stop "JJ2LSJ invalid transform block"
+        if (selected_level_count < 0 .or. selected_level_count > max_selected_levels) &
+            error stop "JJ2LSJ invalid selected level count"
+        associate (part => mixing_blocks(symmetry_block_index), &
+            levels => selected_global_levels(symmetry_block_index,1:selected_level_count))
+            if (.not.associated(part%values)) error stop "JJ2LSJ unloaded mixing block"
+            if (any(levels < part%first_level .or. levels > part%last_level)) &
+                error stop "JJ2LSJ level outside mixing block"
+            if (any(retained_csfs < part%first_csf .or. retained_csfs > part%last_csf)) &
+                error stop "JJ2LSJ CSF outside mixing block"
+            if (allocated(asf_set_ls%csf_set_ls%candidates%restricted)) then
+                if (.not. finite_columns(part,retained_csfs,levels)) asf_set_ls%csf_set_ls%candidates = row_candidates()
+            end if
+        end associate
         parallel_rows = max_threads > 1
         if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) then
             if (.not. parallel_rows) call report_ls_rows(symmetry_block_index, 0)
@@ -284,11 +296,11 @@ contains
             if (parallel_rows) then
 !$omp parallel do default(none) schedule(dynamic,1) &
 !$omp shared(first_ls_row,last_ls_row,parity_reference_index,retained_csfs,batch_level_indices, &
-!$omp& batch_amplitudes,batch_row_active) private(batch_row_index,ls_csf_index)
+!$omp& batch_amplitudes,batch_row_active,mixing_blocks,symmetry_block_index) private(batch_row_index,ls_csf_index)
                 do ls_csf_index = first_ls_row, last_ls_row
                     batch_row_index = ls_csf_index-first_ls_row+1
-                    call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
-                        batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
+                    call transform_ls_row(mixing_blocks(symmetry_block_index),ls_csf_index,parity_reference_index, &
+                        retained_csfs,batch_level_indices,batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
                 end do
 !$omp end parallel do
             end if
@@ -299,8 +311,8 @@ contains
                 call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
                 batch_row_index = ls_csf_index-first_ls_row+1
                 if (.not. parallel_rows) then
-                    call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
-                        batch_amplitudes(:,1),batch_row_active(1))
+                    call transform_ls_row(mixing_blocks(symmetry_block_index),ls_csf_index,parity_reference_index, &
+                        retained_csfs,batch_level_indices,batch_amplitudes(:,1),batch_row_active(1))
                 end if
                 if (.not. batch_row_active(batch_row_index)) cycle
                 do selection_index = 1,selected_level_count
@@ -321,16 +333,15 @@ contains
         deallocate(batch_amplitudes,batch_row_active,cumulative_weights,batch_level_indices)
     end subroutine transform_asf_to_ls
 
-    recursive subroutine transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
+    recursive subroutine transform_ls_row(part,ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
         ls_amplitudes,row_matches_parity)
         ! Module dependencies
-        use eigenstate_expansions, only: csf_mixing_coefficients
-        use orbital_csf_basis, only: csf_count
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use, intrinsic :: iso_fortran_env, only: int64
         implicit none (type, external)
 
         ! Arguments
+        type(mixing_block), intent(in) :: part
         integer, intent(in) :: ls_csf_index, parity_reference_index
         integer, intent(in) :: batch_level_indices(:)
         integer, target, intent(in) :: retained_csfs(:)
@@ -340,7 +351,7 @@ contains
 
         ! Local declarations
         integer :: jj_csf_index, selection_index, reference_parity_sign
-        integer(int64) :: retained_position, level_mixing_offset, mixing_column_stride
+        integer(int64) :: retained_position
         real(real64) :: transformation_coefficient
 
         ls_amplitudes = 0.0_real64
@@ -348,7 +359,6 @@ contains
         row_matches_parity = (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+" .and. reference_parity_sign == 1) .or. &
             (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. reference_parity_sign == -1)
         if (.not. row_matches_parity) return
-        mixing_column_stride = csf_count
         call asf_set_ls%csf_set_ls%candidates%select_columns(ls_csf_index, retained_csfs, columns)
         do
             ls_amplitudes = 0.0_real64
@@ -357,9 +367,8 @@ contains
                 if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
                 transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
                 do selection_index = 1,size(batch_level_indices)
-                    level_mixing_offset = (batch_level_indices(selection_index)-1)*mixing_column_stride
-                    ls_amplitudes(selection_index) = ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+ &
-                        level_mixing_offset)*transformation_coefficient
+                    ls_amplitudes(selection_index) = ls_amplitudes(selection_index) + &
+                        part%values(jj_csf_index,batch_level_indices(selection_index))*transformation_coefficient
                 end do
             end do
             if (size(columns) == size(retained_csfs)) exit
@@ -1348,7 +1357,6 @@ contains
         use orbital_csf_basis,           only: csf_count
         use selected_level_indices,          only: active_level_count
         use numeric_constants,          only: angular_tolerance, zero
-        use jj2lsj_basis_blocks, only: mixing_level_counts_by_block
         use csf_basis_blocks, only: basis_block_count
         use csf_pair_angular_state,             only: core_orbital_count
         use calculation_state_files, only: state_name_length, read_state_name, lsj_label_path, lsj_output_stem
@@ -1370,13 +1378,12 @@ contains
         integer, intent(out) :: level_counts_by_block(max_symmetry_blocks)
         integer, intent(out) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
         real(real64) :: mix_read_start, csf_read_start, csf_read_elapsed
-        integer            :: block_index, block_level_index, global_level_index, mixing_file_kind, io_status
+        integer            :: block_index, block_level_index, mixing_file_kind, io_status
         integer            :: requested_block, requested_level_count
-        logical            :: reply_yes, invalid_selection
+        logical            :: reply_yes, invalid_selection, all_levels
         character(state_name_length+1) :: state_name
         character(len=256) :: selection_record
         character(:), allocatable :: report_stem, csf_list_path, expansion_path, label_path, unique_label_path, unique_summary_path
-        integer    :: preceding_level_counts(max_symmetry_blocks)
         integer :: selection_index
         integer, allocatable :: requested_block_levels(:)
 
@@ -1419,46 +1426,21 @@ contains
         reply_yes = read_yes_no("Default settings?  (y/n)")
         if (reply_yes) then
             coefficient_threshold = 0.005_real64
-            global_level_index = 0
+            all_levels = .true.
             limit_omitted_weight = 1
             max_omitted_percent = 1
             reporting_weight_threshold = 0.001_real64
             write_csf_list = 0
             write_ls_expansion = 0
-            do block_index = 1, basis_block_count
-                level_counts_by_block(block_index) = mixing_level_counts_by_block(block_index)
-                if(mixing_level_counts_by_block(block_index) /= 0) then
-                    do block_level_index = 1, mixing_level_counts_by_block(block_index)
-                        global_level_index = global_level_index + 1
-                        selected_global_levels(block_index,block_level_index) = global_level_index
-                    end do
-                end if
-            end do
             ! 2024
             d_shell_label_convention = 1
         ! 2024 end
         else
             write (output_unit,*) "All levels (Y/N)"
-            reply_yes = read_yes_no ()
+            all_levels = read_yes_no ()
             write (output_unit,*)
-            if (reply_yes) then
-                global_level_index = 0
-                do block_index = 1, basis_block_count
-                    level_counts_by_block(block_index) = mixing_level_counts_by_block(block_index)
-                    if(mixing_level_counts_by_block(block_index) /= 0) then
-                        do block_level_index = 1, mixing_level_counts_by_block(block_index)
-                            global_level_index = global_level_index + 1
-                            selected_global_levels(block_index,block_level_index) = global_level_index
-                        end do
-                    end if
-                end do
-            else
+            if (.not.all_levels) then
                 level_counts_by_block = 0
-                preceding_level_counts(1) = 0
-                do block_index = 1, basis_block_count-1
-                    preceding_level_counts(block_index+1) = mixing_level_counts_by_block(block_index) + &
-                        preceding_level_counts(block_index)
-                end do
                 write (output_unit, "(a,i0)") "Maximum number of ASFs: ", active_level_count
                 write (output_unit,*) "Enter the level numbers of the ASF which are to be transformed,"
                 do
@@ -1482,15 +1464,19 @@ contains
                         call run%report%warning(stage_input, "Cannot interpret the level numbers. Retry the selection.")
                         cycle
                     end if
-                    level_counts_by_block(requested_block) = requested_level_count
-                    if (active_level_count < level_counts_by_block(requested_block)) then
-                        call run%report%warning(stage_input, "Too many ASFs. Retry the selection.")
-                        cycle
-                    end if
-                    do selection_index = 1,requested_level_count
-                        selected_global_levels(requested_block,selection_index) = preceding_level_counts(requested_block) + &
-                            requested_block_levels(selection_index)
-                    end do
+                    associate (part => mixing_blocks(requested_block))
+                        if (any(requested_block_levels(:requested_level_count) > size(part%values,2))) then
+                            call run%report%error(stage_input, "Level number outside the selected mixing block")
+                            error stop 1, quiet=.true.
+                        end if
+                        if (any(requested_block_levels(:requested_level_count) > max_selected_levels-(part%first_level-1))) &
+                            error stop "JJ2LSJ selected level exceeds label capacity"
+                        level_counts_by_block(requested_block) = requested_level_count
+                        do selection_index = 1,requested_level_count
+                            selected_global_levels(requested_block,selection_index) = part%first_level-1 + &
+                                requested_block_levels(selection_index)
+                        end do
+                    end associate
                     write (output_unit,*) ""
                     reply_yes = read_yes_no("Do you need to include more levels?  (y/n)")
                     if (.not. reply_yes) exit
@@ -1566,6 +1552,17 @@ contains
                 call fail_input_answer(0, "d shell label convention (0/1)")
             write (output_unit, "(a)") ""
             ! 2024 end
+        end if
+        if (all_levels) then
+            if (active_level_count > max_selected_levels) error stop "JJ2LSJ mixing level count exceeds label capacity"
+            do block_index = 1, basis_block_count
+                associate (part => mixing_blocks(block_index))
+                    level_counts_by_block(block_index) = size(part%values,2)
+                    do block_level_index = 1, level_counts_by_block(block_index)
+                        selected_global_levels(block_index,block_level_index) = part%first_level-1 + block_level_index
+                    end do
+                end associate
+            end do
         end if
         run%labels = label_path
         if (write_csf_list == 1) run%csf_list = csf_list_path
@@ -1648,7 +1645,9 @@ contains
                 remaining_text(1:1) == "6"   .or.   remaining_text(1:1) == "7" .or.  &
                 remaining_text(1:1) == "8"   .or.   remaining_text(1:1) == "9") then
                 digit_value = ascii_digit_value(remaining_text(1:1));    parsed_level_number = 10*parsed_level_number + digit_value
+                if (parsed_level_number > max_selected_levels) return
                 if (remaining_text(2:2) == " "   .or.   remaining_text(2:2) == "-") then
+                    if (parsed_level_number == 0) return
                     numeric_token_count = numeric_token_count + 1;    parsed_level_numbers(numeric_token_count) = &
                         parsed_level_number;    parsed_level_number = 0
                 end if
@@ -1694,12 +1693,11 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
-        use eigenstate_expansions,          only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
+        use eigenstate_expansions,          only: hamiltonian_energy_shift, shifted_eigenvalues
         use orbital_csf_basis,           only: csf_count
         use selected_level_indices,          only: active_level_indices, active_level_count
         use numeric_constants, only: zero
-        use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block
-        use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
+        use csf_basis_blocks, only: basis_block_count
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use half_integer_format, only: format_half_integer
         implicit none (type, external)
@@ -1730,18 +1728,16 @@ contains
         integer :: leading_jj_index
         character(128) :: screening_error
         character(len=164), allocatable :: leading_level_labels(:)
-        integer(int64) :: retained_position, level_mixing_offset, csf_count_int64
+        integer(int64) :: retained_position
         allocate(selected_global_levels(max_symmetry_blocks, max_selected_levels))
         allocate(leading_ls_csf_indices(max_selected_levels), leading_level_labels(max_selected_levels))
         reported_sms = zero;   reported_g_j = zero;   reported_ls_g_j = zero;    wrote_first_level = 0
         call read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
             write_csf_list,write_ls_expansion,write_unique_labels,run)
-        csf_count_int64 = csf_count
         do symmetry_block_index = 1, basis_block_count
             if (level_counts_by_block(symmetry_block_index) == 0) cycle
-            ! The mixing reader has already checked each block against these descriptor offsets.
-            last_csf_index = cumulative_csf_counts(symmetry_block_index)
-            first_csf_index = last_csf_index - mixing_csf_counts_by_block(symmetry_block_index) + 1
+            first_csf_index = mixing_blocks(symmetry_block_index)%first_csf
+            last_csf_index = mixing_blocks(symmetry_block_index)%last_csf
             phase_start=profile_time()
             allocate(retained_csf_mask(first_csf_index:last_csf_index))
             retained_csf_mask = 0
@@ -1749,9 +1745,8 @@ contains
                 sum_absolute_coefficients = zero
                 do  selection_index = 1, level_counts_by_block(symmetry_block_index)
                     level_index = selected_global_levels(symmetry_block_index,selection_index)
-                    level_mixing_offset = (level_index-1)*csf_count_int64
-                    sum_absolute_coefficients = sum_absolute_coefficients + abs(csf_mixing_coefficients(jj_csf_index+ &
-                        level_mixing_offset))
+                    sum_absolute_coefficients = sum_absolute_coefficients + &
+                        abs(mixing_blocks(symmetry_block_index)%values(jj_csf_index,level_index))
                 end do
                 if(abs(sum_absolute_coefficients) >= abs(coefficient_threshold)) retained_csf_mask(jj_csf_index) = 1
             end do
@@ -1794,11 +1789,11 @@ contains
                 level_index = selected_global_levels(symmetry_block_index,selection_index)
                 phase_start=profile_time()
                 ranked_component_values = zero;    ranked_csf_indices = 0;    jj_weight_sum = zero
-                level_mixing_offset = (level_index-1)*csf_count_int64
                 do retained_position = 1, size(retained_csfs, kind=int64)
                     jj_csf_index = retained_csfs(retained_position)
-                    jj_component_weight = csf_mixing_coefficients(jj_csf_index+level_mixing_offset) * &
-                        csf_mixing_coefficients(jj_csf_index+level_mixing_offset)
+                    associate (coefficient => mixing_blocks(symmetry_block_index)%values(jj_csf_index,level_index))
+                        jj_component_weight = coefficient*coefficient
+                    end associate
                     jj_weight_sum = jj_weight_sum + jj_component_weight
                     do  component_rank = 1,999
                         if (jj_component_weight > ranked_component_values(component_rank)) then
@@ -1823,7 +1818,7 @@ contains
                     write (output_unit, "(a)") repeat(" . ", 26)
                     write (output_unit, "(a,i0)") " Block                       = ", symmetry_block_index, &
                         " Eigenvectors                = ", level_counts_by_block(symmetry_block_index), &
-                        " CSFs (jj-coupling)          = ", mixing_csf_counts_by_block(symmetry_block_index), &
+                        " CSFs (jj-coupling)          = ", size(mixing_blocks(symmetry_block_index)%values,1), &
                         " CSFs (LS-coupling)          = ", asf_set_ls%csf_set_ls%ls_csf_count
                 else
                     write (output_unit, *)  " "
@@ -2019,7 +2014,9 @@ contains
         if(write_csf_list == 1) call profile_file_size("csf_bytes",ls_csf_output_unit)
         if (ls_csf_output_unit /= -1) call close_output(ls_csf_output_unit, "JJ2LSJ ls csf output unit")
         ls_csf_output_unit = -1
-        ! 2017
+        phase_start=profile_time()
+        call release_mixing_blocks()
+        call profile_emit("mix_release",phase_start)
         if (write_unique_labels == 1) then
             phase_start=profile_time()
             call assign_unique_lsj_labels(lsj_label_unit, unique_summary_unit, unique_label_unit)

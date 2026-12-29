@@ -285,6 +285,60 @@ def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
                 assert raw == reference, (stop, threads, force)
 
 
+def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> None:
+    prepare(work, "even", identity=True)
+    path = work / "test.mix"
+    blocks = read_stream(path)
+    # Keep 22 roots in block 3 but only one in most others. The physical
+    # root IDs in the last block differ from both the selected and file positions.
+    for index, block in enumerate(blocks, 1):
+        n = block.csf_count
+        roots = list(range(n, 0, -1)) if index == 3 else [n]
+        if index == len(blocks):
+            roots = [n, 2, 5]
+        block.roots = roots
+        block.energies = [-index - root / 64 for root in roots]
+        values = [(-1.0 if root % 2 else 1.0) if j == root else -0.0 for root in roots for j in range(1, n + 1)]
+        if index == len(blocks):
+            # Keep the same CSF support after dropping the middle vector.
+            values[n - 1] = 0.8
+            values[1] = 0.6
+        block.coefficients = struct.pack(f"<{len(values)}d", *values)
+    write_stream(path, 2, 16, blocks, work / "test_desc.parquet")
+    env = dict(os.environ, OMP_NUM_THREADS="4", OMP_DYNAMIC="FALSE", JJ2LSJ_PROFILE="0")
+    last_block = "n\n7\n3 1\nn\n"
+    for selection, option in (("y\n", "--check-mixing"), (last_block, "--check-mixing"), (last_block, "--reverse")):
+        answers = f"test\nn\nn\nn\n{selection}0\n0.001\n1\n"
+        subprocess.run([coefficients, option], input=answers, cwd=work, env=env, text=True,
+                       timeout=30, capture_output=True, check=True)
+        raw = (work / "coefficients.raw").read_bytes()
+        if selection == "y\n":
+            reference = vectors(raw)[-1]
+            assert len(reference) == 3 and reference[0] != reference[2]
+        else:
+            # The input parser normalizes "3 1" to ascending positions 1 and 3.
+            assert struct.unpack_from("=3i", raw) == (7, 2, len(reference[0]))
+            expected = reference[2] + reference[0] if option == "--reverse" else reference[0] + reference[2]
+            assert raw[12:] == struct.pack(f"={len(expected)}d", *expected)
+
+    def reject(data: bytes, message: str, answers: str = input_text("default")) -> None:
+        path.write_bytes(data)
+        result = subprocess.run([executable], cwd=work, env=env, input=answers, text=True,
+                                capture_output=True, timeout=30, check=False)
+        assert result.returncode != 0 and message in result.stderr, result
+
+    original = path.read_bytes()
+    reject(original, "outside the selected mixing block", "test\nn\nn\nn\nn\n2\n2\nn\n0\n0.001\n1\n")
+    reject(original[:-1], "Truncated mixing coefficient matrix")
+    for field in (2, 3, 5):
+        damaged = bytearray(original)
+        struct.pack_into("<q", damaged, struct.calcsize("<8s5q64s") + field * 8, 0)
+        reject(bytes(damaged), "Invalid mixing block directory entry")
+    damaged = bytearray(original)
+    struct.pack_into("<q", damaged, struct.calcsize("<8s5q64s") + len(blocks) * 48, 0)
+    reject(bytes(damaged), "Invalid ASF root index")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -299,6 +353,7 @@ def main() -> None:
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
+        check_compact_mixing(root / "compact-mixing", executable, coefficients)
         check_intermediate_j(root, executable, coefficients)
         check_structural_zeros(root, coefficients)
         check_row_commits(root / "row-commits", coefficients, bool(args.openmp))
@@ -574,7 +629,7 @@ def main() -> None:
             assert all(float(r["seconds"]) >= 0 for r in rows)
             phases = {r["phase"] for r in rows}
             assert "jcoup" not in phases
-            assert {"csf_read_parse", "mix_read", "transform", "jj_stdout", "ls_rank_wall",
+            assert {"csf_read_parse", "mix_read", "mix_release", "transform", "jj_stdout", "ls_rank_wall",
                     "label_format", "label_write"} <= phases
             workers = [int(r["items"]) for r in rows if r["phase"] == "ls_rank_wall"]
             assert max(workers) == (1 if single_post or not args.openmp else 4)

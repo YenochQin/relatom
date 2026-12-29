@@ -1,5 +1,5 @@
 string(REPLACE "-fno-automatic" "" CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS}")
-add_executable(test.jj2lsj_coefficients coefficients.f90)
+add_executable(test.jj2lsj_coefficients mixing_checks.f90 coefficients.f90)
 target_link_libraries_Fortran(test.jj2lsj_coefficients PRIVATE jj2lsj_conversion)
 if(Python3_Interpreter_FOUND)
     add_test(NAME jj2lsj_parallel_regression

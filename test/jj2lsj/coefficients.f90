@@ -1,6 +1,7 @@
 ! Exercise the real parser, LS basis generator and transformation, then expose
 ! every signed double for bitwise comparison, including the zero truncated tail.
 program coefficients
+    use mixing_checks, only: check_mixing, check_large_layout
     use jj2lsj_report, only: conversion_run
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
         & coefficient_threshold, collect_retained_csfs, &
@@ -8,9 +9,8 @@ program coefficients
     use orbital_csf_basis, only: csf_count, orbital_count
     use csf_quantum_queries, only: csf_occupation, csf_subshell_quantum_code
     use selected_level_indices, only: active_level_count
-    use eigenstate_expansions, only: csf_mixing_coefficients
     use csf_basis_blocks, only: basis_block_count
-    use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block
+    use read_mixing_blocks_interface, only: mixing_blocks, release_mixing_blocks
     use log_factorial_table, only: initialize_log_factorial_table
     use physical_constants, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
@@ -23,7 +23,6 @@ program coefficients
     integer, allocatable :: levels(:,:)
     integer :: block, first, last, lev, level, i, outc, outj, unique
     integer, allocatable :: mask(:), retained_csfs(:)
-    integer(int64) :: stride
     real(real64) :: threshold, weight
 
     call get_command_argument(1, option)
@@ -32,21 +31,25 @@ program coefficients
     call read_nucleus_data("nucleus.nml")
     allocate(levels(max_symmetry_blocks,max_selected_levels))
     call read_ls_conversion_options(threshold,levels,counts,outc,outj,unique,run)
+    if (option == "--check-mixing") then
+        call check_large_layout()
+        call check_mixing()
+    end if
     allocate(mask(csf_count))
-    stride = csf_count
-    last = 0
     open(newunit=coefficient_output_unit,file="coefficients.raw",status="replace",access="stream",form="unformatted")
     if (option == "--shell-keys") open(newunit=key_unit,file="shell.keys",status="replace",action="write")
     do block = 1,basis_block_count
-        first = last+1
-        last = first+mixing_csf_counts_by_block(block)-1
+        first = mixing_blocks(block)%first_csf
+        last = mixing_blocks(block)%last_csf
         if (counts(block) == 0) cycle
+        ! The interactive parser sorts its input. Exercise the kernel with the opposite order too.
+        if (option == "--reverse") levels(block,1:counts(block)) = levels(block,counts(block):1:-1)
         mask = 0
         do i = first,last
             weight = 0.0_real64
             do lev = 1,counts(block)
                 level = levels(block,lev)
-                weight = weight+abs(csf_mixing_coefficients(i+(level-1)*stride))
+                weight = weight+abs(mixing_blocks(block)%values(i,level))
             end do
             if (abs(weight) >= abs(coefficient_threshold)) mask(i) = 1
         end do
@@ -85,6 +88,10 @@ program coefficients
         end do
         call release_ls_expansion(asf_set_LS)
         deallocate(retained_csfs)
+    end do
+    call release_mixing_blocks()
+    do block = 1,basis_block_count
+        if (associated(mixing_blocks(block)%values)) error stop "Dangling mixing block view"
     end do
     close(coefficient_output_unit)
     if (option == "--shell-keys") close(key_unit)
