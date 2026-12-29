@@ -11,7 +11,7 @@ RelAtom 0.7.1 从 `28ca7ae` 开始核对[预算旁路](../reviews/evidence-0134-
 [证据 0125](../reviews/evidence-0125-cd-as6-memory.md)及后续记录保留历史实验，索引见[第 8 节](#8-排序与归并改进计划)和[第 11 节](#11-生成排序与写入的分阶段改进计划)。
 
 [设计 0048](../implemented/design-0048-adaptive-memory-management.md)定义当前设置和资源口径。
-[Plan 0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#closeout)负责分片协议、数值与 LBL 发布验收。
+[Plan 0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#closeout)负责分片协议、数值与 LBL 发布验收。
 本计划负责同一协议下的节点与作业余量、应用工作集、容量选择和求解预检。
 范围限 Linux 单节点，串行与 MPI 分开验收。本文件中的候选策略均未改变当前默认值。
 
@@ -45,11 +45,11 @@ RelAtom 0.7.1 从 `28ca7ae` 开始核对[预算旁路](../reviews/evidence-0134-
 
 ### 计划边界
 
-[Plan 0023-1 第 9.2 节](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#92-不重复实施的工作)已接受上述大样本性能证据。
+[Plan 0023-1 第 9.2 节](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#92-不重复实施的工作)已接受上述大样本性能证据。
 不要求为关闭旧布局重跑 Zn AS5 完整 SCF 或补做三对旧版时间对照。新试验必须回答一个尚未解决的资源问题。
-Linux 构建矩阵与告警复核、Zn-67 奇宇称 AS3 两路完整求解、真实调度器失败恢复归
-[协议验收清单](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#linux-checks)。
-[旧堆排序位差裁决](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#order-review)仍为 REVIEW。
+GNU 告警覆盖、[作业 214 的 AS3 两路完整求解](../reviews/evidence-0132-angular-storage-closeout.md#job-214)及调度器恢复验收均已记录在归档的
+[协议验收清单](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#linux-checks)。
+[旧堆排序位差裁决](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#order-review)已否决旧序迁移，保留现行规范序。
 本计划引用这些结果，不另建平行清单，不将中断结果视作验收通过。
 
 <a id="2-spin-angular-从一条贡献追到正式分片"></a>

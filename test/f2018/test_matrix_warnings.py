@@ -53,6 +53,13 @@ class MatrixWarningTests(unittest.TestCase):
                 self.assertEqual(budget["features"], case["features"])
                 self.assertIn("test/f2018/radial_orbital_interpolation_contracts.f90", budget["files"])
                 self.assertIn("<build>/src/apps/spin-angular/common/angular_staging_config.f90", budget["files"])
+                # The windowed producer and consumer are built even in library-only cases.
+                for source in ("src/apps/spin-angular/common/angular_window_writer.f90",
+                               "src/apps/mcdhf/common/angular_window_operations.f90",
+                               "src/lib/core/angular_window_storage.f90", "src/lib/core/memory_ledger.f90",
+                               "test/rangular/windowed_csc_probe.f90", "test/rangular/window_reuse_probe.f90"):
+                    self.assertIn(source, budget["files"])
+                    self.assertIn(source, baseline["source_files"])
                 self.assertIn("relatom_base", budget["target_compilation_counts"])
                 self.assertNotIn("grasp_shared", budget["target_compilation_counts"])
                 self.assertEqual(budget["target_compilation_counts"]["test.radial_orbital_interpolation"], 1)

@@ -1,6 +1,6 @@
 # 证据 0057 · ¹¹⁴Cd I 偶宇称角系数与自适应内存联合验收
 
-2026-12-19 · [Plan 0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 与
+2026-12-19 · [Plan 0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 与
 [Plan 0024](../plans/plan-0024-adaptive-memory-management.md) · 单节点 48 MPI rank。
 
 **作业 101 完成 37/37 组，状态为 `REVIEW`。** 规范排序的各条路径在同一布局下逐位一致。

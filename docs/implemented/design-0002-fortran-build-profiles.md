@@ -54,7 +54,7 @@ cmake --build build-rangular-production \
 
 普通验证矩阵独立覆盖 serial、MPI 和 jj2lsj OpenMP，每种 profile 有 8 种组合，
 三种 profile 共 24 种配置。rangular OpenMP 已于 2026-11-16 移除。
-当前 [GNU Fortran 16 告警基线](../reference/f2018/evidence-0124-gnu16-application-layout.md)覆盖 16 个
+当前 [GNU Fortran 16 告警基线](../reference/f2018/evidence-0140-gnu16-windowed-angular.md)覆盖 16 个
 Check/Audit 组合。预算 ID 沿用关闭 angular OpenMP 的历史命名（部分带 `-a0`）。
 生产结果明确标记未采集警告，不能以生产构建
 没有诊断输出宣称告警已清零。矩阵工具仍需实际运行全部组合后才能报告完整矩阵验收。

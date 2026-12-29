@@ -302,10 +302,14 @@ warning to the wrong file. `check.py` rejects missing/stale records; after enabl
 capture on an older build, use a fresh directory or rebuild with `--clean-first`.
 The launcher adds only diagnostic-format flags, preserving numerical options.
 
-The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-application-layout.json)
-covers 12,400 compilations of 829 inputs across 16 Check and Audit configurations
-using GNU Fortran 16.2.1 on Linux x86_64. See the [per-file report](../../docs/reference/f2018/evidence-0124-gnu16-application-layout.md)
-and the [Plan 0037 comparison](../../docs/archive/plan-0037-grasp-shared-module-ownership.md#results).
+The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-windowed-angular.json)
+covers 12,632 compilations of 844 inputs across 16 Check and Audit configurations
+using GNU Fortran 16.2.1 on Linux x86_64. The [per-file report](../../docs/reference/f2018/evidence-0140-gnu16-windowed-angular.md)
+and [diagnostic review](../../docs/reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)
+describe the new coverage and unresolved warnings. The previous
+[Plan 0037 budget](../../docs/reference/f2018/gfortran16-application-layout.json)
+and its [comparison](../../docs/archive/plan-0037-grasp-shared-module-ownership.md#results)
+remain available for the corresponding source tree.
 The inventory hashes configured Fortran inputs under `<build>/` and links to their
 templates in the report. Diagnostic builds also compile the optional Davidson replay
 driver listed in the compilation database. This does not launch a replay.
@@ -364,7 +368,7 @@ without running atomic calculations.
 
 ```fish
 ../relatom-workflows/.venv/bin/python test/f2018/warning_inventory.py report \
-  --output docs/reference/f2018/evidence-0124-gnu16-application-layout.md
+  --output docs/reference/f2018/evidence-0140-gnu16-windowed-angular.md
 ```
 
 ## Production CI damping branch

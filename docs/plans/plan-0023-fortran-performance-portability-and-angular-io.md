@@ -19,9 +19,10 @@
 
 第 1 节给出 Ni 基线，第 4 节列出首批对照，第 5 节规定临时通道契约，第 9 节定义验收和回退。
 
-[Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](plan-0023-1-spin-angular-mcdhf-sparse-storage.md)
-已实施分窗 ANG-CSFS 与 MPI 相邻层复用。该子计划的大样本性能已用 Cd I AS6 替代 Zn I AS5。
-Zn-67 已完成连续两次复用的分片核对，AS3 复用求解中断，见[验收记录](../reviews/evidence-0132-angular-storage-closeout.md)和[剩余工作](plan-0023-1-spin-angular-mcdhf-sparse-storage.md#closeout)。
+[Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md)
+已于 2026-12-29 按 GNU 单节点范围归档。已实施分窗 ANG-CSFS 与 MPI 相邻层复用。该子计划的大样本性能已用 Cd I AS6 替代 Zn I AS5。
+Zn-67 连续两次复用的分片核对、同层恢复三项服务器验收已通过。[GNU 告警覆盖已复核](../reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)，[厂商工具链暂缓](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#vendor-hold)。
+[AS3 独立全算与复用对照](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#as3-pair)经[作业 214](../reviews/evidence-0132-angular-storage-closeout.md#job-214)核对通过，两路均第 33 轮联合收敛，混合与轨道文件逐字节一致。
 本计划第 5 节按历史 MC2 和 GMCPIDX1 基线隔离临时 I/O 成本，最终格式与顺序保持不变。
 子计划的分窗与复用结果不能替代本计划的跨编译器归因试验。
 

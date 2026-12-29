@@ -3,7 +3,7 @@
 2026-12-27，基于 `042aa0b` 工作树、[作业 175](evidence-0129-cd-as6-hybrid-replay.md)的 48 份元数据及本机合成探针。
 对应 [Plan 0024](../plans/plan-0024-adaptive-memory-management.md)。本文给出候选布局及进入真实对照的条件。
 未生成新协议的正式分片，未执行原子计算。现行格式、LBL 和发布规则仍以
-[Plan 0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md)为准。
+[Plan 0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md)为准。
 
 **判断。** 保留生成器遍历的矩阵位置顺序，只在一个 CSF 对内做稳定排序，可以消除按通道外排与跨帧归并。
 关键是将同一积分的复用从文件中的连续区间移到可直接下标访问的表中。最需要先查清的风险是每轮密度收缩多读多少段。
@@ -187,7 +187,7 @@ F = 723.654 GiB，S = 551.241 GiB，得到逻辑字节交点约 95.26%。
 结合 `scf-cache_lifetime.csv` 的 builds、hits、table_uses、replays、probes 和覆盖变化确认实际次数。
 [计数器](../../src/apps/mcdhf/common/angular_contractions.f90)取自[分段读取器](../../src/lib/core/angular_reader.f90)，
 记录实际读入应用的段，包含段内未使用贡献。逻辑选中的组比例、系统调用字节和设备读取都不能直接代入。
-在[Cd AS2 历史样本](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#22-现有-cd-i-偶宇称-as2-样本)的旧格式统计中，
+在[Cd AS2 历史样本](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#22-现有-cd-i-偶宇称-as2-样本)的旧格式统计中，
 变分集合命中 96.08% 贡献，按 65,536 条分段则 1,115 段全部被触及。
 [AS6 补算](evidence-0133-cd-as6-scf-recovery.md)每轮命中 61.19% 贡献，988,122 段全部读入。
 据此选用上表第一行作为当前情景。新格式的大小、计算代价与实际墙钟仍待实测。

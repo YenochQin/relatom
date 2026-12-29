@@ -8,7 +8,7 @@
 
 **目标**是在 `core` 统一无格式流的编码、缓冲、错误处理与原子发布。业务模块定义签名、基组身份、参数和载荷。按解码后的数据和下游结果验收，跨格式不比较整文件字节。
 
-本计划横向收敛 [Plan 0023](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)、[Plan 0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md)、[Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)、[Plan 0023-6](../plans/plan-0023-6-jj2lsj-transformation-storage.md) 与 [Plan 0025](../plans/plan-0025-isotope-mpi-direct-calculation.md) 中的二进制流写出逻辑，现有格式契约见 [design-0034-cache-restart-mcp-names.md](../implemented/design-0034-cache-restart-mcp-names.md)。
+本计划横向收敛 [Plan 0023](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)、[Plan 0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md)、[Plan 0023-3](../plans/plan-0023-3-transition-angular-storage.md)、[Plan 0023-6](../plans/plan-0023-6-jj2lsj-transformation-storage.md) 与 [Plan 0025](../plans/plan-0025-isotope-mpi-direct-calculation.md) 中的二进制流写出逻辑，现有格式契约见 [design-0034-cache-restart-mcp-names.md](../implemented/design-0034-cache-restart-mcp-names.md)。
 
 ---
 

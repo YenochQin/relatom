@@ -1,17 +1,21 @@
 # Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取
 
-**2026-12-28 更新，主体已实施，尚未归档。** 首次核对 `274d73ce` 之后的工作树，Linux 复核固定在 `d4535228`，版本与结果见[证据 0132](../reviews/evidence-0132-angular-storage-closeout.md)。
+**2026-12-29 单节点 GNU 范围结项归档。** [作业 214](../reviews/evidence-0132-angular-storage-closeout.md#job-214)完成 Zn-67 奇宇称 AS3 独立全算与相邻层复用，两路第 33 轮联合收敛，角分片排除代次后相同，混合与轨道文件逐字节一致。
+
+首次核对 `274d73ce` 之后的工作树。Linux 定向回归固定在 `d4535228`，本次 GNU 告警覆盖与 AS3 测试包采用 `c7391de`。版本与结果见[证据 0132](../reviews/evidence-0132-angular-storage-closeout.md)。
 串行与 MPI 已统一使用[分窗 ANG-CSFS](../implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)。大样本性能按第 8.3 节采用 Cd I AS6，已通过。
 
 **前三项 P0。** P0-1 已完成 GNU Release 四入口和串行预读验收。P0-2 数值和容量检查已通过所列范围。
-P0-3 已核对 Zn-67 奇宇称 AS1 → AS2 → AS3 两次复用的角文件、AS2 求解终态和故障重建。
+P0-3 已核对 Zn-67 奇宇称 AS1 → AS2 → AS3 两次复用的角文件、AS2 和 AS3 的配对求解终态及故障重建。
 Workflows 的[同层角系数恢复](#same-layer-restart)已通过[服务器三项验收](#slurm-restart)。[两轮实测](#slurm-results)保留首次失败原因和补测范围。
-[Linux 复核](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)已完成 GNU 两组定向回归。告警预算、ifx 和 aof 尚未通过，历史排序仍为 `REVIEW`。AS3 全算与相邻层复用的求解对照仍待验收。
+[Linux 复核](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)已完成 GNU 两组定向回归。[新版告警预算](../reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)按当前输入单独核对，保留原预算与诊断差异。
+[ifx 与 AOCC 暂缓](#vendor-hold)，两者未通过。[旧堆序迁移已否决](#order-review)，维持现行规范序。
+[AS3 独立求解对照](#as3-pair)已通过。验收不外推至其他编译器、并行布局、物理量精度或多节点运行。
 
-[现行实现](#current) · [作业 177–182](#window-evidence) · [本轮实测](#p0-evidence) · [同层恢复方案](#same-layer-restart) · [归档进度](#closeout) · [Linux 验收与剩余项目](#linux-checks)
+[现行实现](#current) · [作业 177–182](#window-evidence) · [本轮实测](#p0-evidence) · [同层恢复方案](#same-layer-restart) · [结项范围](#closeout) · [Linux 验收与暂缓范围](#linux-checks)
 
-**阅读范围。** 第 1 节的阶段表和第 2–6 节记录迁移过程，第 7.1–7.3 节给出现行操作，第 7.4–7.8 节按版本列出证据。
-第 8 节列出现行验收要求，第 9 节区分仍需补证、已经移交和因路径移除而不再适用的项目。
+**阅读范围。** 第 1 节的阶段表和第 2–6 节记录迁移过程，第 7.1–7.3 节给出现行操作，第 7.4–7.9 节按版本列出证据。
+第 8 节列出验收要求，第 9 节记录结项范围、暂缓项、移交和因路径移除而不再适用的项目。
 历史版本中的开关、字节布局、外排策略及通过记录只适用于当时的程序。
 
 ## 1. 决策与实施次序
@@ -50,7 +54,7 @@ A 基线为 `4a7cae5`，B 与 D 的生成器、求解器切换提交为 `a96a1e6
 | B/D/G 生成 | [写者](../../src/apps/spin-angular/common/angular_window_writer.f90)按本地稀疏位置封窗，窗内按通道和标签稳定分组，块尾写字典。默认每窗至多 $2^{20}$ 个位置，每物理段至多 65,536 条贡献 | `RELATOM_ANGULAR_WINDOW_POWER` 可设 1–23，`order_kind=100+k`。旧全局 CSC（标识 1）拒读。排序额度不足时停止，已移除外排与归并 |
 | E/F 求解 | [串行入口](../../src/apps/mcdhf/serial/rmcdhf_main.f90)核对基组后一次预读并关闭角文件，MPI 按窗读文件。[分窗操作](../../src/apps/mcdhf/common/angular_window_operations.f90)按窗序延续组累加。密度默认 `block` 按窗预计算，可选 `direct` 逐贡献计算 | [势系数索引](../../src/apps/mcdhf/common/potential_group_index.f90)默认 `both`，按实际请求轨道分配位图。优先保留组表，查找表与位图可分别回退。`RELATOM_CONTRACTION_MIB=0` 强制按需回放，串行从内存取数。见[预读验收](../reviews/evidence-0132-angular-storage-closeout.md#serial) |
 | H 复用 | 串行全算。MPI 全相互作用下显式选 `n` 全算或 `y` 复用。零阶优先分区跳过复用问题 | 先完成父层求解。只允许同次拆分的相邻层，父子进程数、列分配、窗宽及段容量相同。缺片、错代或不兼容时拒绝复用 |
-| H 发布 | [公共写入器](../archive/plan-0036-shared-binary-stream-writer.md)持锁写同目录 `.part`，封口后逐文件替换，再核对整套代次 | 预留两代文件共存空间。MPI 文件集无整体原子替换。失败后保留诊断，在干净目录用 `n` 重建当前层 |
+| H 发布 | [公共写入器](plan-0036-shared-binary-stream-writer.md)持锁写同目录 `.part`，封口后逐文件替换，再核对整套代次 | 预留两代文件共存空间。MPI 文件集无整体原子替换。失败后保留诊断，在干净目录用 `n` 重建当前层 |
 
 按[生成端说明](../../src/apps/spin-angular/README.md#存储和暂存)和 [MPI LBL 流程](../../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)迁移。
 旧 `CSF--ANG`、全局 CSC 以及历史预制列均不能作为现行求解或复用输入。更改窗宽或进程布局后应全算起始层。
@@ -671,7 +675,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 - [x] [Cd I 单节点 48 rank 联合验收](../reviews/evidence-0057-cd-i-angular-memory.md)已核对驻留与外排。
 - Zn I MR+CC AS5 两组均有外排。旧版纯内存与外排的分支对照已不适用，现行性能验收见第 8.3 节。
 
-**历史顺序对照（截至 `9004772`）**。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md) 已移除原序分支与重排工具，现行 `ANG-CSFS` 只接受规范顺序。
+**历史顺序对照（截至 `9004772`）**。[Plan 0036](plan-0036-shared-binary-stream-writer.md) 已移除原序分支与重排工具，现行 `ANG-CSFS` 只接受规范顺序。
 
 - 当时的 `scripts/reorder_angular_copy.py` 接受串行文件或完整 MPI 分片目录和一个不存在的目标目录。
   只在副本内按组稳定重排位置与系数位，跨段统一排序，再独立解码核对。报告移动条数和重复键的多余条数。
@@ -739,7 +743,7 @@ D 的低内存列恢复及 F 的低内存密度策略仍以一个完整物理段
 
 ### 6.5 三阶段内存与磁盘预算
 
-[Plan 0024](plan-0024-adaptive-memory-management.md) 独立承接跨程序内存采样、节点协调、收缩缓存和求解器分配前预检。
+[Plan 0024](../plans/plan-0024-adaptive-memory-management.md) 独立承接跨程序内存采样、节点协调、收缩缓存和求解器分配前预检。
 本节保留角系数链路的资源约束和验收边界。G/H 已通过的排序预算与故障检查见第 7.4 节。
 
 **职责划分。** 本计划只验收现有排序、固定收缩预算及其回退行为。设备及作业余量、
@@ -1113,7 +1117,7 @@ rank 0 把相对路径标记写到 `scratch/mpi_tmp/000/.p23-ready`，启动器�
 
 AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七条链的 AS3 均以 `y` 复用 AS2，
 逐块、逐 rank 核对每组 288 条计数，均复用 230,297,594 对、新访 3,700,712,329 对。
-因此这次 33 轮结果只验证恢复后的连续 LBL。第 9.3 节独立的 AS3 全算与复用求解对照仍待完成。
+因此这次 33 轮结果只验证恢复后的连续 LBL。独立的 AS3 全算与复用求解对照随后由[作业 214](#as3-pair)完成。
 
 **验收边界。** 服务器实测覆盖上述布局下的求解前停止、MPI 任务异常退出、三种分片异常及恢复后的数值复现。
 退出依据为作业日志、工作流和 MPI 步骤返回码、检查点与终态。没有 `sacct` 最终记账状态，未验证主动 `scancel`、断电持久性或物理精度。
@@ -1181,12 +1185,12 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
 - [x] [串行固定一轮和完整收敛](../reviews/evidence-0132-angular-storage-closeout.md#serial)、[MPI AS2 两路](../reviews/evidence-0132-angular-storage-closeout.md#lbl)均采用相同初猜。
   核对逐轮能量、权重、轨道误差、停止原因、Jπ 和根重叠、子空间、相位对齐差、轨道能量、网格和 P/Q、节点、归一及正交。
   终态文件在各自配对内逐字节相同。未约定容差前不得把不同布局或编译器的结果判为等价。物理精度另验。
-- [x] AS3 两路初猜逐字节相同，全算第 32 轮联合收敛。
-  复用侧在第 3 轮中断，完整求解对照见[第 9.3 节](#linux-checks)。
+- [x] [作业 214 的 48 rank 独立配对](#as3-pair)两路初猜逐字节相同，均在第 33 轮通过。
+  早期 4 rank 全算第 32 轮联合收敛，复用侧在第 3 轮中断。两个布局的初猜不同，结果分别记录。
 
 ### 8.3 性能验收和发布决定
 
-1. **构建验收部分完成。** GNU 16 Release 启用 MPI 的定向回归 63/63 通过，覆盖串行入口及 MPI 1、2、4 rank。
+1. **GNU 定向构建验收通过，厂商配置暂缓。** GNU 16 Release 启用 MPI 的定向回归 63/63 通过，覆盖串行入口及 MPI 1、2、4 rank。
    Linux 构建、告警和厂商编译器复核结果见[第 9.3 节](#linux-checks)。
    按实际启用情况固定 OpenMP 和数学库线程数，构建和计算隔离目录沿用母计划第 9 节。
 2. **大样本性能验收通过。** 经确认，以[第 7.7 节](#window-evidence)的 Cd I AS6 结果替代 Zn I MR+CC AS5。
@@ -1205,15 +1209,16 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
    D 已切换主文件格式，G 已固定规范序。分窗版已在第 7.7 节所列范围使用，扩大部署前另作决定。需要回退时使用配套的旧构建和旧输入。
 
 <a id="closeout"></a>
-## 9. 归档前检查
+<a id="9-归档前检查"></a>
+## 9. 结项与归档
 
-按[母计划第 9.3 节](plan-0023-fortran-performance-portability-and-angular-io.md#93-证据清单变更顺序和关闭条件)，各项需有通过、否决或说明理由的不适用结论。
-勾选只涵盖该行写明的版本与范围。待执行的测试集中在[第 9.3 节](#linux-checks)，历史排序裁决见[第 9.4 节](#order-review)。
+按[母计划第 9.3 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#93-证据清单变更顺序和关闭条件)，各项需有通过、否决或说明理由的不适用结论。
+勾选只涵盖该行写明的版本与范围。Linux 验收和厂商工具链暂缓条件见[第 9.3 节](#linux-checks)，历史排序裁决见[第 9.4 节](#order-review)。
 
 <a id="91-仍需完成"></a>
 ### 9.1 归档检查进度
 
-**P0-1 · 候选版本与四个入口，部分完成**
+**P0-1 · GNU 入口与告警覆盖已核对，厂商配置保留失败记录**
 
 - [x] [冻结候选清单](../reviews/evidence-0132-angular-storage-closeout.md#builds)，记录源码、构建选项、二进制和输入摘要。GNU Release 启用 MPI，四个入口的定向回归 63/63 通过，无跳过。
 - [x] [串行 AS1](../reviews/evidence-0132-angular-storage-closeout.md#serial)已对照固定一轮和完整 17 轮，核对预读量、19 列位图、RSS 峰值、分配失败和回放。独立无 MPI 的早期选择 35/35 通过。
@@ -1224,9 +1229,10 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
 - [x] 跨语言解码、跨段顺序、合法位变更、64 GiB 稀疏文件末段、2³¹ 附近计数及溢出拒绝通过。大计数覆盖元数据和末段，未遍历数十亿条贡献。
 - [x] Ge I 偶宇称 AS1 的现行版 48/4 rank 全局位置、重数和系数位相同。未取得历史 48 rank 原分片，旧序裁决保持独立。
 
-**P0-3 · 连续复用与失败重建，部分完成**
+**P0-3 · 连续复用与失败重建，单节点验收通过**
 
 - [x] [Zn-67 AS1 → AS2 → AS3](../reviews/evidence-0132-angular-storage-closeout.md#lbl)两次传递优化轨道，逐层核对初猜、候选对数、导入贡献和分片字节。AS2 两路均第 26 轮联合收敛，轨迹与终态相同。
+- [x] [作业 214](../reviews/evidence-0132-angular-storage-closeout.md#job-214)对 AS3 进行独立全算与复用求解，8 根和 39 条轨道逐位一致。
 - [x] 核对两代占盘和发布检查读量。[故障重建](../reviews/evidence-0132-angular-storage-closeout.md#recovery)覆盖部分发布、最终同步前中断、空间预检及写入受限。四次均完成 `n` 重建再 `y`，工作流模拟 7/7 通过。
 - [x] Workflows `94a9e76` 已实现[同层恢复](#same-layer-restart)，21 项恢复专项模拟通过。[服务器三项验收](#slurm-restart)均已通过。
 
@@ -1234,12 +1240,13 @@ AS2 正常跨层生成复用 4,028,063 对，新访 226,269,531 对。全部七�
 
 - [x] [大样本性能](#83-性能验收和发布决定)采用 Cd I AS6 作业 175、176、177、179 的已有结果，已关闭。无需补跑 Zn I AS5 完整 SCF 或交替三对。
 - C、D1b 已取消。原序转换器、旧全局 CSC、分通道溢出与多路归并已移除。第 5 节 `stress`、第 6.4 节旧排序分支试验保留为历史记录。
-- [Plan 0024](plan-0024-adaptive-memory-management.md)承接节点和作业余量、动态预算及 Hamiltonian/Davidson 预检。
+- [Plan 0024](../plans/plan-0024-adaptive-memory-management.md)承接节点和作业余量、动态预算及 Hamiltonian/Davidson 预检。
   本计划保留固定额度下的文件、失败与数值行为。跨节点扩展、遍历所有窗宽和分离两项索引的各自收益不属于本次单节点归档的前置条件。
 
 <a id="linux-checks"></a>
 <a id="93-linux-待测清单"></a>
-### 9.3 Linux 验收与剩余项目
+<a id="93-linux-验收与剩余项目"></a>
+### 9.3 Linux 验收与暂缓范围
 
 [Linux 验收记录](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)区分原版结果、环境复测和隔离诊断。[证据 0132 的候选源码](../reviews/evidence-0132-angular-storage-closeout.md#builds)已提交为
 `d4535228`，包含 `274d73ce` 之后的预读与位图改动、[测试注册](../../test/CMakeLists.txt)和[中间量参照](../../test/windowed_reference.py)。
@@ -1251,13 +1258,11 @@ Rust 读取器源码未改时，使用 Linux 主机上已有的 `libcsf_descript
 - [x] GNU 16.2.1 启用 MPI 的 `f2018-check` 定向回归 63/63 通过，含 `spin-angular_mpi_descriptors`。告警门槛单列。
 - [x] GNU 16.2.1 独立无 MPI Release 39/39 通过，含容量、偏移和混合输出检查。
 - [x] 复核 [GNU 告警预算](../reference/f2018/gfortran16-application-layout.json)对应的单个诊断配置。841 个输入对 829 个，46 条告警仅移行，新增 1 条测试告警、移除 2 条。
-- [ ] 原告警检查器因源文件集合变化拒绝。保留原预算，另行复核与验收更新后的覆盖范围。
-- [ ] oneAPI ifx + Intel MPI + LP64 MKL，Release 58/63。待处理稀疏文件负例消息、串行及 MPI 两个 V3 用例中的 CI 重启文件定位、CI 子矩阵重试和 MPI 诊断折行。
-- [ ] AOCC aof + 匹配的 Open MPI + LP64 AOCL，Release 59/63。优先处理 `--presort-records` 打开已有文件失败后文件消失的问题，另有关闭删除状态和两项诊断折行。
+- [x] 原检查器因输入集合改变拒绝的结论保留。按 `c7391de` 的 [16 个 Check/Audit 配置复核](../reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)覆盖 844 个输入、12,632 项编译记录。独立保留 [Plan 0037 预算](../reference/f2018/gfortran16-application-layout.json)和[现行逐文件表](../reference/f2018/evidence-0140-gnu16-windowed-angular.md)。新增诊断单列，未清零正确性复核项。
 - [x] 固定五 CSF、两块、相同初猜，在串行和双进程下单列三套 Release 的差异。角系数同布局一致，同构建两条收缩路径各轮输出逐位一致。两轮短算不评定物理精度。
 
 <details>
-<summary>核对本轮 CTest 选择范围（只列清单）</summary>
+<summary>核对 d4535228 定向 CTest 选择范围（只列清单）</summary>
 
 对每棵已配置的构建树，将 `build_dir` 指向对应目录。下例沿用本轮筛选条件，`-N` 只列出匹配项。
 
@@ -1275,15 +1280,30 @@ ctest --test-dir "$build_dir" -N -R "^($p23_cases)\$"
 
 </details>
 
-**P0-3 · AS3 全算与相邻层复用的求解对照**
+<a id="vendor-hold"></a>
+**P0-1 · 厂商编译器暂缓，2026-12-29**
 
-- [ ] Zn-67 奇宇称 AS3 在 Linux 的同一构建、布局和初猜下，分别完成全算与复用两路 MCDHF。
-  逐轮对照能量、权重、轨道误差和停止原因，核对 8 个目标根、39 条轨道及 `.mix`、`.wfn` 摘要和字段位差。
-  本机全算 32 轮仅作历史记录。Linux 上以同环境全算为参照。
+按本次收尾范围，以下两组不阻塞 GNU 单节点验收，未计通过。保留[原始结果、运行库版本与失败定位](../reviews/evidence-0132-angular-storage-closeout.md#linux-acceptance)及[后续隔离复现](../reviews/evidence-0132-angular-storage-closeout.md#vendor-io)。没有修改生产 I/O、降低断言要求或删除构建入口。
 
-**AS3 输入。** [已核验的两套分片](../reviews/evidence-0132-angular-storage-closeout.md#lbl)使用 4 rank、每 rank 1 线程、k=14、物理段容量 65,536。
+| 组合 | 原版结果及部署限制 | 重新验收条件 |
+| --- | --- | --- |
+| oneAPI ifx、Intel MPI、LP64 MKL | Release 58/63。CI 冷启动扫描可能错读前一块，子矩阵重试未按预期复用。另有稀疏文件负例消息和 MPI 路径折行。 | 运行库更新、候选修复可用或恢复支持时，先核对刷新前后位置、同尺寸块、残缺块、暖启动、空分片和大偏移，再复测串行与 MPI V3、跨基组重试及原失败断言。 |
+| AOCC aof、匹配的 Open MPI、LP64 AOCL | Release 59/63。独占创建失败可能删除已有文件，不得向该版本的 `--presort-records` 传已有路径。另有删除失败状态和两项路径折行。 | 更换运行库、具备安全发布实现或恢复支持时，先在一次性目录复测已有文件保全、并发独占、关闭删除和诊断输出。不得仅凭上游修复判定本地版本通过。 |
+
+恢复任一工具链时先登记编译器、实际运行库、MPI 和数学库版本，在原始范围及当前对应范围分别列出通过、失败、跳过和未注册项。环境变更或隔离副本的单例成功不替代正式回归。
+
+<a id="as3-pair"></a>
+**P0-3 · AS3 全算与相邻层复用的求解对照，作业 214 通过**
+
+- [x] Zn-67 奇宇称 AS3 在 Linux 单节点上按同一构建、布局和初猜完成两路独立求解。以同一作业内的全算为基准。[输入与离线检查](../reviews/evidence-0132-angular-storage-closeout.md#as3-server-package)和[服务器结果](../reviews/evidence-0132-angular-storage-closeout.md#job-214)分开记录。
+
+`c7391de`，GNU Fortran 16.2.1 Release `-O2`，Open MPI 5.0.10，48 rank × 1 线程，k=14，段容量 65,536。
+采用作业 190 的初猜 `3b39d58c6521f29f…`。作业 214 在独立目录重建 AS2 角分片，AS3 显式选择 `n` 全算及 `y` 复用。复用侧跳过 230,297,594 对，导入全部 55,830,732 条父层贡献。两路各有 647,936,020 条贡献。
+服务器核对 48 对分片，逐片排除两处代次字段后其余字节相同。两路均在第 33 轮以 `both` 停止，最终最大轨道误差 9.70906387×10⁻⁹。逐轮能量、权重、轨道误差、停止判据及 8 根、39 条轨道全部相符，`.mix` 和 `.wfn` 逐字节一致。未用单次耗时差设定性能门槛。
+
+**早期 AS3 中断现场。** [已核验的两套分片](../reviews/evidence-0132-angular-storage-closeout.md#lbl)使用 4 rank、每 rank 1 线程、k=14、物理段容量 65,536。
 Zn-67 奇宇称 AS3 共 138,105 个 CSF。原描述符与初猜的 SHA-256 前 16 位分别为 `47d22823423a8f16` 和 `092f3f4fa30845eb`。
-若沿用分片，先核对两路基组、布局、代次和 `.initial.wfn`，各自在干净目录启动。改变分片布局时，按第 7.2 节重新生成同布局对照。
+作业 214 改用 48 rank，已按第 7.2 节重新生成同布局对照，未沿用早期分片。
 原复用侧在第 3 轮中断，留下的 `.mix`、`.wfn` 和 `.mix.part.*` 均不得作为收敛结果或下一层输入。
 
 <a id="slurm-restart"></a>
@@ -1300,9 +1320,11 @@ Zn-67 奇宇称 AS3 共 138,105 个 CSF。原描述符与初猜的 SHA-256 前 1
 <a id="order-review"></a>
 ### 9.4 历史排序评审与归档
 
-**第 4 项仍为 `REVIEW`。** [Cd AS2 作业 101](../reviews/evidence-0057-cd-i-angular-memory.md#数值判定)中旧堆排序与规范序贡献内容和重数相同，
+**2026-12-29 裁决，否决旧堆序迁移。** 不接受旧堆序与规范序的下游逐位等价，不恢复旧路径。现行分窗规范序是全算与复用的共同参照。 [Cd AS2 作业 101](../reviews/evidence-0057-cd-i-angular-memory.md#数值判定)中旧堆排序与规范序贡献内容和重数相同，
 79.51% 的局部组变序，能量最大差 $9.09\times10^{-13}$ Eh。104 复核的是预算开销。
 [历史证据复核](../reviews/evidence-0132-angular-storage-closeout.md#linux-order)确认两例所测贡献保真，否决旧新求解逐位等价。Ge 奇宇称首次位差在组收缩，Cd 缺少原始中间位，不能据终态推断首差。
-不得自行设容差，或用规范路径内部一致替代旧新裁决。
+此次按[证据 0132 的两种处理方式](../reviews/evidence-0132-angular-storage-closeout.md#linux-order)选择否决旧序迁移。保留当时的 `REVIEW`、Cd 首差证据缺口和 Ge 组收缩首差。没有设定容差或认定物理等价。
+如以后要求复现历史位模式，用配套旧构建与旧输入隔离重放，取得逐项中间量后重新评审，不在生产路径接入旧文件。
 
-**归档操作。** 汇总以上结论、关联证据及回退办法，复核应用说明和格式契约。确认结项后再移动原文件、保留计划编号并更新索引及指向本计划的链接。
+**归档边界。** 2026-12-29 完成 GNU 单节点结项。第 9.3 节保留 ifx 与 AOCC 的原始失败和重启条件。跨编译器性能归因归[母计划](../plans/plan-0023-fortran-performance-portability-and-angular-io.md)，动态预算归 [Plan 0024](../plans/plan-0024-adaptive-memory-management.md)。
+现行操作见[生成端](../../src/apps/spin-angular/mpi/README.md)、[求解端](../../src/apps/mcdhf/mpi/README.md)和[分片协议](../implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)。分片不兼容或发布失败时在干净目录全算，旧版本回退须配套旧输入。

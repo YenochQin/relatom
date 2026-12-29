@@ -141,7 +141,7 @@ Ni/Zn 初始轨道有浮点末位变化，不能据此宣称所有输出逐字�
 
 历史告警预算覆盖缺口仍单列，不能以 CTest 通过代替告警门禁或物理验收。
 逐项复核结果见[归档的静态诊断记录](../archive/plan-0004-f2018-follow-up-validation.md)。
-[警告基线](../reference/f2018/evidence-0124-gnu16-application-layout.md)登记风险，不将已有诊断视为安全豁免。
+[警告基线](../reference/f2018/evidence-0140-gnu16-windowed-angular.md)登记风险，不将已有诊断视为安全豁免。
 
 ## 来源校验
 

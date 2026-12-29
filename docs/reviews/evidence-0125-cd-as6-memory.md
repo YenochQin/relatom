@@ -18,7 +18,7 @@
 2026-12-18 制定，初始基线 `a9fa2b1`。2026-12-19 在 `e79a84c` 复核后统一排序和收缩的默认策略。
 2026-12-25 的 `1f02fcb` 修正缓存计费。随后补充逐级诊断和独立采样。
 
-Plan 0024 独立承接 [Plan 0023-1 第 6.5 节](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#65-三阶段内存与磁盘预算) 的跨程序预算工作。角系数协议、LBL 父子关系、发布和恢复仍归 Plan 0023-1。沿用 [Plan 0020](../plans/plan-0020-mpi-davidson-consistency.md) 的 MPI 求解分工及 [Plan 0021](../plans/plan-0021-runtime-correctness-and-scaling.md) 的运行正确性约束。
+Plan 0024 独立承接 [Plan 0023-1 第 6.5 节](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#65-三阶段内存与磁盘预算) 的跨程序预算工作。角系数协议、LBL 父子关系、发布和恢复仍归 Plan 0023-1。沿用 [Plan 0020](../plans/plan-0020-mpi-davidson-consistency.md) 的 MPI 求解分工及 [Plan 0021](../plans/plan-0021-runtime-correctness-and-scaling.md) 的运行正确性约束。
 
 ### 从 Plan 0023-1 移交的验收项
 
@@ -30,7 +30,7 @@ Plan 0024 独立承接 [Plan 0023-1 第 6.5 节](../plans/plan-0023-1-spin-angul
 | I5 | 在分配 Hamiltonian、Davidson 向量及工作区之前核实最低需求和缺口 |
 | I6 | 验证阶段重叠、实际峰值和动态压力，按布局复核数值与停止轨迹 |
 
-[Plan 0023-1 小规模回归](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#75-2026-12-18-小规模回归)提供固定预算对照。
+[Plan 0023-1 小规模回归](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#75-2026-12-18-小规模回归)提供固定预算对照。
 
 ## 1. 原始状态与验收参照
 
@@ -249,7 +249,7 @@ GNU Fortran 16.2.1、Open MPI 5.0.11 下，`f2018-release` 与 `f2018-check` 各
 包括 1、2、4 rank 预算探针和双 rank 求解器边界测试。未在真实 48 rank 集群验证压力、吞吐、作业记账和下游收敛，
 不能从合成测试推出 AS6 的改善。
 
-- [x] [Zn I MR+CC AS5 单轮配对](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#76-zn-i-as5-单轮配对)（作业 134）。48 rank 下规范分片摘要一致，混合与径向文件逐字节相同，最大收缩表为 29.48 MiB。
+- [x] [Zn I MR+CC AS5 单轮配对](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#76-zn-i-as5-单轮配对)（作业 134）。48 rank 下规范分片摘要一致，混合与径向文件逐字节相同，最大收缩表为 29.48 MiB。
 
 ## 6. 原验收矩阵与完成条件
 
@@ -632,7 +632,7 @@ GNU Fortran 16.2.1 下 `f2018-release`、`f2018-check` 分别通过 8 项定向�
 ## I7 页池与 I11 受控子批回归
 
 以 `ebf3429` 加正式树 I1–I6 和 I8/I9 的工作树为对照，未采用作业 171 的倍增式 I7。
-[现行实现](../implemented/design-0048-adaptive-memory-management.md#生成期页池与子批)按本 rank 的字节授权分配页。
+[当时的页池实现](https://github.com/YenochQin/relatom/blob/7227ff392ea666e386d59f7298351b98b1eb90b6/docs/implemented/design-0048-adaptive-memory-management.md#生成期页池与子批)按本 rank 的字节授权分配页。
 下表的峰值是生成期显式计费，涵盖在用与闲置页、页头与队列、帧目录增长、拼接和排序工作区。
 分配器、文件页、MPI、正式段和运行库另计，不能将其解释为进程 RSS。
 

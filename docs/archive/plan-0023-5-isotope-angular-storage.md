@@ -6,7 +6,7 @@
 
 Workflows `17dff73` 的标准 CI 流程仅在最高层运行一次，默认不保存角系数。本地 Ge I 和 Zn I 共 16 份含探测结果的日志均未命中一体和二体缓存。样本不能代表所有服务器作业。若同一有序基组出现重复复用需求，再按首次保存与多次回读的总耗时评估。无缓存直接计算的优化见 [Plan 0025](../plans/plan-0025-isotope-mpi-direct-calculation.md)。
 
-原计划日期为 2026-12-19。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
+原计划日期为 2026-12-19。源码基线为 RelAtom `6017756` 及当日工作树。执行[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的共同验收，沿用 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离存储、运算顺序和内存策略的方法。
 
 ## 1. 计算目标和实际执行分支
 

@@ -6,7 +6,7 @@
 
 **验收范围。** 多节点恢复未验证，已移出本批范围。完整规模 E1 由 [0023-3 联合验收](../plans/plan-0023-3-transition-angular-storage.md#joint-e1) 在 transition 改造完成后执行。以下保留原设计和分阶段记录，未逐项验证的历史检查不再作为待办。
 
-最初清点基于 `6017756` 及当日工作树，沿用[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)和 [0023-1](../plans/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 的验收方法。
+最初清点基于 `6017756` 及当日工作树，沿用[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)和 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 的验收方法。
 
 ## 1. 计算目标与现状
 
