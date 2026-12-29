@@ -372,6 +372,31 @@ if(Python3_Interpreter_FOUND)
             $<TARGET_FILE:wfn-merge> $<TARGET_FILE:test.wfn_merge_production>)
         set_tests_properties(wfn_merge_projection PROPERTIES TIMEOUT 60 LABELS "f2018_io;f2018_serial"
             ENVIRONMENT "OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;PYTHONDONTWRITEBYTECODE=1")
+        set(wfn_reader_sources wfn_merge/reader_paths.F90
+            ../src/apps/hyperfine/common/read_hyperfine_options.f90
+            ../src/apps/hyperfine/common/hyperfine_radial_integral.f90)
+        add_executable(test.wfn_reader ${wfn_reader_sources})
+        setup_fortran_modules(test.wfn_reader)
+        target_link_libraries_Fortran(test.wfn_reader PRIVATE core relatom_base)
+        set(wfn_handoff_command "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/wfn_merge/test_handoff.py"
+            $<TARGET_FILE:wfn-merge> $<TARGET_FILE:wavefunction-quality> $<TARGET_FILE:test.wfn_reader>)
+        add_test(NAME wfn_merge_handoff COMMAND ${wfn_handoff_command})
+        set(wfn_handoff_tests wfn_merge_handoff)
+        if(TARGET mpi_module AND MPIEXEC_EXECUTABLE)
+            add_executable(test.wfn_reader_mpi ${wfn_reader_sources})
+            setup_fortran_modules(test.wfn_reader_mpi)
+            target_compile_definitions(test.wfn_reader_mpi PRIVATE PROBE_MPI)
+            target_link_libraries_Fortran(test.wfn_reader_mpi PRIVATE mpi_module core relatom_base)
+            foreach(ranks IN ITEMS 1 2)
+                add_test(NAME wfn_merge_readback_mpi_${ranks} COMMAND ${wfn_handoff_command}
+                    ${ranks} "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} ${ranks}
+                    ${MPIEXEC_PREFLAGS} $<TARGET_FILE:test.wfn_reader_mpi> ${MPIEXEC_POSTFLAGS})
+                set_tests_properties(wfn_merge_readback_mpi_${ranks} PROPERTIES PROCESSORS ${ranks})
+                list(APPEND wfn_handoff_tests wfn_merge_readback_mpi_${ranks})
+            endforeach()
+        endif()
+        set_tests_properties(${wfn_handoff_tests} PROPERTIES TIMEOUT 90 LABELS "f2018_io"
+            ENVIRONMENT "OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;PYTHONDONTWRITEBYTECODE=1")
     endif()
     # Plan 0019 read-only evaluator: analytic, corrupted and read-only fixtures.
     if(TARGET wavefunction-quality)

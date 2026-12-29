@@ -71,7 +71,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检和受保护合并。合成夹具已验证，完整生产重读与 Cd I 物理验证待实施。 |
+| [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。串行及 MPI 重读已通过合成回归，Cd I 物理验证待实施。 |
 | [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |

@@ -4,6 +4,9 @@ add_executable(wfn-merge
     wfn_merge_command.f90
     orbital_merge_validation.f90
     projection_tables.f90
+    ../hyperfine/common/hyperfine_radial_integral.f90
+    orbital_readback.f90
+    orbital_handoff.f90
     orbital_merge_report.f90
     wfn_merge_main.f90
 )

@@ -4,6 +4,7 @@
 module radial_snapshot_inspection
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use radial_node_count_settings, only: node_extremum_cutoff
     use radial_grid_identification, only: radial_grid_match
     implicit none (type, external)
 
@@ -13,7 +14,7 @@ module radial_snapshot_inspection
     character(*), parameter, public :: production_quadrature = "production_quadrature"
     character(*), parameter, public :: trapezoid_file_radii = "trapezoid_file_radii"
     ! Production default for discarding small segment extrema when counting nodes.
-    real(real64), parameter, public :: node_extremum_cutoff = 0.05_real64
+    public :: node_extremum_cutoff
     ! No production radius or radial amplitude comes near this. It keeps r^2 P^2 finite.
     real(real64), parameter :: magnitude_limit = 1.0e50_real64
 

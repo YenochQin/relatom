@@ -11,17 +11,19 @@ module orbital_merge_report
         json_integer, json_real, json_logical
     use wfn_merge_command, only: merge_request
     use orbital_merge_validation, only: merge_plan, inputs_unchanged, digest_matches
+    use orbital_readback, only: check_production_readback
+    use orbital_handoff, only: write_handoff
     use projection_tables, only: write_tables
     implicit none (type, external)
     private
     public :: publish_result
 contains
-    subroutine stage_summary(summary, request, plan, checks, output_hash)
+    subroutine stage_summary(summary, request, plan, checks, output_hash, readback)
         type(stream_writer), intent(out) :: summary
         type(merge_request), intent(in) :: request
         type(merge_plan), intent(in) :: plan
         type(projection_report), intent(in) :: checks
-        character(*), intent(in) :: output_hash
+        character(*), intent(in) :: output_hash, readback
         type(json_document) :: doc
         integer :: i
         logical :: rejected
@@ -75,11 +77,13 @@ contains
         if (output_hash /= "") then
             call json_member(doc,"output",json_string(request%output))
             call json_member(doc,"output_sha256",json_string(output_hash))
+        end if
+        if (output_hash /= "" .or. readback == "serial_rejected") then
             call json_member(doc,"raw_readback",json_string("bitwise_equal"))
         else
             call json_member(doc,"raw_readback",json_string("not_run"))
         end if
-        call json_member(doc,"production_readback",json_string("not_run"))
+        call json_member(doc,"production_readback",json_string(readback))
         call json_member(doc,"descriptor_binding",json_string("not_verified"))
         call json_member(doc,"nuclear_model",json_string("not_verified"))
         call json_member(doc,"diagnostics_complete",json_logical(.not. rejected))
@@ -103,7 +107,7 @@ contains
     subroutine publish_result(request,plan,checks,problem)
         type(merge_request), intent(in) :: request
         type(merge_plan), intent(in) :: plan
-        type(projection_report), intent(in) :: checks
+        type(projection_report), intent(inout) :: checks
         character(:), allocatable, intent(out) :: problem
         type(stream_writer) :: out, summary
         logical :: exists, write_wfn
@@ -132,6 +136,7 @@ contains
     contains
         subroutine verify_and_publish()
             character(64) :: output_hash
+            character(:), allocatable :: readback
 
             output_hash = ""
             if (write_wfn) then
@@ -152,12 +157,31 @@ contains
                     return
                 end if
             end if
+            readback = "not_run"
+            if (write_wfn .and. request%mode == "merge") then
+                call check_production_readback(out%staging_path(),request%report_dir,plan,checks%tolerance, &
+                    checks%failed_column,problem)
+                if (allocated(problem)) return
+                readback = "serial_passed"
+                if (checks%failed_column /= 0) then
+                    readback = "serial_rejected"
+                    checks%rejection = "Production load changed a protected column or exceeded the readback budget"
+                    call out%abort()
+                    output_hash = ""
+                    write_wfn = .false.
+                end if
+            end if
             call write_tables(request%report_dir,plan,checks,write_wfn,problem)
             if (allocated(problem)) return
-            call stage_summary(summary,request,plan,checks,output_hash)
+            call stage_summary(summary,request,plan,checks,output_hash,readback)
             if (summary%error%code /= 0) then
                 problem = "Cannot stage summary.json: "//summary%error%message
                 return
+            end if
+            if (write_wfn .and. request%mode == "merge") then
+                call write_handoff(request%report_dir,summary%staging_path(),output_hash, &
+                    plan%files(ubound(plan%files,1))%digest,problem)
+                if (allocated(problem)) return
             end if
             if (.not. inputs_unchanged(plan)) then
                 problem = "Input changed before publication"

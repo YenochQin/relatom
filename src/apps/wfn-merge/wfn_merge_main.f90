@@ -5,6 +5,7 @@ program wfn_merge
     use wfn_merge_command, only: merge_request, parse_command, usage
     use orbital_merge_validation, only: merge_plan, prepare_plan
     use radial_orbital_projection, only: project_additional_orbitals, projection_report
+    use orbital_handoff, only: verify_handoff
     use orbital_merge_report, only: publish_result
     implicit none (type, external)
 
@@ -30,6 +31,15 @@ program wfn_merge
     call report%stage(stage_input)
     call report%field("WFN",request%input)
     if (allocated(request%mapping)) call report%field("Map",request%mapping)
+    if (request%mode == "verify") then
+        call verify_handoff(request,problem)
+        if (allocated(problem)) then
+            call report%error(stage_checks,problem)
+            stop 3, quiet=.true.
+        end if
+        write(output_unit,"(a)") "WFN_MERGE_VERIFIED"
+        stop 0, quiet=.true.
+    end if
     call prepare_plan(request,plan,problem)
     if (allocated(problem)) then
         call report%error(stage_input,problem)
@@ -64,7 +74,7 @@ program wfn_merge
         call report%result("Projection checks passed. No WFN written.")
         if (.not. allocated(request%header)) call report%warning(stage_checks,"Target header not checked")
     case ("merge")
-        call report%result("Projected basis verified. Production loading and CSF binding remain unchecked.")
+        call report%result("Serial readback passed. Run verify with the paired V3 descriptor before use.")
     end select
     if (allocated(request%output)) call report%output("WFN",request%output)
     call report%output("Report",request%report_dir//"/summary.json")
