@@ -1732,11 +1732,13 @@ contains
 
         ! Local declarations
         type(conversion_run) :: run
-        integer :: jj_csf_index, component_rank, leading_ls_count, j_text_length,symmetry_block_index,write_csf_list, &
+        integer, parameter :: jj_rank_limit = 999, jj_rank_slots = jj_rank_limit+1, display_limit = 5
+        integer :: jj_csf_index, component_rank, j_text_length,symmetry_block_index,write_csf_list, &
             write_ls_expansion,write_unique_labels
         integer :: level_index, displayed_jj_count, selection_index, label_length
         integer :: ls_csf_count, displayed_ls_count, wrote_first_level
-        integer :: first_csf_index, last_csf_index, ranking_capacity
+        integer :: first_csf_index, last_csf_index
+        integer(int64) :: shared_capacity
         integer :: ls_rank_index, ls_csf_index, reported_ls_count
         type(ls_ranking), allocatable :: rankings(:)
         integer :: post_selection_index, post_worker_count_used
@@ -1749,9 +1751,8 @@ contains
         character(len=164)  :: component_label
         integer      :: level_counts_by_block(max_symmetry_blocks)
         integer, allocatable :: selected_global_levels(:,:), leading_ls_csf_indices(:)
-        integer, pointer     :: reported_ls_csf_indices(:)
-        integer, pointer       :: ranked_csf_indices(:)
-        real(real64), pointer  :: ranked_component_values(:), ranked_ls_weights(:)
+        integer, allocatable :: ranked_csf_indices(:)
+        real(real64), allocatable :: ranked_component_values(:), ranked_ls_weights(:)
         integer, allocatable :: retained_csf_mask(:), retained_csfs(:)
         integer :: leading_jj_index
         character(128) :: screening_error
@@ -1803,27 +1804,29 @@ contains
                 asf_set_ls%asf(level_index)%energy = hamiltonian_energy_shift+shifted_eigenvalues(level_index)
             end do
             ls_csf_count = asf_set_ls%csf_set_ls%ls_csf_count
-            ranking_capacity = max(1000,last_csf_index-first_csf_index+1,asf_set_ls%csf_set_ls%ls_csf_count+1)
-            allocate (ranked_component_values(ranking_capacity))
-            allocate (ranked_ls_weights(ranking_capacity))
-            allocate (ranked_csf_indices(ranking_capacity))
-            allocate (reported_ls_csf_indices(ranking_capacity))
+            ! A slot holds a rank. Insertion shifts the last jj entry one slot past the limit.
+            shared_capacity = max(int(jj_rank_slots,int64), int(ls_csf_count,int64)+1)
+            allocate(ranked_component_values(shared_capacity), ranked_csf_indices(shared_capacity))
+            allocate(ranked_ls_weights(max(display_limit,ls_csf_count)))
             call profile_emit("workspace",phase_start,symmetry_block_index)
             do  selection_index = 1, level_counts_by_block(symmetry_block_index)
                 level_index = selected_global_levels(symmetry_block_index,selection_index)
                 phase_start=profile_time()
-                ranked_component_values = zero;    ranked_csf_indices = 0;    jj_weight_sum = zero
+                ranked_component_values(:jj_rank_slots) = zero
+                ranked_csf_indices(:jj_rank_slots) = 0
+                jj_weight_sum = zero
                 do retained_position = 1, size(retained_csfs, kind=int64)
                     jj_csf_index = retained_csfs(retained_position)
                     associate (coefficient => mixing_blocks(symmetry_block_index)%values(jj_csf_index,level_index))
                         jj_component_weight = coefficient*coefficient
                     end associate
                     jj_weight_sum = jj_weight_sum + jj_component_weight
-                    do  component_rank = 1,999
+                    do component_rank = 1,jj_rank_limit
                         if (jj_component_weight > ranked_component_values(component_rank)) then
-                            ranked_component_values(component_rank+1:1000) = ranked_component_values(component_rank:999)
+                            ranked_component_values(component_rank+1:jj_rank_slots) = &
+                                ranked_component_values(component_rank:jj_rank_limit)
                             ranked_component_values(component_rank)       = jj_component_weight
-                            ranked_csf_indices(component_rank+1:1000)      = ranked_csf_indices(component_rank:999)
+                            ranked_csf_indices(component_rank+1:jj_rank_slots) = ranked_csf_indices(component_rank:jj_rank_limit)
                             ranked_csf_indices(component_rank)            = jj_csf_index - first_csf_index + 1
                             exit
                         end if
@@ -1889,8 +1892,8 @@ contains
                         "  jj_weight_sum", "= ", jj_weight_sum
                     stop "run_ls_coupling_conversion(): program stop A."
                 end if
-                displayed_jj_count = 5
-                do component_rank = 1,5
+                displayed_jj_count = display_limit
+                do component_rank = 1,display_limit
                     if(abs(ranked_component_values(component_rank)) < 0.00001_real64) then
                         displayed_jj_count = component_rank - 1
                         exit
@@ -1925,10 +1928,13 @@ contains
                 write (output_unit, *)  " "
                 call profile_emit("jj_stdout",phase_start,symmetry_block_index,level_index)
                 phase_start=profile_time()
-                displayed_ls_count = 0
-                ranked_component_values = zero;  ranked_ls_weights = zero;  ranked_csf_indices = 0;  ls_weight_sum = zero
+                ! Gathering overwrites every LS rank. Only the fixed-width terminal report reads beyond the last row.
+                if (ls_csf_count < display_limit) then
+                    ranked_csf_indices(ls_csf_count+1:display_limit) = 0
+                    ranked_ls_weights(ls_csf_count+1:display_limit) = zero
+                end if
                 ls_weight_sum=rankings(selection_index)%squared_norm
-                do ls_rank_index=1,asf_set_ls%csf_set_ls%ls_csf_count
+                do ls_rank_index=1,ls_csf_count
                     ranked_csf_indices(ls_rank_index)=rankings(selection_index)%component_order(ls_rank_index)
                     ranked_component_values(ls_rank_index)=asf_set_ls%asf(level_index)%eigenvector(ranked_csf_indices &
                         (ls_rank_index))
@@ -1946,17 +1952,14 @@ contains
                         call run%weight_warning("Absolute weight sum below 0.998", level_index, ls_weight_sum)
                     end if
                 end if
-                reported_ls_count = ls_csf_count;   leading_ls_count = 0
+                reported_ls_count = ls_csf_count
                 do component_rank = 1,ls_csf_count
                     if(abs(ranked_ls_weights(component_rank)) < abs(reporting_weight_threshold)) then
                         reported_ls_count = component_rank - 1
                         exit
                     end if
-                    leading_ls_count = leading_ls_count + 1
-                    reported_ls_csf_indices(leading_ls_count) = ranked_csf_indices(component_rank)
                 end do
                 leading_ls_csf_indices(level_index) = ranked_csf_indices(1)
-                displayed_ls_count = displayed_ls_count + reported_ls_count
                 if (reported_ls_count <= 0) then
                     stop "run_ls_coupling_conversion(): program stop C."
                 end if
@@ -1967,16 +1970,16 @@ contains
                     '(1x,i4,1x,2a4,2x,100(2(3x,f8.5," of ",i0),:,/,16x))')  &
                     asf_set_ls%asf(level_index)%level_number,j_text(1:j_text_length), &
                     asf_set_ls%csf_set_ls%csf(ranked_csf_indices(1))%parity,                   &
-                    (ranked_ls_weights(component_rank),ranked_csf_indices(component_rank),component_rank=1,5)
+                    (ranked_ls_weights(component_rank),ranked_csf_indices(component_rank),component_rank=1,display_limit)
                 write (output_unit, '(1x,a,1x,es0.16e3)') "              Total sum over  weight (in LSJ) is:",ls_weight_sum
                 write (output_unit, *)  " "
                 write (output_unit, *)  "Definition of leading CSF:"
                 write (output_unit, *)  " "
-                if(displayed_ls_count > 5) displayed_ls_count = 5
+                displayed_ls_count = min(display_limit,reported_ls_count)
                 do  ls_csf_index = 1,csf_count
                     do  component_rank = 1, displayed_ls_count
                         if (ls_csf_index == ranked_csf_indices(component_rank)) then
-                            call write_ls_csf (output_unit,asf_set_ls%csf_set_ls,reported_ls_csf_indices(component_rank))
+                            call write_ls_csf(output_unit,asf_set_ls%csf_set_ls,ls_csf_index)
                             exit
                         end if
                     end do
@@ -2031,7 +2034,6 @@ contains
             deallocate(ranked_component_values)
             deallocate(ranked_ls_weights)
             deallocate(ranked_csf_indices)
-            deallocate(reported_ls_csf_indices)
             deallocate(rankings, retained_csfs)
             call profile_emit("release",phase_start,symmetry_block_index)
         end do

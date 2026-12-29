@@ -43,6 +43,12 @@ check transformation orthonormality to `2e-12`; scalar/parallel comparisons have
 no tolerance and must be bitwise identical. The even fixture has blocks larger
 than both two- and four-thread batches and exercises partially filled last batches.
 
+The [ranking workspace regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)
+uses 1,004 closed-shell configurations. Column 1,004 has the largest weight,
+including when only one column survives. The test independently sorts the jj
+and LS weights, checks display indices across the 999/1,000 insertion boundary,
+and requires zero weights and indices in unused LS display slots.
+
 The [shared row kernel](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)
 also runs on an 18-row two-root fixture. With a zero component cutoff and
 100% allowed omission, the second root is exactly at the boundary until its

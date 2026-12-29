@@ -87,7 +87,12 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 
 额外持久排序存储约为 `sizeof(integer) × N_LS × 所选ASF数`，
 每个活动排序任务还需一份实数平方数组和整数临时索引。工作区在当前 block 结束时释放。
-未改变原 `EVEC` 的全局布局，也没有同时保留多个 block 的结果。
+
+[第 5.3a 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)保留全局能级编号，仅为当前块所选根分配 LS 向量。
+[第 5.3b 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)将 jj 和 LS 共用的值、索引数组长度定为
+`max(1000, N_LS+1)`，LS 权重数组长度为 `max(5, N_LS)`。jj 插入保留前 999 项，搬移可写至第 1,000 项。
+LS 收集覆盖全部有效行，终端固定读五项，缺少的权重和编号补零。入选标签直接使用排名索引的前缀。
+这些数组在各根间复用，和每根的归并排序索引分别计量。
 
 ## 验证及范围决定
 

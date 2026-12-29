@@ -46,7 +46,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 
 1. 装入描述符中按对称性块排列的 jj 基组与对应混合向量。按所选根的混合系数绝对值之和筛选 jj CSF。按原顺序保存保留列的全局索引，供 LS 建基、jj 排名和行变换共用。报告中的 jj 编号仍是原块内位置。如果整块没有保留列，或某个所选根没有正权重主分量，程序报告块号并以非零状态退出。[基组转换控制](jj2lsj_conversion.f90)
 2. 对每个允许的 LSJ–jj 对，从单壳层表取变换元素，并用 9j 重耦合递推组合各壳。对能级 $s$，逐项求 $a_{is}^{\mathrm{LS}}=\sum_j T_{ij}c_{js}^{\mathrm{jj}}$。OpenMP 路径分批计算独立的 LS 行，依原有行序提交结果、累计权重及执行截断。每个变换系数立即用于同块全部选定能级。[变换与并行顺序](jj2lsj_conversion.f90) · [OpenMP 实现说明](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
-3. 逐能级按 $a_{is}^2$ 稳定排序，保留并列组分原有顺序。按输出选项写 LS 与 jj 组分、主导标签，以及经重复标签处理的唯一标签。[组分排序](jj2lsj_postprocessing.f90) · [标签写出](jj2lsj_conversion.f90)
+3. 逐能级按 $a_{is}^2$ 稳定排序，保留并列组分原有顺序。[排名工作区](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)按 jj 插入上限和 LS 行数分配，保留 jj 原块内编号。按输出选项写 LS 与 jj 组分、主导标签，以及经重复标签处理的唯一标签。[组分排序](jj2lsj_postprocessing.f90) · [标签写出](jj2lsj_conversion.f90)
 
 ## 逐文件计算与数据流程
 

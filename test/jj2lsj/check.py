@@ -12,6 +12,7 @@ import math
 import os
 import sys
 from fractions import Fraction
+from itertools import combinations, islice
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -355,6 +356,41 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
     reject(bytes(damaged), "Invalid ASF root index")
 
 
+def check_ranking_workspace(work: Path, executable: Path, coefficients: Path) -> None:
+    # Three closed s shells give one LS row per retained configuration.
+    work.mkdir()
+    n = 1004
+    shells = "".join(f"{i:3d}s " for i in range(1, 21))
+    records = "".join(f"{i:3d}s ( 2){j:3d}s ( 2){k:3d}s ( 2)\n{'0':>27}\n{'0+':>29}\n"
+                      for i, j, k in islice(combinations(range(1, 21), 3), n))
+    csf = work / "test.c"
+    csf.write_text(f"Core subshells:\n\nPeel subshells:\n{shells.rstrip()}\nCSF(s):\n{records}")
+    descriptors(csf)
+    write_nucleus(work)
+
+    for count in (1, 2, 3, 4, 999, 1000, 1001, n):
+        # The leading jj identifier exceeds the insertion buffer even when
+        # only one column survives. The final insertion displaces tied entries.
+        values = [-0.0] * (n - count)
+        unit = 1 / math.sqrt(count + 3)
+        values.extend(unit if i % 2 else -unit for i in range(count - 1))
+        values.append(2 * unit)
+        block = Block(0, 1, n, [1], [-10.0], struct.pack(f"<{n}d", *values))
+        write_stream(work / "test.mix", 6, 20, [block], work / "test_desc.parquet")
+        run(coefficients, work, "full", 1)
+        amplitudes = vectors((work / "coefficients.raw").read_bytes())[0][0]
+        assert len(amplitudes) == count
+        output = run(executable, work, "full", 4)
+        for coupling, data in (("jj", values), ("LS", amplitudes)):
+            report = output.split(f"Weights of major contributors to ASF in {coupling}-coupling:")[1]
+            pairs = re.findall(r"(\d+\.\d+) of (\d+)", report.split("Total sum over")[0])
+            order = sorted(range(len(data)), key=lambda i: -(data[i] * data[i]))[:5]
+            expected = [(f"{data[i] * data[i]:.5f}", str(i + 1)) for i in order if data[i] != 0]
+            if coupling == "LS":
+                expected += [("0.00000", "0")] * (5 - count)
+            assert pairs == expected, (coupling, count, pairs, expected)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -369,6 +405,7 @@ def main() -> None:
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
+        check_ranking_workspace(root / "ranking-workspace", executable, coefficients)
         check_compact_mixing(root / "compact-mixing", executable, coefficients)
         check_intermediate_j(root, executable, coefficients)
         check_structural_zeros(root, coefficients)
