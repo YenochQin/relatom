@@ -15,7 +15,7 @@
 
 单电子输入沿用[测试径向函数](../../test/test_radiative_transitions.py#L42)和核参数，按上述顺序取能量 −0.5、−0.13、−0.125、−0.03125 Ha，各根混合系数 +1。单阶、混合、反序及重复请求按原请求顺序逐行展开比较，保留旧版重复段。串行、phase、MPI 1 和 2 rank 共 64 次冷启动。每个布局内 CSV 等于各单阶行依次拼接，角缓存解码后各组顺序、索引与系数位相同。phase 前 18 列与普通串行相同。
 
-另在私有副本插桩六类型合并和 Ni 双类型，每组各跑 phase、MPI 1 和 2 rank。记录[原始对流](../../src/apps/transition/common/transition_angular_generation.f90#L165)、[查尾步数](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L107)及[归约前后振幅](../../src/apps/transition/common/transition_level_pairs.f90#L54)。6 次诊断的最终缓存和 CSV 均与各自未插桩版本逐字节一致。独立按发射顺序归组，逐块核对全部行对、权重位、组数及查尾公式。下表的 K 按块求和，H 为块内不同的（标签，初态行）总数。
+另在私有副本插桩六类型合并和 Ni 双类型，每组各跑 phase、MPI 1 和 2 rank。记录[原始对流](../../src/apps/transition/common/transition_angular_generation.f90#L165)、[查尾步数](https://github.com/YenochQin/relatom/blob/572a8c788b6c9a6ab4aec317dcff88f37307f7f6/src/apps/transition/common/sort_transition_angular_coefficients.f90#L107)及[归约前后振幅](../../src/apps/transition/common/transition_level_pairs.f90#L54)。6 次诊断的最终缓存和 CSV 均与各自未插桩版本逐字节一致。独立按发射顺序归组，逐块核对全部行对、权重位、组数及查尾公式。下表的 K 按块求和，H 为块内不同的（标签，初态行）总数。
 
 | Ni 串行 | 非空对 P | 贡献 N | K | H | 暂存 B | 查尾指针前进次数 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

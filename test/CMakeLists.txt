@@ -109,6 +109,15 @@ add_executable(test.transition_bessel transition_bessel.f90)
 target_link_libraries_Fortran(test.transition_bessel PRIVATE transition_common relatom_base)
 add_test(NAME transition_bessel COMMAND test.transition_bessel)
 
+add_executable(test.transition_sort transition_sort.f90)
+target_link_libraries_Fortran(test.transition_sort PRIVATE transition_common core relatom_base)
+add_test(NAME transition_sort COMMAND test.transition_sort)
+foreach(case IN ITEMS label initial final endpoint)
+    add_test(NAME transition_sort_bad_${case} COMMAND test.transition_sort ${case})
+    set_tests_properties(transition_sort_bad_${case} PROPERTIES
+        PASS_REGULAR_EXPRESSION "Invalid (scratch orbital label|orbital mapping or radial endpoint)")
+endforeach()
+
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)
         add_executable(test.biorthogonal_budget_mpi biorthogonal_budget_mpi_test.f90

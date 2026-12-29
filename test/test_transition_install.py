@@ -10,7 +10,11 @@ def main(cmake: str, ar: str, build: Path, common: Path, serial_enabled: bool) -
     readers = ("load_initial_lsj_labels_interface.mod", "load_final_lsj_labels_interface.mod")
     obsolete_modules = (*readers, "write_lsj_transition_probability_interface.mod")
     writer = "transition_line_report.mod"
-    old_common_modules = (*obsolete_modules, "transition_lsj_probability.mod", "transition_input_summary.mod")
+    retired_arrays = ("coefficient", "label", "matrix")
+    old_common_modules = (
+        *obsolete_modules, "transition_lsj_probability.mod", "transition_input_summary.mod",
+        *(f"resize_transition_{kind}_arrays_interface.mod" for kind in retired_arrays),
+    )
     entries = ("common", "serial") if serial_enabled else ("common",)
     for entry in entries:
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
@@ -59,6 +63,7 @@ def main(cmake: str, ar: str, build: Path, common: Path, serial_enabled: bool) -
                 assert "write_transition_level_energies.f90.o" not in members
             members = subprocess.check_output([ar, "t", lib / common.name], text=True)
             assert "transition_line_report.f90.o" in members
+            assert all(f"resize_transition_{kind}_arrays.f90.o" not in members for kind in retired_arrays)
             assert "transition_lsj_probability.f90.o" not in members
 
 

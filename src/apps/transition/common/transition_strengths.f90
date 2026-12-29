@@ -23,12 +23,7 @@ contains
         use calculation_input_defaults, only: input_mixing_file_kind
         use eigenstate_expansions, only: final_shifted_eigenvalues, initial_shifted_eigenvalues, &
             final_csf_mixing_coefficients, initial_csf_mixing_coefficients
-        use transition_matrix_workspace, only: transition_matrix_capacity, &
-            cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
-            cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
-            cached_forward_magnetic_elements, cached_reverse_magnetic_elements, &
-            cached_first_orbital_indices, cached_second_orbital_indices, &
-            transition_coefficient_capacity, &
+        use transition_matrix_workspace, only: transition_coefficient_capacity, &
             transition_angular_coefficients, &
             transition_bra_csf_indices, transition_ket_csf_indices, transition_integral_coefficient_offsets, &
             packed_transition_integral_labels, requested_multipole_count, requested_multipole_codes
@@ -38,7 +33,6 @@ contains
         use transition_off_diagonal_flags, only: different_j_only
 
         ! Procedure interfaces
-        use resize_transition_matrix_arrays_interface, only: resize_transition_matrix_arrays
         use resize_transition_integral_arrays_interface, only: resize_transition_integral_arrays
         use map_merged_orbitals_interface, only: map_merged_orbitals
         use transition_angular_generation, only: prepare_angular_coefficients, read_angular_block, sum_angular_sort_counts
@@ -72,11 +66,6 @@ contains
         ! All ranks contract their local coefficients. Only rank zero writes the shared CSV.
         allocate(caches(requested_multipole_count))
         if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, csv_path, report_directory)
-        call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
-            cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
-            cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
-            cached_forward_magnetic_elements, cached_reverse_magnetic_elements, &
-            packed_transition_integral_labels, transition_integral_coefficient_offsets, transition_matrix_capacity, 1)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 1)
         call map_merged_orbitals
@@ -187,11 +176,8 @@ contains
         else
             write(error_unit,'(a)') "calculate_oscillator_strengths: requested_multipole_codes is not allocated"
         end if
-        call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
-            cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
-            cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
-            cached_forward_magnetic_elements, cached_reverse_magnetic_elements, &
-            packed_transition_integral_labels, transition_integral_coefficient_offsets, transition_matrix_capacity, 3)
+        if (allocated(packed_transition_integral_labels)) &
+            deallocate(packed_transition_integral_labels, transition_integral_coefficient_offsets)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 3)
         if (report_here) then

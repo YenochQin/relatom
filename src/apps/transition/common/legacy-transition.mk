@@ -10,6 +10,8 @@ else
 APP_TRACKED_MODULES += transition_serial_driver.mod
 APP_RETIRED_MODULES := calculate_oscillator_strengths_interface.mod write_input_summary_interface.mod
 endif
+APP_RETIRED_MODULES += resize_transition_label_arrays_interface.mod resize_transition_coefficient_arrays_interface.mod \
+    resize_transition_matrix_arrays_interface.mod
 APP_RETIRED_MODULES += $(APP_TRACKED_MODULES) write_lsj_transition_probability_interface.mod write_transition_probability_interface.mod \
     load_initial_lsj_labels_interface.mod load_final_lsj_labels_interface.mod transition_lsj_probability.mod
 include ../../../lib/legacy-application.mk

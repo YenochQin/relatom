@@ -39,7 +39,8 @@ rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.cs
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`sort_transition_angular_coefficients.f90`](../common/sort_transition_angular_coefficients.f90) | 生成排序索引和各积分标签的起止位置，对相同初末轨道对归组，保存每组的 CSF 对与角因子记录。 |
+| [`sort_transition_angular_coefficients.f90`](../common/sort_transition_angular_coefficients.f90) | 对每个块对读取两遍暂存流，首遍按轨道对计数，次遍按原发射顺序稳定散布。保持升序标签和组内系数位型。 |
+| [`transition_matrix_workspace.f90`](../common/transition_matrix_workspace.f90) | 按块头中的组数复用标签与偏移数组。K 组保留 K+1 个零基偏移，末项为贡献总数，空块保留一个零。 |
 | [`transition_angular_generation.f90`](../common/transition_angular_generation.f90) | 遍历指定初末对称块的 CSF 对，按所选多极的秩、宇称生成单电子张量角系数。按打包轨道对排序保存供积分收缩。 |
 
 ### 径向积分与轨道
@@ -70,7 +71,4 @@ rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.cs
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`resize_transition_coefficient_arrays.f90`](../common/resize_transition_coefficient_arrays.f90) | 按所选操作为角系数和相关 CSF 记录数组分配、扩容或释放，维持同一容量边界。 |
 | [`resize_transition_integral_arrays.f90`](../common/resize_transition_integral_arrays.f90) | 同步分配、扩容或释放角系数与配对的初、末态块内 CSF 索引数组。 |
-| [`resize_transition_label_arrays.f90`](../common/resize_transition_label_arrays.f90) | 管理角系数排序时的打包标签及关联索引缓冲容量。 |
-| [`resize_transition_matrix_arrays.f90`](../common/resize_transition_matrix_arrays.f90) | 同步管理打包轨道对标签、系数偏移及矩阵工作数组。偏移存放每个积分组之前的系数数目，末尾偏移给出总数。 |

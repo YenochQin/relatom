@@ -223,17 +223,14 @@ contains
         use transition_basis_blocks, only: initial_cumulative_csf_counts, final_cumulative_csf_counts
         ! Module dependencies
         use orbital_csf_basis, only: orbital_count
-        use transition_matrix_workspace, only: transition_matrix_capacity, &
-            cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
-            cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
-            cached_forward_magnetic_elements, cached_reverse_magnetic_elements, &
-            cached_first_orbital_indices, cached_second_orbital_indices, &
+        use transition_angular_cache, only: check_transition_allocation
+        use map_merged_orbitals_interface, only: valid_transition_orbitals
+        use transition_matrix_workspace, only: reserve_transition_groups, &
             transition_coefficient_capacity, transition_angular_coefficients, transition_bra_csf_indices, &
-            transition_ket_csf_indices, stored_transition_integral_count, transition_integral_count, &
+            transition_ket_csf_indices, transition_integral_count, &
             transition_integral_coefficient_offsets, packed_transition_integral_labels, requested_multipole_count
 
         ! Procedure interfaces
-        use resize_transition_matrix_arrays_interface, only: resize_transition_matrix_arrays
         use resize_transition_integral_arrays_interface, only: resize_transition_integral_arrays
         implicit none (type, external)
 
@@ -243,9 +240,8 @@ contains
         integer, optional, intent(in) :: process_layout(2)
 
         ! Local declarations
-        integer :: matrix_integral_count, preceding_coefficient_count, status, header(4), layout(2), &
-            stored_integral_index, packed_integral_label, record_pair_count, record_pair_index, nbra, nket
-        matrix_integral_count = 0
+        integer :: preceding_coefficient_count, status, header(4), layout(2), stored_integral_index, &
+            packed_integral_label, record_pair_count, record_pair_index, nbra, nket, group_count
         preceding_coefficient_count = 0
         nbra = initial_cumulative_csf_counts(initial_block)
         nket = final_cumulative_csf_counts(final_block)
@@ -260,33 +256,27 @@ contains
             if (status /= 0) call fail_file_io("Read TRN--ANG layout",status,"Truncated rank layout")
             if (any(layout /= process_layout)) call fail_file_io("Read TRN--ANG layout",1,"Unexpected rank")
         end if
-        read(transition_angular_unit,iostat=status) stored_transition_integral_count
+        read(transition_angular_unit,iostat=status) group_count
         if (status /= 0) call fail_file_io("Read TRN--ANG groups",status,"Missing group count")
-        if (stored_transition_integral_count < 0 .or. stored_transition_integral_count > orbital_count**2) &
+        if (group_count < 0 .or. group_count > orbital_count**2) &
             call fail_file_io("Read TRN--ANG groups",1,"Invalid group count")
-        do stored_integral_index = 1, stored_transition_integral_count
+        call reserve_transition_groups(group_count,status)
+        call check_transition_allocation(status)
+        do stored_integral_index = 1, group_count
             read(transition_angular_unit,iostat=status) packed_integral_label, record_pair_count
             if (status /= 0) call fail_file_io("Read TRN--ANG group",status,"Truncated group")
             if (record_pair_count < 1 .or. record_pair_count > huge(0)-preceding_coefficient_count .or. &
-                record_pair_count > int(nbra,int64)*nket .or. &
-                packed_integral_label/orbital_index_radix < 1 .or. packed_integral_label/orbital_index_radix > orbital_count .or. &
-                mod(packed_integral_label,orbital_index_radix) < 1 .or. mod(packed_integral_label,orbital_index_radix) > &
-                orbital_count) call fail_file_io("Read TRN--ANG group",1,"Invalid count or orbital label")
-            matrix_integral_count = matrix_integral_count + 1
-            if (matrix_integral_count >= transition_matrix_capacity) &
-                call resize_transition_matrix_arrays (cached_first_orbital_indices, cached_second_orbital_indices, &
-                    cached_forward_babushkin_elements, cached_reverse_babushkin_elements, &
-                    cached_forward_coulomb_elements, cached_reverse_coulomb_elements, &
-                    cached_forward_magnetic_elements, cached_reverse_magnetic_elements, &
-                    packed_transition_integral_labels, transition_integral_coefficient_offsets, &
-                    transition_matrix_capacity, 2, populated=matrix_integral_count-1)
-            packed_transition_integral_labels(matrix_integral_count) = packed_integral_label
+                record_pair_count > int(nbra,int64)*nket) call fail_file_io("Read TRN--ANG group",1,"Invalid count")
+            if (.not.valid_transition_orbitals(packed_integral_label/orbital_index_radix, &
+                mod(packed_integral_label,orbital_index_radix))) &
+                call fail_file_io("Read TRN--ANG group",1,"Invalid orbital label, mapping or radial endpoint")
+            packed_transition_integral_labels(stored_integral_index) = packed_integral_label
             ! Read configuration pairs and coefficients for this integral
             do while (record_pair_count + preceding_coefficient_count > transition_coefficient_capacity)
                 call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
                     transition_angular_coefficients, transition_coefficient_capacity, 2, populated=preceding_coefficient_count)
             end do
-            transition_integral_coefficient_offsets(matrix_integral_count) = preceding_coefficient_count
+            transition_integral_coefficient_offsets(stored_integral_index) = preceding_coefficient_count
             read (transition_angular_unit,iostat=status) &
                 (transition_bra_csf_indices(record_pair_index + preceding_coefficient_count), &
                 transition_ket_csf_indices(record_pair_index + preceding_coefficient_count), &
@@ -304,7 +294,7 @@ contains
         end do
 
         ! Offsets count preceding coefficients. The final sentinel gives the end of the last group.
-        transition_integral_coefficient_offsets(matrix_integral_count+1) = preceding_coefficient_count
-        transition_integral_count = matrix_integral_count
+        transition_integral_coefficient_offsets(group_count+1) = preceding_coefficient_count
+        transition_integral_count = group_count
     end subroutine read_angular_block
 end module transition_angular_generation

@@ -12,10 +12,7 @@ add_library(transition_common STATIC
     build_transition_bessel_functions.f90
     map_merged_orbitals.f90
     read_transition_mixing_coefficients.f90
-    resize_transition_coefficient_arrays.f90
     resize_transition_integral_arrays.f90
-    resize_transition_label_arrays.f90
-    resize_transition_matrix_arrays.f90
     single_particle_transition_element.f90
     sort_transition_angular_coefficients.f90
     transition_angular_cache.f90

@@ -36,7 +36,7 @@
 | 读入径向轨道 / 轨道重叠 | 0.350 / 0.051 | 0.350 / 0.051 | 0.657 / 0.025 | 0.670 / 0.026 |
 | 探测角缓存 | 0.013 | 1.289 | 0.016 | 1.548 |
 | [生成及暂存](../../src/apps/transition/common/transition_angular_generation.f90#L113) | 190.63 | 0 | 112.50 | 0 |
-| [建树及首次读 / 展开与逆置换 / 再读填充](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L65) | 92.21 / 0.30 / 29.30 | 0 | 34.65 / 0.17 / 16.44 | 0 |
+| [建树及首次读 / 展开与逆置换 / 再读填充](https://github.com/YenochQin/relatom/blob/e5f3f1f0e0965ffe1c00d87f9bfc055781e4db38/src/apps/transition/common/sort_transition_angular_coefficients.f90#L65) | 92.21 / 0.30 / 29.30 | 0 | 34.65 / 0.17 / 16.44 | 0 |
 | 含读排序合计 | 121.82 | 0 | 51.27 | 0 |
 | 角流写出和发布 | 2.90 | 0 | 2.11 | 0 |
 | 角块读入与检查 | 3.66 | 3.86 | 2.03 | 2.14 |
