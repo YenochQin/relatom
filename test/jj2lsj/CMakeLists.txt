@@ -13,6 +13,10 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(jj2lsj_f_shell PROPERTIES TIMEOUT 180 PROCESSORS 4)
 endif()
 
+add_executable(test.jj2lsj_f_index f_index.f90)
+target_link_libraries_Fortran(test.jj2lsj_f_index PRIVATE jj2lsj_conversion)
+add_test(NAME jj2lsj_f_index COMMAND test.jj2lsj_f_index)
+
 add_executable(test.jj2lsj_configurations configurations.f90)
 target_link_libraries_Fortran(test.jj2lsj_configurations PRIVATE jj2lsj_conversion)
 add_test(NAME jj2lsj_configuration_groups COMMAND test.jj2lsj_configurations)

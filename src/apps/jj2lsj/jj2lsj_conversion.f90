@@ -532,22 +532,12 @@ contains
         & two_ls_term_s,two_ls_term_j,lower_j_partner_occupation,lower_j_partner_two_quasispin,lower_j_partner_two_term_j, &
             & upper_j_partner_two_quasispin,upper_j_partner_two_term_j)  result(coefficient_value)
         ! Module dependencies
-        use ls_jj_subshell_terms, only: ls_jj_number_d10, ls_jj_number_d3, ls_jj_number_d4, ls_jj_number_d5, ls_jj_number_d6, &
-            & ls_jj_number_d7, ls_jj_number_d8, ls_jj_number_d9, ls_jj_number_f3, ls_jj_number_f4, ls_jj_number_f5, &
-            & ls_jj_number_f6, ls_jj_number_f7, ls_jj_number_p3, ls_jj_number_p4, ls_jj_number_p5, ls_jj_number_p6
+        use jj2lsj_f_index, only: find_f_record
+        use ls_jj_subshell_terms, only: ls_jj_me, ls_jj_number_d10, ls_jj_number_d3, ls_jj_number_d4, ls_jj_number_d5, &
+            ls_jj_number_d6, ls_jj_number_d7, ls_jj_number_d8, ls_jj_number_d9, ls_jj_number_f3, ls_jj_number_f4, &
+            ls_jj_number_p3, ls_jj_number_p4, ls_jj_number_p5, ls_jj_number_p6
         use ls_jj_coefficients_low_j, only: ls_jj_d_10, ls_jj_d_3, ls_jj_d_4, ls_jj_d_5, ls_jj_d_6, ls_jj_d_7, ls_jj_d_8, &
-            & ls_jj_d_9, ls_jj_f_3, ls_jj_f_4, ls_jj_f_5, ls_jj_number_d10, ls_jj_number_d3, ls_jj_number_d4, &
-            & ls_jj_number_d5, ls_jj_number_d6, ls_jj_number_d7, ls_jj_number_d8, ls_jj_number_d9, ls_jj_number_f3, &
-            & ls_jj_number_f4, ls_jj_number_f5, ls_jj_number_f6, ls_jj_number_f7, ls_jj_number_p3, ls_jj_number_p4, &
-            & ls_jj_number_p5, ls_jj_number_p6, ls_jj_p_3, ls_jj_p_4, ls_jj_p_5, ls_jj_p_6
-        use ls_jj_coefficients_f6, only: ls_jj_f_6, ls_jj_number_d10, ls_jj_number_d3, ls_jj_number_d4, ls_jj_number_d5, &
-            & ls_jj_number_d6, ls_jj_number_d7, ls_jj_number_d8, ls_jj_number_d9, ls_jj_number_f3, ls_jj_number_f4, &
-            & ls_jj_number_f5, ls_jj_number_f6, ls_jj_number_f7, ls_jj_number_p3, ls_jj_number_p4, ls_jj_number_p5, &
-            & ls_jj_number_p6
-        use ls_jj_coefficients_f7, only: ls_jj_f_7, ls_jj_number_d10, ls_jj_number_d3, ls_jj_number_d4, ls_jj_number_d5, &
-            & ls_jj_number_d6, ls_jj_number_d7, ls_jj_number_d8, ls_jj_number_d9, ls_jj_number_f3, ls_jj_number_f4, &
-            & ls_jj_number_f5, ls_jj_number_f6, ls_jj_number_f7, ls_jj_number_p3, ls_jj_number_p4, ls_jj_number_p5, &
-            & ls_jj_number_p6
+            ls_jj_d_9, ls_jj_f_3, ls_jj_f_4, ls_jj_p_3, ls_jj_p_4, ls_jj_p_5, ls_jj_p_6
         use numeric_constants,          only: zero, one
         implicit none (type, external)
 
@@ -560,6 +550,7 @@ contains
 
         ! Local declarations
         integer :: table_entry_index
+        type(ls_jj_me) :: entry
         coefficient_value = zero
         if (l_shell == 0) then
         else if (l_shell == 1) then
@@ -827,69 +818,19 @@ contains
                         return
                     end if
                 end do
-            case(5)
-                ! Use data from the array LS_jj_f_5
-                do  table_entry_index = 1,ls_jj_number_f5
-                    if(ls_term_index  ==ls_jj_f_5(table_entry_index)%ls_term_index  .and. &
-                        two_ls_quasispin  ==ls_jj_f_5(table_entry_index)%ls_two_quasispin  .and. &
-                        two_ls_term_l  ==ls_jj_f_5(table_entry_index)%ls_two_l  .and. &
-                            two_ls_term_s  ==ls_jj_f_5(table_entry_index)%ls_two_s  .and. &
-                        two_ls_term_j  ==ls_jj_f_5(table_entry_index)%ls_two_j  .and. &
-                            lower_j_partner_occupation ==ls_jj_f_5(table_entry_index)%lower_j_occupation .and. &
-                        lower_j_partner_two_quasispin ==ls_jj_f_5(table_entry_index)%lower_two_quasispin .and. &
-                            lower_j_partner_two_term_j ==ls_jj_f_5(table_entry_index)%lower_term_two_j .and. &
-                        upper_j_partner_two_quasispin ==ls_jj_f_5(table_entry_index)%upper_two_quasispin .and. &
-                            upper_j_partner_two_term_j ==ls_jj_f_5(table_entry_index)%upper_term_two_j) then
-                        coefficient_value = ls_jj_f_5(table_entry_index)%coefficient_prefactor * &
-                            sqrt( one*ls_jj_f_5(table_entry_index)%ratio_numerator/ls_jj_f_5(table_entry_index)%ratio_denominator )
-                        return
-                    end if
-                end do
-            case(6)
-                ! Use data from the array LS_jj_f_6
-                do  table_entry_index = 1,ls_jj_number_f6
-                    if(ls_term_index  ==ls_jj_f_6(table_entry_index)%ls_term_index  .and. &
-                        two_ls_quasispin  ==ls_jj_f_6(table_entry_index)%ls_two_quasispin  .and. &
-                        two_ls_term_l  ==ls_jj_f_6(table_entry_index)%ls_two_l  .and. &
-                            two_ls_term_s  ==ls_jj_f_6(table_entry_index)%ls_two_s  .and. &
-                        two_ls_term_j  ==ls_jj_f_6(table_entry_index)%ls_two_j  .and. &
-                            lower_j_partner_occupation ==ls_jj_f_6(table_entry_index)%lower_j_occupation .and. &
-                        lower_j_partner_two_quasispin ==ls_jj_f_6(table_entry_index)%lower_two_quasispin .and. &
-                            lower_j_partner_two_term_j ==ls_jj_f_6(table_entry_index)%lower_term_two_j .and. &
-                        upper_j_partner_two_quasispin ==ls_jj_f_6(table_entry_index)%upper_two_quasispin .and. &
-                            upper_j_partner_two_term_j ==ls_jj_f_6(table_entry_index)%upper_term_two_j) then
-                        coefficient_value = ls_jj_f_6(table_entry_index)%coefficient_prefactor * &
-                            sqrt( one*ls_jj_f_6(table_entry_index)%ratio_numerator/ls_jj_f_6(table_entry_index)%ratio_denominator )
-                        return
-                    end if
-                end do
-            case(7)
-                ! Use data from the array LS_jj_f_7
-                do  table_entry_index = 1, ls_jj_number_f7, 1
-                    if (ls_term_index == ls_jj_f_7(table_entry_index)%ls_term_index) then
-                        if(two_ls_quasispin == ls_jj_f_7(table_entry_index)%ls_two_quasispin) then
-                            if(two_ls_term_l == ls_jj_f_7(table_entry_index)%ls_two_l) then
-                                if(two_ls_term_s == ls_jj_f_7(table_entry_index)%ls_two_s) then
-                                    if(two_ls_term_j == ls_jj_f_7(table_entry_index)%ls_two_j) then
-                                        if(lower_j_partner_occupation == ls_jj_f_7(table_entry_index)%lower_j_occupation) then
-                                            if(lower_j_partner_two_quasispin == ls_jj_f_7(table_entry_index) &
-                                                %lower_two_quasispin .and. &
-                                                lower_j_partner_two_term_j == ls_jj_f_7(table_entry_index)%lower_term_two_j .and. &
-                                                upper_j_partner_two_quasispin == ls_jj_f_7(table_entry_index) &
-                                                    %upper_two_quasispin .and. &
-                                                upper_j_partner_two_term_j == ls_jj_f_7(table_entry_index)%upper_term_two_j) then
-                                                coefficient_value = one * ls_jj_f_7(table_entry_index)%coefficient_prefactor  * &
-                                                    sqrt(one*ls_jj_f_7(table_entry_index)%ratio_numerator)/ &
-                                                    sqrt(one*ls_jj_f_7(table_entry_index)%ratio_denominator )
-                                                return
-                                            end if
-                                        end if
-                                    end if
-                                end if
-                            end if
-                        end if
-                    end if
-                end do
+            case(5:7)
+                call find_f_record(subshell_occupation, &
+                    [ls_term_index,two_ls_quasispin,two_ls_term_l,two_ls_term_s,two_ls_term_j], &
+                    [lower_j_partner_occupation,lower_j_partner_two_quasispin,lower_j_partner_two_term_j, &
+                    upper_j_partner_two_quasispin,upper_j_partner_two_term_j],table_entry_index,entry)
+                if (table_entry_index == 0) return
+                ! Keep each table's original binary64 evaluation order.
+                if (subshell_occupation == 7) then
+                    coefficient_value = one * entry%coefficient_prefactor * sqrt(one*entry%ratio_numerator) / &
+                        sqrt(one*entry%ratio_denominator)
+                else
+                    coefficient_value = entry%coefficient_prefactor * sqrt(one*entry%ratio_numerator/entry%ratio_denominator)
+                end if
             case default
                 stop "lookup_ls_jj_subshell_coefficient: program stop C."
             end select
@@ -2326,6 +2267,7 @@ contains
         ! Module dependencies
         use iso_fortran_env, only: int64
         use jj2lsj_configurations, only: configuration_groups, index_configurations, shell_occupations
+        use jj2lsj_f_index, only: prepare_f_index
         use atomic_calculation_state,           only: electron_count
         use orbital_csf_basis,           only: orbital_count, orbital_principal_n, orbital_kappa
         use csf_pair_angular_state,             only: core_orbital_count
@@ -2336,6 +2278,9 @@ contains
         integer, intent(in) :: retained_csfs(:)
         integer(int64), optional, intent(in) :: index_byte_limit
         type(configuration_groups) :: groups
+        ! Single-shell crossover measured in Plan 0023-6 section 5.5, in LS-row / retained-jj pairs.
+        integer(int64), parameter :: min_f_index_pairs = 240_int64
+        logical :: prepare_f_tables
         integer(int64) :: budget, total_rows
         integer :: orbital_shell(orbital_count)
         integer(int64) :: retained_position, earlier_position
@@ -2451,6 +2396,7 @@ contains
         allocate(ls_occupations(asf_set_ls%csf_set_ls%shell_count))
         ! Count rows in first-representative order, including groups with no allowed LS term.
         total_rows = 0
+        prepare_f_tables = .false.
         basis_action = 1
         do representative_list_index = 1, representative_csfs%list_size
             call select_representative(representative_list_index)
@@ -2477,6 +2423,9 @@ contains
         ! 4.2.2 - fill them with quantum numbers
         next_ls_csf_index = 0
         basis_action = 2
+        ! Defer construction for small single-shell blocks. A directory built earlier remains usable.
+        prepare_f_tables = asf_set_ls%csf_set_ls%shell_count-asf_set_ls%csf_set_ls%closed_shell_count > 1 .or. &
+            total_rows*size(retained_csfs,kind=int64) >= min_f_index_pairs
         do representative_list_index = 1, representative_csfs%list_size
             call select_representative(representative_list_index)
             call count_ls_basis_jobs(1, generated_csf_count)
@@ -2621,6 +2570,8 @@ contains
                 else
                     subshell_occupation = ls_occupations(shell_index)
                     l_shell = asf_set_ls%csf_set_ls%shell(shell_index)%l
+                    if (prepare_f_tables .and. l_shell == 3) &
+                        call prepare_f_index(min(subshell_occupation,14-subshell_occupation))
                     call enumerate_ls_subshell_terms(l_shell,subshell_occupation,ls_terms,allowed_term_count)
                     do term_index=1, allowed_term_count, 1
                         subshell_occupation = ls_occupations(shell_index)

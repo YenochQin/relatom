@@ -21,6 +21,7 @@
         "breit_angular_support",
         "spin_angular",
         "jj2lsj_omp",
+        "test.jj2lsj_f_index",
         "energy-levels",
         "nucleus",
         "isotope-line-shift"
@@ -71,6 +72,7 @@
         "f2018_mcdhf_source_rejections",
         "jj2lsj_parallel_regression",
         "jj2lsj_f_shell",
+        "jj2lsj_f_index",
         "jj2lsj_configuration_groups",
         "jj2lsj_stable_ranking",
         "jj2lsj_pointer_defaults",

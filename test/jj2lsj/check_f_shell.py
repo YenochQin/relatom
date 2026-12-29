@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import math
 import os
 import shutil
@@ -155,6 +156,11 @@ def check_phase(j: int, six: Matrix, eight: Matrix) -> None:
 def check_labels(
     executable: Path, work: Path, occupation: int, matrices: list[Matrix]
 ) -> None:
+    # Two identity columns of the J=1 block give only 38 pairs. Stay linear.
+    run(executable, work, "selected", 1, profile=True)
+    with (work / "test.mcdhf.lsj.profile.csv").open() as profile:
+        assert not any(r["phase"].endswith("_index") for r in csv.DictReader(profile))
+
     theta = math.pi / 4 + 1e-7
     u, v = math.cos(theta), math.sin(theta)
     blocks = []
@@ -170,7 +176,12 @@ def check_labels(
         blocks.append(mixing_block(j, columns))
     write_stream(work / "test.mix", occupation, 2, blocks, work / "test_desc.parquet")
     for threads in (1, 4):
-        run(executable, work, "full", threads, unique=True)
+        run(executable, work, "full", threads, unique=True, profile=True)
+        # Particle and hole inputs share the same effective table across all J blocks.
+        with (work / "test.mcdhf.lsj.profile.csv").open() as profile:
+            indexes = [(r["phase"], int(r["items"])) for r in csv.DictReader(profile)
+                       if r["phase"].endswith("_index")]
+        assert indexes == [("f6_index", 295 * 7 * 4)], (occupation, threads, indexes)
         for suffix in ("labels", "unique-labels"):
             lines = (work / f"test.mcdhf.lsj.{suffix}").read_text().splitlines()
             for j in ANCHORS:

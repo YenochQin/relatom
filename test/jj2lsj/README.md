@@ -43,6 +43,13 @@ check transformation orthonormality to `2e-12`; scalar/parallel comparisons have
 no tolerance and must be bitwise identical. The even fixture has blocks larger
 than both two- and four-thread batches and exercises partially filled last batches.
 
+[`jj2lsj_f_index`](f_index.f90) scans all 19,115 f⁵, f⁶ and f⁷ records using
+an independent linear reference. It checks original positions, integer payloads,
+binary64 results, missing prefixes and missing partner keys. The f⁹ and f⁸
+checks include the particle–hole phase on zero results.
+The f-shell integration test verifies that a small two-column selection stays
+linear and that larger f⁶ and f⁸ conversions build the f⁶ directory only once.
+
 The [ranking workspace regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)
 uses 1,004 closed-shell configurations. Column 1,004 has the largest weight,
 including when only one column survives. The test independently sorts the jj
@@ -107,7 +114,7 @@ From the suite root with the [configured build](../../AGENTS.md#environment-and-
 
 ```fish
 set build_dir "$PWD/../temp/tests/relatom-gf16"
-cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults test.jj2lsj_configurations
+cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_f_index test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults test.jj2lsj_configurations
 ctest --test-dir "$build_dir" -V -R '^jj2lsj_' --output-on-failure
 ```
 

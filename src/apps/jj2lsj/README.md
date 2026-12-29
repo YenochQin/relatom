@@ -65,6 +65,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 | --- | --- |
 | [`jj2lsj_configurations.f90`](jj2lsj_configurations.f90) | 按总 J、宇称和非闭核壳层占据识别组态，保存首次出现的代表及其完整占据。LS 基计数和填充共同使用该向量。可选索引超出预算或分配失败时回退至逐列查找。按[第 4.3 节的等价条件](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#structural-zeros)选择行候选。只有能保证组外项为零的行才限制到组内，其他行仍扫描全部保留列。 |
 | [`jj2lsj_conversion.f90`](jj2lsj_conversion.f90) | 逐块筛选 jj 组分并枚举与占据、宇称和 $J$ 相容的 LS CSF。递归结合单壳层系数与 9j 重耦合得到 $T_{ij}$，将 jj 向量变换为 $c_i^{LS}=\sum_j T_{ij}c_j^{jj}$。OpenMP 分批算 LS 行，按原行序累计权重和截断，随后写组分及标签。 |
+| [`jj2lsj_f_index.f90`](jj2lsj_f_index.f90) | 串行建基时按需为 f⁵、f⁶、f⁷ 建立[只读范围索引](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#f-table-index)。先二分查找 LSJ 前缀，再在原区间内按序匹配两个伙伴。过小的单壳块可推迟建表。目录校验或分配失败时报告原因，保留线性查找。 |
 | [`ls_jj_coefficients_f6.f90`](ls_jj_coefficients_f6.f90) | 存放 $f^6$ 的 LS–jj 变换表。每条记录给出母项和两个 jj 子壳层项的编码以及系数的符号、分子和分母，由转换器查询。 |
 | [`ls_jj_coefficients_f7.f90`](ls_jj_coefficients_f7.f90) | 存放 $f^7$ 半满壳的预计算变换表。查询按母项、子壳层占据与角动量编码选取相应系数。 |
 | [`ls_jj_coefficients_low_j.f90`](ls_jj_coefficients_low_j.f90) | 按总 LSJ 项和两个相对论伙伴子壳层的量子数提供 p、d 及低占据 f 壳的预计算变换记录，供转换器匹配并还原系数。 |

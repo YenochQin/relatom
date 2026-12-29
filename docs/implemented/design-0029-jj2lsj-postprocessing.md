@@ -41,6 +41,7 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 | `mix_read` | 读取并校验块目录，分配[紧凑数组](../plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing)，加载全部根的能量和系数。items 为输入能级数 |
 | `mix_release` | 最后一个所选块完成后，解除所有块视图并释放混合系数数组。全程一次，独立于各块的 `release` |
 | `screen`、`ls_basis` | 筛选和 LS 基生成；items 分别为入选 jj-CSF 数、LS-CSF 数 |
+| `f5_index`、`f6_index`、`f7_index` | 首次尝试构建相应有效占据的[只读目录](../plans/plan-0023-6-jj2lsj-transformation-storage.md#f-table-index)。items 是目录数据字节数，失败回退时为 0。未尝试建表时无记录 |
 | `workspace`、`release` | 主要转换工作区分配、释放 |
 | `jj_rank` | 单个 ASF 的 jj 主要成分选择 |
 | `transform` | 一个 block 的全部 ASF 的 jj–LS 转换 |
@@ -60,7 +61,7 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 | `total` | 主程序完整墙钟时间，包含诊断开销 |
 
 这些时间不是一组可全部相加的互斥区间：`ls_rank_asf` 在并行情况下重叠，
-`unique_total` 包含其子阶段，`total` 包含全部工作。
+`ls_basis` 已包含本块首次建立 f 壳目录的开销，`unique_total` 包含其子阶段，`total` 包含全部工作。
 格式化与写入时间包含运行库开销，不能直接当作磁盘设备服务时间。
 原排序计时基线的 `ls_sort` 对应优化后的 `ls_rank_wall` 加 `ls_rank_gather`；
 不能把所有 ASF 的并发时间相加后当作新的墙钟时间。
