@@ -2,6 +2,8 @@
 
 **2026-12-29 已冻结直接变换数值基线并移除 `jj2lsj_omp` 的变换系数磁盘缓存。** [第 3 节基线](#direct-baseline)、[第 4.1 节保留列索引](#retained-columns)、[第 4.2 节组态分组](#configuration-groups)、[第 4.3 节结构零判定](#structural-zeros)和[第 4.4 节共享行内核](#shared-row-kernel)已完成。[第 5.0 节](#f6-audit)已完成隔离核查、正式修正及合成回归，真实输入回放待定。[第 5.1 节](#intermediate-j)已移除全局中间角动量副本并通过逐位对照。[第 5.2 节](#compact-mixing)已按对称性块紧凑存放输入混合系数。[第 5.3a 节](#selected-ls-vectors)已仅为当前块所选根分配 LS 向量。[第 5.3b 节](#ranking-workspace)已按用途缩小排名工作区。[第 5.4 节](#unique-workspace)已按块分配唯一标签工作区。[第 5.5 节](#f-table-index)已为三张大 f 壳表建立只读索引。5.6–5.7 尚未实施。零省略量完整展开、非零省略量筛选与提前停止、串行参考、OpenMP 行计算及既有标签和展开输出继续支持。取消缓存格式迁移、并行读写和以读回计时决定去留的任务。
 
+**5.5 后的复核。** [交叉复核与修正清单](#review-after-55)记录了可复现的选根输入错误、索引回退测试缺口、接口边界与声明分组要求。修正尚未实施，原阶段验收记录保留。
+
 本次评审基线为 RelAtom `e7bfd38`，移除前源码行号固定到该版本。2026-12-19 初稿基于 `6017756` 及当日工作树。沿用[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的配对验收和 [0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离枚举、运算顺序与内存策略的做法。各阶段独立对照，先完成移除，再评估每项直接变换优化。
 
 ## 1. 当前实现和必须保持的行为
@@ -253,6 +255,7 @@ GNU Fortran 16.2.1 Release、带边界检查 Debug、无 OpenMP Release 各通�
 | [5.3](#ls-workspace) | P2 | 选根分配 LS 向量，缩小排名工作区 | [5.3a](#selected-ls-vectors) 和 [5.3b](#ranking-workspace) 已分别验收 |
 | [5.4](#unique-workspace) | P2 | 唯一标签工作区按块动态分配 | 已完成文本、容量、内存及逐位回归 |
 | [5.5](#f-table-index) | P1 | 为 f⁵、f⁶、f⁷ 系数表建立只读范围索引 | 已完成穷举、缺键、粒子–空穴与回退检查 |
+| [5.5 后复核](#review-after-55) | 分项处理 | 输入正确性、回退覆盖、生命周期和代码规范 | 优先修正非法选根，其他项与性能改造分开验收 |
 | [5.6](#first-shell-reuse) | P1 | 块内复用首个非闭核壳的变换系数 | 与 5.5 的直接查表路径比较增量收益 |
 | [5.7](#local-recoupling) | P2，条件启动 | 统计剩余 9j 和局部重耦合成本 | 只对仍有收益空间的调用点试验有界复用 |
 
@@ -502,6 +505,58 @@ $$
 | sf⁶ | 0.332 | 110.780 → 8.203 | 195.666 → 92.747 | 32.067 → 3.075 | 117.876 → 89.579 |
 
 f⁷ 的单线程墙钟四分位区间为 82.110–82.702 → 50.534–51.642 ms，四线程为 62.939–65.553 → 51.571–53.840 ms。这里的收益只适用于所测合成夹具，未回放真实原子计算。若复测出现位差异或目录开销抵消收益，保留线性路径。未实施 5.6 的首壳结果复用或 5.7 的局部重耦合复用。
+
+<a id="review-after-55"></a>
+### 交叉复核与修正清单（5.5 之后）
+
+以 RelAtom `809e6cf` 为核查基线。以下勾选框均为后续工作。复核使用源码、提交历史、第 5.5 节隔离测试记录和链接同版 Debug 对象的独立接口驱动。没有运行原子求解器。未发现已验收夹具的数值偏差，但非法选根可沿正式输入路径触发错误，不能据正常夹具通过推断所有输入均安全。
+
+#### P0 · 非法选根必须整条拒绝
+
+[选根解析](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L1579-L1650)已在写掩码前拒绝 0 和超过 `max_selected_levels` 的数字。[调用者](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L1425-L1449)再检查本块根数。这两层保护应保留。既存的扫描循环遇到非法字符时直接 `exit`，绕过正常结束时的空输入和悬空区间检查，随后可能读取尚未赋值的右端点。它与第 5.2 节的紧凑寻址无关。
+
+| 单独调用 `parse_level_selection` | GNU Debug（`-fcheck=all`）观察 | 目标 |
+| --- | --- | --- |
+| `abc`、`1 2x` | 返回有效，分别得到空集和仅第 1 根 | 整条无效，禁止静默跳块或沿用部分结果 |
+| `1 - x` | 本次在第 1632 行以 0 下标访问 `selected_level_mask`，进程退出码 2 | 在读取未定义的右端点前拒绝。越界下标和退出码不作为稳定预期 |
+| `1 -- 3` | 被解释为 1 至 3 | 拒绝重复区间符 |
+| `0`、`100001`、`1 -` | 均返回无效 | 保持拒绝 |
+| `2 1`、`3 - 1 2` | 分别返回 `1 2` 和 `1 2 3` | 保持反序与重叠区间的升序去重 |
+
+- [ ] 识别完整的正整数列表及区间，允许原有空格写法。遇非法字符、缺端点、连续区间符或非法连接立即返回无效。读取下一项前验证它存在，全部语法和边界检查通过后再填写掩码及结果。失败时选根数为 0，沿用语法错误重试和合法数字超出本块时报错的区别。
+- [ ] 将表中输入及空白、紧邻连字符、两端越界、区间后有非法尾串纳入解析单测。交互回归先输入坏记录再输入合法记录，核对提示、最终选择和输出与直接输入合法记录一致。Debug 不得发生边界错误。无需依赖未初始化内存的具体值。
+
+#### P1 · 补齐 f 表索引的失败契约和常驻回归
+
+[第 5.5 节](#f-table-index)已在隔离副本中验证前缀分段、重复完整键和分配失败。现有[穷举测试](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/test/jj2lsj/f_index.f90#L23-L61)覆盖未建表、成功建表、重复准备及缺键，但未在常规 CTest 中制造建表失败。未尝试、正常缺键和尝试后失败是三个不同状态。
+
+- [ ] 在 [`build_ranges`](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_f_index.f90#L100-L147) 计数前处理空表。现有三张静态表均非空。若传入零长度表，当前 `count = 1` 会发布未初始化的区间。空表应返回明确原因且不发布目录，后续查询返回位置 0，不读取未定义的记录载荷。
+- [ ] 给 [`prepare_f_index`](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_f_index.f90#L24-L46) 到 [`search`](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_f_index.f90#L166-L199) 增加独立故障夹具。可在隔离构建目录提供同接口微型表模块，直接编译正式索引源码，沿公开入口测试。覆盖空表、前缀 A/B/A、同一前缀内十字段完全相同但载荷不同，以及合法的非字典序连续区间。保留私有构建过程和正式常量表，避免在生产查询中添加故障开关。
+- [ ] 在支持的 GNU/Linux 链接环境下，将第 5.5 节已验证的定点分配失败注入纳入测试。核对注入确实命中目录申请。每例独立进程，同表连续准备两次，只尝试一次、只报告一次对应原因，目录字节数为 0，无部分目录遗留。线性回退取原表首条匹配记录，逐项比对位置、因子、分子分母、缺键和相位后的原始位；其他占据仍可正常建表。小块主动推迟建表时无失败告警，后续大块可建表。
+- [ ] 保留成功路径的 19,115 条记录与 1,640 个缺键样本。核对串行和 OpenMP 共享只读目录、初始化统计与原输出。若新增独立测试目标，同步登记 CTest 与 F2018 验收范围。
+
+#### P1 · 清理边界与零行块
+
+- [ ] **混合系数释放。** [`release_mixing_blocks`](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/read_mixing_blocks.f90#L102-L109) 先解除所有块视图，再仅在 `allocated(coefficients)` 时释放载荷。独立 Debug 驱动在未加载时调用旧过程，已复现释放未分配数组。增加未加载释放、正常释放、再次释放检查，每次均须确认所有视图断开。该调整不承诺整个读者可重入。
+- [ ] **候选目录移交。** [`prepare_candidates`](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_configurations.f90#L34-L73) 在申请限制标志前只释放已分配的 `column_group`，保留原内存复用次序。独立驱动提供相同两组占据和成员目录，有映射时返回两个真值，省略映射时在第 53 行报错。修改[现有夹具](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/test/jj2lsj/configurations.f90#L52-L77)覆盖两种状态，检查限制标志、成员顺序、零基偏移及全列回退。仍要求有效的 `occupation`、`row_offset` 及对应成员数据。单个释放保护不能使空组态对象成为合法输入。
+- [ ] **整块无 LS 行。** 在[第二遍递归前](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L2423-L2435)让 `total_rows > 0` 约束整个建表条件，再应用原多壳或单壳 240 对门槛。用新进程构造含相关 f 壳、没有允许 LS 行的多壳夹具，确认没有索引事件，后续有效块仍可建表。严格区分未选块、保留列为空、整块零行和块内个别零行组。最后一种仍须保留其 jj 列，遵守[结构零判据](#structural-zeros)。
+- [ ] **零行报告与退出。** [共享行内核入口](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L267-L275)在零行时串行报告 `0/0`、并行直接返回。该差异沿袭合并前的路径。生产控制器在返回后仍会排名并进入[无可报告组分分支](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L1895-L1905)。先分别测试内核与控制器，再决定是否统一终端文本。建议对已选且确实零行的整块，在建基后、写本块结果前按块号给出一致的非零失败。无选根的块继续跳过。若改变既有退出码或输出，独立记录兼容性变更并检查工作流。第 5.3a 节等权夹具的 `program stop C` 属于有行但全部低于打印阈值，须另测，不能靠改打印阈值掩盖。当前尚未用真实输入证明整块零行可达。
+
+#### 必做规范修正与可维护性取舍
+
+- [ ] **声明分组。** 按 [AGENTS.md 的编码规范](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/AGENTS.md#L91-L98) 为 [块布局](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_basis_blocks.f90)、[组态与候选](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_configurations.f90)、[f 表索引](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_f_index.f90)、[唯一标签](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_unique_labels.f90) 补齐适用的依赖、接口、类型与模块状态、形参和关键局部声明分组。保留已有算法注释。同步检查 `jj2lsj_conversion` 中的 `collect_retained_csfs`、`finite_columns`、`needs_full_row`、`allocate_ls_vectors`、`release_ls_expansion`、`intermediate_two_j`、`select_representative`，以及同类遗漏的 `report_ls_rows` 和读者中的 `release_mixing_blocks`。按相邻过程风格人工核对，[现有风格检查](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/test/f2018/check_fortran_source_style.py#L161-L168)不验证分组注释。注释变更与行为修正分开。
+- [ ] **缓冲含义。** 将 `word`、`wide` 改为能体现默认整数和 int64 字节数的名称，保留 `storage_size` 推导。[分组与打包](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_configurations.f90#L144-L231)中，用局部别名或短过程区分 `members` 的链指针与稳定成员列表、`heads` 的桶头、计数与游标。禁止为改名额外分配等长数组。用碰撞、预算不足、扩容及成员顺序回归验证。
+- [ ] **候选状态。** 将[调度器对限制标志的直接检查和清空](https://github.com/YenochQin/relatom/blob/809e6cfc6bd178234549196a76329787af38850f/src/apps/jj2lsj/jj2lsj_conversion.f90#L260-L269)封装为 `row_candidates` 的查询及清空过程。保留先判断是否启用、再检查有限性的嵌套顺序，避免未启用时扫描混合列。清空时同时释放标志、成员与两组偏移。保留负零及非有限值触发的整行回退。
+
+| 审查建议 | 处理决定与重新考虑条件 |
+| --- | --- |
+| 合并 f⁵、f⁶、f⁷ 的两处分发 | 保留建表与只读查询各自的三分支，用逐表穷举和回退测试约束一致性。增加表族或出现分发漂移时再统一，避免引入表副本或并行区写入。 |
+| 合并两种组态对象的成员与偏移 | 两类对象先后持有同一批缓冲，三次 `move_alloc` 转移所有权，没有两份等长数据。先明确移交契约。若新增移交点或出现部分转移，再提取公共目录类型。 |
+| 为两种五字段键定义不同类型 | 同型实参数组存在误传风险。当前仅一处生产调用，保留十字段对照。若 [5.6](#first-shell-reuse) 新增键构造入口，再评估具名类型及热点调用代价。 |
+| 把 0/1 掩码改为 `logical` | 当前生产筛选和测试驱动约定整数 1 才保留，按原全局列序压紧。未发现该表示导致错误，保持接口与冻结掩码可比。 |
+| 拆分 `jj2lsj_conversion` | 从 `e7bfd38` 之后到 `809e6cf` 的 12 次 jj2lsj 实现提交中，11 次触及该文件。先封装候选状态。若继续拆分，优先评估可独立测试的输入解析或结果输出，保留行内核及顺序提交边界，不与性能试验并做。 |
+
+**验收边界。** 本节不改变 5.0–5.5 的历史验收结果。[5.0 归档真实输入回放](#f6-audit)仍待授权，合成回归不能替代。先按问题保留失败样本，再分项修正。分组注释按规范补齐，缓冲命名和候选状态封装属于可单独实施的维护项。涉及行为的改动按[第 6 节](#6-验收与回退)与 `809e6cf` 对照，保留 `4c2d579` 的修正数值基线。合法输入的原始系数位、列序、停止行和科学输出必须一致。错误输入按预期诊断及退出行为验收。纯注释与等价重构不得改变数值或文件。5.6、5.7 仍按原有收益条件独立决定。
 
 <a id="first-shell-reuse"></a>
 ### 5.6 块内复用首个非闭核壳的变换系数
