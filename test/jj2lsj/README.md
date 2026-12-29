@@ -33,6 +33,10 @@ They need not be physical eigenstates or mutually orthogonal in truncated cases.
 
 `coefficients.f90` uses the production input reader, LS generator and conversion
 dispatcher and dumps every signed double, including the truncated zero tail.
+It uses the production [selected-root allocator](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)
+and checks that the metadata spans all levels and exactly the selected slots
+own vectors. The pointer tests cover sparse slots up to 1001, positive zero
+in every row, partial allocation, non-unit lower bounds and repeated release.
 The script compares scalar results with 1/2/4/4-thread launches, using separate
 processes to exercise initially cold angular caches. Full identity columns also
 check transformation orthonormality to `2e-12`; scalar/parallel comparisons have
@@ -45,6 +49,8 @@ also runs on an 18-row two-root fixture. With a zero component cutoff and
 first nonzero entry. The test checks stops at 1, 8, 9, 16, 17 and 18 with
 one, two and four threads and forced serial execution. A nonzero contribution
 just past each internal stop must leave the uncommitted tail bitwise zero.
+Moving the same two vectors to slots 2 and 18 among 18 roots must preserve
+each stop and the entire signed dump with one and four threads.
 Since the two schedules now share arithmetic, also compare the digest below
 with the independent frozen baseline under matching build conditions.
 

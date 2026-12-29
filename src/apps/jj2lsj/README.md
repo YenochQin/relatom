@@ -27,6 +27,9 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 启用 OpenMP 后，程序并行计算 LS 系数行，线程数由 `OMP_NUM_THREADS` 控制。
 单线程、关闭 OpenMP 的构建及 `JJ2LSJ_SERIAL=1` 使用串行直算，逐行计算并立即提交。两种调度共用[行变换和顺序提交逻辑](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)，统一按所有所选根判断停止。
 
+每个对称性块保留全部输入能级的全局编号，仅为[本块所选根](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)分配 LS 向量。
+向量在行变换前全部清零，提前停止后未提交的尾部保持正零。块输出完成后释放向量。
+
 变换和 jj 报告按压紧后的轨道号、全局 jj-CSF 列号直接读取中间角动量。程序不再为所有列复制整表，
 [分阶段计时](../../../docs/implemented/design-0029-jj2lsj-postprocessing.md)也不再输出 `jcoup`。
 

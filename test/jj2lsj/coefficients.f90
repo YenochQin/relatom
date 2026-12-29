@@ -4,7 +4,7 @@ program coefficients
     use mixing_checks, only: check_mixing, check_large_layout
     use jj2lsj_report, only: conversion_run
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
-        & coefficient_threshold, collect_retained_csfs, &
+        & coefficient_threshold, collect_retained_csfs, allocate_ls_vectors, &
         & read_ls_conversion_options, build_ls_basis, max_selected_levels
     use orbital_csf_basis, only: csf_count, orbital_count
     use csf_quantum_queries, only: csf_occupation, csf_subshell_quantum_code
@@ -19,7 +19,7 @@ program coefficients
     type(conversion_run) :: run
     character(32) :: option
     integer :: coefficient_output_unit, key_unit, orbital
-    integer :: counts(max_symmetry_blocks)
+    integer :: counts(max_symmetry_blocks), vector_count
     integer, allocatable :: levels(:,:)
     integer :: block, first, last, lev, level, i, outc, outj, unique
     integer, allocatable :: mask(:), retained_csfs(:)
@@ -76,10 +76,17 @@ program coefficients
                 end associate
             end do
         end if
-        allocate(asf_set_LS%asf(active_level_count))
-        do i = 1,active_level_count
-            allocate(asf_set_LS%asf(i)%eigenvector(asf_set_LS%csf_set_LS%ls_csf_count))
-            asf_set_LS%asf(i)%eigenvector = 0.0_real64
+        call allocate_ls_vectors(asf_set_ls, active_level_count, levels(block,1:counts(block)))
+        if (size(asf_set_ls%asf) /= active_level_count .or. asf_set_ls%asf_count /= counts(block)) &
+            error stop "Wrong global or selected ASF count"
+        vector_count = 0
+        do i = 1, active_level_count
+            if (associated(asf_set_ls%asf(i)%eigenvector)) vector_count = vector_count+1
+        end do
+        if (vector_count /= counts(block)) error stop "Unexpected LS vector count"
+        do lev = 1, counts(block)
+            level = levels(block,lev)
+            if (.not.associated(asf_set_ls%asf(level)%eigenvector)) error stop "Missing selected LS vector"
         end do
         call transform_asf_to_ls(first,retained_csfs,counts(block),block,levels,run%row_threads)
         write(coefficient_output_unit) block, counts(block), asf_set_LS%csf_set_LS%ls_csf_count

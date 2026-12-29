@@ -284,6 +284,22 @@ def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
             else:
                 assert raw == reference, (stop, threads, force)
 
+        # Move both vectors into nonadjacent global slots. The unselected
+        # identity columns must neither allocate LS vectors nor affect the stop.
+        columns = [float(i == j) for j in range(n) for i in range(n)]
+        columns[n:2*n] = values[:n]
+        columns[-n:] = values[n:]
+        sparse = Block(0, 1, n, list(range(1, n + 1)), [-10.0 + i / 100 for i in range(n)],
+                       struct.pack(f"<{n*n}d", *columns))
+        write_stream(work / "test.mix", 2, n, [sparse], work / "test_desc.parquet")
+        selected = f"test\nn\nn\nn\nn\n1\n2 {n}\nn\n100\n0\n0.001\nn\nn\n1\n"
+        for threads in (1, 4):
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", JJ2LSJ_SERIAL="0", JJ2LSJ_PROFILE="0")
+            result = subprocess.run([coefficients], cwd=work, input=selected, text=True, env=env,
+                                    capture_output=True, timeout=30, check=True)
+            assert f"LS rows processed in block 1: {stop}/{n}" in result.stdout
+            assert (work / "coefficients.raw").read_bytes() == reference, (stop, threads)
+
 
 def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> None:
     prepare(work, "even", identity=True)

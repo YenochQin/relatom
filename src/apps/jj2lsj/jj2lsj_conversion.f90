@@ -35,8 +35,7 @@ module jj2lsj_conversion
     private :: lookup_ls_jj_subshell_coefficient
     ! Returns the value of the LS-jj transformation matrix
     ! form an array LS_jj_*_*.
-    public  :: release_ls_expansion
-    ! Dellocates the storage of asf_set_LS.
+    public  :: allocate_ls_vectors, release_ls_expansion
     public  :: format_ls_csf
     ! A spectroscopic notation of shell in LS coupling is return.
     public  :: format_ls_csf_label
@@ -147,7 +146,7 @@ module jj2lsj_conversion
     ! Derived types
     type, public :: asf_basis_ls
         ! Components
-        integer      :: asf_count           ! Number of considered ASF.
+        integer :: asf_count = 0  ! Selected roots. The ASF slots retain global file numbering.
         real(real64) :: average_energy  ! Averaged energy of this set of ASF.
         type(as_function_ls), pointer :: asf(:) => null()
         type(csf_basis_ls) :: csf_set_ls
@@ -901,35 +900,64 @@ contains
         end if
     end function lookup_ls_jj_subshell_coefficient
 
-    !     Dellocates the storage of asf_set_LS.
-    !
-    subroutine release_ls_expansion(expansion)
-        ! Module dependencies
-        use selected_level_indices,             only: active_level_count
-        use csf_quantum_queries, only: csf_total_j_code
-        implicit none (type, external)
-
-        ! Arguments and local declarations
+    ! Keep global metadata slots, but own a full, zero-filled LS vector only for each selected root.
+    subroutine allocate_ls_vectors(expansion, level_count, selected_levels)
         type(asf_basis_ls), intent(inout) :: expansion
-        integer :: ls_csf_index
-        integer :: level_index
-        expansion%csf_set_ls%candidates = row_candidates()
-        deallocate(expansion%csf_set_ls%shell)
-        deallocate(expansion%csf_set_ls%parent)
-        do ls_csf_index = 1, expansion%csf_set_ls%ls_csf_count, 1
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%occupation)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%seniority)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%w)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%shell_two_l)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%shell_two_s)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%intermediate_two_l)
-            deallocate(expansion%csf_set_ls%csf(ls_csf_index)%intermediate_two_s)
-        end do
-        deallocate(expansion%csf_set_ls%csf)
-        do level_index = 1, active_level_count
-            deallocate(expansion%asf(level_index)%eigenvector)
-        end do
-        deallocate(expansion%asf)
+        integer, intent(in) :: level_count, selected_levels(:)
+        integer :: i, level, status
+
+        if (associated(expansion%asf)) error stop "JJ2LSJ LS vectors already allocated"
+        if (any(selected_levels < 1 .or. selected_levels > level_count)) error stop "JJ2LSJ invalid LS vector index"
+        allocate(expansion%asf(level_count), stat=status)
+        if (status == 0) then
+            do i = 1, size(selected_levels)
+                level = selected_levels(i)
+                if (associated(expansion%asf(level)%eigenvector)) error stop "JJ2LSJ duplicate LS vector index"
+                allocate(expansion%asf(level)%eigenvector(expansion%csf_set_ls%ls_csf_count), stat=status)
+                if (status /= 0) exit
+                ! Rows after an early stop must retain positive zero.
+                expansion%asf(level)%eigenvector = 0.0_real64
+            end do
+        end if
+        if (status /= 0) then
+            call release_ls_expansion(expansion)
+            error stop "JJ2LSJ cannot allocate selected LS vectors"
+        end if
+        expansion%asf_count = size(selected_levels)
+    end subroutine allocate_ls_vectors
+
+    subroutine release_ls_expansion(expansion)
+        type(asf_basis_ls), intent(inout) :: expansion
+        integer :: i
+
+        ! A skipped block or a failed allocation may leave some or all slots empty.
+        if (associated(expansion%asf)) then
+            do i = lbound(expansion%asf,1), ubound(expansion%asf,1)
+                if (associated(expansion%asf(i)%eigenvector)) deallocate(expansion%asf(i)%eigenvector)
+            end do
+            deallocate(expansion%asf)
+        end if
+        expansion%asf_count = 0
+        associate (basis => expansion%csf_set_ls)
+            basis%candidates = row_candidates()
+            if (associated(basis%shell)) deallocate(basis%shell)
+            if (associated(basis%parent)) deallocate(basis%parent)
+            if (associated(basis%csf)) then
+                do i = lbound(basis%csf,1), ubound(basis%csf,1)
+                    associate (row => basis%csf(i))
+                        if (associated(row%occupation)) deallocate(row%occupation)
+                        if (associated(row%seniority)) deallocate(row%seniority)
+                        if (associated(row%w)) deallocate(row%w)
+                        if (associated(row%shell_two_l)) deallocate(row%shell_two_l)
+                        if (associated(row%shell_two_s)) deallocate(row%shell_two_s)
+                        if (associated(row%intermediate_two_l)) deallocate(row%intermediate_two_l)
+                        if (associated(row%intermediate_two_s)) deallocate(row%intermediate_two_s)
+                    end associate
+                end do
+                deallocate(basis%csf)
+            end if
+            basis%ls_csf_count = 0
+        end associate
     end subroutine release_ls_expansion
 
     !     The spectroscopic notation of a shell in LS coupling is returned.*
@@ -1709,7 +1737,7 @@ contains
         integer :: level_index, displayed_jj_count, selection_index, label_length
         integer :: ls_csf_count, displayed_ls_count, wrote_first_level
         integer :: first_csf_index, last_csf_index, ranking_capacity
-        integer :: asf_index, ls_rank_index, ls_csf_index, reported_ls_count
+        integer :: ls_rank_index, ls_csf_index, reported_ls_count
         type(ls_ranking), allocatable :: rankings(:)
         integer :: post_selection_index, post_worker_count_used
         real(real64) :: ranking_start
@@ -1767,17 +1795,13 @@ contains
             if(write_csf_list == 1) call write_ls_csf_list (ls_csf_output_unit,asf_set_ls%csf_set_ls,wrote_first_level)
             call profile_emit("csf_write",phase_start,symmetry_block_index)
             phase_start=profile_time()
-            allocate(asf_set_ls%asf(1:active_level_count))
-            do asf_index = 1, active_level_count
-                allocate(asf_set_ls%asf(asf_index)%eigenvector(1:asf_set_ls%csf_set_ls%ls_csf_count))
-            end do
+            call allocate_ls_vectors(asf_set_ls, active_level_count, &
+                selected_global_levels(symmetry_block_index,1:level_counts_by_block(symmetry_block_index)))
             do selection_index = 1, level_counts_by_block(symmetry_block_index)
                 level_index = selected_global_levels(symmetry_block_index,selection_index)
                 asf_set_ls%asf(level_index)%level_number = level_index
                 asf_set_ls%asf(level_index)%energy = hamiltonian_energy_shift+shifted_eigenvalues(level_index)
-                asf_set_ls%asf(level_index)%eigenvector = zero
             end do
-            asf_set_ls%asf_count = level_counts_by_block(symmetry_block_index)
             ls_csf_count = asf_set_ls%csf_set_ls%ls_csf_count
             ranking_capacity = max(1000,last_csf_index-first_csf_index+1,asf_set_ls%csf_set_ls%ls_csf_count+1)
             allocate (ranked_component_values(ranking_capacity))

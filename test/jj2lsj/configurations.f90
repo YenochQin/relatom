@@ -9,7 +9,6 @@ program configurations
     use csf_coupling_data, only: csf_angular_codes, csf_total_j_slot, csf_parity_slot, csf_angular_code_count
     use csf_pair_angular_state, only: core_orbital_count
     use atomic_calculation_state, only: electron_count
-    use selected_level_indices, only: active_level_count
     implicit none (type, external)
 
     integer, parameter :: n = 64
@@ -113,7 +112,6 @@ program configurations
     csf_subshell_occupations(1:2,1) = [integer(int8) :: 2,1]
     csf_subshell_occupations(1:2,2) = [integer(int8) :: 2,1]
     csf_angular_codes(csf_total_j_slot,1:2) = [integer(int8) :: 4,2]
-    active_level_count = 0
     do i = 1,2
         if (i == 1) then
             call build_ls_basis([1,2])
@@ -123,7 +121,6 @@ program configurations
         if (asf_set_ls%csf_set_ls%ls_csf_count /= 1) error stop "Empty group row count"
         if (asf_set_ls%csf_set_ls%csf(1)%two_j /= 1) error stop "Wrong representative symmetry"
         if (any(asf_set_ls%csf_set_ls%csf(1)%occupation /= [2,1])) error stop "Core or s occupation"
-        allocate(asf_set_ls%asf(0))
         call release_ls_expansion(asf_set_ls)
     end do
 end program configurations
