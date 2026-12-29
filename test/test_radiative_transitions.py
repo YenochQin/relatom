@@ -454,6 +454,57 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     assert not list(work.rglob("*.cache.part*"))
 
 
+def bessel_boundary_lines(work: Path, binary: Path) -> None:
+    """Exercise the last sample of j0 and the series denominator of j10."""
+    # Keep the orbital products nonzero at the last point. The synthetic
+    # energies put the final argument at the requested series boundary.
+    # References use the same contraction with an independent 80-digit
+    # spherical Bessel table (see evidence-0142).
+    cases = (
+        (
+            1, "  2p ", 1.17,
+            (-58074.81743345089, 39699.90555458142),
+            (2561103.711870971, 77209030.35620211),
+        ),
+        (
+            9, " 10m ", 0.9,
+            (-6.666223762935145e61, 2.280830039244214e-13),
+            (3.164091544610156e62, 5.138439289186245e-12),
+        ),
+    )
+    for rank, shell, last_argument, coulomb, babushkin in cases:
+        folder = work / f"E{rank}"
+        folder.mkdir(parents=True)
+        (folder / "nucleus.nml").write_text(ISOTOPE)
+        j = f"{2 * rank + 1}/2"
+        csf = folder / "atom.c"
+        csf.write_text(
+            f"Core subshells:\n\nPeel subshells:\n  1s {shell}\nCSF(s):\n"
+            "  1s ( 1)\n      1/2\n       1/2+\n *\n"
+            f"{shell}( 1)\n{j:>9}\n{j:>10}-\n"
+        )
+        descriptors(csf)
+        orbitals = []
+        for n, ratio in ((1, 0.01), (rank + 1, -0.02)):
+            large = [(r / GRID[-1]) ** n / math.sqrt(GRID[-1]) for r in GRID]
+            orbitals.append((n, -n, 0.5 / n**2, 1.0, large, [ratio * x for x in large]))
+        write_radial_stream(folder / "atom.wfn", GRID, orbitals)
+        unit_vector = struct.pack("<d", 1.0)
+        blocks = [
+            Block(1, 1, 1, [1], [-last_argument * C / GRID[-1]], unit_vector),
+            Block(2 * rank + 1, -1, 1, [1], [0.0], unit_vector),
+        ]
+        write_stream(folder / "atom.mix", 1, 2, blocks, folder / "atom_desc.parquet")
+        execute(binary, folder, f"y\nn\natom\natom\nE{rank}\n", [], native=True)
+        lines = read_report(folder / "atom.atom.mcdhf.transition.phase.csv", signed=True)
+        assert len(lines) == 2
+        for gauge, (element, rate) in (("C", coulomb), ("B", babushkin)):
+            line = lines[Level("f", 1, j, "-"), Level("f", 1, "1/2", "+"), f"E{rank}", gauge]
+            assert line.element is not None
+            close(line.element, element)
+            close(line.rate, rate)
+
+
 def higher_multipoles(work: Path, binary: Path, launcher: list[str]) -> None:
     work.mkdir()
     (work / "nucleus.nml").write_text(ISOTOPE)
@@ -653,6 +704,8 @@ def main() -> None:
         check_small_gap(root / "small-gap", args.binary.resolve(), launcher)
         nickel(root / "ni", args.binary.resolve(), launcher)
         higher_multipoles(root / "multipoles", args.binary.resolve(), launcher)
+        if args.binary.name == "transition_phase":
+            bessel_boundary_lines(root / "bessel", args.binary.resolve())
 
 
 if __name__ == "__main__":

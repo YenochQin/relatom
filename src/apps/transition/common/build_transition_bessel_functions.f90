@@ -12,7 +12,7 @@ contains
     subroutine build_transition_bessel_functions(radial_wave_number)
         ! Module dependencies
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: int64, real64
         use transition_bessel_workspace, only: transition_spherical_bessel_values
         use debug_output_settings, only: rmcdhf_debug_flags
         use radial_grid_state, only: radial_point_count, radial_grid
@@ -26,28 +26,35 @@ contains
         real(real64), intent(in) :: radial_wave_number
 
         ! Local declarations
-        integer :: first_asymptotic_term, bessel_column, bessel_order, double_factorial_limit, odd_factor_product, &
+        ! E9 needs j_10, whose series denominator 21!! exceeds int32.
+        integer(int64) :: odd_factor_product
+        integer :: first_column, last_column
+        integer :: first_asymptotic_term, bessel_column, bessel_order, double_factorial_limit, &
             factor_index, asymptotic_start_index, radial_index, swap_sine_and_cosine, modnn4, &
             bessel_output_column, bessel_output_order, trace_radial_index
         real(real64) :: epsi, odd_double_factorial, radial_argument, series_factor, series_term, bessel_sum, ssn, scn, &
             sine_phase_term, cosine_phase_term, asymptotic_coefficient, previous_sine_term
 
         epsi = 1.0e-5_real64
-        bessel_column = 1
-        bessel_order = transition_multipole_rank - 1
-        if (transition_multipole_type /= 0) then
-            bessel_column = 2
-            bessel_order = transition_multipole_rank
+        ! Leave inactive magnetic columns untouched, including in diagnostics.
+        if (transition_multipole_type == 0) then
+            first_column = 1
+            last_column = 3
+        else
+            first_column = 2
+            last_column = 2
         end if
-        do
+        do bessel_column = first_column, last_column
+            bessel_order = transition_multipole_rank - 2 + bessel_column
             double_factorial_limit = 2*bessel_order + 1
-            odd_factor_product = 1
+            odd_factor_product = 1_int64
             do factor_index = 1, double_factorial_limit, 2
-                odd_factor_product = odd_factor_product*factor_index
+                odd_factor_product = odd_factor_product*int(factor_index,int64)
             end do
-            odd_double_factorial = odd_factor_product
-            asymptotic_start_index = radial_point_count
-            transition_spherical_bessel_values(1,bessel_column) = 1.0_real64
+            odd_double_factorial = real(odd_factor_product,real64)
+            ! Use a past-the-end index when the series covers the entire grid.
+            asymptotic_start_index = radial_point_count + 1
+            transition_spherical_bessel_values(1,bessel_column) = merge(1.0_real64,0.0_real64,bessel_order == 0)
             do radial_index = 2, radial_point_count
                 radial_argument = radial_wave_number*radial_grid(radial_index)
                 series_factor = -radial_argument*radial_argument*0.5_real64
@@ -67,10 +74,10 @@ contains
                     odd_double_factorial
             end do
             ! Use the sine/cosine expansion beyond the power-series region.
-            if (asymptotic_start_index < radial_point_count) then
+            if (asymptotic_start_index <= radial_point_count) then
                 swap_sine_and_cosine = 0
-                ! Choose the leading sine/cosine phase for each order modulo four.
-                modnn4 = mod(bessel_order - 1,4) + 1
+                ! MODULO maps order zero to case 4, giving j_0(x) = sin(x)/x.
+                modnn4 = modulo(bessel_order - 1,4) + 1
                 select case (modnn4)
                 case default
                     ssn = -1.0_real64
@@ -116,12 +123,9 @@ contains
                     transition_spherical_bessel_values(radial_index,bessel_column) = bessel_sum
                 end do
             end if
-            if (bessel_order >= transition_multipole_rank + 1 .or. transition_multipole_type == 1) exit
-            bessel_order = bessel_order + 1
-            bessel_column = bessel_column + 1
         end do
         if (rmcdhf_debug_flags(16)) then
-            do bessel_output_column = 1, 3
+            do bessel_output_column = first_column, last_column
                 bessel_output_order = transition_multipole_rank - 2 + bessel_output_column
                 call ensure_debug_output()
                 write (angular_debug_unit, '(/," Bessel function of order ",i3,/(7es18.10e3))') &
@@ -130,7 +134,7 @@ contains
             end do
         end if
         ! Apply the working-to-vacuum speed-of-light ratio raised to each order.
-        do bessel_output_column = 1, 3
+        do bessel_output_column = first_column, last_column
             bessel_output_order = transition_multipole_rank - 2 + bessel_output_column
             transition_spherical_bessel_values(:radial_point_count,bessel_output_column) = &
                 transition_spherical_bessel_values(:radial_point_count,bessel_output_column)* &
