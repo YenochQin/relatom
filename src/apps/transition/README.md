@@ -58,7 +58,7 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`sort_transition_angular_coefficients.f90`](common/sort_transition_angular_coefficients.f90) | 对每个块对读取两遍暂存流，首遍按轨道对计数，次遍按原发射顺序稳定散布。保持升序标签和组内系数位型。 |
+| [`sort_transition_angular_coefficients.f90`](common/sort_transition_angular_coefficients.f90) | 写入非空 CSF 对时按轨道对计数，保持对头、标签和系数的暂存格式。封存后只回读一次，按原发射顺序稳定散布，核对组末游标和总项数。 |
 | [`transition_matrix_workspace.f90`](common/transition_matrix_workspace.f90) | 按块头中的组数复用标签与偏移数组。K 组保留 K+1 个零基偏移，末项为贡献总数，空块保留一个零。 |
 | [`transition_angular_generation.f90`](common/transition_angular_generation.f90) | 遍历指定初末对称块的 CSF 对，按所选多极的秩、宇称生成单电子张量角系数。按打包轨道对排序保存供积分收缩。 |
 

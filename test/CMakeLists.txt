@@ -117,6 +117,13 @@ foreach(case IN ITEMS label initial final endpoint)
     set_tests_properties(transition_sort_bad_${case} PROPERTIES
         PASS_REGULAR_EXPRESSION "Invalid (scratch orbital label|orbital mapping or radial endpoint)")
 endforeach()
+foreach(case IN ITEMS length group zero partial)
+    add_test(NAME transition_sort_bad_${case} COMMAND test.transition_sort ${case})
+endforeach()
+set_tests_properties(transition_sort_bad_length PROPERTIES PASS_REGULAR_EXPRESSION "Inconsistent scratch length")
+set_tests_properties(transition_sort_bad_group PROPERTIES PASS_REGULAR_EXPRESSION "Group overrun on scratch replay")
+set_tests_properties(transition_sort_bad_zero PROPERTIES PASS_REGULAR_EXPRESSION "Inconsistent scratch counts")
+set_tests_properties(transition_sort_bad_partial PROPERTIES PASS_REGULAR_EXPRESSION "Read transition coefficients")
 
 if(TARGET mpi_module)
     if(MPIEXEC_EXECUTABLE)

@@ -49,7 +49,8 @@ contains
         use one_electron_tensor_coefficients, only: calculate_one_electron_tensor_coefficients
 
         ! Procedure interfaces
-        use sort_transition_angular_coefficients_interface, only: sort_transition_angular_coefficients
+        use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
+            emit_transition_pair, sort_transition_angular_coefficients
         implicit none (type, external)
 
         ! Arguments
@@ -67,6 +68,7 @@ contains
         integer :: storage_status
         integer :: coefficient_scratch_unit
         type(stream_writer) :: output, scratch
+        type(transition_block_counts) :: counts
         integer :: initial_block_index, final_block_index, first_initial_csf_index, &
             first_final_csf_index, &
             bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
@@ -110,6 +112,7 @@ contains
             do final_block_index = 1, final_transition_block_count
                 pair_index = 1 + (initial_block_index-1)*final_transition_block_count + final_block_index
                 progress = csf_progress_reporter()
+                call begin_transition_block(counts,output)
                 call scratch%open_scratch()
                 call check_scratch()
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
@@ -152,12 +155,10 @@ contains
                         end if
                         if (record_coefficient_count <= 0) cycle
                         ! Store one-based indices relative to each side's current block.
-                        call scratch%append([bra_csf_index-first_initial_csf_index+1, &
-                            ket_csf_index-first_final_csf_index+1,record_coefficient_count])
-                        call scratch%append(record_integral_labels(:record_coefficient_count))
-                        call scratch%append(record_angular_coefficients(:record_coefficient_count))
+                        call emit_transition_pair(counts,scratch,bra_csf_index-first_initial_csf_index+1, &
+                            ket_csf_index-first_final_csf_index+1,record_integral_labels(:record_coefficient_count), &
+                            record_angular_coefficients(:record_coefficient_count))
                         call check_scratch()
-                        sort_counts(pair_index) = sort_counts(pair_index) + record_coefficient_count
 
                     end do
                 end do
@@ -166,8 +167,8 @@ contains
                 call check_scratch()
                 call check_native_input(coefficient_scratch_unit,scratch%error)
                 call check_scratch()
-                call sort_transition_angular_coefficients(coefficient_scratch_unit,output,angular_debug_flags(2), &
-                    initial_block_index,final_block_index,process_layout=process_layout)
+                call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,sort_counts(pair_index), &
+                    angular_debug_flags(2),initial_block_index,final_block_index,process_layout)
                 close(coefficient_scratch_unit,iostat=storage_status)
                 if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
                 call require_stream(output)

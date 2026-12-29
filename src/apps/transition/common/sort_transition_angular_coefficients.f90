@@ -1,67 +1,103 @@
 module sort_transition_angular_coefficients_interface
     use, intrinsic :: iso_fortran_env, only: int64, real64
+    use grasp_parameters, only: orbital_index_radix, max_orbitals
+    use orbital_csf_basis, only: orbital_count
     use binary_stream_writer, only: stream_writer, require_stream
     use transition_angular_cache, only: check_transition_allocation
     implicit none (type, external)
     private
-    public :: sort_transition_angular_coefficients
+    public :: transition_block_counts, begin_transition_block, emit_transition_pair, sort_transition_angular_coefficients
 
     type :: integral_group
         integer(int64) :: cursor = 0, limit = 0
     end type
+
+    ! One instance per generated block pair. Zero labels are holes in the
+    ! scratch stream and never contribute to the sorted group lengths.
+    type :: transition_block_counts
+        private
+        type(integral_group), allocatable :: groups(:,:)
+        integer(int64) :: pairs = 0, total = 0, skipped = 0
+    end type
 contains
-    subroutine sort_transition_angular_coefficients(coefficient_scratch_unit, output, print_details, &
+    subroutine begin_transition_block(counts, output)
+        type(transition_block_counts), intent(out) :: counts
+        type(stream_writer), intent(inout) :: output
+        integer :: status
+
+        if (orbital_count < 1 .or. orbital_count > max_orbitals .or. orbital_count >= orbital_index_radix) &
+            call output%fail("Begin transition block","Invalid merged orbital count")
+        if (int(orbital_count,int64)*(orbital_index_radix+1_int64) > huge(0)) &
+            call output%fail("Begin transition block","Orbital label overflow")
+        call require_stream(output)
+        ! Fortran's first index varies fastest, so (ket,bra) preserves packed order.
+        allocate(counts%groups(orbital_count,orbital_count),stat=status)
+        call check_transition_allocation(status,output)
+    end subroutine begin_transition_block
+
+    subroutine emit_transition_pair(counts, scratch, bra, ket, labels, coefficients)
+        type(transition_block_counts), intent(inout) :: counts
+        type(stream_writer), intent(inout) :: scratch
+        integer, intent(in) :: bra, ket
+        integer, contiguous, intent(in) :: labels(:)
+        real(real64), contiguous, intent(in) :: coefficients(:)
+        integer :: n, j, a, b
+
+        n = size(labels)
+        if (n < 1 .or. n > orbital_count .or. size(coefficients) /= n .or. min(bra,ket) < 1) then
+            call scratch%fail("Emit transition pair","Invalid pair identity or length")
+            return
+        end if
+        ! Count exactly the slice emitted after angular screening. Keep the
+        ! existing three writes, including any zero labels and signed zeros.
+        do j = 1,n
+            if (labels(j) == 0) then
+                counts%skipped = counts%skipped + 1
+                cycle
+            end if
+            if (.not.decode_label(labels(j),a,b)) then
+                call scratch%fail("Emit transition pair","Invalid scratch orbital label")
+                return
+            end if
+            counts%groups(b,a)%limit = counts%groups(b,a)%limit + 1
+            counts%total = counts%total + 1
+        end do
+        counts%pairs = counts%pairs + 1
+        call scratch%append([bra,ket,n])
+        call scratch%append(labels)
+        call scratch%append(coefficients)
+    end subroutine emit_transition_pair
+
+    subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, print_details, &
         initial_block_index, final_block_index, process_layout, zero_labels)
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use grasp_parameters, only: orbital_index_radix, max_orbitals
-        use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels
+        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use map_merged_orbitals_interface, only: valid_transition_orbitals
         use transition_matrix_workspace, only: requested_multipole_count
+        type(transition_block_counts), intent(inout) :: counts
+        integer(int64), intent(out) :: total
         integer, intent(in) :: coefficient_scratch_unit, initial_block_index, final_block_index
         type(stream_writer), intent(inout) :: output
         logical, intent(in) :: print_details
         integer, optional, intent(in) :: process_layout(2)
         integer(int64), optional, intent(out) :: zero_labels
 
-        ! Only physical orbital pairs need buckets. Fortran's first dimension
-        ! varies fastest, so (ket,bra) visits packed labels in ascending order.
         type(integral_group), allocatable :: groups(:,:)
         integer, allocatable :: bra_rows(:), ket_rows(:)
         real(real64), allocatable :: weights(:)
         integer :: labels(max_orbitals), bra, ket, n, j, a, b, status, group_count
         real(real64) :: coefficients(max_orbitals)
-        integer(int64) :: total, first, last, position, skipped, prefix, size_bytes, consumed
+        integer(int64) :: first, last, position, pair, prefix, size_bytes, replayed, skipped
         character(160) :: message
 
-        if (orbital_count < 1 .or. orbital_count > max_orbitals .or. orbital_count >= orbital_index_radix) &
-            call reject("Invalid merged orbital count")
-        if (int(orbital_count,int64)*(orbital_index_radix+1_int64) > huge(0)) call reject("Orbital label overflow")
-        allocate(groups(orbital_count,orbital_count),stat=status)
-        call check_transition_allocation(status,output)
-
-        ! Count on the first scratch pass. A zero label is a legacy hole,
-        ! whereas a zero weight still occupies its original position.
-        call rewind_input(coefficient_scratch_unit,output)
-        total = 0
-        skipped = 0
-        consumed = 0
-        do while (read_pair(coefficient_scratch_unit,output,bra,ket,n,labels(:orbital_count),coefficients(:orbital_count)))
-            consumed = consumed + 12_int64*int(1+n,int64)
-            do j = 1,n
-                if (labels(j) == 0) then
-                    skipped = skipped + 1
-                    cycle
-                end if
-                call decode(labels(j),a,b)
-                groups(b,a)%limit = groups(b,a)%limit + 1
-                total = total + 1
-            end do
-        end do
+        ! Consume this block's histogram without copying it or scanning the file.
+        call move_alloc(counts%groups,groups)
+        total = counts%total
+        if (present(zero_labels)) zero_labels = counts%skipped
+        if (total > huge(0)) call reject("Block exceeds transition offset capacity")
         inquire(unit=coefficient_scratch_unit,size=size_bytes,iostat=status)
         if (status /= 0) call reject("Cannot measure scratch stream")
-        if (consumed /= size_bytes) call reject("Incomplete scratch pair header")
-        if (present(zero_labels)) zero_labels = skipped
-        if (total > huge(0)) call reject("Block exceeds transition offset capacity")
+        if (size_bytes /= 12_int64*(counts%pairs+total+counts%skipped)) call reject("Inconsistent scratch length")
 
         ! Turn counts into disjoint, zero-based half-open ranges.
         prefix = 0
@@ -80,27 +116,33 @@ contains
         end do
         if (prefix /= total) call reject("Inconsistent group lengths")
 
-        ! The second pass advances only the cursor for this key. No reordering
-        ! or arithmetic on equal-key weights occurs, including across pairs.
-        if (total > 0) then
-            allocate(bra_rows(total),ket_rows(total),weights(total),stat=status)
-            call check_transition_allocation(status,output)
-            call rewind_input(coefficient_scratch_unit,output)
-            do while (read_pair(coefficient_scratch_unit,output,bra,ket,n,labels(:orbital_count),coefficients(:orbital_count)))
-                do j = 1,n
-                    if (labels(j) == 0) cycle
-                    call decode(labels(j),a,b)
-                    associate (g => groups(b,a))
-                        if (g%cursor >= g%limit) call reject("Group overrun on scratch replay")
-                        g%cursor = g%cursor + 1
-                        position = g%cursor
-                    end associate
-                    bra_rows(position) = bra
-                    ket_rows(position) = ket
-                    weights(position) = coefficients(j)
-                end do
+        ! Replay each pair once, including zero-only pairs. Keep weights in
+        ! emission order within each group without arithmetic on them.
+        allocate(bra_rows(total),ket_rows(total),weights(total),stat=status)
+        call check_transition_allocation(status,output)
+        replayed = 0
+        skipped = 0
+        if (counts%pairs > 0) call rewind_input(coefficient_scratch_unit,output)
+        do pair = 1,counts%pairs
+            call read_pair(coefficient_scratch_unit,output,bra,ket,n,labels(:orbital_count),coefficients(:orbital_count))
+            do j = 1,n
+                if (labels(j) == 0) then
+                    skipped = skipped + 1
+                    cycle
+                end if
+                if (.not.decode_label(labels(j),a,b)) call reject("Invalid scratch orbital label")
+                associate (g => groups(b,a))
+                    if (g%cursor >= g%limit) call reject("Group overrun on scratch replay")
+                    g%cursor = g%cursor + 1
+                    position = g%cursor
+                end associate
+                bra_rows(position) = bra
+                ket_rows(position) = ket
+                weights(position) = coefficients(j)
+                replayed = replayed + 1
             end do
-        end if
+        end do
+        if (replayed /= total .or. skipped /= counts%skipped) call reject("Inconsistent scratch counts")
 
         call output%append([initial_block_index,final_block_index,orbital_count,requested_multipole_count])
         if (present(process_layout)) call output%append(process_layout)
@@ -138,15 +180,6 @@ contains
         end do
         if (first-1 /= total) call reject("Inconsistent output count")
     contains
-        subroutine decode(label,left,right)
-            integer, intent(in) :: label
-            integer, intent(out) :: left,right
-
-            left = label/orbital_index_radix
-            right = mod(label,orbital_index_radix)
-            if (min(left,right) < 1 .or. max(left,right) > orbital_count) call reject("Invalid scratch orbital label")
-        end subroutine decode
-
         subroutine reject(reason)
             character(*), intent(in) :: reason
             write(message,'(a,i0,a,i0,2a)') "Blocks ",initial_block_index," -> ",final_block_index,": ",reason
@@ -154,6 +187,15 @@ contains
             call require_stream(output)
         end subroutine reject
     end subroutine sort_transition_angular_coefficients
+
+    logical function decode_label(label,left,right) result(valid)
+        integer, intent(in) :: label
+        integer, intent(out) :: left,right
+
+        left = label/orbital_index_radix
+        right = mod(label,orbital_index_radix)
+        valid = min(left,right) >= 1 .and. max(left,right) <= orbital_count
+    end function decode_label
 
     subroutine rewind_input(unit,output)
         integer, intent(in) :: unit
@@ -165,10 +207,8 @@ contains
         call require_stream(output)
     end subroutine
 
-    ! Both passes consume the same bounded pair format. The writer emits only
-    ! nonempty pairs and at most one label per orbital.
-    logical function read_pair(unit,output,bra,ket,n,labels,coefficients) result(found)
-        use iso_fortran_env, only: iostat_end
+    ! The emitted pair count is known. Any premature EOF is an error.
+    subroutine read_pair(unit,output,bra,ket,n,labels,coefficients)
         use ieee_arithmetic, only: ieee_is_finite
         integer, intent(in) :: unit
         type(stream_writer), intent(inout) :: output
@@ -178,8 +218,6 @@ contains
         character(256) :: message
 
         read(unit,iostat=status,iomsg=message) bra,ket,n
-        found = status /= iostat_end
-        if (.not.found) return
         if (status /= 0) call output%fail("Read transition pair",message,status)
         call require_stream(output)
         if (min(bra,ket,n) < 1 .or. n > min(size(labels),size(coefficients))) &
@@ -190,5 +228,5 @@ contains
         call require_stream(output)
         if (.not.all(ieee_is_finite(coefficients(:n)))) call output%fail("Read transition coefficients","Non-finite value")
         call require_stream(output)
-    end function
+    end subroutine read_pair
 end module sort_transition_angular_coefficients_interface

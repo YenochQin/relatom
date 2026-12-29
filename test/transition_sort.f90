@@ -9,7 +9,8 @@ program transition_sort
     use radial_grid_state, only: radial_point_count
     use radial_wavefunctions, only: allocate_radial_orbital_set, initial_radial_orbitals, final_radial_orbitals
     use map_merged_orbitals_interface, only: map_merged_orbitals
-    use sort_transition_angular_coefficients_interface, only: sort_transition_angular_coefficients
+    use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
+        emit_transition_pair, sort_transition_angular_coefficients
     use transition_matrix_workspace, only: requested_multipole_count
     implicit none (type, external)
 
@@ -47,12 +48,14 @@ program transition_sort
     case ("endpoint")
         final_radial_orbitals%last_grid_index(1) = 0
         call check([keys(1)])
+    case ("length", "group", "zero", "partial")
+        call check([keys(1),keys(2)])
     case ("")
         call check([integer ::])
         call check([0,0,0])
         call check([(keys(1),i=1,133)])
         call check(keys)
-        call check(keys(81:1:-1))
+        call check([(keys(i),i=81,1,-1)])
         call check([0,keys(81),keys(2),keys(1),0,keys(2),keys(81),keys(1),keys(2)])
         call check([keys(1),0,keys(2),keys(3),keys(2),keys(1)],3)
         stop
@@ -60,29 +63,62 @@ program transition_sort
     error stop "expected rejection"
 contains
     subroutine check(labels,terms_per_pair)
-        integer, intent(in) :: labels(:)
+        integer, contiguous, intent(in) :: labels(:)
         integer, optional, intent(in) :: terms_per_pair
-        type(stream_writer) :: output
+        type(stream_writer) :: output, scratch
+        type(transition_block_counts) :: counts
         integer :: unit, sorted, j, k, stride, head(4), groups, label, length, bra, ket
+        integer :: pair_labels(size(labels))
+        integer(int64) :: pair_bits(size(labels))
         integer :: rows(2,size(labels))
-        integer(int64) :: skipped, bytes, pos
+        integer(int64) :: skipped, bytes, pos, total
         real(real64), parameter :: pattern(5) = [1.e20_real64, -0.0_real64, 1.0_real64, -1.e20_real64, 0.0_real64]
         real(real64) :: values(size(labels)), value
 
         stride = 1
         if (present(terms_per_pair)) stride = terms_per_pair
-        open(newunit=unit,status="scratch",access="stream",form="unformatted")
+        call output%open_scratch()
+        call require_stream(output)
+        call begin_transition_block(counts,output)
+        call scratch%open_scratch()
+        call require_stream(scratch)
         do j=1,size(labels),stride
             k = j+stride-1
             rows(1,j:k) = 1+(j-1)/4
             rows(2,j:k) = 1+mod(j-1,4)
             values(j:k) = [(pattern(1+mod(label-1,5)),label=j,k)]
-            write(unit) rows(:,j),stride,labels(j:k),values(j:k)
+            call emit_transition_pair(counts,scratch,rows(1,j),rows(2,j),labels(j:k),values(j:k))
+            call require_stream(scratch)
         end do
-        call output%open_scratch()
-        call require_stream(output)
-        call sort_transition_angular_coefficients(unit,output,.false.,2,3,zero_labels=skipped)
+        call scratch%release_unit(unit)
+        call require_stream(scratch)
+        ! Verify the original variable-length records independently of the sorter.
+        rewind(unit)
+        do j=1,size(labels),stride
+            k = j+stride-1
+            read(unit) bra,ket,length
+            if (any([bra,ket] /= rows(:,j)) .or. length /= stride) error stop "scratch pair header"
+            read(unit) pair_labels(j:k),pair_bits(j:k)
+            if (any(pair_labels(j:k) /= labels(j:k))) error stop "scratch label order"
+            if (any(pair_bits(j:k) /= transfer(values(j:k),[0_int64]))) error stop "scratch weight bits"
+        end do
+        inquire(unit=unit,pos=pos,size=bytes)
+        if (pos /= bytes+1) error stop "trailing scratch data"
+        ! Corrupt the sealed stream independently of the emission histogram.
+        select case (mode)
+        case ("length")
+            write(unit) 1
+        case ("group")
+            write(unit,pos=13) keys(2)
+        case ("zero")
+            write(unit,pos=13) 0
+        case ("partial")
+            ! The second pair claims two terms, but only one follows.
+            write(unit,pos=33) 2
+        end select
+        call sort_transition_angular_coefficients(counts,unit,output,total,.false.,2,3,zero_labels=skipped)
         close(unit)
+        if (total /= count(labels/=0,kind=int64)) error stop "contribution count"
         if (skipped /= count(labels==0,kind=int64)) error stop "zero label count"
         call output%release_unit(sorted)
         call require_stream(output)

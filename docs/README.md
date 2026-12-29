@@ -84,7 +84,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0024 · 按程序与阶段管理内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 分窗 CSC 已投产。[公共预算旁路对照](implemented/design-0048-adaptive-memory-management.md#budget-comparison)和[逐 rank 台账](implemented/design-0048-adaptive-memory-management.md#rank-ledger)已在 Cd AS6 单块核对，保留原授权。跨块、受限资源与选窗待验。见[历史实验去向](plans/plan-0024-adaptive-memory-management.md#8-排序与归并改进计划)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
-| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | A0–A3 与 B 已完成。稳定计数排序通过 A2 逐位验证，仍保留两遍暂存读取。生成时计数、联合生成及 Zn 完整规模验收待做。 |
+| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成至 C1。发射时按轨道对计数，保留按对暂存和单遍回读。C2、C3、联合生成及 Zn 完整规模验收待做。 |
 | [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 已完成第 4.4 节。串行与 OpenMP 共用行变换和顺序提交，34 组逐位对照及提前停止边界通过。第 5 节暂缓。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
@@ -96,6 +96,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [跃迁发射计数与单遍回读](reviews/evidence-0145-transition-emission-counts.md) | Plan 0023-3 C1。保持暂存格式，按 A2 逐位验证并与 B 交替计时。 |
 | [跃迁稳定计数排序](reviews/evidence-0144-transition-stable-sort.md) | Plan 0023-3 B。Ni 串行首次保存含读排序缩短 51.77%，端到端缩短 17.72%。 |
 | [跃迁分段计时与瓶颈](reviews/evidence-0143-transition-a3-profile.md) | Plan 0023-3 A3。A2 的五种缓存状态、配对筛选、两遍暂存回读、查尾和 MPI 等待对照。 |
 | [跃迁 Bessel 修复与 A2 数值基线](reviews/evidence-0142-transition-bessel-a2.md) | 五步回归、独立 Bessel 表及带符号矩阵元与跃迁率对照，记录同布局逐位结果及边界差异。 |

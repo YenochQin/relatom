@@ -4,10 +4,10 @@
 
 ## 算法与接口
 
-- [生成器](../../src/apps/transition/common/transition_angular_generation.f90#L155)按原顺序写出相同的 CSF 对头、标签和权重。首遍从私有流计数，去掉二叉树、查尾、链展开和逆置换。非空块第二遍按发射顺序填充一次分配的初行、末行和权重数组，空块只写原空块头。
-- [计数表](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L26)使用合并轨道数 $m$，按 `(b,a)` 存储。外层初轨道 a，内层末轨道 b。因 $1\le a,b\le m<R$，遍历等价于按 $p=aR+b$ 升序。每格两个 int64，计数转为组末偏移，游标初值为相邻前缀和。每个标签只推进自己的游标，下一项的位置由原先同键项数唯一确定。检查重放越界、各组终点及总数。时间复杂度为 $O(P+N+m^2)$，不依赖相同键的链长。
+- [生成器](https://github.com/YenochQin/relatom/blob/50c148abf65a37acdf4f1928d746943a99734f40/src/apps/transition/common/transition_angular_generation.f90#L155)按原顺序写出相同的 CSF 对头、标签和权重。首遍从私有流计数，去掉二叉树、查尾、链展开和逆置换。非空块第二遍按发射顺序填充一次分配的初行、末行和权重数组，空块只写原空块头。
+- [计数表](https://github.com/YenochQin/relatom/blob/50c148abf65a37acdf4f1928d746943a99734f40/src/apps/transition/common/sort_transition_angular_coefficients.f90#L26)使用合并轨道数 $m$，按 `(b,a)` 存储。外层初轨道 a，内层末轨道 b。因 $1\le a,b\le m<R$，遍历等价于按 $p=aR+b$ 升序。每格两个 int64，计数转为组末偏移，游标初值为相邻前缀和。每个标签只推进自己的游标，下一项的位置由原先同键项数唯一确定。检查重放越界、各组终点及总数。时间复杂度为 $O(P+N+m^2)$，不依赖相同键的链长。
 - 验证标签可表示性、解码范围、[方向映射与共同径向终点](../../src/apps/transition/common/map_merged_orbitals.f90#L39)。允许合并表含单侧缺失的轨道，实际初、末轨道必须在相应侧存在。零标签计数并跳过，零权重保留位型。首遍核对对流长度，写出组长前检查总偏移是否可表示。最终 [TRN--ANG](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 头、组、布局、权重精度及尾部均未改版。
-- 查无实际消费后删去六列旧矩阵元和两个轨道索引数组，清理三个扩容模块及其构建和安装残留。[读者](../../src/apps/transition/common/transition_angular_generation.f90#L260)按 K 复用[标签和 K+1 个偏移](../../src/apps/transition/common/transition_matrix_workspace.f90#L23)。空块保留零哨兵。读端贡献数组仍按原规则倍增，整块容量与内存授权仍受后续计划约束。
+- 查无实际消费后删去六列旧矩阵元和两个轨道索引数组，清理三个扩容模块及其构建和安装残留。[读者](https://github.com/YenochQin/relatom/blob/50c148abf65a37acdf4f1928d746943a99734f40/src/apps/transition/common/transition_angular_generation.f90#L260)按 K 复用[标签和 K+1 个偏移](../../src/apps/transition/common/transition_matrix_workspace.f90#L23)。空块保留零哨兵。读端贡献数组仍按原规则倍增，整块容量与内存授权仍受后续计划约束。
 
 ## 数值与构建复核
 
