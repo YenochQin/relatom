@@ -71,7 +71,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。串行及 MPI 重读已通过合成回归，Cd I 物理验证待实施。 |
+| [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
 | [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
@@ -97,6 +97,8 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Cd I 四模型闭合对照](reviews/evidence-0154-cd-four-model-closure.md) | Plan 0039 第四阶段。两套母集、两核素、12 条精确补项及 138 条极化扩展的小型分组验证和交互项。 |
+| [Cd I 独立芯极化轨道局部检验](reviews/evidence-0153-cd-independent-polarization-orbitals.md) | Plan 0039 第四阶段。小空间联合停止、36 组投影、受保护重读、12 条闭合缺项与大规模验收边界。 |
 | [跃迁 MPI 分片发布与故障恢复](reviews/evidence-0151-transition-shard-publication.md) | Plan 0023-3 E.2。逐多极同步、预算、同一文件句柄、失败重跑及 E.1 对照。 |
 | [跃迁角缓存身份与消费前检查](reviews/evidence-0150-transition-cache-identity.md) | Plan 0023-3 E.1。版本 2 协议、损坏注入、A2 载荷逐位对照与 D1 探测计时。 |
 | [跃迁算符与块目录](reviews/evidence-0149-transition-operator-directory.md) | Plan 0023-3 D1。请求去重、块级选择、A2 数值回归和 C3 配对计时。 |
