@@ -9,11 +9,17 @@ module posix_services
     public :: read_random_identity, open_receipt, publish_receipt, rename_file
     public :: run_shell, change_directory, working_directory, make_directory
 
-    public :: stream_size_limit, stream_stored_size
+    public :: stream_size_limit, stream_stored_size, stream_create_directory
     public :: get_process_id, unlink_file, publish_exclusive, sync_path, try_stream_lock, close_descriptor, check_target
 
     ! Procedure interfaces
     interface
+        function stream_create_directory(path) bind(c) result(status)
+            import c_char, c_int
+            implicit none (type, external)
+            character(kind=c_char), intent(in) :: path(*)
+            integer(c_int) :: status
+        end function
         function stream_stored_size(path,bytes) bind(c) result(status)
             use, intrinsic :: iso_c_binding, only: c_int64_t
             import c_char, c_int

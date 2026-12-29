@@ -70,3 +70,9 @@ int stream_check_target(const char *path)
     if (lstat(path, &st) < 0) return errno == ENOENT ? 0 : errno;
     return S_ISREG(st.st_mode) ? 0 : EINVAL;
 }
+
+/* Claim a fresh private report directory, including against concurrent creators. */
+int stream_create_directory(const char *path)
+{
+    return mkdir(path, 0700) == 0 ? 0 : errno;
+}

@@ -230,6 +230,7 @@ add_subdirectory("src/apps/wavefunction-quality")
 
 if(GRASP_BUILD_SERIAL_APPS)
     add_subdirectory("src/apps/wfn-estimator")
+    add_subdirectory("src/apps/wfn-merge")
 endif()
 
 # Reject stale opt-in requests after the CSFG source and targets were removed.

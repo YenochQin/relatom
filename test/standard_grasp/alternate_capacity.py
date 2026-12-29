@@ -54,6 +54,7 @@ PROCEDURE_SOURCES = (
     "lib/core/binary_stream_publish.f90",
     "lib/core/binary_stream_writer.f90",
     "lib/core/radial_wavefunction_format.f90",
+    "lib/core/radial_orbital_mapping.f90",
     "apps/wfn-estimator/estimate_from_saved_orbitals.f90",
     "lib/core/terminal_output.f90",
     "apps/wfn-estimator/write_initial_wavefunction_summary.f90",

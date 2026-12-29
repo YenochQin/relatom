@@ -1,7 +1,7 @@
 module relatom_version
     implicit none (type, external)
     private
-    public :: write_version
+    public :: write_version, release_version, revision
 
     ! Update this value for each release. The build supplies the Git revision.
     character(*), parameter :: release_version = "0.7.1"
