@@ -9,6 +9,10 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(jj2lsj_parallel_regression PROPERTIES TIMEOUT 180 PROCESSORS 4)
 endif()
 
+add_executable(test.jj2lsj_configurations configurations.f90)
+target_link_libraries_Fortran(test.jj2lsj_configurations PRIVATE jj2lsj_conversion)
+add_test(NAME jj2lsj_configuration_groups COMMAND test.jj2lsj_configurations)
+
 add_executable(test.jj2lsj_ranking ranking.f90)
 target_link_libraries_Fortran(test.jj2lsj_ranking PRIVATE jj2lsj_conversion)
 add_test(NAME jj2lsj_stable_ranking COMMAND test.jj2lsj_ranking)

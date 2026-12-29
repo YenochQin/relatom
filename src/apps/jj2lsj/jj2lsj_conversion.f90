@@ -2320,9 +2320,10 @@ contains
     !          * recursive subroutine  setLS_job_count
     !          * function              setLS_equivalent_csfs
     !
-    subroutine build_ls_basis(retained_csfs)
+    subroutine build_ls_basis(retained_csfs, index_byte_limit)
         ! Module dependencies
         use iso_fortran_env, only: int64
+        use jj2lsj_configurations, only: configuration_groups, index_configurations, shell_occupations
         use atomic_calculation_state,           only: electron_count
         use orbital_csf_basis,           only: orbital_count, orbital_principal_n, orbital_kappa
         use csf_pair_angular_state,             only: core_orbital_count
@@ -2331,12 +2332,17 @@ contains
 
         ! Arguments and local declarations
         integer, intent(in) :: retained_csfs(:)
+        integer(int64), optional, intent(in) :: index_byte_limit
+        type(configuration_groups) :: groups
+        integer(int64) :: budget, total_rows
+        integer :: orbital_shell(orbital_count)
         integer(int64) :: retained_position, earlier_position
         type(nonrelativistic_subshell_label), pointer :: unique_shell_labels(:)
         integer, pointer  :: ls_nl_codes(:), jj_nl_codes(:)
         type(lsj_list)                  :: representative_csfs
         integer :: ls_shell_index, comparison_orbital_index, jj_csf_index, representative_csf_index, next_ls_csf_index
-        integer :: generated_csf_count, basis_action
+        integer(int64) :: generated_csf_count
+        integer :: basis_action
         logical :: is_new_entry, found_parent_minus, found_parent_plus
         integer, pointer :: ls_occupations(:)
         integer, pointer :: shell_two_l(:), shell_two_s(:), coupled_two_l(:), coupled_two_s(:), shell_term_indices(:), &
@@ -2376,6 +2382,7 @@ contains
             found_parent_minus = .false.;  found_parent_plus = .false.
             do comparison_orbital_index = 1, orbital_count, 1
                 if(ls_nl_codes(ls_shell_index) == jj_nl_codes(comparison_orbital_index)) then
+                    orbital_shell(comparison_orbital_index) = ls_shell_index
                     if(orbital_kappa(comparison_orbital_index) > 0) then
                         found_parent_minus = .true.
                         asf_set_ls%csf_set_ls%parent(ls_shell_index)%parent_minus = comparison_orbital_index
@@ -2403,26 +2410,32 @@ contains
                 asf_set_ls%csf_set_ls%parent(ls_shell_index)%parent_plus <= core_orbital_count) &
                 asf_set_ls%csf_set_ls%closed_shell_count = asf_set_ls%csf_set_ls%closed_shell_count+1
         end do
-        ! 3. form the list of "nonequivalent" csfs_jj
-        !    (i.e. csfs_jj different in J,parity, or
-        !     some l's occupation numbers Ni = N_(i+) + N_(i-))
+        ! 3. Group by symmetry and total occupation of each non-core shell.
         allocate(representative_csfs%items(size(retained_csfs)))
-        representative_csfs%list_size = 0
-        do retained_position = 1, size(retained_csfs, kind=int64)
-            jj_csf_index = retained_csfs(retained_position)
-            is_new_entry = .true.
-            ! Compare all earlier retained columns in jj order, just as in the mask scan.
-            do earlier_position = 1, retained_position - 1
-                if (are_ls_csfs_equivalent(jj_csf_index, retained_csfs(earlier_position))) then
-                    is_new_entry = .false.
-                    exit
+        budget = huge(0_int64)
+        if (present(index_byte_limit)) budget = index_byte_limit
+        call index_configurations(retained_csfs, orbital_shell, asf_set_ls%csf_set_ls%shell_count, &
+            asf_set_ls%csf_set_ls%closed_shell_count, budget, representative_csfs%items, &
+            representative_csfs%list_size, groups)
+        if (.not. allocated(groups%occupation)) then
+            ! Use the original search if the optional index cannot be built.
+            representative_csfs%list_size = 0
+            do retained_position = 1, size(retained_csfs, kind=int64)
+                jj_csf_index = retained_csfs(retained_position)
+                is_new_entry = .true.
+                ! Compare all earlier retained columns in jj order, just as in the mask scan.
+                do earlier_position = 1, retained_position - 1
+                    if (are_ls_csfs_equivalent(jj_csf_index, retained_csfs(earlier_position))) then
+                        is_new_entry = .false.
+                        exit
+                    end if
+                end do
+                if (is_new_entry) then
+                    representative_csfs%list_size = representative_csfs%list_size + 1
+                    representative_csfs%items(representative_csfs%list_size) = jj_csf_index
                 end if
             end do
-            if (is_new_entry) then
-                representative_csfs%list_size = representative_csfs%list_size + 1
-                representative_csfs%items(representative_csfs%list_size) = jj_csf_index
-            end if
-        end do
+        end if
         ! 4. for each nonequivalent csf_jj find all the csfs_LS
         !
         !     To avoid the dependency on the number of subshells
@@ -2434,25 +2447,19 @@ contains
         allocate(shell_two_quasispin(asf_set_ls%csf_set_ls%shell_count))
         allocate(shell_term_indices(asf_set_ls%csf_set_ls%shell_count))
         allocate(ls_occupations(asf_set_ls%csf_set_ls%shell_count))
-        ! 4.1 - find the number of csfs_LS
-        asf_set_ls%csf_set_ls%ls_csf_count = 0
-        do representative_list_index=1, representative_csfs%list_size, 1
-            ! set the variable for conviniency ...
-            representative_csf_index = representative_csfs%items(representative_list_index)
-            target_two_j = csf_total_j_code(representative_csf_index)-1
-            ! define the occupation numbers
-            do ls_shell_index = 1, asf_set_ls%csf_set_ls%shell_count, 1
-                ls_occupations(ls_shell_index) = 0
-                do comparison_orbital_index = 1, orbital_count, 1
-                    if(ls_nl_codes(ls_shell_index) == jj_nl_codes(comparison_orbital_index))       &
-                        ls_occupations(ls_shell_index)=ls_occupations(ls_shell_index)+csf_occupation(comparison_orbital_index, &
-                            representative_csf_index)
-                end do  !isubc2
-            end do  !isubc
-            generated_csf_count = 0;    basis_action = 1
+        ! Count rows in first-representative order, including groups with no allowed LS term.
+        total_rows = 0
+        basis_action = 1
+        do representative_list_index = 1, representative_csfs%list_size
+            call select_representative(representative_list_index)
+            generated_csf_count = 0
             call count_ls_basis_jobs(1, generated_csf_count)
-            asf_set_ls%csf_set_ls%ls_csf_count=asf_set_ls%csf_set_ls%ls_csf_count + generated_csf_count
+            if (generated_csf_count > huge(next_ls_csf_index) - total_rows) &
+                error stop "JJ2LSJ LS basis exceeds the row index range"
+            total_rows = total_rows + generated_csf_count
+            if (allocated(groups%row_offset)) groups%row_offset(representative_list_index) = total_rows
         end do
+        asf_set_ls%csf_set_ls%ls_csf_count = int(total_rows)
         ! 4.2 - fill up the csf_LS arrays with the corresponding quantum numbers
         ! 4.2.1  allocate the arrays
         allocate(asf_set_ls%csf_set_ls%csf(asf_set_ls%csf_set_ls%ls_csf_count))
@@ -2467,27 +2474,34 @@ contains
         end do
         ! 4.2.2 - fill them with quantum numbers
         next_ls_csf_index = 0
-        do representative_list_index=1, representative_csfs%list_size, 1
-            ! set the variable for conveniency ...
-            representative_csf_index = representative_csfs%items(representative_list_index)
-            target_two_j = csf_total_j_code(representative_csf_index)-1
-            do ls_shell_index = 1, asf_set_ls%csf_set_ls%shell_count, 1
-                ls_occupations(ls_shell_index)=0
-                do comparison_orbital_index = 1, orbital_count, 1
-                    if(ls_nl_codes(ls_shell_index) == jj_nl_codes(comparison_orbital_index))            &
-                        ls_occupations(ls_shell_index)=ls_occupations(ls_shell_index)+csf_occupation(comparison_orbital_index, &
-                            representative_csf_index)
-                end do  !isubc2
-            end do  !isubc
-            basis_action = 2
+        basis_action = 2
+        do representative_list_index = 1, representative_csfs%list_size
+            call select_representative(representative_list_index)
             call count_ls_basis_jobs(1, generated_csf_count)
+            if (allocated(groups%row_offset)) then
+                if (next_ls_csf_index /= groups%row_offset(representative_list_index)) &
+                    error stop "JJ2LSJ configuration row count changed during LS basis construction"
+            end if
         end do
+        if (next_ls_csf_index /= total_rows) error stop "JJ2LSJ incomplete LS basis"
         deallocate(representative_csfs%items)
         deallocate(ls_nl_codes);  deallocate(jj_nl_codes)
         deallocate(shell_two_quasispin);   deallocate(shell_term_indices);    deallocate(ls_occupations)
         deallocate(shell_two_l);  deallocate(coupled_two_l);  deallocate(shell_two_s)
         deallocate(coupled_two_s)
     contains
+        ! Both recursion passes consume the same full occupation, including closed shells.
+        subroutine select_representative(group)
+            integer, intent(in) :: group
+
+            representative_csf_index = representative_csfs%items(group)
+            target_two_j = csf_total_j_code(representative_csf_index) - 1
+            if (allocated(groups%occupation)) then
+                ls_occupations = groups%occupation(:,group)
+            else
+                call shell_occupations(representative_csf_index, orbital_shell, ls_occupations)
+            end if
+        end subroutine
 
         ! The subroutine defines the "action" of subroutine
         ! setLS_job_count: whether it counts the number
@@ -2502,7 +2516,8 @@ contains
             ! Local declarations
 
             ! Arguments
-            integer :: basis_action, generated_csf_count
+            integer :: basis_action
+            integer(int64) :: generated_csf_count
             if (basis_action == 1) then
                 generated_csf_count = generated_csf_count + 1
             else
@@ -2557,7 +2572,8 @@ contains
             implicit none (type, external)
 
             ! Arguments
-            integer :: shell_index, generated_csf_count
+            integer :: shell_index
+            integer(int64) :: generated_csf_count
 
             ! Local declarations
             type(subshell_term_ls) :: ls_terms(120)

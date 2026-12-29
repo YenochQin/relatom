@@ -51,6 +51,7 @@
         "f2018_mcdhf_source_layout",
         "f2018_mcdhf_source_rejections",
         "jj2lsj_parallel_regression",
+        "jj2lsj_configuration_groups",
         "jj2lsj_stable_ranking",
         "jj2lsj_pointer_defaults",
         "f2018_library_source_style",

@@ -20,6 +20,7 @@ target_link_libraries_Fortran(jj2lsj_thread_kernels PRIVATE spin_angular core re
 
 add_library(jj2lsj_conversion STATIC
     jj2lsj_basis_blocks.f90
+    jj2lsj_configurations.f90
     ls_jj_subshell_terms.f90
     jj2lsj_profile.f90 jj2lsj_postprocessing.f90 jj2lsj_report.f90
     read_mixing_blocks.f90

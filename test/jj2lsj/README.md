@@ -47,7 +47,7 @@ From the suite root with the [configured build](../../AGENTS.md#environment-and-
 
 ```fish
 set build_dir "$PWD/../temp/tests/relatom-gf16"
-cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults
+cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults test.jj2lsj_configurations
 ctest --test-dir "$build_dir" -V -R '^jj2lsj_' --output-on-failure
 ```
 
@@ -70,6 +70,12 @@ The test checks global columns 25, 46 and 72 against the full expansion, and
 checks block-local labels and counts. Other cases cover the joint cutoff at
 equality, an empty mask in the first or a later block, and a root with zero
 retained weight in a nonempty block. These cases do not change the frozen digest.
+
+[`jj2lsj_configuration_groups`](configurations.f90) checks collision resolution,
+first representatives, stable members, closed-shell exclusion from the key,
+partner sums, J and parity, growth and budget fallback. The last synthetic
+case gives the first group no allowed LS row and checks that the next group
+fills row one with the same quantum numbers with and without the index.
 
 The postprocessing regression also checks optional `JJ2LSJ_PROFILE=1`, exact
 reported output sizes, serial versus parallel ASF ranking, and unchanged unique
