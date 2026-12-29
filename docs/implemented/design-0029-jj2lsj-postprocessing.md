@@ -51,10 +51,10 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 | `jj_stdout`、`ls_stdout` | 控制台格式化与输出，含主要成分描述准备 |
 | `label_format`、`label_write` | `.lsj.labels` 的标签字符串准备及记录写入 |
 | `csf_write`、`vector_write` | 可选 `.lsj.csf-list` 和 `.lsj.expansion` 输出 |
-| `unique_read` | 唯一标签各组的文件读回；items 为组内 ASF 数 |
-| `unique_assign_summary` | 唯一标签协调及 `.lsj.unique-labels.summary` 写入 |
+| `unique_read` | 当前块的目录与组分分配、文本读回和读取缓冲释放。items 为块内 ASF 数 |
+| `unique_assign_summary` | 重排暂存的申请与释放、唯一标签协调及 `.lsj.unique-labels.summary` 写入 |
 | `unique_write` | `.lsj.unique-labels` 的最终输出 |
-| `unique_total` | 整个唯一标签过程，包含上述三个子阶段及分配等开销 |
+| `unique_total` | 整个唯一标签过程，包含头部处理、上述三个子阶段和块末目录及组分释放 |
 | `output_flush` | 计时模式中测量输出大小前的缓冲刷新 |
 | `*_bytes` | 已生成的对应输出文件大小，items 为字节数、seconds 为 0 |
 | `total` | 主程序完整墙钟时间，包含诊断开销 |
@@ -77,8 +77,11 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 
 原先的 `ithresh`、LS 枚举、转换核、共同提前停止点和打印阈值保持原算法。
 转换结束后才开始 ASF 排序；排序完成后按原能级顺序执行格式化和输出，
-最后由唯一标签分配例程从 `.lsj.labels` 读回已舍入的数值来协调唯一标签。
-没有绕过原文件精度，也没有让各 ASF 独立抢占唯一标签。
+最后由[唯一标签模块](../../src/apps/jj2lsj/jj2lsj_unique_labels.f90)从 `.lsj.labels` 读回已舍入的数值。
+同块内严格按当前首项权重从大到小选择，并列时先选文件中靠前的能级。标签冲突时，
+下一可用组分移到首位，重新参与块内选择。最终保留获选项在首位，其余项恢复原相对次序。
+[第 5.4 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#unique-workspace)改为按块分配，写完即释放。
+未请求唯一标签时不进入该阶段。
 
 并行排序和转换不重叠，也不建立嵌套线程组。多 ASF 排序沿用转换的最大线程组大小，
 避免主动改变相邻活动并行区的团队大小；有几个 ASF 才有几个排序任务，闲置线程不会增加有效并行度。

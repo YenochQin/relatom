@@ -22,7 +22,8 @@
 
 CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj 耦合的描述符文件对。
 选用非默认设置且允许省略的组分比例为零时，程序写出 CSF 列表和展开。比例大于零时，可分别选择是否写出这两份文件。
-选择唯一标签时，程序写出标签及其摘要。
+选择唯一标签时，程序从已写出的标签文本按块读回舍入后的振幅和权重，逐块写出唯一标签及其摘要。
+[唯一标签工作区](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#unique-workspace)仅在启用该选项时申请，每块最多 10,000 个能级，每级最多 9,999 个组分。
 
 启用 OpenMP 后，程序并行计算 LS 系数行，线程数由 `OMP_NUM_THREADS` 控制。
 单线程、关闭 OpenMP 的构建及 `JJ2LSJ_SERIAL=1` 使用串行直算，逐行计算并立即提交。两种调度共用[行变换和顺序提交逻辑](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)，统一按所有所选根判断停止。
@@ -73,6 +74,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`jj2lsj_postprocessing.f90`](jj2lsj_postprocessing.f90) | 在原 LS 顺序累计 $c_i^2$ 来计算范数，再用稳定的归并排序按权重降序返回索引。权重并列时保留输入次序。并行模式可按能级独立排序。 |
+| [`jj2lsj_unique_labels.f90`](jj2lsj_unique_labels.f90) | 按块读回标签。按当前首项权重分配唯一标签，冲突时将下一可用组分移到首位，重新参与选择。标签、振幅和权重同步移动。 |
 | [`jj2lsj_report.f90`](jj2lsj_report.f90) | 汇总转换选项、行变换后端、权重告警和实际生成的文件。 |
 | [`jj2lsj_profile.f90`](jj2lsj_profile.f90) | 根据环境设置开启性能记录，用 `system_clock` 度量各转换和写文件阶段，记录块、能级、项数或字节数并报告总耗时。 |
 | [`pack_ls_subshell_label.f90`](pack_ls_subshell_label.f90) | 读取子壳层占据、父项和中间耦合，按开壳／满壳规则决定需保留的占据数与标签字段，输出用于能级标记的紧凑字符串。 |

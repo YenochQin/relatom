@@ -84,6 +84,15 @@ and 5. The test selects positions 3 and 1, then exercises the opposite order
 with `--reverse` because the parser sorts input. Empty blocks, invalid root IDs,
 bad offsets, short payloads and positions outside the selected block must fail.
 
+The standalone [unique label tests](check_unique_io.py) compile the production
+[jj2lsj_unique_labels module](../../src/apps/jj2lsj/jj2lsj_unique_labels.f90)
+with runtime checks. They compare both output files, exercise repeated
+collisions, ties, empty groups, nonfinite values, truncated records and the
+10,000-level and 9,999-component limits. The component limit includes a
+lookahead slot in the original 10,000-record budget. On Linux a 64 MiB
+address-space cap allows four separate blocks but must reject the same
+components in one oversized block without silently dropping any of them.
+
 The tests cover default settings, full transformation, 25% maximum omitted norm,
 selected levels in reverse order with skipped blocks, and unique labels. Full
 conversion takes the d-shell convention immediately after the print cutoff.

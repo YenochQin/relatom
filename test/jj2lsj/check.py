@@ -682,6 +682,8 @@ def main() -> None:
             assert all(float(r["seconds"]) >= 0 for r in rows)
             phases = {r["phase"] for r in rows}
             assert "jcoup" not in phases
+            assert not any(phase.startswith("unique_") for phase in phases)
+            assert not list(work.glob("test.mcdhf.lsj.unique-labels*"))
             assert {"csf_read_parse", "mix_read", "mix_release", "transform", "jj_stdout", "ls_rank_wall",
                     "label_format", "label_write"} <= phases
             workers = [int(r["items"]) for r in rows if r["phase"] == "ls_rank_wall"]
