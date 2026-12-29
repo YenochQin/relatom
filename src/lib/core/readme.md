@@ -384,7 +384,9 @@ $$
 闭核的 $q_i=2j_i+1$，其偶宇称因子为 1。沿已占据子壳层连接中间角动量，每步须满足
 $\lvert2K_{\rm prev}-2J_i\rvert\le2K_{\rm new}\le2K_{\rm prev}+2J_i$，且 $2K_{\rm prev}+2J_i-2K_{\rm new}$ 为偶数。Fortran 将总 $2J+1$ 和 $\pi$ 分别写入 `csf_total_j_slot` 和 `csf_parity_slot`，由 `csf_total_j_code` 和 `csf_parity_code` 直接读取。[CSF 量子数查询](csf_quantum_queries.f90)
 
-[`one_electron_csf_filter.f90`](one_electron_csf_filter.f90) 对 $\Delta q_i=q_i^{\rm bra}-q_i^{\rm ket}$ 要求非零差数目为 0 或 2，且 $|\Delta q_i|\le1$。[`two_electron_csf_filter.f90`](two_electron_csf_filter.f90) 要求非零差数目不超过 4，且 $|\Delta q_i|\le2$。[`angular_momentum_triangle.f90`](angular_momentum_triangle.f90) 对传入的 $s_i=2J_i+1$ 检查 $|s_2-s_3|+1\le s_1\le s_2+s_3-1$。
+[`one_electron_csf_filter.f90`](one_electron_csf_filter.f90) 对 $\Delta q_i=q_i^{\rm bra}-q_i^{\rm ket}$ 只接受所有差均为零，或恰有一处 $+1$ 和一处 $-1$。单壳差的绝对值超过 1 或出现第三处差异时立即拒绝。[`two_electron_csf_filter.f90`](two_electron_csf_filter.f90) 要求非零差数目不超过 4，且 $|\Delta q_i|\le2$。[`angular_momentum_triangle.f90`](angular_momentum_triangle.f90) 对传入的 $s_i=2J_i+1$ 检查 $|s_2-s_3|+1\le s_1\le s_2+s_3-1$。
+
+[CSF 对量子数](csf_pair_quantum_numbers.f90)的通用入口 `prepare_csf_pair_quantum_numbers` 不施加单电子筛选。张量入口 `prepare_one_electron_pair` 在检查中保存两侧占据，只有通过后才读取子壳量子数和累计耦合，并把转移轨道对应到活跃链位置。两侧同满的壳进闭壳表，只有一侧满的壳仍在活跃链。串行数组和 MPI 共享描述符使用相同的[成对查询](csf_quantum_queries.f90#L49)。
 
 ## 稀疏矩阵运算与初始本征基
 

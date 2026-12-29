@@ -9,6 +9,7 @@ module csf_quantum_queries
 
     ! Module interface
     private
+    public :: csf_occupation_pair, csf_subshell_code_pair
     public :: csf_occupation, csf_subshell_quantum_code, csf_cumulative_coupling
     public :: csf_parity_code, csf_total_j_code
     public :: bind_shared_csf_descriptors, clear_shared_csf_descriptors
@@ -43,6 +44,34 @@ contains
             csf_occupation = csf_subshell_occupations(subshell_index,csf_index)
         end if
     end function csf_occupation
+
+    ! Fetch both sides through the same storage binding on each visited shell.
+    subroutine csf_occupation_pair(orbital,bra_index,ket_index,bra,ket)
+        integer, intent(in) :: orbital, bra_index, ket_index
+        integer, intent(out) :: bra, ket
+
+        if (associated(shared_csf_occupations)) then
+            bra = shared_csf_occupations(orbital,bra_index)
+            ket = shared_csf_occupations(orbital,ket_index)
+        else
+            bra = csf_subshell_occupations(orbital,bra_index)
+            ket = csf_subshell_occupations(orbital,ket_index)
+        end if
+    end subroutine csf_occupation_pair
+
+    ! Copy the three subshell selectors for both states in one query.
+    subroutine csf_subshell_code_pair(orbital,bra_index,ket_index,bra,ket)
+        integer, intent(in) :: orbital, bra_index, ket_index
+        integer, intent(out) :: bra(3), ket(3)
+
+        if (associated(shared_csf_subshell_codes)) then
+            bra = shared_csf_subshell_codes(orbital,:,bra_index)
+            ket = shared_csf_subshell_codes(orbital,:,ket_index)
+        else
+            bra = csf_subshell_quantum_codes(orbital,:,bra_index)
+            ket = csf_subshell_quantum_codes(orbital,:,ket_index)
+        end if
+    end subroutine csf_subshell_code_pair
 
     ! Selectors 1, 2, and 3 return seniority, w, and subshell 2J+1, respectively.
     integer function csf_subshell_quantum_code(quantum_number_selector, subshell_index, csf_index)

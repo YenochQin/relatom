@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [one_electron_scalar_coefficients.f90](one_electron_scalar_coefficients.f90) | `calculate_one_electron_scalar_coefficients` | 单电子偶标量算符的角向系数 |
 | [one_electron_tensor_coefficients.f90](one_electron_tensor_coefficients.f90) | `calculate_one_electron_tensor_coefficients` | 给定秩 $K$ 和宇称的单电子张量系数 |
+| [one_electron_tensor_coefficients.f90](one_electron_tensor_coefficients.f90) | `calculate_one_electron_tensors` | 同一有序 CSF 对按给定顺序返回多个张量的轨道索引和系数列 |
 | [two_electron_angular_coefficients.f90](two_electron_angular_coefficients.f90) | `calculate_two_electron_angular_coefficients` | 按 CSF 对、四个轨道标签和阶数输出 Coulomb 或 Breit 角向系数 |
 
 $L$ 和 $R$ 分别标记 bra 和 ket。$j$ 是单电子角动量，$J$ 是子壳层项、耦合链节点或整个 CSF 的总角动量，$Q$ 是准自旋。本文使用 $[x]=2x+1$；源码用 `two_j_1` 等整数存储 $2j$，`two_j_plus_one` 存储 $[j]$。活跃子壳层的位置通过 `peel_orbital_indices` 转换为完整轨道表中的编号。
@@ -437,6 +438,10 @@ $$
 
 [单电子标量入口](one_electron_scalar_coefficients.f90)和[一般张量入口](one_electron_tensor_coefficients.f90)
 用 $\sum_s |N_{L,s}-N_{R,s}|$ 识别同占据或单次转移。一般张量要求 $(J_L,K,J_R)$ 能组成三角，并按 `operator_parity` 检查宇称。占据相同的路径把各系数按实际轨道编号写入 `shell_coefficients`；单次转移路径把系数写在第 1 槽，轨道对单独返回。
+
+单阶和多阶入口都经过 `evaluate_rank`。总 J 和宇称选择先于占据扫描，算符宇称 0 表示不筛宇称。首次有阶数通过选择时才准备该 CSF 对。多阶调用的 `ranks` 和 `parities` 逐项对应，两个轨道索引数组的长度均为请求数，系数形状为 `(max_orbitals, size(ranks))`。每列独立清零，异常占据拒绝整个对，子壳三角或重耦合拒绝只使对应系数为零。等占据时仍需检查不同的耦合。计算闭壳贡献时临时插入该壳，返回前恢复有效的活跃链和两侧累计耦合。
+
+准备结果只在本次调用内复用。底层角动量工作区仍为进程内共享状态，不能在同一工作区并发求不同 CSF 对。跃迁应用仍逐多极调用原单阶接口。
 
 对同一个壳层，标量入口的该分支只接受同一 CSF。[标量同壳公式](one_electron_scalar_same_subshell.f90)和[一般张量同壳公式](one_electron_tensor_same_subshell.f90)分别为
 

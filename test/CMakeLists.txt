@@ -25,6 +25,10 @@ add_executable(test.single_subshell_tensor single_subshell_tensor.f90)
 target_link_libraries_Fortran(test.single_subshell_tensor PUBLIC spin_angular core relatom_base)
 add_test(NAME single_subshell_tensor COMMAND test.single_subshell_tensor)
 
+add_executable(test.tensor_pair tensor_pair.f90)
+target_link_libraries_Fortran(test.tensor_pair PRIVATE spin_angular core relatom_base)
+add_test(NAME tensor_pair COMMAND test.tensor_pair)
+
 add_executable(test.shared_grid_capacity shared_grid_capacity.f90)
 target_link_libraries_Fortran(test.shared_grid_capacity PRIVATE rmcdhf_common core relatom_base)
 add_test(NAME shared_grid_capacity COMMAND test.shared_grid_capacity)
