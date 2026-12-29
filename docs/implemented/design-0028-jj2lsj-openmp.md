@@ -10,7 +10,7 @@ suite 修改前基线：`a4661441492e38beb99293182cb9257326d2dcef`。
 锁定导入前的内容。保留原作者与 MIT 许可；此清单不是集成后源码的哈希。
 
 新程序是 `jj2lsj_omp`，读取 `nucleus.nml`、配套的 CSF 描述符和头文件、`name.mix` 或 `name.cimix`。
-交互选项、阈值默认值和文本记录格式延续来源程序。标签及其他文本报告按 MCDHF 或 CI 命名，
+保留默认阈值和文本记录格式。零省略量脚本须按[输入迁移说明](../../src/apps/jj2lsj/README.md#零省略量输入迁移)删除缓存回答。标签及其他文本报告按 MCDHF 或 CI 命名，
 详见[程序输出](../../src/apps/jj2lsj/README.md#可选输出)。
 
 ## 构建与运行
@@ -39,25 +39,23 @@ OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 `OMP_NUM_THREADS=1` 使用保留的串行转换路径；也可设置 `JJ2LSJ_SERIAL=1`
 在不改变线程环境的情况下强制走串行路径，以便同一构建做对照。
 其他 `JJ2LSJ_SERIAL` 值按未启用处理。
-并行路径在每个转换 block 开始时报告最大线程数与每批 LS 行数。
+并行路径报告一次最大线程数，并逐块报告每批 LS 行数。
 不需要用 `mpirun` 启动此程序。
 
 ## 并行与数值契约
 
-实现位于 [jj2lsj_code.f90](../../src/apps/jj2lsj/jj2lsj_conversion.f90)：
+实现位于 [jj2lsj_conversion.f90](../../src/apps/jj2lsj/jj2lsj_conversion.f90)：
 
-- `asf2ls_serial` 保留原来的变换循环，作为单线程及变换文件路径。
+- `transform_asf_to_ls_serial` 保留原来的单线程直接变换循环。
 - `transform_ls_row` 完整计算一行 LS-CSF 的所有所选能级系数。每行保持原来的
   jj-CSF 求和次序、`EPSNEW` 和角动量计算，不引入占据预筛或浮点归约。
-- `asf2ls` 用 OpenMP `parallel do` 动态分配批内各行。批次按原 LS 顺序提交，
+- `transform_asf_to_ls` 用 OpenMP `parallel do` 动态分配批内各行。批次按原 LS 顺序提交，
   按原比较式累积权重并检查 `MINCOMP`；首个满足条件的行之后的预计算结果被丢弃，
   原有零尾部不写入。不同批次之间不提前提交或跨序执行截断判定。
 - 每批最多 256 行，通常为最大线程数的四倍，并将系数缓冲限制在约 8 MiB。
   所选能级、累计权重、标志数组和线程缓存另有小额内存开销。
-- `.lsj.transform.cache` 写入/回读（`ioutT=1/2`）始终回退串行，保持记录及索引顺序。
-  因而这些模式目前不会获得 LS 行计算的 OpenMP 加速。
-- 输入、`setLS` 基生成、排序、标签输出和 `uniquelsj` 都仍为串行。
-  同一 block 的全部所选能级共同决定 `ithresh`，不按能级拆成独立转换。
+- 各省略量均直接计算。输入、LS 基生成、标签输出和唯一标签分配串行执行。
+  同块全部所选能级共用保留掩码，转换后的[稳定排序](design-0029-jj2lsj-postprocessing.md)可按能级并行。
 
 为了隔离历史静态变量，[应用 CMake](../../src/apps/jj2lsj/CMakeLists.txt) 仅在自身目录
 去掉 `-fno-automatic`，GNU 构建加 `-frecursive`。串行控制例程用显式 `SAVE`
@@ -80,6 +78,8 @@ OpenMP 专用对象中的惰性缓存由各线程独占，普通 suite 构建将
 
 ## 已完成验证
 
+下列为 2026-11-02 的历史记录。移除磁盘缓存后的回归见 [Plan 0023-6](../plans/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)。
+
 [回归说明](../../test/jj2lsj/README.md) 和 [测试脚本](../../test/jj2lsj/check.py)
 记录合成输入与预期结果的来源。测试不需要 SCF、RCI、外部 Python 包或集群作业。
 
@@ -87,7 +87,7 @@ OpenMP 专用对象中的惰性缓存由各线程独占，普通 suite 构建将
    覆盖 1/2/4/4 线程配置（4 线程冷启动重复），逐字节比较完整带符号双精度系数及输出文件。
 2. Debug `-g -fcheck=all -fbacktrace` 构建；同一回归，包括 OpenMP 关闭后的串行构建。
 3. 完整变换的独立正交归一检查；默认截断、自定义截断、跨批次、非整批尾部、
-   跳过 block、非顺序选择能级、唯一标签、`.lsj.T` 写入和回读。
+   跳过 block、非顺序选择能级、唯一标签、当时支持的 `.lsj.T` 写入和回读。
 4. 以原始 GRASP 可执行文件对照三个体系 × 四种选择/截断设置，
    `.lsj.lbl/.lsj.c/.lsj.j` 输出一致；默认标签参考保存在测试目录。
 5. 当时的共享库回归包括通过的 `lib9290_quad` 和 `shared_grid_capacity`。

@@ -1,5 +1,5 @@
-/* Independent little-endian decoder for the "strong" transition and "even"
- * identity JJ2LSJ fixtures. Never read a padded C struct from disk. */
+/* Independent little-endian decoder for the "strong" transition fixture.
+ * Never read a padded C struct from disk. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -84,44 +84,11 @@ static void transition(int multipole, int rank) {
     tag("TRN-DONE");
 }
 
-static void jj2lsj(void) {
-    const int rows[] = {16, 8, 22, 6, 16, 4, 10};
-    tag("LSJ-TRAN");
-    basis();
-    CHECK(index32() == 1);
-    CHECK(index32() == 2);
-    CHECK(index32() == 82);
-    CHECK(index32() == 16);
-    CHECK(index32() == 7);
-    for (int b = 0; b < 7; ++b) {
-        CHECK(index32() == b + 1);
-        CHECK(index32() == rows[b]);
-        CHECK(index32() == rows[b]);
-        CHECK(index32() == 2 * b + 1);
-    }
-    for (int b = 0; b < 7; ++b) {
-        CHECK(index32() == b + 1);
-        for (int j = 0; j < rows[b]; ++j) CHECK(index32() == 1);
-        int count = 0;
-        for (int jj = index32(); jj != 0; jj = index32()) {
-            CHECK(jj == count % rows[b] + 1);
-            CHECK(index32() == count / rows[b] + 1);
-            double value = coefficient();
-            CHECK(fabs(value) <= 1.0 + 1e-12);
-            if (b == 0 && count == 0) CHECK(fabs(value - 0.816496580927726) < 1e-12);
-            ++count;
-        }
-        CHECK(count == rows[b] * rows[b]);
-    }
-    tag("LSJ-DONE");
-}
-
 int main(int argc, char **argv) {
-    if (argc != 2 && argc != 4) return EXIT_FAILURE;
+    if (argc != 4) return EXIT_FAILURE;
     input = fopen(argv[1], "rb");
     if (!input) return EXIT_FAILURE;
-    if (argc == 2) jj2lsj();
-    else transition(atoi(argv[2]), atoi(argv[3]));
+    transition(atoi(argv[2]), atoi(argv[3]));
     CHECK(fgetc(input) == EOF && feof(input) && !ferror(input));
     return fclose(input) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,9 +1,8 @@
 # jj2lsj_omp conversion regression
 
-The fixtures are generated, small CSF bases, not atomic calculation results.
-`check.py` creates native four-byte-record-marker GRASP mixing files with
-four-byte integers and eight-byte reals using the Python standard library.
-No solver, generator binary or external Python package is required at test time.
+The tests use synthetic mixing vectors. `check.py` converts the small CSF fixtures
+to V3 descriptors with `rcsfs` and writes matching `CSF--MIX` streams. Put the CLI
+on PATH or set `RCSFS_TEST_CLI` to its absolute path. No atomic solver is required.
 
 The `.c` fixtures were generated and expanded with the suite CSFG tools at base
 revision `a4661441492e38beb99293182cb9257326d2dcef`:
@@ -35,20 +34,28 @@ no tolerance and must be bitwise identical. The even fixture has blocks larger
 than both two- and four-thread batches and exercises partially filled last batches.
 
 The tests cover default settings, full transformation, 25% maximum omitted norm,
-selected levels in reverse order with skipped blocks, marker-free `LSJ-TRAN` stream
-generation/replay, [independent C decoding](../angular_stream.c), and unique labels. Default `.expected.lbl` files were generated
+selected levels in reverse order with skipped blocks, and unique labels. Full
+conversion takes the d-shell convention immediately after the print cutoff.
+Tests reject obsolete cache answers and check that old files stay untouched. Default `.expected.lbl` files were generated
 with the original workspace GRASP executable, whose source snapshot is identified
 in [the provenance manifest](../../docs/reference/jj2lsj/source-manifest.json).
 The `even` and `f3` references omit suffixes for single-subshell terms with a unique
 \((L,S)\) in the given occupation. Repeated terms such as \(4f^3\,{}^2D\) retain their suffixes.
 Source and numerical behavior are described in [the implementation guide](../../docs/implemented/design-0028-jj2lsj-openmp.md).
 
-From the suite root:
+From the suite root with the [configured build](../../AGENTS.md#environment-and-checks)
 
-```sh
-cmake --build build --target jj2lsj_omp test.jj2lsj_coefficients --parallel 4
-ctest --test-dir build -R '^jj2lsj_' --output-on-failure
+```fish
+set build_dir "$PWD/../temp/tests/relatom-gf16"
+cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults
+ctest --test-dir "$build_dir" -V -R '^jj2lsj_' --output-on-failure
 ```
+
+The regression prints a SHA-256 digest of the concatenated scalar `coefficients.raw`
+files, including block headers and zero tails. The order is even, odd, f3, with
+default, full, omitted and selected for each fixture. Compare with the
+[frozen GNU baseline](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)
+under matching build conditions. The digest is diagnostic across toolchains.
 
 Use `-DGRASP_JJ2LSJ_OPENMP=OFF` in a separate build to test the serial-only
 configuration. Debug validation uses `-DCMAKE_Fortran_FLAGS_DEBUG='-g -fcheck=all -fbacktrace'`.

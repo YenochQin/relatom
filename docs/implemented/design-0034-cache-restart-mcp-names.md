@@ -8,7 +8,7 @@
 | 双正交一体角系数 | `S.TB` | `S.biorth.angular.cache` | 校验该侧的描述符摘要、基组尺寸、κ 分组、J 筛选和 rank 布局。 |
 | 辐射跃迁角系数 | `A.B.±nT` | `L.A.B.rtransition.eN.angular.cache` 或 `L.A.B.rtransition.mN.angular.cache` | 保留原路径中的初态名字节数 `L`，例如 `4.left.right.rtransition.e1.angular.cache`。校验有序的基组摘要、电或磁多极算符、J 筛选、现有块头及 rank 布局。 |
 | 同位素位移角系数 | `S.IOB`、`S.ITB` | `S.isotope.one-body.angular.cache`、`S.isotope.two-body.angular.cache` | 校验基组摘要、一体或二体算符、轨道标签基数和筛选阈值。串行和 MPI 共用完整缓存。 |
-| jj–LSJ 变换 | `S.lsj.T` | `S.lsj.transform.cache` | 顺序回读，校验 V3 描述符 SHA-256、d 壳层约定、块元数据、每块实际保留的 jj-CSF 行和完成记录。重新生成旧缓存。 |
+| jj–LSJ 变换 | `S.lsj.T`、`S.lsj.transform.cache` | — | 已移除磁盘缓存。[直接变换](../../src/apps/jj2lsj/README.md#零省略量输入迁移)忽略旧文件。 |
 | 串行 RCI 重启 | — | `S.rci.restart` | 核对 `RCI-SERL` 签名及 V3 基组身份，恢复原自能截止、核模型、哈密顿量选项、网格、径向轨道和稀疏矩阵。 |
 | MPI RCI 重启 | — | `S.rci.rankRRR.restart` | 校验每个分片的 `RCI-DIST` 签名、基组、共同运行标识、自能截止及 rank 布局。 |
 | 串行自旋角系数 | 分通道文件 | `S.spin-angular` | 仅接受 `ANG-CSFS`，由同一状态的 `mcdhf` 读取。 |
@@ -17,7 +17,7 @@
 自 `7b5d81d` 起，每类文件只接受一种布局。迁移基线为 `9004772`，见[Plan 0036 结项验收](../archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)。签名由 8 个 ASCII 字节组成，基组摘要为 64 个小写十六进制 ASCII 字节，无 NUL。整数有符号，实数采用有限 IEEE binary64，固定小端，无 Fortran 记录标记。下文偏移从 0 起算，长度以字节为单位。签名同时标识布局，没有额外的版本号和端序字段。不能通过改名或改写前 8 字节复用旧数据。
 
 - 从旧布局升级时，同步更新 Fortran 应用、离线工具和 `libcsf_descriptor.a`。跨轮矩阵复用依赖新版 [Rust 重启头摘要](../../rust/src/state_file_ffi.rs)。
-- 旧自旋角系数、RCI 检查点和显式变换输入拒读。使用原始描述符、核与轨道输入重新生成。若要保留旧数据，使用不同的目录。
+- 旧自旋角系数和旧 RCI 检查点拒读。使用原始描述符、核与轨道输入重新生成。若要保留旧数据，使用不同的目录。
 - 双正交、跃迁和同位素缓存未命中时按保存选项重算。身份摘要绑定基组和行序，不能替代载荷校验和。
 - [编码](../../src/lib/core/binary_stream_codec.f90)、[写入](../../src/lib/core/binary_stream_writer.f90)和[发布](../../src/lib/core/binary_stream_publish.f90)分开。写端按字节输出。仍按原生数值回读的入口检查实际文件单元，运行库强制交换时请关闭转换。
 - 持久化新文件写到目标同目录，刷新、关闭并校验长度后逐文件发布。固定暂存名在持有非阻塞排他锁时清理。锁文件可长期存在。唯一暂存名包含 PID 和随机值，正常错误路径仅删除本次拥有的暂存。进程被强杀后，不能假定清理代码已经执行。单文件替换不保证整个 MPI 文件集原子更新。对已发布分片必须复核代次。
@@ -54,7 +54,7 @@
 <a id="angular-streams"></a>
 ## 跃迁与 jj–LSJ 二进制流
 
-2026-12-25，基于 `bac84de` 改造。两种文件从偏移 0 开始连续存放字段，无 Fortran 记录标记、对齐填充或字符串终止符。整数默认是小端有符号 int32，系数是小端 IEEE binary64。基组身份是 64 字节十六进制 ASCII。索引从 1 开始，MPI rank 从 0 开始。写端使用小端字节缓冲，原生数值读端拒绝运行库字节交换。C 端按字段解码，不能假定结构体对齐。见[独立 C 读取回归](../../test/angular_stream.c)。
+2026-12-25，基于 `bac84de` 改造。两种文件从偏移 0 开始连续存放字段，无 Fortran 记录标记、对齐填充或字符串终止符。整数默认是小端有符号 int32，系数是小端 IEEE binary64。基组身份是 64 字节十六进制 ASCII。索引从 1 开始，MPI rank 从 0 开始。写端使用小端字节缓冲，原生数值读端拒绝运行库字节交换。C 端按字段解码，不能假定结构体对齐。当前[独立 C 读取回归](../../test/angular_stream.c)只检查跃迁文件。
 
 ### TRN--ANG
 
@@ -73,7 +73,7 @@
 
 ### LSJ-TRAN
 
-[变换缓存](../../src/apps/jj2lsj/jj2lsj_conversion.f90)保留原文件名。显式回读旧 `LSJTRN02` 会报错。重新生成前须移走旧文件，模式 1 对完整暂存使用硬链接独占发布，目标已存在时保留其全部内容。模式 2 严格回读。
+以下为[移除前版本 `4c17207`](https://github.com/YenochQin/relatom/blob/4c17207e985041ebbf9fc39c2e418ca243fca9cc/src/apps/jj2lsj/jj2lsj_conversion.f90#L1688)的历史布局。该版模式 1 通过硬链接独占发布，模式 2 拒绝旧签名 `LSJTRN02`。当前程序不再创建或读取此文件。
 
 | 顺序 | 字段 |
 | --- | --- |

@@ -4,9 +4,9 @@
 用主要的 LSJ 组分标记能级。
 
 程序读取 `nucleus.nml`、`name_desc.parquet`、`name_header.toml` 和 `name.mix` 或 `name.cimix`，
-写出可供 `energy-levels`、`isotope-line-shift` 和跃迁程序读取的 `name.mcdhf.lsj.labels` 或 `name.ci.lsj.labels`。
+写出可供 `energy-levels` 和 `isotope-line-shift` 读取的 `name.mcdhf.lsj.labels` 或 `name.ci.lsj.labels`。
 
-混合块表先供选择，问答后 `[Input]` 汇总所选能级数、阈值、输出和标记约定。`[LS coupling conversion]` 只报告一次行变换后端，逐块报告实际处理行数。权重告警写入 stderr。只读缓存不列入 `[Output]`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+混合块表先供选择，问答后 `[Input]` 汇总所选能级数、阈值、输出和标记约定。`[LS coupling conversion]` 只报告一次行变换后端，逐块报告实际处理行数。权重告警写入 stderr。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 可选输出
 
@@ -25,14 +25,21 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 选择唯一标签时，程序写出标签及其摘要。
 
 启用 OpenMP 后，程序并行计算 LS 系数行，线程数由 `OMP_NUM_THREADS` 控制。
-写入或回读变换文件时使用串行路径。
+单线程及 `JJ2LSJ_SERIAL=1` 使用串行直算。
+
+## 零省略量输入迁移
+
+程序直接计算变换系数，原有 `.lsj.transform.cache`、`.lsj.T` 和暂存文件均留在原处，无需手动清理。
+默认问答及正省略量的问答顺序不变。选择零省略量时，在打印权重阈值后直接输入 d 壳约定
+（`0` 为 seniority，`1` 为 Nielson–Koster）。旧脚本须删掉原创建回答 `y`、回读回答 `n y`
+或直算回答 `n n` 对应的行。残留的缓存回答会在读取约定时触发输入错误。
 
 [能级表程序](../energy-levels/README.md) · [构建与运行选项](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
 
 ## 计算流程
 
 1. 装入描述符中按对称性块排列的 jj 基组与对应混合向量。根据所选能级和组分阈值选取参与构造的 jj CSF，再按壳占据和允许的耦合枚举 LSJ 基。[基组转换控制](jj2lsj_conversion.f90)
-2. 对每个允许的 LSJ–jj 对，从单壳层表取变换元素，并用 9j 重耦合递推组合各壳。对能级 $s$，逐项求 $a_{is}^{\mathrm{LS}}=\sum_j T_{ij}c_{js}^{\mathrm{jj}}$。OpenMP 路径分批计算独立的 LS 行，依原有行序提交结果、累计权重及执行截断。写入或回读 [LSJ-TRAN 变换缓存](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#angular-streams) 的模式走串行计算路径。重新生成前请移走旧版 `.lsj.transform.cache`。[变换与并行顺序](jj2lsj_conversion.f90) · [OpenMP 实现说明](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
+2. 对每个允许的 LSJ–jj 对，从单壳层表取变换元素，并用 9j 重耦合递推组合各壳。对能级 $s$，逐项求 $a_{is}^{\mathrm{LS}}=\sum_j T_{ij}c_{js}^{\mathrm{jj}}$。OpenMP 路径分批计算独立的 LS 行，依原有行序提交结果、累计权重及执行截断。每个变换系数立即用于同块全部选定能级。[变换与并行顺序](jj2lsj_conversion.f90) · [OpenMP 实现说明](../../../docs/implemented/design-0028-jj2lsj-openmp.md)
 3. 逐能级按 $a_{is}^2$ 稳定排序，保留并列组分原有顺序。按输出选项写 LS 与 jj 组分、主导标签，以及经重复标签处理的唯一标签。[组分排序](jj2lsj_postprocessing.f90) · [标签写出](jj2lsj_conversion.f90)
 
 ## 逐文件计算与数据流程
@@ -48,7 +55,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`jj2lsj_conversion.f90`](jj2lsj_conversion.f90) | 逐块筛选 jj 组分并枚举与占据、宇称和 $J$ 相容的 LS CSF。递归结合单壳层系数与 9j 重耦合得到 $T_{ij}$，将 jj 向量变换为 $c_i^{LS}=\sum_j T_{ij}c_j^{jj}$。OpenMP 分批算 LS 行，按原行序累计权重和截断，随后写组分及标签。回读／写变换矩阵的模式走串行路径。 |
+| [`jj2lsj_conversion.f90`](jj2lsj_conversion.f90) | 逐块筛选 jj 组分并枚举与占据、宇称和 $J$ 相容的 LS CSF。递归结合单壳层系数与 9j 重耦合得到 $T_{ij}$，将 jj 向量变换为 $c_i^{LS}=\sum_j T_{ij}c_j^{jj}$。OpenMP 分批算 LS 行，按原行序累计权重和截断，随后写组分及标签。 |
 | [`ls_jj_coefficients_f6.f90`](ls_jj_coefficients_f6.f90) | 存放 $f^6$ 的 LS–jj 变换表。每条记录给出母项和两个 jj 子壳层项的编码以及系数的符号、分子和分母，由转换器查询。 |
 | [`ls_jj_coefficients_f7.f90`](ls_jj_coefficients_f7.f90) | 存放 $f^7$ 半满壳的预计算变换表。查询按母项、子壳层占据与角动量编码选取相应系数。 |
 | [`ls_jj_coefficients_low_j.f90`](ls_jj_coefficients_low_j.f90) | 按总 LSJ 项和两个相对论伙伴子壳层的量子数提供 p、d 及低占据 f 壳的预计算变换记录，供转换器匹配并还原系数。 |

@@ -1,7 +1,5 @@
 ! Transform jj-coupled CSF expansions into LSJ expansions and write spectroscopic labels.
 module jj2lsj_conversion
-    use binary_stream_writer, only: stream_writer, require_stream
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: open_required_file, close_output
     use terminal_output, only: write_line
     use jj2lsj_report, only: conversion_run
@@ -177,23 +175,17 @@ module jj2lsj_conversion
         "R","T","U","V","W","X","Y","Z" ]
     integer, parameter :: max_symmetry_blocks  = 20
     integer, parameter :: max_selected_levels = 100000
-    character(*), private, parameter :: transformation_signature = "LSJ-TRAN", transformation_completion_marker = "LSJ-DONE"
-
     ! Module state
     integer, private :: ls_csf_output_unit = -1
     integer, private :: lsj_label_unit = -1
     integer, private :: ls_expansion_unit = -1
-    integer, private :: transformation_cache_unit = -1
-    type(stream_writer), private :: transformation_writer
     integer, private :: unique_summary_unit = -1
     integer, private :: unique_label_unit = -1
 
 contains
-    ! Parallel rows are committed in the original LS order. The unchanged
-    ! scalar backend remains the reference and handles sequential transformation-cache I/O.
+    ! Commit parallel rows in the same LS order as the scalar reference.
     subroutine transform_asf_to_ls(parity_reference_position,retained_csf_mask,selected_level_count,symmetry_block_index, &
-        & selected_global_levels,first_csf_index, &
-        & last_csf_index,transformation_output_mode,max_threads)
+        selected_global_levels,first_csf_index,last_csf_index,max_threads)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use selected_level_indices, only: active_level_indices
@@ -201,7 +193,7 @@ contains
 
         ! Arguments
         integer, intent(in) :: parity_reference_position, selected_level_count, symmetry_block_index, first_csf_index, &
-            & last_csf_index, transformation_output_mode
+            last_csf_index
         integer, intent(in) :: retained_csf_mask(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
 
         ! Local declarations
@@ -214,10 +206,9 @@ contains
         logical, allocatable :: batch_row_active(:)
         logical :: weight_target_reached
 
-        if (max_threads <= 1 .or. transformation_output_mode /= 0) then
+        if (max_threads <= 1) then
             call transform_asf_to_ls_serial(parity_reference_position,retained_csf_mask,selected_level_count, &
-                & symmetry_block_index,selected_global_levels,first_csf_index, &
-                & last_csf_index,transformation_output_mode)
+                symmetry_block_index,selected_global_levels,first_csf_index,last_csf_index)
             return
         end if
         if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) return
@@ -314,8 +305,7 @@ contains
     ! of LS-coupling CSF.
     !
     subroutine transform_asf_to_ls_serial(parity_reference_position,retained_csf_mask,selected_level_count, &
-        & symmetry_block_index,selected_global_levels,first_csf_index,     &
-        last_csf_index,transformation_output_mode)
+        symmetry_block_index,selected_global_levels,first_csf_index,last_csf_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: int64
@@ -327,12 +317,12 @@ contains
         implicit none (type, external)
 
         ! Arguments and local declarations
-        integer, intent(in) :: parity_reference_position, selected_level_count,symmetry_block_index,transformation_output_mode
+        integer, intent(in) :: parity_reference_position, selected_level_count,symmetry_block_index
         integer, intent(in) :: first_csf_index, last_csf_index
         integer, intent(in) :: retained_csf_mask(:)
         integer, intent(in) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
-        integer      :: jj_csf_index, selection_index, level_index, ls_csf_index, cached_jj_position, cached_ls_csf_index
-        integer      :: weight_target_reached, cache_status
+        integer      :: jj_csf_index, selection_index, level_index, ls_csf_index
+        integer      :: weight_target_reached
         type(csf_progress_reporter) :: progress
         real(real64) :: transformation_coefficient
         real(real64), allocatable :: ls_amplitudes(:), cumulative_weights(:)
@@ -340,8 +330,6 @@ contains
         allocate(ls_amplitudes(selected_level_count), cumulative_weights(selected_level_count))
         cumulative_weights = zero
         csf_count_int64 = csf_count
-        if (transformation_output_mode /= 0) call check_transformation_block(transformation_output_mode, &
-            symmetry_block_index, retained_csf_mask(first_csf_index:last_csf_index))
         do ls_csf_index = 1, asf_set_ls%csf_set_ls%ls_csf_count
             call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
             if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+"       &
@@ -356,22 +344,7 @@ contains
                     if(retained_csf_mask(jj_csf_index) == 1 .and.                        &
                         (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j ==       &
                         csf_total_j_code(jj_csf_index)-1)) then
-                        if(transformation_output_mode <= 1)                                       &
-                            transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-                        if (transformation_output_mode == 1) then
-                            call transformation_writer%append(jj_csf_index-first_csf_index+1)
-                            call transformation_writer%append(ls_csf_index)
-                            call transformation_writer%append(transformation_coefficient)
-                            call require_stream(transformation_writer)
-                        end if
-                        if(transformation_output_mode == 2) then
-                            read(transformation_cache_unit, iostat=cache_status) cached_jj_position, cached_ls_csf_index, &
-                                transformation_coefficient
-                            if (cache_status /= 0) error stop "Incomplete JJ2LSJ transformation cache"
-                            if (.not.ieee_is_finite(transformation_coefficient)) error stop "Nonfinite JJ2LSJ coefficient"
-                            if (cached_jj_position /= jj_csf_index-first_csf_index+1 .or. cached_ls_csf_index /= ls_csf_index) &
-                                error stop "Unexpected coefficient indices in JJ2LSJ transformation cache"
-                        end if
+                        transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
                         do selection_index = 1,selected_level_count
                             level_index = selected_global_levels(symmetry_block_index,selection_index)
                             level_mixing_offset = (level_index-1)*csf_count_int64
@@ -395,15 +368,6 @@ contains
             end if
         end do
         call report_ls_rows(symmetry_block_index, ls_csf_index)
-        ! A zero jj index terminates the variable-length list, including an empty block.
-        if (transformation_output_mode == 1) then
-            call transformation_writer%append(0)
-            call require_stream(transformation_writer)
-        else if (transformation_output_mode == 2) then
-            read(transformation_cache_unit, iostat=cache_status) cached_jj_position
-            if (cache_status /= 0) error stop "Incomplete JJ2LSJ transformation block"
-            if (cached_jj_position /= 0) error stop "Unexpected JJ2LSJ transformation block length"
-        end if
     end subroutine transform_asf_to_ls_serial
 
     ! Only rows committed in scalar order count. Discarded speculative rows are not reported.
@@ -415,24 +379,6 @@ contains
         count = asf_set_ls%csf_set_ls%ls_csf_count
         write(output_unit, "(a,i0,a,i0,a,i0)") "  LS rows processed in block ", block, ": ", min(last_row,count), "/", count
     end subroutine
-
-    subroutine check_transformation_block(transformation_output_mode, symmetry_block_index, retained_block_csf_mask)
-        integer, intent(in) :: transformation_output_mode, symmetry_block_index, retained_block_csf_mask(:)
-        integer :: cache_read_status, cached_block_index
-        integer, allocatable :: cached_csf_mask(:)
-
-        if (transformation_output_mode == 1) then
-            call transformation_writer%append(symmetry_block_index)
-            call transformation_writer%append(retained_block_csf_mask)
-            call require_stream(transformation_writer)
-        else
-            allocate(cached_csf_mask(size(retained_block_csf_mask)))
-            read(transformation_cache_unit, iostat=cache_read_status) cached_block_index, cached_csf_mask
-            if (cache_read_status /= 0) error stop "Incomplete JJ2LSJ transformation block"
-            if (cached_block_index /= symmetry_block_index .or. any(cached_csf_mask /= retained_block_csf_mask)) &
-                error stop "Selected blocks or retained CSFs differ from the JJ2LSJ transformation cache"
-        end if
-    end subroutine check_transformation_block
 
     !     Returns the value of the LS-jj transformation matrix for a given *
     !     set of quantum numbers form an array LS_jj_*_*.
@@ -1399,8 +1345,7 @@ contains
     ! inscreenlev.
     !
     subroutine read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
-        write_csf_list,write_ls_expansion, &
-        write_unique_labels,transformation_output_mode,run)
+        write_csf_list,write_ls_expansion,write_unique_labels,run)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use run_report, only: stage_input
@@ -1425,7 +1370,7 @@ contains
 
         ! Arguments and local declarations
         type(conversion_run), intent(out) :: run
-        integer, intent(out)      :: write_csf_list,write_ls_expansion,write_unique_labels,transformation_output_mode
+        integer, intent(out)      :: write_csf_list,write_ls_expansion,write_unique_labels
         real(real64), intent(out) :: reporting_weight_threshold
         integer, intent(out) :: level_counts_by_block(max_symmetry_blocks)
         integer, intent(out) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
@@ -1490,7 +1435,6 @@ contains
             reporting_weight_threshold = 0.001_real64
             write_csf_list = 0
             write_ls_expansion = 0
-            transformation_output_mode = 0
             do block_index = 1, basis_block_count
                 level_counts_by_block(block_index) = mixing_level_counts_by_block(block_index)
                 if(mixing_level_counts_by_block(block_index) /= 0) then
@@ -1619,33 +1563,17 @@ contains
                     write_ls_expansion = 0
                 end if
             end if
-            if(max_omitted_percent == zero) then
-                write (output_unit,*)                                            &
-                    "Do you need the transformation output file *.lsj.transform.cache?  (y/n)"
-                reply_yes = read_yes_no ()
-                if (reply_yes) then
-                    transformation_output_mode = 1
-                else
-                    write (output_unit,*)                                         &
-                        "Will you use the transformation file *.lsj.transform.cache?  (y/n)"
-                    reply_yes = read_yes_no ()
-                    if (reply_yes) then
-                        transformation_output_mode = 2
-                    else
-                        transformation_output_mode = 0
-                    end if
-                end if
-            else
-                transformation_output_mode = 0
-            end if
             ! 2024
             write (output_unit,*)                                               &
                 "Which convention should be used for d shell identification?"
             write (output_unit,*)                                               &
                 "Seniority notation / Nielson-Koster indexes (0/1)"
             call flush_answer_prompt()
+            d_shell_label_convention = -1
             read (*, *, iostat=io_status) d_shell_label_convention
-            if (io_status /= 0) call fail_input_answer(io_status, "d shell label convention")
+            if (io_status /= 0) call fail_input_answer(io_status, "d shell label convention (0/1)")
+            if (d_shell_label_convention /= 0 .and. d_shell_label_convention /= 1) &
+                call fail_input_answer(0, "d shell label convention (0/1)")
             write (output_unit, "(a)") ""
             ! 2024 end
         end if
@@ -1656,11 +1584,8 @@ contains
             run%unique_labels = unique_label_path
             run%unique_summary = unique_summary_path
         end if
-        if (transformation_output_mode /= 0) run%cache = trim(state_name)//".lsj.transform.cache"
         call run%begin_conversion(state_name, mixing_file_kind == 0, level_counts_by_block(:basis_block_count), &
-            max_omitted_percent, coefficient_threshold, reporting_weight_threshold, d_shell_label_convention, &
-            transformation_output_mode)
-        if (transformation_output_mode /= 0) call open_transformation_cache(run%cache, transformation_output_mode)
+            max_omitted_percent, coefficient_threshold, reporting_weight_threshold, d_shell_label_convention)
         if(write_csf_list == 1) then
             call open_required_file(ls_csf_output_unit, csf_list_path, &
                 action="write", status="unknown", position="rewind")
@@ -1684,83 +1609,6 @@ contains
                 trim(state_name),"  Z = ",nuclear_charge ,"  NEL = ",electron_count,"   NCFG ="! ,asf_set_LS%csf_set_LS%nocsf
         end if
     end subroutine read_ls_conversion_options
-
-    subroutine open_transformation_cache(cache_path, transformation_output_mode)
-        use angular_cache_encoding, only: require_angular_cache_encoding
-        use atomic_calculation_state, only: electron_count
-        use csf_descriptor_reader, only: loaded_csf_basis_id
-        use orbital_csf_basis, only: csf_count, orbital_count
-        use csf_basis_blocks, only: basis_block_count
-        use jj2lsj_basis_blocks, only: mixing_csf_counts_by_block, mixing_level_counts_by_block, &
-            mixing_two_j_by_block
-
-        character(*), intent(in) :: cache_path
-        integer, intent(in) :: transformation_output_mode
-        character(len(transformation_signature)) :: cached_signature
-        character(len(loaded_csf_basis_id)) :: cached_basis_id
-        integer :: cache_io_status, block_index, cached_label_convention, expected_dimensions(4), expected_block_record(4), &
-            cached_metadata(4)
-
-        call require_angular_cache_encoding()
-        expected_dimensions = [electron_count, csf_count, orbital_count, basis_block_count]
-        if (transformation_output_mode == 1) then
-            call transformation_writer%open_staged(cache_path,exclusive_target=.true.)
-            call transformation_writer%append(transformation_signature)
-            call transformation_writer%append(loaded_csf_basis_id)
-            call transformation_writer%append(d_shell_label_convention)
-            call transformation_writer%append(expected_dimensions)
-            call require_stream(transformation_writer,"Cannot create JJ2LSJ transformation cache")
-        else
-            open(newunit=transformation_cache_unit, file=cache_path, form="unformatted", access="stream", &
-                status="old", action="read", &
-                iostat=cache_io_status)
-            if (cache_io_status /= 0) error stop "Cannot open JJ2LSJ transformation cache: "//cache_path
-            call require_angular_cache_encoding(transformation_cache_unit)
-            read(transformation_cache_unit, iostat=cache_io_status) cached_signature, cached_basis_id, &
-                cached_label_convention, cached_metadata
-            if (cache_io_status /= 0) error stop "Invalid JJ2LSJ transformation cache header: "//cache_path
-            if (cached_signature /= transformation_signature) error stop "Unsupported JJ2LSJ transformation cache: "//cache_path
-            if (cached_basis_id /= loaded_csf_basis_id) error stop "JJ2LSJ transformation cache CSF basis differs: "//cache_path
-            if (cached_label_convention /= d_shell_label_convention .or. any(cached_metadata /= expected_dimensions)) &
-                error stop "JJ2LSJ transformation cache convention or dimensions differ: "//cache_path
-        end if
-        do block_index = 1, basis_block_count
-            expected_block_record = [block_index, mixing_csf_counts_by_block(block_index), &
-                mixing_level_counts_by_block(block_index), &
-                mixing_two_j_by_block(block_index)+1]
-            if (transformation_output_mode == 1) then
-                call transformation_writer%append(expected_block_record)
-                call require_stream(transformation_writer)
-            else
-                read(transformation_cache_unit, iostat=cache_io_status) cached_metadata
-                if (cache_io_status /= 0) error stop "Incomplete JJ2LSJ transformation cache directory: "//cache_path
-                if (any(cached_metadata /= expected_block_record)) error stop &
-                    "JJ2LSJ transformation cache block metadata differ: "//cache_path
-            end if
-        end do
-    end subroutine open_transformation_cache
-
-    subroutine close_transformation_cache(transformation_output_mode)
-        use, intrinsic :: iso_fortran_env, only: int64
-        integer(int64) :: next_byte, bytes
-        integer, intent(in) :: transformation_output_mode
-        integer :: cache_read_status
-        character(len(transformation_completion_marker)) :: cached_completion_marker
-
-        if (transformation_output_mode == 1) then
-            call transformation_writer%append(transformation_completion_marker)
-            call transformation_writer%finish_and_publish()
-            call require_stream(transformation_writer,"Cannot create JJ2LSJ transformation cache")
-            return
-        else
-            read(transformation_cache_unit, iostat=cache_read_status) cached_completion_marker
-            if (cache_read_status /= 0) error stop "Missing JJ2LSJ transformation cache completion record"
-            inquire(unit=transformation_cache_unit, pos=next_byte, size=bytes)
-            if (cached_completion_marker /= transformation_completion_marker .or. next_byte-1 /= bytes) error stop &
-                "Unexpected records in JJ2LSJ transformation cache"
-        end if
-        call close_output(transformation_cache_unit, "JJ2LSJ transformation cache unit")
-    end subroutine close_transformation_cache
 
     !     Attempts to interprete the serial level numbers which are given
     !     in record. These level numbers can be given in the format:
@@ -1868,7 +1716,7 @@ contains
         ! Local declarations
         type(conversion_run) :: run
         integer :: jj_csf_index, component_rank, leading_ls_count, j_text_length,symmetry_block_index,write_csf_list, &
-            write_ls_expansion,write_unique_labels,transformation_output_mode
+            write_ls_expansion,write_unique_labels
         integer :: level_index, displayed_jj_count, selection_index, label_length
         integer :: ls_csf_count, displayed_ls_count, wrote_first_level
         integer :: first_csf_index, last_csf_index, ranking_capacity
@@ -1894,8 +1742,7 @@ contains
         allocate(leading_ls_csf_indices(max_selected_levels), leading_level_labels(max_selected_levels))
         reported_sms = zero;   reported_g_j = zero;   reported_ls_g_j = zero;    wrote_first_level = 0
         call read_ls_conversion_options(reporting_weight_threshold,selected_global_levels,level_counts_by_block, &
-            write_csf_list,write_ls_expansion,write_unique_labels, &
-            transformation_output_mode,run)
+            write_csf_list,write_ls_expansion,write_unique_labels,run)
         allocate(retained_csf_mask(csf_count))
         csf_count_int64 = csf_count
         do  symmetry_block_index = 1, basis_block_count
@@ -1991,7 +1838,7 @@ contains
                     call transform_asf_to_ls                                             &
                         (ranked_csf_indices(1),retained_csf_mask,level_counts_by_block(symmetry_block_index), &
                             symmetry_block_index,selected_global_levels,&
-                        first_csf_index,last_csf_index,transformation_output_mode,run%row_threads)
+                        first_csf_index,last_csf_index,run%row_threads)
                     call profile_emit("transform",phase_start,symmetry_block_index)
                     allocate(rankings(level_counts_by_block(symmetry_block_index)))
                     post_worker_count_used=post_worker_count(level_counts_by_block(symmetry_block_index))
@@ -2171,7 +2018,6 @@ contains
             deallocate(rankings)
             call profile_emit("release",phase_start,symmetry_block_index)
         end do
-        if (transformation_output_mode /= 0) call close_transformation_cache(transformation_output_mode)
         deallocate(retained_csf_mask)
         if(write_csf_list == 1) call profile_file_size("csf_bytes",ls_csf_output_unit)
         if (ls_csf_output_unit /= -1) call close_output(ls_csf_output_unit, "JJ2LSJ ls csf output unit")
@@ -2195,7 +2041,7 @@ contains
         ls_expansion_unit = -1
         deallocate(jj_intermediate_two_j)
         call profile_finish()
-        call run%finish_conversion(transformation_output_mode)
+        call run%finish_conversion()
     end subroutine run_ls_coupling_conversion
 
     !     Encording all CSF in LS - coupling.

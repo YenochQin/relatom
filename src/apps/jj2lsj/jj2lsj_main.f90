@@ -25,7 +25,6 @@ program jj2lsj_main
         "  Labels: name.mcdhf.lsj.labels or name.ci.lsj.labels", &
         "  Optional reports use the same name.mcdhf.lsj or name.ci.lsj stem:", &
         "    .csf-list, .expansion, .unique-labels, .unique-labels.summary, .profile.csv", &
-        "  Optional transformation cache for input or output: name.lsj.transform.cache", &
         ""
     write (output_unit, "(a)") startup_rule
     ! Initialize the log-factorial table for angular algebra.

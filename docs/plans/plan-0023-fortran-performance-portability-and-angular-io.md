@@ -478,7 +478,7 @@ Zn-67 连续两次复用的分片核对、同层恢复三项服务器验收已�
 | [0023-3 · 跃迁角系数、带符号振幅与跃迁率](plan-0023-3-transition-angular-storage.md) | transition、transition_phase、transition_mpi | 固定 AS2 输入，直接用稳定计数排序替换树和链表，一次遍历 CSF 对并共享各阶准备工作，按多极类型分写 CSV。改造完成后联合验收 Zn 完整规模 E1。 |
 | [0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](../archive/plan-0023-4-ci-restart-matrix-storage.md) | ci-solver、ci-solver_mpi | 已归档。保留逐行 Stream，暂缓 CSR。跨轮复用由 ML 阶段验证，新签名仅做合成验证。 |
 | [0023-5 · 同位素位移的一体与二体角系数](../archive/plan-0023-5-isotope-angular-storage.md) | isotope、isotope_mpi | 已归档。仅使用 `.isotope` 文件名，暂缓缓存格式迁移和并行读写改造。 |
-| [0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plan-0023-6-jj2lsj-transformation-storage.md) | jj2lsj_omp | 已决定移除磁盘缓存，待实施。冻结直接变换后，分别验证紧凑列、组态分组、结构零判定和共享行内核。 |
+| [0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plan-0023-6-jj2lsj-transformation-storage.md) | jj2lsj_omp | 已冻结直接变换基线并移除磁盘缓存。紧凑列、组态分组、结构零判定和共享行内核尚未实施。 |
 
 五批独立从冻结输入启动。双正交与跃迁仅在联合验收时组合两个版本。先排查和修复局部问题，再按实测选择是否迁移文件。母计划 A–G 和 0023-1 的历史阶段编号各自保留。0023-2 至 0023-6 统一使用下列阶段名称，引用时写计划号和阶段名。0023-3 的 A–I 仅在该子计划内编号。
 

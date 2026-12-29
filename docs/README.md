@@ -58,7 +58,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [design-0013-spin-angular-variable-migration.md](implemented/design-0013-spin-angular-variable-migration.md) | `spin_angular` 变量与常量的逐过程对照，涵盖子壳层位置、角动量编码、张量矩阵元和 Breit 角向系数。 |
 | [design-0025-rlevels.md](implemented/design-0025-rlevels.md) | Suite `energy-levels`（原 `rlevels`）的混合文件输入、LSJ 标签匹配和输出规则。 |
 | [design-0029-jj2lsj-postprocessing.md](implemented/design-0029-jj2lsj-postprocessing.md) | 已实施；2026-11-04 分阶段计时、稳定归并排序及 ASF 排序并行；唯一标签和输出按序执行，跨 block 流水线经计时评估暂缓。 |
-| [design-0028-jj2lsj-openmp.md](implemented/design-0028-jj2lsj-openmp.md) | 已实施；2026-11-02 `jj2lsj_omp` 普通 CSF 的 OpenMP LS 行转换，保留默认提前停止与串行 `.lsj.T`；数值/文件回归及 Debug、无 OpenMP 构建通过；Gd I 真实输入兼容性通过，已有单次性能观测。 |
+| [design-0028-jj2lsj-openmp.md](implemented/design-0028-jj2lsj-openmp.md) | 已实施；2026-11-02 `jj2lsj_omp` 普通 CSF 的 OpenMP LS 行转换，保留默认提前停止和完整直接变换。2026-12-29 已移除磁盘缓存，通过合成回归。Gd I 兼容性和计时为移除前的历史记录。 |
 | [design-0026-radial-density.md](implemented/design-0026-radial-density.md) | 已实施；2026-10-09 新增串行/MPI 自然轨道程序；CSF 分工、矩阵归约、解析小模型及 Ni 对照测试。大规模性能与物理收敛仍待验证。 |
 | [design-0003-shared-grid-parameters.md](implemented/design-0003-shared-grid-parameters.md) | `cal_constants` 经 `grasp_parameters` 转导语义容量名称。网格脚本覆盖 15 个普通网格入口和 2 个 RCI 续算入口，默认径向容量为 590/600。 |
 | [design-0014-davidson-eigensolver-migration.md](implemented/design-0014-davidson-eigensolver-migration.md) | Davidson 求解库的目录、静态库、Fortran 文件、模块和变量命名对照。 |
@@ -85,7 +85,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
 | [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | TRN--ANG 格式已实施，性能改造暂缓。固定 AS2 输入，采用稳定计数排序，一次遍历 CSF 对并共享各阶准备工作，按多极类型分写 CSV，按实测评估分列读取、径向计算和 MPI 归约。最后联合验收 Zn 完整规模 E1。 |
-| [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 已决定移除变换系数磁盘缓存，待实施。保留完整展开，分步验证紧凑索引、组态分组和 OpenMP 行计算。 |
+| [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plans/plan-0023-6-jj2lsj-transformation-storage.md) | 已冻结直算基线并移除磁盘缓存，34 组新旧对照一致。紧凑索引、组态分组和行内核优化待实施。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |

@@ -1,4 +1,4 @@
-"""Native GRASP fixtures: scalar/parallel signed doubles, labels and T replay.
+"""Direct jj–LSJ conversion of synthetic mixing vectors and V3 descriptors.
 
 No atomic solver or external Python package is needed. Synthetic mixing vectors
 are numerical test data, not calculated atomic eigenstates.
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import math
 import os
 import sys
@@ -92,9 +93,8 @@ def input_text(mode: str, unique: bool = False, *, ci: bool = False, state: str 
         head += "n\nn\n2\n2 1\nn\n"
     else:
         head += "n\ny\n"
-    tail = {"write": "y\n", "read": "n\ny\n"}.get(mode, "n\nn\n")
     convention = "0" if mode == "seniority" else "1"
-    return head + "0\n0.001\n" + tail + convention + "\n"
+    return head + "0\n0.001\n" + convention + "\n"
 
 
 def run(executable: Path, work: Path, mode: str, threads: int,
@@ -109,6 +109,7 @@ def run(executable: Path, work: Path, mode: str, threads: int,
     output = result.stdout + result.stderr
     (work / "run.log").write_text(output)
     assert result.returncode == 0, (executable, work.name, mode, threads, result.returncode, output)
+    assert "Transform cache" not in output and ".lsj.transform.cache" not in output
     assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
     stages = re.findall(r"(?m)^\[.*\]$", result.stdout)
     assert stages[:2] == ["[Input]", "[LS coupling conversion]"], stages
@@ -118,7 +119,7 @@ def run(executable: Path, work: Path, mode: str, threads: int,
         assert key in options.split("[Input]")[1]
     assert ("Seniority" if mode == "seniority" else "Nielson-Koster") in options.split("[Input]")[1]
     if "jj2lsj OpenMP:" in conversion:
-        assert not force_serial and threads > 1 and mode not in ("write", "read")
+        assert not force_serial and threads > 1
         assert conversion.count("jj2lsj OpenMP:") == 1
         assert f" jj2lsj OpenMP:\n  max threads       = {threads}\n" in conversion
         batches = re.findall(r"(?m)^  LS rows per batch = ([1-9]\d*)$", conversion)
@@ -135,8 +136,6 @@ def run(executable: Path, work: Path, mode: str, threads: int,
             expected.extend([stem + "unique-labels", stem + "unique-labels.summary"])
         if profile:
             expected.append(stem + "profile.csv")
-        if mode == "write":
-            expected.append(state + ".lsj.transform.cache")
         manifest = conversion.split("[Output]\n")[1].split("\n\n")[0].replace("\n" + " " * 20, "")
         assert [line[20:] for line in manifest.splitlines()] == expected, manifest
         assert all((work / name).is_file() for name in expected)
@@ -164,11 +163,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("coefficients", type=Path)
-    parser.add_argument("--reader", type=Path)
     parser.add_argument("--openmp", type=int, choices=(0, 1), required=True)
     args = parser.parse_args()
     executable = args.executable.resolve()
     coefficients = args.coefficients.resolve()
+    # Report the scalar reference separately from within-build thread comparisons.
+    direct_digest = hashlib.sha256()
     comparisons = 0
     truncated = False
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
@@ -236,6 +236,7 @@ def main() -> None:
                 run(coefficients, scalar, mode, 4, force_serial=True)
                 expected = (scalar / "coefficients.raw").read_bytes()
                 assert expected
+                direct_digest.update(expected)
                 parsed = vectors(expected)
                 assert all(math.isfinite(x) for b in parsed for v in b for x in v)
                 if mode == "full":
@@ -267,7 +268,6 @@ def main() -> None:
                     comparisons += 1
         assert truncated, "Fixture did not exercise early truncation with a zero LS tail"
 
-        # The stream cache must be deterministic and replayable with different thread counts.
         work = root / "long-csf"
         prepare(work, "nine-shells", identity=True)
         output = run(executable, work, "full", 2)
@@ -287,59 +287,40 @@ def main() -> None:
         assert "Warning [LS coupling conversion] Absolute weight sum below 0.998, level = 2" in output
         assert "sum of weights in LSJ =" in output and "Attention!!!" not in output
 
-        work = root / "cache-reports"
+        # Old zero-omission answer files must fail before any reports are opened.
+        work = root / "invalid-answers"
         prepare(work, "even", identity=True)
         for answers in ("test\nn\nn\nn\nn\n99\n", "test\nn\nn\nn\ny\nbad\n"):
             failed = subprocess.run([executable], cwd=work, input=answers, text=True, capture_output=True,
                                     timeout=30, check=False)
             assert failed.returncode != 0 and "Error [Input]" in failed.stderr, failed
             assert "[Output]" not in failed.stdout and "[Input]" not in failed.stdout
-        run(executable, work, "write", 4)
-        cache = (work / "test.lsj.transform.cache").read_bytes()
-        run(executable, work, "read", 4)
-        assert (work / "test.lsj.transform.cache").read_bytes() == cache
-        run(executable, work, "default", 4)  # Old reports and cache must not appear in this manifest.
+        prefix = "test\nn\nn\nn\ny\n0\n0.001\n"
+        for tail in ("y\n1\n", "n\ny\n1\n", "n\nn\n1\n", "2\n", "/\n"):
+            failed = subprocess.run([executable], cwd=work, input=prefix + tail, text=True, capture_output=True,
+                                    timeout=30, check=False)
+            assert failed.returncode != 0 and "Error [Input]" in failed.stderr, failed
+            assert "d shell label convention" in failed.stderr and "[Output]" not in failed.stdout
+            assert not list(work.glob("test.*lsj.*"))
 
-        for threads in (1, 4):
-            work = root / f"transformation-{threads}"
+        # A previous run's cache, including a damaged or staged file, is never an input or output.
+        for scenario, payload in (("clean", None), ("old", b"LSJ-TRANlegacyLSJ-DONE"), ("damaged", b"LSJ-")):
+            work = root / scenario
             prepare(work, "even", identity=True)
-            output = run(coefficients, work, "write", threads)
-            assert "jj2lsj OpenMP:" not in output
-            expected = (work / "coefficients.raw").read_bytes()
-            transformation = (work / "test.lsj.transform.cache").read_bytes()
-            run(coefficients, work, "read", threads)
-            assert (work / "coefficients.raw").read_bytes() == expected
-            assert (work / "test.lsj.transform.cache").read_bytes() == transformation
-            if threads == 1:
-                scalar_transformation = transformation
+            previous = {}
+            if payload is not None:
+                for suffix in ("T", "transform.cache", "transform.cache.part123"):
+                    path = work / f"test.lsj.{suffix}"
+                    path.write_bytes(payload)
+                    previous[path.name] = payload
+            run(executable, work, "full", 4)
+            reports = {p.name: p.read_bytes() for p in work.glob("test.mcdhf.lsj.*")}
+            if payload is None:
+                clean_reports = reports
             else:
-                assert transformation == scalar_transformation
-
-        cache = work / "test.lsj.transform.cache"
-        if args.reader:
-            subprocess.run([args.reader, cache], check=True)
-        assert transformation.startswith(b"LSJ-TRAN") and transformation.endswith(b"LSJ-DONE")
-        duplicate = subprocess.run([str(coefficients)], cwd=work, input=input_text("write"), text=True,
-                                   capture_output=True, timeout=30, check=False)
-        assert duplicate.returncode != 0 and "Cannot create JJ2LSJ" in duplicate.stderr
-        assert cache.read_bytes() == transformation
-        assert not list(work.glob("*.cache.part*"))
-        digest_offset = len(b"LSJ-TRAN")
-        assert set(transformation[digest_offset:digest_offset+64]) <= set(b"0123456789abcdef")
-        first_digit = b"a" if transformation[digest_offset:digest_offset+1] != b"a" else b"b"
-        foreign = transformation[:digest_offset] + first_digit + transformation[digest_offset+1:]
-        for payload, diagnostic in [
-            (foreign, "transformation cache CSF basis differs"),
-            (transformation[:280] + struct.pack("<d", float("nan")) + transformation[288:], "Nonfinite JJ2LSJ"),
-            (struct.pack("<I", 92) + b"LSJTRN02" + transformation[8:], "Unsupported JJ2LSJ"),
-            (transformation + b"x", "Unexpected records"),
-            (transformation[:-12] + struct.pack("<i", 1) + transformation[-8:], "Unexpected JJ2LSJ transformation block length"),
-            (transformation[:-8], "Missing JJ2LSJ transformation cache completion record"),
-        ]:
-            cache.write_bytes(payload)
-            result = subprocess.run([str(coefficients)], cwd=work, input=input_text("read"), text=True,
-                                    capture_output=True, timeout=30, check=False)
-            assert result.returncode != 0 and diagnostic in result.stderr, result.stdout + result.stderr
+                assert reports == clean_reports
+            run(executable, work, "default", 4)  # Omit stale optional reports from the manifest.
+            assert {p.name: p.read_bytes() for p in work.glob("test.lsj.*")} == previous
 
         # The same state can retain both sets of optional reports.
         work = root / "mcdhf-and-ci"
@@ -406,7 +387,8 @@ def main() -> None:
             workers = [int(r["items"]) for r in rows if r["phase"] == "ls_rank_wall"]
             assert max(workers) == (1 if single_post or not args.openmp else 4)
         assert not list((root / "even-full-scalar").glob("*.profile.csv"))
-    print(f"{comparisons} signed-double/file comparisons; orthonormality, truncation, T replay and unique labels passed")
+    print(f"Direct coefficient SHA-256 = {direct_digest.hexdigest()}")
+    print(f"{comparisons} signed-double/file comparisons; orthonormality, truncation, direct input and unique labels passed")
 
 
 if __name__ == "__main__":
