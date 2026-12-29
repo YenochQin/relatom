@@ -18,19 +18,17 @@ contains
     subroutine begin_transition_report(report, pair, names)
         use biorthogonal_state_files, only: biorthogonal_pair, report_pair_inputs
         use run_report, only: terminal_report, stage_transition
-        use transition_matrix_workspace, only: requested_multipole_codes, requested_multipole_count
-        use transition_off_diagonal_flags, only: different_j_only
+        use transition_multipoles, only: requests
         type(terminal_report), intent(inout) :: report
         type(biorthogonal_pair), intent(in) :: pair
         character(*), intent(in) :: names(2)
-        integer :: i, code
+        integer :: i
         character(48) :: label
 
         call report_pair_inputs(report, pair, names, include_transformed=.true.)
-        do i = 1, requested_multipole_count
-            code = requested_multipole_codes(i)
-            write(label, "(a,i0)") merge("E", "M", sign(1,code) == (-1)**abs(code)), abs(code)
-            if (different_j_only(code)) label = trim(label)//" (different J only)"
+        do i = 1, size(requests)
+            label = requests(i)%name
+            if (requests(i)%different_j) label = trim(label)//" (different J only)"
             call report%field("Multipole", label)
         end do
         call report%stage(stage_transition)

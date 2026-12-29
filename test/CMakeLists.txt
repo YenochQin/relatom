@@ -109,6 +109,17 @@ add_executable(test.transition_bessel transition_bessel.f90)
 target_link_libraries_Fortran(test.transition_bessel PRIVATE transition_common relatom_base)
 add_test(NAME transition_bessel COMMAND test.transition_bessel)
 
+add_executable(test.transition_directory transition_directory.f90)
+target_link_libraries_Fortran(test.transition_directory PRIVATE transition_common core relatom_base)
+add_test(NAME transition_directory COMMAND test.transition_directory)
+foreach(case IN ITEMS interior partition count digest)
+    add_test(NAME transition_directory_bad_${case} COMMAND test.transition_directory ${case})
+endforeach()
+set_tests_properties(transition_directory_bad_interior PROPERTIES PASS_REGULAR_EXPRESSION "Mixing block J mismatch")
+set_tests_properties(transition_directory_bad_partition PROPERTIES PASS_REGULAR_EXPRESSION "Invalid mixing block partition")
+set_tests_properties(transition_directory_bad_count transition_directory_bad_digest PROPERTIES
+    PASS_REGULAR_EXPRESSION "Mixing dimensions or digest")
+
 add_executable(test.transition_sort transition_sort.f90)
 target_link_libraries_Fortran(test.transition_sort PRIVATE transition_common core relatom_base)
 add_test(NAME transition_sort COMMAND test.transition_sort)

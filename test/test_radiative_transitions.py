@@ -435,10 +435,19 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
                 failure="Invalid state name")
     assert {path: path.read_bytes() for path in work.glob("*.transition*")} == reports
 
-    # E3 has the correct parity for s -> p but violates the J triangle.
-    execute(binary, work, "y\nn\nleft\nright\nE3\n", launcher, native=True)
+    # A forbidden request must not replace an earlier CSV or probe an old shard.
     report = work / ("left.right" + report_suffix)
-    assert not read_lines(report, False, signed)
+    saved = report.read_bytes(), report.stat().st_mtime_ns
+    for shard in caches:
+        shard.with_name(shard.name.replace(".e1.", ".e3.")).write_bytes(b"historical")
+    before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in work.rglob("*.angular.cache")}
+    execute(binary, work, "y\nn\nleft\nright\nE3,E3\n", launcher, native=False)
+    stdout = (work / (binary.name + ".stdout")).read_text()
+    assert stdout.count("Skipping E3 for left -> right: forbidden by parity or J triangle") == 1
+    assert "[Output]" not in stdout and " angular coefficients sorted" not in stdout
+    assert not (work / (binary.name + ".stderr")).read_text().strip()
+    assert saved == (report.read_bytes(), report.stat().st_mtime_ns)
+    assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in work.rglob("*.angular.cache")}
     for cache in work.rglob("4.left.right.rtransition.*.angular.cache"):
         cache.unlink()
     execute(
@@ -503,6 +512,30 @@ def bessel_boundary_lines(work: Path, binary: Path) -> None:
             assert line.element is not None
             close(line.element, element)
             close(line.rate, rate)
+
+
+def selection(work: Path, binary: Path, launcher: list[str]) -> None:
+    # right contains one J=3/2 odd level. M1 and E2 are individually allowed,
+    # but the different-J option removes both. E1 fails parity alone.
+    fixture(work, "strong")
+    prefix = "y\nn\nright\nright\n"
+    execute(binary, work, prefix + "E1 M1 E2 E1\ny\ny\n", launcher, native=False)
+    stdout = (work / (binary.name + ".stdout")).read_text()
+    assert stdout.count("Skipping E1 for right -> right: forbidden by parity or J triangle") == 1
+    for label in ("M1", "E2"):
+        assert stdout.count(f"Skipping {label} for right -> right: excluded by the different-J option") == 1
+    assert "[Output]" not in stdout and not (work / (binary.name + ".stderr")).read_text().strip()
+    assert not list(work.rglob("*.angular.cache")) and not list(work.glob("*.csv"))
+
+    # An allowed zero-gap block still produces a header, even with an empty MPI rank.
+    execute(binary, work, prefix + "E1;M1;M1\nn\n", launcher, native=True)
+    stdout = (work / (binary.name + ".stdout")).read_text()
+    assert stdout.count("Skipping E1 ") == stdout.count("Transition M1 angular coefficients sorted") == 1
+    assert not list(work.rglob("*.e1.angular.cache"))
+    assert len(list(work.rglob("*.m1.angular.cache"))) == (2 if launcher else 1)
+    report, = work.glob("*.csv")
+    assert len(report.read_text().splitlines()) == 1
+    assert not read_report(report, binary.name == "transition_phase")
 
 
 def higher_multipoles(work: Path, binary: Path, launcher: list[str]) -> None:
@@ -623,6 +656,23 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
         close(line.strength, element**2)
         if signed:
             close(line.element, element)
+    # Retry the entire invalid line, ignore duplicates, and preserve the next grid answer.
+    # End the first record at column 256 and the valid record beyond it.
+    invalid = "M1," + " " * 251 + "E0\nM0\nE10\n"
+    requests = "E2;" + " " * 265 + "M1,E2 M1"
+    options = f"n\nn\nn\n{state}\n{state}\nn\n{invalid}{requests}\ny\nn\nn\n"
+    execute(binary, work, options, launcher, native=True)
+    stdout = (work / (binary.name + ".stdout")).read_text()
+    assert (work / (binary.name + ".stderr")).read_text().count("Reenter the list") == 3
+    assert stdout.count("E2 transitions only") == stdout.count("M1 transitions only") == 1
+    assert stdout.index("E2 transitions only") < stdout.index("M1 transitions only")
+    assert read_report(report, signed) == {
+        key: value for key, value in lines.items() if key[2] == "M1" or key[0].j != key[1].j
+    }
+    with report.open(newline="") as stream:
+        order = [row["transition_type"] for row in csv.DictReader(stream)]
+    assert order == sorted(order) and set(order) == {"M1", "E2"}
+
     # Reuse the filenames and change both angular selections. The reference
     # for this run consists exactly of the unequal-J rows from the first run.
     execute(binary, work, f"y\nn\n{state}\n{state}\nM1,E2\ny\ny\n", launcher, native=True)
@@ -637,15 +687,31 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
     directory_count_offset = struct.calcsize("<8s2q")
     zero_blocks = bytearray(payload)
     struct.pack_into("<q", zero_blocks, directory_count_offset, 0)
+
+    def patched(offset: int, value: int) -> bytes:
+        raw = bytearray(payload)
+        struct.pack_into("<q", raw, offset, value)
+        return bytes(raw)
+
+    ci_report = work / report.name.replace(".mcdhf.", ".ci.")
+    ci_report.write_bytes(b"prior report")
+    before = {p: p.read_bytes() for p in work.rglob("*.angular.cache")}
     for malformed, message in (
         (zero_blocks, "Invalid mixing stream counts"),
+        (patched(8, 27), "Mixing dimensions"),
+        (patched(16, 1), "Mixing dimensions"),
+        (patched(112, 2), "Mixing block J mismatch"),
+        (patched(120, -1), "Mixing block parity mismatch"),
+        (patched(128, 0), "Invalid mixing block directory entry"),
+        (patched(136, 0), "Invalid mixing block directory entry"),
         (payload[:112], "Truncated mixing block directory or level table"),
     ):
         ci_mix.write_bytes(malformed)
         execute(binary, work, ci_answers, launcher, native=True, failure=message)
+        assert ci_report.read_bytes() == b"prior report"
+        assert before == {p: p.read_bytes() for p in work.rglob("*.angular.cache")}
     ci_mix.write_bytes(payload)
     execute(binary, work, ci_answers, launcher, native=True)
-    ci_report = work / report.name.replace(".mcdhf.", ".ci.")
     assert read_report(ci_report, signed) == lines
     assert not ci_report.with_suffix("").exists()
     assert not ci_report.with_suffix(".lsj").exists()
@@ -703,6 +769,7 @@ def main() -> None:
         regression(root, args.binary.resolve(), launcher, args.reader)
         check_small_gap(root / "small-gap", args.binary.resolve(), launcher)
         nickel(root / "ni", args.binary.resolve(), launcher)
+        selection(root / "selection", args.binary.resolve(), launcher)
         higher_multipoles(root / "multipoles", args.binary.resolve(), launcher)
         if args.binary.name == "transition_phase":
             bessel_boundary_lines(root / "bessel", args.binary.resolve())

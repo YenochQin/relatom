@@ -35,7 +35,7 @@ function(retire_transition_modules)
     )
     retire_fortran_modules("transition_common"
         resize_transition_label_arrays_interface resize_transition_coefficient_arrays_interface
-        resize_transition_matrix_arrays_interface
+        resize_transition_matrix_arrays_interface transition_off_diagonal_flags
         write_lsj_transition_probability_interface load_final_lsj_labels_interface load_initial_lsj_labels_interface
         transition_input_summary transition_lsj_label_reader transition_lsj_labels transition_lsj_probability
         transition_spectral_format check_transition_mixing_coefficients_interface

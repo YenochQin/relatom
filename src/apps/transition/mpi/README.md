@@ -4,12 +4,14 @@
 能量、跃迁率、振子强度和线强度。
 
 程序读取 `nucleus.nml`、初态和末态的描述符文件对，以及 `biorth/<初态>/<末态>/<mcdhf|ci>/` 中的两侧轨道和混合流。同态时直接读取原始 `.wfn` 与 `.mix` 或 `.cimix`。
-rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。
+存在有效多极时，rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。
 [常规跃迁表格式](../README.md#跃迁-csv) · [路径与校验规则](../../../../docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)
 
 [并行双正交变换程序](../../biorthtransform/mpi/README.md) · [串行跃迁程序](../README.md)
 
 `[Transition]` 的共享进度由 rank 0 打印。`[Output]` 列出跃迁 CSV。写出缓存时按进程目录列分片模板，部分重建另列 `Shards written`。[终端阶段与清单](../../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
+[多极输入和跳过规则](../README.md#multipole-selection)同普通入口。rank 0 解析完整请求并广播去重列表和选项。各 rank 在探测缓存前核对逐类型选择结果，只有 rank 0 报告跳过原因。没有本地行的 rank 仍参与有效类型的归约。
 
 ## 计算流程
 

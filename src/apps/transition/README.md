@@ -12,6 +12,13 @@
 
 `[Transition]` 按多极和块对报告进度。`[Output]` 列出跃迁 CSV，完整命中角缓存时不列缓存路径。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
+<a id="multipole-selection"></a>
+## 多极请求与选择定则
+
+三个入口使用[同一解析器](common/transition_multipoles.f90)。每项写大写 E 或 M 加一位 1–9 的数字，空格、逗号和分号均可分隔。输入整行后按首次出现顺序去重。批处理脚本只需给每个出现的 M1、E2 各提供一次异 J 答案，顺序与首次出现一致。例如 `E2;M1 E2` 先回答 E2，再回答 M1。
+
+程序在探测角缓存或打开 CSV 前核对两侧混合文件和基组。[块目录](common/transition_basis_blocks.f90)根据总 J 三角条件、算符宇称和异 J 答案确定允许的块对。仍按多极逐个生成和收缩。某类型没有允许块对时，终端报告一次选择定则禁戒或选项筛空，保留该类型历史缓存。全部跳过时成功结束，不创建或覆盖 CSV。目录中的已有 CSV 可能属于上次运行。存在允许块对但没有谱线通过能隙或跃迁率筛选时，本轮 CSV 只有表头。
+
 ## 跃迁 CSV
 
 唯一的跃迁参数文件是 `A.B.mcdhf.transition.csv` 或 `A.B.ci.transition.csv`。列名和顺序与 RelAtom Kit 的

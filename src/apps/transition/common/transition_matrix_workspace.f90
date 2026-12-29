@@ -14,7 +14,6 @@ module transition_matrix_workspace
     integer :: transition_integral_count
     integer, allocatable :: transition_integral_coefficient_offsets(:), packed_transition_integral_labels(:)
     integer :: requested_multipole_count
-    integer, allocatable :: requested_multipole_codes(:)
     logical :: transition_option_flags(10)
     integer :: initial_mixing_unit, final_mixing_unit
 contains
@@ -32,12 +31,4 @@ contains
         allocate(packed_transition_integral_labels(groups), transition_integral_coefficient_offsets(groups+1), stat=status)
     end subroutine reserve_transition_groups
 
-    subroutine resize_multipole_codes(new_size, used)
-        integer, intent(in) :: new_size, used
-        integer, allocatable :: resized(:)
-
-        allocate(resized(new_size))
-        if (used > 0) resized(:used) = requested_multipole_codes(:used)
-        call move_alloc(resized, requested_multipole_codes)
-    end subroutine resize_multipole_codes
 end module transition_matrix_workspace

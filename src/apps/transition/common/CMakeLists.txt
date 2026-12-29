@@ -2,7 +2,7 @@ add_library(transition_common STATIC
     transition_basis_blocks.f90
     transition_bessel_workspace.f90
     transition_matrix_workspace.f90
-    transition_off_diagonal_flags.f90
+    transition_multipoles.f90
     radiative_line_strengths.f90
     transition_angular_generation.f90
     transition_csf_contraction.f90

@@ -5,32 +5,39 @@ module transition_strengths
     ! Module interface
     private
     public :: calculate_oscillator_strengths
+
+    abstract interface
+        subroutine confirm_selection(selection)
+            implicit none (type, external)
+            integer, intent(in) :: selection(:)
+        end subroutine confirm_selection
+    end interface
 contains
 
     ! Traverse angular and mixing records in the same multipole and block-pair order.
     subroutine calculate_oscillator_strengths(report, name, paths, signed_elements, process_layout, &
-        reduce_amplitudes, report_directory, reduce_angular_counts)
+        reduce_amplitudes, report_directory, reduce_angular_counts, confirm)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
         use calculation_state_files, only: state_files
         use run_report, only: terminal_report
         use biorthogonal_state_files, only: report_cache_output
-        use transition_angular_generation, only: transition_cache_result
+        use transition_multipoles, only: requests
         use mixing_file_format, only: mixing_file
         use transition_basis_blocks, only: transition_csf_basis_ids
-        use transition_basis_blocks, only: initial_transition_block_count, final_transition_block_count
-        use atomic_calculation_state, only: electron_count
+        use transition_basis_blocks, only: block_directory, multipole_run, build_directory, select_blocks, &
+            active, forbidden, excluded_by_option
         use calculation_input_defaults, only: input_mixing_file_kind
         use eigenstate_expansions, only: final_shifted_eigenvalues, initial_shifted_eigenvalues, &
             final_csf_mixing_coefficients, initial_csf_mixing_coefficients
         use transition_matrix_workspace, only: transition_coefficient_capacity, &
             transition_angular_coefficients, &
             transition_bra_csf_indices, transition_ket_csf_indices, transition_integral_coefficient_offsets, &
-            packed_transition_integral_labels, requested_multipole_count, requested_multipole_codes
+            packed_transition_integral_labels, requested_multipole_count, &
+            transition_multipole_rank, transition_multipole_type
         use selected_level_indices, only: final_level_indices, initial_level_indices
         use level_symmetry_metadata, only: final_level_parity_signs, initial_level_parity_signs, final_level_two_j_plus_one, &
             initial_level_two_j_plus_one
-        use transition_off_diagonal_flags, only: different_j_only
 
         ! Procedure interfaces
         use resize_transition_integral_arrays_interface, only: resize_transition_integral_arrays
@@ -48,68 +55,73 @@ contains
         integer, intent(in), optional :: process_layout(2)
         procedure(sum_amplitudes), optional :: reduce_amplitudes
         procedure(sum_angular_sort_counts), optional :: reduce_angular_counts
+        procedure(confirm_selection), optional :: confirm
         character(*), intent(in), optional :: report_directory
 
         logical, intent(in) :: signed_elements
 
         ! Local declarations
         type(mixing_file) :: initial_mixing, final_mixing
-        type(transition_cache_result), allocatable :: caches(:)
+        type(block_directory) :: blocks
+        type(multipole_run), allocatable :: runs(:)
         character(:), allocatable :: csv_path
         type(state_files), intent(in) :: paths(2)
-        integer :: transition_type_index, transition_angular_unit, initial_csf_count, initial_orbital_count, &
-            operator_parity, initial_block_index, final_csf_count, final_orbital_count, final_block_index
-        logical :: unequal_j, same_initial_and_final_state, report_here
+        integer :: k, initial_block_index, final_block_index
+        logical :: same_initial_and_final_state, report_here
+
         same_initial_and_final_state = name(1) == name(2)
         report_here = .true.
         if (present(process_layout)) report_here = process_layout(2) == 0
+        call open_transition_mixing_pair(initial_mixing,final_mixing,paths,transition_csf_basis_ids, &
+            same_initial_and_final_state)
+        call build_directory(initial_mixing,final_mixing,blocks)
+        ! Keep the existing cache header field tied to the unique request list.
+        requested_multipole_count = size(requests)
+        allocate(runs(requested_multipole_count))
+        do k = 1,size(requests)
+            call select_blocks(requests(k),blocks,runs(k))
+        end do
+        if (present(confirm)) call confirm(runs%selection)
+        if (report_here) then
+            call report_dimensions("initial",initial_mixing)
+            call report_dimensions("final",final_mixing)
+            do k = 1,size(requests)
+                select case (runs(k)%selection)
+                case (forbidden)
+                    call report_skip(k,"forbidden by parity or J triangle")
+                case (excluded_by_option)
+                    call report_skip(k,"excluded by the different-J option")
+                end select
+            end do
+        end if
+        if (.not.any(runs%selection == active)) then
+            call close_inputs()
+            return
+        end if
+
         ! All ranks contract their local coefficients. Only rank zero writes the shared CSV.
-        allocate(caches(requested_multipole_count))
         if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, csv_path, report_directory)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 1)
         call map_merged_orbitals
-        do transition_type_index = 1, requested_multipole_count
-            unequal_j = different_j_only(requested_multipole_codes(transition_type_index))
-            call open_transition_mixing_pair(initial_mixing, final_mixing, paths, transition_csf_basis_ids, &
-                same_initial_and_final_state)
-            electron_count = initial_mixing%electron_count
-            initial_csf_count = initial_mixing%csf_count
-            initial_orbital_count = initial_mixing%orbital_count
-            initial_transition_block_count = initial_mixing%block_count
-            if (report_here .and. transition_type_index == 1) then
-                write (output_unit, "(a,i0)") "  electron_count                 = ", electron_count
-                write (output_unit, "(a,i0)") "  initial_csf_count              = ", initial_csf_count
-                write (output_unit, "(a,i0)") "  initial_orbital_count          = ", initial_orbital_count
-                write (output_unit, "(a,i0)") "  initial_transition_block_count = ", initial_transition_block_count
-                write (output_unit, *)
-            end if
+        do k = 1,size(requests)
+            if (runs(k)%selection /= active) cycle
+            transition_multipole_rank = requests(k)%rank
+            transition_multipole_type = merge(0,1,requests(k)%electric)
+            call prepare_angular_coefficients(requests(k),blocks,name,runs(k),process_layout,reduce_angular_counts)
 
-            ! Reuse or generate angular coefficients for all pairs of blocks.
-            call prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
-                caches(transition_type_index), process_layout, reduce_angular_counts)
-            do initial_block_index = 1, initial_transition_block_count
-                call read_transition_mixing_coefficients(initial_mixing, 1)
-
-                ! Scan every final block for each initial block.
+            ! Independent positional cursors, including for a shared same-state unit.
+            initial_mixing%current_block_index = 0
+            do initial_block_index = 1,size(blocks%initial)
+                call read_transition_mixing_coefficients(initial_mixing,1)
                 final_mixing%current_block_index = 0
-                electron_count = final_mixing%electron_count
-                final_csf_count = final_mixing%csf_count
-                final_orbital_count = final_mixing%orbital_count
-                final_transition_block_count = final_mixing%block_count
-                if (report_here .and. transition_type_index == 1 .and. initial_block_index == 1) then
-                    write (output_unit, "(a,i0)") "  electron_count                 = ", electron_count
-                    write (output_unit, "(a,i0)") "  final_csf_count                = ", final_csf_count
-                    write (output_unit, "(a,i0)") "  final_orbital_count            = ", final_orbital_count
-                    write (output_unit, "(a,i0)") "  final_transition_block_count   = ", final_transition_block_count
-                    write (output_unit, *)
-                end if
-
-                do final_block_index = 1, final_transition_block_count
-                    call read_transition_mixing_coefficients(final_mixing, 2)
-                    call read_angular_block(transition_angular_unit,initial_block_index,final_block_index,process_layout)
-                    call process_transition_block(operator_parity, unequal_j, same_initial_and_final_state, report_here, &
-                        signed_elements, reduce_amplitudes)
+                do final_block_index = 1,size(blocks%final)
+                    call read_transition_mixing_coefficients(final_mixing,2)
+                    call read_angular_block(runs(k)%unit,blocks%initial(initial_block_index), &
+                        blocks%final(final_block_index),process_layout)
+                    if (runs(k)%allowed(initial_block_index,final_block_index)) then
+                        call process_transition_block(same_initial_and_final_state,report_here,signed_elements,reduce_amplitudes)
+                    end if
                     ! Release this final block before advancing its cursor.
                     if (associated(final_shifted_eigenvalues)) then
                         deallocate(final_shifted_eigenvalues)
@@ -166,16 +178,11 @@ contains
                 end if
 
             end do
-            ! Both same-state cursors share one connected unit.
-            if (.not. same_initial_and_final_state) close(final_mixing%unit)
-            close(initial_mixing%unit)
-            close(transition_angular_unit)
+            close(runs(k)%unit)
+            runs(k)%unit = -1
+            deallocate(runs(k)%counts)
         end do
-        if (allocated(requested_multipole_codes)) then
-            deallocate(requested_multipole_codes)
-        else
-            write(error_unit,'(a)') "calculate_oscillator_strengths: requested_multipole_codes is not allocated"
-        end if
+        call close_inputs()
         if (allocated(packed_transition_integral_labels)) &
             deallocate(packed_transition_integral_labels, transition_integral_coefficient_offsets)
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
@@ -183,8 +190,9 @@ contains
         if (report_here) then
             call close_transition_csv()
             call report%output(merge("Phase CSV     ", "Transition CSV", signed_elements), csv_path)
-            do transition_type_index = 1, size(caches)
-                associate (cache => caches(transition_type_index))
+            do k = 1,size(runs)
+                if (runs(k)%selection /= active) cycle
+                associate (cache => runs(k))
                     if (present(process_layout)) then
                         call report_cache_output(report, "Angular cache", cache%path, cache%written, process_layout(1))
                     else
@@ -193,5 +201,25 @@ contains
                 end associate
             end do
         end if
+    contains
+        subroutine close_inputs()
+            if (.not.same_initial_and_final_state) close(final_mixing%unit)
+            close(initial_mixing%unit)
+        end subroutine close_inputs
+
+        subroutine report_skip(index, reason)
+            integer, intent(in) :: index
+            character(*), intent(in) :: reason
+            write(output_unit,'(8a)') "Skipping ",requests(index)%name," for ",trim(name(1))," -> ",trim(name(2)),": ",reason
+        end subroutine report_skip
+
+        subroutine report_dimensions(side, input)
+            character(*), intent(in) :: side
+            type(mixing_file), intent(in) :: input
+            write(output_unit,'(a,i0)') "  electron_count = ",input%electron_count
+            write(output_unit,'(3a,i0)') "  ",side,"_csf_count = ",input%csf_count
+            write(output_unit,'(3a,i0)') "  ",side,"_orbital_count = ",input%orbital_count
+            write(output_unit,'(3a,i0)') "  ",side,"_transition_block_count = ",input%block_count
+        end subroutine report_dimensions
     end subroutine calculate_oscillator_strengths
 end module transition_strengths

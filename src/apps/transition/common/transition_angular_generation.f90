@@ -9,11 +9,6 @@ module transition_angular_generation
     private
     public :: prepare_angular_coefficients, read_angular_block, sum_angular_sort_counts
 
-    type, public :: transition_cache_result
-        character(:), allocatable :: path
-        integer :: written = 0
-    end type
-
     abstract interface
         subroutine sum_angular_sort_counts(counts)
             import :: int64
@@ -25,27 +20,21 @@ contains
 
     ! On a cache miss, generate angular records for every ordered block pair.
     ! Each MPI rank takes a cyclic subset of initial CSFs and pairs them with all final CSFs of that block.
-    subroutine prepare_angular_coefficients(operator_parity, transition_type_index, name, transition_angular_unit, &
-        cache, process_layout, reduce_angular_counts)
+    subroutine prepare_angular_coefficients(op, blocks, name, run, process_layout, reduce_angular_counts)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use csf_progress, only: csf_progress_reporter
         use grasp_parameters,   only: orbital_index_radix, max_orbitals
-        use transition_basis_blocks, only: initial_transition_block_count, final_transition_block_count, &
-            initial_cumulative_csf_counts, final_cumulative_csf_counts
+        use transition_basis_blocks, only: block_directory, multipole_run
+        use transition_multipoles, only: multipole
         use debug_output_settings,         only: angular_debug_flags
         use orbital_csf_basis, only: orbital_count
-        use transition_off_diagonal_flags, only: different_j_only
-        use transition_matrix_workspace, only: transition_multipole_rank, requested_multipole_codes
-
         ! Procedure interfaces
         use transition_angular_cache, only: open_cache, finish_cache
         use calculation_input_defaults, only: angular_output_dump_flag
         use biorthogonal_state_files, only: report_cache_hits
 
-        ! Module dependencies
-        use csf_quantum_queries, only: csf_total_j_code
         use one_electron_tensor_coefficients, only: calculate_one_electron_tensor_coefficients
 
         ! Procedure interfaces
@@ -54,9 +43,9 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        type(transition_cache_result), intent(out) :: cache
-        integer, intent(out) :: transition_angular_unit, operator_parity
-        integer, intent(in) :: transition_type_index
+        type(multipole), intent(in) :: op
+        type(block_directory), intent(in) :: blocks
+        type(multipole_run), intent(inout) :: run
         character(*), intent(in) :: name(2)
         integer, intent(in), optional :: process_layout(2)
         procedure(sum_angular_sort_counts), optional :: reduce_angular_counts
@@ -69,68 +58,72 @@ contains
         integer :: coefficient_scratch_unit, batch_capacity
         type(stream_writer) :: output, scratch
         type(transition_block_counts) :: counts
-        integer :: initial_block_index, final_block_index, first_initial_csf_index, &
-            first_final_csf_index, &
-            bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
-        integer :: process_count, process_rank, first_owned_csf_offset, final_csf_offset, initial_block_csf_count
-        integer(int64), allocatable :: sort_counts(:)
-        integer :: pair_index, last_pair
-        logical :: unequal_j, cache_exists
+        integer :: initial_block_index, final_block_index
+        integer :: process_count, process_rank, pair_index, last_pair
         character(48) :: phase
-        type(csf_progress_reporter) :: progress
-        integer, allocatable :: record_integral_labels(:)
-        real(real64), allocatable :: record_angular_coefficients(:)
-        real(real64) :: shell_coefficients(max_orbitals)
         process_count = 1
         process_rank = -1
         if (present(process_layout)) then
             process_count = process_layout(1)
             process_rank = process_layout(2)
         end if
-        transition_multipole_rank = abs(requested_multipole_codes(transition_type_index))
-        operator_parity = isign(1,requested_multipole_codes(transition_type_index))
-        write (phase, "(2a,i0,a)") "Transition ", merge("E", "M", operator_parity == (-1)**transition_multipole_rank), &
-            transition_multipole_rank, " angular coefficients"
-        call open_cache(name, requested_multipole_codes(transition_type_index), process_count, process_rank, &
-            transition_angular_unit, cache_exists, output, cache%path)
+        phase = "Transition "//op%name//" angular coefficients"
+        call open_cache(name,op,process_count,process_rank,run%unit,run%local_hit,output,run%path)
         ! One reduction per multipole, even if only workers had a cache miss.
-        last_pair = 1 + initial_transition_block_count * final_transition_block_count
-        allocate(sort_counts(last_pair + process_count), source=0_int64)
-        sort_counts(1) = merge(0_int64, 1_int64, cache_exists)
-        if (cache_exists) then
-            sort_counts(last_pair+1+max(0,process_rank)) = 1
+        last_pair = 1 + size(blocks%initial) * size(blocks%final)
+        allocate(run%counts(last_pair + process_count), source=0_int64)
+        run%counts(1) = merge(0_int64, 1_int64, run%local_hit)
+        if (run%local_hit) then
+            run%counts(last_pair+1+max(0,process_rank)) = 1
             call report_sorted_coefficients(reduce_angular_counts)
             return
         end if
         batch_capacity = transition_batch_capacity()
-        unequal_j = different_j_only(requested_multipole_codes(transition_type_index))
-        first_owned_csf_offset = max(0, process_rank)
-        first_initial_csf_index = 1
-        do initial_block_index = 1, initial_transition_block_count
-            initial_block_csf_count = initial_cumulative_csf_counts(initial_block_index) - first_initial_csf_index + 1
-            final_csf_offset = initial_cumulative_csf_counts(initial_transition_block_count)
-            first_final_csf_index = final_csf_offset + 1
-            do final_block_index = 1, final_transition_block_count
-                pair_index = 1 + (initial_block_index-1)*final_transition_block_count + final_block_index
-                progress = csf_progress_reporter()
+        do initial_block_index = 1,size(blocks%initial)
+            do final_block_index = 1,size(blocks%final)
+                pair_index = 1 + (initial_block_index-1)*size(blocks%final) + final_block_index
                 call begin_transition_block(counts,output,batch_capacity)
+                ! Forbidden pairs still occupy their ordered empty block in TRN--ANG.
+                if (run%allowed(initial_block_index,final_block_index)) call generate_block()
+                coefficient_scratch_unit = -1
+                if (scratch%handle() /= -1) then
+                    call scratch%release_unit(coefficient_scratch_unit)
+                    call check_scratch()
+                end if
+                call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,run%counts(pair_index), &
+                    angular_debug_flags(2),initial_block_index,final_block_index,process_layout)
+                if (coefficient_scratch_unit /= -1) then
+                    close(coefficient_scratch_unit,iostat=storage_status)
+                    if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
+                end if
+                call require_stream(output)
+            end do
+        end do
+        call finish_cache(output,run%unit)
+        call report_sorted_coefficients(reduce_angular_counts)
+
+    contains
+
+        subroutine generate_block()
+            type(csf_progress_reporter) :: progress
+            integer :: bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
+            integer, allocatable :: record_integral_labels(:)
+            real(real64), allocatable :: record_angular_coefficients(:)
+            real(real64) :: shell_coefficients(max_orbitals)
+
+            associate (bra => blocks%initial(initial_block_index), ket => blocks%final(final_block_index))
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
                 allocate(record_integral_labels(orbital_count),record_angular_coefficients(orbital_count),stat=storage_status)
                 if (storage_status /= 0) call allocation_error()
 
-                do bra_csf_index = first_initial_csf_index + first_owned_csf_offset, &
-                    initial_cumulative_csf_counts(initial_block_index), process_count
+                do bra_csf_index = bra%first + max(0,process_rank),bra%last, process_count
                     if (process_rank <= 0) call progress%report(phase, initial_block_index, &
-                        bra_csf_index - first_initial_csf_index + 1, initial_block_csf_count, &
+                        bra_csf_index - bra%first + 1, bra%csfs, &
                         distributed=present(process_layout), final_block_index=final_block_index)
-                    do ket_csf_index = first_final_csf_index, final_csf_offset + final_cumulative_csf_counts(final_block_index)
+                    do ket_csf_index = ket%first, ket%last
                         record_coefficient_count = 0
 
-                        ! Apply the optional unequal-J filter before evaluating the one-electron tensor.
-                        if (unequal_j) then
-                            if (csf_total_j_code(bra_csf_index) == csf_total_j_code(ket_csf_index)) cycle
-                        end if
-                        call calculate_one_electron_tensor_coefficients(transition_multipole_rank,operator_parity, &
+                        call calculate_one_electron_tensor_coefficients(op%rank,op%parity, &
                             bra_csf_index,ket_csf_index, &
                             & orbital_index,ket_orbital_index, &
                             & shell_coefficients)
@@ -154,34 +147,16 @@ contains
                         end if
                         if (record_coefficient_count <= 0) cycle
                         ! Store one-based indices relative to each side's current block.
-                        call emit_transition_pair(counts,scratch,bra_csf_index-first_initial_csf_index+1, &
-                            ket_csf_index-first_final_csf_index+1,record_integral_labels(:record_coefficient_count), &
+                        call emit_transition_pair(counts,scratch,bra_csf_index-bra%first+1, &
+                            ket_csf_index-ket%first+1,record_integral_labels(:record_coefficient_count), &
                             record_angular_coefficients(:record_coefficient_count))
                         call check_scratch()
 
                     end do
                 end do
                 deallocate(record_integral_labels,record_angular_coefficients)
-                coefficient_scratch_unit = -1
-                if (scratch%handle() /= -1) then
-                    call scratch%release_unit(coefficient_scratch_unit)
-                    call check_scratch()
-                end if
-                call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,sort_counts(pair_index), &
-                    angular_debug_flags(2),initial_block_index,final_block_index,process_layout)
-                if (coefficient_scratch_unit /= -1) then
-                    close(coefficient_scratch_unit,iostat=storage_status)
-                    if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
-                end if
-                call require_stream(output)
-                first_final_csf_index = final_csf_offset + final_cumulative_csf_counts(final_block_index) + 1
-            end do
-            first_initial_csf_index = initial_cumulative_csf_counts(initial_block_index) + 1
-        end do
-        call finish_cache(output,transition_angular_unit)
-        call report_sorted_coefficients(reduce_angular_counts)
-
-    contains
+            end associate
+        end subroutine generate_block
 
         subroutine check_scratch()
             if (scratch%error%code == 0) return
@@ -200,20 +175,20 @@ contains
             integer :: initial, final, slot
 
             ! A rank reusing its cache still joins the multipole summary with zero new coefficients.
-            if (present(reduce_counts)) call reduce_counts(sort_counts)
+            if (present(reduce_counts)) call reduce_counts(run%counts)
             if (process_rank > 0) return
-            call report_cache_hits(cache%path, sort_counts(last_pair+1:))
-            if (sort_counts(1) == 0) return
+            call report_cache_hits(run%path, run%counts(last_pair+1:))
+            if (run%counts(1) == 0) return
             if (process_rank == 0 .and. .not. present(reduce_counts)) return
-            if (angular_output_dump_flag == 1) cache%written = int(sort_counts(1))
-            write (output_unit, "(2a,/,a,i0)") trim(phase), " sorted", "coefficients  = ", sum(sort_counts(2:last_pair))
-            if (process_rank == 0) write (output_unit, "(a,i0,a,i0)") "ranks rebuilt = ", sort_counts(1), "/", process_count
+            if (angular_output_dump_flag == 1) run%written = int(run%counts(1))
+            write (output_unit, "(2a,/,a,i0)") trim(phase), " sorted", "coefficients  = ", sum(run%counts(2:last_pair))
+            if (process_rank == 0) write (output_unit, "(a,i0,a,i0)") "ranks rebuilt = ", run%counts(1), "/", process_count
             slot = 1
-            do initial = 1, initial_transition_block_count
-                do final = 1, final_transition_block_count
+            do initial = 1, size(blocks%initial)
+                do final = 1, size(blocks%final)
                     slot = slot + 1
                     write(output_unit, "(a,i0,a,i0,a,i0)") "  Blocks ", initial, " -> ", final, &
-                        "  coefficients = ", sort_counts(slot)
+                        "  coefficients = ", run%counts(slot)
                 end do
             end do
             flush (output_unit)
@@ -223,7 +198,7 @@ contains
     subroutine read_angular_block(transition_angular_unit, initial_block, final_block, process_layout)
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use grasp_parameters, only: orbital_index_radix
-        use transition_basis_blocks, only: initial_cumulative_csf_counts, final_cumulative_csf_counts
+        use transition_basis_blocks, only: transition_block
         ! Module dependencies
         use orbital_csf_basis, only: orbital_count
         use transition_angular_cache, only: check_transition_allocation
@@ -239,20 +214,18 @@ contains
 
         ! Arguments
         integer, intent(in) :: transition_angular_unit
-        integer, intent(in) :: initial_block, final_block
+        type(transition_block), intent(in) :: initial_block, final_block
         integer, optional, intent(in) :: process_layout(2)
 
         ! Local declarations
         integer :: preceding_coefficient_count, status, header(4), layout(2), stored_integral_index, &
             packed_integral_label, record_pair_count, record_pair_index, nbra, nket, group_count
         preceding_coefficient_count = 0
-        nbra = initial_cumulative_csf_counts(initial_block)
-        nket = final_cumulative_csf_counts(final_block)
-        if (initial_block > 1) nbra = nbra-initial_cumulative_csf_counts(initial_block-1)
-        if (final_block > 1) nket = nket-final_cumulative_csf_counts(final_block-1)
+        nbra = initial_block%csfs
+        nket = final_block%csfs
         read(transition_angular_unit,iostat=status) header
         if (status /= 0) call fail_file_io("Read TRN--ANG block",status,"Truncated header")
-        if (any(header /= [initial_block,final_block,orbital_count,requested_multipole_count])) &
+        if (any(header /= [initial_block%index,final_block%index,orbital_count,requested_multipole_count])) &
             call fail_file_io("Read TRN--ANG block",1,"Unexpected block identity")
         if (present(process_layout)) then
             read(transition_angular_unit,iostat=status) layout

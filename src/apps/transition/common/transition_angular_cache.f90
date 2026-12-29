@@ -11,7 +11,7 @@ module transition_angular_cache
     use orbital_csf_basis, only: orbital_count
     use transition_basis_blocks, only: transition_csf_basis_ids
     use transition_matrix_workspace, only: requested_multipole_count
-    use transition_off_diagonal_flags, only: different_j_only
+    use transition_multipoles, only: multipole
     implicit none (type, external)
     private
     public :: open_cache, finish_cache, check_transition_allocation
@@ -35,10 +35,11 @@ contains
         call fail_file_io("Transition angular workspace",status,"Cannot allocate array")
     end subroutine
 
-    subroutine open_cache(names, multipole, ranks, rank, unit, available, output, path)
+    subroutine open_cache(names, op, ranks, rank, unit, available, output, path)
         use, intrinsic :: iso_fortran_env, only: error_unit
         character(*), intent(in) :: names(2)
-        integer, intent(in) :: multipole, ranks, rank
+        type(multipole), intent(in) :: op
+        integer, intent(in) :: ranks, rank
         integer, intent(out) :: unit
         logical, intent(out) :: available
         type(stream_writer), intent(inout) :: output
@@ -54,14 +55,14 @@ contains
 
         call require_angular_cache_encoding()
         key%bases = transition_csf_basis_ids
-        key%multipole = multipole
-        key%different_j = merge(1, 0, different_j_only(multipole))
+        key%multipole = op%code
+        key%different_j = merge(1, 0, op%different_j)
         key%ranks = ranks
         key%rank = rank
         ! Keep the length-prefixed cache path for existing caches.
         write(initial_name_length, "(I0)") len_trim(names(1))
-        write(multipole_rank, "(I0)") abs(multipole)
-        multipole_kind = merge("e", "m", sign(1, multipole) == (-1)**abs(multipole))
+        write(multipole_rank, "(I0)") op%rank
+        multipole_kind = merge("e", "m", op%electric)
         path = state_pair_output_path(names(1), names(2), ".rtransition."//multipole_kind//trim(multipole_rank)// &
             ".angular.cache", prefix=trim(initial_name_length)//".", create_directory=angular_output_dump_flag == 1)
         inquire(file=path, exist=exists)
@@ -83,7 +84,7 @@ contains
             if (status == 0) read(unit, pos=1, iostat=status) stored
             if (status == 0) then
                 available = stored%signature == key%signature .and. all(stored%bases == key%bases) .and. &
-                    stored%multipole == multipole .and. stored%different_j == key%different_j .and. &
+                    stored%multipole == op%code .and. stored%different_j == key%different_j .and. &
                     stored%ranks == ranks .and. stored%rank == rank
             end if
             if (available) then

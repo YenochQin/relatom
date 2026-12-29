@@ -5,7 +5,7 @@
 Coulomb 和 Babushkin 规范的值。
 
 输入与 `transition` 相同，包括 `nucleus.nml`、两态的描述符文件对及双正交轨道和混合系数。
-程序生成 `initial.final.mcdhf.transition.phase.csv` 或 `initial.final.ci.transition.phase.csv`。
+存在有效多极时，程序生成 `initial.final.mcdhf.transition.phase.csv` 或 `initial.final.ci.transition.phase.csv`。
 在[常规跃迁表的 18 列](../README.md#跃迁-csv)后追加 `matrix_element_C` 和 `matrix_element_B`。
 磁多极矩阵元填写 `matrix_element_B`，`matrix_element_C` 留空，由 `transition_type` 标明多极类型。
 
@@ -15,6 +15,8 @@ Coulomb 和 Babushkin 规范的值。
 [路径与校验规则](../../../../docs/reviews/evidence-0033-output-file-formats.md#有序态对交接与跃迁报告)
 
 `[Transition]` 使用串行跃迁的块对报告。`[Output]` 以 `Phase CSV` 标识带符号矩阵元文件，仅在写出角缓存时列其路径。[终端阶段与清单](../../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
+[多极输入和跳过规则](../README.md#multipole-selection)同普通入口。
 
 ## 计算流程
 

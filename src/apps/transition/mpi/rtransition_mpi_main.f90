@@ -109,7 +109,8 @@ program rtransition_mpi_main
     ! Sum the rank-local amplitudes before forming strengths and let rank zero write the CSV.
     call calculate_oscillator_strengths(report, state_names, state_pair%transition_files, signed_elements=.false., &
         process_layout=[mpi_process_count, mpi_rank], reduce_amplitudes=sum_transition_amplitudes, &
-        report_directory=startup_directory, reduce_angular_counts=collect_angular_sort_counts)
+        report_directory=startup_directory, reduce_angular_counts=collect_angular_sort_counts, &
+        confirm=confirm_multipoles)
 
     deallocate(initial_radial_orbitals, final_radial_orbitals)
     call merged_pool%release()
@@ -117,6 +118,21 @@ program rtransition_mpi_main
     if (mpi_rank == 0) call release_biorthogonal_lock(state_pair)
 
 contains
+    ! All ranks received the same ordered requests. Verify the directory decisions
+    ! in that order before any rank probes its own cache.
+    subroutine confirm_multipoles(selection)
+        use mpi_f08, only: mpi_allreduce, mpi_min, mpi_max, mpi_success
+        use mpi_io_errors, only: fail_input_io_mpi
+        integer, intent(in) :: selection(:)
+        integer :: lowest(size(selection)), highest(size(selection)), status
+
+        call mpi_allreduce(selection,lowest,size(selection),mpi_integer,mpi_min,mpi_comm_world,status)
+        if (status /= mpi_success) call fail_input_io_mpi(status,0,"Transition selection minimum")
+        call mpi_allreduce(selection,highest,size(selection),mpi_integer,mpi_max,mpi_comm_world,status)
+        if (status /= mpi_success) call fail_input_io_mpi(status,0,"Transition selection maximum")
+        if (any(lowest /= highest)) call fail_input_io_mpi(1,0,"Inconsistent transition selections")
+    end subroutine confirm_multipoles
+
     subroutine collect_angular_sort_counts(counts)
         use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
         use mpi_io_errors, only: fail_input_io_mpi
