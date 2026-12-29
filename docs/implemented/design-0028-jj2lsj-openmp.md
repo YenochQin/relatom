@@ -46,12 +46,12 @@ OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
 
 实现位于 [jj2lsj_conversion.f90](../../src/apps/jj2lsj/jj2lsj_conversion.f90)：
 
-- `transform_asf_to_ls_serial` 保留原来的单线程直接变换循环。
+- [第 4.4 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)移除了独立的串行变换循环。串行调度一次只处理一行，直接调用 `transform_ls_row`，不进入 OpenMP 区域。
 - `transform_ls_row` 完整计算一行 LS-CSF 的所有所选能级系数。每行保持原来的
   jj-CSF 相对次序、阈值和角动量计算。串行和 OpenMP 按[结构零判据](../plans/plan-0023-6-jj2lsj-transformation-storage.md#structural-zeros)选择候选列，仍由单线程完成整行求和。
-- `transform_asf_to_ls` 用 OpenMP `parallel do` 动态分配批内各行。批次按原 LS 顺序提交，
-  按原比较式累积权重并检查 `MINCOMP`；首个满足条件的行之后的预计算结果被丢弃，
-  原有零尾部不写入。不同批次之间不提前提交或跨序执行截断判定。
+- `transform_asf_to_ls` 在并行模式用 OpenMP `parallel do` 动态分配批内各行。
+  两种调度共用按 LS 行序提交的循环，写入带符号振幅并逐根累计权重。
+  仅启用早停且所有根都严格越过目标时停止，等号继续。批内后续预计算行不写入零尾部。
 - 每批最多 256 行，通常为最大线程数的四倍，并将系数缓冲限制在约 8 MiB。
   所选能级、累计权重、标志数组和线程缓存另有小额内存开销。
 - 各省略量均直接计算。输入、LS 基生成、标签输出和唯一标签分配串行执行。

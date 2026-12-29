@@ -22,7 +22,8 @@ def candidates() -> list[tuple[str, str, int]]:
     cases += [("src/apps/jj2lsj/jj2lsj_conversion.f90", literal, 1)
               for literal in ("0.01", "1.0001", "0.00001", "1.001", ".998")]
     cases.append(("src/apps/mcdhf/common/scf_policy.f90", "-1.0e-4", 1))
-    cases += [("src/apps/jj2lsj/jj2lsj_conversion.f90", "100.0", 6)]
+    # One shared row stopping comparison and one final weight warning.
+    cases += [("src/apps/jj2lsj/jj2lsj_conversion.f90", "100.0", 4)]
     return cases
 
 

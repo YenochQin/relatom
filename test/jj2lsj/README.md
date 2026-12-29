@@ -33,6 +33,15 @@ check transformation orthonormality to `2e-12`; scalar/parallel comparisons have
 no tolerance and must be bitwise identical. The even fixture has blocks larger
 than both two- and four-thread batches and exercises partially filled last batches.
 
+The [shared row kernel](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)
+also runs on an 18-row two-root fixture. With a zero component cutoff and
+100% allowed omission, the second root is exactly at the boundary until its
+first nonzero entry. The test checks stops at 1, 8, 9, 16, 17 and 18 with
+one, two and four threads and forced serial execution. A nonzero contribution
+just past each internal stop must leave the uncommitted tail bitwise zero.
+Since the two schedules now share arithmetic, also compare the digest below
+with the independent frozen baseline under matching build conditions.
+
 The tests cover default settings, full transformation, 25% maximum omitted norm,
 selected levels in reverse order with skipped blocks, and unique labels. Full
 conversion takes the d-shell convention immediately after the print cutoff.

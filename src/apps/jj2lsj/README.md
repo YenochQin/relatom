@@ -25,7 +25,7 @@ CSF 列表供检查变换时构造的 LS 基。Suite 求解器输入使用 jj �
 选择唯一标签时，程序写出标签及其摘要。
 
 启用 OpenMP 后，程序并行计算 LS 系数行，线程数由 `OMP_NUM_THREADS` 控制。
-单线程及 `JJ2LSJ_SERIAL=1` 使用串行直算。
+单线程、关闭 OpenMP 的构建及 `JJ2LSJ_SERIAL=1` 使用串行直算，逐行计算并立即提交。两种调度共用[行变换和顺序提交逻辑](../../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)，统一按所有所选根判断停止。
 
 ## 零省略量输入迁移
 

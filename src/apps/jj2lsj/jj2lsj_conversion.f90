@@ -235,7 +235,7 @@ contains
         needs_full_row = any(ieee_class(amplitudes) == ieee_negative_zero) .or. .not. all(ieee_is_finite(amplitudes))
     end function
 
-    ! Commit parallel rows in the same LS order as the scalar reference.
+    ! Serial runs compute one row on demand. Only parallel runs may compute ahead.
     subroutine transform_asf_to_ls(parity_reference_index,retained_csfs,selected_level_count,symmetry_block_index, &
         selected_global_levels,max_threads)
         ! Module dependencies
@@ -244,59 +244,65 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: parity_reference_index, selected_level_count, symmetry_block_index
+        integer, intent(in) :: parity_reference_index, selected_level_count, symmetry_block_index, max_threads
         integer, intent(in) :: retained_csfs(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
 
         ! Local declarations
-        integer, intent(in) :: max_threads
         type(csf_progress_reporter) :: progress
         integer :: ls_rows_per_batch, first_ls_row, last_ls_row, batch_row_index, ls_csf_index, selection_index, &
             level_index
         integer, allocatable :: batch_level_indices(:)
         real(real64), allocatable :: batch_amplitudes(:,:), cumulative_weights(:)
         logical, allocatable :: batch_row_active(:)
-        logical :: weight_target_reached
+        logical :: parallel_rows, weight_target_reached
 
         if (allocated(asf_set_ls%csf_set_ls%candidates%restricted)) then
             if (.not. finite_columns(retained_csfs, selected_global_levels(symmetry_block_index,1:selected_level_count))) &
                 asf_set_ls%csf_set_ls%candidates = row_candidates()
         end if
-        if (max_threads <= 1) then
-            call transform_asf_to_ls_serial(parity_reference_index,retained_csfs,selected_level_count, &
-                symmetry_block_index,selected_global_levels)
+        parallel_rows = max_threads > 1
+        if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) then
+            if (.not. parallel_rows) call report_ls_rows(symmetry_block_index, 0)
             return
         end if
-        if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) return
 
-        ! Bound scratch to about 8 MiB, even for many selected levels. Each row
-        ! is contiguous, with no per-pair allocations or cross-thread reduction.
-        ls_rows_per_batch = min(256, 4*min(max_threads,64))
-        ls_rows_per_batch = min(ls_rows_per_batch, max(1,1048576/selected_level_count))
-        ls_rows_per_batch = min(ls_rows_per_batch, asf_set_ls%csf_set_ls%ls_csf_count)
+        ls_rows_per_batch = 1
+        if (parallel_rows) then
+            ! Each full row stays contiguous. Bound the amplitude buffer to 8 MiB.
+            ls_rows_per_batch = min(256, 4*min(max_threads,64))
+            ls_rows_per_batch = min(ls_rows_per_batch, max(1,1048576/selected_level_count))
+            ls_rows_per_batch = min(ls_rows_per_batch, asf_set_ls%csf_set_ls%ls_csf_count)
+            write (output_unit, "(2x,a,t21,a,i0)") "LS rows per batch", "= ", ls_rows_per_batch
+        end if
         allocate(batch_amplitudes(selected_level_count,ls_rows_per_batch), batch_row_active(ls_rows_per_batch))
         allocate(cumulative_weights(selected_level_count), batch_level_indices(selected_level_count))
         batch_level_indices = selected_global_levels(symmetry_block_index,1:selected_level_count)
         cumulative_weights = 0.0_real64
         weight_target_reached = .false.
-        write (output_unit, "(2x,a,t21,a,i0)") "LS rows per batch", "= ", ls_rows_per_batch
 
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
             last_ls_row = min(first_ls_row+ls_rows_per_batch-1,asf_set_ls%csf_set_ls%ls_csf_count)
+            if (parallel_rows) then
 !$omp parallel do default(none) schedule(dynamic,1) &
 !$omp shared(first_ls_row,last_ls_row,parity_reference_index,retained_csfs,batch_level_indices, &
 !$omp& batch_amplitudes,batch_row_active) private(batch_row_index,ls_csf_index)
-            do ls_csf_index = first_ls_row, last_ls_row
-                batch_row_index = ls_csf_index-first_ls_row+1
-                call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
-                    batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
-            end do
+                do ls_csf_index = first_ls_row, last_ls_row
+                    batch_row_index = ls_csf_index-first_ls_row+1
+                    call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
+                        batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
+                end do
 !$omp end parallel do
+            end if
 
-            ! Reproduce the scalar accumulation, strict comparison and first
-            ! stopping row exactly; speculative later rows are never committed.
+            ! One ordered commit path for both backends. Never commit speculative rows
+            ! after the first row at which every selected level exceeds the target.
             do ls_csf_index = first_ls_row, last_ls_row
                 call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
                 batch_row_index = ls_csf_index-first_ls_row+1
+                if (.not. parallel_rows) then
+                    call transform_ls_row(ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
+                        batch_amplitudes(:,1),batch_row_active(1))
+                end if
                 if (.not. batch_row_active(batch_row_index)) cycle
                 do selection_index = 1,selected_level_count
                     level_index = batch_level_indices(selection_index)
@@ -362,77 +368,6 @@ contains
             columns => retained_csfs
         end do
     end subroutine transform_ls_row
-
-    ! Expands an atomic state functions from the same block,
-    ! which is represented in a jj-coupling CSF basis into a basis
-    ! of LS-coupling CSF.
-    !
-    subroutine transform_asf_to_ls_serial(parity_reference_index,retained_csfs,selected_level_count, &
-        symmetry_block_index,selected_global_levels)
-        ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
-        use, intrinsic :: iso_fortran_env, only: int64
-        use eigenstate_expansions,          only: csf_mixing_coefficients
-        use selected_level_indices,          only: active_level_indices
-        use orbital_csf_basis,           only: csf_count
-        use numeric_constants, only: zero
-        use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
-        implicit none (type, external)
-
-        ! Arguments and local declarations
-        integer, intent(in) :: parity_reference_index, selected_level_count,symmetry_block_index
-        integer, target, intent(in) :: retained_csfs(:)
-        integer, pointer :: columns(:)
-        integer, intent(in) :: selected_global_levels(max_symmetry_blocks, max_selected_levels)
-        integer      :: jj_csf_index, selection_index, level_index, ls_csf_index
-        integer      :: weight_target_reached
-        type(csf_progress_reporter) :: progress
-        real(real64) :: transformation_coefficient
-        real(real64), allocatable :: ls_amplitudes(:), cumulative_weights(:)
-        integer(int64) :: retained_position, level_mixing_offset, csf_count_int64
-        allocate(ls_amplitudes(selected_level_count), cumulative_weights(selected_level_count))
-        cumulative_weights = zero
-        csf_count_int64 = csf_count
-        do ls_csf_index = 1, asf_set_ls%csf_set_ls%ls_csf_count
-            call progress%report("LS rows", symmetry_block_index, ls_csf_index, asf_set_ls%csf_set_ls%ls_csf_count)
-            if ((asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "+" .and. &
-                csf_parity_code(parity_reference_index) == 1) .or. &
-                (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. &
-                csf_parity_code(parity_reference_index) == -1)) then
-                call asf_set_ls%csf_set_ls%candidates%select_columns(ls_csf_index, retained_csfs, columns)
-                do
-                    ls_amplitudes = 0.0_real64
-                    do retained_position = 1, size(columns, kind=int64)
-                        jj_csf_index = columns(retained_position)
-                        if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
-                        transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
-                        do selection_index = 1,selected_level_count
-                            level_index = selected_global_levels(symmetry_block_index,selection_index)
-                            level_mixing_offset = (level_index-1)*csf_count_int64
-                            ls_amplitudes(selection_index) =                                         &
-                                ls_amplitudes(selection_index)+csf_mixing_coefficients(jj_csf_index+level_mixing_offset)* &
-                                    transformation_coefficient
-                        end do
-                    end do
-                    if (size(columns) == size(retained_csfs)) exit
-                    if (.not. needs_full_row(ls_amplitudes)) exit
-                    columns => retained_csfs
-                end do
-                weight_target_reached = 1
-                do selection_index = 1,selected_level_count
-                    level_index = selected_global_levels(symmetry_block_index,selection_index)
-                    cumulative_weights(selection_index) = ls_amplitudes(selection_index)*ls_amplitudes(selection_index) + &
-                        cumulative_weights(selection_index)
-                    asf_set_ls%asf(level_index)%eigenvector(ls_csf_index) = ls_amplitudes(selection_index)
-                    asf_set_ls%asf(level_index)%level_number = active_level_indices(level_index)
-                    if((cumulative_weights(selection_index)*100.0_real64+abs(max_omitted_percent)) <= 100.0_real64) &
-                        weight_target_reached = 0
-                end do
-                if (limit_omitted_weight == 1 .and. weight_target_reached == 1) exit
-            end if
-        end do
-        call report_ls_rows(symmetry_block_index, ls_csf_index)
-    end subroutine transform_asf_to_ls_serial
 
     ! Only rows committed in scalar order count. Discarded speculative rows are not reported.
     subroutine report_ls_rows(block, last_row)

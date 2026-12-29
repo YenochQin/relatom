@@ -74,6 +74,10 @@ def prepare(work: Path, case: str, identity: bool = False, unused_orbitals: bool
         blocks.append(Block(twice_j, parity, n, list(range(1, v + 1)), [-10.0 + 0.01 * i for i in range(v)],
                             struct.pack(f"<{len(vectors)}d", *vectors)))
     write_stream(work / f"{state}.mix", electrons, nw, blocks, work / f"{state}_desc.parquet")
+    write_nucleus(work)
+
+
+def write_nucleus(work: Path) -> None:
     # Point-nucleus metadata for parser tests only.
     (work / "nucleus.nml").write_text(
         "&isodata\n    nuclear_charge = 10\n    nuclear_mass_number = 0\n"
@@ -205,6 +209,47 @@ def check_structural_zeros(root: Path, coefficients: Path) -> None:
     compare(work, input_text("full"))
 
 
+def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
+    # Each ns^2 configuration gives one J=0 row. A zero cutoff retains every column.
+    work.mkdir()
+    n = 18
+    shells = "".join(f"{i:3d}s " for i in range(1, n + 1))
+    entries = "".join(f"{i:3d}s ( 2)\n{'0':>9}\n{'0+':>11}\n" for i in range(1, n + 1))
+    csf = work / "test.c"
+    csf.write_text(f"Core subshells:\n\nPeel subshells:\n{shells.rstrip()}\nCSF(s):\n{entries}")
+    descriptors(csf)
+    write_nucleus(work)
+    # With 100% omission the second root stays exactly on the boundary until
+    # its first nonzero row. The first root has already passed at row one.
+    answers = "test\nn\nn\nn\ny\n100\n0\n0.001\nn\nn\n1\n"
+    for stop in (1, 8, 9, 16, 17, 18):
+        values = [0.0] * (2 * n)
+        values[0] = values[n + stop - 1] = 0.75
+        if stop < n:
+            values[n + stop] = -0.125  # Would survive if the next row were committed.
+        block = Block(0, 1, n, [1, 2], [-10.0, -9.99], struct.pack(f"<{2*n}d", *values))
+        write_stream(work / "test.mix", 2, n, [block], work / "test_desc.parquet")
+        for threads, force in ((1, False), (2, False), (4, False), (4, True)):
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE",
+                       JJ2LSJ_SERIAL=str(int(force)), JJ2LSJ_PROFILE="0")
+            result = subprocess.run([coefficients], cwd=work, input=answers, text=True, env=env,
+                                    capture_output=True, timeout=30, check=True)
+            assert f"LS rows processed in block 1: {stop}/{n}" in result.stdout
+            if openmp and threads > 1 and not force:
+                assert f"LS rows per batch = {4*threads}\n" in result.stdout
+            else:
+                assert "LS row backend    Serial" in result.stdout and "LS rows per batch" not in result.stdout
+            raw = (work / "coefficients.raw").read_bytes()
+            if threads == 1:
+                reference = raw
+                first, second = vectors(raw)[0]
+                assert first[0] > 0.7 and second[stop-1] > 0.7
+                assert all(x == 0.0 for x in second[:stop-1])
+                assert raw[12 + 8*(n+stop):] == bytes(8*(n-stop))
+            else:
+                assert raw == reference, (stop, threads, force)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -220,6 +265,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="jj2lsj-regression-") as temporary:
         root = Path(temporary)
         check_structural_zeros(root, coefficients)
+        check_row_commits(root / "row-commits", coefficients, bool(args.openmp))
         # Multiple 2D terms must retain their distinct seniority or Nielson-Koster suffixes.
         for case, default, seniority in (("d3", "12", "13"), ("d5", "123", "135")):
             for mode, suffixes in (("default", default), ("seniority", seniority)):
