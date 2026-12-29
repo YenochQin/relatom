@@ -1,7 +1,7 @@
 module transition_angular_generation
     use, intrinsic :: iso_fortran_env, only: int64
     use binary_stream_writer, only: stream_writer, require_stream
-    use binary_stream_codec, only: check_native_input
+    use transition_pair_staging, only: transition_batch_capacity
     use input_error_handling, only: fail_file_io
     implicit none (type, external)
 
@@ -66,7 +66,7 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: coefficient_scratch_unit
+        integer :: coefficient_scratch_unit, batch_capacity
         type(stream_writer) :: output, scratch
         type(transition_block_counts) :: counts
         integer :: initial_block_index, final_block_index, first_initial_csf_index, &
@@ -102,6 +102,7 @@ contains
             call report_sorted_coefficients(reduce_angular_counts)
             return
         end if
+        batch_capacity = transition_batch_capacity()
         unequal_j = different_j_only(requested_multipole_codes(transition_type_index))
         first_owned_csf_offset = max(0, process_rank)
         first_initial_csf_index = 1
@@ -112,9 +113,7 @@ contains
             do final_block_index = 1, final_transition_block_count
                 pair_index = 1 + (initial_block_index-1)*final_transition_block_count + final_block_index
                 progress = csf_progress_reporter()
-                call begin_transition_block(counts,output)
-                call scratch%open_scratch()
-                call check_scratch()
+                call begin_transition_block(counts,output,batch_capacity)
                 ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
                 allocate(record_integral_labels(orbital_count),record_angular_coefficients(orbital_count),stat=storage_status)
                 if (storage_status /= 0) call allocation_error()
@@ -163,14 +162,17 @@ contains
                     end do
                 end do
                 deallocate(record_integral_labels,record_angular_coefficients)
-                call scratch%release_unit(coefficient_scratch_unit)
-                call check_scratch()
-                call check_native_input(coefficient_scratch_unit,scratch%error)
-                call check_scratch()
+                coefficient_scratch_unit = -1
+                if (scratch%handle() /= -1) then
+                    call scratch%release_unit(coefficient_scratch_unit)
+                    call check_scratch()
+                end if
                 call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,sort_counts(pair_index), &
                     angular_debug_flags(2),initial_block_index,final_block_index,process_layout)
-                close(coefficient_scratch_unit,iostat=storage_status)
-                if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
+                if (coefficient_scratch_unit /= -1) then
+                    close(coefficient_scratch_unit,iostat=storage_status)
+                    if (storage_status /= 0) call output%fail("Close transition scratch","Close failed",storage_status)
+                end if
                 call require_stream(output)
                 first_final_csf_index = final_csf_offset + final_cumulative_csf_counts(final_block_index) + 1
             end do

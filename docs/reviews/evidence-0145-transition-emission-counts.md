@@ -4,9 +4,9 @@
 
 ## 改动与不变量
 
-[生成器](../../src/apps/transition/common/transition_angular_generation.f90#L115)对每个本地有序块对重新初始化计数表。在原角系数筛选完成后，[发射过程](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L38)只统计将要写出的标签切片，同时记录对数 P、有效贡献数 N 和零标签数 Z。零标签仍写入暂存，在散布时跳过。正负零权重保留位型。每对仍依次追加 `i,f,n`、连续标签和连续 binary64 权重，长度为 $12+12n$ B。块内行号、角筛选、MPI 分派与最终 TRN--ANG 均未更改。
+[生成器](https://github.com/YenochQin/relatom/blob/c14a4e8fd0483b5a6586a8fb9caa2283f3bacc1b/src/apps/transition/common/transition_angular_generation.f90#L115)对每个本地有序块对重新初始化计数表。在原角系数筛选完成后，[发射过程](https://github.com/YenochQin/relatom/blob/c14a4e8fd0483b5a6586a8fb9caa2283f3bacc1b/src/apps/transition/common/sort_transition_angular_coefficients.f90#L38)只统计将要写出的标签切片，同时记录对数 P、有效贡献数 N 和零标签数 Z。零标签仍写入暂存，在散布时跳过。正负零权重保留位型。每对仍依次追加 `i,f,n`、连续标签和连续 binary64 权重，长度为 $12+12n$ B。块内行号、角筛选、MPI 分派与最终 TRN--ANG 均未更改。
 
-[排序器](../../src/apps/transition/common/sort_transition_angular_coefficients.f90#L93)接收同一张表，核对文件长度 $12(P+N+Z)$ B 与可表示的总偏移，沿用 B 的升序前缀和、方向映射、径向终点及稳定散布。按 P 精确读取，不再靠 EOF 探测终点。空块不读取，有零标签的非空对仍要读。检查过早 EOF、组越界、回放 N 和 Z、每组最终游标和输出总数。成功后使用同一 N 参与原有计数归约。没有增加集合通信或额外的整块副本。
+[排序器](https://github.com/YenochQin/relatom/blob/c14a4e8fd0483b5a6586a8fb9caa2283f3bacc1b/src/apps/transition/common/sort_transition_angular_coefficients.f90#L93)接收同一张表，核对文件长度 $12(P+N+Z)$ B 与可表示的总偏移，沿用 B 的升序前缀和、方向映射、径向终点及稳定散布。按 P 精确读取，不再靠 EOF 探测终点。空块不读取，有零标签的非空对仍要读。检查过早 EOF、组越界、回放 N 和 Z、每组最终游标和输出总数。成功后使用同一 N 参与原有计数归约。没有增加集合通信或额外的整块副本。
 
 ## 读取量与同轨迹回放
 

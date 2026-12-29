@@ -3,6 +3,7 @@ module sort_transition_angular_coefficients_interface
     use grasp_parameters, only: orbital_index_radix, max_orbitals
     use orbital_csf_basis, only: orbital_count
     use binary_stream_writer, only: stream_writer, require_stream
+    use transition_pair_staging, only: pair_buffer
     use transition_angular_cache, only: check_transition_allocation
     implicit none (type, external)
     private
@@ -16,15 +17,18 @@ module sort_transition_angular_coefficients_interface
     ! scratch stream and never contribute to the sorted group lengths.
     type :: transition_block_counts
         private
+        type(pair_buffer) :: staging
         type(integral_group), allocatable :: groups(:,:)
         integer(int64) :: pairs = 0, total = 0, skipped = 0
     end type
 contains
-    subroutine begin_transition_block(counts, output)
+    subroutine begin_transition_block(counts, output, batch_capacity)
         type(transition_block_counts), intent(out) :: counts
         type(stream_writer), intent(inout) :: output
+        integer, intent(in) :: batch_capacity
         integer :: status
 
+        call counts%staging%initialize(batch_capacity,output)
         if (orbital_count < 1 .or. orbital_count > max_orbitals .or. orbital_count >= orbital_index_radix) &
             call output%fail("Begin transition block","Invalid merged orbital count")
         if (int(orbital_count,int64)*(orbital_index_radix+1_int64) > huge(0)) &
@@ -48,8 +52,7 @@ contains
             call scratch%fail("Emit transition pair","Invalid pair identity or length")
             return
         end if
-        ! Count exactly the slice emitted after angular screening. Keep the
-        ! existing three writes, including any zero labels and signed zeros.
+        ! Count the same slice that is staged, including any zero labels and signed zeros.
         do j = 1,n
             if (labels(j) == 0) then
                 counts%skipped = counts%skipped + 1
@@ -63,13 +66,12 @@ contains
             counts%total = counts%total + 1
         end do
         counts%pairs = counts%pairs + 1
-        call scratch%append([bra,ket,n])
-        call scratch%append(labels)
-        call scratch%append(coefficients)
+        call counts%staging%append_pair(scratch,counts%pairs,bra,ket,labels,coefficients)
     end subroutine emit_transition_pair
 
     subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, print_details, &
         initial_block_index, final_block_index, process_layout, zero_labels)
+        use ieee_arithmetic, only: ieee_is_finite
         use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use map_merged_orbitals_interface, only: valid_transition_orbitals
@@ -87,7 +89,7 @@ contains
         real(real64), allocatable :: weights(:)
         integer :: labels(max_orbitals), bra, ket, n, j, a, b, status, group_count
         real(real64) :: coefficients(max_orbitals)
-        integer(int64) :: first, last, position, pair, prefix, size_bytes, replayed, skipped
+        integer(int64) :: first, last, position, pair, prefix, replayed, skipped
         character(160) :: message
 
         ! Consume this block's histogram without copying it or scanning the file.
@@ -95,9 +97,7 @@ contains
         total = counts%total
         if (present(zero_labels)) zero_labels = counts%skipped
         if (total > huge(0)) call reject("Block exceeds transition offset capacity")
-        inquire(unit=coefficient_scratch_unit,size=size_bytes,iostat=status)
-        if (status /= 0) call reject("Cannot measure scratch stream")
-        if (size_bytes /= 12_int64*(counts%pairs+total+counts%skipped)) call reject("Inconsistent scratch length")
+        call counts%staging%start_replay(coefficient_scratch_unit,12_int64*(counts%pairs+total+counts%skipped),output)
 
         ! Turn counts into disjoint, zero-based half-open ranges.
         prefix = 0
@@ -122,9 +122,10 @@ contains
         call check_transition_allocation(status,output)
         replayed = 0
         skipped = 0
-        if (counts%pairs > 0) call rewind_input(coefficient_scratch_unit,output)
         do pair = 1,counts%pairs
-            call read_pair(coefficient_scratch_unit,output,bra,ket,n,labels(:orbital_count),coefficients(:orbital_count))
+            call counts%staging%read_pair(coefficient_scratch_unit,output,pair,bra,ket,n, &
+                labels(:orbital_count),coefficients(:orbital_count))
+            if (.not.all(ieee_is_finite(coefficients(:n)))) call reject("Non-finite value on scratch replay")
             do j = 1,n
                 if (labels(j) == 0) then
                     skipped = skipped + 1
@@ -142,6 +143,7 @@ contains
                 replayed = replayed + 1
             end do
         end do
+        call counts%staging%finish_replay(coefficient_scratch_unit,output)
         if (replayed /= total .or. skipped /= counts%skipped) call reject("Inconsistent scratch counts")
 
         call output%append([initial_block_index,final_block_index,orbital_count,requested_multipole_count])
@@ -196,37 +198,4 @@ contains
         right = mod(label,orbital_index_radix)
         valid = min(left,right) >= 1 .and. max(left,right) <= orbital_count
     end function decode_label
-
-    subroutine rewind_input(unit,output)
-        integer, intent(in) :: unit
-        type(stream_writer), intent(inout) :: output
-        integer :: status
-        character(256) :: message
-        rewind(unit,iostat=status,iomsg=message)
-        if (status /= 0) call output%fail("Rewind transition scratch",message,status)
-        call require_stream(output)
-    end subroutine
-
-    ! The emitted pair count is known. Any premature EOF is an error.
-    subroutine read_pair(unit,output,bra,ket,n,labels,coefficients)
-        use ieee_arithmetic, only: ieee_is_finite
-        integer, intent(in) :: unit
-        type(stream_writer), intent(inout) :: output
-        integer, intent(out) :: bra,ket,n,labels(:)
-        real(real64), intent(out) :: coefficients(:)
-        integer :: status
-        character(256) :: message
-
-        read(unit,iostat=status,iomsg=message) bra,ket,n
-        if (status /= 0) call output%fail("Read transition pair",message,status)
-        call require_stream(output)
-        if (min(bra,ket,n) < 1 .or. n > min(size(labels),size(coefficients))) &
-            call output%fail("Read transition pair","Invalid pair identity or length")
-        call require_stream(output)
-        read(unit,iostat=status,iomsg=message) labels(:n),coefficients(:n)
-        if (status /= 0) call output%fail("Read transition coefficients",message,status)
-        call require_stream(output)
-        if (.not.all(ieee_is_finite(coefficients(:n)))) call output%fail("Read transition coefficients","Non-finite value")
-        call require_stream(output)
-    end subroutine read_pair
 end module sort_transition_angular_coefficients_interface

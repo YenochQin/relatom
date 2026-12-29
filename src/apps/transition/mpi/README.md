@@ -39,7 +39,8 @@ rank 0 在启动目录生成唯一的跃迁参数文件 `A.B.mcdhf.transition.cs
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`sort_transition_angular_coefficients.f90`](../common/sort_transition_angular_coefficients.f90) | 写入非空 CSF 对时按轨道对计数，保持对头、标签和系数的暂存格式。封存后只回读一次，按原发射顺序稳定散布，核对组末游标和总项数。 |
+| [`transition_pair_staging.f90`](../common/transition_pair_staging.f90) | 按完整 CSF 对暂存，首次溢写才开私有流。依次回放落盘前缀和驻留尾批。批容量见[暂存设置](../README.md#pair-staging)。 |
+| [`sort_transition_angular_coefficients.f90`](../common/sort_transition_angular_coefficients.f90) | 发射时按轨道对计数，按原序单遍稳定散布，核对组末游标和总项数。 |
 | [`transition_matrix_workspace.f90`](../common/transition_matrix_workspace.f90) | 按块头中的组数复用标签与偏移数组。K 组保留 K+1 个零基偏移，末项为贡献总数，空块保留一个零。 |
 | [`transition_angular_generation.f90`](../common/transition_angular_generation.f90) | 遍历指定初末对称块的 CSF 对，按所选多极的秩、宇称生成单电子张量角系数。按打包轨道对排序保存供积分收缩。 |
 

@@ -14,6 +14,7 @@ add_library(transition_common STATIC
     read_transition_mixing_coefficients.f90
     resize_transition_integral_arrays.f90
     single_particle_transition_element.f90
+    transition_pair_staging.f90
     sort_transition_angular_coefficients.f90
     transition_angular_cache.f90
     transition_final_wavefunction_input.f90

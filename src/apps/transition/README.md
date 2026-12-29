@@ -27,6 +27,15 @@
 
 三版共用角系数生成、能级配对、振幅收缩和 CSV 写出。升级后用新 `.mod` 重新编译调用方。旧 Makefile 记录所用跃迁模块的路径和内容校验和，同秒发生接口更新时也会重编译。只更新跃迁归档时会复用接口相同的对象重新链接。
 
+<a id="pair-staging"></a>
+## 排序前的暂存设置
+
+三个入口均可用 `RELATOM_TRANSITION_BATCH` 设置每个进程当前块对的暂存容量。默认 8192，每个容量单位为一条单项记录的 24 字节，共 192 KiB。接受非负十进制整数，0 强制每个非空对直接写入私有流。只在角缓存未命中、需要生成时读取该选项。MPI 各 rank 独立暂存。
+
+含 n 项的 CSF 对占 `12 × (1+n)` 字节，仍按初末行号、项数、全部标签、全部权重排列。首次需要时分配缓冲。恰好填满时继续驻留，下一对放不下才排空，单对过大则整对直接写入。申请尾批内存失败时该块改为直接落盘。首次溢写才打开无名 scratch，写者另用 16 KiB 缓冲。回放时先读文件，再读内存尾批。完全驻留时不创建排序前临时文件。
+
+此设置不限制稳定排序的整块输出数组，也不改变最终角缓存的保存选项和文件格式。关闭保存且未命中时，收缩仍会读取最终角流。
+
 ## 计算流程
 
 普通串行和 phase 入口共用同一驱动，相位开关控制 CSV 的矩阵元列和文件名。跨态计算在加载轨道前校验交接清单，并持有读锁直至报告写完。[串行驱动](serial/transition_serial_driver.f90)
@@ -58,7 +67,8 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`sort_transition_angular_coefficients.f90`](common/sort_transition_angular_coefficients.f90) | 写入非空 CSF 对时按轨道对计数，保持对头、标签和系数的暂存格式。封存后只回读一次，按原发射顺序稳定散布，核对组末游标和总项数。 |
+| [`transition_pair_staging.f90`](common/transition_pair_staging.f90) | 按完整 CSF 对暂存，首次溢写才开私有流。依次回放落盘前缀和驻留尾批。 |
+| [`sort_transition_angular_coefficients.f90`](common/sort_transition_angular_coefficients.f90) | 发射时按轨道对计数，按原序单遍稳定散布，核对组末游标和总项数。 |
 | [`transition_matrix_workspace.f90`](common/transition_matrix_workspace.f90) | 按块头中的组数复用标签与偏移数组。K 组保留 K+1 个零基偏移，末项为贡献总数，空块保留一个零。 |
 | [`transition_angular_generation.f90`](common/transition_angular_generation.f90) | 遍历指定初末对称块的 CSF 对，按所选多极的秩、宇称生成单电子张量角系数。按打包轨道对排序保存供积分收缩。 |
 

@@ -1,5 +1,6 @@
 ! Decode the actual block stream against an independent ascending-key scan.
 program transition_sort
+    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use iso_fortran_env, only: int64, real64
     use binary_stream_writer, only: stream_writer, require_stream
     use grasp_parameters, only: radix => orbital_index_radix
@@ -11,6 +12,7 @@ program transition_sort
     use map_merged_orbitals_interface, only: map_merged_orbitals
     use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
         emit_transition_pair, sort_transition_angular_coefficients
+    use transition_pair_staging, only: transition_batch_capacity
     use transition_matrix_workspace, only: requested_multipole_count
     implicit none (type, external)
 
@@ -39,6 +41,12 @@ program transition_sort
     keys = [((i*radix+j,j=1,9),i=2,10)]
     call get_command_argument(1,mode)
     select case (mode)
+    case ("capacity")
+        i = transition_batch_capacity()
+    case ("nan_resident")
+        call check([keys(1)],slots=1)
+    case ("nan_disk")
+        call check([keys(1)])
     case ("label")
         call check([2*radix])
     case ("initial")
@@ -58,13 +66,24 @@ program transition_sort
         call check([(keys(i),i=81,1,-1)])
         call check([0,keys(81),keys(2),keys(1),0,keys(2),keys(81),keys(1),keys(2)])
         call check([keys(1),0,keys(2),keys(3),keys(2),keys(1)],3)
+        ! Exact fill, one record over, repeated flushes and an oversized pair.
+        call check([integer ::],slots=1)
+        call check([keys(1)],slots=1)
+        call check([keys(1),keys(1)],slots=1,spilled=1)
+        call check(keys,slots=7,spilled=77)
+        call check([0,0,0],slots=2,spilled=2)
+        call check([keys(1),0,keys(2),keys(3),keys(2),keys(1)],3,slots=1,spilled=2)
+        call check([keys(1),0,keys(2),keys(3),keys(2),keys(1)],3,slots=2,spilled=1)
+        call check([keys(1),0,keys(2),keys(3),keys(2),keys(1)],3,slots=4)
+        call check([(keys(1),i=1,133)],slots=7,spilled=126)
         stop
     end select
     error stop "expected rejection"
 contains
-    subroutine check(labels,terms_per_pair)
+    subroutine check(labels,terms_per_pair,slots,spilled)
         integer, contiguous, intent(in) :: labels(:)
-        integer, optional, intent(in) :: terms_per_pair
+        integer, optional, intent(in) :: terms_per_pair,slots,spilled
+        integer :: capacity, disk_pairs
         type(stream_writer) :: output, scratch
         type(transition_block_counts) :: counts
         integer :: unit, sorted, j, k, stride, head(4), groups, label, length, bra, ket
@@ -79,31 +98,41 @@ contains
         if (present(terms_per_pair)) stride = terms_per_pair
         call output%open_scratch()
         call require_stream(output)
-        call begin_transition_block(counts,output)
-        call scratch%open_scratch()
-        call require_stream(scratch)
+        capacity = 0
+        disk_pairs = size(labels)/stride
+        if (present(slots)) then
+            capacity = slots
+            disk_pairs = 0
+        end if
+        if (present(spilled)) disk_pairs = spilled
+        call begin_transition_block(counts,output,capacity)
         do j=1,size(labels),stride
             k = j+stride-1
             rows(1,j:k) = 1+(j-1)/4
             rows(2,j:k) = 1+mod(j-1,4)
             values(j:k) = [(pattern(1+mod(label-1,5)),label=j,k)]
+            if (mode == "nan_resident") values(j) = ieee_value(0.0_real64,ieee_quiet_nan)
             call emit_transition_pair(counts,scratch,rows(1,j),rows(2,j),labels(j:k),values(j:k))
             call require_stream(scratch)
         end do
-        call scratch%release_unit(unit)
-        call require_stream(scratch)
-        ! Verify the original variable-length records independently of the sorter.
-        rewind(unit)
-        do j=1,size(labels),stride
-            k = j+stride-1
-            read(unit) bra,ket,length
-            if (any([bra,ket] /= rows(:,j)) .or. length /= stride) error stop "scratch pair header"
-            read(unit) pair_labels(j:k),pair_bits(j:k)
-            if (any(pair_labels(j:k) /= labels(j:k))) error stop "scratch label order"
-            if (any(pair_bits(j:k) /= transfer(values(j:k),[0_int64]))) error stop "scratch weight bits"
-        end do
-        inquire(unit=unit,pos=pos,size=bytes)
-        if (pos /= bytes+1) error stop "trailing scratch data"
+        unit = -1
+        if ((scratch%handle() /= -1) .neqv. (disk_pairs > 0)) error stop "unexpected scratch creation"
+        if (disk_pairs > 0) then
+            call scratch%release_unit(unit)
+            call require_stream(scratch)
+            ! Independently decode the exact C1 prefix. No batch framing is allowed.
+            rewind(unit)
+            do j=1,disk_pairs*stride,stride
+                k = j+stride-1
+                read(unit) bra,ket,length
+                if (any([bra,ket] /= rows(:,j)) .or. length /= stride) error stop "scratch pair header"
+                read(unit) pair_labels(j:k),pair_bits(j:k)
+                if (any(pair_labels(j:k) /= labels(j:k))) error stop "scratch label order"
+                if (any(pair_bits(j:k) /= transfer(values(j:k),[0_int64]))) error stop "scratch weight bits"
+            end do
+            inquire(unit=unit,pos=pos,size=bytes)
+            if (pos /= bytes+1) error stop "trailing scratch data"
+        end if
         ! Corrupt the sealed stream independently of the emission histogram.
         select case (mode)
         case ("length")
@@ -115,9 +144,12 @@ contains
         case ("partial")
             ! The second pair claims two terms, but only one follows.
             write(unit,pos=33) 2
+        case ("nan_disk")
+            ! Bypass the writer's finite-value check to test replay of damaged data.
+            write(unit,pos=17) ieee_value(0.0_real64,ieee_quiet_nan)
         end select
         call sort_transition_angular_coefficients(counts,unit,output,total,.false.,2,3,zero_labels=skipped)
-        close(unit)
+        if (unit /= -1) close(unit)
         if (total /= count(labels/=0,kind=int64)) error stop "contribution count"
         if (skipped /= count(labels==0,kind=int64)) error stop "zero label count"
         call output%release_unit(sorted)
