@@ -42,6 +42,21 @@ just past each internal stop must leave the uncommitted tail bitwise zero.
 Since the two schedules now share arithmetic, also compare the digest below
 with the independent frozen baseline under matching build conditions.
 
+The [f-shell regression](check_f_shell.py) additionally requires the V3
+`rcsfs csfsgenerate` command. It generates complete unexcited 4f⁶ and 4f⁸
+bases for J = 0 through 12. The test driver's `--shell-keys` output identifies
+each jj column by both partners' occupations, seniorities and doubled J values,
+and each LS row by doubled J, term number, seniority, doubled L and doubled S.
+It checks both Gram matrices and scalar pair creation to `2e-12`, and matches
+complementary columns with their seniority-dependent signs. Serial and
+four-thread coefficient dumps must agree byte for byte.
+
+At J = 5, 6 and 7, the signed 3I3 and 3I4 anchors for the same 4f⁶ column
+come from [Evidence 0148](../../docs/reviews/evidence-0148-jj2lsj-f6-f8-term-audit.md#production-fix).
+Two orthogonal mixtures near equal weight must produce distinct leading labels
+with the expected signed amplitudes in both label reports. This catches a
+repeated term even when other fixtures and the historical digest still pass.
+
 The tests cover default settings, full transformation, 25% maximum omitted norm,
 selected levels in reverse order with skipped blocks, and unique labels. Full
 conversion takes the d-shell convention immediately after the print cutoff.

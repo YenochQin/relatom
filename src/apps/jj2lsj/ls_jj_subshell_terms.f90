@@ -263,7 +263,7 @@ module ls_jj_subshell_terms
         subshell_term_ls(3, 1, 3,12, 2),                    &
         subshell_term_ls(3, 2, 3,12, 2),                    &
         subshell_term_ls(3, 3, 1,12, 2),                    &
-        subshell_term_ls(3, 3, 1,12, 2),                    &
+        subshell_term_ls(3, 4, 1,12, 2),                    &
         subshell_term_ls(3, 5, 1,12, 2),                    &
         subshell_term_ls(3, 6, 1,12, 2),                    &
         subshell_term_ls(3, 1, 3,14, 2),                    &

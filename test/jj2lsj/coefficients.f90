@@ -5,7 +5,8 @@ program coefficients
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
         & coefficient_threshold, collect_retained_csfs, &
         & read_ls_conversion_options, build_ls_basis, max_selected_levels
-    use orbital_csf_basis, only: csf_count
+    use orbital_csf_basis, only: csf_count, orbital_count
+    use csf_quantum_queries, only: csf_occupation, csf_subshell_quantum_code
     use selected_level_indices, only: active_level_count
     use eigenstate_expansions, only: csf_mixing_coefficients
     use csf_basis_blocks, only: basis_block_count
@@ -17,7 +18,7 @@ program coefficients
     implicit none (type, external)
     type(conversion_run) :: run
     character(32) :: option
-    integer :: coefficient_output_unit
+    integer :: coefficient_output_unit, key_unit, orbital
     integer :: counts(max_symmetry_blocks)
     integer, allocatable :: levels(:,:)
     integer :: block, first, last, lev, level, i, outc, outj, unique
@@ -35,6 +36,7 @@ program coefficients
     stride = csf_count
     last = 0
     open(newunit=coefficient_output_unit,file="coefficients.raw",status="replace",access="stream",form="unformatted")
+    if (option == "--shell-keys") open(newunit=key_unit,file="shell.keys",status="replace",action="write")
     do block = 1,basis_block_count
         first = last+1
         last = first+mixing_csf_counts_by_block(block)-1
@@ -56,6 +58,21 @@ program coefficients
         else
             call build_ls_basis(retained_csfs)
         end if
+        if (option == "--shell-keys") then
+            ! Match complementary jj columns by (occupation, seniority, 2J) for each partner.
+            if (orbital_count /= 2 .or. asf_set_ls%csf_set_ls%shell_count /= 1) &
+                error stop "Expected one LS shell with two jj partners"
+            do i = first,last
+                write(key_unit,"(8(i0,1x))") block, i-first+1, (csf_occupation(orbital,i), &
+                    csf_subshell_quantum_code(1,orbital,i), csf_subshell_quantum_code(3,orbital,i)-1, orbital=1,2)
+            end do
+            do i = 1,asf_set_ls%csf_set_ls%ls_csf_count
+                associate (row => asf_set_ls%csf_set_ls%csf(i))
+                    write(key_unit,"(7(i0,1x))") block, i, row%two_j, row%w(1), row%seniority(1), &
+                        row%shell_two_l(1), row%shell_two_s(1)
+                end associate
+            end do
+        end if
         allocate(asf_set_LS%asf(active_level_count))
         do i = 1,active_level_count
             allocate(asf_set_LS%asf(i)%eigenvector(asf_set_LS%csf_set_LS%ls_csf_count))
@@ -70,5 +87,6 @@ program coefficients
         deallocate(retained_csfs)
     end do
     close(coefficient_output_unit)
+    if (option == "--shell-keys") close(key_unit)
     print *, "Coefficient dump complete"
 end program coefficients

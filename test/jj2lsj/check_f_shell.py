@@ -1,0 +1,213 @@
+"""Check the complete f6/f8 transformation and the two distinct seniority-six 3I terms."""
+
+from __future__ import annotations
+
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import NamedTuple
+
+from check import input_text, run, vectors, write_nucleus
+from mixing_stream import Block, write_stream
+
+# Complete J=0..12 block dimensions and signed anchors from Evidence 0148.
+DIMENSIONS = (14, 19, 37, 37, 46, 37, 38, 24, 20, 11, 8, 2, 2)
+# J -> (one-based row of 3I4, f6 coefficients of 3I3 and 3I4 for the same jj column).
+ANCHORS = {
+    5: (31, 0.007534017546952226, -0.007249611764687053),
+    6: (23, 0.35842498560396846, -0.06897892064091297),
+    7: (10, -0.027650345040670134, -0.27777245425205466),
+}
+TOL = 2e-12
+
+
+class Matrix(NamedTuple):
+    jj: list[tuple[int, ...]]
+    ls: list[tuple[int, ...]]
+    columns: list[list[float]]
+
+
+def mixing_block(j: int, columns: list[list[float]]) -> Block:
+    n = DIMENSIONS[j]
+    roots = list(range(1, len(columns) + 1))
+    data = b"".join(struct.pack(f"<{n}d", *column) for column in columns)
+    return Block(
+        2 * j, 1, n, roots, [-10.0 + i * 0.01 for i in range(len(roots))], data
+    )
+
+
+def prepare(work: Path, occupation: int) -> None:
+    work.mkdir()
+    cli = os.environ.get("RCSFS_TEST_CLI") or shutil.which("rcsfs")
+    assert cli, "Set RCSFS_TEST_CLI to a V3 rcsfs executable"
+    (work / "in.toml").write_text(
+        '[csfsgenerate]\ninactive_core=0\noutput="test_desc.parquet"\n'
+        f'reference_configuration=["4f({occupation},i)"]\nactive_space="4f"\n'
+        "j_min=0\nj_max=24\nexcitations=0\n"
+    )
+    subprocess.run(
+        [str(Path(cli).resolve()), "csfsgenerate", "-c", "in.toml", "--threads", "1"],
+        cwd=work,
+        check=True,
+        timeout=90,
+    )
+    write_nucleus(work)
+    identity = [
+        mixing_block(j, [[float(i == k) for i in range(n)] for k in range(n)])
+        for j, n in enumerate(DIMENSIONS)
+    ]
+    write_stream(work / "test.mix", occupation, 2, identity, work / "test_desc.parquet")
+
+
+def matrices(driver: Path, work: Path, occupation: int) -> list[Matrix]:
+    prepare(work, occupation)
+    result = subprocess.run(
+        [driver, "--shell-keys"],
+        input=input_text("full"),
+        cwd=work,
+        env=dict(os.environ, OMP_NUM_THREADS="1"),
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=True,
+    )
+    assert "Coefficient dump complete" in result.stdout, result.stderr
+    raw = (work / "coefficients.raw").read_bytes()
+    run(driver, work, "full", 4)
+    assert (work / "coefficients.raw").read_bytes() == raw, occupation
+    keys = iter((work / "shell.keys").read_text().splitlines())
+    blocks = []
+    for j, (n, columns) in enumerate(zip(DIMENSIONS, vectors(raw), strict=True)):
+        assert len(columns) == n and all(len(column) == n for column in columns)
+        jj, ls = [], []
+        for entries, width in ((jj, 6), (ls, 5)):
+            for i in range(n):
+                block, index, *key = map(int, next(keys).split())
+                assert (block, index, len(key)) == (j + 1, i + 1, width)
+                entries.append(tuple(key))
+        assert len(set(jj)) == n and all(k[0] + k[3] == occupation for k in jj)
+        assert all(k[0] == 2 * j for k in ls)
+        for side, matrix in (("columns", columns), ("rows", list(zip(*columns)))):
+            for i, left in enumerate(matrix):
+                for k, right in enumerate(matrix[: i + 1]):
+                    dot = math.fsum(x * y for x, y in zip(left, right, strict=True))
+                    assert abs(dot - float(i == k)) < TOL, (
+                        occupation,
+                        j,
+                        side,
+                        i + 1,
+                        k + 1,
+                        dot,
+                    )
+        assert len(set(ls)) == n, (occupation, j, "duplicate LS term")
+        if j in ANCHORS:
+            row, a, b = ANCHORS[j]
+            assert ls[row - 2 : row] == [(2 * j, w, 6, 12, 2) for w in (3, 4)]
+            if occupation == 6:
+                anchor = columns[jj.index((1, 1, 5, 5, 3, 9))]
+                assert abs(anchor[row - 2] - a) < TOL and abs(anchor[row - 1] - b) < TOL
+        blocks.append(Matrix(jj, ls, columns))
+    assert next(keys, None) is None
+    return blocks
+
+
+def check_phase(j: int, six: Matrix, eight: Matrix) -> None:
+    assert six.ls == eight.ls, j
+    positions = {key: i for i, key in enumerate(eight.jj)}
+    for key, column in zip(six.jj, six.columns, strict=True):
+        n, v, jm, m, u, jp = key
+        partner = eight.columns[positions[6 - n, v, jm, 8 - m, u, jp]]
+        # Independently add a scalar pair in either partner, without complementing columns.
+        raised = []
+        for count, seniority, capacity, dest in (
+            (n, v, 6, (n + 2, v, jm, m, u, jp)),
+            (m, u, 8, (n, v, jm, m + 2, u, jp)),
+        ):
+            if count + 2 <= capacity - seniority:
+                factor = (
+                    math.sqrt((capacity - seniority - count) * (count - seniority + 2))
+                    / 2
+                )
+                raised.append((factor, eight.columns[positions[dest]]))
+        for i, (_, _, nu, _, _) in enumerate(six.ls):
+            assert (nu - v - u) % 2 == 0
+            phase = (-1) ** ((nu - v - u) // 2)
+            assert partner[i] == phase * column[i], (
+                j,
+                key,
+                i + 1,
+                "particle-hole phase",
+            )
+            lhs = math.fsum(factor * target[i] for factor, target in raised)
+            assert abs(lhs - (8 - nu) * column[i] / 2) < TOL, (
+                j,
+                key,
+                i + 1,
+                "pair creation",
+            )
+
+
+def check_labels(
+    executable: Path, work: Path, occupation: int, matrices: list[Matrix]
+) -> None:
+    theta = math.pi / 4 + 1e-7
+    u, v = math.cos(theta), math.sin(theta)
+    blocks = []
+    for j, matrix in enumerate(matrices):
+        if j in ANCHORS:
+            row = ANCHORS[j][0]
+            a, b = list(zip(*matrix.columns))[row - 2 : row]
+            columns = [
+                [x * c + y * s for x, y in zip(a, b)] for c, s in ((u, -v), (v, u))
+            ]
+        else:
+            columns = [[1.0] + [0.0] * (DIMENSIONS[j] - 1)]
+        blocks.append(mixing_block(j, columns))
+    write_stream(work / "test.mix", occupation, 2, blocks, work / "test_desc.parquet")
+    for threads in (1, 4):
+        run(executable, work, "full", threads, unique=True)
+        for suffix in ("labels", "unique-labels"):
+            lines = (work / f"test.mcdhf.lsj.{suffix}").read_text().splitlines()
+            for j in ANCHORS:
+                for root, terms in ((1, ((4, -v), (3, u))), (2, ((3, v), (4, u)))):
+                    header = next(
+                        i
+                        for i, line in enumerate(lines)
+                        if line.split()[:3] == [str(root), str(j), "+"]
+                    )
+                    for i, (w, expected) in enumerate(terms, 1):
+                        amplitude, weight, label = lines[header + i].split()
+                        assert label == f"4f({occupation})_3I{w}", (
+                            j,
+                            root,
+                            suffix,
+                            label,
+                        )
+                        assert (
+                            amplitude == f"{expected:.8f}"
+                            and weight == f"{expected**2:.8f}"
+                        )
+
+
+def main() -> None:
+    executable, driver = (Path(arg).resolve() for arg in sys.argv[1:])
+    with tempfile.TemporaryDirectory(prefix="jj2lsj-f-shell-") as tmp:
+        root = Path(tmp)
+        six = matrices(driver, root / "f6", 6)
+        eight = matrices(driver, root / "f8", 8)
+        for j, (left, right) in enumerate(zip(six, eight, strict=True)):
+            check_phase(j, left, right)
+        check_labels(executable, root / "f6", 6, six)
+        check_labels(executable, root / "f8", 8, eight)
+    print(
+        "f6/f8: 26 orthogonal blocks, particle-hole and pair-creation relations, 3I3/3I4 labels passed"
+    )
+
+
+if __name__ == "__main__":
+    main()

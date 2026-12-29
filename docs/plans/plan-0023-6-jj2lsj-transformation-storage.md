@@ -1,6 +1,6 @@
 # Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除
 
-**2026-12-29 已冻结直接变换数值基线并移除 `jj2lsj_omp` 的变换系数磁盘缓存。** [第 3 节基线](#direct-baseline)、[第 4.1 节保留列索引](#retained-columns)、[第 4.2 节组态分组](#configuration-groups)、[第 4.3 节结构零判定](#structural-zeros)和[第 4.4 节共享行内核](#shared-row-kernel)已完成。[第 5.0 节](#f6-audit)已完成隔离核查，正式修正及真实输入回放待定。5.1–5.7 尚未实施。零省略量完整展开、非零省略量筛选与提前停止、串行参考、OpenMP 行计算及既有标签和展开输出继续支持。取消缓存格式迁移、并行读写和以读回计时决定去留的任务。
+**2026-12-29 已冻结直接变换数值基线并移除 `jj2lsj_omp` 的变换系数磁盘缓存。** [第 3 节基线](#direct-baseline)、[第 4.1 节保留列索引](#retained-columns)、[第 4.2 节组态分组](#configuration-groups)、[第 4.3 节结构零判定](#structural-zeros)和[第 4.4 节共享行内核](#shared-row-kernel)已完成。[第 5.0 节](#f6-audit)已完成隔离核查、正式修正及合成回归，真实输入回放待定。5.1–5.7 尚未实施。零省略量完整展开、非零省略量筛选与提前停止、串行参考、OpenMP 行计算及既有标签和展开输出继续支持。取消缓存格式迁移、并行读写和以读回计时决定去留的任务。
 
 本次评审基线为 RelAtom `e7bfd38`，移除前源码行号固定到该版本。2026-12-19 初稿基于 `6017756` 及当日工作树。沿用[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的配对验收和 [0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离枚举、运算顺序与内存策略的做法。各阶段独立对照，先完成移除，再评估每项直接变换优化。
 
@@ -243,11 +243,11 @@ GNU Fortran 16.2.1 Release、带边界检查 Debug、无 OpenMP Release 各通�
 <a id="5-按实测再决定的优化"></a>
 ## 5. 数值核查、工作区与角向系数复用
 
-**计划状态。** 以下以 RelAtom `6f69e78` 为源码基线，保留[原第 5 节的三项提案](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#L243-L249)供追溯。5.0 在 `f383025` 的隔离副本完成合成验证，正式表未改。5.1–5.7 的统计和容量估算仍为只读分析，未验证性能收益。
+**计划状态。** 以下以 RelAtom `6f69e78` 为源码基线，保留[原第 5 节的三项提案](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#L243-L249)供追溯。5.0 在 `f383025` 的隔离副本完成合成验证后，已将候选项号修正纳入正式表。5.1–5.7 的统计和容量估算仍为只读分析，未验证性能收益。
 
 | 阶段 | 优先级 | 独立交付 | 启动条件与顺序 |
 | --- | --- | --- | --- |
-| [5.0](#f6-audit) | P0 | f⁶ 项表一致性报告，含 f⁸ 对照 | 已确认缺秩，保留原版与候选版结果，正式修正另案 |
+| [5.0](#f6-audit) | P0 | f⁶ 项表一致性报告，含 f⁸ 对照 | 已正式修正，保留原版与候选版结果，真实输入影响待核对 |
 | [5.1](#intermediate-j) | P1 | 消除全局中间角动量副本 | 先直接查询，出现可重复退化再试保留列副本 |
 | [5.2](#compact-mixing) | P1 | 按块紧凑存放全部混合向量 | 一次读入，保留问答顺序及文件协议 |
 | [5.3](#ls-workspace) | P2 | 选根分配 LS 向量，缩小排名工作区 | 分两个步骤验收 |
@@ -261,9 +261,9 @@ GNU Fortran 16.2.1 Release、带边界检查 Debug、无 OpenMP Release 各通�
 <a id="f6-audit"></a>
 ### 5.0 单独核查 f⁶ 项表不一致及 f⁸ 粒子–空穴对应
 
-**2026-12-29 核查结论。** [Evidence 0148](../reviews/evidence-0148-jj2lsj-f6-f8-term-audit.md) 记录了 NIST 独立分类、微观态计数、两遍枚举、矩阵秩、标量对产生算符及带符号混合验证。f⁶、f⁸ 单壳 $J=5,6,7$ 各缺一秩。仅在隔离副本中把第 266 行的 $w=3$ 改为 4 后，75 个测试块均满秩，粒子–空穴相位不需改动。旧版在两根合成输入上可导致唯一标签分配失败。正式源码未改。
+**2026-12-29 核查结论。** [Evidence 0148](../reviews/evidence-0148-jj2lsj-f6-f8-term-audit.md) 记录了 NIST 独立分类、微观态计数、两遍枚举、矩阵秩、标量对产生算符及带符号混合验证。f⁶、f⁸ 单壳 $J=5,6,7$ 各缺一秩。在隔离副本中把第 266 行的 $w=3$ 改为 4 后，75 个测试块均满秩，粒子–空穴相位不需改动。旧版在两根合成输入上可导致唯一标签分配失败。正式修正结果见[逐位验收](../reviews/evidence-0148-jj2lsj-f6-f8-term-audit.md#production-fix)。
 
-**已确认的差异。** [LS 项表第 263–268 行](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/ls_jj_subshell_terms.f90#L263-L268)中，$l=3$、$2L=12$、$2S=2$ 的 $^{3}I$ 项编号依次为 1、2、3、3、5、6。第 265、266 行均为 `subshell_term_ls(3,3,1,12,2)`。按[准自旋筛选](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/jj2lsj_conversion.f90#L1192-L1205)，f⁶ 允许 119 条记录，按 $(w,2Q,2L,2S)$ 去重后有 118 个键。[f⁶ 系数表](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/ls_jj_coefficients_f6.f90#L5032)有 119 个对应键，项表缺少 $(4,1,12,2)$。该键在系数表中有 94 条记录。
+**修正前已确认的差异。** [LS 项表第 263–268 行](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/ls_jj_subshell_terms.f90#L263-L268)中，$l=3$、$2L=12$、$2S=2$ 的 $^{3}I$ 项编号依次为 1、2、3、3、5、6。第 265、266 行均为 `subshell_term_ls(3,3,1,12,2)`。按[准自旋筛选](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/jj2lsj_conversion.f90#L1192-L1205)，f⁶ 允许 119 条记录，按 $(w,2Q,2L,2S)$ 去重后有 118 个键。[f⁶ 系数表](https://github.com/YenochQin/relatom/blob/6f69e78d31f579f82bbd0e15076f9e3e341e4f8b/src/apps/jj2lsj/ls_jj_coefficients_f6.f90#L5032)有 119 个对应键，项表缺少 $(4,1,12,2)$。该键在系数表中有 94 条记录。
 
 | 子壳层 $2J$ | 10 | 12 | 14 |
 | --- | ---: | ---: | ---: |
@@ -280,9 +280,10 @@ GNU Fortran 16.2.1 Release、带边界检查 Debug、无 OpenMP Release 各通�
 - [x] 在隔离副本中分别保留原表和有依据的候选表。对同一完备 $J^\pi$ 子空间使用单位混合列，关闭早停，记录实际掩码和仍生效的数值阈值。检查带符号系数、重复行、缺行、范数、不同项的内积及 $T^\mathsf{T}T$ 和 $TT^\mathsf{T}$ 对单位矩阵的偏离。仅在两侧基完备时要求双向正交。截断或矩形空间另报投影，不能用正交性单独确定编号和相位。
 - [x] 用非平凡带符号混合列检查相消和近等权排序，记录合成案例的结果。记录实际访问差异键的块、根和 LS 物理身份，对照振幅、累计权重、停止行、主组分、标签、唯一标签及下游能级对应。不能从存在 f⁶ 占据直接推断某个能级已经算错。
 
-- [ ] 后续获准后再回放相关归档输入，按实际壳项与根核对影响。正式修正及长期回归单独交付，不与性能改造合并。
+- [x] 正式修正[第 266 行](../../src/apps/jj2lsj/ls_jj_subshell_terms.f90#L266)的项号并增加 [`jj2lsj_f_shell`](../../test/jj2lsj/check_f_shell.py)。三种构建均复现候选版的 75 块完整矩阵、单根和双根标签及未受影响的第 4.4 节基线。
+- [ ] 后续获准后再回放相关归档输入，按实际壳项与根核对影响。
 
-**验收与处置。** 交付差集、独立依据、原值与候选值、受影响范围及未确认事项。证据不足则保留原表，禁止在索引或复用时合并重复 LS 行。若核实需修正，单独记录数值修正并为受影响通道增加回归，保留修正前后两份参考及差异解释。未受影响通道仍须逐位一致。后续性能对照必须使用同一版表，保留第 3.3 节旧摘要，不得以新摘要掩盖无关差异。
+**验收与处置。** 交付差集、独立依据、原值与候选值、受影响范围及未确认事项。禁止在索引或复用时合并重复 LS 行。保留修正前后两份参考及差异解释。未受影响通道仍须逐位一致。后续性能对照必须使用同一版表，保留第 3.3 节旧摘要，不得以新摘要掩盖无关差异。
 
 <a id="intermediate-j"></a>
 ### 5.1 消除全局中间角动量副本
