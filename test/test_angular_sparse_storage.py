@@ -33,6 +33,15 @@ BLOCK_FIELDS = (
 )
 
 
+def angular_data_files(directory: Path, *, recursive: bool = False) -> set[Path]:
+    """Include unfinished shards in inventory checks, excluding only logs and locks."""
+    pattern = "**/*.spin-angular*" if recursive else "*.spin-angular*"
+    return {
+        path for path in directory.glob(pattern)
+        if not path.name.endswith((".spin-angular.log", ".spin-angular.lock"))
+    }
+
+
 def align8(value: int) -> int:
     return (value + 7) & ~7
 

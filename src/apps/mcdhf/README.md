@@ -11,7 +11,7 @@
 `name.initial.wfn`，以及 `spin-angular` 生成的 `name.spin-angular`。
 程序只读取当前状态的 ANG-CSFS 文件，缺失时须用新 `spin-angular` 重新生成。
 
-程序写出 `name.wfn`、`name.rmcdhf.summary` 和 `name.rmcdhf.log`。OL/EOL 计算还写出
+程序写出 `name.wfn`、`name.rmcdhf.summary` 和 `name.mcdhf.log`。OL/EOL 计算还写出
 `name.mix`。优化后的轨道可用于 RCI 和原子性质计算。
 
 [初猜](../wfn-estimator/README.md) · [角系数](../spin-angular/README.md) · [RCI](../ci-solver/README.md)
@@ -112,7 +112,7 @@
 - `p` 依次询问下表四项。每项可按回车接受方括号中的默认值，输入错误只重问当前项。
   完成后输入 `y` 沿用其余默认设置，或输入 `n` 继续原有非默认设置流程。
 
-使用小写策略名称。选择非默认策略时，程序按顺序把实际回答写入状态的 `.rmcdhf.log`。
+使用小写策略名称。选择非默认策略时，程序按顺序把实际回答写入状态的 `.mcdhf.log`。
 只有 rank 0 读取 MPI 输入，随后广播所选策略。
 
 | 提示 | 取值 | 含义 |
@@ -314,7 +314,7 @@ y
 
 ### 详细输出
 
-`.rmcdhf.log` 记录输入选择。[详细诊断](common/scf_diagnostics.f90)写到标准输出。
+`.mcdhf.log` 记录输入选择。[详细诊断](common/scf_diagnostics.f90)写到标准输出。
 保留原有 `.wfn`、`.mix` 最终文件的覆盖行为，`fixed` 本身不归档中间二进制文件。
 额外开销包括报告进程的上一轮轨道副本、同 κ 投影、每根一次矩阵乘法及 MPI 归约。
 大块输出量与轨道数和目标根数有关。

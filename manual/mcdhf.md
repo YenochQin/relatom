@@ -47,7 +47,7 @@ y
 方法 3 失败时检查 `SCF radial_failure` 及标准错误，Davidson 失败时另查分块和状态码。
 程序在对角化之前可能已经写出 WFN。单有文件或正常退出不能说明双收敛，失败和超限产物仅供诊断或重启。
 
-计算后检查 `name.rmcdhf.summary`、`name.rmcdhf.log` 和终端的迭代信息。
+计算后检查 `name.rmcdhf.summary`、`name.mcdhf.log` 和终端的迭代信息。
 `name.wfn` 是优化后轨道，`name.mix` 是 MCDHF 混合系数。
 可将结果交给性质程序，也可将 `name.wfn` 交给 [`ci-solver`](ci-solver.md)。
 

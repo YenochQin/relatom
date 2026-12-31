@@ -65,7 +65,7 @@
 [串行](../../src/apps/mcdhf/serial/check_orbital_damping.f90)和 [MPI](../../src/apps/mcdhf/mpi/check_orbital_damping.f90)
 的 `check_orbital_damping` 只是该过程的别名。单轨道变化存于轨道基组模块，上次触发的轨道及其变化存于
 [SCF 历史](../../src/apps/mcdhf/common/scf_iteration_state.f90)。在状态名后的 `Default settings?` 处回答 `p`
-即可选择策略。MPI 由 rank 0 读取并广播，非默认回答写入 `.rmcdhf.log`，见
+即可选择策略。MPI 由 rank 0 读取并广播，非默认回答写入 `.mcdhf.log`，见
 [程序说明](../../src/apps/mcdhf/README.md#scf-数值策略)。草案中的 `--orbital-damping` 开关、
 `orbital_damping_policy` 模块和按程序映射的 `legacy` 不再实施。对照时只切换**轨道阻尼**，
 不得同时改变 ASF 混合阻尼、对角化初猜、轨道更新次数、正交化、截断、数值精度或 CI 修正。

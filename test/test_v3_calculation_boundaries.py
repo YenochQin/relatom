@@ -115,7 +115,7 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         ]:
             output = run(program, work, answers, failure=error)
             assert "block 1, CSF 1" in output
-        assert not list(work.glob("case.spin-angular*"))
+        assert not [p for p in work.glob("case.spin-angular*") if p.name != "case.spin-angular.log"]
         assert not list(work.rglob("mpi_*.spin-angular"))
         assert not (work / "case.gj").exists()
 

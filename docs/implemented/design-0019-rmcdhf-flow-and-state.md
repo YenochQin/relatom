@@ -38,7 +38,7 @@ strict/diag 独立变体已按用户决定[移除](adr-0002-retire-strict-and-di
 | 交互输入 | 优化目标与权重、冻结轨道、改善顺序、求解方法、阻尼、精度和迭代上限。 |
 | `name.wfn` | 写出当前径向轨道，收敛状态见计算摘要。 |
 | EOL 的 `name.mix` | 保存混合结果。 |
-| `name.rmcdhf.summary`、`name.rmcdhf.log`、可选 `name.rmcdhf.dbg` | 计算摘要、交互记录和调试输出。 |
+| `name.rmcdhf.summary`、`name.mcdhf.log`（旧版 `name.rmcdhf.log`）、可选 `name.rmcdhf.dbg` | 计算摘要、交互记录和调试输出。 |
 
 ## 2. 初始化与 EOL 主流程
 

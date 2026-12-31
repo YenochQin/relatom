@@ -35,6 +35,6 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/spin-angular_mpi"
 全相互作用时首次生成对复用问题回答 `n`。各 rank 在临时根目录生成 `mpi_RRR.spin-angular`。接着以相同状态、基组、进程数和
 rank 目录布局运行 [`mcdhf_mpi`](mcdhf.md)。
 
-两版均写 `name.rangular.log`。可用 `--csf-descriptors FILE` 与 `--header FILE.toml`
+两版均写 `name.spin-angular.log`。可用 `--csf-descriptors FILE` 与 `--header FILE.toml`
 指定输入路径，MPI 版相对路径基于永久 I/O 目录。用 `--help` 查看计时和跨基组复用选项。
 [ANG-CSFS 串行文件和 MPI 分片格式](../docs/implemented/design-0034-cache-restart-mcp-names.md)

@@ -196,6 +196,9 @@ wavefunction-quality
 
 ### 4.2 输出文件清单
 
+自 `581b4d6` 后的日志命名更新起，串行和 MPI 入口均使用 `name.spin-angular.log` 和
+`name.mcdhf.log`。旧版对应 `name.rangular.log` 和 `name.rmcdhf.log`。摘要和调试文件名保持不变。
+
 公共接口 `report%output(role, path, written)` 在首个有效条目前写出 `[Output]`，跳过未分配、
 空白或明确未写出的路径。实际写出状态由应用提供。常规串行 EOL 的字段布局示例如下。
 
@@ -203,7 +206,7 @@ wavefunction-quality
 [Output]
   Orbitals          name.wfn
   Mixing            name.mix
-  Log               name.rmcdhf.log
+  Log               name.mcdhf.log
   Summary           name.rmcdhf.summary
 ```
 

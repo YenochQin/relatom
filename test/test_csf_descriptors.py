@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import pyarrow as arrow
 from pyarrow import parquet
 from verify_csf_descriptors import verify_descriptors
-from test_angular_sparse_storage import parse_file
+from test_angular_sparse_storage import angular_data_files, parse_file
 
 ARGUMENTS: argparse.Namespace
 
@@ -468,7 +468,7 @@ class DescriptorTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("spin-angular term table", result.stderr)
-        self.assertFalse(list(self.root.glob("case.spin-angular*")))
+        self.assertFalse([p for p in self.root.glob("case.spin-angular*") if p.name != "case.spin-angular.log"])
 
     def test_corrupt_parquet_rejected(self) -> None:
         original = self.parquet_path.read_bytes()
@@ -522,7 +522,7 @@ class DescriptorTests(unittest.TestCase):
                     self.assertFalse((run_directory / "rcsf.inp").exists())
                     shutil.copyfile(self.text_path, run_directory / "rcsf.inp")
                     shard = run_directory / "case.spin-angular"
-                    self.assertEqual([p for p in run_directory.glob("*.spin-angular*") if p.suffix != ".lock"], [shard])
+                    self.assertEqual(angular_data_files(run_directory), {shard})
                     data = shard.read_bytes()
                     self.assertEqual(data[104:112], data[-16:-8])
                     outputs = data[:104] + data[112:-16] + data[-8:]

@@ -132,7 +132,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert "orbital=F joint=F streak=0" in log
         assert ("Converged after" in log) == (mode == "legacy")
         assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
-        answers = (launch / "sweep.rmcdhf.log").read_text().splitlines()
+        answers = (launch / "sweep.mcdhf.log").read_text().splitlines()
         assert [s.split("!")[0].strip() for s in answers[:4]] == ["sweep", "s", mode, "y"]
     # Entering a different step refreshes the default before an optional override.
     grid = solver_inputs(2).replace("0.05\n", "0.04\n").replace("sweep\n", "sweep\ns\nfixed\n", 1)
@@ -222,7 +222,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
 def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, baseline: str) -> None:
     directory = state.parent / "snapshots"
     directory.mkdir()
-    outputs = [state / "sweep.wfn", state / "sweep.mix", state / "sweep.rmcdhf.summary", launch / "sweep.rmcdhf.log"]
+    outputs = [state / "sweep.wfn", state / "sweep.mix", state / "sweep.rmcdhf.summary", launch / "sweep.mcdhf.log"]
     original = [path.read_bytes() for path in outputs[:2]]
 
     def execute(*, reject: bool = False, **settings: str) -> str:
@@ -431,7 +431,7 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert log.count("Generalised occupation numbers:") == 4
     assert log.count("  SCF result") == 1 and "Fixed SCF budget completed" in log
     check_snapshots(state, launch, solver, answers, log)
-    settings = (launch / "sweep.rmcdhf.log").read_text().splitlines()[:9]
+    settings = (launch / "sweep.mcdhf.log").read_text().splitlines()[:9]
     assert [x.split("!")[0].strip() for x in settings] == [
         "sweep", "s", "fixed", "p", "smooth", "relative", "0", "standard", "y"
     ]
@@ -466,7 +466,7 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert log.count("SCF correlation radial guard enabled") == 1
         assert log.count("Orbital damping (") == 1 + bool(invalid)
         assert log.count("SCF multiplier (") == 1
-        recorded = (launch / "sweep.rmcdhf.log").read_text().splitlines()
+        recorded = (launch / "sweep.mcdhf.log").read_text().splitlines()
         assert [line.split("!")[0].strip() for line in recorded[:9]] == [
             "sweep", "s", "legacy", "p", "smooth", damping, "scaled", "guarded", "y",
         ]

@@ -69,11 +69,11 @@ contains
         files%orbitals         = orbital_input_path(name)
         files%mixing           = mixing_input_path(name, .false.)
         files%temporary        = trim(name)//".tmp"
-        files%angular_log      = trim(name)//".rangular.log"
+        files%angular_log      = trim(name)//"."//spin_angular_prefix//".log"
         files%angular_debug    = trim(name)//".rangular.dbg"
         files%estimate_summary = trim(name)//".wfn-estimator.summary"
         files%estimate_debug   = trim(name)//".wfn-estimator.dbg"
-        files%scf_log          = trim(name)//".rmcdhf.log"
+        files%scf_log          = trim(name)//".mcdhf.log"
         files%scf_summary      = trim(name)//".rmcdhf.summary"
         files%scf_debug        = trim(name)//".rmcdhf.dbg"
     end function
@@ -325,7 +325,9 @@ contains
             named_angular_output = .true.
         case ("lbl-source")
             named_angular_output = channel == "spin-angular" .or. channel == "spin-angular-index"
-        case ("log", "dbg")
+        case ("log")
+            named_angular_output = channel == spin_angular_prefix .or. channel == "rangular"
+        case ("dbg")
             named_angular_output = channel == "rangular"
         case default
             ! Reserve current lock/staging names, including all external-sort siblings.

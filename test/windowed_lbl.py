@@ -13,7 +13,7 @@ from pathlib import Path
 
 from compare_windowed import compare_shard, without_generation
 from reuse_output import pair_counts
-from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS
+from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS, angular_data_files
 
 
 def block_table(path: Path) -> list[dict[str, int]]:
@@ -167,9 +167,9 @@ def check_chain(
             (work / last).rename(work / f"{last}.part")
             if case == "mixed":
                 shutil.copyfile(previous / last, work / last)
-            before = {p.name: p.read_bytes() for p in work.glob("*.spin-angular*") if p.suffix != ".lock"}
+            before = {p.name: p.read_bytes() for p in angular_data_files(work)}
             launch(work, child, power, True, error=message)
-            assert before == {p.name: p.read_bytes() for p in work.glob("*.spin-angular*") if p.suffix != ".lock"}
+            assert before == {p.name: p.read_bytes() for p in angular_data_files(work)}
 
         retry = shutil.copytree(template, root / "rebuild")
         launch(retry, parent, power, False)

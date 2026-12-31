@@ -20,14 +20,14 @@ from compare_rangular_versions import generation_independent_hash
 from reuse_output import pair_counts
 from spin_angular_compare import Dataset, compare
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
-from test_angular_sparse_storage import parse_file
+from test_angular_sparse_storage import angular_data_files, parse_file
 from test_rmcdhf_mcp_paths import ANSWERS, execute, make_basis
 from windowed_lbl import check_chain
 
 
 def check_files(work: Path, ranks: int) -> None:
     expected = {work / f"mpi_{rank:03}.spin-angular" for rank in range(ranks)}
-    assert {p for p in work.rglob("*.spin-angular*") if p.suffix != ".lock"} == expected
+    assert angular_data_files(work, recursive=True) == expected
     assert not list(work.rglob("*.lbl-source"))
 
 
@@ -92,7 +92,7 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     cold = root / "cold"
     log = angular(cold, 0, layers / "as3_desc.parquet")
     assert "Reuse spin-angular" not in log
-    assert [p for p in cold.glob("*.spin-angular*") if p.suffix != ".lock"] == [cold / "case.spin-angular"]
+    assert angular_data_files(cold) == {cold / "case.spin-angular"}
     for option in ("--save-lbl-source", "--lbl-reuse"):
         execute([*command("spin-angular", 0), option], cold, name="removed", failure="Removed LBL option")
     reference = Dataset(cold)

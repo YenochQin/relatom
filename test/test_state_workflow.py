@@ -93,13 +93,14 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
                 assert [lines.index(x) for x in sections] == sorted(lines.index(x) for x in sections)
                 assert lines.index("[Input]") > next(i for i,x in enumerate(lines) if "maximum_scf_iterations):" in x)
                 files = result.stdout.split("[Output]")[1].split("Calculation Completed")[0]
+                assert ".mcdhf.log" in files.replace("\n" + " " * 20, ""), files
                 assert all("  " + role in files for role in ("Orbitals", "Mixing", "Log", "Summary")), files
             if program.startswith("spin-angular"):
                 lines = result.stdout.splitlines()
                 blocks = [i for i, line in enumerate(lines) if line.startswith("Block = ")]
                 assert blocks and result.stdout.count(" completed ") == len(blocks), output
                 files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
-                assert ".rangular.log" in files and ".spin-angular" in files
+                assert ".spin-angular.log" in files and re.search(r"\.spin-angular$", files, re.MULTILINE), files
                 assert ("mpi_<rank>.spin-angular" in files) == mpi
                 assert result.stdout.count("Sorted groups (sum over shards): T = ") == len(blocks)
                 for number, start in enumerate(blocks, 1):
@@ -215,7 +216,9 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             path = permanent / (name + extension)
             assert path.is_file() and path.stat().st_size > 0, path
             previous_files[path] = path.read_bytes()
-        for extension in (".rangular.log", ".rmcdhf.log"):
+        for retired in (".rangular.log", ".rmcdhf.log"):
+            assert not (launch / (name + retired)).exists()
+        for extension in (".spin-angular.log", ".mcdhf.log"):
             assert (launch / (name + extension)).read_text().splitlines()[0] == name
         for rank in range(2 if launcher else 1):
             channel_dir = permanent

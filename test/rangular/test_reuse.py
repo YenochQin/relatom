@@ -115,6 +115,7 @@ class AngularReuseTests(unittest.TestCase):
             ["--reuse-cache-mib", "-1"], ["--reuse-cache-mib", "4097"],
             ["--reuse-stats", "stats.csv"],
             ["--reuse-cache-mib", "1", "--reuse-stats", "case.spin-angular"],
+            ["--timings", "case.spin-angular.log"],
             ["--reuse-cache-mib", "1", "--timings", "same.csv", "--reuse-stats", "same.csv"],
         ):
             with self.subTest(options=options):

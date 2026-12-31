@@ -32,7 +32,7 @@ NUCLEUS = (
 )
 CSF = "Core subshells:\n\nPeel subshells:\n  1s\nCSF(s):\n  1s ( 2)\n\n         0+\n"
 BINARY_FILES = {"sweep.initial.wfn", "sweep.wfn", "sweep.mix", "sweep.spin-angular"}
-NATIVE_TEXT_FILES = {"sweep.rangular.log", "sweep.rmcdhf.log", "sweep.rmcdhf.summary"}
+NATIVE_TEXT_FILES = {"sweep.spin-angular.log", "sweep.mcdhf.log", "sweep.rmcdhf.summary"}
 INPUT_FILES = ("nucleus.nml", "sweep_header.toml", "sweep_desc.parquet")
 THREADS = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_DYNAMIC": "FALSE"}
 # Only these anchored, complete metadata records may differ. Scientific lines,

@@ -5,7 +5,7 @@
 `spin-angular` 按对称性块生成 Dirac–Coulomb 哈密顿量的一电子和二电子角系数及稀疏矩阵结构。
 MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿量。
 
-程序读取 `name_desc.parquet` 和 `name_header.toml`，生成 `name.spin-angular` 并保留 `name.rangular.log`。
+程序读取 `name_desc.parquet` 和 `name_header.toml`，生成 `name.spin-angular` 并保留 `name.spin-angular.log`。
 同一目录可容纳不同状态。串行只生成本层，保留块内 CSF 对缓存，不接受旧版跨层选项。
 即使显式指定描述符，输出仍按交互状态名命名。后续使用相同状态名启动 `mcdhf`。
 

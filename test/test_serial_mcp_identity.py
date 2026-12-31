@@ -9,6 +9,7 @@ import shutil
 import tempfile
 
 from mixing_stream import read_stream
+from test_angular_sparse_storage import angular_data_files
 from test_rmcdhf_mcp_paths import ANSWERS, check_energy_resets, density_environment, execute, make_basis
 
 
@@ -85,7 +86,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     reject(work, "basis identifier does not match", "case_desc.parquet")
 
     shard = original / "case.spin-angular"
-    assert [p for p in original.glob("*.spin-angular*") if p.suffix != ".lock"] == [shard]
+    assert angular_data_files(original) == {shard}
     for prefix in ("other.spin-angular", "spin-angular.30", "case.mcp"):
         work = shutil.copytree(original, root / prefix)
         (work / shard.name).rename(work / prefix)
