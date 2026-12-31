@@ -15,13 +15,14 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+from angular_scf_case import angular_case, estimate_command
 from mixing_stream import read_stream
 from native_fixture import descriptors
+from relatom_config import angular, diagnostic, write_config
 from test_angular_sparse_storage import parse_file
 from test_csf_descriptors import Record, Shell, text_record
 
 MAX_BATCH_RECORDS = 262_144
-ANSWERS = "case\ny\n1\n1\n1\n1s\n1s\n2\n"
 ISODATA = Path(__file__).resolve().parents[1] / "data" / "nucleus.nml"
 
 # GNU 16.2.1, T6/DEFCOR8 before the terminal report change, two MPI ranks.
@@ -47,7 +48,7 @@ REFERENCE_CONTRACTIONS = {
 
 
 def check_root_energies(log: str, work: Path) -> None:
-    printed = re.findall(r"^Level +1 +Energy =\s*(\S+)", log, re.M)
+    printed = re.findall(r"^Level +1 +Energy =\s*(\S+)", log, re.MULTILINE)
     for value, reference in zip(printed, (e for pair in REFERENCE_ENERGIES for e in pair), strict=True):
         assert re.fullmatch(r"-?\d\.\d{12}E[+-]\d{3}", value), value
         assert math.isclose(float(value), reference, rel_tol=0, abs_tol=1e-9), (value, reference)
@@ -99,25 +100,26 @@ def expect_replay(budget: str | None, *, mpi: bool) -> bool:
     return budget == "0" or (mpi and budget is None and not Path("/proc/meminfo").exists())
 
 
-def density_environment(mode: str | None = None, budget: str | None = None) -> dict[str, str]:
+def density_environment(budget: str | None = None) -> dict[str, str]:
     env = os.environ.copy()
     env.pop("RELATOM_MEMORY_POLICY", None)
     if budget is not None and not Path("/proc/meminfo").exists():
         env["RELATOM_MEMORY_POLICY"] = "report"
-    for key, value in (("RELATOM_DENSITY_MODE", mode), ("RELATOM_CONTRACTION_MIB", budget)):
-        if value is None:
-            env.pop(key, None)
-        else:
-            env[key] = value
+    if budget is None:
+        env.pop("RELATOM_CONTRACTION_MIB", None)
+    else:
+        env["RELATOM_CONTRACTION_MIB"] = budget
     return env
 
 
 def execute(
-    command: list[str], work: Path, answers: str = "", *, name: str, failure: str | None = None,
+    command: list[str], work: Path, settings: str = "", *, name: str, failure: str | None = None,
     environment: dict[str, str] | None = None,
 ) -> str:
+    if settings:
+        write_config(work, settings)
     result = subprocess.run(
-        command, cwd=work, input=answers, text=True, capture_output=True, timeout=30,
+        command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30, check=False,
         env=(environment if environment is not None else os.environ) | {
             "MPI_TMP": str(work),
             "OMP_NUM_THREADS": "1",
@@ -141,7 +143,7 @@ def check_energy_resets(inputs: Path, command: list[str]) -> None:
     nucleus = work / "nucleus.nml"
     nucleus.write_text(re.sub(r"nuclear_charge\s*=\s*\S+", "nuclear_charge = 6.0", nucleus.read_text()))
     result = subprocess.run(
-        command, cwd=work, input=ANSWERS, text=True, capture_output=True, timeout=30,
+        command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30, check=False,
         env=os.environ | {"MPI_TMP": str(work), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
     )
     message = "reset to lower_trial_energy_bound"
@@ -173,17 +175,17 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
     # Keep the original launch-directory regression even on hosts with a short TMPDIR.
     parent = indexed.parent / ("deep-launch-" + "d" * 120)
     parent.mkdir()
-    # 27 prints the exchange-potential composition, including the frozen member.
-    # Five general flags and nine radial flags precede it. Six debug flags follow.
-    debug = "case\nn\ny\n\n" + "n\n" * 14 + "y\n" + "n\n" * 6
+    # Exchange composition also requests the frozen member of a multiplier pair.
     for varied, orbital_ids in [("1s", {1}), ("2s", {2}), ("1s,2s", {1, 2})]:
-        controls = f"1\n1\n1\n{varied}\n{varied}\n1\n"
         runs = []
-        for name, answers in [("ordinary", "case\ny\n" + controls),
-                              ("debug", debug + "n\nn\n" + controls + "n\n1\n")]:
+        for name in ("ordinary", "debug"):
             work = shutil.copytree(indexed, parent / f"multipliers-{varied}-{name}")
+            settings = angular_case(varied=varied, iterations=1) + "spin_angular_verify=true\nspin_angular_trace=true\n"
+            if name == "debug":
+                settings += 'debug=["exchange_composition"]\n'
+            (work / "relatom.toml").write_text(settings, encoding="utf-8")
             # The frozen-side comparator requires one table build per epoch.
-            execute([*solver, "--spin-angular-verify", "--spin-angular-trace"], work, answers, name="scf",
+            execute(solver, work, name="scf",
                     environment=density_environment(budget="64"))
             runs.append(work)
         ordinary, diagnostic = runs
@@ -202,9 +204,9 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
             command = [sys.executable, str(compare), str(diagnostic), str(ordinary), "--state", "case",
                        "--ranks", "2", "--pairs", "1", "--before-calls", "3", "--after-calls", "2"]
             subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
-            wrong_count = subprocess.run([*command[:-1], "5"], capture_output=True, text=True)
+            wrong_count = subprocess.run([*command[:-1], "5"], capture_output=True, text=True, check=False)
             assert wrong_count.returncode != 0 and "wrong potential count" in wrong_count.stderr
-            capped = subprocess.run([*command, "--converged"], capture_output=True, text=True)
+            capped = subprocess.run([*command, "--converged"], capture_output=True, text=True, check=False)
             assert capped.returncode != 0 and "SCF convergence criterion" in capped.stderr
 
 
@@ -212,9 +214,9 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
     launcher = [mpiexec, "-n", "2"]
     template = root / "template"
     make_basis(template)
-    execute([str(binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="orbitals")
+    execute(estimate_command(binaries, template), template, name="orbitals")
     indexed = shutil.copytree(template, root / "indexed")
-    execute([*launcher, str(binaries / "spin-angular_mpi")], indexed, "case\nn\nn\n", name="angular")
+    execute([*launcher, str(binaries / "spin-angular_mpi")], indexed, angular(), name="angular")
     shards = sorted(p for p in indexed.glob("mpi_*.spin-angular*") if p.suffix != ".lock")
     assert [p.name for p in shards] == ["mpi_000.spin-angular", "mpi_001.spin-angular"]
     raw = [parse_file(path) for path in shards]
@@ -222,8 +224,10 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
     # Stale files from an indexed run must not shadow the published shards.
     for rank in ("000", "001"):
         (indexed / rank / f"mpi_{rank}.spin-angular-index").write_bytes(b"obsolete")
+    (indexed / "relatom.toml").write_text(angular_case(), encoding="utf-8")
     solver = [*launcher, str(binaries / "mcdhf_mpi")]
     check_energy_resets(indexed, solver)
+    observed = [*launcher, str(diagnostic(binaries / "mcdhf_mpi"))]
     retained: dict[str, bytes] = {}
     for name, mode, budget, batch in (
         ("default", None, None, None),
@@ -232,9 +236,12 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
         ("replay", None, "0", 1),
     ):
         work = shutil.copytree(indexed, root / name)
-        args = [] if batch is None else [f"--spin-angular-read-batch={batch}"]
-        log = execute([*solver, "--spin-angular-trace", "--spin-angular-verify", *args], work, ANSWERS,
-                      name="scf", environment=density_environment(mode, budget))
+        settings = angular_case() + "spin_angular_trace=true\nspin_angular_verify=true\n"
+        if mode:
+            settings += f'density_mode="{mode}"\n'
+        if batch is not None:
+            settings += f"spin_angular_read_batch={batch}\n"
+        log = execute(observed, work, settings, name="scf", environment=density_environment(budget))
         assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
         assert ("group table to on-demand replay" in log) == expect_replay(budget, mpi=True), log
         assert "SCF stop reason=limit iteration=2" in log
@@ -276,11 +283,13 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
                     assert int(row["contributions"]) == block["contribution_count"]
                     assert row["reason"].startswith("ANG-CSFS batch_records=")
         assert {b"group", b"normalized", b"DA", b"YA", b"XA", b"H", b"H_shifted", b"multiplier", b"radial"} <= stages
-    check_multiplier_sides(indexed, solver)
-    for option in ("0", str(MAX_BATCH_RECORDS + 1), "-2", "2.5", "", "99999999999999999999"):
-        execute([*solver, f"--spin-angular-read-batch={option}"], indexed, name="bad-batch", failure="spin-angular ")
-    for option in ("--mcp-trace", "--mcp-verify", "--mcp-read-batch=1"):
-        execute([*solver, option], indexed, name="retired-option", failure="unknown option")
+    check_multiplier_sides(indexed, observed)
+    for option in ("0", str(MAX_BATCH_RECORDS + 1), "-2", "2.5", '""', "9223372036854775807"):
+        execute(solver, indexed, angular_case() + f"spin_angular_read_batch={option}\n",
+                name="bad-batch", failure="spin_angular_read_batch")
+    write_config(indexed, angular_case())
+    for option in ("--mcp-trace", "--mcp-verify", "--mcp-read-batch=1", "--spin-angular-read-batch=1"):
+        execute([*solver, option], indexed, name="retired-option", failure="Usage:")
     reordered = root / "reordered"
     make_basis(reordered, reversed_order=True)
     for name, error in (("basis", "basis identifier does not match"), ("rank", "Incompatible rank"), ("mixed", "inconsistent spin-angular"),
@@ -303,7 +312,7 @@ def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:
             shard.rename(work / "001" / (shard.name + "-index"))
         else:
             shard.unlink()
-        execute(solver, work, ANSWERS, name="rejected", failure=error)
+        execute(solver, work, name="rejected", failure=error)
 
 
 if __name__ == "__main__":

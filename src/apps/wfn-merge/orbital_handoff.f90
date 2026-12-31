@@ -66,14 +66,16 @@ contains
         integer(int64) :: bytes
         integer :: unit,status,closed
 
-        if (stream_stored_size(request%input//c_null_char,bytes) /= 0 .or. &
-            stream_stored_size(request%header//c_null_char,bytes) /= 0 .or. &
-            stream_stored_size(request%descriptor//c_null_char,bytes) /= 0) then
+        status = stream_stored_size(request%input//c_null_char,bytes)
+        if (status==0) status = stream_stored_size(request%header//c_null_char,bytes)
+        if (status==0) status = stream_stored_size(request%descriptor//c_null_char,bytes)
+        if (status/=0) then
             problem = "Expected regular WFN, header and descriptor files"
             return
         end if
-        if (file_sha256(request%input//c_null_char,wfn_hash) /= 0 .or. &
-            file_sha256(request%header//c_null_char,header_hash) /= 0) then
+        status = file_sha256(request%input//c_null_char,wfn_hash)
+        if (status==0) status = file_sha256(request%header//c_null_char,header_hash)
+        if (status/=0) then
             problem = "Cannot hash WFN or header"
             return
         end if
@@ -116,9 +118,14 @@ contains
             problem = "Descriptor orbital count differs from WFN"
         else if (any(source%principal_numbers /= data%n) .or. any(source%relativistic_kappas /= data%kappa)) then
             problem = "Descriptor orbital order differs from WFN"
-        else if (.not. digest_matches(request%input,wfn_hash) .or. .not. digest_matches(request%header,header_hash) &
-            .or. .not. digest_matches(request%descriptor,source%basis_id)) then
-            problem = "Handoff input changed during verification"
+        else
+            block
+                logical :: unchanged
+                unchanged = digest_matches(request%input,wfn_hash)
+                if (unchanged) unchanged = digest_matches(request%header,header_hash)
+                if (unchanged) unchanged = digest_matches(request%descriptor,source%basis_id)
+                if (.not.unchanged) problem = "Handoff input changed during verification"
+            end block
         end if
         call close_descriptor_source(source)
     end subroutine

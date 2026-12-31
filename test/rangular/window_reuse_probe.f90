@@ -1,5 +1,7 @@
 ! Drive the production writer with two positions per window. No atomic kernels.
 program window_reuse_probe
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use iso_fortran_env, only: int64,real64
     use grasp_parameters, only: radix=>orbital_index_radix
     use angular_output, only: angular_writer
@@ -15,6 +17,7 @@ program window_reuse_probe
     integer(int64) :: grant
     integer :: n,p,i,keys(4)
 
+    call install_config("spin-angular","window_power"//nul//"1"//nul)
     call get_command_argument(1,mode)
     call get_command_argument(2,argument)
     read(argument,*) grant
@@ -68,7 +71,7 @@ program window_reuse_probe
         end if
     end do
     call columns%finish(n)
-    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+    call tiles%finish(writer,columns)
     call columns%release()
     call writer%close_block()
     call writer%prepare_completion()

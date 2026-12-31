@@ -1,12 +1,12 @@
 ! Block Davidson driver for a real symmetric operator supplied by the caller.
 module davidson_eigensolver
-    use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_basis_check, davidson_context
+    use davidson_callbacks, only: davidson_matrix_vector_operator, davidson_context
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: solve_davidson_eigenpairs
-    public :: davidson_matrix_vector_operator, davidson_basis_check
+    public :: solve_davidson_eigenpairs, valid_root_residual
+    public :: davidson_matrix_vector_operator
 
 contains
 
@@ -16,7 +16,7 @@ contains
         lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, expansion_block_size, &
         eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
         iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, report_residuals, check_basis, context)
+        solve_high_end, iteration_count, matrix_vector_product_count, solver_status, context)
         ! Module dependencies
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: error_unit
@@ -27,8 +27,7 @@ contains
 
         ! Arguments
         procedure(davidson_matrix_vector_operator) :: matrix_vector_callback
-        procedure(davidson_basis_check), optional :: check_basis
-        class(davidson_context), optional, intent(inout) :: context
+        class(davidson_context), optional, target, intent(inout) :: context
         integer, intent(in) :: matrix_order
         integer, intent(in) :: subspace_limit
         integer  :: lowest_pair_index
@@ -41,32 +40,32 @@ contains
         integer, intent(out) :: iteration_count
         integer, intent(out) :: matrix_vector_product_count
         integer, intent(out) :: solver_status
-        logical, optional, intent(in) :: report_residuals
         real(real64)  :: eigenvalue_tolerance
         real(real64)  :: coefficient_tolerance
         real(real64)  :: residual_tolerance
         logical  :: solve_high_end
-        integer  :: selected_pair_indices(subspace_limit)
-        integer, intent(inout) :: integer_workspace(integer_workspace_size)
+        integer, target :: selected_pair_indices(subspace_limit)
+        integer, intent(inout), target :: integer_workspace(integer_workspace_size)
         real(real64), intent(in) :: matrix_diagonal(matrix_order)
         ! When results are packed, the leading workspace blocks hold Ritz vectors,
         ! eigenvalues, absolute eigenvalue changes, and residual norms in spectrum-end order.
-        real(real64), intent(inout) :: real_workspace(real_workspace_size)
+        real(real64), intent(inout), target :: real_workspace(real_workspace_size)
 
         ! Local declarations
         type(davidson_state) :: state
         integer :: request_slots(7)
-        logical :: show_residuals
         integer :: constraint_count, operation_code, requested_vector_count, input_workspace_start, output_workspace_start, &
             preconditioning_values_start, pending_pair_indices_start, &
             batch_vector_offset, batch_vector_index, ritz_pair_offset, component_index
         real(real64) :: preconditioning_energy, denominator
 
+        ! The session is local to this call, including nested solves.
+        state%multiply => matrix_vector_callback
+        if (present(context)) state%context => context
+
         ! The public wrapper requires a caller-supplied basis and uses no constraint columns.
         constraint_count = 0
         operation_code = 0
-        show_residuals = .false.
-        if (present(report_residuals)) show_residuals = report_residuals
 
         iteration_count = 0
         matrix_vector_product_count = 0
@@ -89,7 +88,7 @@ contains
                 lowest_pair_index, highest_pair_index, selected_pair_indices, initial_vector_count, &
                 expansion_block_size, eigenvalue_tolerance, coefficient_tolerance, residual_tolerance, &
                 iteration_limit, real_workspace, real_workspace_size, integer_workspace, integer_workspace_size, &
-                solve_high_end, iteration_count, solver_status, show_residuals, matrix_vector_callback, check_basis, context)
+                solve_high_end, iteration_count, solver_status)
             if (operation_code == 0) exit
             requested_vector_count = request_slots(1)
             input_workspace_start = request_slots(2)
@@ -120,11 +119,11 @@ contains
 
             ! Initialization and iteration share the same matrix-vector callback.
             else if (operation_code==2 .or. operation_code==3) then
-                if (present(context)) then
-                    call context%apply(matrix_vector_callback, operation_code, matrix_order, requested_vector_count, &
+                if (associated(state%context)) then
+                    call state%context%apply(state%multiply, operation_code, matrix_order, requested_vector_count, &
                         real_workspace(input_workspace_start), real_workspace(output_workspace_start))
-                    if (context%product_status /= 0) then
-                        solver_status = context%product_status
+                    if (state%context%product_status /= 0) then
+                        solver_status = state%context%product_status
                         return
                     end if
                 else
@@ -136,7 +135,7 @@ contains
                             return
                         end if
                     end if
-                    call matrix_vector_callback(matrix_order, requested_vector_count, real_workspace(input_workspace_start), &
+                    call state%multiply(matrix_order, requested_vector_count, real_workspace(input_workspace_start), &
                         real_workspace(output_workspace_start))
                     ! A failed batch contributes no completed columns. In particular,
                     ! never send a nonfinite projection to LAPACK.
@@ -152,15 +151,24 @@ contains
             end if
         end do
         ! MPI verifies through its own request protocol before publishing results.
-        if (solver_status == 0 .and. .not. present(context)) then
-            call verify_serial_roots(matrix_vector_callback,matrix_order,state%root_span, &
+        if (solver_status == 0 .and. .not. associated(state%context)) then
+            call verify_serial_roots(state%multiply,matrix_order,state%root_span, &
                 selected_pair_indices(:state%selected_count),real_workspace,residual_tolerance,solver_status)
         end if
     end subroutine solve_davidson_eigenpairs
 
+    ! Serial and distributed solves use the same independent check against
+    ! the physical operator, regardless of how the Ritz iteration ended.
+    pure logical function valid_root_residual(residual,tolerance)
+        use iso_fortran_env, only: real64
+        use ieee_arithmetic, only: ieee_is_finite
+        real(real64), intent(in) :: residual,tolerance
+
+        valid_root_residual = ieee_is_finite(residual).and.residual<tolerance
+    end function valid_root_residual
+
     recursive subroutine verify_serial_roots(multiply,n,span,selected,workspace,tolerance,status)
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         procedure(davidson_matrix_vector_operator) :: multiply
         integer, intent(in) :: n, span, selected(:)
         real(real64), intent(inout) :: workspace(*)
@@ -181,7 +189,7 @@ contains
             workspace(image_start:image_start+n-1) = workspace(image_start:image_start+n-1) - &
                 workspace(n*span+root)*workspace(vector_start:vector_start+n-1)
             residual = norm2(workspace(image_start:image_start+n-1))
-            if (.not. ieee_is_finite(residual) .or. residual >= tolerance) then
+            if (.not.valid_root_residual(residual,tolerance)) then
                 write(error_unit,'(a,i0,a,es23.14e3)') "Davidson verification failed at spectral index ",root, &
                     " residual=",residual
                 status = -1004

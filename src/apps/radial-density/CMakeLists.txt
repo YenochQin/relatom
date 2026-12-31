@@ -2,9 +2,9 @@
 set(common_sources
     common/read_mixing_blocks.f90
     common/read_radial_density_input.f90
-    common/configure_debug_output.f90
     common/natural_orbitals.f90
     common/density_calculation.f90
+    common/radial_density_run.f90
     common/radial_density_main.f90
 )
 

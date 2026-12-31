@@ -8,9 +8,7 @@ module one_electron_radial_integral
 contains
     real(real64) function integrate_one_electron_radial (bra_orbital, ket_orbital, potential_mode)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state,           only: speed_of_light_au
         use radial_grid_state, only: radial_grid_derivative, radial_derivative_over_radius, transformed_grid_step
         use nuclear_potential_state,          only: negative_radius_times_potential
@@ -80,23 +78,5 @@ contains
             nuclear_potential_term = 0.0_real64
         end if
         integrate_one_electron_radial = derivative_term + small_component_mass_term + kappa_term + nuclear_potential_term
-        if (potential_mode==0 .and. rmcdhf_debug_flags(4)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/," I (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3,/)') &
-                orbital_principal_n(bra_orbital), &
-                & orbital_symmetry_labels(bra_orbital), &
-                & orbital_principal_n(ket_orbital), orbital_symmetry_labels(ket_orbital), &
-                integrate_one_electron_radial
-        end if
-        if (potential_mode/=0 .and. rmcdhf_debug_flags(5)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/," K (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3,/)') &
-                orbital_principal_n(bra_orbital), &
-                & orbital_symmetry_labels(bra_orbital), &
-                & orbital_principal_n(ket_orbital), orbital_symmetry_labels(ket_orbital), &
-                integrate_one_electron_radial
-        end if
-        return
-        return
     end function integrate_one_electron_radial
 end module one_electron_radial_integral

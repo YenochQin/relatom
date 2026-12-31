@@ -10,12 +10,15 @@ add_library(transition_common STATIC
     transition_strengths.f90
     transition_level_pairs.f90
     transition_line_report.f90
+    transition_bessel_table.f90
     build_transition_bessel_functions.f90
     map_merged_orbitals.f90
     read_transition_mixing_coefficients.f90
     resize_transition_integral_arrays.f90
     single_particle_transition_element.f90
     transition_pair_staging.f90
+    transition_group_records.f90
+    transition_group_output.f90
     sort_transition_angular_coefficients.f90
     transition_angular_cache.f90
     transition_final_wavefunction_input.f90

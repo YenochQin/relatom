@@ -41,7 +41,7 @@ Coulomb 和 Babushkin 规范的值。
 | [`read_multipole_options.f90`](read_multipole_options.f90) | 读取由空格、逗号或分号分隔的电／磁多极词元。整数的绝对值给出阶数，符号给出算符宇称，并可将 M1/E2 限于异 $J$ 态。 |
 | [`calculation_state_files.f90`](../../../lib/core/calculation_state_files.f90) | 读取初态与末态状态名，按顺序交给文件加载和跨态输出路径解析。 |
 | [`read_transition_mixing_coefficients.f90`](../common/read_transition_mixing_coefficients.f90) | 读取已定位的初、末态混合块，分别提取各级编号、对称性、平均能量、本征值和 CSF 向量。 |
-| [`read_transition_options.f90`](read_transition_options.f90) | 读入核参数与电／磁多极选项，初始化共同径向网格，再装入两态轨道并打印同 $\kappa$ 轨道对的径向重叠。 |
+| [`read_transition_options.f90`](read_transition_options.f90) | 读入核参数与电／磁多极选项，初始化共同径向网格，再装入两态轨道。串行诊断程序另行打印同 $\kappa$ 重叠。 |
 | [`rtransition_phase_main.f90`](rtransition_phase_main.f90) | 调用共享串行驱动，启用带符号矩阵元的两个输出列。 |
 
 ### 矩阵与角向系数
@@ -58,7 +58,7 @@ Coulomb 和 Babushkin 规范的值。
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`build_transition_bessel_functions.f90`](../common/build_transition_bessel_functions.f90) | 在共同网格计算球 Bessel 函数。电多极用 $L-1,L,L+1$，磁多极用 $L$。小自变量用幂级数，超出适用区间后用正弦、余弦展开。 |
-| [`calculate_biorthogonal_overlap.f90`](calculate_biorthogonal_overlap.f90) | 对每对同 `κ` 的初末轨道，在共同有效的径向区间计算重叠并逐对打印。 |
+| [`calculate_biorthogonal_overlap.f90`](../../../diagnostics/apps/transition/serial/calculate_biorthogonal_overlap.f90) | 串行诊断程序对每对同 `κ` 的初末轨道计算重叠并逐对打印。 |
 | [`single_particle_transition_element.f90`](../common/single_particle_transition_element.f90) | 由合并轨道索引定位初末 $P,Q$，与需要的球 Bessel 阶次及相对论角因子组合后求积。电多极返回 Coulomb 和 Babushkin 振幅，磁多极返回相应磁振幅。 |
 
 ### 性质与后处理

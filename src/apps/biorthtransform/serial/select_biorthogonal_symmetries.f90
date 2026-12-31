@@ -1,6 +1,6 @@
 ! Select which J symmetries to transform for the validated state pair.
 module select_biorthogonal_symmetries_interface
-    use input_error_handling, only: flush_answer_prompt
+    use application_config, only: cfg_int, cfg_item, cfg_has, config_error
     implicit none (type, external)
 
     ! Module interface
@@ -10,47 +10,28 @@ contains
 
     subroutine select_biorthogonal_symmetries()
         ! Module dependencies
-        use input_error_handling, only: fail_input_io
         use, intrinsic :: iso_fortran_env, only: output_unit
         use biorthogonal_transition_selection, only: selected_initial_two_j_plus_one, selected_final_two_j_plus_one, &
             selected_initial_j_count, selected_final_j_count, restrict_j_symmetries_flag
-        use yes_no_input, only: read_yes_no
         implicit none (type, external)
 
         ! Local declarations
         integer :: selected_symmetry_index
-        logical :: transform_all_symmetries
-        transform_all_symmetries = read_yes_no("Transformation of all J symmetries? (y/n)")
-        if (transform_all_symmetries) then
-            restrict_j_symmetries_flag = 0
-        else
-            restrict_j_symmetries_flag = 1
-            write (output_unit, *) " Number of initial state J symmetries to be transformed"
-            call flush_answer_prompt()
-            read (*, *) selected_initial_j_count
-            write (output_unit, "(a)") ""
-            if (selected_initial_j_count < 0 .or. selected_initial_j_count > size(selected_initial_two_j_plus_one)) &
-                call fail_input_io(0, -1, "Invalid number of selected J symmetries")
-            write (output_unit, *) " Give the J symmetries in the form 2*J"
-            call flush_answer_prompt()
-            read (*, *) (selected_initial_two_j_plus_one(selected_symmetry_index),selected_symmetry_index=1, &
-                selected_initial_j_count)
-            write (output_unit, "(a)") ""
-            selected_initial_two_j_plus_one(:selected_initial_j_count) = &
-                selected_initial_two_j_plus_one(:selected_initial_j_count) + 1
-            write (output_unit, *) " Number of final state J symmetries to be transformed"
-            call flush_answer_prompt()
-            read (*, *) selected_final_j_count
-            write (output_unit, "(a)") ""
-            if (selected_final_j_count < 0 .or. selected_final_j_count > size(selected_final_two_j_plus_one)) &
-                call fail_input_io(0, -1, "Invalid number of selected J symmetries")
-            write (output_unit, *) " Give the J symmetries in the form 2*J"
-            call flush_answer_prompt()
-            read (*, *) (selected_final_two_j_plus_one(selected_symmetry_index),selected_symmetry_index=1,selected_final_j_count)
-            write (output_unit, "(a)") ""
-            selected_final_two_j_plus_one(:selected_final_j_count) = selected_final_two_j_plus_one(:selected_final_j_count) + 1
-        end if
-
+        restrict_j_symmetries_flag = merge(1,0,cfg_has("initial_two_j"))
+        if (restrict_j_symmetries_flag==0) return
+        selected_initial_j_count = cfg_int("initial_two_j")
+        selected_final_j_count = cfg_int("final_two_j")
+        if (selected_initial_j_count>size(selected_initial_two_j_plus_one)) &
+            call config_error("initial_two_j","too many symmetries")
+        if (selected_final_j_count>size(selected_final_two_j_plus_one)) &
+            call config_error("final_two_j","too many symmetries")
+        do selected_symmetry_index=1,selected_initial_j_count
+            selected_initial_two_j_plus_one(selected_symmetry_index) = &
+                cfg_int(cfg_item("initial_two_j",selected_symmetry_index))+1
+        end do
+        do selected_symmetry_index=1,selected_final_j_count
+            selected_final_two_j_plus_one(selected_symmetry_index) = cfg_int(cfg_item("final_two_j",selected_symmetry_index))+1
+        end do
         return
     end subroutine select_biorthogonal_symmetries
 end module select_biorthogonal_symmetries_interface

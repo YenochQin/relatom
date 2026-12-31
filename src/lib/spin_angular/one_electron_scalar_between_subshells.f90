@@ -6,7 +6,7 @@ module one_electron_scalar_between_subshells
     private
     public :: calculate_scalar_transfer_coefficient
 contains
-    subroutine calculate_scalar_transfer_coefficient(bra_csf_index,ket_csf_index,bra_shell_position,ket_shell_position, &
+    subroutine calculate_scalar_transfer_coefficient(bra_shell_position,ket_shell_position, &
         & angular_coefficient)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
@@ -21,7 +21,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: bra_csf_index,ket_csf_index,bra_shell_position,ket_shell_position
+        integer, intent(in) :: bra_shell_position,ket_shell_position
         real(real64), intent(out) :: angular_coefficient
 
         ! Local declarations

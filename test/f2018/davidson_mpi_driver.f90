@@ -5,7 +5,7 @@ module davidson_transport_probe
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use mpi_state, only: mpi_rank, mpi_process_count
     use mpi_davidson, only: mpi_davidson_session
-    use mpi_davidson_checks, only: broadcast_values
+    use mpi_davidson_exchange, only: broadcast_values
     use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
     use mpi_io_errors, only: fail_input_io_mpi
     implicit none (type, external)
@@ -128,7 +128,7 @@ program davidson_mpi_driver
     do run = 1,2
         calls = 0
         call session%solve(observed_product, run, 2, diagonal, roots, limit, width, budget, workspace(:local_size), &
-            iterations, products, status, .false., upper, tolerance)
+            iterations, products, status, upper, tolerance)
         if (scenario == "badproduct") then
             if (status /= -1002 .or. calls /= 1) error stop "nonfinite operator result"
             exit

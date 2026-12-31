@@ -1,5 +1,6 @@
 ! Evaluate the electronic factors used to calculate isotope shifts for selected levels.
 module calculate_isotope_shifts_interface
+    use application_config, only: cfg_flag
     implicit none (type, external)
 
     ! Module interface
@@ -8,61 +9,32 @@ module calculate_isotope_shifts_interface
 contains
 
     subroutine calculate_isotope_shifts(state_name, compute_higher_order_field_shift)
-        ! Module dependencies
-        use isotope_fixed_groups, only: isotope_timer
-        use isotope_fixed_groups, only: merge_groups, release_groups, level_electron_density_profiles => level_density_profiles
+        use isotope_fixed_groups, only: release_groups, level_electron_density_profiles => level_density_profiles
         use isotope_fixed_groups, only: start_serial_groups
         use open_isotope_shift_angular_cache_interface, only: one_body_cache_unit, two_body_cache_unit
         use calculation_file_units, only: summary_output_unit
         use csf_progress, only: report_csf_completion
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,    only: max_orbitals
-        use debug_output_settings, only: matrix_element_screening_cutoff
         use atomic_calculation_state, only: electron_mass_u, hartree_to_wavenumber_cm, nuclear_charge, &
             speed_of_light_cm_per_s
         use radial_grid_state, only: radial_grid, radial_point_count
         use nuclear_model_parameters_state, only: nuclear_model_parameters, nuclear_model_parameter_count
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
-        use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count, orbital_kappa
+        use orbital_csf_basis, only: csf_count
         use isotope_shift_options, only: contact_density_by_level, total_nms_by_level, leading_nms_by_level, &
             & leading_sms_by_level, total_sms_by_level
         use angular_symmetry_labels, only: format_j_label, parity_labels
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues
 
-        ! Procedure interfaces
-        use field_shift_radial_integral_interface, only: field_shift_radial_integral
+        use isotope_matrix_elements, only: isotope_terms, tabulate
+        use isotope_sequence, only: contract
+        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache
 
-        ! Module dependencies
-        use one_electron_radial_integral, only: integrate_one_electron_radial
-        use weighted_radial_overlap, only: integrate_weighted_radial_overlap
-
-        ! Procedure interfaces
-        use field_shift_radial_integral_vector_interface, only: field_shift_radial_integral_vector
-        use normal_mass_shift_radial_integral_interface, only: normal_mass_shift_radial_integral
-
-        ! Module dependencies
-        use reduced_angular_matrix_element, only: reduced_angular_element
-
-        ! Procedure interfaces
-        use vinti_radial_integral_interface, only: vinti_radial_integral
-        use specific_mass_shift_radial_integral_2_interface, only: specific_mass_shift_radial_integral_2
-        use specific_mass_shift_radial_integral_3_interface, only: specific_mass_shift_radial_integral_3
-        use open_isotope_shift_angular_cache_interface, only: open_isotope_shift_angular_cache, &
-            create_angular_cache
-
-        ! Module dependencies
         use input_error_handling, only: fail_input_io
-        use yes_no_input, only: read_yes_no
 
-        ! Procedure interfaces
-        use read_field_shift_factors_interface, only: read_field_shift_factors
-        use calculate_field_shift_factors_interface, only: calculate_field_shift_factors
-        use read_specific_mass_shift_interface, only: read_specific_mass_shift
-        use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift
         use fit_electron_density_interface, only: fit_electron_density, density_fit_point_count
-        use seltzer_field_shift, only: calculate_seltzer_field_shift_factors
-        use read_seltzer_field_shift_factors_interface, only: read_seltzer_field_shift_factors
 
         implicit none (type, external)
 
@@ -72,168 +44,46 @@ contains
 
         ! Local declarations
 
-        real(real64), pointer :: orbital_density_profiles(:, :, :)
         real(real64), pointer     :: field_shift_factors_by_level(:, :)
         real(real64), pointer     :: contact_density_at_origin(:)
         real(real64), pointer     :: density_fit_residual_per_mille(:)
 
-        real(real64) :: vinti_integrals(max_orbitals, max_orbitals), recoil_corrected_vinti_integrals(max_orbitals, max_orbitals)
-        real(real64) :: contact_density_integrals(max_orbitals, max_orbitals), total_nms_integrals(max_orbitals, &
-            & max_orbitals), radius_integrals(max_orbitals, max_orbitals), &
-            radius_squared_integrals(max_orbitals, max_orbitals), inverse_radius_integrals(max_orbitals, max_orbitals), &
-            inverse_radius_squared_integrals(max_orbitals, max_orbitals), &
-            leading_nms_integrals(max_orbitals, max_orbitals)
-        real(real64) :: reduced_rank1_angular_element, leading_sms_hz_u, leading_nms_hz_u
-        logical :: save_angular_cache, two_body_cache_available, one_body_cache_available
-        integer :: level_index, table_ket_orbital_index, one_body_cache_mode, two_body_cache_mode, &
-            nuclear_density_grid_point_count, cache_status
-        type(isotope_timer) :: timer
-        integer :: table_bra_orbital_index
+        type(isotope_terms), allocatable :: terms
+        real(real64) :: leading_sms_hz_u, leading_nms_hz_u
+        integer :: level_index, cache_status
 
-        nuclear_density_grid_point_count = 0
-        if (compute_higher_order_field_shift) nuclear_density_grid_point_count = &
+        allocate(terms)
+        terms%state = state_name
+        terms%higher = compute_higher_order_field_shift
+        if (compute_higher_order_field_shift) terms%points = &
             & density_fit_point_count(radial_grid(:radial_point_count), &
             nuclear_model_parameter_count, nuclear_model_parameters)
-        allocate(orbital_density_profiles(max_orbitals,max_orbitals,nuclear_density_grid_point_count))
+        allocate(terms%density(max_orbitals,max_orbitals,terms%points))
 
-        orbital_density_profiles(:,:,:) = 0.0_real64
+        terms%density(:,:,:) = 0.0_real64
 
         allocate( field_shift_factors_by_level(6,active_level_count),contact_density_at_origin(active_level_count), &
             density_fit_residual_per_mille(active_level_count) &
             & )
 
         ! Allocate storage for local arrays
-        call start_serial_groups(active_level_count,nuclear_density_grid_point_count)
+        call start_serial_groups(active_level_count,terms%points)
 
-        do table_bra_orbital_index = 1,orbital_count
-            do table_ket_orbital_index = 1,orbital_count
-                if (orbital_kappa(table_bra_orbital_index)==orbital_kappa(table_ket_orbital_index)) then
-                    contact_density_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                        & field_shift_radial_integral(table_bra_orbital_index,table_ket_orbital_index)
-                    if(compute_higher_order_field_shift) then
-                        call field_shift_radial_integral_vector(table_bra_orbital_index,table_ket_orbital_index, &
-                            & orbital_density_profiles, &
-                            & nuclear_density_grid_point_count)
-                    end if
-                    call normal_mass_shift_radial_integral(table_bra_orbital_index,table_ket_orbital_index, &
-                        & total_nms_integrals(table_bra_orbital_index,table_ket_orbital_index), &
-                        & leading_nms_integrals(table_bra_orbital_index,table_ket_orbital_index))
-                    radius_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                        & integrate_weighted_radial_overlap(table_bra_orbital_index,table_ket_orbital_index,1)
-                    radius_squared_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                        & integrate_weighted_radial_overlap(table_bra_orbital_index,table_ket_orbital_index,2)
-                    inverse_radius_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                        & integrate_weighted_radial_overlap(table_bra_orbital_index,table_ket_orbital_index,-1)
-                    inverse_radius_squared_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                        & integrate_weighted_radial_overlap(table_bra_orbital_index,table_ket_orbital_index,-2)
-                else
-                    contact_density_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    orbital_density_profiles(table_bra_orbital_index,table_ket_orbital_index,:) = 0.0_real64
-                    total_nms_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    radius_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    radius_squared_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    inverse_radius_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    inverse_radius_squared_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    leading_nms_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                end if
-            end do
-        end do
-        ! Calculate and save the Vinti integrals
-        do table_bra_orbital_index = 1,orbital_count
-            do table_ket_orbital_index = 1,orbital_count
-                if (table_bra_orbital_index/=table_ket_orbital_index) then
-                    reduced_rank1_angular_element = reduced_angular_element(orbital_kappa(table_bra_orbital_index),1, &
-                        & orbital_kappa(table_ket_orbital_index))
-                    if (abs(reduced_rank1_angular_element) > matrix_element_screening_cutoff) then
-                        vinti_integrals  (table_bra_orbital_index,table_ket_orbital_index) = &
-                            & vinti_radial_integral(table_bra_orbital_index,table_ket_orbital_index)
-                        recoil_corrected_vinti_integrals(table_bra_orbital_index,table_ket_orbital_index) = &
-                            & vinti_integrals(table_bra_orbital_index, &
-                            & table_ket_orbital_index) &
-                            + specific_mass_shift_radial_integral_2(table_bra_orbital_index,table_ket_orbital_index)/ &
-                                & reduced_rank1_angular_element                         &
-                            + specific_mass_shift_radial_integral_3(table_bra_orbital_index,table_ket_orbital_index)
-                    else
-                        vinti_integrals (table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                        recoil_corrected_vinti_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    end if
-                else
-                    vinti_integrals (table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                    recoil_corrected_vinti_integrals(table_bra_orbital_index,table_ket_orbital_index) = 0.0_real64
-                end if
-            end do
-        end do
-        ! Read reusable angular caches or offer to save newly computed coefficients.
-        one_body_cache_mode = 0
-        two_body_cache_mode = 0
-        call open_isotope_shift_angular_cache(state_name,one_body_cache_available,1,cache_status,one_body_cache_unit)
+        call tabulate(terms)
+
+        ! Reuse validated caches and honor the requested publication mode.
+        call open_isotope_shift_angular_cache(state_name,terms%one_hit,1,cache_status,one_body_cache_unit)
         if (cache_status /= 0) call fail_input_io(cache_status,one_body_cache_unit, &
             & "isotope: one-body angular cache "//trim(state_name))
-        call open_isotope_shift_angular_cache(state_name,two_body_cache_available,2,cache_status,two_body_cache_unit)
+        call open_isotope_shift_angular_cache(state_name,terms%sms_hit,2,cache_status,two_body_cache_unit)
         if (cache_status /= 0) call fail_input_io(cache_status,two_body_cache_unit, &
             & "isotope: two-body angular cache "//trim(state_name))
-        if ((.not. one_body_cache_available) .and. (.not. two_body_cache_available)) then
-            write (output_unit, *) " Save ang. coefficients of one- and two-body op.?"
-            save_angular_cache = read_yes_no ()
-            if(save_angular_cache) then
-                one_body_cache_mode = 1
-                two_body_cache_mode = 1
-            end if
-        else if (.not. one_body_cache_available) then
-            write (output_unit, *) " Save ang. coefficients of one-body op. ?"
-            save_angular_cache = read_yes_no ()
-            if(save_angular_cache) one_body_cache_mode = 1
-        else if (.not. two_body_cache_available) then
-            write (output_unit, *) " Save ang. coefficients of two-body op. ?"
-            save_angular_cache = read_yes_no ()
-            if(save_angular_cache) two_body_cache_mode = 1
+        if (cfg_flag("save_angular_cache")) then
+            if (.not.terms%one_hit) terms%one_mode = 1
+            if (.not.terms%sms_hit) terms%sms_mode = 1
         end if
-        call timer%start(0,one_body_cache_available,two_body_cache_available,.false.)
-        if (one_body_cache_available) then
-            ! The validated cache is open and positioned at its first record.
-            if(compute_higher_order_field_shift) then
-                call read_seltzer_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
-                    radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals, &
-                    leading_nms_integrals,orbital_density_profiles, &
-                        & nuclear_density_grid_point_count)
-            else
-                call read_field_shift_factors(contact_density_integrals,total_nms_integrals,radius_integrals, &
-                    & radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals)
-            end if
-            close(one_body_cache_unit)
+        call contract(terms)
 
-        else
-            ! Check if the user wants to save one-body ang. coeff.
-            if(one_body_cache_mode ==1) then
-                call create_angular_cache(state_name,1,one_body_cache_unit)
-            end if
-            if(compute_higher_order_field_shift) then
-                call calculate_seltzer_field_shift_factors(one_body_cache_mode,contact_density_integrals, &
-                    & total_nms_integrals,radius_integrals, &
-                    radius_squared_integrals,inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals, &
-                    orbital_density_profiles,nuclear_density_grid_point_count)
-            else
-                call calculate_field_shift_factors(one_body_cache_mode,contact_density_integrals,total_nms_integrals, &
-                    & radius_integrals,radius_squared_integrals, &
-                    inverse_radius_integrals,inverse_radius_squared_integrals,leading_nms_integrals)
-            end if
-
-        end if
-
-        call timer%mark("one_body")
-        if (two_body_cache_available) then
-            call read_specific_mass_shift(vinti_integrals,recoil_corrected_vinti_integrals)
-            close(two_body_cache_unit)
-        else
-            ! Check if the user wants to save two-body ang. coeff.
-            if(two_body_cache_mode==1) then
-                call create_angular_cache(state_name,2,two_body_cache_unit)
-            end if
-            call calculate_specific_mass_shift(two_body_cache_mode,vinti_integrals,recoil_corrected_vinti_integrals)
-        end if
-        call timer%mark("sms")
-        call merge_groups()
-        call timer%mark("merge")
         call report_csf_completion("Isotope CSF contractions", csf_count)
         ! Printouts
 
@@ -287,7 +137,7 @@ contains
             write (summary_output_unit,'(//" Level  J Parity  Electron density in atomic units"//24x,"Dens. (a.u.)")')
             do level_index = 1,active_level_count
                 call fit_electron_density(radial_grid,level_electron_density_profiles(level_index,:),nuclear_charge, &
-                    & nuclear_model_parameters,nuclear_density_grid_point_count,field_shift_factors_by_level(:,level_index), &
+                    & nuclear_model_parameters,terms%points,field_shift_factors_by_level(:,level_index), &
                     & contact_density_at_origin(level_index), &
                     & density_fit_residual_per_mille(level_index))
                 write (summary_output_unit,'(1x,i3,5x,2a,3x,es20.9e3)') active_level_indices(level_index), &
@@ -327,6 +177,6 @@ contains
         !
         ! Dealloc
         call release_groups()
-        deallocate(orbital_density_profiles,field_shift_factors_by_level,contact_density_at_origin,density_fit_residual_per_mille)
+        deallocate(field_shift_factors_by_level,contact_density_at_origin,density_fit_residual_per_mille)
     end subroutine calculate_isotope_shifts
 end module calculate_isotope_shifts_interface

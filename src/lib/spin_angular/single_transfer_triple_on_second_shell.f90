@@ -2,15 +2,16 @@
 module single_transfer_triple_on_second_shell
     ! Module dependencies
     use coulomb_angular_factor, only: coulomb_angular_factor_value
+    use two_electron_output, only: pair_terms, put_coulomb, put_breit
     implicit none (type, external)
 
     ! Module interface
     private
     public :: accumulate_single_transfer_triple_on_second_shell
 contains
-    subroutine accumulate_single_transfer_triple_on_second_shell(bra_csf_index,ket_csf_index,shell_position_a,shell_position_b, &
+    subroutine accumulate_single_transfer_triple_on_second_shell(terms,shell_position_a,shell_position_b, &
         & bra_integral_shell_1, &
-        bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2,interaction_type, output_rank)
+        bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2,output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use numeric_constants,          only: zero, half, angular_tolerance
@@ -26,14 +27,13 @@ contains
         use shared_tensor_rank_range, only: shared_tensor_rank_bounds
         use subshell_product_wa_a, only: evaluate_subshell_product_wa_a
         use wigner_6j, only: wigner_6j_value
-        use mcp_coefficient_output, only: buffer_mcp_coefficient
         use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
-        use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: bra_csf_index,ket_csf_index,shell_position_a,shell_position_b,bra_integral_shell_1, &
-            bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2,interaction_type
+        type(pair_terms), intent(inout) :: terms
+        integer, intent(in) :: shell_position_a,shell_position_b,bra_integral_shell_1, &
+            bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2
         integer, optional, intent(in) :: output_rank
 
         ! Local declarations
@@ -80,7 +80,7 @@ contains
             two_rank_range_size)+1
         if(two_rank_range_size <= 0)return
         last_coupling_rank_weight=first_coupling_rank_weight+two_rank_range_size-1
-        if (interaction_type == 2) then
+        if (terms%interaction == 2) then
             integral_orbitals(1)=bra_integral_orbital_1
             integral_orbitals(2)=bra_integral_orbital_2
             integral_orbitals(3)=ket_integral_orbital_1
@@ -100,7 +100,7 @@ contains
         call recouple_two_subshells(first_ordered_shell,last_ordered_shell,two_orbital_j(1),1,coupling_allowed,recoupling_factor)
         do two_multipole_rank_plus_one=first_coupling_rank_weight,last_coupling_rank_weight,2
             multipole_rank=(two_multipole_rank_plus_one-1)/2
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 if (present(output_rank)) then
                     if (multipole_rank /= output_rank) cycle
                 end if
@@ -148,11 +148,11 @@ contains
                 intervening_electron_count=bra_occupations(phase_orbital)+intervening_electron_count
             end do
             if((intervening_electron_count/2)*2 == intervening_electron_count)angular_sum=-angular_sum
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 angular_coefficient=angular_sum*coulomb_angular_factor*real(subshell_order_sign, kind=real64)
-                call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,bra_integral_orbital_1,bra_integral_orbital_2, &
+                call put_coulomb(terms,bra_integral_orbital_1,bra_integral_orbital_2, &
                     ket_integral_orbital_1,ket_integral_orbital_2,multipole_rank,angular_coefficient, output_rank)
-            else if (interaction_type == 2) then
+            else if (terms%interaction == 2) then
                 breit_rank_index=(multipole_rank-first_direct_nu)/2+1
                 if(((multipole_rank-first_direct_nu)/2)*2 == (multipole_rank-first_direct_nu)) then
                     call calculate_breit_radial_integral_coefficients(breit_factors, integral_orbitals, &
@@ -160,7 +160,7 @@ contains
                     if(abs(breit_factors(1)) > angular_tolerance) then
                         angular_coefficient=-breit_factors(1)*angular_sum
                         if(abs(angular_coefficient) > angular_tolerance)                              &
-                            call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,multipole_rank, &
+                            call put_breit(terms,multipole_rank, &
                                 & integral_orbitals(1),integral_orbitals(3), &
                             integral_orbitals(2),integral_orbitals(4),3,angular_coefficient)
                     end if

@@ -4,6 +4,9 @@ install(TARGETS isotope-line-shift DESTINATION bin/)
 
 set(common_sources
     common/isotope_shift_options.f90
+    common/isotope_group_storage.f90
+    common/isotope_sms_terms.f90
+    common/isotope_matrix_elements.f90
     common/isotope_fixed_groups.f90
     common/field_shift_contraction.f90
     common/sms_contraction.f90
@@ -21,7 +24,6 @@ set(common_sources
     common/normal_mass_shift_radial_integral.f90
     common/specific_mass_shift_radial_integral_2.f90
     common/specific_mass_shift_radial_integral_3.f90
-    common/configure_debug_output.f90
     common/open_summary_file.f90
     common/read_specific_mass_shift.f90
     common/calculate_specific_mass_shift.f90
@@ -31,7 +33,9 @@ set(common_sources
 
 if(GRASP_BUILD_SERIAL_APPS)
     add_executable(isotope
+        serial/isotope_run.f90
         serial/isotope_main.f90
+        serial/isotope_sequence.f90
         serial/calculate_isotope_shifts.f90
         ${common_sources}
     )
@@ -41,18 +45,25 @@ endif()
 
 if(TARGET mpi_module)
     add_executable(isotope_mpi
+        mpi/isotope_gather.f90
+        mpi/isotope_sms_selection.f90
+        mpi/isotope_mpi_contractions.f90
         mpi/isotope_group_collectives.f90
         mpi/isotope_direct_blocks.f90
         mpi/isotope_pair_filter.f90
+        mpi/isotope_representatives.f90
+        mpi/isotope_row_storage.f90
         mpi/isotope_group_index.f90
         mpi/isotope_direct_rows.f90
         mpi/read_field_shift_factors_mpi.f90
         mpi/read_seltzer_field_shift_factors_mpi.f90
         mpi/calculate_field_shift_factors_mpi.f90
         mpi/calculate_seltzer_field_shift_factors_mpi.f90
+        mpi/isotope_sequence.f90
         mpi/calculate_isotope_shifts_mpi.f90
         mpi/read_specific_mass_shift_mpi.f90
         mpi/calculate_specific_mass_shift_mpi.f90
+        mpi/isotope_mpi_run.f90
         mpi/isotope_mpi_main.f90
         ${common_sources}
     )

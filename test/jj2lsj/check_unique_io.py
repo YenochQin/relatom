@@ -83,7 +83,7 @@ def main() -> None:
                         str(root / "src/lib/relatom_base/cal_constants.f90"),
                         str(root / "src/lib/relatom_base/grasp_parameters.f90"),
                         str(root / "src/lib/relatom_base/input_error_handling.f90"),
-                        str(root / "src/apps/jj2lsj/jj2lsj_profile.f90"),
+                        str(root / "src/apps/jj2lsj/jj2lsj_label_blocks.f90"),
                         str(root / "src/apps/jj2lsj/jj2lsj_unique_labels.f90"),
                         str(root / "test/jj2lsj/unique_io.f90"),
                         "-o", "unique"], cwd=work, check=True)

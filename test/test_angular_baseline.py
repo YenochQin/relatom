@@ -88,6 +88,7 @@ class BaselineCaptureTests(unittest.TestCase):
 
         self.inputs = self.root / "inputs"
         self.inputs.mkdir()
+        (self.inputs / "relatom.toml").write_text('conf = "case"\n[spin-angular]\n', encoding="ascii")
         (self.inputs / "case_desc.parquet").write_bytes(b"descriptor fixture\n")
         basis = digest(self.inputs / "case_desc.parquet")
         (self.inputs / "case_header.toml").write_text(f'csf_sha256 = "{basis}"\n', encoding="ascii")
@@ -108,6 +109,7 @@ class BaselineCaptureTests(unittest.TestCase):
             "source_repo": str(self.repository),
             "build_dir": str(self.build),
             "inputs": {
+                "config": str(self.inputs / "relatom.toml"),
                 "descriptor": str(self.inputs / "case_desc.parquet"),
                 "header": str(self.inputs / "case_header.toml"),
                 "initial_wavefunction": str(self.inputs / "case.initial.wfn"),
@@ -168,6 +170,7 @@ class BaselineCaptureTests(unittest.TestCase):
         archived = output / manifest["source"]["untracked"][0]["archive_path"]
         self.assertEqual(archived.read_bytes(), (self.repository / "new_file.f90").read_bytes())
         self.assertEqual(manifest["settings"], self.config["settings"])
+        self.assertEqual(manifest["inputs"]["config"]["copy_sha256"], digest(self.inputs / "relatom.toml"))
         self.assertEqual(manifest["inputs"]["descriptor"]["copy_sha256"],
                          digest(self.inputs / "case_desc.parquet"))
         self.assertTrue((output / manifest["inputs"]["descriptor"]["archive_path"]).is_file())

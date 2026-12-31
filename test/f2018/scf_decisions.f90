@@ -7,7 +7,7 @@ program scf_decisions
         energy_zero, energy_invalid
     use scf_stopping, only: decide_scf_action, scf_continue, scf_converged, scf_fixed, scf_limit, scf_invalid
     use scf_diagnostics, only: spinor_change
-    use scf_policy, only: detailed_scf, stopping_mode, correlation_phase, policy_defaults, resolve_default_phase
+    use scf_policy, only: stopping_mode, correlation_phase, policy_defaults, resolve_default_phase
     use scf_iteration_state, only: orbital_self_consistency_errors
     use radial_trial_control, only: record_radial_risk
     use solve_radial_orbital_interface, only: normalization_step
@@ -133,7 +133,7 @@ program scf_decisions
     if (correlation_phase/="origin") error stop "sweep orthogonalization phase"
     call resolve_default_phase(settings(6),.true.,.true.)
     if (correlation_phase/="overlap") error stop "per-update default phase"
-    if (detailed_scf .or. stopping_mode/="joint") error stop "expected joint by default"
+    if (stopping_mode/="joint") error stop "expected joint by default"
     if (invalid /= 0 .or. initial_extra_updates(4,.false.) /= 1) error stop "default updates"
     if (initial_extra_updates(4,.true.) /= 0) error stop "correlation orbitals"
     if (abs(difference_weight(one,one)) > zero) error stop "equal occupations"
@@ -157,13 +157,13 @@ program scf_decisions
     call update_damping(1,0.8_real64,factor)
     orbital_energy_parameters(1) = 0.8_real64
     call update_damping(1,one,factor)
-    if (.not.detailed_scf .or. stopping_mode/="joint2") error stop "joint2 policy"
+    if (stopping_mode/="joint2") error stop "joint2 policy"
     if (abs(factor-0.25_real64) > epsilon(one)) error stop "consecutive history"
     settings = [character(32) :: "hybrid","fixed=0.125","2","standard","","origin"]
     call configure_scf_policy(settings,invalid)
     call resolve_default_phase(settings(6),.true.,.true.)
     if (correlation_phase/="origin") error stop "explicit origin"
-    if (detailed_scf .or. stopping_mode/="joint") error stop "stale stopping policy"
+    if (stopping_mode/="joint") error stop "stale stopping policy"
     if (invalid /= 0 .or. initial_extra_updates(4,.true.) /= 2) error stop "explicit updates"
     if (difference_weight(one,0.85_real64) < one) error stop "hybrid"
     call update_damping(1,one,factor)
@@ -202,14 +202,6 @@ program scf_decisions
     call test_cycles()
     call test_norm_history()
     call test_adaptive()
-    call test_dialogue(["y"],"","adaptive")
-    call test_dialogue([character(8) :: "p","","","","","y"],"","adaptive")
-    call test_dialogue([character(8) :: "p","","relative","","","y"],"","relative")
-    call test_dialogue([character(8) :: "f","origin","p","","relative","","","y"],"origin","relative")
-    call test_dialogue([character(8) :: "f","","y"],"overlap","adaptive")
-    call test_dialogue([character(8) :: "s","joint","p","","adaptive","","","y"],"","adaptive")
-    call test_dialogue([character(8) :: "s","joint","f","origin","p","","adaptive","","","y"],"origin","adaptive")
-    call test_dialogue([character(8) :: "f","overlap","y"],"overlap","adaptive")
     call ieee_get_flag(ieee_invalid,raised)
     if (raised) error stop "invalid arithmetic"
     call ieee_get_flag(ieee_divide_by_zero,raised)
@@ -217,37 +209,6 @@ program scf_decisions
     call ieee_get_flag(ieee_overflow,raised)
     if (raised) error stop "overflow"
 contains
-    ! Round-trip the real prompt and log formats without starting a solver.
-    subroutine test_dialogue(answers,requested,damping)
-        use iso_fortran_env, only: input_unit
-        use scf_policy, only: choice_length, read_scf_settings, record_scf_settings, damping_policy
-        character(*), intent(in) :: answers(:),requested,damping
-        character(choice_length) :: original(size(policy_defaults)),replayed(size(policy_defaults))
-        logical :: defaults
-        integer :: i
-
-        close(input_unit)
-        open(input_unit,status="scratch",form="formatted",action="readwrite")
-        do i=1,size(answers)
-            write(input_unit,'(a)') trim(answers(i))
-        end do
-        rewind(input_unit)
-        call read_scf_settings(defaults,original)
-        if (.not.defaults.or.original(6)/=requested.or.damping_policy/=damping) error stop "phase input"
-        rewind(input_unit)
-        call record_scf_settings(input_unit,defaults,original)
-        rewind(input_unit)
-        call read_scf_settings(defaults,replayed)
-        close(input_unit)
-        if (.not.defaults.or.any(original/=replayed)) error stop "phase log replay"
-        call resolve_default_phase(replayed(6),.true.,.true.)
-        if (requested=="origin") then
-            if (correlation_phase/="origin") error stop "lost origin override"
-        else
-            if (correlation_phase/="overlap") error stop "lost overlap default"
-        end if
-    end subroutine
-
     subroutine test_cycles()
         use scf_cycle_detection, only: cycle_history
         type(cycle_history) :: history, skipped, flat, decaying, noise, gap, late, extreme

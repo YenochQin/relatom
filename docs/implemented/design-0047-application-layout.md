@@ -2,6 +2,12 @@
 
 [Plan 0037](../archive/plan-0037-grasp-shared-module-ownership.md#closeout) 以 RelAtom `3e9094ca637f3d4544af9533936c8957f0932a12` 和当时的工作树为基线。已有的命令名、输入、输出格式和 MPI 划分保持不变。直接编译源码或链接静态库的用户需要更新路径并重新编译。
 
+## 正式程序和诊断工具
+
+- [单层配置](../../manual/config.md)中的 `conf` 和相应程序表是计算参数的唯一来源。默认读取启动目录的 `relatom.toml`，也可用 `-c FILE` 指定另一份文件。`energy-levels` 沿用原有接口，其[交互读取模块](../../src/apps/energy-levels/energy_input.f90)只属于该程序。
+- [诊断构建](../../src/diagnostics/CMakeLists.txt)显式选择普通源文件，对应目标使用 `_diag` 或 `_observed` 后缀。诊断模块、测试模块与正式模块的编译目录彼此隔离。`cmake --install` 只安装正式接口和工具。
+- [逐程序计划](../README.md#实施计划与清单)记录各应用的数值边界和回归入口。[验收证据](../reviews/evidence-0158-application-separation.md)区分源码覆盖、二进制检查和算例验证。
+
 ## 找到实现
 
 同一功能的入口归入同一个应用根目录。下表的链接指向负责注册入口的构建清单。串行代码在 `serial/`，MPI 专用过程在 `mpi/`，两者共用的实现放在 `common/`。目录名与编译目标名分别管理。
@@ -10,7 +16,7 @@
 | --- | --- | --- |
 | [mcdhf](../../src/apps/mcdhf/CMakeLists.txt) | `mcdhf`、`mcdhf_mpi` | [rmcdhf_common](../../src/apps/mcdhf/common/CMakeLists.txt) 维护 SCF、径向试解和诊断 |
 | [ci-solver](../../src/apps/ci-solver/CMakeLists.txt) | `ci-solver`、`ci-solver_mpi` | [rci_common](../../src/apps/ci-solver/common/CMakeLists.txt) 和优先于默认实现的 `rci_breit_collector` 对象 |
-| [spin-angular](../../src/apps/spin-angular/CMakeLists.txt) | `spin-angular`、`spin-angular_mpi` | [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 维护生成、排序和写出。角代数仍在 [spin_angular](../../src/lib/spin_angular/CMakeLists.txt) |
+| [spin-angular](../../src/apps/spin-angular/CMakeLists.txt) | `spin-angular`、`spin-angular_mpi` | [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 维护生成、排序和写出。[正式运行库](../../src/apps/spin-angular/runtime.cmake)和[独立诊断程序](../../src/apps/spin-angular/diagnostics/CMakeLists.txt)使用[共用角代数](../../src/lib/spin_angular/CMakeLists.txt) |
 | [biorthtransform](../../src/apps/biorthtransform/CMakeLists.txt) | `biorthtransform`、`biorthtransform_mpi` | [biorthogonal_common](../../src/apps/biorthtransform/common/CMakeLists.txt) 维护双正交变换、J 选择和对应报告 |
 | [transition](../../src/apps/transition/CMakeLists.txt) | `transition`、`transition_phase`、`transition_mpi` | [transition_common](../../src/apps/transition/common/CMakeLists.txt) 提供通用实现。两个串行入口共用 [transition_serial](../../src/apps/transition/serial/CMakeLists.txt) |
 | [hyperfine](../../src/apps/hyperfine/CMakeLists.txt) 与 [gj](../../src/apps/gj/CMakeLists.txt) | `hyperfine`、`hyperfine_mpi`、`gj`、`gj_mpi` | gJ 直接复用 HFS 的输入、混合、单电子、径向积分和调试共五个文件 |
@@ -49,7 +55,7 @@ $FC -I"$lib/relatom_base" -I"$lib/core" -I"$lib/rmcdhf_common" \
 | `jj2lsj_conversion` | [ls_jj_subshell_terms](../../src/apps/jj2lsj/ls_jj_subshell_terms.f90) 的派生类型和常量。该目标供构建树内的 `jj2lsj_omp` 和测试链接。安装前缀含 `.mod`，不提供 `libjj2lsj_conversion.a`。 |
 | [wfn-estimator](../../src/apps/wfn-estimator/CMakeLists.txt) | `hydrogenic_screening`、`initial_orbital_selection` 和 `initial_orbital_source` 属于初猜工具的私有源码。单独测试时显式编译相应文件 |
 
-原 `libwavefunction_quality.a` 已退役。[wavefunction-quality](../../src/apps/wavefunction-quality/CMakeLists.txt) 直接编译 `quality_report_format`、`radial_grid_identification`、`radial_snapshot_inspection` 和 `mixing_snapshot_inspection`。检查文件请调用该工具。直接使用四个内部模块的外部程序需要编译这些源码及其依赖。[radial_equation_defects](../../src/apps/mcdhf/common/radial_equation_defects.f90) 的调用方则链接 `rmcdhf_common`。
+原 `libwavefunction_quality.a` 已退役。[wavefunction-quality](../../src/apps/wavefunction-quality/CMakeLists.txt) 直接编译 `quality_report_format`、`radial_grid_identification`、`radial_snapshot_inspection` 和 `mixing_snapshot_inspection`。检查文件请调用该工具。直接使用四个内部模块的外部程序需要编译这些源码及其依赖。[radial_equation_defects](../../src/diagnostics/apps/mcdhf/common/radial_equation_defects.f90) 的调用方则链接 `rmcdhf_common`。
 
 ### 已拆分的接口
 

@@ -13,13 +13,15 @@ from pathlib import Path
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 import verify_angular_records
+from relatom_config import angular as angular_config
+from relatom_config import write_config
+from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 
 KEY = 215
 
 
-def execute(command: list[str], work: Path, answers: str, name: str) -> str:
+def execute(command: list[str], work: Path, settings: str, name: str) -> str:
     environment = os.environ | {
         "MPI_TMP": str(work),
         "OMP_NUM_THREADS": "1",
@@ -28,8 +30,9 @@ def execute(command: list[str], work: Path, answers: str, name: str) -> str:
         "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM": "1",
         "OMPI_MCA_rmaps_base_oversubscribe": "1",
     }
+    write_config(work, settings)
     result = subprocess.run(
-        command, cwd=work, input=answers, text=True, capture_output=True,
+        command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
         env=environment, timeout=90, check=False,
     )
     output = result.stdout + result.stderr
@@ -53,7 +56,7 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
     )
     new = root / "lblnew_desc.parquet"
 
-    def angular(work: Path, ranks: int, target: Path, answers: str, records_name: str,
+    def angular(work: Path, ranks: int, target: Path, records_name: str,
                 *options: str) -> Path:
         work.mkdir()
         records = work / records_name
@@ -61,8 +64,8 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
             [str(args.serial)] if ranks == 0 else
             [str(args.mpiexec), args.numproc_flag, str(ranks), str(args.mpi)]
         )
-        command += ["--csf-descriptors", str(target), "--presort-records", str(records), *options]
-        execute(command, work, answers, "angular")
+        command += ["--presort-records", str(records), *options]
+        execute(command, work, angular_config(csf_descriptors=target), "angular")
         paths = [records] if ranks == 0 else [
             work / f"{Path(records_name).stem}.rank{rank:03d}.csv" for rank in range(ranks)
         ]
@@ -71,10 +74,10 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
         assert report["status"] == "equal", report
         return work
 
-    angular(root / "full-serial", 0, new, "case\ny\n", "records.csv")
+    angular(root / "full-serial", 0, new, "records.csv")
     if args.mpi is None:
         return
-    full = angular(root / "full-mpi", 2, new, "case\nn\nn\n", "records.csv")
+    full = angular(root / "full-mpi", 2, new, "records.csv")
     native = root / "native"
     native.mkdir()
     for stem in ("old", "new"):
@@ -83,8 +86,8 @@ def run(root: Path, args: argparse.Namespace, rcsfs: str) -> None:
     for suffix in ("_desc.parquet", "_header.toml"):
         shutil.copyfile(root / ("lblold" + suffix), native / ("lblold" + suffix))
     command = [str(args.mpiexec), args.numproc_flag, "2", str(args.mpi)]
-    execute(command + ["--presort-records", str(native / "old.csv")], native, "old\nn\nn\n", "save")
-    execute(command + ["--presort-records", str(native / "new.csv")], native, "new\nn\ny\n", "reuse")
+    execute(command + ["--presort-records", str(native / "old.csv")], native, angular_config("old"), "save")
+    execute(command + ["--presort-records", str(native / "new.csv")], native, angular_config("new", reuse=True), "reuse")
     paths = [native / f"new.rank{rank:03d}.csv" for rank in range(2)]
     assert verify_angular_records.check(native, paths, keyorb=KEY)["status"] == "incomplete"
     report = verify_angular_records.check(native, paths, keyorb=KEY, full_records=list(full.glob("records.rank*.csv")))

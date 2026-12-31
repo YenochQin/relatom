@@ -2,16 +2,16 @@
 module input_error_handling
     ! Module dependencies
     use grasp_parameters, only: max_path_length
-    use, intrinsic :: iso_fortran_env, only: input_unit, error_unit, output_unit, iostat_end
+    use, intrinsic :: iso_fortran_env, only: error_unit
     implicit none (type, external)
 
     ! Module interface
     private
     public :: open_required_file, fail_file_io, close_output, register_file_abort
     public :: set_file_error_reporter
-    public :: fail_input_io, fail_input_answer, abort_input
+    public :: fail_input_io, abort_input
     public :: track_staging, forget_staging, discard_staging
-    public :: flush_answer_prompt, read_input_record, read_path_answer, check_path_length
+    public :: read_input_record, check_path_length
 
     ! Procedure interfaces
     abstract interface
@@ -156,11 +156,6 @@ contains
         if (status /= 0) call fail_file_io("Closing "//context, status, message)
     end subroutine
 
-    subroutine flush_answer_prompt()
-        flush(output_unit)
-        flush(error_unit)
-    end subroutine flush_answer_prompt
-
     ! Read through the record boundary, including a final record without a newline.
     subroutine read_input_record(unit, record, status, message)
         integer, intent(in) :: unit
@@ -191,41 +186,6 @@ contains
         if (present(abort_handler)) call abort_handler()
         error stop 1
     end subroutine check_path_length
-
-    ! Check the user's answer before substituting a possibly longer generated default.
-    subroutine read_path_answer(path, source, abort_handler)
-        character(:), allocatable, intent(out) :: path
-        character(*), intent(in) :: source
-        procedure(abort_input), optional :: abort_handler
-        character(256) :: message
-        integer :: status
-
-        call flush_answer_prompt()
-        call read_input_record(input_unit, path, status, message)
-        if (status /= 0 .and. .not. (is_iostat_end(status) .and. len(path) > 0)) &
-            call fail_input_answer(status, source, abort_handler)
-        write(output_unit, "(a)") ""
-        call check_path_length(source, len_trim(path), max_path_length, abort_handler)
-    end subroutine read_path_answer
-
-    subroutine fail_input_answer(status, question, abort_handler)
-        integer, intent(in) :: status
-        character(*), intent(in) :: question
-        procedure(abort_input), optional :: abort_handler
-
-        select case (status)
-        case (iostat_end)
-            write(error_unit, "(a)") "Error [Input] Unexpected end of input while reading "//trim(question)
-        case (0)
-            write(error_unit, "(a)") "Error [Input] No valid answer for "//trim(question)
-        case default
-            write(error_unit, "(a,i0,a)") "Error [Input] Could not read "//trim(question)//" (iostat=", status, ")"
-        end select
-        flush(error_unit)
-        call discard_staging()
-        if (present(abort_handler)) call abort_handler()
-        error stop 1
-    end subroutine fail_input_answer
 
     subroutine fail_input_io(status, unit, context, abort_handler)
         ! Arguments

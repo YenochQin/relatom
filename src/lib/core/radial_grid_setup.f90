@@ -9,17 +9,14 @@ contains
     subroutine initialize_radial_grid
         use hartree_yz_functions, only: invalidate_hartree_powers
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state, only: machine_precision
         use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
             radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         implicit none (type, external)
 
         ! Local declarations
-        integer :: grid_points_with_padding, radial_index, half_grid_point_count, debug_row_count, debug_row_index, &
-            & left_grid_index, right_grid_index
+        integer :: grid_points_with_padding, radial_index
         real(real64) :: exp_grid_step, exp_grid_coordinate, exp_grid_coordinate_minus_one, newton_relative_tolerance, &
             & grid_step_ratio, previous_radius_estimate, radius_estimate, transformed_coordinate, shifted_radius_estimate, &
             & grid_equation_residual, &
@@ -68,38 +65,6 @@ contains
                 radial_derivative_over_radius(radial_index) = inverse_grid_equation_derivative/radius_estimate
             end do
         end if
-        if (rmcdhf_debug_flags(1)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,A)') "Radial grid and derivatives with respect to the transformed coordinate"
-            write (angular_debug_unit, '(2(1X,A19,1X,A22,1X,A29))') &
-                "radial_grid", "radial_grid_derivative", "radial_derivative_over_radius", &
-                "radial_grid", "radial_grid_derivative", "radial_derivative_over_radius"
-            half_grid_point_count = radial_point_count/2
-            if (2*half_grid_point_count == radial_point_count) then
-                debug_row_count = half_grid_point_count
-            else
-                debug_row_count = half_grid_point_count + 1
-            end if
-            do debug_row_index = 1, debug_row_count
-                left_grid_index = debug_row_index
-                right_grid_index = left_grid_index + debug_row_count
-                if (right_grid_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(2(1x,es20.12e3,1x,es22.12e3,1x,es29.12e3))') &
-                        radial_grid(left_grid_index), radial_grid_derivative(left_grid_index), &
-                        & radial_derivative_over_radius(left_grid_index), radial_grid(right_grid_index), &
-                        & radial_grid_derivative(right_grid_index), &
-                        radial_derivative_over_radius(right_grid_index)
-                else if (left_grid_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(2(1x,es20.12e3,1x,es22.12e3,1x,es29.12e3))') &
-                        radial_grid(left_grid_index), radial_grid_derivative(left_grid_index), &
-                        & radial_derivative_over_radius(left_grid_index)
-                end if
-            end do
-        end if
-        return
-        return
     end subroutine initialize_radial_grid
 
     subroutine write_radial_grid_parameters(report_unit)

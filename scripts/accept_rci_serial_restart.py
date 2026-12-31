@@ -16,14 +16,13 @@ import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-
 from verify_rci_restart_matrix import ROOTS, Mixing, Residuals, Restart, read_mixing
-
 
 DENSE_CSF_LIMIT = 2_000
 IN_MEMORY_ELEMENT_LIMIT = 268_435_456
@@ -63,13 +62,18 @@ def read_case(case: Path) -> tuple[str, str, dict[str, Mixing], dict[str, Any]]:
         raise ValueError("invalid RCI state name in case.json")
     files = (
         *(f"input/{name}" for name in case_inputs(state)),
-        *(f"answers/{stage}.in" for stage in STAGES),
+        *(f"{stage}/relatom.toml" for stage in STAGES),
         *(f"reference/{layout}.cimix" for layout in MPI_LAYOUTS),
         "reference/mpi_matrix_validation.json",
     )
     for name in files:
         if sha256(case / name) != manifest["sha256"][name]:
             raise ValueError(f"case file does not match its frozen SHA-256: {name}")
+
+    for stage in STAGES:
+        plan = tomllib.loads((case / stage / "relatom.toml").read_text(encoding="utf-8"))
+        if plan.get("conf") != state or plan["ci-solver"].get("restart", False) is not (stage == "restart"):
+            raise ValueError(f"{stage}/relatom.toml does not match the state or restart mode")
 
     audit = read_json(case / "reference/mpi_matrix_validation.json")
     if audit["passed"] is not True or audit["matrix"]["passed"] is not True:
@@ -117,20 +121,23 @@ def run_stage(
 
     # An interrupted attempt may leave partial outputs beside the restart matrix.
     # A saved cold run can require an older executable that still writes .cilog.
-    outputs = [f"{state}.{extension}" for extension in ("cimix", "cisum", "ci-solver.log", "cilog")]
+    outputs = [f"{state}.{extension}" for extension in ("cimix", "cisum")]
     for name in outputs:
         if (run / name).exists():
             (run / name).rename(attempt / f"previous-{name}")
-    answers = attempt / "answers.in"
-    shutil.copyfile(case / "answers" / f"{stage}.in", answers)
+    config = attempt / "relatom.toml"
+    shutil.copyfile(case / stage / "relatom.toml", config)
+    shutil.copyfile(config, run / "relatom.toml")
     log_path = attempt / "run.log"
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     print(f"Running {stage}. Output goes to {log_path}", flush=True)
     start = time.monotonic()
-    with answers.open("rb") as transcript, log_path.open("wb") as log:
-        with subprocess.Popen([rci], cwd=run, env=env, stdin=transcript, stdout=log, stderr=subprocess.STDOUT) as child:
-            _, status, usage = os.wait4(child.pid, 0)
-            child.returncode = os.waitstatus_to_exitcode(status)
+    with (
+        log_path.open("wb") as log,
+        subprocess.Popen([rci], cwd=run, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT) as child,
+    ):
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
     elapsed = time.monotonic() - start
     for name in outputs:
         if (run / name).is_file():
@@ -255,12 +262,8 @@ def verify(work: Path, state: str, case_digest: str, mpi: dict[str, Mixing], aud
             bundle.add(work / build_info["build_log"], arcname="suite_build.log")
         for stage, data in phases.items():
             evidence_dir = work / data["evidence_dir"]
-            for name in ("answers.in", "run.log", f"{state}.cimix", f"{state}.cisum"):
+            for name in ("relatom.toml", "run.log", f"{state}.cimix", f"{state}.cisum"):
                 bundle.add(evidence_dir / name, arcname=f"{stage}/{name}")
-            state_log = evidence_dir / f"{state}.ci-solver.log"
-            # Completed stages from older Suite versions contain the original log name.
-            source_log = state_log if state_log.is_file() else evidence_dir / f"{state}.cilog"
-            bundle.add(source_log, arcname=f"{stage}/{state_log.name}")
     pending_bundle.replace(work / "serial_results.tar.gz")
     print(f"{'Passed' if passed else 'Failed'}: {work / 'serial_validation.json'}", flush=True)
     return passed

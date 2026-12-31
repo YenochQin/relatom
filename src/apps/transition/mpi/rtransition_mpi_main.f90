@@ -1,19 +1,17 @@
 ! Calculate radiative multipole transitions using MPI-distributed angular contributions.
 ! Use orbitals transformed by biorthtransform so the two orbital sets are biorthogonal.
 program rtransition_mpi_main
+    use application_config, only: cfg_flag, cfg_source, cfg_text
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64
     use grasp_parameters, only: max_path_length
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
-    use yes_no_input, only: read_yes_no
-    use mpi_io_errors, only: terminal_abort => abort_input_mpi
     use machine_constants, only: initialize_machine_constants
-    use physical_constants, only: initialize_physical_constants
+    use radial_operations, only: initialize_physical_constants
 
     ! Procedure interfaces
     use calculation_state_files, only: state_name_length
-    use mpi_calculation_state, only: read_mpi_state_pair
     use merge_transition_csf_bases_interface, only: merge_transition_csf_bases
 
     use read_transition_options_interface, only: read_transition_options
@@ -26,9 +24,8 @@ program rtransition_mpi_main
     use radial_wavefunctions, only: initial_radial_orbitals, final_radial_orbitals
 
     ! Module dependencies
-    use mpi_state, only: mpi_barrier, mpi_bcast, mpi_comm_world, mpi_error_code, mpi_integer, mpi_process_count, mpi_rank, &
+    use mpi_state, only: mpi_barrier, mpi_bcast, mpi_comm_world, mpi_error_code, mpi_process_count, mpi_rank, &
         processor_name, processor_name_length
-
     use program_banners, only: transition_banner, transition_startup
     use mpi_utilities, only: initialize_mpi_runtime_with_status
     use mpi_utilities, only: finish_mpi_application
@@ -42,11 +39,7 @@ program rtransition_mpi_main
     use transition_mpi_coordination, only: open_transition_domain, close_transition_domain, agree_stage, grant_stage, &
         confirm_multipoles, collect_angular_sort_counts, sum_transition_amplitudes
     implicit none (type, external)
-    integer :: ntest
     integer(int64) :: start_clock_count
-    logical :: use_default_settings
-    logical :: dump_angular_data
-    logical :: read_ci_mixing
     character(state_name_length+1) :: state_names(2)
     character(max_path_length) :: startup_directory, permanent_directory, scratch_directory
     character(len(startup_directory)+1+len(state_names)) :: state_path_prefixes(2)
@@ -58,45 +51,18 @@ program rtransition_mpi_main
     call initialize_mpi_runtime_with_status (mpi_rank, mpi_process_count, processor_name, processor_name_length, &
         & start_clock_count,           &
         startup_directory, permanent_directory, scratch_directory, "RTRANSITION_MPI", banner=transition_banner, &
-            startup=transition_startup)
+            startup=transition_startup, &
+        config_app="transition")
 
-
-    ntest = 1001
-
-    if (mpi_rank == 0) then
-        use_default_settings = read_yes_no("Default settings? (y/n)", abort_handler=terminal_abort)
-        if (use_default_settings) then
-            nondefault_options_flag = 0
-            angular_output_dump_flag = 1
-        else
-            nondefault_options_flag = 1
-            dump_angular_data = read_yes_no("Dump angular data to file? (y/n)", abort_handler=terminal_abort)
-            if (dump_angular_data) then
-                angular_output_dump_flag = 1
-            else
-                angular_output_dump_flag = 0
-            end if
-        end if
-        read_ci_mixing = read_yes_no("Read mixing coefficients from a configuration interaction calculation? (y/n)", &
-            abort_handler=terminal_abort)
-        if (read_ci_mixing) then
-            input_mixing_file_kind = 0
-        else
-            input_mixing_file_kind = 1
-        end if
-    end if
-    call mpi_bcast (nondefault_options_flag,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
-    call check_mpi_status(mpi_error_code,"bcast nondefault_options_flag")
-    call mpi_bcast (angular_output_dump_flag,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
-    call check_mpi_status(mpi_error_code,"bcast angular_output_dump_flag")
-    call mpi_bcast (input_mixing_file_kind,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
-    call check_mpi_status(mpi_error_code,"bcast input_mixing_file_kind")
-    ! Initialize machine-dependent constants.
+    nondefault_options_flag = merge(0,1,cfg_flag("default_settings",.true.))
+    angular_output_dump_flag = merge(1,0,cfg_flag("dump_angular_data",.true.))
+    input_mixing_file_kind = merge(0,1,cfg_source())
     call initialize_machine_constants
     ! Initialize physical constants.
     call initialize_physical_constants
     ! Obtain the names of the initial and final state files
-    call read_mpi_state_pair(state_names)
+    state_names(1) = cfg_text("conf")
+    state_names(2) = cfg_text("final_state")
     state_path_prefixes(1) = trim(startup_directory) // "/" // trim(state_names(1))
     state_path_prefixes(2) = trim(startup_directory) // "/" // trim(state_names(2))
     ! Load and align the initial and final CSF bases in memory.
@@ -109,7 +75,7 @@ program rtransition_mpi_main
     call read_mpi_nucleus_data(trim(startup_directory)//"/"//nucleus_data_filename)
 
     ! Use the validated state-pair paths for both radial inputs.
-    call read_transition_options(state_pair, state_names, report)
+    call read_transition_options(state_pair, report)
     ! Initialize the log-factorial table for angular algebra.
     call initialize_log_factorial_table
     ! Sum the rank-local amplitudes before forming strengths and let rank zero write the CSV.

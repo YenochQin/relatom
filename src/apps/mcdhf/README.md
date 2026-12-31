@@ -1,5 +1,7 @@
 # mcdhf：多组态 Dirac–Hartree–Fock
 
+`mcdhf` 默认读取启动目录的 [relatom.toml](../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../diagnostics/README.md) `mcdhf_diag`。
+
 [公共实现](common/) · [串行实现](serial/) · [MPI 实现](mpi/) · [构建入口](CMakeLists.txt)
 
 `mcdhf` 通过自洽场（SCF）迭代优化径向轨道及组态态函数的混合系数。
@@ -11,7 +13,7 @@
 `name.initial.wfn`，以及 `spin-angular` 生成的 `name.spin-angular`。
 程序只读取当前状态的 ANG-CSFS 文件，缺失时须用新 `spin-angular` 重新生成。
 
-程序写出 `name.wfn`、`name.rmcdhf.summary` 和 `name.mcdhf.log`。OL/EOL 计算还写出
+程序写出 `name.wfn` 和 `name.rmcdhf.summary`。OL/EOL 计算还写出
 `name.mix`。优化后的轨道可用于 RCI 和原子性质计算。
 
 [初猜](../wfn-estimator/README.md) · [角系数](../spin-angular/README.md) · [RCI](../ci-solver/README.md)
@@ -22,13 +24,13 @@
 
 [统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
 直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
-`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+`davidson_profile = "compact"` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
 
 ## 阶段计时
 
-可选 `mcdhf --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
-势系数、径向势和轨道势收缩等阶段墙钟与字节计数。默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、日志、摘要或调试输出同名。
+可选 `mcdhf_diag --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
+势系数、径向势和轨道势收缩等阶段墙钟与字节计数。默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、摘要或调试输出同名。
 `angular_preload` 记录一次预读的耗时、贡献数和各块的文件字节数，不含文件头、块表和尾标。
 后续选块和扫描的读盘字节数为零。串行 MPI 等待和归约
 在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
@@ -47,7 +49,7 @@
 
 ## 势系数索引与计时
 
-串行和 MPI 共用[势系数索引](common/potential_group_index.f90)。`RELATOM_POTENTIAL_INDEX` 默认为
+串行和 MPI 共用[势系数索引](common/potential_group_index.f90)。`potential_index` 默认为
 `both`，同时请求直接查找表和轨道位图。设为 `lookup` 可按标签直接查找 DA、YA、XA 的首次匹配位置。
 设为 `bitmap` 可在每个块和通道内按原顺序只访问含目标轨道的组。设为 `scan` 可关闭两项索引，
 仍按分窗文件的格式读入并建表。索引随组表释放，预算或分配不足时各自回退。
@@ -65,21 +67,21 @@
 同一块允许先有紧凑目录再有宽目录。读者按窗头解码，校验 slot 的首次出现顺序和组长度。
 原紧凑分片可直接读取。写出宽目录后，需配套更新求解程序。
 装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
-该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
+该切片计入必要工作区。`density_mode = "direct"` 改为逐项计算。
 `RELATOM_CONTRACTION_MIB=0` 可逐轨道回放，串行直接扫描内存中的数据。全块多通道扫描的跟踪记录使用 `channel=0`。
 
 只接受分窗 ANG-CSFS（`order_kind=101..123`）。窗宽从文件头读取，求解时无需设置生成端变量。
-旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式对 LBL 提问回答 `n`。
+旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式设置 `reuse = false`。
 
 串行默认使用 `RELATOM_MEMORY_POLICY=auto`，按实际需求申请收缩表及其索引，不依赖节点余量采样。
 `fixed` 和 `report` 的收缩缓存默认上限为 64 MiB。MPI 版的进程间预算分配见[自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md)。
 
 - `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，只限制收缩表及可选索引，不限制常驻角系数。
   设为 0 或表超过指定上限时逐轨道回放，此时没有 `contraction_scan` 建表行。串行组表实际分配失败时程序报错退出。
-- `RELATOM_DENSITY_MODE=block` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
-- `RELATOM_POTENTIAL_INDEX=both` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
+- `density_mode = "block"` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
+- `potential_index = "both"` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
   两项独立申请，未获授权的部分使用顺序扫描。求解前释放组表和索引。
-- `RELATOM_MEMORY_REPORT=summary` 或 `detail` 输出工作区增量、需求和授予额度。详细报告的
+- `mcdhf_diag` 的 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 输出工作区增量、需求和授予额度。详细报告的
   `cache_lifetime` 给出实际 `lookup_B`、`bitmap_B`。额外计时默认关闭。
 
 [内存诊断与部署](../../../scripts/README.md#内存诊断与部署)说明如何离线分析标准错误。
@@ -88,7 +90,7 @@
 ## 求解器内存预检
 
 [自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+在 `mcdhf_diag` 中设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
 装配前核算本地稀疏行、值、列偏移及临时工作区。已常驻的角系数不重复计入新增需求。迭代初猜先检查上一轮向量的覆盖、
@@ -103,28 +105,18 @@
 ## SCF 数值策略
 
 串行与 MPI 在[共享模块](common/scf_policy.f90)的 `policy_defaults` 和 `default_stopping_mode` 中定义默认值。
-修改源码后须重新编译。单次计算也可在输入状态名后的 `Default settings?` 提示中选择以下回答。
+用[单层配置](../../../manual/config.md)的 `[mcdhf]` 指定策略、[停止模式和逐轮诊断](#停止模式和逐轮诊断)与[关联轨道定相](#关联轨道定相)。MPI 由 rank 0 读取并广播。
 
-- `y` 直接采用默认设置。已有默认输入文件保持原样。
-- `s` 选择[停止模式和逐轮诊断](#停止模式和逐轮诊断)，然后回到此问题。可以继续输入 `f`、`y`、`n` 或 `p`。
-- `f` 选择[关联轨道定相](#关联轨道定相)，随后回到默认设置问题。
-- `n` 进入原有非默认设置流程。
-- `p` 依次询问下表四项。每项可按回车接受方括号中的默认值，输入错误只重问当前项。
-  完成后输入 `y` 沿用其余默认设置，或输入 `n` 继续原有非默认设置流程。
-
-使用小写策略名称。选择非默认策略时，程序按顺序把实际回答写入状态的 `.mcdhf.log`。
-只有 rank 0 读取 MPI 输入，随后广播所选策略。
-
-| 提示 | 取值 | 含义 |
+| 配置键 | 取值 | 含义 |
 |---|---|---|
-| SCF multiplier | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
-| Orbital damping | `adaptive`（默认）、`relative`、`consecutive`、`fixed=0.25` 等 | 默认在相对能量阻尼上监测反弹。`relative` 不启用恢复。`consecutive` 跟踪连续更新的绝对能量差。固定值直接指定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
-| Extra updates | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
-| Correlation radial protection | `standard`（默认）、`guarded` | 可选的关联轨道方法 4 重试和阻尼前相位保护。 |
+| `multiplier_policy` | `smooth`、`hybrid`、`sum` | 双变分同 κ 轨道的非对角乘子。单边冻结时仍只投影可变轨道。 |
+| `orbital_damping` | `adaptive`（默认）、`relative`、`consecutive`、`fixed=0.25` 等 | 默认在相对能量阻尼上监测反弹。`relative` 不启用恢复。`consecutive` 跟踪连续更新的绝对能量差。固定值直接指定旧轨道权重。固定值用十进制小数，范围为 [0,1)。 |
+| `extra_updates` | `scaled`、`extended` 或非负整数 | 每轮额外改善的初始上限。全部变分轨道均为谱学轨道时，前两项分别取变分数整除 4 和该值加 4。含变分关联轨道时两者均取 0。 |
+| `radial_protection` | `standard`（默认）、`guarded` | 可选的关联轨道方法 4 重试和阻尼前相位保护。 |
 
 `fixed=` 直接指定每次改善的旧轨道权重，优先于原有逐轨道自适应设置。只影响径向轨道，
 混合系数阻尼另设。指定额外更新次数时，数字可覆盖关联轨道的初始零值。
-交互选项仍可修改上限，实际次数还受收敛与迭代中的上限缩减影响。
+`orbital_updates_per_scf_iteration` 可覆盖初始上限，实际次数还受收敛与迭代中的上限缩减影响。
 
 令 η 为占据差的绝对值除以两占据中的较大值。`smooth` 在 η ≤ 0.1 时使用和式，在 η ≥ 0.2
 时使用差式，中间按三次平滑权重混合两个乘子。`hybrid` 在 η > 0.1 时立即使用差式，
@@ -138,19 +130,19 @@
 ### 自适应阻尼恢复
 
 默认 `adaptive` 使用[共享控制器](common/scf_damping_control.f90)。
-直接接受默认设置或在 `p` 第二项回车均启用恢复。显式输入 `relative` 保留历史相对阻尼对照。
+省略 `orbital_damping` 时启用恢复。显式设置 `relative` 保留历史相对阻尼对照。
 初始沿用相对能量阻尼。每轮在可调的 Method 3 关联轨道中记录最大
 SC error 及同一次更新的原始范数，包含追加改善。负值指定的固定权重优先。
 当误差达到前五轮最小值（以工作容差为下限）的 64 倍且对应范数至少为 10 时，
 下一轮对这些轨道统一使用旧权重 0.50。清空检测历史，在此模式下完成至少 20 轮后，
 若再次满足判据，下一轮提升到 0.75。每次切换只影响本次 SCF，之后不自动降低权重。
 输出 `SCF rebound` 和 `SCF recovery`，其中 `effective_iter` 是首次使用新权重的轮次。
-核对摘要中的 `SCF policy multiplier=smooth damping=adaptive`。未出现 `SCF recovery` 仍可有常规混合。
+自定义策略时可在配置段核对 `multiplier_policy` 和 `orbital_damping`。未出现 `SCF recovery` 仍可有常规混合。
 强阻尼下继续反弹时仅报告。原有收敛规则和无效径向解的失败处理不变。
 
 ### 周期候选记录
 
-有变分轨道的 OL/EOL 计算在每轮结束后用[共享检测器](common/scf_cycle_detection.f90)
+有变分轨道的 OL/EOL 计算在每轮结束后用[共享检测器](../../diagnostics/apps/mcdhf/common/scf_cycle_detection.f90)
 检查最近至多 96 轮的末次轨道误差和带符号加权能量差。无需开启详细日志。第 0 轮能量只用于计算首次差值。
 对 2–32 轮周期依次比较三个连续周期，采用[离线筛查](../../../scripts/README.md#scf-周期离线筛查)
 的默认阈值。发生外层径向失败重试或 V1 反弹的轮次断开窗口。首个匹配窗口按轨道输出
@@ -160,24 +152,7 @@ SC error 及同一次更新的原始范数，包含追加改善。负值指定�
 ### 关联轨道定相
 
 逐更新正交化的 EOL 计算默认使用 `overlap`，按更新前与最终归一化、裁尾后的 P/Q 生产内积为关联轨道定相。
-直接输入 `y` 或只设置 `s`、`p` 时采用新默认。非 EOL 或仅轮末正交化时，省略该选项沿用 `origin`，
-显式请求 `overlap` 会报错。选择 `f` 后回车等同显式选择 `overlap`。EOL 输入摘要打印实际 `SCF correlation_phase`。
-
-复现旧原点非负规则时，在状态名后的默认设置问题输入 `f`、`origin`，再继续原应答。
-以下示例保留详细日志、双收敛和 adaptive 阻尼。删除 `f` 与 `origin` 两行即采用默认连续定相。
-
-```text
-s
-joint
-f
-origin
-p
-smooth
-adaptive
-scaled
-standard
-y
-```
+省略 `correlation_phase` 时按正交化方式确定相位。非 EOL 或仅轮末正交化时使用 `origin`，显式请求 `overlap` 会报错。复现旧原点非负规则时设 `correlation_phase = "origin"`。显式选择的相位由 `correlation_phase` 显示。
 
 每次更新还会处理其他同 κ 的可变关联列。目标列参考阻尼前的旧轨道，伙伴列参考各自投影前的轨道。
 重叠为负时同时翻转两个分量及原点参数。接近零时（绝对值不超过 binary64 机器精度的平方根）
@@ -208,17 +183,7 @@ MPI 可另行选择[同现场相位对照](mpi/README.md#p2-同现场相位对�
 
 ## 关联轨道保护
 
-默认 `standard` 保留已有方法选择。只启用保护时，输入状态名后逐行回答如下，
-最后的 `y` 表示其余设置沿用默认值。
-
-```text
-p
-smooth
-relative
-scaled
-guarded
-y
-```
+默认 `standard` 保留已有方法选择。设置 `radial_protection = "guarded"` 可启用保护。
 
 串行和 MPI 的方法 3 均使用[共同末点](../../../docs/implemented/design-0044-mcdhf-radial-scf.md#方法-3-共同末点)，无需切换输入或启用详细输出。
 两列一直未能在同一行通过时，报告 `stage=paired_inward reason=tail_exhausted`。
@@ -238,20 +203,11 @@ y
 
 ## 停止模式和逐轮诊断
 
-串行和 MPI 的变分 EOL 计算默认采用 `joint`，能量与全部变分轨道在同一轮达标即停止。原 `y`、`n`、`p` 输入无需修改，默认关闭逐轮诊断。
-若到迭代上限仍未满足所选条件，程序会报告 `limit`。要启用详细诊断，在状态名后的默认设置问题
-回答 `s`，下一行输入模式，随后继续原来的设置。以下三行恢复原先的单项停止规则并使用其余默认值。
-串行与 MPI 共用相同答案。选择 `p` 时，先输入 `s` 和模式，再输入 `p` 和原有四项策略。
-
-```text
-s
-legacy
-y
-```
+串行和 MPI 的变分 EOL 计算默认采用 `joint`。若到迭代上限仍未满足所选条件，程序报告 `limit`。通过 `stopping_mode` 独立选择停止准则。
 
 | 模式 | 变分 EOL 的退出条件 |
 | --- | --- |
-| `joint`（默认，按回车也可） | 本轮轨道与能量同时达标。 |
+| `joint`（默认） | 本轮轨道与能量同时达标。 |
 | `joint2` | 连续两轮轨道与能量同时达标，任一项失败就重新计数。 |
 | `legacy` | 轨道或能量任一达标。 |
 | `fixed` | 执行指定的最大 SCF 轮数，用于测量后续轨迹。达到预算报告 `fixed`，不宣布收敛。 |
@@ -275,7 +231,7 @@ y
 [区间修正](../../lib/core/radial_difference_coefficients.f90)在六阶修正上减去七阶前向差分的 1/840。
 该阶数描述内区格式，不能直接推定整条轨道及性质精度。
 
-默认工作容差取实际 H⁶，有限核 H=0.05 时为 1.5625e−8。交互修改 H 后会刷新默认值，
+默认工作容差取实际 H⁶，有限核 H=0.05 时为 1.5625e−8。修改 H 后会刷新默认值，
 后续显式 ACCY 仍优先。检查 `name.rmcdhf.summary` 的 `SCF radial` 行可确认实际配置。
 默认 `joint` 只要求同一轮双通过。[Cd 试验](../../../docs/reviews/evidence-0120-cd-even-outward-pair.md)记录了
 通过后再次超限的例子。需要检查后续漂移时可显式选择 `fixed`。
@@ -287,9 +243,9 @@ y
 [统一运行输出](../../../docs/implemented/design-0046-unified-runtime-output.md#24-scf-阶段的可读性设计)给出各阶段顺序和停止状态。`Status` 的值从第 21 列开始。检查作业时应同时核对 `SCF stop reason=` 和本次写出的文件。
 
 串行与 MPI 共用[阶段和结果报告](common/scf_report.f90)及[迭代表](common/scf_iteration_output.f90)。
-正常报告按 80 显示列排版。块选择前仍显示可选的 J/宇称和 CSF 数。回答完最后一个问题后依次输出
+正常报告按 80 显示列排版。块选择前仍显示可选的 J/宇称和 CSF 数。确认设置后依次输出
 
-- `[Input]` 给出已选状态、基组、初猜、网格、径向算法、工作容差、轮数上限和变分顺序。
+- `[configurations]` 列出状态、选根、轨道和迭代上限。多根、自定义策略、调试和网格等选项按分支显示。
   每个块列 J/宇称和 CSF 数。EOL 下的 `ASF root` 为块内根号，`EOL weight` 是全部所选根一起归一化后的优化权重。
   能量和 `Level … Energy = … Weight =` 仍在初始化及每轮求解后打印。
 - `[Spin-angular coefficients]` 列出角数据路径、块数和 CSF 总数。
@@ -302,19 +258,19 @@ y
   能量变化为本轮加权能量减上一轮，单位 Eh。相对阈值等于工作容差的千分之一。
   保留 `SCF stop reason=` 及紧随其后的 `max_error=`、`tolerance=`，供程序解析。
   固定预算完成和达到上限都不代表收敛。是否正常结束仍需核对退出状态。
-- `[Output]` 列出实际交付的轨道、混合文件、输入日志和摘要。启用捕获时还列出目录和
+- `[Output]` 列出实际交付的轨道、混合文件和摘要。启用捕获时还列出目录和
   `sweep-<iteration>` 的 `.wfn`、`.mix`、`.context`、`.ready` 模板。只读回放不列出新结果文件。
 
 `SCF radial_failure` 在默认模式按 80 列续行，详细模式保留单行记录。可重试的方法 1 失败在 stderr 发出告警。
 不可恢复的轨道或占据数错误报告 `Failed` 和阶段错误，终止流程仍由求解器控制。
 
 默认将 ASF 主成分和带轨道标签的占据数集中在末尾。要在保持同一停止条件时查看逐轮明细，
-在默认设置问题依次回答 `s`、`joint`，再按原菜单选择其他设置。诊断记录为便于解析可超过 80 列。
+运行 `mcdhf_diag` 或 `mcdhf_mpi_diag`，在 `[mcdhf]` 中设置 `detailed_scf = true`。省略 `stopping_mode` 使用 `"joint"`。诊断记录为便于解析可超过 80 列。
 重放、详细诊断和调试输出不能按普通报告的固定位置解析。
 
 ### 详细输出
 
-`.mcdhf.log` 记录输入选择。[详细诊断](common/scf_diagnostics.f90)写到标准输出。
+标准输出的 `[configurations]` 列出配置文件名及[单层配置](../../../manual/config.md)的 `conf` 和本次分支的可选参数。[详细诊断](../../diagnostics/apps/mcdhf/common/scf_diagnostics.f90)写到标准输出。
 保留原有 `.wfn`、`.mix` 最终文件的覆盖行为，`fixed` 本身不归档中间二进制文件。
 额外开销包括报告进程的上一轮轨道副本、同 κ 投影、每根一次矩阵乘法及 MPI 归约。
 大块输出量与轨道数和目标根数有关。
@@ -352,18 +308,18 @@ $\sqrt{\int(\Delta P^2+\Delta Q^2)\,dr}$，`peak` 为 $\max_j(|\Delta P_j|+|\Del
 
 ### 同轮快照和场重建
 
-串行和 MPI 共用[快照模块](common/scf_snapshot.f90)。仅在需要诊断时开启。
-目前回放支持普通 EOL，使用默认设置（可先选 `s`、`p`，其余设置回答 `y`）。
+串行和 MPI 共用[快照模块](../../diagnostics/apps/mcdhf/common/scf_snapshot.f90)。仅在需要诊断时开启。
+目前回放支持普通 EOL，使用默认设置（可另设停止模式和策略）。
 保持原输入、初猜、核文件、描述符、角系数及 MPI 布局。MPI 快照目录须在各 rank 可读的共享文件系统上。
-下例在已备好输入的串行算例目录执行，`scf.in` 包含完整答案。第一条运行命令会实际求解并写生产输出，
+下例在已备好输入的串行算例目录执行，`relatom.toml` 包含 `conf` 和 `[mcdhf]`。第一条运行命令会实际求解并写生产输出，
 后两条只读取快照、重建场。MPI 版在相同启动目录用原 MPI 启动命令替换 `mcdhf`。
 
 ```fish
 set capture (mktemp -d "$PWD/scf-capture.XXXXXXXX")
-env RELATOM_SCF_CAPTURE="$capture" mcdhf < scf.in > "$capture/production.log"
+env RELATOM_SCF_CAPTURE="$capture" "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/production.log"
 set snapshot "$capture/sweep-1"
-env RELATOM_SCF_REPLAY="$snapshot" mcdhf < scf.in > "$capture/forward.log"
-env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$capture/reverse.log"
+env RELATOM_SCF_REPLAY="$snapshot" "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/forward.log"
+env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/reverse.log"
 ```
 
 - 采集与回放互斥。使用绝对路径和新目录。采集每轮写 `sweep-k.wfn`、`.mix`、`.context`、
@@ -374,7 +330,7 @@ env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
   读取器要求标记完整且摘要匹配。快照用于同版本分析，缺少逐位续算所需的求解器历史。
 - 回放使用单独进程，沿用正常输入初始化，随后直接读取保存轨道及混合向量，不对保存值插值、归一化或正交化。
   程序核对重新收缩的权重和占据，重算乘子及所有变分轨道的场，不执行对角化和轨道改善。
-  日志和摘要使用临时单元，不覆盖生产波函数。每次启动只读一轮。
+  摘要使用临时单元，不覆盖生产波函数。每次启动只读一轮。
 - 采集运行在最后一次停止决策后额外输出同轮场参照。比较同一个终点的 `SCF density`、`SCF multiplier pair=`
   和 `SCF field` 行，按轨道和网格索引对齐。后者记录已包含约束及非对角项的 Y、Xᴾ、Xᑫ。
   选择 `reverse` 时只改变场的遍历顺序。采集耗时包含哈希、写盘及额外场构造，不能作为生产计时。
@@ -382,12 +338,12 @@ env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 
 ### 同轮保存态评价
 
-使用上节的快照主干和原始输入答案。一次进程只评价一个快照。`RELATOM_SCF_ASSESS` 与
+使用上节的快照主干和原始 `relatom.toml`。一次进程只评价一个快照。`RELATOM_SCF_ASSESS` 与
 `RELATOM_SCF_CAPTURE`、`RELATOM_SCF_REPLAY` 互斥。MPI 使用原进程数、分片、启动目录和 `disks`。
 
 ```fish
-env RELATOM_SCF_ASSESS="$snapshot" mcdhf < scf.in > "$capture/quality.log"
-env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$capture/quality-reverse.log"
+env RELATOM_SCF_ASSESS="$snapshot" "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/quality.log"
+env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/quality-reverse.log"
 ```
 
 本模式独立进程复读快照，重建权重、占据、稀疏 Hamiltonian 和同轮场。每个目标根只做一次矩阵乘向量，
@@ -428,7 +384,7 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](serial/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
+| [`configure_debug_output.f90`](../../diagnostics/apps/mcdhf/serial/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
 | [`connect_mcp_files.f90`](serial/connect_mcp_files.f90) | 从 `name.spin-angular` 载入块表、基组身份与相互作用设置。 |
 | [`load_csf_basis_data.f90`](serial/load_csf_basis_data.f90) | 以已经读出的自旋角系数元数据调用 RMCDHF 描述符适配器，核查轨道、CSF 和对称性块，随后装入占据及块量子数，供 SCF 用统一的全基组下标访问。 |
 | [`read_eol_average_options.f90`](serial/read_eol_average_options.f90) | 逐块读取需优化的能级并登记块偏移。设置固定和关联轨道、更新次序、能级权重及混合／轨道阻尼。 |
@@ -486,8 +442,8 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse mcdhf < scf.in > "$
 | [`finish_summary.f90`](common/finish_summary.f90) | 输出最后一轮的能量、能级权重和组态成分，按选取的平均模式完成报告并关闭相应输出单元。 |
 | [`open_mixing_output.f90`](serial/open_mixing_output.f90) | 为 OL/EOL 创建混合文件并建立 `CSF--MIX` 块目录，供每轮矩阵求解写各块系数。 |
 | [`rmcdhf_summary_file.f90`](common/rmcdhf_summary_file.f90) | 将状态摘要路径连接到 SCF 文本单元，检查是否成功打开，供初始设置和结束时的能量表写入。 |
-| [`print_radial_wavefunction.f90`](common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
-| [`print_scf_results.f90`](common/print_scf_results.f90) | 在交互选择前列出已加载的子壳层标签，供输入可变轨道时查用。 |
+| [`print_radial_wavefunction.f90`](../../diagnostics/apps/mcdhf/common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
+| [`print_scf_results.f90`](common/print_scf_results.f90) | 列出已加载的子壳层标签，供核对变分轨道。 |
 | [`write_csf_weights.f90`](common/write_csf_weights.f90) | 据每块 CSF、根和混合系数偏移扫过本征向量，选出幅值最大的组态分量，以块内 CSF 序号、符号和对称性输出。 |
 | [`rmcdhf_input_summary.f90`](common/rmcdhf_input_summary.f90) | 记录核模型、离化电荷、基组规模、径向网格、优化轨道和目标能级设置，建立计算报告的输入部分。 |
 | [`write_scf_energies.f90`](common/write_scf_energies.f90) | 对请求的根恢复块平均能量偏移，按 `2J+1` 和宇称标注级能量，打印 Hartree、cm⁻¹ 和 eV 及当前模式要求的能差。 |

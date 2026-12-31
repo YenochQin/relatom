@@ -1,6 +1,6 @@
 ! Provide the serial counterparts of the radial-density parallel operations.
 module density_parallel
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int64, real64
     use csf_basis_loader, only: load_density_basis => load_angular_csf_basis
     use nucleus_data_input, only: read_nucleus_data
     use run_timer, only: begin_run_timer, finish_run_timer
@@ -13,6 +13,8 @@ module density_parallel
     integer(int64), private :: start_clock_count
 contains
     subroutine parallel_start
+        use application_config, only: load_config
+        call load_config("radial-density")
         call begin_run_timer (start_clock_count, radial_density_program_name, startup=radial_density_startup)
     end subroutine parallel_start
 
@@ -20,19 +22,12 @@ contains
         call finish_run_timer (start_clock_count)
     end subroutine parallel_finish
 
-    subroutine broadcast_options(state_name, mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status)
-        ! Arguments
-        character(*), intent(inout) :: state_name
-        integer, intent(inout) :: mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status
-    end subroutine broadcast_options
+    subroutine collect_density(local, total)
+        real(real64), allocatable, intent(inout) :: local(:,:,:)
+        real(real64), allocatable, intent(out) :: total(:,:,:)
 
-    subroutine sum_density(level_density_matrix)
-        ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: real64
-
-        ! Arguments
-        real(real64), contiguous, intent(inout) :: level_density_matrix(:,:)
-    end subroutine sum_density
+        call move_alloc(local, total)
+    end subroutine collect_density
 
     subroutine density_abort()
         error stop 1

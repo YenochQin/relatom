@@ -28,11 +28,37 @@ def check(cmake: str, build: Path, compiler: str) -> None:
             (lib / f"lib{name}.a").write_bytes(b"old archive")
             for module in [*modules, "unrelated"]:
                 (directory / f"{module}.mod").write_bytes(b"old interface")
+        retired_runtime = {
+            "core": ("yes_no_input", "memory_ledger", "radial_ascii_plot", "solver_profile"),
+            "rmcdhf_common": ("radial_equation_defects", "scf_snapshot", "scf_diagnostics"),
+            "jj2lsj_conversion": ("jj2lsj_profile",),
+            "biorthogonal_common": ("biorthogonal_profile",),
+            "angular_runtime": (
+                "angular_solver_input", "closed_shell_mcp", "mcp_coefficient_output", "breit_angular_coefficient_buffer",
+            ),
+            "angular_mpi_runtime": ("mpi_calculation_state", "mpi_mcp_calculation_input"),
+        }
+        stale = []
+        for target, names in retired_runtime.items():
+            if not (build / "modules" / target).is_dir():
+                continue
+            (lib / target).mkdir()
+            for name in names:
+                path = lib / target / f"{name}.mod"
+                path.write_bytes(b"old collector")
+                stale.append(path)
         subprocess.run(
             [cmake, "--install", build, "--prefix", prefix],
             check=True,
             stdout=subprocess.DEVNULL,
         )
+        assert not any(path.exists() for path in stale)
+        assert not (prefix / "bin/diagnostics").exists()
+        assert not list((prefix / "bin").glob("*_diag*"))
+        assert not list(lib.glob("*_observed*"))
+        assert not list(lib.glob("test.*"))
+        assert not (lib / "csf_text_oracle").exists()
+        assert not list(lib.glob("*/debug_output_settings.mod"))
         for name, modules in retired.items():
             assert not (lib / f"lib{name}.a").exists()
             assert all(
@@ -43,7 +69,7 @@ def check(cmake: str, build: Path, compiler: str) -> None:
             ("grasp_parameters", "relatom_base"),
             ("radial_status", "core"),
             ("scf_stopping", "rmcdhf_common"),
-            ("radial_equation_defects", "rmcdhf_common"),
+            ("radial_trial_steps", "rmcdhf_common"),
             ("breit_frequency_scale", "rci_common"),
             ("transition_matrix_workspace", "transition_common"),
             ("biorthogonal_subshell_layout", "biorthogonal_common"),

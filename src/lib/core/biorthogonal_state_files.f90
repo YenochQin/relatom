@@ -1,11 +1,11 @@
 ! File handoff between the biorthogonal transform and radiative transitions.
 module biorthogonal_state_files
-    use run_report, only: terminal_report, stage_input
+    use radial_config, only: record_radial_config
+    use run_report, only: terminal_report, stage_configurations
     use, intrinsic :: iso_c_binding, only: c_int, c_null_char
     use, intrinsic :: iso_fortran_env, only: iostat_end
     use calculation_state_files, only: state_name_length, state_files, mixing_input_path, files_for_state, orbital_input_path
     use input_error_handling, only: abort_input, fail_input_io
-    use property_report, only: report_grid
     use posix_services, only: make_directory
     use state_file_services, only: file_sha256, lock_state_files, unlock_state_files
     implicit none (type, external)
@@ -26,35 +26,11 @@ module biorthogonal_state_files
     end type
 
 contains
-    subroutine report_pair_inputs(report, pair, names, include_transformed)
+    subroutine report_pair_inputs(report)
         type(terminal_report), intent(inout) :: report
-        type(biorthogonal_pair), intent(in) :: pair
-        character(*), intent(in) :: names(2)
-        logical, intent(in) :: include_transformed
-        character(7), parameter :: roles(2) = [character(7) :: "Initial", "Final"]
-        integer :: side
 
-        call report%stage(stage_input)
-        call report%field("Mixing source", pair%mixing_source_label)
-        do side = 1, 2
-            associate (files => pair%original_files(side), role => roles(side))
-                call report%field(trim(role)//" state", names(side))
-                call report%field(trim(role)//" CSF file", files%descriptors)
-                call report%field(trim(role)//" CSF header", files%header)
-                call report%field(trim(role)//" orbitals", files%orbitals)
-                call report%field(trim(role)//" mixing", files%mixing)
-            end associate
-        end do
-        call report_grid(report)
-        if (.not. allocated(pair%result_directory)) then
-            call report%field("Same state", "Reuse original orbitals and mixing")
-        else if (include_transformed) then
-            call report%field("Manifest", pair%result_directory//"/manifest")
-            do side = 1, 2
-                call report%field(trim(roles(side))//" biorth WFN", pair%transition_files(side)%orbitals)
-                call report%field(trim(roles(side))//" biorth MIX", pair%transition_files(side)%mixing)
-            end do
-        end if
+        call record_radial_config()
+        call report%stage(stage_configurations)
     end subroutine report_pair_inputs
 
     function biorthogonal_cache_path(state) result(path)

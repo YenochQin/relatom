@@ -2,6 +2,8 @@
 ! The parent has two full windows and one open tail. The child inserts
 ! an orbital before all old orbitals and a smaller key into that tail.
 program windowed_boundary_probe
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use iso_fortran_env, only: int64,real64
     use grasp_parameters, only: radix=>orbital_index_radix
     use angular_output, only: angular_writer,angular_parent
@@ -18,6 +20,7 @@ program windowed_boundary_probe
     real(real64), parameter :: big=2.0_real64**55
     character(32) :: mode
 
+    call install_config("spin-angular","window_power"//nul//"1"//nul)
     call get_command_argument(1,mode)
     select case(trim(mode))
     case("write")
@@ -84,7 +87,7 @@ contains
                 call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
         end do
         call columns%finish(count)
-        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+        call tiles%finish(writer,columns)
         call writer%close_block()
         call writer%prepare_completion()
         call writer%finish()

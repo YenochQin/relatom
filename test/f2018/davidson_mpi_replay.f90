@@ -4,7 +4,7 @@ module replay_transport
     use, intrinsic :: iso_c_binding, only: c_intptr_t, c_loc
     use mpi_state, only: mpi_rank
     use mpi_davidson, only: mpi_davidson_session
-    use mpi_davidson_checks, only: broadcast_values
+    use mpi_davidson_exchange, only: broadcast_values
     use davidson_callbacks, only: davidson_matrix_vector_operator
     use blas_lapack_interfaces, only: ddot
     implicit none (type, external)
@@ -128,7 +128,7 @@ program davidson_mpi_replay
         call solve_mpi_packed(packed,head,n,1,roots,2*dlamch("S"),workspace,1)
         start = mpi_wtime()
         call session%solve(multiply_mpi_sparse_matrix,1,2,diagonal,roots,limit,1,budget,workspace, &
-            iterations,products,status,report=.true.)
+            iterations,products,status)
         write(*,'(a,1x,a,4i7,4es14.5)') "DONE",trim(options),mpi_rank,iterations,products,status,mpi_wtime()-start, &
             session%broadcast_seconds, session%operator_seconds, session%wait_seconds
         if (mpi_rank == 0 .and. status == 0) write(*,'(a,*(1x,z16.16))') "Eigenvalue bits", &

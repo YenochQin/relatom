@@ -6,20 +6,14 @@ module rangular_input_summary
     public :: write_input_summary, report_angular_input, report_angular_block
 contains
 
-    subroutine report_angular_input(report, state, descriptors, header, reuse)
-        use run_report, only: terminal_report, stage_input, stage_spin_angular
-        use csf_descriptor_reader, only: descriptor_header_path
-        use mcp_generation_options, only: use_first_order_restriction
+    subroutine report_angular_input(report,reuse)
+        use application_config, only: record_config, cfg_flag
+        use run_report, only: terminal_report, stage_configurations, stage_spin_angular
         type(terminal_report), intent(inout) :: report
-        character(*), intent(in) :: state, descriptors, header
         logical, optional, intent(in) :: reuse
 
-        call report%stage(stage_input)
-        call report%field("State", state)
-        call report%field("CSF file", descriptors)
-        call report%field("CSF header", descriptor_header_path(descriptors, header))
-        call report%field("Interaction", merge("Zero-first", "Full      ", use_first_order_restriction))
-        if (present(reuse)) call report%field("Reuse previous", merge("Yes", "No ", reuse))
+        if (present(reuse).and..not.cfg_flag("zero_first")) call record_config("reuse",reuse)
+        call report%stage(stage_configurations)
         call report%stage(stage_spin_angular)
     end subroutine
 
@@ -43,7 +37,7 @@ contains
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         use atomic_calculation_state, only: electron_count
         use csf_block_cutoffs, only: active_csf_cutoffs
-        use mcp_generation_options, only: diagonal_only, use_first_order_restriction
+        use mcp_generation_options, only: use_first_order_restriction
         use orbital_csf_basis, only: csf_count, orbital_count
         use integer_format, only: format_integer
         implicit none (type, external)
@@ -65,18 +59,13 @@ contains
         call format_integer (orbital_count, record, text_length)
         write (summary_output_unit, *) " based on "//record(1:text_length)//" relativistic subshells."
         ! Report the first-order cutoff when the calculation restricts CSF interactions.
-        if (diagonal_only) then
-            write (summary_output_unit, *)
-            write (summary_output_unit, *) "Only diagonal matrix elements are computed."
-        else
-            if (use_first_order_restriction) then
-                do symmetry_block_index = 1, symmetry_block_count
-                    write (summary_output_unit, *)
-                    call format_integer (active_csf_cutoffs(symmetry_block_index), record, text_length)
-                    write (summary_output_unit, *) "Configuration state functions 1--"//record(1:text_length)//" constitute"//&
-                        " the zero-order space."
-                end do
-            end if
+        if (use_first_order_restriction) then
+            do symmetry_block_index = 1, symmetry_block_count
+                write (summary_output_unit, *)
+                call format_integer (active_csf_cutoffs(symmetry_block_index), record, text_length)
+                write (summary_output_unit, *) "Configuration state functions 1--"//record(1:text_length)//" constitute"//&
+                    " the zero-order space."
+            end do
         end if
         return
     end subroutine write_input_summary

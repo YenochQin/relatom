@@ -16,6 +16,7 @@ from itertools import combinations, islice
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, diagnostic, report_values, write_config
 import re
 import shutil
 import struct
@@ -87,31 +88,37 @@ def write_nucleus(work: Path) -> None:
     )
 
 
-def input_text(mode: str, unique: bool = False, *, ci: bool = False, state: str = "test") -> str:
-    head = f"{state}\n{'y' if ci else 'n'}\n{'y' if unique else 'n'}\n"
-    if mode == "default":
-        return head + "y\n"
+def input_text(mode: str, unique: bool = False, *, ci: bool = False, state: str = "test",
+               work: Path | None = None, **options: object) -> str:
     if mode == "omitted":
-        return head + "n\ny\n25\n0.000000000001\n0.001\ny\ny\n1\n"
-    if mode == "sparse":
-        # Identity columns 25, 46 and 72 globally. Skip intervening blocks.
-        return head + "n\nn\n3\n22 1\ny\n6\n4\nn\n0\n0.001\n1\n"
-    if mode == "selected":
-        # Skip the first and later blocks and reverse two selected level IDs.
-        head += "n\nn\n2\n2 1\nn\n"
-    else:
-        head += "n\ny\n"
-    convention = "0" if mode == "seniority" else "1"
-    return head + "0\n0.001\n" + convention + "\n"
+        options.update(max_omitted_percent=25, coefficient_threshold=1e-12,
+                       write_csf_list=True, write_ls_expansion=True)
+    elif mode != "default":
+        options["max_omitted_percent"] = 0
+    if mode in {"selected", "sparse"}:
+        assert work is not None
+        levels = [""] * len(read_stream(work / f"{state}.mix"))
+        if mode == "sparse":
+            levels[2], levels[5] = "22,1", "4"
+        else:
+            levels[1] = "2,1"
+        options.update(all_levels=False, levels_by_block=levels)
+    if mode == "seniority":
+        options["d_shell_label_convention"] = 0
+    return config(state, "jj2lsj", source="ci" if ci else "mcdhf",
+                  unique_labeling=unique, **options)
 
 
 def run(executable: Path, work: Path, mode: str, threads: int,
         force_serial: bool = False, unique: bool = False,
         profile: bool = False, post_serial: bool = False, *, ci: bool = False, state: str = "test") -> str:
-    env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE",
-               OPENBLAS_NUM_THREADS="1", JJ2LSJ_PROFILE="1" if profile else "0",
-               JJ2LSJ_POST_SERIAL="1" if post_serial else "0", JJ2LSJ_SERIAL="1" if force_serial else "0")
-    result = subprocess.run([str(executable)], input=input_text(mode, unique, ci=ci, state=state),
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", OPENBLAS_NUM_THREADS="1")
+    if profile:
+        executable = diagnostic(executable)
+        env["JJ2LSJ_PROFILE"] = "1"
+    write_config(work, input_text(mode, unique, ci=ci, state=state, work=work,
+                                  serial=force_serial, post_serial=post_serial))
+    result = subprocess.run([str(executable)], stdin=subprocess.DEVNULL,
                             text=True, capture_output=True, cwd=work, env=env,
                             timeout=30, check=False)
     output = result.stdout + result.stderr
@@ -120,12 +127,16 @@ def run(executable: Path, work: Path, mode: str, threads: int,
     assert "Transform cache" not in output and ".lsj.transform.cache" not in output
     assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
     stages = re.findall(r"(?m)^\[.*\]$", result.stdout)
-    assert stages[:2] == ["[Input]", "[LS coupling conversion]"], stages
+    assert stages[:2] == ["[configurations]", "[LS coupling conversion]"], stages
     options, conversion = result.stdout.split("[LS coupling conversion]")
-    assert options.count("[Input]") == 1
-    for key in ("Max omitted (%)", "Component cutoff", "Print cutoff", "d-shell labels", "Unique labels"):
-        assert key in options.split("[Input]")[1]
-    assert ("Seniority" if mode == "seniority" else "Nielson-Koster") in options.split("[Input]")[1]
+    assert options.count("[configurations]") == 1
+    settings = report_values(result.stdout)
+    assert settings["source"] == ("ci" if ci else "mcdhf")
+    assert settings["unique_labeling"] == unique
+    assert settings["default_settings"] == (mode == "default")
+    if mode != "default":
+        assert settings["max_omitted_percent"] == (25 if mode == "omitted" else 0)
+        assert settings["d_shell_label_convention"] == (0 if mode == "seniority" else 1)
     if "jj2lsj OpenMP:" in conversion:
         assert not force_serial and threads > 1
         assert conversion.count("jj2lsj OpenMP:") == 1
@@ -147,7 +158,7 @@ def run(executable: Path, work: Path, mode: str, threads: int,
         manifest = conversion.split("[Output]\n")[1].split("\n\n")[0].replace("\n" + " " * 20, "")
         assert [line[20:] for line in manifest.splitlines()] == expected, manifest
         assert all((work / name).is_file() for name in expected)
-    assert output.count("Name of state:") == 1, output
+    assert "Name of state:" not in output, output
     assert "Calculation Completed :" in output or "Coefficient dump complete" in output, output
     assert "program stop" not in output.lower(), output
     return output
@@ -171,6 +182,7 @@ def check_intermediate_j(root: Path, executable: Path, coefficients: Path) -> No
     # Closed 1s, one partner of each p shell and a final s shell. Swap which
     # partner is missing so both the first and the following shell see each case.
     for first, second, j1, j2, sign in (("2p-", "3p ", "1/2", "3/2", 1), ("2p ", "3p-", "3/2", "1/2", -1)):
+        reference: bytes | None = None
         for padded in (False, True):
             work = root / f"partners-{first.strip()}-{padded}"
             work.mkdir()
@@ -203,16 +215,17 @@ def check_intermediate_j(root: Path, executable: Path, coefficients: Path) -> No
 
 
 def check_structural_zeros(root: Path, coefficients: Path) -> None:
-    def compare(work: Path, answers: str) -> list[list[float]]:
+    def compare(work: Path, settings: str) -> list[list[float]]:
+        write_config(work, settings)
         for threads, flags in ((1, ["--all-columns"]), (1, []), (4, [])):
-            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", JJ2LSJ_SERIAL="0")
-            subprocess.run([coefficients, *flags], cwd=work, env=env, input=answers, text=True,
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE")
+            subprocess.run([coefficients, *flags], cwd=work, env=env, stdin=subprocess.DEVNULL, text=True,
                            capture_output=True, timeout=30, check=True)
             raw = (work / "coefficients.raw").read_bytes()
             if flags:
                 expected = raw
             else:
-                assert raw == expected, (work, answers, threads)
+                assert raw == expected, (work, settings, threads)
         return vectors(expected)[0]
 
     # 2p 3d 4s and 2p 3d 5s share a nontrivial 3d factor before the mismatch.
@@ -222,7 +235,8 @@ def check_structural_zeros(root: Path, coefficients: Path) -> None:
         assert compare(work, input_text(mode))[1][3] == 0.0
 
     def cross_term(cutoff: float) -> float:
-        return compare(work, f"test\nn\nn\nn\ny\n1\n{cutoff!r}\n0.001\ny\ny\n1\n")[1][3]
+        settings = input_text("default", coefficient_threshold=cutoff, write_csf_list=True, write_ls_expansion=True)
+        return compare(work, settings)[1][3]
 
     # Derive the exact boundary from this build, not a rounded report.
     value = cross_term(0.5)
@@ -257,7 +271,6 @@ def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
     write_nucleus(work)
     # With 100% omission the second root stays exactly on the boundary until
     # its first nonzero row. The first root has already passed at row one.
-    answers = "test\nn\nn\nn\ny\n100\n0\n0.001\nn\nn\n1\n"
     for stop in (1, 8, 9, 16, 17, 18):
         values = [0.0] * (2 * n)
         values[0] = values[n + stop - 1] = 0.75
@@ -266,9 +279,9 @@ def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
         block = Block(0, 1, n, [1, 2], [-10.0, -9.99], struct.pack(f"<{2*n}d", *values))
         write_stream(work / "test.mix", 2, n, [block], work / "test_desc.parquet")
         for threads, force in ((1, False), (2, False), (4, False), (4, True)):
-            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE",
-                       JJ2LSJ_SERIAL=str(int(force)), JJ2LSJ_PROFILE="0")
-            result = subprocess.run([coefficients], cwd=work, input=answers, text=True, env=env,
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE")
+            write_config(work, input_text("default", serial=force, max_omitted_percent=100, coefficient_threshold=0))
+            result = subprocess.run([coefficients], cwd=work, stdin=subprocess.DEVNULL, text=True, env=env,
                                     capture_output=True, timeout=30, check=True)
             assert f"LS rows processed in block 1: {stop}/{n}" in result.stdout
             if openmp and threads > 1 and not force:
@@ -293,10 +306,11 @@ def check_row_commits(work: Path, coefficients: Path, openmp: bool) -> None:
         sparse = Block(0, 1, n, list(range(1, n + 1)), [-10.0 + i / 100 for i in range(n)],
                        struct.pack(f"<{n*n}d", *columns))
         write_stream(work / "test.mix", 2, n, [sparse], work / "test_desc.parquet")
-        selected = f"test\nn\nn\nn\nn\n1\n2 {n}\nn\n100\n0\n0.001\nn\nn\n1\n"
+        write_config(work, input_text("default", all_levels=False, levels_by_block=[f"2,{n}"],
+                                      max_omitted_percent=100, coefficient_threshold=0))
         for threads in (1, 4):
-            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", JJ2LSJ_SERIAL="0", JJ2LSJ_PROFILE="0")
-            result = subprocess.run([coefficients], cwd=work, input=selected, text=True, env=env,
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE")
+            result = subprocess.run([coefficients], cwd=work, stdin=subprocess.DEVNULL, text=True, env=env,
                                     capture_output=True, timeout=30, check=True)
             assert f"LS rows processed in block 1: {stop}/{n}" in result.stdout
             assert (work / "coefficients.raw").read_bytes() == reference, (stop, threads)
@@ -322,14 +336,17 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
             values[1] = 0.6
         block.coefficients = struct.pack(f"<{len(values)}d", *values)
     write_stream(path, 2, 16, blocks, work / "test_desc.parquet")
-    env = dict(os.environ, OMP_NUM_THREADS="4", OMP_DYNAMIC="FALSE", JJ2LSJ_PROFILE="0")
-    last_block = "n\n7\n3 1\nn\n"
-    for selection, option in (("y\n", "--check-mixing"), (last_block, "--check-mixing"), (last_block, "--reverse")):
-        answers = f"test\nn\nn\nn\n{selection}0\n0.001\n1\n"
-        subprocess.run([coefficients, option], input=answers, cwd=work, env=env, text=True,
+    env = dict(os.environ, OMP_NUM_THREADS="4", OMP_DYNAMIC="FALSE")
+    last_block = [""] * 6 + ["3,1"]
+    duplicates = [""] * 6 + ["3,1,3"]
+    for selection, option in ((None, "--check-mixing"), (last_block, "--check-mixing"),
+                              (duplicates, "--check-mixing"), (last_block, "--reverse")):
+        settings = input_text("full") if selection is None else input_text("full", all_levels=False, levels_by_block=selection)
+        write_config(work, settings)
+        subprocess.run([coefficients, option], stdin=subprocess.DEVNULL, cwd=work, env=env, text=True,
                        timeout=30, capture_output=True, check=True)
         raw = (work / "coefficients.raw").read_bytes()
-        if selection == "y\n":
+        if selection is None:
             reference = vectors(raw)[-1]
             assert len(reference) == 3 and reference[0] != reference[2]
         else:
@@ -338,14 +355,16 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
             expected = reference[2] + reference[0] if option == "--reverse" else reference[0] + reference[2]
             assert raw[12:] == struct.pack(f"={len(expected)}d", *expected)
 
-    def reject(data: bytes, message: str, answers: str = input_text("default")) -> None:
+    def reject(data: bytes, message: str, settings: str = input_text("default")) -> None:
         path.write_bytes(data)
-        result = subprocess.run([executable], cwd=work, env=env, input=answers, text=True,
+        write_config(work, settings)
+        result = subprocess.run([executable], cwd=work, env=env, stdin=subprocess.DEVNULL, text=True,
                                 capture_output=True, timeout=30, check=False)
         assert result.returncode != 0 and message in result.stderr, result
 
     original = path.read_bytes()
-    reject(original, "outside the selected mixing block", "test\nn\nn\nn\nn\n2\n2\nn\n0\n0.001\n1\n")
+    reject(original, "invalid stored ASF position",
+           input_text("full", all_levels=False, levels_by_block=["", "2"] + [""] * 5))
     reject(original[:-1], "Truncated mixing coefficient matrix")
     for field in (2, 3, 5):
         damaged = bytearray(original)
@@ -462,7 +481,8 @@ def main() -> None:
         old_parity, = struct.unpack_from("<q", raw, first_block_parity)
         struct.pack_into("<q", raw, first_block_parity, -old_parity)
         mixing.write_bytes(raw)
-        result = subprocess.run([executable], cwd=padded, input=input_text("default"), text=True,
+        write_config(padded, input_text("default"))
+        result = subprocess.run([executable], cwd=padded, stdin=subprocess.DEVNULL, text=True,
                                 capture_output=True, timeout=30, check=False)
         assert result.returncode != 0 and "does not match descriptor symmetry" in result.stderr
 
@@ -474,8 +494,8 @@ def main() -> None:
                 expected = (scalar / "coefficients.raw").read_bytes()
                 assert expected
                 # Use the unindexed 4.1 path as a separate reference for every frozen fixture.
-                subprocess.run([coefficients, "--all-columns"], cwd=scalar, text=True, input=input_text(mode),
-                               env=dict(os.environ, OMP_NUM_THREADS="1", JJ2LSJ_PROFILE="0"), capture_output=True,
+                subprocess.run([coefficients, "--all-columns"], cwd=scalar, text=True, stdin=subprocess.DEVNULL,
+                               env=dict(os.environ, OMP_NUM_THREADS="1"), capture_output=True,
                                timeout=30, check=True)
                 assert (scalar / "coefficients.raw").read_bytes() == expected, (case, mode, "full scan")
                 direct_digest.update(expected)
@@ -552,7 +572,8 @@ def main() -> None:
         values[n:] = [0.0] * n
         blocks[0].coefficients = struct.pack(f"<{len(values)}d", *values)
         write_stream(work / "test.mix", 2, 16, blocks, work / "test_desc.parquet")
-        failed = subprocess.run([executable], cwd=work, input=input_text("default"), text=True, capture_output=True,
+        write_config(work, input_text("default"))
+        failed = subprocess.run([executable], cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
                                 env=dict(os.environ, OMP_NUM_THREADS="1"), timeout=30, check=False)
         assert failed.returncode != 0 and "No leading jj-CSF in block 1 for level 2" in failed.stderr, failed
 
@@ -560,8 +581,10 @@ def main() -> None:
         work = root / "empty-mask"
         prepare(work, "even", identity=True)
         for block in (1, 3):
-            answers = f"test\nn\nn\nn\nn\n{block}\n1\nn\n1\n2\n0.001\nn\nn\n1\n"
-            failed = subprocess.run([executable], cwd=work, input=answers, text=True, capture_output=True,
+            selection = [""] * len(read_stream(work / "test.mix"))
+            selection[block - 1] = "1"
+            write_config(work, input_text("default", all_levels=False, levels_by_block=selection, coefficient_threshold=2))
+            failed = subprocess.run([executable], cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
                                     timeout=30, check=False)
             assert failed.returncode != 0 and f"No jj-CSFs retained in block {block}" in failed.stderr, failed
             assert "out of range" not in failed.stderr and "[Output]" not in failed.stdout
@@ -585,20 +608,19 @@ def main() -> None:
         assert "Warning [LS coupling conversion] Absolute weight sum below 0.998, level = 2" in output
         assert "sum of weights in LSJ =" in output and "Attention!!!" not in output
 
-        # Old zero-omission answer files must fail before any reports are opened.
-        work = root / "invalid-answers"
+        # Invalid selection, thresholds and conventions must fail before opening reports.
+        work = root / "invalid-settings"
         prepare(work, "even", identity=True)
-        for answers in ("test\nn\nn\nn\nn\n99\n", "test\nn\nn\nn\ny\nbad\n"):
-            failed = subprocess.run([executable], cwd=work, input=answers, text=True, capture_output=True,
+        for invalid in ({"all_levels": False, "levels_by_block": ["99"]}, {"max_omitted_percent": "bad"},
+                        {"d_shell_label_convention": 2}, {"d_shell_label_convention": "/"},
+                        {"max_omitted_percent": 0, "write_csf_list": True},
+                        {"max_omitted_percent": 0, "write_ls_expansion": False},
+                        {"max_omitted_percent": 0, "coefficient_threshold": 0.5}):
+            write_config(work, input_text("default", **invalid))
+            failed = subprocess.run([executable], cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
                                     timeout=30, check=False)
-            assert failed.returncode != 0 and "Error [Input]" in failed.stderr, failed
-            assert "[Output]" not in failed.stdout and "[Input]" not in failed.stdout
-        prefix = "test\nn\nn\nn\ny\n0\n0.001\n"
-        for tail in ("y\n1\n", "n\ny\n1\n", "n\nn\n1\n", "2\n", "/\n"):
-            failed = subprocess.run([executable], cwd=work, input=prefix + tail, text=True, capture_output=True,
-                                    timeout=30, check=False)
-            assert failed.returncode != 0 and "Error [Input]" in failed.stderr, failed
-            assert "d shell label convention" in failed.stderr and "[Output]" not in failed.stdout
+            assert failed.returncode != 0 and "jj2lsj" in failed.stderr, failed
+            assert "[Output]" not in failed.stdout
             assert not list(work.glob("test.*lsj.*"))
 
         # A previous run's cache, including a damaged or staged file, is never an input or output.

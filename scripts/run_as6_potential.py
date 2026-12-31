@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 import traceback
 from pathlib import Path
 from typing import Any
@@ -103,10 +104,12 @@ def inspect_shards(source: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 
 def check_inputs(inputs: Path, scf_input: Path) -> dict[str, Path]:
-    paths = {"scf.in": require_file(scf_input)}
+    paths = {"relatom.toml": require_file(scf_input)}
+    if digest(paths["relatom.toml"]) != REF["config_sha256"]:
+        raise ValueError(f"Input differs from the frozen job 177 TOML: {scf_input}")
     for name in ("nucleus.nml", f"{STATE}.initial.wfn", f"{STATE}_desc.parquet", f"{STATE}_header.toml"):
         paths[name] = require_file(inputs / name)
-    for name in ("scf.in", "nucleus.nml", f"{STATE}.initial.wfn"):
+    for name in ("nucleus.nml", f"{STATE}.initial.wfn"):
         if digest(paths[name]) != REF["files"]["sha256"][name]:
             raise ValueError(f"Input differs from job 177 {paths[name]}")
     basis = REF["shards"]["basis_sha256"]
@@ -122,9 +125,10 @@ def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--shards", type=Path, required=True, help="original job 177 run directory")
     parser.add_argument("--inputs", type=Path, help="input directory, defaults to --shards")
-    parser.add_argument("--scf-input", type=Path, help="original scf.in, defaults to --inputs/scf.in")
+    parser.add_argument("--config", type=Path, default=REFERENCE.with_suffix(".toml"),
+                        help="frozen job 177 relatom.toml (defaults to the supplied reference)")
     parser.add_argument("--workspace", type=Path, default=ROOT, help="new runs go under this directory's temp/tests")
-    parser.add_argument("--binary", type=Path, help="explicit mcdhf_mpi path for a standalone build")
+    parser.add_argument("--binary", type=Path, help="explicit mcdhf_mpi_diag path for a standalone build")
     parser.add_argument("--launcher", default=os.getenv("MPIEXEC", "mpiexec"))
     parser.add_argument("--launcher-arg", action="append", default=[])
     parser.add_argument("--ranks", type=int, default=os.getenv("SLURM_NTASKS", str(RANKS)))
@@ -153,25 +157,37 @@ def launch(work: Path, args: argparse.Namespace, binary: Path) -> None:
     cmd = [str(Path(launcher).absolute()), *args.launcher_arg, "-n", str(args.ranks)]
     if Path(launcher).name == "srun":
         cmd.extend(["--kill-on-bad-exit=1", "--cpus-per-task", str(args.threads)])
-    cmd.extend([str(binary), "--spin-angular-trace"])
+    # Preserve the frozen input and record the two per-run overrides separately.
+    frozen = (work / "relatom.toml").read_text(encoding="utf-8")
+    variant = work / "profile.toml"
+    variant.write_text(
+        frozen + f'\npotential_index = "{args.mode}"\nspin_angular_trace = true\n',
+        encoding="utf-8",
+    )
+    expected = tomllib.loads(frozen)
+    expected["mcdhf"].update(potential_index=args.mode, spin_angular_trace=True)
+    if tomllib.loads(variant.read_text(encoding="utf-8")) != expected:
+        raise ValueError("Unexpected changes to frozen SCF settings")
+    cmd.extend([str(binary), "-c", variant.name])
     env = {k: v for k, v in os.environ.items() if not k.startswith("RELATOM_")}
     settings = {k: str(args.threads) for k in THREAD_KEYS}
-    settings.update(RELATOM_MEMORY_REPORT="detail", RELATOM_POTENTIAL_INDEX=args.mode,
+    settings.update(RELATOM_MEMORY_REPORT="detail",
                     RELATOM_POTENTIAL_PROFILE=args.profile)
     (work / "tmp").mkdir()
     env.update(settings, MPI_TMP=str(work), TMPDIR=str(work / "tmp"), PYTHONDONTWRITEBYTECODE="1")
     record = {"command": cmd, "settings": settings, "binary_sha256": digest(binary),
+              "potential_index": args.mode, "profile_config_sha256": digest(variant),
               "node": platform.node(), "system": platform.platform(),
               "ranks": args.ranks, "threads": args.threads,
               "same_layout": args.threads == REF["files"]["threads"],
               "job_id": os.getenv("SLURM_JOB_ID"), "started_unix": time.time()}
     save(work / "launch.json", record)
-    print(f"Launching only mcdhf_mpi, {args.ranks} ranks x {args.threads} threads, mode={args.mode}", flush=True)
+    print(f"Launching only mcdhf_mpi_diag, {args.ranks} ranks x {args.threads} threads, mode={args.mode}", flush=True)
     print(f"SCF output {work / 'scf.stdout'}", flush=True)
-    with (work / "scf.in").open("rb") as inp, (work / "scf.stdout").open("wb") as out, \
+    with (work / "scf.stdout").open("wb") as out, \
             (work / "scf.stderr").open("wb") as err:
         start = time.monotonic()
-        result = subprocess.run(cmd, cwd=work, env=env, stdin=inp, stdout=out, stderr=err)
+        result = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, check=False)
         elapsed = time.monotonic() - start
     save(work / "scf.json", {**record, "returncode": result.returncode, "seconds": elapsed})
     if result.returncode:
@@ -186,7 +202,7 @@ def archive_logs(base: Path, status: str) -> None:
         for path in sorted(base.rglob("*")):
             if path.is_symlink() or not path.is_file():
                 continue
-            if path.suffix in {".json", ".csv", ".stdout", ".stderr"} or path.name in {"failure.txt", "STATUS"}:
+            if path.suffix in {".json", ".csv", ".stdout", ".stderr", ".toml"} or path.name in {"failure.txt", "STATUS"}:
                 archive.add(path, arcname=str(path.relative_to(base.parent)), recursive=False)
         for name in ("MANIFEST.sha256", "SOURCE.txt"):
             if (ROOT / name).is_file():
@@ -199,22 +215,22 @@ def run(args: argparse.Namespace, base: Path, source: Path) -> None:
     work.mkdir()
     if len(os.fsencode(work)) > 880:
         raise ValueError("Use a shorter workspace for the Fortran runtime paths")
-    binary = require_file((args.binary or BUILD / "bin/mcdhf_mpi").expanduser())
-    if binary.name != "mcdhf_mpi" or not os.access(binary, os.X_OK):
-        raise ValueError(f"Expected an executable mcdhf_mpi at {binary}")
+    binary = require_file((args.binary or BUILD / "bin/diagnostics/mcdhf_mpi_diag").expanduser())
+    if binary.name != "mcdhf_mpi_diag" or not os.access(binary, os.X_OK):
+        raise ValueError(f"Expected an executable mcdhf_mpi_diag at {binary}")
     if args.binary is None:
         marker = require_file(BUILD / "BUILT.json")
         if json.loads(marker.read_bytes())["binary_sha256"] != digest(binary):
-            raise ValueError("The mcdhf_mpi executable differs from the package build record. Rebuild with build.py.")
+            raise ValueError("The mcdhf_mpi_diag executable differs from the package build record. Rebuild with build.py.")
         shutil.copyfile(marker, base / "build.json")
     inputs = (args.inputs or source).expanduser().resolve(strict=True)
-    paths = check_inputs(inputs, (args.scf_input or inputs / "scf.in").expanduser())
+    paths = check_inputs(inputs, args.config.expanduser())
     summary, shards = inspect_shards(source)
     save(work / "shards.json", summary)
     save(base / "shard_metadata.json", shards)
     for name, path in paths.items():
         shutil.copyfile(path, work / name)
-    check_inputs(work, work / "scf.in")
+    check_inputs(work, work / "relatom.toml")
     for entry in shards:
         (work / entry["name"]).symlink_to(entry["path"])
     print(f"Matched {RANKS} original shards, {summary['file_bytes']:,} B, generation {summary['generation']}", flush=True)
@@ -231,7 +247,7 @@ def run(args: argparse.Namespace, base: Path, source: Path) -> None:
         if not unchanged:
             raise RuntimeError("Original shard metadata changed during this run")
     require_file(work / f"{STATE}.rmcdhf.summary")
-    names = list(REF["files"]["sha256"])
+    names = ["relatom.toml", *(name for name in REF["files"]["sha256"] if name != "scf.in")]
     files = {"state": STATE, "mpi": True, "ranks": args.ranks, "threads": args.threads,
              "sha256": {name: digest(require_file(work / name)) for name in names}}
     save(work / "files.json", files)
@@ -252,7 +268,7 @@ def main() -> None:
     if args.check_only:
         try:
             inputs = (args.inputs or source).expanduser().resolve(strict=True)
-            check_inputs(inputs, (args.scf_input or inputs / "scf.in").expanduser())
+            check_inputs(inputs, args.config.expanduser())
             summary, _ = inspect_shards(source)
         except (OSError, ValueError, struct.error) as exc:
             sys.exit(f"Job 177 input check failed. No solver launched. {exc}")

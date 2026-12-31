@@ -18,15 +18,13 @@ contains
         use isotope_direct_blocks, only: isotope_direct_block_view
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: max_orbitals
-        use debug_output_settings, only: matrix_element_screening_cutoff, angular_coefficient_debug_flag, &
-            angular_debug_flags
+        use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
         use sms_contraction, only: sms_pair_weights, contract_sms_term
         use orbital_csf_basis, only: csf_count
         use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
         use mpi_state,            only: mpi_rank
-        use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
-        use two_electron_angular_coefficients, only: screened_two_electron_angular_coefficients
-        use closed_shell_mcp, only: calculate_closed_shell_mcp, calculate_rank_one_closed_shell_mcp
+        use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
+        use isotope_sms_selection, only: select_sms_terms
         implicit none (type, external)
 
         ! Arguments
@@ -40,16 +38,14 @@ contains
         type(csf_progress_reporter) :: progress
         integer :: block, last_row, level_range(2)
         type(sms_pair_weights) :: pair
-        logical :: full_rank_debug
         real(real64) :: angular_coefficient
         integer :: coefficient_index,column_csf_index,row_csf_index, &
             & include_closed_shell_terms, &
             & orbital_a, orbital_b, orbital_c, orbital_d
 
-        full_rank_debug = angular_coefficient_debug_flag /= 0 .or. angular_debug_flags(2)
         include_closed_shell_terms = 1
         if (angular_cache_write_mode /= 0) error stop "Only the root serial path can save isotope caches"
-        call manage_angular_coefficient_buffer (1)
+        call allocate_angular_buffer()
 
         block = 1
         column_csf_index = 0
@@ -62,13 +58,7 @@ contains
             do while (rows%next(row_csf_index))
 
                 angular_coefficient_count = 0
-                if (full_rank_debug) then
-                    call screened_two_electron_angular_coefficients(column_csf_index, row_csf_index, &
-                        calculate_closed_shell_mcp, include_closed_shell_terms, interaction_type=1)
-                else
-                    call screened_two_electron_angular_coefficients(column_csf_index, row_csf_index, &
-                        calculate_rank_one_closed_shell_mcp, include_closed_shell_terms, interaction_type=1, output_rank=1)
-                end if
+                call select_sms_terms(column_csf_index,row_csf_index,include_closed_shell_terms)
                 if (angular_coefficient_count == 0) cycle
                 do coefficient_index = 1,angular_coefficient_count
                     angular_coefficient = angular_coefficients(coefficient_index)
@@ -87,7 +77,7 @@ contains
             end do
         end do
 
-        call manage_angular_coefficient_buffer (3)
+        call release_angular_buffer()
         return
     end subroutine calculate_specific_mass_shift_mpi
 end module calculate_specific_mass_shift_mpi_interface

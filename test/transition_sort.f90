@@ -12,7 +12,7 @@ program transition_sort
     use map_merged_orbitals_interface, only: map_merged_orbitals
     use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
         emit_transition_pair, sort_transition_angular_coefficients
-    use transition_pair_staging, only: transition_batch_capacity
+    use application_config, only: load_config
     implicit none (type, external)
 
     integer :: i, j, status, keys(81)
@@ -39,8 +39,9 @@ program transition_sort
     keys = [((i*radix+j,j=1,9),i=2,10)]
     call get_command_argument(1,mode)
     select case (mode)
-    case ("capacity")
-        i = transition_batch_capacity()
+    case ("--check-config")
+        call load_config("transition")
+        error stop "Invalid batch size accepted"
     case ("nan_resident")
         call check([keys(1)],slots=1)
     case ("nan_disk")
@@ -146,7 +147,7 @@ contains
             ! Bypass the writer's finite-value check to test replay of damaged data.
             write(unit,pos=17) ieee_value(0.0_real64,ieee_quiet_nan)
         end select
-        call sort_transition_angular_coefficients(counts,unit,output,total,.false.,2,3,emitted_groups,zero_labels=skipped)
+        call sort_transition_angular_coefficients(counts,unit,output,total,2,3,emitted_groups,zero_labels=skipped)
         if (unit /= -1) close(unit)
         if (total /= count(labels/=0,kind=int64)) error stop "contribution count"
         if (skipped /= count(labels==0,kind=int64)) error stop "zero label count"

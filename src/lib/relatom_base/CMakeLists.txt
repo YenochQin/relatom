@@ -7,7 +7,6 @@ add_library(relatom_base STATIC
     biorthogonal_orbital_sets.f90
     angular_coefficient_buffer_state.f90
     numeric_constants.f90
-    debug_output_settings.f90
     calculation_file_units.f90
     atomic_calculation_state.f90
     calculation_input_defaults.f90
@@ -31,6 +30,7 @@ add_library(relatom_base STATIC
 setup_fortran_modules(relatom_base)
 target_link_libraries(relatom_base PUBLIC LAPACK::LAPACK)
 install(TARGETS relatom_base DESTINATION lib/)
+retire_fortran_modules("relatom_base" debug_output_settings)
 retire_fortran_modules("grasp_shared"
     array_memory_management angular_coupling_triads angular_coupling_workspace angular_matrix_element_workspace array_storage_size
     calculation_header csf_match_workspace csf_pair_subshell_couplings final_orbital_rotation_matrix

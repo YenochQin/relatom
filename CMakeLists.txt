@@ -123,8 +123,11 @@ file(REMOVE
     "${Fortran_MODULE_DIRECTORY_root}/core/radial_node_count@radial_node_count_compatibility.smod"
     "${Fortran_MODULE_DIRECTORY_root}/rci/dspevx_interface.mod"
     "${Fortran_MODULE_DIRECTORY_root}/rci_mpi/dspevx_interface.mod")
-function(setup_fortran_modules target)
+function(set_fortran_module_path target)
     set_property(TARGET ${target} PROPERTY Fortran_MODULE_DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}")
+endfunction()
+function(setup_fortran_modules target)
+    set_fortran_module_path(${target})
     install(DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/${target}" DESTINATION lib
         FILES_MATCHING PATTERN "*.mod")
 endfunction()
@@ -236,6 +239,12 @@ endif()
 # Reject stale opt-in requests after the CSFG source and targets were removed.
 if(GRASP_BUILD_CSFG)
     message(FATAL_ERROR "CSFG support has been removed; build the ordinary suite instead.")
+endif()
+
+# Program diagnostics are independent of compiler checks and never installed.
+option(RELATOM_BUILD_DIAGNOSTICS "Build standalone calculation diagnostics" OFF)
+if(RELATOM_BUILD_DIAGNOSTICS OR RELATOM_BUILD_ANGULAR_DIAGNOSTICS OR BUILD_TESTING)
+    add_subdirectory("src/diagnostics")
 endif()
 
 # Unit and integration tests

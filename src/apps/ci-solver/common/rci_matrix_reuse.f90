@@ -1,5 +1,6 @@
 ! Read the common principal submatrix of a completed full fixed-orbital RCI calculation.
 module rci_matrix_reuse
+    use application_config, only: cfg_text, cfg_flag
     use input_error_handling, only: fail_file_io
     use binary_stream_writer, only: stream_writer, require_stream
     use iso_c_binding, only: c_null_char
@@ -15,10 +16,9 @@ module rci_matrix_reuse
     use breit_core_occupations, only: breit_core_orbital_occupations
     implicit none (type, external)
     private
-    public :: parse_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
+    public :: read_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
     public :: open_reuse_block, load_reuse_row, take_reused_element, finish_reuse_block, reuse_block
     public :: record_reuse_self_energy
-    character(*), parameter, public :: matrix_reuse_help = "Options: [--save-matrix-source] [--reuse-matrix DIR]"
     real(real64), parameter, public :: rci_element_cutoff = 1.0e-12_real64
 
     type :: matrix_entry
@@ -44,38 +44,9 @@ module rci_matrix_reuse
     real(real64), allocatable :: orbital_self_energy(:,:)
     logical, allocatable :: recorded(:), self_energy_ready(:)
 contains
-    subroutine parse_matrix_reuse_options(help_requested)
-        logical, intent(out) :: help_requested
-        character(:), allocatable :: argument
-        integer :: index, length
-        help_requested = .false.
-        directory = ""
-        index = 1
-        do while (index <= command_argument_count())
-            call get_command_argument(index, length=length)
-            allocate(character(length) :: argument)
-            call get_command_argument(index, argument)
-            select case (argument)
-            case ("--save-matrix-source")
-                if (save_matrix_source) error stop "Duplicate --save-matrix-source"
-                save_matrix_source = .true.
-            case ("--reuse-matrix")
-                if (len(directory) /= 0) error stop "Duplicate --reuse-matrix"
-                index = index+1
-                call get_command_argument(index, length=length)
-                if (length == 0) error stop "--reuse-matrix requires a directory"
-                deallocate(directory)
-                allocate(character(length) :: directory)
-                call get_command_argument(index, directory)
-            case ("--help")
-                help_requested = .true.
-                return
-            case default
-                error stop "Unknown RCI option; use --help"
-            end select
-            deallocate(argument)
-            index = index+1
-        end do
+    subroutine read_matrix_reuse_options()
+        directory = cfg_text("reuse_matrix")
+        save_matrix_source = cfg_flag("save_matrix_source")
     end subroutine
 
     subroutine resolve_matrix_reuse_directory(startup_directory)

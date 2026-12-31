@@ -28,7 +28,6 @@ elif name=='rangular':
     block=struct.pack('<2i10q',0,1,1,0,1,1,0,0,272,280,304,336)
     data=header+block+struct.pack('<8i4q',0,1,1,0,0,0,1,0,0,0,0,0)+struct.pack('<2q8s',360,42,b'ANG-DONE')
     if mode!='missing': Path(name_out).write_bytes(data[:-1] if mode=='missing_record' else data)
-    Path('sweep.spin-angular.log').write_text('angle 1.0\n')
 else:
     Path('sweep.wfn').write_bytes(wave())
     digest=sha256(Path('sweep_desc.parquet').read_bytes()).hexdigest().encode()
@@ -36,7 +35,6 @@ else:
     signature=b'BAD--MIX' if mode=='signature' else b'CSF--MIX'
     Path('sweep.mix').write_bytes(struct.pack('<8s5q64s',signature,2,1,1,1,1,digest)+
         struct.pack('<6qqdd',0,1,1,1,0,176,1,-1.,1.))
-    Path('sweep.mcdhf.log').write_text('input fixed\n')
     Path('sweep.rmcdhf.summary').write_text('Energy '+('2.0' if mode=='energy' else '1.0')+'\n')
     print('Iteration number '+('2' if mode=='iteration' else '1'))
     print('Maximum iterations in SCF Exceeded.')

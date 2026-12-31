@@ -3,14 +3,13 @@
 `wfn-estimator` 为 MCDHF 准备初始径向轨道。它可以复用已有径向波函数，或者按
 Thomas–Fermi、屏蔽氢样或自定义有效核电荷生成初猜。
 
-程序读取 `nucleus.nml`，从 `name_header.toml` 取得轨道表和总电子数。可通过 `--header`
-指定头文件路径。输出 `name.initial.wfn` 供 MCDHF 程序优化轨道。
+程序读取 `nucleus.nml`，从 `name_header.toml` 取得轨道表和总电子数。可用 `[wfn-estimator]` 的 `header` 键指定其他路径。输出 `name.initial.wfn` 供 MCDHF 程序优化轨道。
 
-标准输出列出状态名、实际使用的 header、电子数、轨道数、核模型、径向网格，以及正交化后的子壳层表。
+标准输出列出状态名、初猜来源、适用的非默认设置以及正交化后的子壳层表。非默认设置的摘要还列出实际 header、电子数、轨道数、核模型和径向网格。
 表中提供结合能参数（Eh，以静止能量为零的轨道能量取负）、用于径向方程原点初值的振幅参数 `P0`、核模型原点指数 `Gamma`、
 平均半径（a₀）和从 1 开始的最后一个有效网格点索引。
 来源一列逐轨道显示 Thomas–Fermi 势、屏蔽氢样及其有效核电荷 `Z_eff`，或导入时指定的波函数路径。
-选择自定义氢样方法时，来源同时显示加到屏蔽电荷上的偏移量。交互提示写入标准输出，
+选择自定义氢样方法时，来源同时显示加到屏蔽电荷上的偏移量。参数从[单层配置](../../../manual/config.md)的 `[wfn-estimator]` 读取。
 Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表位于 `[Initial orbitals]`，
 `[Output]` 在写出后列文件。选择非默认设置时，默认摘要文件是
 `name.wfn-estimator.summary`，可选调试文件是 `name.wfn-estimator.dbg`。
@@ -29,9 +28,9 @@ Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表�
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](../wfn-estimator/configure_debug_output.f90) | 读取轨道估算和积分的诊断位，按需打开调试输出，供径向势、网格和轨道检查使用。 |
+| [独立诊断入口](../../diagnostics/apps/wfn-estimator/wfn_estimator_main.f90) | `wfn-estimator_diag` 由 `debug` 或 `debug_file` 选择调试输出，并在正交化前预览初猜。 |
 | [`read_calculation_options.f90`](../wfn-estimator/read_calculation_options.f90) | 读取 `nucleus.nml` 并设置默认光速和径向网格。点核默认至多使用 220 点，有限核默认使用全部网格容量。根据最终网格步长设置数值容差，再初始化网格、差分和求积权重及核 Coulomb 势。 |
-| [`wfn_estimator_input.f90`](../wfn-estimator/wfn_estimator_input.f90) | 解析 `--header` 或状态对应的默认路径，通过 header-only 接口读取轨道表、闭核数和电子数。由 `n,κ` 生成轨道量子数及标签，安装到共享轨道数组。 |
+| [`wfn_estimator_input.f90`](../wfn-estimator/wfn_estimator_input.f90) | 读取 `header` 或状态对应的默认路径，通过 header-only 接口读取轨道表、闭核数和电子数。由 `n,κ` 生成轨道量子数及标签，安装到共享轨道数组。 |
 | [`wfn_estimator_main.f90`](../wfn-estimator/wfn_estimator_main.f90) | 解析状态和头文件，读取轨道元数据及总电子数并初始化屏蔽常数。读取核和网格设置，按轨道生成初猜，最后同 κ 正交化并写径向记录。 |
 
 ### 径向积分与轨道
@@ -53,7 +52,7 @@ Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表�
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`open_summary_file.f90`](../wfn-estimator/open_summary_file.f90) | 打开格式化的初猜摘要文件，检查 I/O 状态并关联到后续写出例程。 |
-| [`print_uninitialized_orbitals.f90`](../wfn-estimator/print_uninitialized_orbitals.f90) | 扫描初始化标记，把仍缺少径向函数的轨道按谱学标签列出，供交互选择下一批轨道。 |
+| [`print_uninitialized_orbitals.f90`](../wfn-estimator/print_uninitialized_orbitals.f90) | 扫描初始化标记，把仍缺少径向函数的轨道按谱学标签列出，便于定位缺少的初猜来源。 |
 | [`write_initial_radial_wavefunctions.f90`](../wfn-estimator/write_initial_radial_wavefunctions.f90) | 按 `RAD--WFN` 写初猜轨道和共享径向网格。 |
 | [`write_initial_wavefunction_summary.f90`](../wfn-estimator/write_initial_wavefunction_summary.f90) | 按轨道输出初猜方法及来源说明，区分复用记录和程序生成的估计。 |
 | [`write_input_summary.f90`](../wfn-estimator/write_input_summary.f90) | 报告状态、头文件、电子与轨道计数、核模型和径向网格参数。 |

@@ -3,19 +3,28 @@
 `wavefunction-quality` 独立检查已写出的 `RAD--WFN` 轨道文件和 `CSF--MIX` 混合文件，不调用 SCF，
 不修改输入。当前只提供 [Plan 0019](../../../docs/plans/plan-0019-wavefunction-quality-and-orbital-damping.md)
 P1 的 `inspect` 模式。对完整的 `RELATOM-EOL-1` 快照，串行和 MPI 的
-[同轮保存态评价](../mcdhf/README.md#同轮保存态评价)通过 MCDHF 后端的 `RELATOM_SCF_ASSESS` 入口提供。
-独立 `wavefunction-quality assess` 和 `compare` 子命令尚未实现。
+[同轮保存态评价](../mcdhf/README.md#同轮保存态评价)通过 `mcdhf_diag` 或 `mcdhf_mpi_diag` 的 `RELATOM_SCF_ASSESS` 入口提供。
 
-`[Input]` 列状态名和目录，`[Checks]` 区分轨道、混合数据和配对状态，`[Results]` 给出结论及退出码。发布 `summary.json` 后，`[Output]` 列目录和五个文件。没有求解器计时块。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+
+`[configurations]` 列状态名和目录，`[Checks]` 区分轨道、混合数据和配对状态，`[Results]` 给出结论及退出码。发布 `summary.json` 后，`[Output]` 列目录和五个文件。没有求解器计时块。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 用法
 
-```fish
-wavefunction-quality inspect --state 017 --input-dir "$snapshot_dir" --output-dir "$report_dir"
+在启动目录的 [relatom.toml](../../../manual/config.md) 中指定状态、只读输入目录和新建的报告目录。
+
+```toml
+conf = "017"
+[wavefunction-quality]
+mode = "inspect"
+input_dir = "snapshots"
+output_dir = "reports/017"
 ```
 
-程序读取 `$snapshot_dir/017.wfn` 和 `$snapshot_dir/017.mix`，可只有其一。`--state` 是目录内的文件名主干，
-不能含 `/`。`--output-dir` 必须尚不存在，程序新建该目录并只在其中写文件。输入目录只读时也能完成评价。
+```fish
+wavefunction-quality
+```
+
+程序读取 `snapshots/017.wfn` 和 `snapshots/017.mix`，可只有其一。`conf` 是目录内的文件名主干，不能含路径分隔符。`output_dir` 必须尚不存在，程序新建该目录并只在其中写文件。输入目录只读时也能完成评价。
 运行前后各计算一次输入文件的 SHA-256，不一致即判为输入错误。
 
 ## 检查内容

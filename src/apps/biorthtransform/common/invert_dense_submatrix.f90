@@ -9,14 +9,11 @@ contains
     ! Invert the leading submatrix in place, using a workspace of the same leading dimension.
     ! Handle a scalar directly and report a singular matrix through fail_input_io.
     subroutine invert_dense_submatrix(matrix, inverse_workspace, leading_dimension, submatrix_order, abort_handler)
-        ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
 
-        ! Procedure interfaces
         use input_error_handling, only: abort_input, fail_input_io
         use invert_banded_matrix_interface, only: invert_banded_matrix
-        use write_matrix_interface, only: write_matrix
         implicit none (type, external)
 
         ! Arguments
@@ -27,7 +24,7 @@ contains
         procedure(abort_input), optional :: abort_handler
 
         ! Local declarations
-        integer      :: inversion_status, trace_level
+        integer      :: inversion_status
         real(real64) :: determinant, singularity_tolerance
 
         inversion_status = 0
@@ -46,11 +43,6 @@ contains
         if (inversion_status /= 0) then
             write (error_unit, "(A,I3)") "Matrix inversion failed with inversion_status = ", inversion_status
             call fail_input_io(0, -1, "Singular biorthogonal overlap matrix", abort_handler)
-        end if
-        trace_level = 0
-        if (trace_level /= 0) then
-            write (output_unit, *) " INVERTED MATRIX "
-            call write_matrix (matrix, submatrix_order, submatrix_order, leading_dimension, leading_dimension)
         end if
         return
     end subroutine invert_dense_submatrix

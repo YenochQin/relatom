@@ -1,57 +1,19 @@
-! Read calculation choices on rank zero and broadcast them to the remaining ranks.
 module mpi_calculation_state
-    use mpi_io_errors, only: check_mpi_status
-    ! Module dependencies
-    use calculation_state_files, only: read_state_name, read_state_pair, read_state_settings
-    use mpi_io_errors, only: abort_input_mpi
-    use mpi_state, only: mpi_rank, mpi_bcast, mpi_character, mpi_logical, mpi_comm_world
-    implicit none (type, external)
-
-    ! Module interface
+    use application_config, only: cfg_source, cfg_text
+    use mpi_application_config, only: load_mpi_config
+    use calculation_input_defaults, only: nondefault_options_flag
+    implicit none (type,external)
     private
-    public :: read_mpi_state_name, read_mpi_state_pair, read_mpi_state_settings
+    public :: load_property_state
 contains
-    ! Validate the state name on rank zero before broadcasting the full fixed-length field.
-    subroutine read_mpi_state_name(name)
-        ! Arguments
+    subroutine load_property_state(app,name,mixing_file_kind)
+        character(*), intent(in) :: app
         character(*), intent(out) :: name
+        integer, intent(out) :: mixing_file_kind
 
-        ! Local declarations
-        integer :: state_input_status
-        integer :: mpi_return_code
-        if (mpi_rank == 0) then
-            call read_state_name(name, status=state_input_status)
-            if (state_input_status /= 0) call abort_input_mpi()
-        end if
-        call mpi_bcast(name, len(name), mpi_character, 0, mpi_comm_world, mpi_return_code)
-        call check_mpi_status(mpi_return_code,"bcast name")
-    end subroutine
-
-    ! Validate both names before broadcasting the pair in input order.
-    subroutine read_mpi_state_pair(names)
-        ! Arguments
-        character(*), intent(out) :: names(2)
-
-        ! Local declarations
-        integer :: state_input_status
-        integer :: mpi_return_code
-        if (mpi_rank == 0) then
-            call read_state_pair(names(1), names(2), status=state_input_status)
-            if (state_input_status /= 0) call abort_input_mpi()
-        end if
-        call mpi_bcast(names, size(names)*len(names), mpi_character, 0, mpi_comm_world, mpi_return_code)
-        call check_mpi_status(mpi_return_code,"bcast names")
-    end subroutine
-
-    subroutine read_mpi_state_settings(question, answer)
-        ! Arguments
-        character(*), intent(in) :: question
-        logical, intent(out) :: answer
-
-        ! Local declarations
-        integer :: mpi_return_code
-        if (mpi_rank == 0) call read_state_settings(question, answer, abort_input_mpi)
-        call mpi_bcast(answer, 1, mpi_logical, 0, mpi_comm_world, mpi_return_code)
-        call check_mpi_status(mpi_return_code,"bcast answer")
+        call load_mpi_config(app)
+        nondefault_options_flag = 0
+        name = cfg_text("conf")
+        mixing_file_kind = merge(0,1,cfg_source())
     end subroutine
 end module mpi_calculation_state

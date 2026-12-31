@@ -44,7 +44,6 @@ contains
 
     ! Infer an integral nuclear charge from r(2), rebuild the default grid and compare bits.
     logical function matches_default_grid(radii, family, charge_scale, grid_step, point_count, match) result(found)
-        use debug_output_settings, only: rmcdhf_debug_flags
         use radial_grid_setup, only: initialize_radial_grid
         use radial_grid_state, only: radial_grid, radial_point_count, radial_grid_scale, transformed_grid_step, &
             asymptotic_grid_step
@@ -65,7 +64,6 @@ contains
         if (charge_estimate < 0.5_real64 .or. charge_estimate > 1.0e3_real64) return
         nuclear_charge = real(nint(charge_estimate), real64)
         if (abs(charge_estimate - nuclear_charge) > 1.0e-6_real64*nuclear_charge) return
-        rmcdhf_debug_flags = .false.
         radial_grid_scale = charge_scale/nuclear_charge
         transformed_grid_step = grid_step
         asymptotic_grid_step = 0.0_real64

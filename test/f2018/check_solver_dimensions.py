@@ -1,6 +1,6 @@
 """Exercise the real selection parser before either solver can create mixing output."""
 
-import os
+import json
 import re
 import subprocess
 import sys
@@ -15,14 +15,22 @@ def main() -> None:
             marker = b"previous run"
             path.write_bytes(marker)
             for profile in ("default", "compact", "unknown"):
+                (Path(directory) / "relatom.toml").write_text(
+                    'conf="boundary"\n[ci-solver]\nlevels_by_block=["1 30"]\nrestart=true\nself_energy=false\n'
+                    f'davidson_profile="{profile}"\n', encoding="utf-8")
                 result = subprocess.run(
-                    sys.argv[2:], cwd=directory, input="1 30\n", text=True, capture_output=True,
-                    env=os.environ | {"RELATOM_DAVIDSON_PROFILE": profile}, timeout=20, check=False,
+                    sys.argv[2:],
+                    cwd=directory,
+                    stdin=subprocess.DEVNULL,
+                    text=True,
+                    capture_output=True,
+                    timeout=20,
+                    check=False,
                 )
                 output = result.stdout + result.stderr
                 diagnostic = "Invalid solver dimensions in block 1"
                 if profile == "unknown":
-                    diagnostic = "RELATOM_DAVIDSON_PROFILE must be default or compact"
+                    diagnostic = "davidson_profile"
                 assert result.returncode != 0 and diagnostic in output, output
                 assert path.read_bytes() == marker, "previous mixing output changed"
         return
@@ -42,18 +50,37 @@ def main() -> None:
         ("highest", "2001", 0, 0, "requires at least one valid"),
         ("single", "1", 1, 1, ""),
         ("multiple", "1\n1 3\n2", 4, 3, ""),
-        ("mixing", "1-30\n" * 12, 0, 0, "mixing coefficient offset overflow in block 12"),
+        (
+            "mixing",
+            "1-30\n" * 12,
+            0,
+            0,
+            "mixing coefficient offset overflow in block 12",
+        ),
     ):
-        result = subprocess.run(
-            [program, mode], input=selection + "\n", text=True, capture_output=True, timeout=10, check=False,
-            env=os.environ | {"RELATOM_DAVIDSON_PROFILE": "compact" if mode.endswith("compact") else "default"},
-        )
+        with TemporaryDirectory(dir=Path.cwd()) as directory:
+            config = Path(directory) / "relatom.toml"
+            profile = "compact" if mode.endswith("compact") else "default"
+            config.write_text(
+                f'conf="{mode}"\n[mcdhf]\nlevels_by_block={json.dumps(selection.splitlines())}\nvaried_orbitals="1s"\ndavidson_profile="{profile}"\n',
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [program, "-c", config],
+                stdin=subprocess.DEVNULL,
+                text=True,
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
         output = result.stdout + result.stderr
         if diagnostic:
             assert result.returncode != 0 and diagnostic in output, output
         else:
             assert result.returncode == 0, output
-            assert re.search(rf"retained\s+{count}\s+highest\s+{highest}\b", output), output
+            assert re.search(rf"retained\s+{count}\s+highest\s+{highest}\b", output), (
+                output
+            )
 
 
 if __name__ == "__main__":

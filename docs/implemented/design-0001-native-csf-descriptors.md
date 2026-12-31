@@ -13,11 +13,11 @@
 
 | 程序 | CSF 输入 |
 | --- | --- |
-| `spin-angular`、`spin-angular_mpi` | 输入状态名后读取 `name_desc.parquet` 和 `name_header.toml`；`--csf-descriptors FILE.parquet --header FILE.toml` 可显式指定输入路径 |
+| `spin-angular`、`spin-angular_mpi` | 按顶层 `conf` 读取 `name_desc.parquet` 和 `name_header.toml`；`[spin-angular]` 的 `csf_descriptors` 与 `header` 可显式指定输入路径 |
 | `mcdhf`、`mcdhf_mpi` | 同一状态的描述符文件对、`name.initial.wfn` 和对应自旋角系数；输出 `name.wfn` 及 OL/EOL 的 `name.mix` |
 | `ci-solver{,_mpi}`、`gj{,_mpi}`、`hyperfine{,_mpi}`、`isotope{,_mpi}`、`radial-density{,_mpi}`、JJ2LSJ | 状态名 `name` 对应 `name_desc.parquet` + `name_header.toml` |
 | `biorthtransform{,_mpi}`、`transition{,_mpi,_phase}` | 初态、末态分别提供上述状态名对应的两套文件 |
-| `wfn-estimator` | `name_header.toml` 或 `--header FILE.toml`；只读轨道表和含 core 的 `csf_info.electron_count`，写出初猜 `name.initial.wfn` |
+| `wfn-estimator` | `name_header.toml` 或 `[wfn-estimator]` 的 `header`；只读轨道表和含 core 的 `csf_info.electron_count`，写出初猜 `name.initial.wfn` |
 
 三步使用同一状态名选择描述符和轨道。串行 `spin-angular` 在工作目录写出 `spin-angular.NN`。
 `spin-angular_mpi` 在每个 rank 的编号子目录写 `mpi_RRR.spin-angular-index`，`mcdhf_mpi` 以相同基组和 rank 布局读取。
@@ -27,7 +27,7 @@
 命名由 [calculation_state_files](../../src/lib/core/calculation_state_files.f90) 管理。
 [端到端回归](../../test/test_state_workflow.py) 在同一目录使用两个状态名，分别验证串行和 MPI 的 RMCDHF 到 RCI 流程。回归还检查无效状态名在写出前被拒绝。
 
-直接指定 Parquet 时，省略 `--header` 会从文件名推导。`name_desc.parquet` 和 `name.parquet` 均对应
+直接指定 Parquet 时，省略 `header` 会从文件名推导。`name_desc.parquet` 和 `name.parquet` 均对应
 `name_header.toml`。`spin-angular_mpi` 的相对路径以
 serial I/O 目录为基准。其他应用原有状态名及 MPI CPATH 长度限制仍然有效。
 
@@ -43,11 +43,7 @@ serial I/O 目录为基准。其他应用原有状态名及 MPI CPATH 长度限�
 零基逻辑 `start_row` 和 `length`。读取器按块序号定位涉及的 row group，截取对应行，可跳块或重读。
 旧 V3 文件须从 CSF 文本或生成输入重建。
 
-`spin-angular_mpi` 和新启动的 `ci-solver_mpi` 通过标准输入询问
-`Use zero-first partition from descriptor header? (y/n)`。回答 `y` 时，rank 0 读取
-`[block_info].zero_order_counts`，按显式块顺序广播为 `ICCUT`。每个计数必须为正且
-不超过该块总数。普通读入允许筛选后的块含零个零阶 CSF；这种基组回答 `n` 时可计算完整相互作用。缺少计数的基组可用 `rcsfs zero-first`
-重新生成。RCI 在新算例的速度选项之后询问分区，续算沿用 `.rci.restart` 中的设置。
+在 `[spin-angular]` 或冷启动的 `[ci-solver]` 中设置 `zero_first = true` 时，程序读取已绑定头文件的 `[block_info].zero_order_counts`。MPI 由 rank 0 按块顺序分发。每个计数必须为正且不超过该块的 CSF 数。`zero_first = false` 计算全相互作用，可接受筛选后没有零阶 CSF 的块。缺少计数时可用 `rcsfs zero-first` 重新生成。CI 续算沿用 `.rci.restart` 内的设置。见[单层参数](../../manual/config.md)。
 
 轨道表沿用 RelAtom CSF 的 `spdfghiklmn`，最高为 `l=10`。rangular、新组装矩阵的 RCI、
 gj、hyperfine、isotope、radial-density、biorthtransform 和 rtransition 在加载基组时核查自旋角积分项表。

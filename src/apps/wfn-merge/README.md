@@ -17,18 +17,21 @@ cmake --install "$build_dir"
 
 下例假设当前目录有包含 7s 和 8s 的 `CP3s.wfn`。
 
-~~~fish
-cmake --build "$build_dir" --target wfn-merge
-"$build_dir/bin/wfn-merge" select \
-    --input CP3s.wfn \
-    --map '7s=12s,8s=13s' \
-    --output CP3s-selected.wfn \
-    --report-dir cp3s-selection
+把下面的内容写入 `relatom.toml` 后运行 `wfn-merge`。各模式均使用[单层配置](../../../manual/config.md)中的 `conf` 和 `[wfn-merge]`。
+
+~~~toml
+conf = "cp3s"
+[wfn-merge]
+mode = "select"
+input = "CP3s.wfn"
+map = "7s=12s,8s=13s"
+output = "CP3s-selected.wfn"
+report_dir = "cp3s-selection"
 ~~~
 
 ## 输入与保真
 
-四个选项各给一次。映射使用小写规范标签，各项以逗号分隔，内部不加空格。允许恒等映射和重排。目标只能改变主量子数，须满足 $n>\ell$。例如 `7d-=12d-` 保持 $\kappa=2$，`7d=12d` 保持 $\kappa=-3$。缺失源键、重复选择、重复目标、通配符和改变 $\kappa$ 的映射都会失败。
+`input`、`map`、`output` 和 `report_dir` 均为必填项。映射使用小写规范标签，各项以逗号分隔，内部不加空格。允许恒等映射和重排。目标只能改变主量子数，须满足 $n>\ell$。例如 `7d-=12d-` 保持 $\kappa=2$，`7d=12d` 保持 $\kappa=-3$。缺失源键、重复选择、重复目标、通配符和改变 $\kappa$ 的映射都会失败。
 
 程序按本次构建的轨道数和径向点数上限检查整份输入，包括未选列。网格须从零开始并严格递增。元数据、网格及 P/Q 须有限，短列在有效末点之后须补零。程序不要求识别生产求积网格。
 
@@ -38,23 +41,30 @@ cmake --build "$build_dir" --target wfn-merge
 
 以下两次调用使用相同的原始输入。假设母集含 1s、2p-，两个来源各有一条独立的 7s，目标 header 顺序为 1s、12s、2p-、14s。
 
-~~~fish
-"$build_dir/bin/wfn-merge" inspect \
-    --base base.wfn \
-    --source CP3s.wfn --map '7s=12s' \
-    --source CP4s.wfn --map '7s=14s' \
-    --header target_header.toml --report-dir check
+在 `merge.toml` 中指定输入、映射、目标和输出。预检文件 `inspect.toml` 使用同一组输入，改为 `mode = "inspect"`，将 `report_dir` 设为 `"check"` 并删除 `output` 键。
 
-"$build_dir/bin/wfn-merge" merge \
-    --base base.wfn \
-    --source CP3s.wfn --map '7s=12s' \
-    --source CP4s.wfn --map '7s=14s' \
-    --header target_header.toml --report-dir merged --output merged.wfn
+~~~toml
+conf = "merged"
+[wfn-merge]
+mode = "merge"
+base = "base.wfn"
+sources = [
+    { path = "CP3s.wfn", map = "7s=12s" },
+    { path = "CP4s.wfn", map = "7s=14s" },
+]
+header = "target_header.toml"
+report_dir = "merged"
+output = "merged.wfn"
 ~~~
 
-每个 `--source` 必须紧跟一个 `--map`。只导入明确指定的列，同一文件的同一列即使通过别名也只能取一次。来源内可以重排。母列不可覆盖。已由 `select` 改过标签的文件可以按恒等映射导入。
+~~~fish
+"$build_dir/bin/wfn-merge" -c inspect.toml
+and "$build_dir/bin/wfn-merge" -c merge.toml
+~~~
 
-- `inspect` 在内存副本上做同样的数值检查，仅写报告。省略 `--header` 时，`target_checked=false`，槽位按母集、来源和映射顺序排列。
+`sources` 的每个条目都需要 `path` 和 `map`。只导入明确指定的列，同一文件的同一列即使通过别名也只能取一次。来源内可以重排。母列不可覆盖。已由 `select` 改过标签的文件可以按恒等映射导入。
+
+- `inspect` 在内存副本上做同样的数值检查，仅写报告。省略 `header` 时，`target_checked=false`，槽位按母集、来源和映射顺序排列。
 - `merge` 要求目标 header 精确覆盖母集与新增键的并集。不同 κ 可交错，同一 κ 内须先保留母集原序，再按加入顺序排列新列。新增列不能成为闭壳层。程序核对 header 的电子数、闭壳层和容量，WFN 本身无法证明这些声明、同位素或 CSF 身份。
 - 两种模式均要求可逐位重建的默认有限核或点核网格。允许有效长度不同，重叠前缀必须逐位相同。拒绝未知网格和跨网格插值。发布预算仅在重建的 590 点有限核和 220 点点核网格标定。其他可识别的网格长度仅允许诊断，报告中 `budget_calibrated=false`。
 - 按同 κ 对受保护母列和已接受列做两遍修正 Gram–Schmidt。投影系数同时更新 P、Q 和原点振幅。先用直接求积得到残差范数，再检查秩和放大量。归一化后固定相位、裁尾并复核正交归一。新列保留原能量参数，不代表新解的本征能。具体预算和合成标定见 [Plan 0039 第 7 节](../../../docs/plans/plan-0039-wfn-merge.md#7-分阶段实施)。
@@ -65,12 +75,20 @@ cmake --build "$build_dir" --target wfn-merge
 
 以下命令对已经完成的合并进行只读检查。请使用实际交给 CI 的 WFN、目标 V3 header 和配套 Parquet。仅有轨道表的 header 可以用于合并测试，但无法通过 V3 核验。
 
+将核验表保存为 `verify.toml`。
+
+~~~toml
+conf = "merged"
+[wfn-merge]
+mode = "verify"
+input = "merged.wfn"
+header = "target_header.toml"
+descriptor = "target_desc.parquet"
+report_dir = "merged"
+~~~
+
 ~~~fish
-"$build_dir/bin/wfn-merge" verify \
-    --input merged.wfn \
-    --header target_header.toml \
-    --descriptor target_desc.parquet \
-    --report-dir merged
+"$build_dir/bin/wfn-merge" -c verify.toml
 ~~~
 
 交接脚本须同时检查退出码为 0，且标准输出含独立一行 `WFN_MERGE_VERIFIED`。程序先比对由成功合并产生的 `handoff.sha256`，再由现有 V3 读取器检查 header 与 Parquet 的双向 SHA-256 绑定和块索引，并逐槽核对 WFN 的 $(n,\kappa)$。文件可复制到新路径，但内容和配套报告必须保持一致。核验后使用同一组文件，若有变化须重验。该检查针对文件完整性，不鉴定来源，也不逐行审查物理替换规则。

@@ -1,10 +1,13 @@
 ! Cross the production boundary, then exercise the Zn block sizes and the 4001-row regression.
 ! Only the first and last coordinates couple. The other low roots are exact.
 program davidson_mcdhf
+    use scf_detail, only: select_detail
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
 #ifdef CI_MPI
-    use mpi_davidson, only: read_options => read_mpi_davidson_options
+    use solver_dimensions, only: read_options => read_davidson_options
     use mpi_state, only: mpi_init, mpi_finalize, mpi_comm_world, mpi_comm_size, mpi_comm_rank, mpi_rank, mpi_process_count
     use diagonalize_hamiltonian_block_mpi_interface, only: diagonalize_hamiltonian_block => diagonalize_hamiltonian_block_mpi
 #else
@@ -43,8 +46,13 @@ program davidson_mcdhf
     settings(5) = 'fixed'
     call configure_scf_policy(settings,invalid)
     if (invalid/=0) error stop "invalid diagnostic policy"
-    call read_options(options)
     call get_command_argument(1,mode)
+    call install_config("mcdhf","detailed_scf"//nul//"true"//nul//"davidson_profile"//nul// &
+        merge("compact","default",mode=="compact")//nul)
+    call select_detail()
+    call read_options(options)
+    if (mpi_rank==0) write(*,'(a,i0,a,i0)') "direct_limit=",options%direct_diagonalization_limit, &
+        " initial_order=",options%initial_submatrix_order
     n = maxval(orders)
     if (mode == 'limit') n = 4001
     csf_count = n
@@ -74,7 +82,7 @@ program davidson_mcdhf
             hamiltonian_values(2*column-1) = 2
             stored_segment_end_offsets(column) = 2*column-1
         end do
-        call diagonalize_hamiltonian_block(.false.,.false.,2,offset,1,offset,n+offset,options)
+        call diagonalize_hamiltonian_block(.false.,2,offset,1,offset,n+offset,options)
         error stop "Davidson published unconverged roots"
     end if
 #endif
@@ -105,7 +113,7 @@ program davidson_mcdhf
                     hamiltonian_values(position) = ieee_value(coupling,ieee_quiet_nan)
                 stored_segment_end_offsets(column) = position
             end do
-            call diagonalize_hamiltonian_block(attempt==1,.false.,2,offset,1,offset,n+offset,options)
+            call diagonalize_hamiltonian_block(attempt==1,2,offset,1,offset,n+offset,options)
             if (mpi_rank /= 0) cycle
             if (.not. all(ieee_is_finite(shifted_eigenvalues)) .or. &
                 .not. all(ieee_is_finite(csf_mixing_coefficients))) error stop "nonfinite MCDHF result"

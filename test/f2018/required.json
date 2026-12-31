@@ -26,7 +26,17 @@
         "test.jj2lsj_f_index",
         "energy-levels",
         "nucleus",
-        "isotope-line-shift"
+        "isotope-line-shift",
+        "core_observed",
+        "davidson_eigensolver_observed",
+        "jj2lsj_omp_diag",
+        "rangular_diagnostics",
+        "rci_common_observed",
+        "rmcdhf_common_observed",
+        "test.biorthogonal_closed_group",
+        "test.config_probe",
+        "test.config_weights",
+        "test.f2018_davidson_observed"
       ],
       "tests": [
         "core_quadrature",
@@ -125,7 +135,17 @@
         "f2018_ci-solver_breit_cutoff",
         "f2018_input_precision",
         "energy_levels_file_output",
-        "isotope_line_shift_mixed_mass_shift_units"
+        "isotope_line_shift_mixed_mass_shift_units",
+        "angular_producer_interfaces",
+        "biorthogonal_closed_group",
+        "config_entry",
+        "config_fields",
+        "config_isotope-line-shift",
+        "config_jj2lsj_omp",
+        "config_no_prompts",
+        "config_nucleus",
+        "config_weights",
+        "f2018_davidson_limit_identity"
       ]
     },
     {
@@ -147,7 +167,18 @@
         "transition",
         "transition_phase",
         "mcdhf",
-        "wavefunction-quality"
+        "wavefunction-quality",
+        "biorthtransform_diag",
+        "ci-solver_diag",
+        "gj_diag",
+        "hyperfine_diag",
+        "isotope_diag",
+        "mcdhf_diag",
+        "radial-density_diag",
+        "spin-angular_diag",
+        "transition_diag",
+        "transition_phase_diag",
+        "wfn-estimator_diag"
       ],
       "tests": [
         "biorthogonal_states_serial",
@@ -178,7 +209,28 @@
         "f2018_scf_stopping_serial",
         "csf_descriptor_input",
         "spin-angular_version_comparison",
-        "wavefunction_quality_inspect"
+        "wavefunction_quality_inspect",
+        "config_biorthtransform",
+        "config_ci-solver",
+        "config_files",
+        "config_gj",
+        "config_hyperfine",
+        "config_isotope",
+        "config_mcdhf",
+        "config_radial-density",
+        "config_reject_reports_mcdhf",
+        "config_reject_reports_transition",
+        "config_reject_reports_wfn-estimator",
+        "config_reports_mcdhf",
+        "config_reports_transition",
+        "config_reports_wfn-estimator",
+        "config_spin-angular",
+        "config_transition",
+        "config_transition_phase",
+        "config_wavefunction-quality",
+        "config_wfn-estimator",
+        "config_wfn-merge",
+        "spin-angular_separation"
       ]
     },
     {
@@ -198,7 +250,18 @@
         "test.biorthtransform_mpi_occupation",
         "test.run_report_mpi",
         "transition_mpi",
-        "mcdhf_mpi"
+        "mcdhf_mpi",
+        "biorthtransform_mpi_diag",
+        "ci-solver_mpi_diag",
+        "gj_mpi_diag",
+        "hyperfine_mpi_diag",
+        "isotope_mpi_diag",
+        "mcdhf_mpi_diag",
+        "mpi_module_observed",
+        "radial-density_mpi_diag",
+        "spin-angular_mpi_diag",
+        "test.config_ci_probe",
+        "transition_mpi_diag"
       ],
       "tests": [
         "biorthogonal_states_mpi",
@@ -247,7 +310,21 @@
         "f2018_interface_rejections",
         "f2018_system_paths",
         "f2018_sparse_empty_rank",
-        "f2018_sparse_empty_rank_4"
+        "f2018_sparse_empty_rank_4",
+        "config_biorthtransform_mpi",
+        "config_ci-solver_mpi",
+        "config_ci_fields_mpi",
+        "config_entry_mpi",
+        "config_gj_mpi",
+        "config_hyperfine_mpi",
+        "config_isotope_mpi",
+        "config_mcdhf_mpi",
+        "config_no_prompts_mpi",
+        "config_radial-density_mpi",
+        "config_reject_mpi",
+        "config_spin-angular_mpi",
+        "config_transition_mpi",
+        "spin-angular_mpi_separation"
       ]
     },
     {

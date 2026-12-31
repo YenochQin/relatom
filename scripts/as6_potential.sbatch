@@ -20,7 +20,7 @@ def main() -> None:
     if not driver.is_file() or not (root / "temp/tests/build/BUILT.json").is_file():
         sys.exit(f"Run build.py and submit from the package root. Submission directory {root}")
     if any(arg.split("=", 1)[0] in {"--ranks", "--threads", "--binary"} for arg in sys.argv[1:]):
-        sys.exit("Use sbatch --ntasks and --cpus-per-task. This job uses the package mcdhf_mpi.")
+        sys.exit("Use sbatch --ntasks and --cpus-per-task. This job uses the package mcdhf_mpi_diag.")
     ranks = os.environ.get("SLURM_NTASKS")
     threads = os.environ.get("SLURM_CPUS_PER_TASK", "1")
     if not ranks or int(ranks) <= 0 or int(threads) <= 0:

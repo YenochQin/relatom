@@ -67,7 +67,7 @@ end program
             assert "visible rank 0" in result.stdout
             assert result.stdout.count("Start Calculation:") == 1, result.stdout
             input_title = result.stdout.index("\nInput files\n")
-            input_source = result.stdout.index("  Input source      stdin (nuclear parameters)")
+            input_source = result.stdout.index("  Input source      TOML [nucleus]")
             assert result.stdout.index("Start Calculation:") < input_title < input_source, (mode, result.stdout, result.stderr)
             assert result.stdout.count("Participating nodes:") == 1, result.stdout
             if mode == "failure":

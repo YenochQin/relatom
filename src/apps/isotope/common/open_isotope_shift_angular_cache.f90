@@ -7,7 +7,7 @@ module open_isotope_shift_angular_cache_interface
     use binary_stream_writer, only: stream_writer, stream_error
     use ieee_arithmetic, only: ieee_is_finite
     use csf_descriptor_reader, only: loaded_csf_basis_id
-    use debug_output_settings, only: matrix_element_screening_cutoff
+    use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
     use grasp_parameters, only: orbital_index_radix, max_orbitals
     use orbital_csf_basis, only: csf_count, orbital_count
     implicit none (type, external)

@@ -1,5 +1,12 @@
 # 自旋–角向系数
 
+[Plan 0040-1](../../../docs/plans/plan-0040-1-spin-angular-diagnostic-separation.md) 对生成器采用独立接口。
+`spin_angular_shared` 的对象由两个版本共用。双电子分派和壳层转移过程使用同一份源码，按目标分别编译。
+[配对入口](two_electron_shells.f90)显式使用 CSF 编号筛选、准备量子数并判断是否同一 CSF。
+后续壳层转移向 `pair_terms` 提交轨道与系数。[生成器实现](../../apps/spin-angular/runtime/two_electron_output.f90)直接追加贡献。
+[完整库实现](two_electron_output.f90)在配对入口绑定 bra、ket 编号，沿用外部 Breit 收集器及 CI 的闭壳层回调。
+下文涉及完整库调用参数的说明不直接适用于生成器私有接口。非法壳层排列和角动量越界等错误信息直接写标准错误流。
+
 `spin_angular` 计算两个 $jj$ 耦合组态态函数（CSF）之间的单电子和双电子自旋–角向系数。以下公式对应 suite `2d4c721` 加 `spin_angular` 命名迁移后的实现。文件、模块与旧例程名的对应关系见[命名对照](../../../docs/implemented/design-0012-spin-angular-library-naming.md)，形参与工作数组见[变量对照](../../../docs/implemented/design-0013-spin-angular-variable-migration.md)。
 
 ## 入口和符号

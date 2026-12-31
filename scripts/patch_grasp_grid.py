@@ -13,20 +13,19 @@ Capacity-only mode edits max_radial_points and the finite-nucleus point count.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from decimal import Decimal
 import difflib
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
 import tomllib
-
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
 
 SUITE_GRID_FILES = (
     "src/apps/wfn-estimator/read_calculation_options.f90",
@@ -129,8 +128,6 @@ def patch_grid(
     relative: str,
     settings: Settings,
     capacity: int,
-    *,
-    sync_accy: bool,
 ) -> str:
     lines = text.splitlines(keepends=True)
     starts = [i for i, line in enumerate(lines) if assignment(line, "radial_grid_scale")]
@@ -209,39 +206,20 @@ def patch_grid(
         lines[i] = set_assignment(lines[i], "asymptotic_grid_step", real_literal(settings.hp))
 
     accy_lines = [i for i, line in enumerate(lines) if assignment(line, "working_tolerance")]
-    expected_accy = (1, 2) if "/mcdhf" in relative else (1,)
-    if len(accy_lines) not in expected_accy:
+    if len(accy_lines) != 1:
         raise ValueError("unexpected default ACCY assignments")
-    # Use the value being displayed before the interactive read, independent of the prompt text.
-    prompts = []
-    for i, line in enumerate(lines):
-        if re.match(r"\s*read\b.*\bworking_tolerance\s*$", line, re.I):
-            break
-        if re.match(r"\s*write\s*\(.*?,\s*working_tolerance\s*$", line, re.I):
-            prompts.append(i)
-    if len(accy_lines) == 2:
-        if len(prompts) != 1 or accy_lines[1] != prompts[0] - 1:
-            raise ValueError("unrecognized additional RMCDHF ACCY assignment")
     i = accy_lines[0]
+    scf = "/mcdhf" in relative
+    if scf:
+        rhs = active(lines[i]).split("=", 1)[1].strip()
+        if not re.fullmatch(r'cfg_real\(\s*"working_tolerance"\s*,\s*[^(),]+\)', rhs, re.IGNORECASE):
+            raise ValueError("expected an MCDHF working_tolerance configuration default")
     if settings.accy is not None:
-        expression = (
-            "transformed_grid_step**6"
-            if settings.accy == 0
-            else real_literal(settings.accy)
-        )
+        expression = "transformed_grid_step**6" if settings.accy == 0 else real_literal(settings.accy)
+        # Preserve the explicit TOML override after apply_grid().
+        if scf:
+            expression = f'cfg_real("working_tolerance",{expression})'
         lines[i] = set_assignment(lines[i], "working_tolerance", expression)
-    # RMCDHF computes ACCY before optional grid input. Recompute before its
-    # ACCY prompt, so the user can still override ACCY afterwards.
-    if "/mcdhf" in relative and sync_accy:
-        if len(prompts) != 1:
-            raise ValueError("expected exactly one RMCDHF ACCY prompt")
-        i = prompts[0]
-        expression = active(lines[accy_lines[0]]).split("=", 1)[1].strip()
-        replacement = set_assignment(lines[accy_lines[0]], "working_tolerance", expression)
-        if assignment(lines[i - 1], "working_tolerance"):
-            lines[i - 1] = replacement
-        else:
-            lines.insert(i, replacement)
     return "".join(lines)
 
 
@@ -342,13 +320,10 @@ def plan(
         start, end = capacity_match.span("value")
         texts[SUITE_CONFIG_FILE] = config[:start] + str(capacity) + config[end:]
 
-    sync_accy = any(
-        value is not None for value in (settings.h, settings.point_h, settings.accy)
-    )
     for relative in SUITE_GRID_FILES:
         try:
             texts[relative] = patch_grid(
-                texts[relative], relative, settings, capacity, sync_accy=sync_accy
+                texts[relative], relative, settings, capacity
             )
         except ValueError as error:
             raise ValueError(f"{relative}: {error}") from error

@@ -21,7 +21,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 映射适用于 [库模块及接口](../../src/lib/breit_angular_support/breit_angular_coefficient_buffer.f90)、
 [静态库默认收集过程](../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90)、
 [串行 RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)和 [MPI RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)。
-轨道命名沿用 [SPEAK](../../src/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
+轨道命名沿用 [SPEAK](../../src/diagnostics/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 按以下顺序读取缓冲区标签，并按类型码选用相应的 Breit 径向积分。
 
 | 原名 | 迁移后 | 含义 |

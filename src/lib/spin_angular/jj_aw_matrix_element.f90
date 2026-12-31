@@ -61,8 +61,8 @@ contains
         intermediate_occupation_change=occupation_change_2+occupation_change_3
         two_w_rank=w_angular_rank*2
         two_total_rank=total_angular_rank+total_angular_rank+tenth*total_angular_rank
-        if(select_ket_parity_intermediate_terms(bra_shell_codes,ket_shell_codes,two_total_rank,bra_shell_values,ket_shell_values, &
-            intermediate_shell_codes,intermediate_shell_values,first_intermediate_term,last_intermediate_term, &
+        if(select_ket_parity_intermediate_terms(bra_shell_codes, ket_shell_codes, two_total_rank, ket_shell_values, &
+            intermediate_shell_codes, intermediate_shell_values, first_intermediate_term, last_intermediate_term, &
             intermediate_occupation_change) == 0)return
         two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 

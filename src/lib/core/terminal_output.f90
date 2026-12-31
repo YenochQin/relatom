@@ -81,7 +81,9 @@ contains
             if (current > last) exit
             if (boundary <= first) boundary = index(text(first:current-1), " ", back=.true.) + first - 1
             ! Avoid putting a label on a line of its own for a long filename.
-            if (wrap_field.and.first==1.and.boundary<=21) boundary = current-1
+            if (wrap_field.and.first==1.and.present(continuation)) then
+                if (boundary<=len(continuation)+1) boundary = current-1
+            end if
             if (boundary <= first) boundary = current - 1
             write (unit, "(2a)") prefix, text(first:boundary)
             if (present(continuation)) prefix = continuation

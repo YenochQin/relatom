@@ -12,21 +12,19 @@ MPI 版先[设置工作目录](workflow.md#mpi-工作目录)，并将上述输�
 mpiexec -n 2 "$RELATOM_BIN_DIR/biorthtransform_mpi"
 ```
 
-1. 选择是否使用默认设置。自定义模式可选择保存角系数缓存。
-2. 选择两侧共同使用的混合系数来源，MCDHF 回答 `n`，CI 回答 `y`。
-3. 按提示依次输入初态与末态的文件前缀。若在 `Transformation of all J symmetries?`
-   处回答 `n`，分别输入两侧要变换的 J 值数量及列表，列表用整数 `2J` 表示。
+在[单层配置](config.md)中指定初态、末态和两侧共同的混合来源。若只变换部分对称性，同时给出 `initial_two_j` 和 `final_two_j`，数组元素为整数 2J。
 
-例如对 MCDHF 的 `even` 和 `odd` 两态使用默认设置、全部对称性：
-
-```fish
-printf '%s\n' y n even odd y | "$RELATOM_BIN_DIR/biorthtransform"
+```toml
+conf = "even"
+[biorthtransform]
+final_state = "odd"
+source = "mcdhf"
 ```
 
-异态运行在选择 J 对称性后显示 `[Input]`。限制变换范围时，`Initial 2J` 和 `Final 2J`
+异态运行在选择 J 对称性后显示 `[configurations]`。限制变换范围时，`initial_two_j` 和 `final_two_j`
 按输入使用的两倍 J 显示。`[Biorthogonal transformation]` 包含轨道旋转和两侧混合系数变换。
 完成后 `[Output]` 列出结果目录、两侧轨道与混合文件、`manifest` 及本次新写的角缓存。
-同态运行在 `[Input]` 说明复用原轨道和混合文件，不询问 J 选择，也不生成新的结果清单。
+同态运行在配置段后说明复用原轨道和混合文件，不生成新的结果清单。
 
 两侧的变换轨道、变换混合系数和 `manifest` 写入
 `biorth/<初态>/<末态>/mcdhf/` 或 `biorth/<初态>/<末态>/ci/`。

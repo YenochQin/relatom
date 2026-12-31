@@ -84,7 +84,15 @@ contains
         do k = 1,size(requests)
             call select_blocks(requests(k),blocks,runs(k))
         end do
-        if (present(confirm)) call confirm(runs%selection)
+        if (present(confirm)) then
+            block
+                ! MPI receives one contiguous vector of decisions, independent
+                ! of the layout and allocatable members of each multipole run.
+                integer :: selected(size(requests))
+                selected = runs%selection
+                call confirm(selected)
+            end block
+        end if
         if (report_here) then
             call report_dimensions("initial",initial_mixing)
             call report_dimensions("final",final_mixing)

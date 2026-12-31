@@ -2,7 +2,7 @@
 program run_report_probe
     use, intrinsic :: iso_fortran_env, only: int64
     use program_banners, only: nucleus_startup
-    use run_report, only: terminal_report, stage_input, stage_checks, stage_output
+    use run_report, only: terminal_report, stage_configurations, stage_checks, stage_output
 #ifdef REPORT_MPI
     use run_report, only: report_for_rank
     use mpi_state, only: mpi_rank, mpi_process_count, processor_name, processor_name_length
@@ -26,7 +26,7 @@ program run_report_probe
 #else
     call begin_run_timer(ticks, "probe", startup=nucleus_startup)
 #endif
-    call report%stage(stage_input)
+    call report%stage(stage_configurations)
     call report%field("State", "sample")
     call report%field("轨道", path)
     call report%field("123456789012345678", "v")

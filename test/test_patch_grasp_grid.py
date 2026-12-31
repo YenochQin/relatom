@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import importlib.util
-from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
-
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "patch_grasp_grid.py"
 FORTRAN_COMPILER = os.environ.get("FC", "gfortran")
@@ -62,14 +61,10 @@ def fixture(root: Path) -> None:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         block = FINITE if "/ci-solver" in relative else POINT_AND_FINITE
-        text = block + "      working_tolerance = transformed_grid_step**6\n"
+        expression = "transformed_grid_step**6"
         if "/mcdhf" in relative:
-            text += (
-                "      IF (NDEF /= 0) THEN\n"
-                "         WRITE (*,*) 'Revise the default ACCY = ', working_tolerance\n"
-                "         READ *, working_tolerance\n"
-                "      ENDIF\n"
-            )
+            expression = f'cfg_real("working_tolerance",{expression})'
+        text = block + f"      working_tolerance = {expression}\n"
         path.write_text(text + "! max_radial_points = 590 is a historical comment\n")
     for relative in grid.SUITE_RESTART_FILES:
         path = root / relative
@@ -572,7 +567,7 @@ class PatchGridTests(unittest.TestCase):
         self.assertNotIn(grid.SUITE_EXPORT_FILE, {c.relative for c in changes})
         for change in changes:
             if "/mcdhf" in change.relative:
-                self.assertEqual(change.after.lower().count(b"working_tolerance = 1d-10"), 2)
+                self.assertEqual(change.after.lower().count(b'working_tolerance = cfg_real("working_tolerance",1d-10)'), 1)
         backup = grid.apply(root, changes, Path(self.temporary.name) / "real-backup")
         self.assertEqual(grid.plan(root, settings), [])
         restoration = grid.restore_plan(backup, root)
@@ -755,9 +750,11 @@ class PatchGridTests(unittest.TestCase):
             {c.relative for c in fixed},
             set(grid.SUITE_GRID_FILES + grid.SUITE_RESTART_FILES),
         )
-        self.assertTrue(all(b"working_tolerance = 1d-10" in c.after for c in fixed))
+        self.assertTrue(all((b'working_tolerance = cfg_real("working_tolerance",1d-10)' if "/mcdhf" in c.relative
+                             else b"working_tolerance = 1d-10") in c.after for c in fixed))
         reset = grid.plan(root, grid.Settings(accy=0))
-        self.assertTrue(all(b"working_tolerance = transformed_grid_step**6" in c.after for c in reset))
+        self.assertTrue(all((b'working_tolerance = cfg_real("working_tolerance",transformed_grid_step**6)' if "/mcdhf" in c.relative
+                             else b"working_tolerance = transformed_grid_step**6") in c.after for c in reset))
         grid.write_changes(root, reset)
         self.assertEqual(grid.plan(root, grid.Settings(accy=0)), [])
 
@@ -802,7 +799,7 @@ class PatchGridTests(unittest.TestCase):
             for change in reconfigured
             if change.relative == "src/apps/mcdhf/serial/read_scf_options.f90"
         )
-        self.assertEqual(rmcdhf_text.count("working_tolerance = 1d-10"), 2)
+        self.assertEqual(rmcdhf_text.count('working_tolerance = cfg_real("working_tolerance",1d-10)'), 1)
         restoration = grid.restore_plan(backup, self.root)
         grid.write_changes(self.root, restoration)
         for relative, data in before.items():

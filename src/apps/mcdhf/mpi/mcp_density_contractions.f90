@@ -1,75 +1,43 @@
-! MPI owns the policy and diagnostics. The local group table is shared with serial MCDHF.
 module mcp_density_contractions
-    use iso_fortran_env, only: int64, real64
-    use debug_output_settings, only: rmcdhf_debug_flags
     use angular_solver_input, only: angular_input
-    use angular_window_storage, only: sparse_span=>structure_bytes
-    use angular_contractions, only: prepare_group_table, table_bytes, density_peak_bytes, workspace_peak_bytes
+    use angular_contractions, only: prepare_group_table
     use mpi_io_errors, only: fail_input_io_mpi
-    use rmcdhf_mcp_io, only: profile_channel, profile_cache, mcp_now, profile_stage, read_batch_records, logging_enabled
+    use rmcdhf_mcp_io, only: read_batch_records
     implicit none (type, external)
     private
-    public :: plan_density_epoch
-    public :: prepare_contractions, record_solver_workspace, print_multiplier_potentials
-    integer(int64) :: solver_workspace_reserve_bytes = 0
+    public :: plan_density_epoch, prepare_contractions
 contains
-    logical function print_multiplier_potentials()
-        print_multiplier_potentials = any(rmcdhf_debug_flags(27:30))
-    end function
-
-    subroutine record_solver_workspace(bytes)
-        integer(int64), intent(in) :: bytes
-        solver_workspace_reserve_bytes = max(solver_workspace_reserve_bytes,bytes)
-    end subroutine
-
-    ! Called once at a common SCF boundary, never from orbital or group loops.
-    subroutine plan_density_epoch(domain,prefix)
+    subroutine plan_density_epoch(domain)
         use mpi_f08, only: mpi_comm, mpi_comm_null, operator(==)
         use memory_snapshot, only: snapshot, group_identity, sample_memory
-        use memory_settings, only: report_policy, memory_report_mode, auto_policy, slurm_baseline
+        use memory_settings, only: report_policy, auto_policy, slurm_baseline
         use mpi_memory_budget, only: memory_request, memory_grant, coordinate_memory
         use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant, policy
         use iso_fortran_env, only: error_unit
         type(mpi_comm), intent(in) :: domain
-        character(*), optional, intent(in) :: prefix
         type(snapshot) :: data
         type(group_identity) :: identity
         type(memory_request) :: request
         type(memory_grant) :: grant
         type(cache_requirements) :: needs
         if (domain == mpi_comm_null) return
-        call measure_cache(read_batch_records,needs)
+        call measure_cache(needs)
         request%mandatory = needs%workspace
         request%demand = needs%demand
         if (policy%mode == auto_policy) request%baseline = slurm_baseline
-        call sample_memory(data,prefix=prefix,detail=memory_report_mode() == 2,identity=identity)
-        call coordinate_memory(domain,data,identity,request,grant,'contraction',0)
+        call sample_memory(data,identity=identity)
+        call coordinate_memory(domain,data,identity,request,grant)
         if (grant%deficit > 0 .and. policy%mode /= report_policy) then
             write(error_unit,'(*(g0))') 'Angular contraction rank=',angular_input%file%header%rank, &
                 ' job_max_deficit_B=',grant%deficit,' source=',trim(grant%source)
             call fail_input_io_mpi(0,-1,'Insufficient workspace for angular replay')
         end if
-        call apply_cache_grant(needs,grant%elastic,grant%source,grant%members)
+        call apply_cache_grant(needs,grant%elastic)
     end subroutine
 
     subroutine prepare_contractions(extended_optimal_level,orbital)
         logical, intent(in) :: extended_optimal_level
         integer, intent(in) :: orbital
-        integer(int64) :: structure_bytes,peak_bytes,stored,bounds_bytes
-        real(real64) :: started
-        logical :: rebuilt
-
-        started = mcp_now()
-        call prepare_group_table(extended_optimal_level,orbital,print_multiplier_potentials(),read_batch_records, &
-            mcp_now,profile_channel,rebuilt,stored)
-        if (.not. rebuilt .or. .not. logging_enabled) return
-        associate(b=>angular_input%file%blocks,h=>angular_input%file%header)
-            bounds_bytes = 16_int64*(h%max_multipole_rank+2)*h%block_count
-            structure_bytes = maxval(sparse_span(h,b))
-            peak_bytes = max(solver_workspace_reserve_bytes,workspace_peak_bytes+table_bytes+density_peak_bytes)
-        end associate
-        call profile_cache(structure_bytes,table_bytes,solver_workspace_reserve_bytes,peak_bytes,"allocated peak bounds")
-        call profile_cache(structure_bytes,12*stored+bounds_bytes,solver_workspace_reserve_bytes,peak_bytes,"used")
-        call profile_stage("contraction_scan",0,0,started)
+        call prepare_group_table(extended_optimal_level,orbital,.false.,read_batch_records)
     end subroutine
 end module mcp_density_contractions

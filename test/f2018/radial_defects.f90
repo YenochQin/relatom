@@ -195,7 +195,7 @@ contains
         call calculate_radial_dirac_coefficients(1,match,issue%reason)
         if (issue%reason/="") error stop "invalid coefficient field"
         if (match<17 .or. match>18) error stop "turning point"
-        call build_radial_inhomogeneous_terms(1)
+        call build_radial_inhomogeneous_terms()
         z = 0
         z(2:6,1) = r(2:6)**2
         z(2:6,2) = r(2:6)

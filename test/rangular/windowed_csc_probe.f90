@@ -1,5 +1,7 @@
 ! Exercise the real writer and contraction with synthetic AL weights and no radial solver.
 program windowed_csc_probe
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use iso_fortran_env, only: int64, real64
     use grasp_parameters, only: radix => orbital_index_radix
     use angular_output, only: angular_writer
@@ -22,6 +24,14 @@ program windowed_csc_probe
     integer, parameter :: small=(radix+1)*(radix*radix+1), large=2*small
     real(real64), parameter :: big=2.0_real64**55
 
+    character(16) :: probe_mode
+
+    call get_command_argument(1,probe_mode)
+    if (probe_mode=="direct") then
+        call install_config("window-test","window_power"//nul//"1"//nul//"density_mode"//nul//"direct"//nul)
+    else
+        call install_config("window-test","window_power"//nul//"1"//nul//"density_mode"//nul//"block"//nul)
+    end if
     ! A negative compact *word* (all bits set) must remain a one-word run.
     ! The wide marker belongs only to the fourth window header field.
     words=[slot_limit,2047,1,2048]
@@ -51,7 +61,7 @@ program windowed_csc_probe
             call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
     end do
     call columns%finish(5)
-    call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+    call tiles%finish(writer,columns)
     call columns%release()
     call writer%close_block()
     call writer%prepare_completion()
@@ -157,7 +167,7 @@ contains
                 call tiles%flush(writer%header,writer%current,columns,writer%stream,writer%staging_path)
         end do
         call columns%finish(6)
-        call tiles%finish(writer%header,writer%current,columns,writer%stream,writer%staging_path,writer%labels)
+        call tiles%finish(writer,columns)
         call columns%release()
         call writer%close_block()
         call writer%prepare_completion()

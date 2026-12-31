@@ -157,7 +157,7 @@ contains
         do step = 1,12
             slots = -77
             call control_davidson_solver(state,op,slots,nd,lim,0,ilow,ihigh,selected,niv,1,crite,critc,critr, &
-                maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,ierr,.false.,multiply)
+                maxiter,buffer,size(buffer),scratch,size(scratch),hiend,loops,ierr)
             if (ierr /= 0 .or. op < 0 .or. op > 3) error stop "neighbor projection failed"
             seen(op) = seen(op)+1
             select case (op)
@@ -250,16 +250,17 @@ contains
             critc = 1e-9_real64
             critr = 1e-9_real64
             call solve_davidson_eigenpairs(multiply,nd,lim,diag,ilow,ihigh,selected,niv,mblock,crite,critc,critr, &
-                maxiter,workspace,real_size,scratch,integer_size,hiend,loops,nmv,ierr,report_residuals=(attempt == 2))
+                maxiter,workspace,real_size,scratch,integer_size,hiend,loops,nmv,ierr)
             if (ierr /= 2048 .or. loops /= maxiter) error stop "expected Davidson iteration limit"
             if (attempt == 1) then
                 baseline = workspace(:size(baseline))
                 baseline_products = nmv
             else
                 if (nmv /= baseline_products .or. any(transfer(baseline,0_int64,size(baseline)) /= &
-                    transfer(workspace(:size(baseline)),0_int64,size(baseline)))) error stop "diagnostics changed solver results"
+                    transfer(workspace(:size(baseline)),0_int64,size(baseline)))) error stop "repeated solve changed results"
             end if
         end do
+        write(*,'(a,*(1x,z16.16))') "Limit bits",baseline_products,transfer(baseline,0_int64,size(baseline))
         print *, "PASS Davidson iteration limit"
     end subroutine check_iteration_limit
 
@@ -333,7 +334,7 @@ contains
             residual_tol = 1.0e-12_real64
             call solve_davidson_eigenpairs(multiply_sparse_symmetric_matrix,order,limit,diagonal,first_root,last_root, &
                 selection,initial_vector_count,block_size,energy_tol,coefficient_tol,residual_tol,iteration_limit, &
-                workspace,real_size,scratch,integer_size,high_end,iteration,count,status,report_residuals=.true.)
+                workspace,real_size,scratch,integer_size,high_end,iteration,count,status)
             if (status /= 0 .or. count < 1) error stop "Davidson cluster solve failed"
             if (attempt == 1 .and. count <= limit) error stop "cold cluster did not exercise a restart"
             if (attempt == 2 .and. count /= roots+1) error stop "cluster warm start expanded an already converged basis"

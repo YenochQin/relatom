@@ -1,20 +1,21 @@
 program isotope_output_rank_test
     use iso_fortran_env, only: int64, real64
-    use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
+    use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
     use angular_coefficient_buffer_state, only: labels => angular_coefficient_labels, &
         values => angular_coefficients, terms => angular_coefficient_count, angular_buffer_capacity
+    use coulomb_terms, only: pair_terms
     use closed_shell_mcp, only: calculate_closed_shell_mcp, calculate_rank_one_closed_shell_mcp
     use csf_pair_angular_state, only: core_orbital_indices, peel_orbital_indices, bra_occupations
-    use debug_output_settings, only: angular_coefficient_debug_flag
     use log_factorial_table, only: initialize_log_factorial_table
     use mcp_coefficient_output, only: buffer_mcp_coefficient
     use orbital_csf_basis, only: orbital_kappa
     implicit none (type, external)
 
     integer :: initial_capacity, i
-    angular_coefficient_debug_flag = 0
+    type(pair_terms) :: pair
+    pair=pair_terms(1,1,1)
     call initialize_log_factorial_table()
-    call manage_angular_coefficient_buffer(1)
+    call allocate_angular_buffer()
     initial_capacity = angular_buffer_capacity
     terms = 0
     do i = 1, initial_capacity+1
@@ -34,7 +35,7 @@ program isotope_output_rank_test
     call compare_callback(2,2)
     call compare_callback(1,1)
     terms = 0
-    call calculate_rank_one_closed_shell_mcp(1,1,1,2,1)
+    call calculate_rank_one_closed_shell_mcp(pair,1,2,1)
     if (terms /= 0) error stop "equivalent closed shell emitted an odd rank"
     ! Opposite signs can shift the exchange minimum from 0 to 1,
     ! or from 1 to 2. Equal signs with equal |kappa| give only even ranks.
@@ -43,14 +44,14 @@ program isotope_output_rank_test
     call compare_callback(2,2)
     orbital_kappa(:2) = [-2,3]
     terms = 0
-    call calculate_rank_one_closed_shell_mcp(1,1,2,2,1)
+    call calculate_rank_one_closed_shell_mcp(pair,2,2,1)
     if (terms /= 0) error stop "exchange minimum above one"
     orbital_kappa(2) = -2
-    call calculate_rank_one_closed_shell_mcp(1,1,2,2,1)
+    call calculate_rank_one_closed_shell_mcp(pair,2,2,1)
     if (terms /= 0) error stop "even exchange sequence"
 
     call check_recoupling()
-    call manage_angular_coefficient_buffer(3)
+    call release_angular_buffer()
 contains
     subroutine compare_callback(position,selector)
         integer, intent(in) :: position,selector
@@ -58,12 +59,12 @@ contains
         integer(int64) :: bits
 
         terms = 0
-        call calculate_closed_shell_mcp(1,1,position,selector,1)
+        call calculate_closed_shell_mcp(pair,position,selector,1)
         if (terms /= 3 .or. any(labels(5,:3) /= [0,1,3])) error stop "full closed-shell sequence"
         expected = labels(:,2)
         bits = transfer(values(2),0_int64)
         terms = 0
-        call calculate_rank_one_closed_shell_mcp(1,1,position,selector,1)
+        call calculate_rank_one_closed_shell_mcp(pair,position,selector,1)
         if (terms /= 1 .or. any(labels(:,1) /= expected)) error stop "closed-shell labels"
         if (transfer(values(1),0_int64) /= bits) error stop "closed-shell coefficient"
     end subroutine

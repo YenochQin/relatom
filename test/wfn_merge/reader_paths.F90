@@ -4,7 +4,6 @@ program reader_paths
     use atomic_calculation_state, only: nuclear_charge
     use calculation_input_defaults, only: nondefault_options_flag
     use calculation_state_files, only: state_files,files_for_state
-    use debug_output_settings, only: rmcdhf_debug_flags,general_debug_flags
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count,nuclear_model_parameters
     use orbital_csf_basis, only: orbital_count,orbital_kappa,orbital_principal_n
     use physical_constants, only: initialize_physical_constants
@@ -30,8 +29,6 @@ program reader_paths
 #else
     prefix = "serial"
 #endif
-    general_debug_flags = .false.
-    rmcdhf_debug_flags = .false.
     nondefault_options_flag = 0
     call initialize_physical_constants()
     nuclear_charge = 48.0_real64

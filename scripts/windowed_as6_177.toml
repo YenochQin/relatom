@@ -1,0 +1,8 @@
+conf = "srdt_ss3pf_e_as6"
+
+[mcdhf]
+levels_by_block = ["1-2", "1-2", "1-2", "1"]
+level_weighting = "standard"
+varied_orbitals = "11s,10p,10p-,10d,10d-,9f,9f-,9g,9g-,9h,9h-"
+spectroscopic_orbitals = []
+max_iterations = 1000

@@ -23,20 +23,8 @@ module transition_pair_staging
     end type
 contains
     integer function transition_batch_capacity() result(slots)
-        use input_error_handling, only: fail_file_io
-        character(32) :: value
-        integer :: status
-
-        slots = 8192
-        call get_environment_variable("RELATOM_TRANSITION_BATCH",value,status=status)
-        if (status == 1) return
-        if (status == 0 .and. len_trim(value) > 0 .and. verify(trim(value),"0123456789") == 0) then
-            read(value,*,iostat=status) slots
-            if (status == 0) then
-                if (slots >= 0 .and. int(slots,int64)*words_per_slot <= huge(0)) return
-            end if
-        end if
-        call fail_file_io("RELATOM_TRANSITION_BATCH",1,"Expected a nonnegative transition batch capacity")
+        use application_config, only: cfg_int
+        slots = cfg_int("batch_size",8192)
     end function
 
     subroutine initialize(self,slots,output)

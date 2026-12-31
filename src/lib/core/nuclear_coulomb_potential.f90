@@ -8,9 +8,7 @@ module nuclear_coulomb_potential
 contains
     subroutine calculate_nuclear_coulomb_potential
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state,           only: nuclear_charge, pi
         use radial_grid_state, only: radial_point_count, radial_grid
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
@@ -19,8 +17,7 @@ contains
         implicit none (type, external)
 
         ! Local declarations
-        integer :: radial_index, points_per_column, table_row_count, table_row, first_column_index, second_column_index, &
-            & third_column_index
+        integer :: radial_index
         real(real64) :: half_density_radius, diffuseness, diffuseness_over_radius, twice_a_over_c, a_over_c_squared, &
             & three_a_over_c_squared, a_over_c_cubed, radius_over_diffuseness, pi_squared, half_pi_squared_a_over_c_squared, &
             interior_linear_factor, origin_inverse_square_sum, origin_inverse_cube_sum, six_a_over_c_cubed, &
@@ -75,43 +72,5 @@ contains
                 end if
             end do
         end if
-        if (rmcdhf_debug_flags(2)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,A)') "Nuclear Coulomb potential on the radial grid"
-            write (angular_debug_unit, '(3(1X,A19,1X,A31))') "radial_grid", "negative_radius_times_potential", &
-                "radial_grid", "negative_radius_times_potential", "radial_grid", "negative_radius_times_potential"
-            points_per_column = radial_point_count/3
-            if (3*points_per_column == radial_point_count) then
-                table_row_count = points_per_column
-            else
-                table_row_count = points_per_column + 1
-            end if
-            do table_row = 1, table_row_count
-                first_column_index = table_row
-                second_column_index = first_column_index + table_row_count
-                third_column_index = second_column_index + table_row_count
-                if (third_column_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
-                        radial_grid(first_column_index), negative_radius_times_potential(first_column_index), &
-                        & radial_grid(second_column_index), &
-                        & negative_radius_times_potential(second_column_index), radial_grid(third_column_index), &
-                        & negative_radius_times_potential(third_column_index&
-                        )
-                else if (second_column_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
-                        radial_grid(first_column_index), negative_radius_times_potential(first_column_index), &
-                        & radial_grid(second_column_index), &
-                        & negative_radius_times_potential(second_column_index)
-                else
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(3(1x,es20.12e3,1x,es31.12e3))') &
-                        radial_grid(first_column_index), negative_radius_times_potential(first_column_index)
-                end if
-            end do
-        end if
-        return
-        return
     end subroutine calculate_nuclear_coulomb_potential
 end module nuclear_coulomb_potential

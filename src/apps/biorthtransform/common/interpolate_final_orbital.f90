@@ -15,8 +15,6 @@ contains
         orbital_index, original_norm_squared, abort_handler)
         ! Module dependencies
         use radial_orbital_interpolation, only: interpolation_extent, normalization_scale
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state,           only:working_tolerance
         use radial_grid_state, only: radial_point_count, radial_grid
         use radial_wavefunctions, only: final_radial_orbitals
@@ -36,7 +34,7 @@ contains
 
         ! Local declarations
         integer :: source_grid_size, stencil_size
-        integer :: radial_index, last_target_index, lower_bracket_index, unconverged_point_count, stencil_row, &
+        integer :: radial_index, last_target_index, lower_bracket_index, stencil_row, &
             & search_or_table_index, upper_bracket_index, search_lower_bound, search_upper_bound, nearest_unused_index, &
             current_cell, diagonal_cell, previous_cell, first_tail_index
         real(real64) :: stencil_nodes(maximum_stencil_size), node_offsets(maximum_stencil_size)
@@ -56,7 +54,6 @@ contains
         final_radial_orbitals%small_components(1,orbital_index) = 0.0_real64
         final_radial_orbitals%last_grid_index(orbital_index) = last_target_index
         lower_bracket_index = 0
-        unconverged_point_count = 0
         stencil_size = min(maximum_stencil_size, source_grid_size)
         do radial_index = 2, last_target_index
             target_radius = radial_grid(radial_index)
@@ -139,7 +136,6 @@ contains
                         if (stencil_row < stencil_size) cycle
                         final_radial_orbitals%large_components(radial_index,orbital_index) = large_estimate
                         final_radial_orbitals%small_components(radial_index,orbital_index) = small_estimate
-                        unconverged_point_count = unconverged_point_count + 1
 
                     end if
                 end if
@@ -150,11 +146,6 @@ contains
         first_tail_index = last_target_index + 1
         final_radial_orbitals%large_components(first_tail_index:radial_point_count,orbital_index) = 0.0_real64
         final_radial_orbitals%small_components(first_tail_index:radial_point_count,orbital_index) = 0.0_real64
-        if (rmcdhf_debug_flags(3) .and. unconverged_point_count>0) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,"interpolate_final_orbital: Interpolation procedure not converged to",1es20.12e3,&
-                &" for ",1i3," of ",1i3," tabulation points")') working_tolerance, unconverged_point_count, last_target_index
-        end if
         ! Use the k=0 self-overlap to normalize both components together.
         original_norm_squared = final_state_radial_integral(orbital_index,orbital_index,0)
         normalization_factor = normalization_scale(original_norm_squared, "interpolate_final_orbital", abort_handler)

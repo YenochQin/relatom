@@ -1,5 +1,7 @@
 # transition_mpi：并行辐射跃迁
 
+`transition_mpi` 默认读取启动目录的 [relatom.toml](../../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../../diagnostics/README.md) `transition_mpi_diag`。
+
 `transition_mpi` 将角系数和跃迁振幅计算分配给多个 MPI 进程，给出电、磁多极跃迁的
 能量、跃迁率、振子强度和线强度。
 
@@ -17,7 +19,7 @@
 
 每个有效多极都按探测、生成预算、准备确认、计数归约、分片发布确认、收缩预算、振幅归约和关闭检查的顺序执行。全命中、部分命中与没有本地贡献的进程都参加共同同步。发布失败时不进入该多极的收缩，其他 rank 已发布的完整片可在重跑时复用。[合并 CSV 与恢复规则](../README.md#发布与失败恢复)
 
-沿用公共内存协调器与 50% 预留。默认 `RELATOM_MEMORY_POLICY=auto`，`fixed` 也检查授权，`report` 仅观察。通过 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 查看每个多极的生成和收缩请求。批容量仍由 `RELATOM_TRANSITION_BATCH` 限定，内存不足时可缩小至直接落盘。当前类型整块稳定散布必须放得下。程序不会通过改变配对顺序或反复遍历来规避预算。
+沿用公共内存协调器与 50% 预留。默认 `RELATOM_MEMORY_POLICY=auto`，`fixed` 也检查授权，`report` 仅观察。通过 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 查看每个多极的生成和收缩请求。批容量仍由 `[transition]` 的 `batch_size` 限定，内存不足时可缩小至直接落盘。当前类型整块稳定散布必须放得下。程序不会通过改变配对顺序或反复遍历来规避预算。
 
 ## 计算流程
 
@@ -38,7 +40,7 @@
 | [`transition_final_wavefunction_input.f90`](../common/transition_final_wavefunction_input.f90) | 按 $(n,\kappa)$ 匹配末态 RAD--WFN 记录，将 $P,Q$ 按文件中的格点索引复制到末态数组，并保存能量、原点参数及有效末格点。 |
 | [`transition_initial_wavefunction_input.f90`](../common/transition_initial_wavefunction_input.f90) | 校验初态 RAD--WFN 头，按 $(n,\kappa)$ 匹配记录。复制 $P,Q$ 样本并保存能量、原点参数及有效末格点。 |
 | [`read_multipole_options.f90`](read_multipole_options.f90) | 把 `E1`、`M2` 等词元解析成同时编码阶数和宇称的整数，拒绝不可识别的输入，并读取 M1/E2 是否限于异 $J$ 态。 |
-| [`mpi_calculation_state.f90`](../../../lib/mpi/mpi_calculation_state.f90) | 读取初态与末态状态名，按顺序交给文件加载和跨态输出路径解析。 |
+| [`mpi_application_config.f90`](../../../lib/mpi/mpi_application_config.f90) | 由 rank 0 读取本层配置并广播，初态与末态分别取自 `conf` 和 `transition.final_state`。 |
 | [`read_transition_mixing_coefficients.f90`](../common/read_transition_mixing_coefficients.f90) | 读取已定位的初、末态混合块，分别提取各级编号、对称性、平均能量、本征值和 CSF 向量。 |
 | [`read_transition_options.f90`](read_transition_options.f90) | 广播可选的光速和网格设置，选择电／磁多极，装入两态径向轨道并计算跨态重叠。 |
 | [`rtransition_mpi_main.f90`](rtransition_mpi_main.f90) | 由 rank 0 取得状态名和设置并广播，准备初末基组与轨道，各 rank 在本地临时目录处理角数据。归约跃迁振幅后由 rank 0 在启动目录写 CSV。 |
@@ -57,7 +59,6 @@
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`build_transition_bessel_functions.f90`](../common/build_transition_bessel_functions.f90) | 在共同网格计算球 Bessel 函数。电多极用 $L-1,L,L+1$，磁多极用 $L$。小自变量用幂级数，超出适用区间后用正弦、余弦展开。 |
-| [`calculate_biorthogonal_overlap.f90`](calculate_biorthogonal_overlap.f90) | 逐对计算同 `κ` 的初、末轨道径向重叠，积分上限取两条轨道有效网格的较短者。 |
 | [`single_particle_transition_element.f90`](../common/single_particle_transition_element.f90) | 由合并轨道索引定位初末 $P,Q$，与需要的球 Bessel 阶次及相对论角因子组合后求积。电多极返回 Coulomb 和 Babushkin 振幅，磁多极返回相应磁振幅。 |
 
 ### 性质与后处理

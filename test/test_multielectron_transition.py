@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from mixing_stream import Block, read_stream, write_stream
 from native_fixture import descriptors, write_radial_stream
+from relatom_config import angular, config, estimate
 from rmcdhf.compare_rwfn import Orbital, read_radial_stream
 from test_csf_descriptors import Record, Shell, text_record
 from test_descriptor_pipeline import execute
@@ -44,12 +45,13 @@ def optimize(inputs: Path, binaries: Path) -> None:
         work.mkdir()
         shutil.copyfile(ISODATA, work / "nucleus.nml")
         basis(work, name, shells, [csfs])
-        for program, answers in (
-            ("wfn-estimator", "y\n2\n*\n"),
-            ("spin-angular", "y\n"),
-            ("mcdhf", f"y\n1\n{vary}\n{vary}\n100\n"),
+        for program, plan in (
+            ("wfn-estimator", estimate(name)),
+            ("spin-angular", angular(name)),
+            ("mcdhf", config(name, "mcdhf", levels_by_block=["1"], varied_orbitals=vary,
+                             spectroscopic_orbitals=vary.split(","), max_iterations=100)),
         ):
-            execute(binaries / program, work, f"{name}\n{answers}", [], native=True)
+            execute(binaries / program, work, plan, [], native=True)
         assert (
             "Self-consistent field did not converge within maximum_scf_iterations"
             not in (work / "mcdhf.stderr").read_text()
@@ -206,8 +208,8 @@ def transition(
     binary: Path, work: Path, launcher: list[str], first: str, last: str
 ) -> dict[str, Line]:
     common = first == last
-    answers = f"y\nn\n{first}\n{last}\nE1\nn\n" + ("n\n" if common else "")
-    execute(binary, work, answers, launcher, native=True)
+    plan = config(first, "transition", source="mcdhf", final_state=last, multipoles=["E1"])
+    execute(binary, work, plan, launcher, native=True)
     signed = binary.name == "transition_phase"
     report = work / (f"{first}.{last}.mcdhf.transition" + (".phase.csv" if signed else ".csv"))
     result = {}
@@ -230,7 +232,7 @@ def regression(work: Path, inputs: Path, binaries: Path, launcher: list[str]) ->
     execute(
         binaries / ("biorthtransform" + suffix),
         work,
-        "y\nn\neven\nodd\ny\n",
+        config("even", "biorthtransform", source="mcdhf", final_state="odd"),
         launcher,
         native=True,
     )
@@ -267,7 +269,7 @@ def regression(work: Path, inputs: Path, binaries: Path, launcher: list[str]) ->
         execute(
             binaries / "biorthtransform_mpi",
             work,
-            "y\nn\nodd2\neven\ny\n",
+            config("odd2", "biorthtransform", source="mcdhf", final_state="even"),
             launcher,
             native=True,
         )

@@ -13,7 +13,7 @@ contains
         use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
         use coulomb_rank_offsets, only: maximum_coulomb_multipole_rank, coulomb_integral_offsets_by_rank
         use orbital_csf_basis, only: orbital_count, orbital_l, orbital_two_j
-        use slater_radial_integral, only: calculate_slater_radial_integral
+        use radial_operations, only: calculate_slater_radial_integral
 
         ! Procedure interfaces
         use satisfies_coulomb_triangle_interface, only: satisfies_coulomb_triangle

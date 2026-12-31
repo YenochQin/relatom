@@ -1,39 +1,40 @@
 ! Generate angular coefficients for direct and exchange Coulomb terms involving closed subshells.
 module closed_shell_mcp
+    use coulomb_terms, only: pair_terms,put_coulomb
     implicit none (type, external)
 
     ! Module interface
     private
     public :: calculate_closed_shell_mcp, calculate_rank_one_closed_shell_mcp
 contains
-    subroutine calculate_closed_shell_mcp(bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, &
+    subroutine calculate_closed_shell_mcp(terms, bra_shell_position, orbital_list_selector, &
         ket_shell_position)
-        integer, intent(in) :: bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, ket_shell_position
+        type(pair_terms), intent(inout) :: terms
+        integer, intent(in) :: bra_shell_position, orbital_list_selector, ket_shell_position
 
-        call emit_closed_shell_mcp(bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, ket_shell_position)
+        call emit_closed_shell_mcp(terms, bra_shell_position, orbital_list_selector, ket_shell_position)
     end subroutine calculate_closed_shell_mcp
 
-    subroutine calculate_rank_one_closed_shell_mcp(bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, &
+    subroutine calculate_rank_one_closed_shell_mcp(terms, bra_shell_position, orbital_list_selector, &
         ket_shell_position)
-        integer, intent(in) :: bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, ket_shell_position
+        type(pair_terms), intent(inout) :: terms
+        integer, intent(in) :: bra_shell_position, orbital_list_selector, ket_shell_position
 
-        call emit_closed_shell_mcp(bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, &
+        call emit_closed_shell_mcp(terms, bra_shell_position, orbital_list_selector, &
             ket_shell_position, output_rank=1)
     end subroutine calculate_rank_one_closed_shell_mcp
 
-    subroutine emit_closed_shell_mcp(bra_csf_index, ket_csf_index, bra_shell_position, orbital_list_selector, &
+    subroutine emit_closed_shell_mcp(terms, bra_shell_position, orbital_list_selector, &
         ket_shell_position, output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use orbital_csf_basis, only: orbital_kappa
         use csf_pair_angular_state, only: peel_orbital_indices, core_orbital_indices, bra_occupations
-        use mcp_coefficient_output, only: buffer_mcp_coefficient
         use relativistic_three_j, only: relativistic_three_j_value
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: bra_csf_index
-        integer, intent(in) :: ket_csf_index
+        type(pair_terms), intent(inout) :: terms
         integer, intent(in) :: bra_shell_position
         integer, intent(in) :: orbital_list_selector
         integer, intent(in) :: ket_shell_position
@@ -66,7 +67,7 @@ contains
         if (first_orbital == second_orbital) then
             if (rank_one_only) return
             mcp_coefficient = real(first_occupation*(first_occupation - 1)/2, kind=real64)
-            call buffer_mcp_coefficient (bra_csf_index, ket_csf_index, first_orbital, second_orbital, first_orbital, &
+            call put_coulomb (terms, first_orbital, second_orbital, first_orbital, &
                 & second_orbital, 0, &
                 & mcp_coefficient, output_rank)
             maximum_rank = first_abs_kappa + first_abs_kappa - 2
@@ -76,7 +77,7 @@ contains
                 three_j_symbol = relativistic_three_j_value(first_kappa,tensor_rank,first_kappa)
                 mcp_coefficient = -occupation_factor*three_j_symbol*three_j_symbol
                 if (abs(mcp_coefficient) < coefficient_cutoff) cycle
-                call buffer_mcp_coefficient (bra_csf_index, ket_csf_index, first_orbital, second_orbital, first_orbital, &
+                call put_coulomb (terms, first_orbital, second_orbital, first_orbital, &
                     & second_orbital, &
                     & tensor_rank, mcp_coefficient, output_rank)
             end do
@@ -86,7 +87,7 @@ contains
             second_occupation = bra_occupations(second_orbital)
             occupation_factor = real(first_occupation*second_occupation, kind=real64)
             if (.not. rank_one_only) then
-                call buffer_mcp_coefficient(bra_csf_index, ket_csf_index, first_orbital, second_orbital, &
+                call put_coulomb(terms, first_orbital, second_orbital, &
                     first_orbital, second_orbital, 0, occupation_factor, output_rank)
             end if
             ! The exchange ranks start at the triangle bound with the parity required by the orbital pair.
@@ -101,7 +102,7 @@ contains
                 three_j_symbol = relativistic_three_j_value(first_kappa,tensor_rank,second_kappa)
                 mcp_coefficient = -occupation_factor*three_j_symbol*three_j_symbol
                 if (abs(mcp_coefficient) < coefficient_cutoff) cycle
-                call buffer_mcp_coefficient (bra_csf_index, ket_csf_index, first_orbital, second_orbital, second_orbital, &
+                call put_coulomb (terms, first_orbital, second_orbital, second_orbital, &
                     & first_orbital, &
                     & tensor_rank, mcp_coefficient, output_rank)
             end do

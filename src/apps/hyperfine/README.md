@@ -11,7 +11,7 @@ CI 模式写出 `name.cihyperfine` 和 `name.cihyperfine.off-diagonal`。前一�
 
 [单电子与 Ni I 数值验收](../../../docs/reviews/evidence-0030-hyperfine-constants.md) · [独立 Landé 因子程序](../gj/README.md) · [超精细常数与 Landé 因子计算流程](../../../docs/implemented/design-0027-rhfs-lande-g.md)
 
-`[Hyperfine structure]` 显示矩阵元进度。`[Output]` 分列主报告和非对角报告。交互式 `hyperfine_mpi` 拒绝非默认设置后也会返回 0，须核对结束标记。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+`[Hyperfine structure]` 显示矩阵元进度。`[Output]` 分列主报告和非对角报告。`hyperfine_mpi` 拒绝非默认设置并以非零状态退出。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 计算流程
 
@@ -27,7 +27,7 @@ CI 模式写出 `name.cihyperfine` 和 `name.cihyperfine.off-diagonal`。前一�
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](common/configure_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
+| [`property_debug_output.f90`](../../diagnostics/lib/core/property_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
 | [`read_hyperfine_options.f90`](common/read_hyperfine_options.f90) | 程序入口读取同位素数据后，此过程处理光速、网格和一阶 CSF 截止，初始化网格、差分和核势，再载入径向轨道。 |
 | [`read_mixing_blocks.f90`](common/read_mixing_blocks.f90) | HYPERFINE 与 GJ 共用。对照已加载的 CSF 基组核对混合流维数、块边界、$J$ 和宇称，检查块内根编号唯一，再按 CSF 偏移装入各态的能量和本征向量。 |
 | [`hyperfine_main.f90`](serial/hyperfine_main.f90) | 读取状态与混合来源，装入 CSF、nucleus.nml、径向网格及波函数，核对混合记录后调用超精细矩阵例程并关闭报告。 |

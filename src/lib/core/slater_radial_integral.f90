@@ -8,11 +8,8 @@ module slater_radial_integral
 contains
     real(real64) function calculate_slater_radial_integral (orbital_a, orbital_b, orbital_c, orbital_d, tensor_rank)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
-        use debug_output_settings, only: rmcdhf_debug_flags
         use radial_grid_state, only: radial_derivative_over_radius
-        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
         use radial_quadrature_workspace, only: radial_workspace_a, radial_workspace_b, integration_last_index
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use hartree_yz_functions, only: evaluate_hartree_yz_functions
@@ -47,16 +44,5 @@ contains
         end do
         call integrate_radial_grid (slater_integral)
         calculate_slater_radial_integral = slater_integral
-        if (rmcdhf_debug_flags(10)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,"  (",1i1,")",/," R   (",1i2,1a2,",",1i2,1a2,";",1i2,1a2,",",1i2,1a2,") ","= ",&
-                &es20.12e3)') tensor_rank, orbital_principal_n(orbital_a), orbital_symmetry_labels(orbital_a), &
-                & orbital_principal_n(orbital_b), &
-                & orbital_symmetry_labels(orbital_b), orbital_principal_n(orbital_c)&
-                , orbital_symmetry_labels(orbital_c), orbital_principal_n(orbital_d), orbital_symmetry_labels(orbital_d), &
-                    & calculate_slater_radial_integral
-        end if
-        return
-        return
     end function calculate_slater_radial_integral
 end module slater_radial_integral

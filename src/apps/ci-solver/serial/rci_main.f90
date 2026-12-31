@@ -1,7 +1,7 @@
 ! Solve the serial relativistic CI problem for a fixed set of radial orbitals.
 program rci_main
+    use application_config, only: cfg_text, load_config, cfg_flag
     use input_error_handling, only: close_output
-    use input_error_handling, only: open_required_file
     ! Module dependencies
     use solver_dimensions, only: davidson_options, read_davidson_options
     use block_level_selection, only: report_symmetry_blocks
@@ -11,24 +11,22 @@ program rci_main
     use rci_restart_records, only: restart_written
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use nucleus_data_format, only: nucleus_data_filename
-    use calculation_file_units, only: calculation_log_unit, summary_output_unit
+    use calculation_file_units, only: summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
     use rci_prerun_settings, only: prerun_stage
     use breit_table_layout, only: check_ci_integral_basis
     use hamiltonian_correction_flags, only: include_transverse_interaction
-    use calculation_state_files, only: state_name_length, read_state_name, orbital_input_path, descriptor_input_path
-    use yes_no_input, only: read_yes_no
+    use calculation_state_files, only: state_name_length, orbital_input_path, descriptor_input_path
 
-    use rci_matrix_reuse, only: parse_matrix_reuse_options, matrix_reuse_help, bind_matrix_run, seal_matrix_source, &
+    use rci_matrix_reuse, only: read_matrix_reuse_options, bind_matrix_run, seal_matrix_source, &
         save_matrix_source
-    use calculation_state_files, only: rci_restart_path, ci_mixing_suffix, ci_solver_log_suffix
+    use calculation_state_files, only: rci_restart_path, ci_mixing_suffix
 
     ! Procedure interfaces
-    use configure_ci_debug_output_interface, only: configure_ci_debug_output
 
     ! Module dependencies
     use machine_constants, only: initialize_machine_constants
-    use physical_constants, only: initialize_physical_constants
+    use radial_operations, only: initialize_physical_constants
 
     ! Procedure interfaces
     use open_summary_file_interface, only: open_summary_file
@@ -53,7 +51,6 @@ program rci_main
     implicit none (type, external)
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
-    integer, parameter :: nblk=50
     integer(int64) :: matrix_generation
     type(terminal_report) :: report
     logical :: source_written, settings_written
@@ -61,16 +58,13 @@ program rci_main
     integer(int64) :: start_clock_count
     integer :: mpi_rank, mpi_process_count, core_subshell_count, integral_count, max_orbital_two_j
     logical :: use_default_settings
-    logical :: is_restart, help_requested
+    logical :: is_restart
     character(state_name_length+1) :: state_name
     character(len(nucleus_data_filename)) :: nucleus_file_path
     character(len=8) :: block_labels(maximum_input_symmetry_blocks)
 
-    call parse_matrix_reuse_options(help_requested)
-    if (help_requested) then
-        write (output_unit, "(a)") matrix_reuse_help
-        stop
-    end if
+    call load_config("ci-solver")
+    call read_matrix_reuse_options()
     call begin_run_timer (start_clock_count, "RCI", banner=ci_solver_banner, defer_rule=.true., &
         startup=ci_solver_startup)
     prerun_stage = 0
@@ -78,31 +72,24 @@ program rci_main
     mpi_process_count = 1
     call read_davidson_options(options)
 
-    write(output_unit,*) "Output files: name.cimix, name.cisum, name"//ci_solver_log_suffix
+    write(output_unit,*) "Output files: name.cimix, name.cisum"
     write (output_unit, "(a)") startup_rule
     write(output_unit,*)
 
     ! Read the default settings and restart choices.
-    use_default_settings = read_yes_no("Default settings? (y/n)")
+    use_default_settings = cfg_flag("default_settings",.true.)
     if (use_default_settings) then
         nondefault_options_flag = 0
     else
         nondefault_options_flag = 1
     end if
     ! Read the state name used to resolve the input and output paths.
-    call read_state_name(state_name)
+    state_name = cfg_text("conf")
     restart_file_path = rci_restart_path(state_name)
     matrix_generation = 0_int64
     if (save_matrix_source) then
         if (mpi_rank == 0) call system_clock(matrix_generation)
     end if
-
-    ! Now the name of the state is known, open the log file
-
-    call open_required_file(calculation_log_unit, trim(state_name)//ci_solver_log_suffix, &
-        action="write", status="unknown")
-    write(calculation_log_unit,"(a)") "y            ! Default settings"
-    write(calculation_log_unit,"(a)") trim(state_name)
 
     ! Use the default nuclear input file.
 
@@ -110,7 +97,6 @@ program rci_main
 
     do
 
-        call configure_ci_debug_output
         ! Initialize machine-dependent constants.
         call initialize_machine_constants
         ! Initialize physical constants.
@@ -122,13 +108,12 @@ program rci_main
             & block_labels)
         ! Set up the state-specific restart file; determine if this is a restart.
         call report_symmetry_blocks(block_labels)
-        call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), block_labels, is_restart)
+        call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), is_restart)
         call check_ci_integral_basis()
         ! Validate the requested eigenpairs before writing mixing and restart records.
         call open_mixing_output (state_name, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
-        call report_ci_input(report, state_name, descriptor_input_path(state_name), orbital_input_path(state_name), &
-            restart_file_path, is_restart, block_labels)
+        call report_ci_input(report,is_restart)
         call bind_matrix_run(is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
@@ -153,8 +138,7 @@ program rci_main
         prerun_stage = 2
     end do
 
-    call close_output(calculation_log_unit, trim(state_name)//ci_solver_log_suffix)
-    call report_ci_output(report, state_name, trim(state_name)//ci_solver_log_suffix, restart_file_path, &
+    call report_ci_output(report, state_name, restart_file_path, &
         restart_written, source_written, settings_written)
     call finish_run_timer (start_clock_count)
     stop

@@ -2,8 +2,8 @@ program mpi_memory_budget_probe
     use iso_fortran_env, only: int64
     use mpi_f08
     use mpi_runtime, only: initialize_mpi_runtime
-    use angular_sort_budget_mpi, only: plan_sort_budget
-    use angular_sort_budget, only: sort_policy,auto_policy,read_sort_policy
+    use angular_sort_budget_mpi, only: plan_sampled_budget
+    use angular_sort_budget, only: sort_policy,sort_limits,capacity_for_bytes,auto_policy,read_sort_policy
     use solver_memory, only: solver_requirements
     use mpi_solver_memory, only: check_mpi_solver
     use mpi_memory_budget
@@ -14,6 +14,7 @@ program mpi_memory_budget_probe
     implicit none (type, external)
     type(mpi_comm) :: domain,partition
     type(sort_policy) :: sorting
+    type(sort_limits) :: limits
     type(memory_request) :: request
     type(memory_grant) :: result
     type(snapshot) :: data
@@ -48,14 +49,18 @@ program mpi_memory_budget_probe
     call sample_memory(data,detail=.true.,identity=identity)
     call coordinate_memory(domain,data,identity,request,result)
     call require(result%members == n .and. result%owner == 0,'shared owner')
-    call plan_sort_budget(domain,mode,sorting,1,9,rank,n,1,n,capacity)
+    call plan_sampled_budget(domain,sorting,1,9,rank,n,1,n,data,identity,limits)
+    capacity = capacity_for_bytes(9,limits%applied)
     call require(capacity >= 1 .and. capacity <= 3744,'automatic cap')
     if (rank > 0) call require(capacity == 1,'empty rank minimum')
     sorting%cap = unlimited
-    call plan_sort_budget(domain,mode,sorting,1,9,rank,n,n,n,capacity,'slurm')
+    call sample_memory(data,prefix="slurm",detail=mode==2,identity=identity)
+    call plan_sampled_budget(domain,sorting,1,9,rank,n,n,n,data,identity,limits)
+    capacity = capacity_for_bytes(9,limits%applied)
     call require(capacity == 239674,'unverified job keeps 64 MiB including minimum')
     sorting%cap = 2*mib
-    call plan_sort_budget(domain,mode,sorting,1,9,rank,n,n,n,capacity,'slurm')
+    call plan_sampled_budget(domain,sorting,1,9,rank,n,n,n,data,identity,limits)
+    capacity = capacity_for_bytes(9,limits%applied)
     call require(capacity == 7489,'explicit cap lowers baseline')
     call check_contractions()
     call release_shared_csf()

@@ -5,6 +5,7 @@ target_link_libraries_Fortran(rci_breit_collector PRIVATE breit_angular_support 
 add_library(rci_common STATIC
     rci_csf_cutoffs.f90
     hamiltonian_correction_flags.f90
+    ci_config.f90
     breit_bessel_workspace.f90
     breit_frequency_scale.f90
     accumulate_closed_shell_breit.f90
@@ -30,7 +31,6 @@ add_library(rci_common STATIC
     calculate_vinti_integral.f90
     ci_restart_units.f90
     ci_report.f90
-    configure_ci_debug_output.f90
     radial_integral_cache.f90
     coulomb_integral_table.f90
     coulomb_radial_integral.f90
@@ -55,6 +55,8 @@ add_library(rci_common STATIC
     rci_level_energies.f90
     rci_matrix_reuse.f90
     ci_storage_plan.f90
+    ci_disk_rows.f90
+    ci_mixing_output.f90
     rci_disk_product.f90
     rci_matrix_file_position.f90
     rci_prerun_settings.f90

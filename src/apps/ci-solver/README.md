@@ -1,12 +1,15 @@
 # ci-solver：相对论组态相互作用
 
+`ci-solver` 默认读取启动目录的 [relatom.toml](../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../diagnostics/README.md) `ci-solver_diag`。
+
 [公共实现](common/) · [串行实现](serial/) · [MPI 实现](mpi/) · [构建入口](CMakeLists.txt)
 
 `ci-solver` 在固定的径向轨道上按对称性块组装相对论哈密顿量，求出选定能级的能量和混合系数。
 可选修正包括横向 Breit 相互作用、质量位移、真空极化及自能估计。
 
 程序读取 `nucleus.nml`、`name_desc.parquet`、`name_header.toml` 和轨道优化得到的 `name.wfn`，
-写出 `name.cimix`、`name.cisum`、`name.ci-solver.log` 和续算文件 `name.rci.restart`。
+写出 `name.cimix`、`name.cisum` 和续算文件 `name.rci.restart`。
+标准输出的 `[configurations]` 列出配置文件名及[单层配置](../../../manual/config.md)中的 `conf` 和当前分支可选的 CI 参数。MPI 仅由 rank 0 输出。
 `name.cimix` 可用于生成能级表，也可作为原子性质程序的 CI 输入。
 
 在标准输出中搜索 `BEGIN CI block` 和 `END CI block` 可定位每个对称性块。起始行列出块号与总块数、
@@ -16,10 +19,10 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 [统一 Davidson 配置](../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
 直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
-`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+`davidson_profile = "compact"` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
 
-`[Input]` 汇总已选根，`[Configuration interaction]` 按块报告矩阵和求解状态。完整读取旧检查点时，`[Output]` 不重复列出该检查点。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+`[configurations]` 汇总已选根，`[Configuration interaction]` 按块报告矩阵和求解状态。完整读取旧检查点时，`[Output]` 不重复列出该检查点。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 构建
 
@@ -30,7 +33,7 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 ## 求解器内存预检
 
 [自适应内存管理](../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+在 `ci-solver_diag` 中设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
 先核算 CSF、装配和重启行缓冲。确定当前块的实际存储方式后，再检查矩阵和求解工作区。
@@ -51,7 +54,7 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 串行与 MPI 共用[矩阵记录检查](common/rci_restart_records.f90#L272)和[本地磁盘乘法](common/rci_disk_product.f90)。只有恢复扫描可以把缺失的下一条记录视为续写位置。加载已完成块时，记录缺失、长度越界、列号非严格递增、末项非对角、非有限值或非有限闭壳位移都会报错。
 
-已有设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。串行上限单位为存储字数，不能直接与元素数比较。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
+已有在 `ci-solver_diag` 中设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。串行上限单位为存储字数，不能直接与元素数比较。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
 
 冷启动在同目录暂存和回读，关闭并核对长度后替换旧分片。续算只接受完整记录边界。文件以 8 字节 ASCII 签名 `RCI-SERL` 开头，随后为基组摘要、维数、自能截止和运行标识。逻辑量用 int32 的 0/1 表示，全文件无 Fortran 首尾长度标记。块头占 16 字节。每行依次保存项数 k、闭壳 Breit 位移、k 个值和 k 个列号，共 12 + 12k 字节。串行和 MPI 文件不能互换，单进程 MPI 仍使用 `RCI-DIST`。旧版分片不可续算，请保留原件并在新目录冷算。重新构建包含新头摘要逻辑的 Rust 静态库后再启用跨轮复用，准备器也须同步更新。[格式与版本](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
 
@@ -63,12 +66,12 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_ci_debug_output.f90`](common/configure_ci_debug_output.f90) | 为 CI 初始化诊断标志，包括角向输出和调试路径的开关。主流程以这些标志控制后续记录。 |
+| [`ci_profile.f90`](../../diagnostics/apps/ci-solver/common/ci_profile.f90) | 独立诊断程序记录矩阵存储、续算和磁盘乘法信息。 |
 | [`connect_ci_restart_file.f90`](serial/connect_ci_restart_file.f90) | 冷启动时创建 `.rci.restart`。续算时校验 `RCI-SERL` 签名与基组摘要，并恢复保存的自能截止。 |
 | [`load_csf_basis_data.f90`](serial/load_csf_basis_data.f90) | 调用 `open_csf_blocks` 安装描述符头及块标签，准备按对称性块装入 CSF。矩阵求解循环访问各块。 |
 | [`rci_main.f90`](serial/rci_main.f90) | 读取运行模式与状态，打开基组、续算、混合及摘要文件，制备 Slater 与可选 Breit 积分表，再按对称性块求本征对。 |
 | [`read_ci_mixing_coefficients.f90`](serial/read_ci_mixing_coefficients.f90) | 按块读取目标根编号，计算每块请求根数、最大根号、根到块的映射和向量总大小，供混合流写入器建立块目录。 |
-| [`read_ci_options.f90`](serial/read_ci_options.f90) | 读取核质量和电荷以及交互的一阶截止、Breit、质量位移、真空极化和自能选项。生成网格与核势并读取径向波函数，再把计算设置写入续算文件头。 |
+| [`read_ci_options.f90`](serial/read_ci_options.f90) | 读取核质量和电荷以及配置指定的零阶分区、Breit、质量位移、真空极化和自能选项。生成网格与核势并读取径向波函数，再把计算设置写入续算文件头。 |
 | [`read_ci_restart.f90`](serial/read_ci_restart.f90) | 恢复核模型、物理修正、径向网格与轨道记录，对照当前基组的电子、轨道和分块计数，并重建径向差分权重。 |
 
 ### 矩阵与角向系数

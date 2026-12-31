@@ -147,6 +147,19 @@ CPU 自动选择和 GNU 回退由 `configure.sh` 实现。脚本仅在检测到 
 `-DGRASP_OPENMPI_OSC_SM=OFF` 可沿用 Open MPI 自身的组件选择。
 [旧程序名与现行可执行文件名对照](../docs/implemented/design-0005-program-naming.md)
 
+## 诊断程序
+
+`BUILD_TESTING=ON` 会构建开发测试及独立诊断程序。只需要诊断程序时，可在源码根目录运行以下命令。
+
+```fish
+set build_dir ../temp/tests/relatom-diagnostics
+./configure.sh --build-dir "$build_dir" -DBUILD_TESTING=OFF -DRELATOM_BUILD_DIAGNOSTICS=ON
+and cmake --build "$build_dir" --parallel 4
+and set -gx RELATOM_BIN_DIR (realpath "$build_dir/bin")
+```
+
+诊断程序位于 `$RELATOM_BIN_DIR/diagnostics/`，文件名是对应正式程序名加 `_diag`。仅构建自旋角诊断时可改用 `RELATOM_BUILD_ANGULAR_DIAGNOSTICS=ON`。诊断程序、诊断库、测试程序及它们的模块都不随 `cmake --install` 安装。部署诊断任务时需显式提供所需的可执行文件。[诊断程序及验证入口](../src/diagnostics/README.md) 列出各项能力和检查方法。
+
 ## 可选安装
 
 ```fish

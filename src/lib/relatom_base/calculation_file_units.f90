@@ -5,7 +5,6 @@ module calculation_file_units
     ! Module state
     ! For the units initialized to -1, that value marks a file that has yet to be assigned.
     integer :: summary_output_unit = -1
-    integer :: calculation_log_unit = -1
     integer :: mixing_output_unit
 
 contains
@@ -18,13 +17,4 @@ contains
                 action="write", status="unknown")
         end if
     end subroutine ensure_summary_output
-
-    subroutine ensure_calculation_log()
-        use input_error_handling, only: open_required_file
-        ! Open the fallback log on demand for callers without a named calculation log.
-        if (calculation_log_unit == -1) then
-            call open_required_file(calculation_log_unit, "fort.734", &
-                action="write", status="unknown")
-        end if
-    end subroutine ensure_calculation_log
 end module calculation_file_units

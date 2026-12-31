@@ -9,6 +9,16 @@ from pathlib import Path
 from typing import NamedTuple
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, report_values, write_config
+
+
+def line_input(upper: str = "upper", lower: str = "lower", *, source: str = "mcdhf",
+               fitted: bool = False, unit: str = "GHz", relativistic: bool = False) -> str:
+    return config(upper, "isotope-line-shift", lower_state=lower, source=source,
+                  fitted_factors=fitted, report_mode="para", units=unit, relativistic_mass=relativistic)
+
+
 class Level(NamedTuple):
     number: int
     energy: float
@@ -90,10 +100,9 @@ def run_line_shift(binary: Path, directory: Path, unit: str, *, ci: bool = False
         "    nuclear_mass_u = 0\n    nuclear_spin = 0\n"
         "    nuclear_magnetic_dipole_moment = 0\n    nuclear_electric_quadrupole_moment = 0\n/\n"
     )
-    answers = ["n", "upper", "lower", "y" if ci else "n", "y" if fitted else "n", "para", unit,
-               "y" if relativistic else "n"]
+    write_config(directory, line_input(source=source, fitted=fitted, unit=unit, relativistic=relativistic))
     result = subprocess.run(
-        [str(binary)], cwd=directory, input="\n".join(answers) + "\n", capture_output=True, text=True, timeout=10, check=False,
+        [str(binary)], cwd=directory, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10, check=False,
     )
     return result, directory / f"upper.lower.{'cifi' if ci else 'fi'}"
 
@@ -109,21 +118,19 @@ def check_mixed_units(binary: Path) -> None:
             result, report = run_line_shift(binary, Path(work), unit, ci=ci, relativistic=relativistic, fitted=fitted)
             assert result.returncode == 0 and report.is_file(), result.stderr + result.stdout
             startup, interaction = result.stdout.split("=" * 80)
-            assert "Output file:" in startup and "Default settings" in interaction
+            assert "Output file:" in startup and "Default settings?" not in interaction
             source = "ci" if ci else "mcdhf"
-            assert (f"[Input]\n  Upper report      upper.{source}.isotope-shift\n"
-                    f"  Lower report      lower.{source}.isotope-shift\n") in interaction, interaction
+            assert "[configurations]" in interaction and "[Input]" not in interaction
+            values = report_values(result.stdout)
+            assert values["source"] == source and values["report_mode"] == "para"
+            assert values["units"] == unit and values["fitted_factors"] == fitted
+            assert values["relativistic_mass"] == relativistic
+            assert values["conf"] == "upper" and values["lower_state"] == "lower"
             assert f"[Output]\n  Line shifts       {report.name}\n" in interaction, interaction
             assert "[Results]" not in interaction and "LINE MASS SHIFT PARAMETERS" not in interaction
-            for key, value in (("Mixing source", source.upper()), ("Report mode", "para"), ("Units", unit),
-                               ("Fitted factors", "Yes" if fitted else "No"),
-                               ("Relativistic MS", "Yes" if relativistic else "No")):
-                assert f"  {key:<18}{value}\n" in interaction, interaction
-            assert "Upper LSJ" not in interaction and "Lower LSJ" not in interaction
             assert "program isotope-line-shift finished" not in result.stdout
             assert result.stdout.count("Calculation Completed :") == 1, result.stdout
-            assert result.stdout.count("Name of state:") == 2
-            assert "Upper state" in result.stdout and "Lower state" in result.stdout
+            assert "Name of state:" not in result.stdout
             block, field_block = report.read_text().split("LINE MASS SHIFT PARAMETERS", 1)[1].split(
                 "LINE FIELD SHIFT PARAMETERS", 1,
             )
@@ -159,7 +166,6 @@ def check_report_exponents(binary: Path) -> None:
             original = report.read_bytes()
             state = directory / f"lower.{source}.isotope-shift"
             text = state.read_text()
-            answers = f"n\nupper\nlower\n{'y' if ci else 'n'}\ny\npara\nGHz\nn\n"
             # Corrupt one field at a time, including non-leading columns and converted rows.
             for section, row, marker in (
                 ("energy", fields(LOWER[0].energy), "D"),
@@ -177,7 +183,7 @@ def check_report_exponents(binary: Path) -> None:
                 pos = text.rindex(row) + row.rindex("E")
                 state.write_text(text[:pos] + marker + text[pos + 1:])
                 result = subprocess.run(
-                    [binary], cwd=directory, input=answers, capture_output=True, text=True, timeout=10, check=False,
+                    [binary], cwd=directory, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10, check=False,
                 )
                 assert result.returncode != 0, (section, marker)
                 assert f"expected E exponent for {section} in {state.name}" in result.stderr.replace("\n  ", ""), result.stderr
@@ -199,14 +205,11 @@ def check_source_reports(binary: Path) -> None:
         with tempfile.TemporaryDirectory(prefix="isotope-line-shift-sources-") as work:
             result, report = run_line_shift(binary, Path(work), "GHz", ci=ci, labels_enabled=True)
             assert result.returncode == 0, result.stderr
-            for state in ("upper", "lower"):
-                assert f"{state}.{source}.lsj.labels" in result.stdout
             contents = report.read_text()
             assert f"{source}_upper_101" in contents and f"{source}_lower_201" in contents
             label = Path(work) / f"upper.{source}.lsj.labels"
             label.write_text("\n".join(label.read_text().splitlines()[:2]) + "\n")
-            answers = f"n\nupper\nlower\n{'y' if ci else 'n'}\nn\npara\nGHz\nn\n"
-            failed = subprocess.run([binary], cwd=work, input=answers, capture_output=True, text=True,
+            failed = subprocess.run([binary], cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                     timeout=10, check=False)
             assert failed.returncode != 0 and "Error [Input]" in failed.stderr and label.name in failed.stderr
             assert "[Output]" not in failed.stdout
@@ -226,14 +229,15 @@ def check_long_state_names(binary: Path) -> None:
         for length in (124, 125, 127):
             final = "L" * length
             ris4_report(directory / f"{final}.mcdhf.isotope-shift", LOWER, fitted=False)
+            write_config(directory, line_input(initial, final))
             result = subprocess.run(
-                [binary], cwd=directory, input=f"n\n{initial}\n{final}\nn\nn\npara\nGHz\nn\n",
+                [binary], cwd=directory, stdin=subprocess.DEVNULL,
                 capture_output=True, text=True, timeout=10, check=False,
             )
             assert result.returncode == 0, result.stdout + result.stderr
             assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
-            assert initial + ".mcdhf.isotope-shift" in result.stdout.replace("\n" + " " * 20, "")
-            assert final + ".mcdhf.isotope-shift" in result.stdout.replace("\n" + " " * 20, "")
+            settings = report_values(result.stdout)
+            assert settings["conf"] == initial and settings["lower_state"] == final
             report = (directory / f"{initial}.{final}.fi" if length == 124
                       else directory / "state-pairs" / initial / f"{final}.fi")
             assert report.read_text().split("LINE MASS SHIFT PARAMETERS")[1] == (
@@ -241,14 +245,17 @@ def check_long_state_names(binary: Path) -> None:
             )
 
 
-def check_invalid_answers(binary: Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="isotope-line-shift-answers-") as work:
+def check_invalid_config(binary: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="isotope-line-shift-config-") as work:
         directory = Path(work)
         run_line_shift(binary, directory, "GHz")
-        for answer in ("", "bad\n", "para\nbad\n", "both\nGHz\nn\nn\nbad\n"):
-            result = subprocess.run([binary], cwd=directory, input="n\nupper\nlower\nn\nn\n" + answer,
+        for invalid in ({}, {"report_mode": "bad"}, {"units": "bad"},
+                        {"report_mode": "both", "mass_1_u": "bad"}):
+            write_config(directory, config("upper", "isotope-line-shift", source="mcdhf",
+                                           lower_state="lower", fitted_factors=False, **invalid))
+            result = subprocess.run([binary], cwd=directory, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, timeout=10, check=False)
-            assert result.returncode != 0 and "Error [Input]" in result.stderr, result
+            assert result.returncode != 0 and "isotope-line-shift." in result.stderr, result
             assert "[Output]" not in result.stdout
 
 
@@ -269,7 +276,7 @@ if __name__ == "__main__":
     check_report_exponents(tool)
     check_long_state_names(tool)
     check_invalid_units(tool)
-    check_invalid_answers(tool)
+    check_invalid_config(tool)
     check_source_reports(tool)
     check_point_nucleus(tool)
     print("isotope-line-shift E exponents, mixed MHz/GHz records, conversions, and error handling passed")

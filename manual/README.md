@@ -4,6 +4,8 @@
 [终端输出与文件导出](workflow.md#终端输出与文件导出)说明如何核对运行阶段、停止原因和实际产物。
 已有 RelAtom 波函数的用户可直接进入对应的后处理程序页面。
 
+除 `energy-levels` 外，各程序默认从启动目录的 [relatom.toml](config.md) 读取计算参数。使用 `-c FILE` 选择其他文件，`--check-config [FILE]` 只做配置校验。
+
 ## 核参数与原子结构
 
 | 程序 | 用途 |

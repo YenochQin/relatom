@@ -7,28 +7,23 @@ module prepare_biorthogonal_mcp_interface
     public :: prepare_biorthogonal_mcp
 contains
 
-    subroutine prepare_biorthogonal_mcp(state_name, state_side, global_trace_level, mixing_file_kind, output_path, written)
-        ! Module dependencies
+    subroutine prepare_biorthogonal_mcp(state_name, state_side, mixing_file_kind, output_path, written)
         use biorthogonal_occupations, only: occupation_table, prepare_occupations
         use orbital_csf_basis, only: csf_subshell_occupations
         use csf_coupling_data, only: csf_subshell_quantum_codes, csf_angular_codes
         use terminal_output, only: write_line
         use, intrinsic :: iso_fortran_env, only: output_unit
 
-        ! Procedure interfaces
         use load_merged_csf_basis_interface, only: load_merged_csf_basis
 
-        ! Module dependencies
         use log_factorial_table, only: initialize_log_factorial_table
 
-        ! Procedure interfaces
         use write_biorthogonal_mcp_interface, only: write_biorthogonal_mcp
         use read_biorthogonal_mcp_interface, only: read_biorthogonal_mcp
         implicit none (type, external)
 
         ! Arguments
         integer  :: state_side
-        integer  :: global_trace_level
         integer  :: mixing_file_kind
         character(*), intent(in) :: state_name
         character(*), intent(in) :: output_path
@@ -48,7 +43,7 @@ contains
         call write_biorthogonal_mcp(state_name, state_side, written)
         call prepare_occupations(occupations, state_side, 0, 1)
         deallocate(csf_subshell_occupations, csf_subshell_quantum_codes, csf_angular_codes)
-        call read_biorthogonal_mcp(state_name, state_side, global_trace_level, mixing_file_kind, output_path, occupations)
+        call read_biorthogonal_mcp(state_name, state_side, mixing_file_kind, output_path, occupations)
 
         write (output_unit, *)
         return

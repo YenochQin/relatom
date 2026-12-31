@@ -9,7 +9,6 @@ contains
 
     subroutine normal_mass_shift_radial_integral (bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: radial_workspace_capacity
@@ -19,7 +18,6 @@ contains
         use orbital_csf_basis, only: orbital_kappa, orbital_principal_n, orbital_symmetry_labels
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_capacity, radial_workspace_a, &
             radial_workspace_b
-        use debug_output_settings, only: rmcdhf_debug_flags
         use radial_wavefunction_derivatives, only: differentiate_radial_wavefunctions
         use radial_quadrature, only: integrate_radial_grid
         implicit none (type, external)
@@ -126,13 +124,5 @@ contains
         end if
         leading_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term)
         total_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term+derivative_recoil_term+angular_recoil_term)
-        if (rmcdhf_debug_flags(5)) then
-            call ensure_debug_output()
-            write (angular_debug_unit,'(/" K (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3)') &
-                orbital_principal_n(bra_orbital_index),orbital_symmetry_labels(bra_orbital_index), &
-                    & orbital_principal_n(ket_orbital_index), &
-                & orbital_symmetry_labels(ket_orbital_index),total_nms_integral
-        end if
-        return
     end subroutine normal_mass_shift_radial_integral
 end module normal_mass_shift_radial_integral_interface

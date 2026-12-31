@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from mixing_stream import Block, write_stream
 from native_fixture import descriptors, write_radial_stream
+from relatom_config import config, report_values
 from test_biorthogonal_states import GRID, ISOTOPE, RNT, H
 from test_descriptor_pipeline import execute
 
@@ -37,6 +38,14 @@ REFERENCE = {
     (2, "B"): -5.99971,
     (1, "M"): 1.15470,
 }
+
+
+def transition_config(first: str, last: str, *multipoles: str, source: str = "mcdhf", **options: bool) -> str:
+    return config(first, "transition", source=source, final_state=last, multipoles=multipoles, **options)
+
+
+def biorth_config(first: str, last: str) -> str:
+    return config(first, "biorthtransform", source="mcdhf", final_state=last)
 
 
 def radial(
@@ -266,8 +275,8 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
         work: Path, reverse: bool = False, restricted: bool = False
     ) -> dict[tuple[int, str], Line]:
         first, last = ("right", "left") if reverse else ("left", "right")
-        answers = f"y\nn\n{first}\n{last}\nE1,M1\n" + ("y\n" if restricted else "n\n")
-        execute(binary, work, answers, launcher, native=True)
+        plan = transition_config(first, last, "E1", "M1", m1_different_j=restricted)
+        execute(binary, work, plan, launcher, native=True)
         report = work / f"{first}.{last}{report_suffix}"
         assert not report.with_suffix("").exists()
         assert not report.with_suffix(".lsj").exists()
@@ -277,7 +286,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     for case in ("strong", "weak", "flip", "half-gap", "degenerate", "donor"):
         work = root / case
         fixture(work, case)
-        execute(bio, work, "y\nn\nleft\nright\ny\n", launcher, native=True)
+        execute(bio, work, biorth_config("left", "right"), launcher, native=True)
         if case == "strong":
             stdout = (work / (bio.name + ".stdout")).read_text()
             stderr = (work / (bio.name + ".stderr")).read_text()
@@ -312,9 +321,9 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     work = root / "strong"
     forward = work / "biorth/left/right/mcdhf"
     original_manifest = (forward / "manifest").read_bytes()
-    reverse_answers = "y\nn\nright\nleft\nE1,M1\nn\n"
-    execute(binary, work, reverse_answers, launcher, native=True, failure="Cannot lock biorthogonal results")
-    execute(bio, work, "y\nn\nright\nleft\ny\n", launcher, native=True)
+    reverse_plan = transition_config("right", "left", "E1", "M1")
+    execute(binary, work, reverse_plan, launcher, native=True, failure="Cannot lock biorthogonal results")
+    execute(bio, work, biorth_config("right", "left"), launcher, native=True)
     reverse = transition(work, reverse=True)
     assert reverse.keys() == strong.keys()
     for key, line in reverse.items():
@@ -325,8 +334,8 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     for short, long_name in (("left", first), ("right", last)):
         for suffix in ("_desc.parquet", "_header.toml", ".mix", ".wfn"):
             shutil.copyfile(work / f"{short}{suffix}", work / f"{long_name}{suffix}")
-    execute(bio, work, f"y\nn\n{first}\n{last}\ny\n", launcher, native=True)
-    execute(binary, work, f"y\nn\n{first}\n{last}\nE1,M1\nn\n", launcher, native=True)
+    execute(bio, work, biorth_config(first, last), launcher, native=True)
+    execute(binary, work, transition_config(first, last, "E1", "M1"), launcher, native=True)
     pair_directory = Path("state-pairs") / first
     assert read_lines(work / pair_directory / f"{last}{report_suffix}", False, signed) == strong
     assert len(list(work.rglob(str(pair_directory / f"{last}.rtransition.e1.angular.cache")))) == (2 if launcher else 1)
@@ -334,8 +343,8 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     # Reuse the initial state with a different final prefix in the same directory.
     for suffix in ("_desc.parquet", "_header.toml", ".mix", ".wfn"):
         shutil.copyfile(work / f"right{suffix}", work / f"another{suffix}")
-    execute(bio, work, "y\nn\nleft\nanother\ny\n", launcher, native=True)
-    execute(binary, work, "y\nn\nleft\nanother\nE1,M1\nn\n", launcher, native=True)
+    execute(bio, work, biorth_config("left", "another"), launcher, native=True)
+    execute(binary, work, transition_config("left", "another", "E1", "M1"), launcher, native=True)
     assert read_lines(work / f"left.another{report_suffix}", False, signed) == strong
     assert (forward / "manifest").read_bytes() == original_manifest
 
@@ -344,17 +353,17 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     final_mix = forward / "final.biorth.mix"
     final_mix.unlink()
     final_mix.mkdir()
-    execute(bio, work, "y\nn\nleft\nright\ny\n", launcher, native=True, failure="Cannot create")
+    execute(bio, work, biorth_config("left", "right"), launcher, native=True, failure="Cannot create")
     assert not (forward / "manifest").exists()
-    execute(binary, work, "y\nn\nleft\nright\nE1,M1\nn\n", launcher, native=True,
+    execute(binary, work, transition_config("left", "right", "E1", "M1"), launcher, native=True,
             failure="Missing biorthogonal manifest")
     final_mix.rmdir()
-    execute(bio, work, "y\nn\nleft\nright\ny\n", launcher, native=True)
+    execute(bio, work, biorth_config("left", "right"), launcher, native=True)
     assert transition(work) == strong
 
     with final_mix.open("ab") as stream:
         stream.write(b"changed")
-    execute(binary, work, "y\nn\nleft\nright\nE1,M1\nn\n", launcher, native=True,
+    execute(binary, work, transition_config("left", "right", "E1", "M1"), launcher, native=True,
             failure="Biorthogonal output digest mismatch")
     with final_mix.open("r+b") as stream:
         stream.truncate(final_mix.stat().st_size - len(b"changed"))
@@ -363,7 +372,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     original_mix = work / "right.mix"
     with original_mix.open("ab") as stream:
         stream.write(b"changed")
-    execute(binary, work, "y\nn\nleft\nright\nE1,M1\nn\n", launcher, native=True,
+    execute(binary, work, transition_config("left", "right", "E1", "M1"), launcher, native=True,
             failure="Biorthogonal input digest mismatch")
     with original_mix.open("r+b") as stream:
         stream.truncate(original_mix.stat().st_size - len(b"changed"))
@@ -409,7 +418,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     other_shards = {p: p.read_bytes() for p in caches[:-1]}
     shard.unlink()
     shard.mkdir()
-    execute(binary, work, "y\nn\nleft\nright\nE1,M1\nn\n", launcher, native=True, failure="angular.cache")
+    execute(binary, work, transition_config("left", "right", "E1", "M1"), launcher, native=True, failure="angular.cache")
     assert shard.is_dir() and not list(work.rglob("*.cache.part*"))
     assert all(p.read_bytes() == raw for p, raw in other_shards.items())
     shard.rmdir()
@@ -448,8 +457,8 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     old_report.write_bytes(b"archived report\n")
     reports = {path: path.read_bytes() for path in work.glob("*.transition*")}
     for first, last in (("left.dot", "right"), ("left", "dot.right")):
-        execute(binary, work, f"y\nn\n{first}\n{last}\nE1\nn\n", launcher, native=True,
-                failure="Invalid state name")
+        execute(binary, work, transition_config(first, last, "E1"), launcher, native=True,
+                failure="state name")
     assert {path: path.read_bytes() for path in work.glob("*.transition*")} == reports
 
     # A forbidden request must not replace an earlier CSV or probe an old shard.
@@ -458,11 +467,12 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     for shard in caches:
         shard.with_name(shard.name.replace(".e1.", ".e3.")).write_bytes(b"historical")
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in work.rglob("*.angular.cache")}
-    execute(binary, work, "y\nn\nleft\nright\nE3,E3\n", launcher, native=False)
+    execute(binary, work, transition_config("left", "right", "E3", "E3"), launcher, native=True, skipped=True)
     stdout = (work / (binary.name + ".stdout")).read_text()
     assert stdout.count("Skipping E3 for left -> right: forbidden by parity or J triangle") == 1
     assert "[Output]" not in stdout and " angular coefficients sorted" not in stdout
-    assert not (work / (binary.name + ".stderr")).read_text().strip()
+    skipped_errors = (work / (binary.name + ".stderr")).read_text().strip()
+    assert not skipped_errors, skipped_errors
     assert saved == (report.read_bytes(), report.stat().st_mtime_ns)
     assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in work.rglob("*.angular.cache")}
     for cache in work.rglob("4.left.right.rtransition.*.angular.cache"):
@@ -470,7 +480,7 @@ def regression(root: Path, binary: Path, launcher: list[str], reader: Path | Non
     execute(
         binary,
         work,
-        "n\nn\nn\nleft\nright\nn\nE1,M1\nn\nn\n",
+        transition_config("left", "right", "E1", "M1", dump_angular_data=False),
         launcher,
         native=True,
     )
@@ -521,7 +531,7 @@ def bessel_boundary_lines(work: Path, binary: Path) -> None:
             Block(2 * rank + 1, -1, 1, [1], [0.0], unit_vector),
         ]
         write_stream(folder / "atom.mix", 1, 2, blocks, folder / "atom_desc.parquet")
-        execute(binary, folder, f"y\nn\natom\natom\nE{rank}\n", [], native=True)
+        execute(binary, folder, transition_config("atom", "atom", f"E{rank}"), [], native=True)
         lines = read_report(folder / "atom.atom.mcdhf.transition.phase.csv", signed=True)
         assert len(lines) == 2
         for gauge, (element, rate) in (("C", coulomb), ("B", babushkin)):
@@ -535,8 +545,7 @@ def selection(work: Path, binary: Path, launcher: list[str]) -> None:
     # right contains one J=3/2 odd level. M1 and E2 are individually allowed,
     # but the different-J option removes both. E1 fails parity alone.
     fixture(work, "strong")
-    prefix = "y\nn\nright\nright\n"
-    execute(binary, work, prefix + "E1 M1 E2 E1\ny\ny\n", launcher, native=False)
+    execute(binary, work, transition_config("right", "right", "E1", "M1", "E2", "E1", m1_different_j=True, e2_different_j=True), launcher, native=True, skipped=True)
     stdout = (work / (binary.name + ".stdout")).read_text()
     assert stdout.count("Skipping E1 for right -> right: forbidden by parity or J triangle") == 1
     for label in ("M1", "E2"):
@@ -545,7 +554,7 @@ def selection(work: Path, binary: Path, launcher: list[str]) -> None:
     assert not list(work.rglob("*.angular.cache")) and not list(work.glob("*.csv"))
 
     # An allowed zero-gap block still produces a header, even with an empty MPI rank.
-    execute(binary, work, prefix + "E1;M1;M1\nn\n", launcher, native=True)
+    execute(binary, work, transition_config("right", "right", "E1", "M1", "M1"), launcher, native=True)
     stdout = (work / (binary.name + ".stdout")).read_text()
     assert stdout.count("Skipping E1 ") == stdout.count("Transition M1 angular coefficients sorted") == 1
     assert not list(work.rglob("*.e1.angular.cache"))
@@ -584,7 +593,7 @@ def higher_multipoles(work: Path, binary: Path, launcher: list[str]) -> None:
             for n, parity in ((1, 1), (2, -1), (4, -1))
         ]
         write_stream(work / "atom.mix", 1, 3, blocks, work / "atom_desc.parquet")
-        execute(binary, work, "y\nn\natom\natom\nE3,M2\nn\n", launcher, native=True)
+        execute(binary, work, transition_config("atom", "atom", "E3", "M2"), launcher, native=True)
         report = work / f"atom.atom.mcdhf.transition{suffix}.csv"
         lines = read_report(report, signed)
         lower = Level("f", 1, "1/2", "+")
@@ -639,7 +648,7 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
     signed = binary.name == "transition_phase"
     report_suffix = ".mcdhf.transition.phase.csv" if signed else ".mcdhf.transition.csv"
     report = work / f"{state}.{state}{report_suffix}"
-    execute(binary, work, f"y\nn\n{state}\n{state}\nM1,E2\nn\nn\n", launcher, native=True)
+    execute(binary, work, transition_config(state, state, "M1", "E2"), launcher, native=True)
     lines = read_report(report, signed)
     assert not (work / "biorth").exists()
     assert not list(work.glob(f"{state}_CP.*"))
@@ -648,7 +657,7 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
     if signed:
         phase_csv = report.read_bytes()
         execute(
-            binary.with_name("transition"), work, f"y\nn\n{state}\n{state}\nM1,E2\nn\nn\n", launcher, native=True
+            binary.with_name("transition"), work, transition_config(state, state, "M1", "E2"), launcher, native=True
         )
         ordinary_report = work / f"{state}.{state}.mcdhf.transition.csv"
         ordinary = read_report(ordinary_report, False)
@@ -673,16 +682,14 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
         close(line.strength, element**2)
         if signed:
             close(line.element, element)
-    # Retry the entire invalid line, ignore duplicates, and preserve the next grid answer.
-    # End the first record at column 256 and the valid record beyond it.
-    invalid = "M1," + " " * 251 + "E0\nM0\nE10\n"
-    requests = "E2;" + " " * 265 + "M1,E2 M1"
-    options = f"n\nn\nn\n{state}\n{state}\nn\n{invalid}{requests}\ny\nn\nn\n"
+    # Reject invalid ranks before computation, then preserve order and remove duplicates.
+    for invalid in ("E0", "M0", "E10"):
+        execute(binary, work, transition_config(state, state, "M1", invalid), launcher,
+                native=True, failure="multipoles")
+    options = transition_config(state, state, "E2", "M1", "E2", "M1", e2_different_j=True, dump_angular_data=False)
     execute(binary, work, options, launcher, native=True)
     stdout = (work / (binary.name + ".stdout")).read_text()
-    assert (work / (binary.name + ".stderr")).read_text().count("Reenter the list") == 3
-    assert stdout.count("E2 transitions only") == stdout.count("M1 transitions only") == 1
-    assert stdout.index("E2 transitions only") < stdout.index("M1 transitions only")
+    assert report_values(stdout)["multipoles"] == ["E2", "M1"]
     assert read_report(report, signed) == {
         key: value for key, value in lines.items() if key[2] == "M1" or key[0].j != key[1].j
     }
@@ -692,7 +699,7 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
 
     # Reuse the filenames and change both angular selections. The reference
     # for this run consists exactly of the unequal-J rows from the first run.
-    execute(binary, work, f"y\nn\n{state}\n{state}\nM1,E2\ny\ny\n", launcher, native=True)
+    execute(binary, work, transition_config(state, state, "M1", "E2", m1_different_j=True, e2_different_j=True), launcher, native=True)
     assert read_report(report, signed) == {
         k: v for k, v in lines.items() if k[0].j != k[1].j
     }
@@ -700,7 +707,7 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
     # A same-state CI run takes both cursors from the original .cimix.
     ci_mix = work / f"{state}.cimix"
     payload = (work / f"{state}.mix").read_bytes()
-    ci_answers = f"y\ny\n{state}\n{state}\nM1,E2\nn\nn\n"
+    ci_plan = transition_config(state, state, "M1", "E2", source="ci")
     directory_count_offset = struct.calcsize("<8s2q")
     zero_blocks = bytearray(payload)
     struct.pack_into("<q", zero_blocks, directory_count_offset, 0)
@@ -724,11 +731,11 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
         (payload[:112], "Truncated mixing block directory or level table"),
     ):
         ci_mix.write_bytes(malformed)
-        execute(binary, work, ci_answers, launcher, native=True, failure=message)
+        execute(binary, work, ci_plan, launcher, native=True, failure=message)
         assert ci_report.read_bytes() == b"prior report"
         assert before == {p: p.read_bytes() for p in work.rglob("*.angular.cache")}
     ci_mix.write_bytes(payload)
-    execute(binary, work, ci_answers, launcher, native=True)
+    execute(binary, work, ci_plan, launcher, native=True)
     assert read_report(ci_report, signed) == lines
     assert not ci_report.with_suffix("").exists()
     assert not ci_report.with_suffix(".lsj").exists()
@@ -737,7 +744,7 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
 def check_small_gap(work: Path, binary: Path, launcher: list[str]) -> None:
     fixture(work, "small-gap")
     bio = binary.with_name("biorthtransform_mpi" if launcher else "biorthtransform")
-    execute(bio, work, "y\nn\nleft\nright\ny\n", launcher, native=True)
+    execute(bio, work, biorth_config("left", "right"), launcher, native=True)
     for state in ("left", "right"):
         (work / f"{state}.mcdhf.lsj.labels").write_text("Stale labels from another calculation\n")
 
@@ -747,12 +754,12 @@ def check_small_gap(work: Path, binary: Path, launcher: list[str]) -> None:
     for reverse in (False, True):
         first, last = ("right", "left") if reverse else ("left", "right")
         if reverse:
-            execute(bio, work, "y\nn\nright\nleft\ny\n", launcher, native=True)
+            execute(bio, work, biorth_config("right", "left"), launcher, native=True)
         report = work / f"{first}.{last}{suffix}.csv"
         old_reports = (report.with_suffix(""), report.with_suffix(".lsj"))
         for old_report in old_reports:
             old_report.write_bytes(b"archived report\n")
-        execute(binary, work, f"y\nn\n{first}\n{last}\nE1,M1\nn\n", launcher, native=True)
+        execute(binary, work, transition_config(first, last, "E1", "M1"), launcher, native=True)
         baseline = read_lines(report, reverse, signed)
         assert set(baseline) == set(REFERENCE)
         if reverse:
@@ -766,7 +773,7 @@ def check_small_gap(work: Path, binary: Path, launcher: list[str]) -> None:
             close(line.wavelength, 1e8 / wavenumber, rel=1e-6)
 
         # In nondefault mode the radial-grid answer follows the multipole settings directly.
-        options = f"n\nn\nn\n{first}\n{last}\nn\nE1,M1\nn\nn\n"
+        options = transition_config(first, last, "E1", "M1", dump_angular_data=False)
         execute(binary, work, options, launcher, native=True)
         assert read_lines(report, reverse, signed) == baseline
         assert all(old_report.read_bytes() == b"archived report\n" for old_report in old_reports)

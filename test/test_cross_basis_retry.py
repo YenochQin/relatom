@@ -12,6 +12,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+from relatom_config import angular as angular_config
+from relatom_config import ci, write_config
+
 SUITE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SUITE / "scripts"))
 from rci_stream import records
@@ -56,11 +59,13 @@ def partial_file_limit(control: Path, ranks: int) -> tuple[int, str]:
     return shard_path.stat().st_size - len(records(shard_path)[-1]) // 2, pattern
 
 
-def execute(command: list[str], cwd: Path, log: str, answers: str = "") -> subprocess.CompletedProcess[str]:
+def execute(command: list[str], cwd: Path, log: str, settings: str = "") -> subprocess.CompletedProcess[str]:
+    if settings:
+        write_config(cwd, settings)
     result = subprocess.run(
         command,
         cwd=cwd,
-        input=answers,
+        stdin=subprocess.DEVNULL,
         text=True,
         errors="replace",
         stdout=subprocess.PIPE,
@@ -103,11 +108,9 @@ def check_publication(root: Path, binaries: Path, launcher: list[str], layers: d
     """Interrupt the last shard before its footer and retry over the same published set."""
     program = binaries / ("spin-angular_mpi" if ranks else "spin-angular")
     prefix = launcher if ranks else []
-    answers = "case\nn\nn\n" if ranks else "case\ny\n"
     def generate(folder: Path, layer: str, command: list[str], log: str) -> subprocess.CompletedProcess[str]:
         folder.mkdir(exist_ok=True)
-        return execute([*command, "--csf-descriptors", str(layers[layer] / "case_desc.parquet")],
-                       folder, log, answers)
+        return execute(command, folder, log, angular_config(csf_descriptors=layers[layer] / "case_desc.parquet"))
 
     control, work = root / "control", root / "retry"
     full = [*prefix, str(program)]
@@ -119,8 +122,7 @@ def check_publication(root: Path, binaries: Path, launcher: list[str], layers: d
     limited = [sys.executable, "-c", LIMIT_WORKER, str(limit), str(program)]
     # Keep the leader free to allocate its shared window and limit only the final worker.
     if ranks:
-        options = ["--csf-descriptors", str(layers["middle"] / "case_desc.parquet")]
-        limited = [*launcher[:2], str(ranks-1), str(program), *options, ":", launcher[1], "1", *limited]
+        limited = [*launcher[:2], str(ranks-1), str(program), ":", launcher[1], "1", *limited]
     failed = generate(work, "middle", limited, "interrupted")
     assert failed.returncode and "Calculation Completed :" not in failed.stdout, failed.stdout
     partial = list(work.glob("*.spin-angular.part*"))
@@ -158,11 +160,10 @@ def exercise(
             shutil.copyfile(layers[basis] / filename, work / filename)
         shutil.copyfile(SUITE / "data/test.wfn", work / "case.wfn")
         shutil.copyfile(SUITE / "data/nucleus.nml", work / "nucleus.nml")
-        options = ["--reuse-matrix", str(package)] if package else []
-        if seal:
-            options.append("--save-matrix-source")
-        answers = "y\ncase\n" + ("n\n" if ranks else "") + "y\nn\ny\nn\nn\ny\n5\n1-2\n"
-        worker = [str(binaries / (program + ("_mpi" if ranks else ""))), *options]
+        options = {"reuse_matrix": package} if package else {}
+        settings = ci(breit=True, vacuum_polarization=True, self_energy=True, self_energy_max_n=5,
+                      save_matrix_source=seal, **options)
+        worker = [str(binaries / (program + ("_mpi" if ranks else "")))]
         command = [*(launcher if ranks else []), *worker]
         if limit is not None:
             limited = [sys.executable, "-c", LIMIT_WORKER, str(limit), *worker]
@@ -173,7 +174,7 @@ def exercise(
                 command = [mpiexec, numproc, str(ranks - 1), *worker, ":", numproc, "1", *limited]
             else:
                 command = [*(launcher if ranks else []), *limited]
-        result = execute(command, work, log, answers)
+        result = execute(command, work, log, settings)
         if limit is not None or expect_seal_error:
             assert result.returncode != 0 and "Calculation Completed :" not in result.stdout, result.stdout
         else:

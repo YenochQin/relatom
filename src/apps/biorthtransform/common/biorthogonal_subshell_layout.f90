@@ -40,17 +40,15 @@ contains
         end do
     end subroutine rotate_orbital_metadata
 
-    subroutine set_unpaired_rotations(block_orbital_count, orbital_rotation, ci_rotation)
+    subroutine set_unpaired_rotations(block_orbital_count, ci_rotation)
         use, intrinsic :: iso_fortran_env, only: real64
         integer, intent(in) :: block_orbital_count
-        real(real64), intent(out) :: orbital_rotation(block_orbital_count, block_orbital_count), &
-            ci_rotation(block_orbital_count, block_orbital_count)
+        real(real64), intent(out) :: ci_rotation(block_orbital_count, block_orbital_count)
         integer :: diagonal_index
 
-        orbital_rotation = 0.0_real64
+        ci_rotation = 0.0_real64
         do diagonal_index = 1, block_orbital_count
-            orbital_rotation(diagonal_index,diagonal_index) = 1.0_real64
+            ci_rotation(diagonal_index,diagonal_index) = 1.0_real64
         end do
-        ci_rotation = orbital_rotation
     end subroutine set_unpaired_rotations
 end module biorthogonal_subshell_layout

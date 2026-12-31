@@ -166,8 +166,8 @@ zero and extreme finite energies, nonfinite inputs, frozen orbitals and
 the distinction between energy, orbital, joint and budget exits. The radial
 checks include degenerate variation equations, guard history isolation and
 reset. The serial and MPI stopping fixtures enable the guard on the 4:1
-two-root case through the interactive policy dialogue. They check blank defaults,
-invalid-answer recovery and recorded choices with relative and fixed half damping.
+two-root case through `relatom.toml`. They check omitted defaults,
+rejection of invalid settings and recorded choices with relative and fixed half damping.
 Both must retry method
 4, and half damping must exercise phase alignment. The energy window catches
 the observed instability and does not certify physical convergence.
@@ -302,14 +302,16 @@ warning to the wrong file. `check.py` rejects missing/stale records; after enabl
 capture on an older build, use a fresh directory or rebuild with `--clean-first`.
 The launcher adds only diagnostic-format flags, preserving numerical options.
 
-The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-windowed-angular.json)
-covers 12,632 compilations of 844 inputs across 16 Check and Audit configurations
-using GNU Fortran 16.2.1 on Linux x86_64. The [per-file report](../../docs/reference/f2018/evidence-0140-gnu16-windowed-angular.md)
-and [diagnostic review](../../docs/reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)
-describe the new coverage and unresolved warnings. The previous
+The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-application-separation.json)
+covers 25,588 compilations of 1,153 inputs across 16 Check and Audit configurations
+using GNU Fortran 16.2.1 on Linux x86_64. It includes production, diagnostic and
+test targets. See the [per-file report](../../docs/reference/f2018/evidence-0159-gnu16-application-separation.md)
+and [review](../../docs/reviews/evidence-0158-application-separation.md#编译告警).
+The previous [windowed storage budget](../../docs/reference/f2018/gfortran16-windowed-angular.json),
+[per-file report](../../docs/reference/f2018/evidence-0140-gnu16-windowed-angular.md),
 [Plan 0037 budget](../../docs/reference/f2018/gfortran16-application-layout.json)
 and its [comparison](../../docs/archive/plan-0037-grasp-shared-module-ownership.md#results)
-remain available for the corresponding source tree.
+remain available for their corresponding source trees.
 The inventory hashes configured Fortran inputs under `<build>/` and links to their
 templates in the report. Diagnostic builds also compile the optional Davidson replay
 driver listed in the compilation database. This does not launch a replay.

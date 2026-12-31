@@ -5,14 +5,15 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
 from mixing_stream import read_stream
-import struct
 from native_fixture import descriptors
 from rci_stream import records
+from relatom_config import angular, ci, config, estimate, write_config
 from test_csf_descriptors import Record, Shell, basic_blocks, text_record, write_fixture
 
 ISODATA = Path(__file__).resolve().parents[1] / "data" / "nucleus.nml"
@@ -34,16 +35,17 @@ def basis(directory: Path, peel: list[str], csfs: list[Record]) -> None:
 
 def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
     def run(
-        program: str, directory: Path, answers: str, *, failure: str | None = None
+        program: str, directory: Path, plan: str, *, failure: str | None = None
     ) -> str:
         binary = binaries / program
         command = [str(binary)]
         if mpiexec and program != "wfn-estimator":
             command = [mpiexec, "-n", "2", str(binary.with_name(program + "_mpi"))]
+        write_config(directory, plan)
         result = subprocess.run(
             command,
             cwd=directory,
-            input=answers,
+            stdin=subprocess.DEVNULL,
             text=True,
             capture_output=True,
             check=False,
@@ -72,11 +74,10 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         work, ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], blocks, zero_order_counts=cutoffs
     )
     shutil.copyfile(ISODATA, work / "nucleus.nml")
-    run("wfn-estimator", work, "csfs\ny\n2\n*\n")
+    run("wfn-estimator", work, estimate("csfs"))
     shutil.copyfile(work / "csfs.initial.wfn", work / "csfs.wfn")
-    # MPI reads zero_order_counts from the header. Serial reads the same cutoffs interactively.
-    selection = "y\ncsfs\ny\n" if mpiexec else "n\ncsfs\nn\nn\ny\n1\n2\n2\n"
-    run("ci-solver", work, selection + "n\n" * 6 + "1\n" * len(blocks))
+    # Both executables read the same bound per-block partition.
+    run("ci-solver", work, ci("csfs", levels=("1",)*len(blocks), zero_first=True))
     levels = read_stream(work / "csfs.cimix", descriptor)
     assert [(b.csf_count, b.roots) for b in levels] == [(len(block), [1]) for block in blocks]
     shards = sorted(work.rglob("csfs.rci*.restart"))
@@ -99,28 +100,27 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
                     assert 2 in partners, "the second variational CSF was lost after switching blocks"
         assert cursor == len(fields)
 
-    angular_answers = "case\nn\nn\n" if mpiexec else "case\ny\n"
     for orbital, q, two_j, parity in [("5g", 3, 9, 1), ("6h", 11, 11, -1)]:
         work = root / f"{orbital}-{q}"
         shell = Shell(orbital, q, two_j, 1, printed_seniority=1 if q == 3 else None)
         basis(work, [orbital], [Record((shell,), two_j, parity)])
         # Header-only consumers can use the same physical descriptor basis.
-        run("wfn-estimator", work, "case\ny\n2\n*\n")
+        run("wfn-estimator", work, estimate())
         shutil.copyfile(work / "case.initial.wfn", work / "case.wfn")
         error = f"open j={two_j}/2 shell with occupation {q} exceeds the spin-angular term table"
-        for program, answers in [
-            ("spin-angular", angular_answers),
-            ("ci-solver", "y\ncase\n" + ("n\n" if mpiexec else "") + "n\n" * 6 + "1\n"),
-            ("gj", "y\ncase\nn\n"),
+        for program, plan in [
+            ("spin-angular", angular()),
+            ("ci-solver", ci(levels=("1",))),
+            ("gj", config("case","gj",source="mcdhf")),
         ]:
-            output = run(program, work, answers, failure=error)
+            output = run(program, work, plan, failure=error)
             assert "block 1, CSF 1" in output
-        assert not [p for p in work.glob("case.spin-angular*") if p.name != "case.spin-angular.log"]
+        assert not list(work.glob("case.spin-angular*"))
         assert not list(work.rglob("mpi_*.spin-angular"))
         assert not (work / "case.gj").exists()
 
     def check_mcp(work: Path, two_j: int, parity: int) -> None:
-        run("spin-angular", work, angular_answers)
+        run("spin-angular", work, angular())
         files = sorted(work.glob("mpi_*.spin-angular" if mpiexec else "case.spin-angular"))
         assert len(files) == (2 if mpiexec else 1), files
         for path in files:
@@ -166,14 +166,10 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         j_text = f"{two_j}/2" if two_j % 2 else str(two_j // 2)
         sign = "+" if parity == 1 else "-"
         check_mcp(work, two_j, parity)
-        run("wfn-estimator", work, "case\ny\n2\n*\n")
+        run("wfn-estimator", work, estimate())
         shutil.copyfile(work / "case.initial.wfn", work / "case.wfn")
-        transverse = "y\ny\n1e-6\n" if name == "n-pair" else "n\nn\n"
-        out = run(
-            "ci-solver",
-            work,
-            "y\ncase\n" + ("n\n" if mpiexec else "") + transverse + "n\n" * 4 + "1\n",
-        )
+        out = run("ci-solver", work, ci(levels=("1",), breit=name=="n-pair",
+                                        transverse_photon_frequency_scale=1e-6))
         if name == "n-pair":
             assert re.search(
                 r"Computing\s+[1-9]\d*\s+Breit integrals of type 2", out
@@ -181,13 +177,13 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
         block, = read_stream(work / "case.cimix", work / "case_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (len(rows), [1], two_j, parity)
         assert math.isfinite(block.energies[0])
-        run("gj", work, "y\ncase\ny\n")
+        run("gj", work, config("case","gj",source="ci"))
         level = rf"(?m)^\s*1\s+{re.escape(j_text)}\s+{re.escape(sign)}\s+[-+0-9]"
         for suffix in (".cisum", ".cigj"):
             summary = (work / ("case" + suffix)).read_text()
             assert re.search(level, summary), summary
         if not mpiexec and name in ("10m", "11n", "n-pair"):
-            run("jj2lsj_omp", work, "case\ny\nn\ny\n")
+            run("jj2lsj_omp", work, config("case","jj2lsj",source="ci",unique_labeling=False))
             labels = (work / "case.ci.lsj.labels").read_text()
             assert re.search(level, labels), labels
             if name in ("10m", "11n"):

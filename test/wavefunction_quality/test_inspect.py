@@ -23,6 +23,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config as inspection_config, report_values, write_config
 from mixing_stream import Block, write_stream
 from native_fixture import write_radial_stream
 
@@ -130,21 +131,24 @@ class Harness:
             write_stream(directory / f"{state}.mix", 1, orbitals, mixing_blocks())
         return directory
 
-    def run(self, arguments: list[str], env: dict[str, str] | None = None) -> Result:
-        """Run in an empty working directory and require that it stays empty."""
+    def run(self, arguments: list[str], env: dict[str, str] | None = None, *, settings: str | None = None) -> Result:
+        """The process must leave its working directory and input files unchanged."""
         self.runs += 1
         work = self.root / "work" / str(self.runs)
         work.mkdir(parents=True)
-        completed = subprocess.run([str(self.binary), *arguments], cwd=work, env=env, capture_output=True, text=True,
+        if settings is not None:
+            write_config(work, settings)
+        before = digests(work)
+        completed = subprocess.run([str(self.binary), *arguments], cwd=work, env=env,
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                    timeout=120, check=False)
-        assert not any(work.iterdir()), f"working directory changed: {sorted(p.name for p in work.iterdir())}"
+        assert digests(work) == before, f"working directory changed: {sorted(p.name for p in work.iterdir())}"
         return Result(completed.returncode, completed.stdout, completed.stderr, None, {})
 
     def inspect(self, input_dir: Path, state: str = "case", env: dict[str, str] | None = None) -> Result:
         before = digests(input_dir)
         output = self.root / "reports" / f"{input_dir.name}-{self.runs + 1}"
-        result = self.run(["inspect", "--state", state, "--input-dir", str(input_dir), "--output-dir", str(output)],
-                          env)
+        result = self.run([], env, settings=inspection_config(state, "wavefunction-quality", input_dir=input_dir, output_dir=output))
         assert digests(input_dir) == before, "inspect changed an input file"
         assert sorted(path.name for path in output.iterdir()) == sorted((*TABLES, "summary.json")), \
             sorted(path.name for path in output.iterdir())
@@ -152,10 +156,12 @@ class Harness:
         assert result.stdout.splitlines()[3] == "    Inspect saved radial orbitals and mixing coefficients."
         assert "Wall time:" not in result.stdout and "Calculation Completed" not in result.stdout
         assert [line for line in result.stdout.splitlines() if line.startswith("[")] == [
-            "[Input]", "[Checks]", "[Results]", "[Output]",
+            "[configurations]", "[Checks]", "[Results]", "[Output]",
         ]
         logical = result.stdout.replace("\n" + " " * 20, "")
-        assert f"  State             {state}\n" in logical and str(input_dir) in logical
+        assert report_values(result.stdout) == {
+            "conf": state, "toml_file": "relatom.toml", "input_dir": str(input_dir), "output_dir": str(output)
+        }
         assert "wavefunction-quality inspect:" in logical and f"(exit {result.exit_code})" in logical
         outputs = logical.split("[Output]\n")[1].splitlines()
         assert [line[20:] for line in outputs] == [str(output), str(output / "summary.json"),
@@ -436,27 +442,38 @@ def check_command_line(harness: Harness) -> None:
     directory = harness.standard_inputs("command_line")
     output = harness.root / "reports" / "command_line"
     result = harness.run(["--help"])
-    assert "[Input]" not in result.stdout and "[Output]" not in result.stdout
-    assert result.exit_code == 0 and "Usage: wavefunction-quality inspect" in result.stdout, result
-    rejected = [
-        [],
-        ["assess", "--state", "case", "--input-dir", str(directory), "--output-dir", str(output)],
-        ["inspect", "--state", "case", "--input-dir", str(directory)],
-        ["inspect", "--state", "case", "--input-dir", str(directory), "--output-dir"],
-        ["inspect", "--state", "case", "--input-dir", str(directory), "--output-dir", str(output), "--grid", "x"],
-        ["inspect", "--state", "../case", "--input-dir", str(directory), "--output-dir", str(output)],
-        ["inspect", "--state", "case", "--input-dir", str(directory / "missing"), "--output-dir", str(output)],
-        ["inspect", "--state", "absent", "--input-dir", str(directory), "--output-dir", str(output)],
-    ]
-    for arguments in rejected:
-        result = harness.run(arguments)
+    assert "[configurations]" not in result.stdout and "[Output]" not in result.stdout
+    assert result.exit_code == 0 and "Usage: wavefunction-quality [-c FILE]" in result.stdout, result
+    missing = harness.run([])
+    assert missing.exit_code == 2 and "Error [config] cannot read relatom.toml" in missing.stderr
+    assert "[Output]" not in missing.stdout
+    config = harness.root / "inspect.toml"
+    config.write_text(
+        'conf = "case"\n[wavefunction-quality]\n'
+        f'input_dir = {json.dumps(str(directory))}\n'
+        f'output_dir = {json.dumps(str(harness.root / "reports" / "from-config"))}\n'
+    )
+    inspected = harness.run(["-c", str(config)])
+    assert inspected.exit_code == 0, inspected
+    assert inspected.stdout.count("[configurations]") == 1 and "[Input]" not in inspected.stdout
+    assert "mode " not in inspected.stdout.split("[configurations]")[1].split("[Checks]")[0]
+    rejected = harness.run(["inspect", "--state", "case", "--input-dir", str(directory), "--output-dir", str(output)])
+    assert rejected.exit_code == 2 and "Usage:" in rejected.stderr
+    standard = {"input_dir": directory, "output_dir": output}
+    for state, options in (
+        ("case", standard | {"mode": "assess"}), ("case", {"input_dir": directory}),
+        ("case", standard | {"output_dir": ""}), ("case", standard | {"grid": "x"}),
+        ("../case", standard), ("case", standard | {"input_dir": directory / "missing"}),
+        ("absent", standard),
+    ):
+        result = harness.run([], settings=inspection_config(state, "wavefunction-quality", **options))
         assert "[Output]" not in result.stdout
-        assert result.exit_code == 2 and result.stderr.startswith("wavefunction-quality:"), (arguments, result)
-        assert not output.exists(), arguments
+        assert result.exit_code == 2 and result.stderr, (options, result)
+        assert not output.exists(), options
     existing = harness.root / "reports" / "existing"
     existing.mkdir(parents=True)
     (existing / "summary.json").write_text("{}\n")
-    result = harness.run(["inspect", "--state", "case", "--input-dir", str(directory), "--output-dir", str(existing)])
+    result = harness.run([], settings=inspection_config("case", "wavefunction-quality", input_dir=directory, output_dir=existing))
     assert result.exit_code == 2 and "already exists" in result.stderr, result
     assert [path.name for path in existing.iterdir()] == ["summary.json"]
     assert (existing / "summary.json").read_text() == "{}\n"
@@ -468,8 +485,7 @@ def check_command_line(harness: Harness) -> None:
             parent /= "d" * 199
         parent.mkdir(parents=True, exist_ok=True)
         long_dir = parent / ("x" * (limit - len(os.fsencode(parent)) - 9))
-        result = harness.run(["inspect", "--state", "case", "--input-dir", str(directory),
-                              "--output-dir", str(long_dir)])
+        result = harness.run([], settings=inspection_config("case", "wavefunction-quality", input_dir=directory, output_dir=long_dir))
         assert result.exit_code == 1 and result.stderr.startswith("wavefunction-quality: Error [Output]"), result
         assert "[Output]" not in result.stdout and not any(long_dir.iterdir())
     print("command line: usage, unknown mode and option, unsafe state, missing input and existing output rejected")

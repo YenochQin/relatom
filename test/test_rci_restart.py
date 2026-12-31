@@ -16,6 +16,7 @@ from pathlib import Path
 from mixing_stream import read_stream
 from native_fixture import descriptors
 from rci_stream import records, write_records
+from relatom_config import check_report, ci, estimate, write_config
 from test_csf_descriptors import Record, Shell, text_record
 
 RESTART_BASIS = struct.Struct("<64s5i16s")
@@ -88,10 +89,11 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     basis_id = sha256((cold / "case_desc.parquet").read_bytes()).hexdigest().encode("ascii")
     failures = []
 
-    def run(command: list[str], work: Path, answers: str, diagnostic: tuple[str, ...] = ()) -> str:
+    def run(command: list[str], work: Path, settings: str, diagnostic: tuple[str, ...] = ()) -> str:
+        write_config(work, settings)
         try:
             result = subprocess.run(
-                command, check=False, cwd=work, input=answers, capture_output=True, text=True, timeout=8 if diagnostic else 45,
+                command, check=False, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8 if diagnostic else 45,
                 env=os.environ | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
             )
         except subprocess.TimeoutExpired as error:
@@ -109,16 +111,18 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         elif result.returncode != 0 or not complete:
             raise RuntimeError(f"{work.name}: exit={result.returncode}; see {work}\n{output}")
         elif str(rci) in command:
+            check_report(result.stdout, settings, "ci-solver")
+            assert not list(work.rglob("*.ci-solver.log"))
             begin = "==== BEGIN CI block 1/1 | J/parity=0+ | CSFs=4 | roots=2 "
             end = "---- END CI block 1/1 | J/parity=0+ "
             assert output.count(begin) == output.count(end) == 1, output
             assert output.index(begin) < output.index("Entering QED") < output.index(end) < output.index("[Output]"), output
         return output
 
-    run([str(estimator)], cold, "case\ny\n2\n*\n")
+    run([str(estimator)], cold, estimate())
     shutil.copyfile(cold / "case.initial.wfn", cold / "case.wfn")
     command = [*launcher, str(rci)]
-    output = run(command, cold, "y\ncase\n" + ("n\n" if launcher else "") + "n\n" * 6 + "1-2\n")
+    output = run(command, cold, ci())
     if launcher:
         assert "Hamiltonian block 1: CSF 1/4 (rank 0)" in output, output
         for rank in range(1, ranks):
@@ -151,12 +155,12 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 for row in range(reader.rank + 1, basis.csfs + 1, ranks):
                     reader.read_row(row)
                 assert not stream.read(1)
-    restart_answers = "n\ncase\ny\nn\n1-2\n"
+    restart_config = ci(restart=True)
     warm = root / "warm"
     shutil.copytree(cold, warm)
     (warm / "case.cimix").unlink()
-    output = run(command, warm, restart_answers)
-    assert "Restart state" in output.split("[Input]")[1].split("[Configuration interaction]")[0]
+    output = run(command, warm, restart_config)
+    assert check_report(output, restart_config, "ci-solver")["restart"] is True
     assert "  Restart " not in output.split("[Output]")[1]
     assert output.count("rows read from restart file") == ranks, output
     if launcher:
@@ -179,7 +183,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     for rank in missing_ranks:
         path = partial / files[rank]
         write_records(path, records(path)[:matrix_header])
-    output = run(command, partial, restart_answers)
+    output = run(command, partial, restart_config)
     updated = output.split("[Output]")[1]
     assert "  Restart " in updated and ".restart" in updated
     if ranks > 1:
@@ -202,8 +206,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         # Keep rows computed with n <= 2, then rebuild the higher-n diagonals.
         qed = root / "qed"
         shutil.copytree(cold, qed)
-        prefix = "y\ncase\n" + ("n\n" if launcher else "")
-        saved = run([*command, "--save-matrix-source"], qed, prefix + "n\n" * 5 + "y\n2\n1-2\n")
+        saved = run(command, qed, ci(self_energy=True, self_energy_max_n=2, save_matrix_source=True))
         listing = saved.split("[Output]")[1].replace("\n" + " " * 20, "")
         for suffix in (".source", ".settings"):
             assert ".restart" + suffix in listing
@@ -213,7 +216,8 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         for file in files:
             rows = records(resumed / file)
             write_records(resumed / file, rows[:matrix_header + 2])
-        output = run(command, resumed, "n\ncase\ny\ny\n1-2\n")
+        output = run(command, resumed, ci(restart=True, self_energy=True))
+        assert "self_energy_max_n" not in output.split("[configurations]")[1].split("[Configuration interaction]")[0]
         assert "Matrix receipt" not in output and "Matrix settings" not in output
         if launcher:
             assert f"Hamiltonian block 1: CSF {ranks + 1}/4 (rank 0)" in output, output
@@ -222,7 +226,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         compare_roots(qed, resumed)
         assert all((qed / file).read_bytes() == (resumed / file).read_bytes() for file in files)
         original_mix = (resumed / "case.cimix").read_bytes()
-        run(command, resumed, restart_answers, ("self-energy setting differs",))
+        run(command, resumed, restart_config, ("ci-solver.self_energy", "restart setting differs"))
         assert (resumed / "case.cimix").read_bytes() == original_mix
 
         if ranks == 2:
@@ -232,17 +236,17 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
             rows = records(shard)
             rows[1] = rows[1][:80] + struct.pack("<i", 3) + rows[1][84:]
             write_records(shard, rows)
-            run(command, changed, "n\ncase\ny\ny\n1-2\n", ("self-energy cutoff differs across shards",))
+            run(command, changed, ci(restart=True, self_energy=True), ("self-energy cutoff differs across shards",))
             assert (changed / "case.cimix").read_bytes() == (qed / "case.cimix").read_bytes()
 
             # Same descriptor and rank layout, different Hamiltonian.
             donor = root / "mass-shift"
             shutil.copytree(cold, donor)
-            run(command, donor, prefix + "n\nn\nn\ny\nn\nn\n1-2\n")
+            run(command, donor, ci(normal_mass_shift=True))
             mixed = root / "mixed-runs"
             shutil.copytree(cold, mixed)
             shutil.copyfile(donor / files[1], mixed / files[1])
-            run(command, mixed, restart_answers, ("RCI restart shards belong to different runs",))
+            run(command, mixed, restart_config, ("RCI restart shards belong to different runs",))
             assert (mixed / "case.cimix").read_bytes() == (cold / "case.cimix").read_bytes()
             for file, source in zip(files, (cold, donor), strict=True):
                 assert (mixed / file).read_bytes() == (source / file).read_bytes()
@@ -255,7 +259,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     descriptors(reordered / "case.c")
     reordered_id = sha256((reordered / "case_desc.parquet").read_bytes()).hexdigest().encode("ascii")
     assert reordered_id != basis_id
-    run(command, reordered, restart_answers,
+    run(command, reordered, restart_config,
         ("RCI restart basis digest differs from the current CSF basis", "Input file:", "case.rci.", "Input I/O failure"))
     assert (reordered / "case.cimix").read_bytes() == (cold / "case.cimix").read_bytes()
     assert all((reordered / file).read_bytes() == (cold / file).read_bytes() for file in files)
@@ -312,7 +316,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 else:
                     rows[index] = payload
                 write_records(path, rows)
-            run(command, bad, restart_answers, (diagnostic, file.name, "Input I/O failure"))
+            run(command, bad, restart_config, (diagnostic, file.name, "Input I/O failure"))
             for other in files:
                 if other != file:
                     assert (bad / other).read_bytes() == (cold / other).read_bytes(), other

@@ -1,10 +1,11 @@
-! Parse the wavefunction-quality command line, run the inspection and publish its report.
+! Read the wavefunction-quality configuration, run the inspection and publish its report.
 ! Exit codes: 0 checks completed, 2 input or identity error, 3 a check could not be completed.
 ! A report that cannot be written stops with code 1.
 module wavefunction_quality_command
+    use application_config, only: load_config, cfg_text
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit, error_unit
     use run_timer, only: write_version
-    use run_report, only: terminal_report, stage_input, stage_checks
+    use run_report, only: terminal_report, stage_configurations, stage_checks
     use terminal_output, only: write_line
     use quality_report_format, only: integer_text
     use mixing_snapshot_inspection, only: inspected_mixing_snapshot
@@ -36,100 +37,9 @@ module wavefunction_quality_command
     end type
 contains
     integer function run_wavefunction_quality() result(exit_code)
-        character(:), allocatable :: mode, state, input_dir, output_dir, problem
-        logical :: help_requested
-
-        call parse_arguments(mode, state, input_dir, output_dir, help_requested, problem)
-        if (help_requested) then
-            call write_usage(output_unit)
-            exit_code = exit_ok
-            return
-        end if
-        if (allocated(problem)) then
-            call write_line(error_unit, program_name//": "//problem, continuation="  ")
-            call write_usage(error_unit)
-            exit_code = exit_input_error
-            return
-        end if
-        exit_code = run_inspection(state, input_dir, output_dir)
+        call load_config(program_name)
+        exit_code = run_inspection(cfg_text("conf"),cfg_text("input_dir"),cfg_text("output_dir"))
     end function run_wavefunction_quality
-
-    subroutine write_usage(unit)
-        integer, intent(in) :: unit
-
-        write(unit, "(a)") "Usage: wavefunction-quality inspect --state NAME --input-dir DIR --output-dir DIR"
-        write(unit, "(a)") "Read DIR/NAME.wfn and DIR/NAME.mix without changing them."
-        write(unit, "(a)") "OUTPUT must not exist. It receives orbitals.csv, overlaps.csv,"
-        write(unit, "(a)") "blocks.csv, roots.csv and, last, summary.json."
-        write(unit, "(a)") "Exit codes: 0 checks completed, 2 input or identity error,"
-        write(unit, "(a)") "3 a check could not be completed."
-    end subroutine write_usage
-
-    subroutine parse_arguments(mode, state, input_dir, output_dir, help_requested, problem)
-        character(:), allocatable, intent(out) :: mode, state, input_dir, output_dir, problem
-        logical, intent(out) :: help_requested
-        character(:), allocatable :: option
-        integer :: position, argument_count
-
-        help_requested = .false.
-        mode = ""
-        state = ""
-        input_dir = ""
-        output_dir = ""
-        argument_count = command_argument_count()
-        if (argument_count == 0) then
-            problem = "missing mode"
-            return
-        end if
-        mode = command_argument(1)
-        if (mode == "-h" .or. mode == "--help") then
-            help_requested = .true.
-            return
-        end if
-        if (mode /= "inspect") then
-            problem = "unsupported mode '"//mode//"'; only inspect is available"
-            return
-        end if
-        position = 2
-        do while (position <= argument_count)
-            option = command_argument(position)
-            if (option == "-h" .or. option == "--help") then
-                help_requested = .true.
-                return
-            end if
-            if (position == argument_count) then
-                problem = "missing value after "//option
-                return
-            end if
-            select case (option)
-            case ("--state")
-                state = command_argument(position+1)
-            case ("--input-dir")
-                input_dir = command_argument(position+1)
-            case ("--output-dir")
-                output_dir = command_argument(position+1)
-            case default
-                problem = "unknown option "//option
-                return
-            end select
-            position = position + 2
-        end do
-        if (len(state) == 0 .or. len(input_dir) == 0 .or. len(output_dir) == 0) then
-            problem = "inspect requires --state, --input-dir and --output-dir"
-        else if (index(state, "/") > 0 .or. state == "." .or. state == "..") then
-            problem = "--state names a file stem inside --input-dir, not a path"
-        end if
-    end subroutine parse_arguments
-
-    function command_argument(position) result(value)
-        integer, intent(in) :: position
-        character(:), allocatable :: value
-        integer :: length, status
-
-        call get_command_argument(position, length=length, status=status)
-        allocate(character(length) :: value)
-        if (length > 0) call get_command_argument(position, value, status=status)
-    end function command_argument
 
     integer function run_inspection(state, input_dir, output_dir) result(exit_code)
         use mixing_snapshot_inspection, only: inspect_mixing_snapshot
@@ -139,7 +49,7 @@ contains
         character(*), intent(in) :: state, input_dir, output_dir
         type(input_file) :: inputs(2)
         type(inspected_radial_snapshot) :: wavefunction
-        type(inspected_mixing_snapshot) :: mixing
+        type(inspected_mixing_snapshot), allocatable :: mixing
         type(inspection_outcome) :: outcome
         type(terminal_report) :: report
         logical :: exists
@@ -181,18 +91,30 @@ contains
         write(output_unit, "(a,/)") program_name
         call write_version(output_unit)
         write(output_unit, "(a)") "    Inspect saved radial orbitals and mixing coefficients."
-        call report%stage(stage_input)
-        call report%field("State", state)
-        call report%field("Input directory", input_dir)
-        call report%field("Output directory", output_dir)
+        call report%stage(stage_configurations)
         call report%stage(stage_checks)
         do input_index = 1, size(inputs)
             if (inputs(input_index)%available) call hash_input(inputs(input_index), .true.)
         end do
-        if (inputs(1)%available) call inspect_radial_snapshot(inputs(1)%path, wavefunction)
-        if (inputs(2)%available) call inspect_mixing_snapshot(inputs(2)%path, mixing)
+        ! Optional files have explicit empty snapshots. The table writer can
+        ! always consume valid arrays, including for a missing companion.
+        if (inputs(1)%available) then
+            call inspect_radial_snapshot(inputs(1)%path, wavefunction)
+        else
+            wavefunction%status = "unavailable"
+            wavefunction%reason = "not supplied"
+            allocate(wavefunction%orbitals(0), wavefunction%overlaps(0))
+        end if
+        allocate(mixing)
+        if (inputs(2)%available) then
+            call inspect_mixing_snapshot(inputs(2)%path, mixing)
+        else
+            mixing%status = "unavailable"
+            mixing%reason = "not supplied"
+            allocate(mixing%blocks(0), mixing%roots(0))
+        end if
         call set_file_error_reporter(report_write_error)
-        call write_tables(output_dir, inputs, wavefunction, mixing)
+        call write_tables(output_dir, wavefunction, mixing)
         do input_index = 1, size(inputs)
             if (inputs(input_index)%available) call hash_input(inputs(input_index), .false.)
         end do
@@ -252,16 +174,12 @@ contains
         end if
     end subroutine hash_input
 
-    subroutine write_tables(output_dir, inputs, wavefunction, mixing)
+    subroutine write_tables(output_dir, wavefunction, mixing)
         use inspect_report_tables, only: write_orbital_table, write_overlap_table, write_block_table, write_root_table
         character(*), intent(in) :: output_dir
-        type(input_file), intent(in) :: inputs(:)
-        type(inspected_radial_snapshot), intent(inout) :: wavefunction
-        type(inspected_mixing_snapshot), intent(inout) :: mixing
+        type(inspected_radial_snapshot), intent(in) :: wavefunction
+        type(inspected_mixing_snapshot), intent(in) :: mixing
 
-        ! Absent inputs still produce header-only tables, so every report has the same files.
-        if (.not. inputs(1)%available) allocate(wavefunction%orbitals(0), wavefunction%overlaps(0))
-        if (.not. inputs(2)%available) allocate(mixing%blocks(0), mixing%roots(0))
         call write_orbital_table(join_path(output_dir, orbital_name), wavefunction)
         call write_overlap_table(join_path(output_dir, overlap_name), wavefunction)
         call write_block_table(join_path(output_dir, block_name), mixing)

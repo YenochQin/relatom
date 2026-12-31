@@ -47,7 +47,9 @@ $(TRANSITION_MAIN): $(TRANSITION_MAIN:.o=.f90)
 	$(call lsj_record,$(LSJ_MODULE_INPUTS),$(LSJ_MODULE_STATE))
 
 ifneq ($(filter %_mpi,$(APP_NAME)),)
-read_transition_options.o: calculate_biorthogonal_overlap.o read_multipole_options.o
+read_transition_options.o: read_multipole_options.o
 merge_transition_csf_bases.o: load_final_transition_basis.o load_initial_transition_basis.o merge_transition_basis_records.o
 rtransition_mpi_main.o: $(filter-out rtransition_mpi_main.o,$(OBJS))
 endif
+
+transition_mpi_coordination.o: transition_collectives.o

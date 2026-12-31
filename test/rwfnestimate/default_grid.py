@@ -17,6 +17,7 @@ from high_l import encode_header, read_radial_stream, run
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compare_rwfn import Orbital, nodes
 from native_fixture import write_radial_stream
+from relatom_config import config, diagnostic, report_values, write_config
 
 
 def radial_overlap(left: Orbital, right: Orbital, rnt: float, step: float) -> float:
@@ -94,20 +95,15 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
     for name, option in (("tf", 2), ("hydrogenic", 3), ("custom", 4)):
         generated = root / name
         write_inputs(generated, point_nucleus)
-        shift_input = "0.5\n" if option == 4 else ""
-        log = run(binary, generated, f"case\ny\n{option}\n*\n{shift_input}")
-        for label, expected in (("radial_grid_scale", rnt), ("transformed_grid_step", step),
-                                ("asymptotic_grid_step", 0.0), ("Radial grid", grid_points)):
-            number = r"\d+" if label == "Radial grid" else r"-?\d\.\d+E[+-]\d{3}"
-            match = re.search(rf"^\s*{label}\s*=\s*({number})(?=\s|$)", log, re.MULTILINE)
-            assert match and math.isclose(float(match[1]), expected, rel_tol=1e-12), log
+        method = {2: "thomas-fermi", 3: "hydrogenic", 4: "shifted-hydrogenic"}[option]
+        log = run(binary, generated, new_add_method=method, **({"z_shift": 0.5} if option == 4 else {}))
+        assert "grid" not in report_values(log)
         reference = verify_orbitals(generated / "case.initial.wfn", rnt, step, grid_points)
         rows = read_orbital_table(log)
-        assert "radial_point_count" not in log
-        assert "Nuclear charge".ljust(33) + "=  28.000000 " + ("Point" if point_nucleus else "Fermi") in log
         assert "source_wfn" not in log
-        for field in ("Half-density radius", "Diffuseness"):
-            assert (field in log) == (not point_nucleus)
+        # Read back the grid from all radial arrays even when the default
+        # grid parameters are intentionally omitted from the terminal.
+        assert max(len(o.r) for o in reference.values()) <= grid_points
         for subshell, kappa in (("1s", -1), ("2s", -1), ("2p-", 1), ("2p", -2)):
             exponent = math.sqrt(kappa**2 - (28 / 137.035999139)**2)
             assert rows[subshell][2] == (f"{exponent:.6f}" if point_nucleus else str(abs(kappa)))
@@ -140,10 +136,10 @@ def check_default_grid(binary: Path, root: Path, point_nucleus: bool) -> None:
             for orbital in reversed(list(reference.values()))
         ]
         write_radial_stream(imported / "saved seed.wfn", grid, seed)
-        log = run(binary, imported, "case\ny\n1\n./saved seed.wfn\n*\n")
+        log = run(binary, imported, previous_wfn="./saved seed.wfn")
         assert "source_wfn = saved seed.wfn\nInitial orbitals" in log
         initial, files = log.split("[Output]")
-        assert initial.index("[Input]") < initial.index("[Initial orbitals]") < initial.index("source_wfn = saved seed.wfn")
+        assert initial.index("[configurations]") < initial.index("[Initial orbitals]") < initial.index("source_wfn = saved seed.wfn")
         assert "saved seed.wfn" not in files and "case.initial.wfn" in files
         assert "Summary" not in files and "Debug" not in files
         assert all(row[5] == "source_wfn" for row in read_orbital_table(log).values())
@@ -189,8 +185,9 @@ def check_bad_inputs(binary: Path, root: Path) -> None:
         directory = root / label
         write_inputs(directory, point_nucleus=False)
         (directory / "seed.wfn").write_bytes(payload)
+        write_config(directory, config("case", "wfn-estimator", previous_wfn="seed.wfn"))
         result = subprocess.run(
-            [str(binary)], cwd=directory, input="case\ny\n1\nseed.wfn\n*\n",
+            [str(binary)], cwd=directory, stdin=subprocess.DEVNULL,
             text=True, capture_output=True, timeout=30, check=False,
         )
         log = result.stdout + result.stderr
@@ -206,7 +203,7 @@ def check_coarse_input(binary: Path, root: Path) -> None:
     write_inputs(root, point_nucleus=False)
     # Two distinct source radii span many target points on the default grid.
     write_radial_stream(root / "seed.wfn", [0.0, 0.05], [(1, -1, 1.0, 20.0, [0.0, 1.0], [0.0, 0.01])])
-    log = run(binary, root, "case\ny\n1\nseed.wfn\n*\n3\n*\n")
+    log = run(binary, root, previous_wfn="seed.wfn", new_add_method="hydrogenic")
     rows = read_orbital_table(log)
     assert "source_wfn = seed.wfn\nInitial orbitals" in log
     assert rows["1s"][5] == "source_wfn"
@@ -228,7 +225,7 @@ def exercise(binary: Path, root: Path) -> None:
     for name in ("first", "second"):
         (mixed / name).mkdir()
         (mixed / name / "seed.wfn").write_bytes((root / "finite/tf/case.initial.wfn").read_bytes())
-    log = run(binary, mixed, "case\ny\n1\nfirst/seed.wfn\n1s\n1\nsecond/seed.wfn\n*\n")
+    log = run(binary, mixed, previous_wfn="first/seed.wfn", previous_orb="1s", new_add_method="file", new_add_wfn="second/seed.wfn")
     assert "source_wfn_1 = first/seed.wfn\nsource_wfn_2 = second/seed.wfn\n" in log
     assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
     deep = Path(*(["同名 long prefix"] * 18))
@@ -236,7 +233,7 @@ def exercise(binary: Path, root: Path) -> None:
     for source in sources:
         (mixed / source).parent.mkdir(parents=True)
         (mixed / source).write_bytes((mixed / "first/seed.wfn").read_bytes())
-    log = run(binary, mixed, f"case\ny\n1\n{sources[0]}\n1s\n1\n{sources[1]}\n*\n")
+    log = run(binary, mixed, previous_wfn=sources[0], previous_orb="1s", new_add_method="file", new_add_wfn=sources[1])
     for index, source in enumerate(sources, 1):
         assert f"source_wfn_{index} = {source}" in log.replace("\n", ""), log
     assert [row[5] for row in read_orbital_table(log).values()] == ["source_wfn_1"] + ["source_wfn_2"] * 3
@@ -252,13 +249,16 @@ def exercise(binary: Path, root: Path) -> None:
     # filesystems where an actual open of that length is unsupported.
     boundary = "/".join(["x" * 63] * 15 + ["尾" + "y" * 61])
     assert len(boundary.encode()) == 1024
-    log = run(binary, mixed, f"case\ny\n1\n{boundary}\nfirst/seed.wfn\n*\n")
-    assert "File not found: " + boundary in log, log
-    for answers, label in (("case\ny\n1\n", "Saved wavefunction"), ("case\nn\ny\n", "Debug file"),
-                           ("case\nn\nn\n", "Summary file")):
-        result = subprocess.run([binary], cwd=mixed, input=answers + oversized + "\n", text=True,
+    for program, options, failure in (
+        (binary, {"previous_wfn": boundary}, "file not found: " + boundary),
+        (binary, {"previous_wfn": oversized}, "previous_wfn: path too long"),
+        (binary, {"new_add_method": "file", "new_add_wfn": oversized}, "new_add_wfn"),
+        (diagnostic(binary), {"new_add_method": "thomas-fermi", "debug_file": oversized}, "debug_file: path too long"),
+    ):
+        write_config(mixed, config("case", "wfn-estimator", **options))
+        result = subprocess.run([program], cwd=mixed, stdin=subprocess.DEVNULL, text=True,
                                 capture_output=True, timeout=10, check=False)
-        assert result.returncode != 0 and f"{label} path is too long: 1025 bytes, capacity 1024" in result.stderr, result
+        assert result.returncode != 0 and failure in result.stderr, result
         assert sentinel.read_bytes() == b"unchanged"
     check_bad_inputs(binary, root / "finite")
     print("Rejected malformed saved-orbital streams before publishing initial orbitals")

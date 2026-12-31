@@ -6,7 +6,8 @@ program energy_levels_main
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: iostat_end, output_unit, real64
     use mixing_file_format, only: mixing_file, open_mixing_input, next_mixing_block, read_mixing_levels
-    use calculation_state_files, only: read_state_entry, resolve_mixing_file, lsj_label_path
+    use energy_input, only: read_state_entry, resolve_mixing_file
+    use calculation_state_files, only: lsj_label_path
     use run_timer, only: write_run_startup, write_timestamp
     use program_banners, only: energy_levels_startup
     implicit none (type, external)

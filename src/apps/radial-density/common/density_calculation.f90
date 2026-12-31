@@ -11,10 +11,10 @@ module density_calculation
     use eigenstate_expansions, only: csf_mixing_coefficients
     use selected_level_indices, only: active_level_count, active_level_indices
     use level_symmetry_metadata, only: level_two_j_plus_one, level_parity_signs
-    use debug_output_settings, only: matrix_element_screening_cutoff
+    use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
     use angular_symmetry_labels, only: format_j_label, parity_labels
     use run_report, only: stage_output
-    use density_parallel, only: density_fail, mpi_rank, sum_density, mpi_process_count
+    use density_parallel, only: density_fail, mpi_rank, collect_density, mpi_process_count
     use natural_orbitals, only: diagonalize_density, transform_radial_block
     use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
     use csf_quantum_queries, only: csf_occupation, csf_total_j_code, csf_parity_code
@@ -34,7 +34,7 @@ contains
         type(csf_progress_reporter) :: progress
 
         ! Local declarations
-        real(real64), allocatable :: density_by_level(:,:,:)
+        real(real64), allocatable :: density_by_level(:,:,:), total_density(:,:,:)
         real(real64) :: angular_coefficients(max_orbitals), density_contribution
         integer, allocatable :: csf_two_j_plus_one(:), csf_parity_signs(:)
         integer :: column_csf_index, row_csf_index, bra_orbital_index, ket_orbital_index, orbital_index, level_index, &
@@ -101,14 +101,12 @@ contains
                 end if
             end do
         end do
-        do level_index = 1,active_level_count
-            call sum_density(density_by_level(:,:,level_index))
-        end do
-        if (mpi_rank == 0) then
+        call collect_density(density_by_level, total_density)
+        if (allocated(total_density)) then
             ! Write the density in the original radial basis before rotating the large and small components.
             call report_csf_completion("Radial density", csf_count)
-            call write_density(density_report_path, density_by_level)
-            call make_natural_orbitals(natural_path, orbital_ordering, density_by_level)
+            call write_density(density_report_path, total_density)
+            call make_natural_orbitals(natural_path, orbital_ordering, total_density)
         end if
     end subroutine calculate_density
 

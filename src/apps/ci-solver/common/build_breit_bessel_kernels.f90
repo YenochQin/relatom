@@ -35,14 +35,12 @@ contains
     ! of actual evaluations of these functions.
     subroutine build_breit_bessel_kernels(orbital_a, orbital_b, rank_cache_slot, frequency_cache_slot, multipole_rank)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: orbital_index_radix
         use breit_bessel_workspace, only: breit_phi_minus_one, breit_psi_minus_one, breit_photon_wave_numbers
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state, only: working_tolerance, speed_of_light_au
         use radial_grid_state, only: radial_point_count, radial_grid
-        use orbital_csf_basis, only: orbital_energy_parameters, orbital_principal_n, orbital_symmetry_labels
+        use orbital_csf_basis, only: orbital_energy_parameters
         use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
         use breit_frequency_scale, only: transverse_photon_frequency_scale
         implicit none (type, external)
@@ -70,13 +68,6 @@ contains
             do cached_rank_slot = 1, 2
                 if (breit_bessel_kernel_keys(cached_rank_slot,cached_frequency_slot) /= packed_kernel_key) cycle
                 breit_bessel_kernel_keys(rank_cache_slot,frequency_cache_slot) = packed_kernel_key
-                if (rmcdhf_debug_flags(7)) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(93x,i2,a2,2x,i2,a2,2x,i2,2x,"(",i2,",",i2,")",2x,"(",i2,",",i2,")")') &
-                        orbital_principal_n(orbital_a), orbital_symmetry_labels(orbital_a), orbital_principal_n(orbital_b) &
-                        & , orbital_symmetry_labels(orbital_b), multipole_rank, &
-                        cached_rank_slot, cached_frequency_slot, rank_cache_slot, frequency_cache_slot
-                end if
                 breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = &
                     breit_phi_minus_one(cached_rank_slot,cached_frequency_slot, &
                     :radial_point_count)
@@ -86,12 +77,6 @@ contains
                 return
             end do
         end do
-        if (rmcdhf_debug_flags(7)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(93x,i2,a2,2x,i2,a2,2x,i2,2x,"New",6x,"(",i2,",",i2,")")') &
-                orbital_principal_n(orbital_a), orbital_symmetry_labels(orbital_a), orbital_principal_n(orbital_b), &
-                & orbital_symmetry_labels(orbital_b), multipole_rank, rank_cache_slot, frequency_cache_slot
-        end if
         breit_bessel_kernel_keys(rank_cache_slot,frequency_cache_slot) = packed_kernel_key
         if (photon_wave_number < epsi**2) then
             ! Normalized kernels minus one vanish in the zero-frequency limit.

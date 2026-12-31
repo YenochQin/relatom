@@ -17,18 +17,17 @@ OBJS = \
 	read_eol_average_options_mpi.o \
 	read_scf_options_mpi.o \
 	calculate_lagrange_multipliers_mpi.o \
-	scf_phase_probe_mpi.o \
 	improve_orbital_mpi.o \
 	update_scf_mixing_mpi.o \
 	load_csf_basis_data_mpi.o \
-	configure_debug_output.o \
-	configure_debug_output_mpi.o \
 	assemble_hamiltonian_block.o \
 	connect_mcp_files.o \
 	open_mixing_output.o \
 	diagonalize_hamiltonian_block_mpi.o \
 	solve_hamiltonian_blocks_mpi.o \
+	scf_agreement.o \
 	run_scf_iterations_mpi.o \
+	scf_input.o \
 	rmcdhf_mpi_main.o
 
 include ../common/legacy-rmcdhf.mk

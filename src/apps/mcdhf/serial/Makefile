@@ -9,7 +9,6 @@ OBJS = \
 	serial_mpi_context.o \
 	assemble_orbital_potential_coefficients.o \
 	load_csf_basis_data.o \
-	configure_debug_output.o \
 	assemble_hamiltonian_block.o \
 	build_exchange_radial_potential.o \
 	build_direct_radial_potential.o \
@@ -26,6 +25,7 @@ OBJS = \
 	update_scf_mixing.o \
 	improve_orbital.o \
 	run_scf_iterations.o \
+	scf_input.o \
 	rmcdhf_main.o
 
 include ../common/legacy-rmcdhf.mk

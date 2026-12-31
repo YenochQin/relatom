@@ -1,15 +1,16 @@
 ! Exercise the production selection-to-file path with a valid header and an unaddressable workspace.
 program ci_workspace_rejection
 #ifdef CI_MPI
-    use mpi_davidson, only: read_options => read_mpi_davidson_options
+    use mpi_application_config, only: load_config => load_mpi_config
+    use solver_dimensions, only: read_options => read_davidson_options
     use mpi_state, only: mpi_init, mpi_finalize, mpi_comm_rank, mpi_comm_size, mpi_comm_world, mpi_rank, mpi_process_count
     use open_mixing_output_mpi_interface, only: open_output => open_mixing_output_mpi
 #else
+    use application_config, only: load_config
     use solver_dimensions, only: read_options => read_davidson_options
     use open_mixing_output_interface, only: open_output => open_mixing_output
 #endif
     use solver_dimensions, only: davidson_options
-    use calculation_file_units, only: calculation_log_unit
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use atomic_calculation_state, only: electron_count
     use orbital_csf_basis, only: orbital_count
@@ -25,7 +26,7 @@ program ci_workspace_rejection
     call mpi_comm_rank(mpi_comm_world,mpi_rank,status)
     call mpi_comm_size(mpi_comm_world,mpi_process_count,status)
 #endif
-    open(newunit=calculation_log_unit,status="scratch",action="write")
+    call load_config("ci-solver")
     loaded_csf_basis_id = repeat("a",64)
     electron_count = 2
     orbital_count = 20

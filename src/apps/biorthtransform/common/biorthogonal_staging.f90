@@ -2,7 +2,8 @@ module biorthogonal_staging
     use iso_fortran_env, only: int32, int64, real64
     use biorthogonal_subshell_layout, only: max_biorthogonal_kappa_groups
     use biorthogonal_angular_cache, only: fail_cache_output
-    use memory_budget, only: checked_add,checked_product
+    use transfer_storage, only: start_storage, occupy, reclaim, spill_records, consume, staging_bytes
+    use memory_budget, only: checked_product
     use memory_settings, only: memory_policy, read_memory_policy
     implicit none (type, external)
     private
@@ -17,27 +18,18 @@ module biorthogonal_staging
     type(staging_buffer) :: buffers(max_biorthogonal_kappa_groups)
     integer :: capacity
     integer(int64), parameter :: row_bytes = 20
-    integer(int64), protected :: staging_bytes = 0
-    integer(int64), public, protected :: scratch_live=0,scratch_peak=0,scratch_written=0,staging_peak=0
     integer(int64) :: staging_limit
 contains
     integer function segment_capacity() result(n)
-        character(32) :: value
-        integer :: status
-        call get_environment_variable("RELATOM_BIORTH_BATCH",value,status=status)
-        n = 4096
-        if (status == 1) return
-        if (status /= 0 .or. verify(trim(value),"0123456789") /= 0) call fail_cache_output("Invalid RELATOM_BIORTH_BATCH")
-        read(value,*,iostat=status) n
-        if (status /= 0) call fail_cache_output("Invalid RELATOM_BIORTH_BATCH")
-        if (n < 1) call fail_cache_output("RELATOM_BIORTH_BATCH must be positive")
+        use application_config, only: cfg_int
+        n = cfg_int("batch_size",4096)
     end function
 
     subroutine begin_staging(groups,limit)
         integer(int64), optional, intent(in) :: limit
         integer, intent(in) :: groups
         type(memory_policy) :: policy
-        if (staging_bytes /= 0 .or. scratch_live /= 0) call fail_cache_output("Unconsumed biorthogonal records")
+        call start_storage()
         if (groups < 0 .or. groups > size(buffers)) call fail_cache_output("Invalid biorthogonal group count")
         if (present(limit)) then
             staging_limit = limit
@@ -45,9 +37,6 @@ contains
             policy = read_memory_policy("RELATOM_ANGULAR_SORT_MIB",.false.)
             staging_limit = policy%cap
         end if
-        scratch_written = 0
-        scratch_peak = 0
-        staging_peak = 0
         capacity = segment_capacity()
         ! Empty groups never allocate. With less than one slot per group,
         ! charge a single slot only to the groups that receive records.
@@ -65,8 +54,7 @@ contains
                     call fail_cache_output("Insufficient biorthogonal staging budget")
                 allocate(buf%bra(capacity),buf%ket(capacity),buf%label(capacity),buf%weight(capacity),stat=status)
                 if (status /= 0) call fail_cache_output("Cannot allocate biorthogonal staging",status)
-                staging_bytes = staging_bytes + row_bytes*capacity
-                staging_peak = max(staging_peak,staging_bytes)
+                call occupy(row_bytes*capacity)
             end if
             if (buf%used == capacity) call spill(buf)
             buf%used = buf%used + 1
@@ -91,10 +79,7 @@ contains
         end if
         write(buf%unit,iostat=status,iomsg=message) buf%bra(:n),buf%ket(:n),buf%label(:n),buf%weight(:n)
         if (status /= 0) call fail_cache_output("Write spill: "//message,status)
-        scratch_live = checked_add(scratch_live,row_bytes*n)
-        scratch_written = checked_add(scratch_written,row_bytes*n)
-        if (min(scratch_live,scratch_written)<0) call fail_cache_output("Biorthogonal scratch size overflow")
-        scratch_peak = max(scratch_peak,scratch_live)
+        call spill_records(row_bytes*n)
         buf%spilled = buf%spilled+n
         buf%used = 0
     end subroutine
@@ -102,7 +87,7 @@ contains
     subroutine release_buffer(buf)
         type(staging_buffer), intent(inout) :: buf
         deallocate(buf%bra,buf%ket,buf%label,buf%weight)
-        staging_bytes = staging_bytes-row_bytes*capacity
+        call reclaim(row_bytes*capacity)
     end subroutine
 
     subroutine drain_staging()
@@ -134,8 +119,7 @@ contains
                 end do
                 close(buf%unit,iostat=status,iomsg=message)
                 if (status /= 0) call fail_cache_output("Close spill: "//message,status)
-                scratch_live = scratch_live-checked_product(row_bytes,buf%spilled)
-                if (scratch_live < 0) call fail_cache_output("Biorthogonal scratch accounting")
+                call consume(checked_product(row_bytes,buf%spilled))
                 buf%unit = -1
             end if
             if (buf%used > 0) then

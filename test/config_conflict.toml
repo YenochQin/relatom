@@ -1,0 +1,6 @@
+conf = "conflict"
+[mcdhf]
+levels_by_block = ["1"]
+varied_orbitals = "4s"
+default_settings = true
+grid.transformed_grid_step = 0.04

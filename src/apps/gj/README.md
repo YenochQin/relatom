@@ -8,11 +8,11 @@
 程序读取 `nucleus.nml`、`name_desc.parquet`、`name_header.toml`、`name.wfn` 和混合系数文件。
 MCDHF 模式读取 `name.mix` 并写出 `name.gj`，CI 模式读取 `name.cimix` 并写出 `name.cigj`。
 读取混合系数时，程序按已加载的 CSF 基组检查电子数、轨道数、CSF 数、块边界、J 和宇称。每块可选择部分根并改变存储顺序，根编号须在块内唯一。
-`gj_mpi` 支持交互输入，也可从命令行接收状态名及 `--nonci` 或 `--ci`。
+两版均从[单层配置](../../../manual/config.md)读取 `conf` 和 `[gj]` 的 `source`，后者取 `"mcdhf"` 或 `"ci"`。
 
 [RHFS 程序](../hyperfine/README.md) · [Landé 因子计算流程](../../../docs/implemented/design-0027-rhfs-lande-g.md) · [LS 极限、Ni I 与 MPI 实测](../../../docs/reviews/evidence-0029-lande-g-factors.md)
 
-在 `[Landé g factors]` 核对计算进度，在 `[Output]` 查找 `.gj` 或 `.cigj`。交互式 `gj_mpi` 选择非默认设置会告警并提前返回 0，不生成结果。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+在 `[Landé g factors]` 核对计算进度，在 `[Output]` 查找 `.gj` 或 `.cigj`。`gj_mpi` 拒绝非默认设置并以非零状态退出。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 计算流程
 
@@ -30,8 +30,8 @@ MCDHF 模式读取 `name.mix` 并写出 `name.gj`，CI 模式读取 `name.cimix`
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`gj.f90`](serial/gj.f90) | 交互选择状态与 MCDHF／CI 混合文件，加载 CSF、核和径向轨道。计算所选本征态的两个磁矩期望值并输出。 |
-| [`gj_mpi.f90`](mpi/gj_mpi.f90) | rank 0 解析命令行或交互输入并广播状态，集体载入 CSF。各 rank 读取径向和混合数据，归约两个期望值，由 rank 0 写报告。 |
+| [`gj.f90`](serial/gj.f90) | 从配置取得状态与 MCDHF／CI 混合文件，加载 CSF、核和径向轨道。计算所选本征态的两个磁矩期望值并输出。 |
+| [`gj_mpi.f90`](mpi/gj_mpi.f90) | rank 0 解析命令行或配置并广播状态，集体载入 CSF。各 rank 读取径向和混合数据，归约两个期望值，由 rank 0 写报告。 |
 
 ### 性质与后处理
 

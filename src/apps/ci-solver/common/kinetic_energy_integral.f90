@@ -15,7 +15,7 @@ contains
         use radial_integral_cache, only: grow_radial_integral_cache
         use kinetic_energy_integral_table, only: first_kinetic_integral_lookup, kinetic_integral_indices, &
             kinetic_integral_capacity, kinetic_integral_count, kinetic_integral_values
-        use one_electron_radial_integral, only: integrate_one_electron_radial
+        use radial_operations, only: integrate_one_electron_radial
         implicit none (type, external)
 
         ! Arguments

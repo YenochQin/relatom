@@ -1,0 +1,106 @@
+# Schema fixture only. No calculation files are required by --check-config.
+conf = "as2"
+
+[spin-angular]
+zero_first = true
+
+[wfn-estimator]
+previous_wfn = "previous file.wfn"
+new_add_method = "file"
+new_add_wfn = "extra.wfn"
+allow_hydrogenic_fallback = true
+[[wfn-estimator.revisions]]
+orbitals = "4p-"
+new_add_method = "shifted-hydrogenic"
+z_shift = -0.25
+screening_constants = [2.0]
+[[wfn-estimator.revisions]]
+orbitals = "4s"
+new_add_method = "thomas-fermi"
+
+[mcdhf]
+levels_by_block = [
+    "1-2,5", "2",
+]
+level_weighting = "user"
+level_weights = [1.0, 2.0, 4.0, 1.0]
+varied_orbitals = "4p,4s,4p-"
+spectroscopic_orbitals = ["4s"]
+extra_updates = 4
+stopping_mode = "joint2"
+orbital_damping = "fixed=0.25"
+radial_methods = ["", "4s", "", "4p-"]
+orbital_damping_factor = -0.5
+damping_orbitals = "4s"
+mixing_damping_factors = [0.1, 0.2, 0.3, 0.4]
+enforce_orbital_orthogonality = false
+orthogonalization_order = 2
+grid.transformed_grid_step = 0.03125
+
+[ci-solver]
+levels_by_block = ["1-2,5","2"]
+breit = true
+transverse_photon_frequency_scale = 1e-6
+vacuum_polarization = true
+self_energy = true
+self_energy_max_n = 3
+save_matrix_source = true
+
+[jj2lsj]
+source = "ci"
+all_levels = false
+levels_by_block = ["2", ""]
+max_omitted_percent = 0.0
+
+[hyperfine]
+source = "ci"
+
+[isotope]
+source = "mcdhf"
+higher_order_field_shift = true
+save_angular_cache = true
+
+[gj]
+source = "mcdhf"
+
+[radial-density]
+source = "ci"
+order = 1
+
+[biorthtransform]
+source = "ci"
+final_state = "lower"
+initial_two_j = [0,2]
+final_two_j = [2]
+
+[transition]
+source = "ci"
+final_state = "lower"
+multipoles = ["E1","M1","E2"]
+m1_different_j = true
+
+[isotope-line-shift]
+source = "ci"
+lower_state = "lower"
+fitted_factors = false
+report_mode = "para"
+
+[wavefunction-quality]
+input_dir = "."
+output_dir = "inspection"
+
+[wfn-merge]
+mode = "merge"
+base = "parent.wfn"
+header = "as2_header.toml"
+output = "merged.wfn"
+report_dir = "report"
+sources = [{path = "extra.wfn", map = "7s=12s"}]
+
+[nucleus]
+nuclear_charge = 1.0
+nuclear_mass_number = 0
+nuclear_mass_u = 0.0
+nuclear_spin = 0.0
+nuclear_magnetic_dipole_moment = 0.0
+nuclear_electric_quadrupole_moment = 0.0

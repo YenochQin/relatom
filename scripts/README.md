@@ -10,11 +10,16 @@
 
 当前生产 CSF 输入与构建方式见[原生描述符说明](../docs/implemented/design-0001-native-csf-descriptors.md)。
 计算程序直接链接 Rust reader，不调用下列开发/对照脚本。
+串行和 MPI 比较默认只记录外部墙钟与文件核验结果。采集阶段计时时传入
+[诊断程序](../src/apps/spin-angular/README.md#正式运行与诊断)，串行按需选
+`--reference-timings`、`--candidate-timings`，MPI 选 `--timings`。
+串行候选的缓存统计与候选计时一同启用，单独设置缓存容量不会请求报告。
+诊断程序使用独立源码和相同的角系数算法。在独立计算目录使用[单层配置](../manual/config.md)并核对 `conf`、分区和父层复用选择。
 
 - [compare_rangular_versions.py](compare_rangular_versions.py) 比较默认和显式描述符路径及不同程序版本；
-  两个程序都读取 `--descriptors` 与 `--header` 指定的 V3 文件对。
+  串行对照可用 `--config FILE` 指定 `conf = "csfs"` 的配置，默认生成全相互作用的 `relatom.toml`。对照脚本用 `--descriptors` 与 `--header` 选定 V3 文件对，计算程序只从本层 TOML 取参数。
 - [compare_rangular_mpi_inputs.py](compare_rangular_mpi_inputs.py) 对照同一 MPI 程序的默认/显式原生输入，
-  要求 `--descriptors`、`--header`；保留逐 rank 计时和自旋角系数哈希。
+  要求 `--descriptors`、`--header`；保留自旋角系数哈希，可选逐 rank 计时。
 - [verify_csf_descriptors.py](verify_csf_descriptors.py) 调用不安装的测试 oracle，核对原文本与原生数组。
 - [旧 GCSDESC1 转换器](archive/prepare_csf_descriptors.py) 已归档，仅服务历史格式夹具；当前程序拒绝其输出。
 
@@ -23,10 +28,10 @@
 [spin_angular_compare.py](spin_angular_compare.py)。只读取 `ANG-CSFS` 串行
 `.spin-angular` 主文件与平铺 MPI 分片，以及 JSON 全局 rank 路径映射；不运行原子计算。
 `export` 输出原序贡献与结构/通道标记，`compare` 分别报告逐片原序和全局物理比较。
-- [verify_angular_records.py](verify_angular_records.py) 读取 `spin-angular`/`spin-angular_mpi` 的
+- [verify_angular_records.py](verify_angular_records.py) 读取 `spin-angular_diag`/`spin-angular_mpi_diag` 的
   `--presort-records` 发射记录，独立重建标签和稀疏位置，与正式分片核对内容、原始位、重复键计数和发射顺序。
 - [capture_angular_baseline.py](capture_angular_baseline.py) 按 JSON 规范收集基准提交、构建/二进制摘要、
-  输入和串行、MPI 单 rank 与多 rank 的 `ANG-CSFS` 样本，写出带 SHA256SUMS 的新归档目录；不运行计算。
+  输入（`inputs.config` 指向 `relatom.toml`）和串行、MPI 单 rank 与多 rank 的 `ANG-CSFS` 样本，写出带 SHA256SUMS 的新归档目录；不运行计算。
 - [analyze_angular_profile.py](analyze_angular_profile.py) 归一化生成器阶段计时、求解器 trace/串行 profile
   和 `sample_rmcdhf_mpi.py` 的 `/proc` 样本，分开报告应用字节、进程 I/O 计数、设备字节和页缓存。
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
@@ -193,7 +198,7 @@ set python_bin (path normalize "$PWD/../relatom-workflows/.venv/bin/python")
 ## 内存诊断与部署
 
 [自适应内存管理](../docs/implemented/design-0048-adaptive-memory-management.md) 的诊断沿用现有计时 CSV。
-六个程序均接受 `RELATOM_MEMORY_REPORT=off|summary|detail`，未设置时关闭。MPI 各 rank 需使用相同设置。
+对应的[独立诊断程序](../src/diagnostics/README.md)接受 `RELATOM_MEMORY_REPORT=off|summary|detail`，未设置时关闭。MPI 各 rank 需使用相同设置。
 Linux 单节点上，未设置 `RELATOM_MEMORY_POLICY` 时，串行和 MPI 的角系数排序与 MCDHF 收缩缓存均按 `auto` 工作。
 求解器默认检查尺寸，开启报告可查看估算。显式指定 `auto` 或 `fixed` 还会让 MCDHF 和 CI 求解器在已知预算不足时提前停止。
 `report` 恢复旧排序与缓存策略。上限可分别用 `RELATOM_ANGULAR_SORT_MIB` 和 `RELATOM_CONTRACTION_MIB` 约束。
@@ -204,7 +209,7 @@ Linux 单节点上，未设置 `RELATOM_MEMORY_POLICY` 时，串行和 MPI 的�
 begin
     # 如已导出 RELATOM_MEMORY_POLICY，请在未设置该变量的环境中采集默认策略。
     set -lx RELATOM_MEMORY_REPORT detail
-    # 在这里调用已有的作业脚本，将标准错误单独保存到 memory.log
+    "$RELATOM_BIN_DIR/diagnostics/spin-angular_diag" 2> memory.log
 end
 ```
 
@@ -291,8 +296,8 @@ end
 
 ## 跨基组 LBL 角系数复用
 
-同一次 `csfs-split` 的相邻层可以使用[生产入口的交互复用](../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)。
-要求全相互作用、相同进程布局、相邻描述符和上一层的 `ANG-CSFS` 分片。第一层选择 `n`，下一层选择 `y`。
+同一次 `csfs-split` 的相邻层可以使用[生产入口的分层复用](../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)。
+要求全相互作用、相同进程布局、相邻描述符和上一层的 `ANG-CSFS` 分片。第一层设 `reuse = false`，下一层设 `reuse = true`。
 旧的 `--save-lbl-source` 和 `--lbl-reuse` 选项已移除。
 
 [离线前缀工具](prepare_lbl_angular.py) 仍可用 `rcsfs match-csfs` 对照描述符并导出前缀供诊断。
@@ -301,15 +306,27 @@ end
 
 ## 固定轨道的 RCI 子矩阵复用
 
-`ci-solver` 和 `ci-solver_mpi` 可在两次固定轨道、全相互作用的 RCI 计算间复用共同 CSF 的主子矩阵。支持 Dirac–Coulomb、Breit、真空极化、正常与比质量位移，以及写入矩阵对角元的自能。源层使用 `--save-matrix-source`，正常完成冷启动后，每个普通 `.restart` 文件旁会出现 `.restart.source`。它记录基组、生成批次、rank 布局、筛选阈值、工作精度及分片 SHA-256。rank 0 的完成记录还绑定最终 `.cimix` 的 SHA-256。带修正的冷启动还写出 `.restart.settings`，记录各块的满壳层分类及实际逐轨道自能积分，其 SHA-256 写入完成记录。准备程序要求全部源分片及其配套文件。
+`ci-solver` 和 `ci-solver_mpi` 可在两次固定轨道、全相互作用的 RCI 计算间复用共同 CSF 的主子矩阵。支持 Dirac–Coulomb、Breit、真空极化、正常与比质量位移，以及写入矩阵对角元的自能。源层使用 `[ci-solver]` 中的 `save_matrix_source = true`，正常完成冷启动后，每个普通 `.restart` 文件旁会出现 `.restart.source`。它记录基组、生成批次、rank 布局、筛选阈值、工作精度及分片 SHA-256。rank 0 的完成记录还绑定最终 `.cimix` 的 SHA-256。带修正的冷启动还写出 `.restart.settings`，记录各块的满壳层分类及实际逐轨道自能积分，其 SHA-256 写入完成记录。准备程序要求全部源分片及其配套文件。
 
 重启文件使用 8 字节签名（串行 `RCI-SERL`，MPI `RCI-DIST`）和无长度标记的 Stream 布局。旧分片不能作为新来源，需用新求解器冷算并重新封存。准备器核对源分片的基组、自能截止和共同运行标识。核验签名与运行标识一致后，跨作业物理头摘要统一按 `RCI-SERL` 和全零运行标识计算，允许串行与 MPI 之间准备共同矩阵。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。
 
 以下纯 Coulomb 串行示例从计算目录运行。两个单块算例各自已有 `case_desc.parquet`、`case_header.toml`、`case.wfn` 和 `nucleus.nml`，并选取第一根。`suite`、`tools_root` 分别指向 RelAtom 和 RelAtom Workflows 的源码目录，两个有绑定的 NPY 来自同一全池。
 
+将以下内容写入 `previous/relatom.toml`。将同一份输入放入 `next/relatom.toml`，把最后一项换成 `reuse_matrix = "../rci-common"`。
+
+```toml
+conf = "case"
+[ci-solver]
+levels_by_block = ["1"]
+breit = false
+vacuum_polarization = false
+self_energy = false
+save_matrix_source = true
+```
+
 ```fish
 pushd previous
-printf '%s\n' y case n n n n n n 1 | ci-solver --save-matrix-source
+ci-solver
 popd
 
 env PYTHONPATH="$tools_root" "$tools_root/.venv/bin/python" "$suite/scripts/prepare_rci_matrix.py" \
@@ -320,12 +337,12 @@ env PYTHONPATH="$tools_root" "$tools_root/.venv/bin/python" "$suite/scripts/prep
     --target-indices next/case_sampled_idxs.npy
 
 pushd next
-printf '%s\n' y case n n n n n n 1 | ci-solver --reuse-matrix ../rci-common
+ci-solver
 popd
 ```
 
 - **匹配与准备。** `--pool` 路径调用 Tools 的 `match_sampled_rounds` 校验两个 NPY、伴随 JSON 和实际描述符行。独立生成的基组可省略三个全池参数，程序调用 `rcsfs match-csfs` 做精确匹配。若两侧为带 `[lbl]` 的相邻拆分层，程序直接使用已验证的前缀映射。重复对称块可用 `--block 旧块=新块` 显式对应。两轮须有相同的有序 core、peel 轨道表。准备程序逐行校验源矩阵，按目标块和下三角坐标重排稀疏项，只保存两端都留用的元素。完整数据和 `provenance.json` 一起发布到新目录。[准备程序](prepare_rci_matrix.py)
-- **计算与续算。** 目标作业使用自己的实际输入。准备程序根据源头记录构造预期目标头，仅替换基组身份、块数及全相互作用的逐块行数。目标比较自己刚写出的头摘要，核对核势、光速、网格、有效径向轨道 P/Q 等记录，并核对数值阈值。每个 rank 按块分两行打印 `reused_pairs` 和 `computed_pairs`。解析时按块号和 rank 配对。普通 RCI 装配写出目标稀疏行、重新累计能量位移并求解所选根。随后可从目标的标准重启文件续算；目标冷启动同时加 `--save-matrix-source` 可供下一轮使用。
+- **计算与续算。** 目标作业使用自己的实际输入。准备程序根据源头记录构造预期目标头，仅替换基组身份、块数及全相互作用的逐块行数。目标比较自己刚写出的头摘要，核对核势、光速、网格、有效径向轨道 P/Q 等记录，并核对数值阈值。每个 rank 按块分两行打印 `reused_pairs` 和 `computed_pairs`。解析时按块号和 rank 配对。普通 RCI 装配写出目标稀疏行、重新累计能量位移并求解所选根。随后可从目标的标准重启文件续算；目标冷启动同时加 `[ci-solver]` 中的 `save_matrix_source = true` 可供下一轮使用。
 - **MPI 与回退。** MPI 源向 `--source-restart` 传入所有 rank 的文件，例如 `previous/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 RelAtom 的小端 `RCI-SERL` 和 `RCI-DIST` 重启文件（4 字节整数、binary64 数值）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
 
 带修正的两轮计算使用相同的物理选项。目标先校验实际核质量、横向光子频率比例、算符、网格及径向头记录，再逐块核对满壳层掩码、自能最大主量子数及逐轨道积分。分类发生变化的块全量重算。分类相同时，Breit 块的第一个对角元仍走内核，为本轮生成独立的闭壳层位移。旧稀疏行中的对角元已经含自能，复用时保留原值；新增对角元加上本轮自能。输出中的 `reused_pairs` 统计实际跳过的候选对。
@@ -342,6 +359,11 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
     --source-restart mpi_tmp/*/case.rci.rank*.restart
 ```
 
+## 续算与固定输入对照
+
+- [串行 CI 续算](accept_rci_serial_restart.py)从算例的 `cold/relatom.toml` 和 `restart/relatom.toml` 分别读取两阶段配置。`case.json` 的 `sha256` 应含这两个文件的摘要，状态名须一致，续算阶段设置 `restart = true`。
+- [AS6 势函数对照](run_as6_potential.py)默认使用 `mcdhf_mpi_diag` 和[冻结配置](windowed_as6_177.toml)。脚本保留 `relatom.toml` 的冻结副本，将索引和跟踪设置写入 `profile.toml`，用 `-c profile.toml` 运行。脚本参数 `--config FILE` 可指定内容一致的副本。旧报告仍按原始输入摘要校验。
+
 ## 批量修改 RelAtom 径向网格
 
 `patch_grasp_grid.py` 根据脚本文件的实际位置找到与 `scripts/` 同级的 `src/`。
@@ -353,7 +375,7 @@ python "$suite/scripts/prepare_rci_matrix.py" verify-source \
 
 脚本使用 Python 3.11 或以上版本的标准库。本工作区使用 `relatom-workflows/.venv`。
 每组参数使用独立的 RelAtom 源码副本。修改完成后，按[构建说明](../README_ZH.md)全量重编译
-所有实际使用的串行和 MPI 程序。交互输入和RCI 续算文件 可覆盖新默认网格，
+所有实际使用的串行和 MPI 程序。`relatom.toml` 和 RCI 续算文件可覆盖新默认网格，
 `GRASP_COUNT_ACCY` 可覆盖工作容差。数值收敛须通过独立计算验证。
 见[容量和默认值](../docs/implemented/design-0003-shared-grid-parameters.md)及[网格实验方案](../docs/plans/plan-0001-radial-grid-validation.md)。
 
@@ -400,8 +422,8 @@ nnnp = 1990
 | `--accy` / `accy` | 工作容差，包括两个 RCI 续算入口。设为 0 时使用 `transformed_grid_step**6`。 |
 
 脚本检查登记的网格入口、串行与 MPI 共用的 RCI 续算容差赋值和六项共享容量的转导，并扫描整个 `src/`，
-发现未知网格初始化或重复的容量定义时退出。显式设置 H（包括点核 H）或 ACCY 时，
-脚本在 RMCDHF 的 ACCY 交互提示前同步容差。
+发现未知网格初始化或重复的容量定义时退出。MCDHF 在应用网格设置后读取 `working_tolerance`。
+脚本只修改默认值，`relatom.toml` 的显式容差仍然优先。
 
 ### 扩容并固定有限核默认点数
 

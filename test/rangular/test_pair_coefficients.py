@@ -5,31 +5,33 @@ from __future__ import annotations
 import argparse
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
 import spin_angular_compare
+from relatom_config import angular, write_config
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 
 KEYORB = 215
 CUTOFFS = [1, 2, 1, 1]
 
 
-def generate(directory: Path, command: list[str], descriptor: Path, answers: str) -> spin_angular_compare.Dataset:
+def generate(directory: Path, command: list[str], descriptor: Path, zero_first: bool) -> spin_angular_compare.Dataset:
     directory.mkdir()
+    write_config(directory, angular(zero_first=zero_first, csf_descriptors=descriptor))
     env = os.environ | {
         "MPI_TMP": str(directory), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
         "OMPI_ALLOW_RUN_AS_ROOT": "1", "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM": "1",
         "OMPI_MCA_rmaps_base_oversubscribe": "1",
     }
     result = subprocess.run(
-        [*command, "--csf-descriptors", str(descriptor)], cwd=directory,
-        input=f"case\n{answers}", text=True, capture_output=True, env=env, timeout=45, check=False,
+        command, cwd=directory,
+        stdin=subprocess.DEVNULL, text=True, capture_output=True, env=env, timeout=45, check=False,
     )
     assert result.returncode == 0 and "Calculation Completed :" in result.stdout, result.stdout + result.stderr
     return spin_angular_compare.Dataset(directory)
@@ -105,16 +107,15 @@ def run(root: Path, args: argparse.Namespace) -> None:
         root / "input", ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], blocks,
         zero_order_counts=CUTOFFS,
     )
-    cutoffs = "".join(f"{cutoff}\n" for cutoff in CUTOFFS)
-    full = generate(root / "full-serial", [str(args.serial)], descriptor, "y\n")
-    first_order = generate(root / "first-order-serial", [str(args.serial)], descriptor, "n\n" + cutoffs)
+    full = generate(root / "full-serial", [str(args.serial)], descriptor, False)
+    first_order = generate(root / "first-order-serial", [str(args.serial)], descriptor, True)
     validate_restriction(full, first_order)
-    for mode, reference, mpi_answer in (("full", full, "n\nn\n"), ("first-order", first_order, "y\n")):
+    for mode, reference, restricted in (("full", full, False), ("first-order", first_order, True)):
         assert reference.ncfs == tuple(map(len, blocks))
         validate_phases(reference)
         for ranks in (1, 2, 4):
             command = [str(args.mpiexec), args.numproc_flag, str(ranks), str(args.mpi)]
-            candidate = generate(root / f"{mode}-mpi-{ranks}", command, descriptor, mpi_answer)
+            candidate = generate(root / f"{mode}-mpi-{ranks}", command, descriptor, restricted)
             assert len(candidate.shards) == ranks
             if ranks == 4:
                 assert sum(not shard.blocks[3].rows.size for shard in candidate.shards) == 3

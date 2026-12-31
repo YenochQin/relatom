@@ -10,10 +10,17 @@ import struct
 import tempfile
 from pathlib import Path
 
+from angular_scf_case import angular_case, estimate_command
 from compare_windowed import compare_shard, without_generation
+from relatom_config import angular, diagnostic
 from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS
 from test_rmcdhf_mcp_paths import (
-    ANSWERS, MAX_BATCH_RECORDS, check_group_sums, check_root_energies, density_environment, execute, expect_replay,
+    MAX_BATCH_RECORDS,
+    check_group_sums,
+    check_root_energies,
+    density_environment,
+    execute,
+    expect_replay,
     make_basis,
 )
 
@@ -21,22 +28,20 @@ from test_rmcdhf_mcp_paths import (
 def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
     template = root / "inputs"
     make_basis(template)
-    execute([str(binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="orbitals")
+    execute(estimate_command(binaries, template), template, name="orbitals")
     launcher = [mpiexec, "-n", "2"] if mpiexec else []
     suffix = "_mpi" if mpiexec else ""
     generator = [*launcher, str(binaries / f"spin-angular{suffix}")]
     solver = [*launcher, str(binaries / f"mcdhf{suffix}")]
-    answers = "case\nn\nn\n" if mpiexec else "case\ny\n"
+    observed = [*launcher, str(diagnostic(solver[-1]))]
     shards = ["mpi_000.spin-angular", "mpi_001.spin-angular"] if mpiexec else ["case.spin-angular"]
     traces = ["000/case.spin-angular.bits", "001/case.spin-angular.bits"] if mpiexec else ["case.spin-angular.bits"]
     baseline: dict[str, bytes] = {}
     for power in (None, 1, 20, 23):
         source = shutil.copytree(template, root / f"source-{power}")
-        env = density_environment()
-        env.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
-        if power:
-            env["RELATOM_ANGULAR_WINDOW_POWER"] = str(power)
-        execute(generator, source, answers, name="angular", environment=env)
+        plan = angular(window_power=power) if power else angular()
+        execute(generator, source, plan, name="angular", environment=density_environment())
+        (source / "relatom.toml").write_text(angular_case(), encoding="utf-8")
         for shard in shards:
             path = source / shard
             reference = root / "source-None" / shard
@@ -57,14 +62,13 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
             if budget == "0" and power == 20:
                 continue
             work = shutil.copytree(source, root / f"solve-{power}-{mode}-{budget}")
-            env = density_environment(mode, budget)
-            env.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
+            env = density_environment(budget)
+            settings = angular_case() + (f'density_mode="{mode}"\n' if mode else "")
             env.pop("RELATOM_POTENTIAL_PROFILE", None)
-            env.pop("RELATOM_POTENTIAL_INDEX", None)
             requested = {(1, "block"): "scan", (20, "block"): "lookup", (23, "block"): "bitmap",
                          (1, "direct"): "both"}.get((power, mode))
             if requested and budget != "0":
-                env["RELATOM_POTENTIAL_INDEX"] = requested
+                settings += f'potential_index="{requested}"\n'
                 env["RELATOM_POTENTIAL_PROFILE"] = "counts"
             elif power is None and budget == "64":
                 # Check the effective default through the same CSV as explicit modes.
@@ -74,8 +78,8 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
             if mpiexec:
                 batch = ["--spin-angular-trace"]
                 if power in (1, 23):
-                    batch.append(f"--spin-angular-read-batch={1 if power == 1 else MAX_BATCH_RECORDS}")
-            log = execute([*solver, "--spin-angular-verify", *batch], work, ANSWERS, name="scf", environment=env)
+                    settings += f"spin_angular_read_batch={1 if power == 1 else MAX_BATCH_RECORDS}\n"
+            log = execute([*observed, "--spin-angular-verify", *batch], work, settings, name="scf", environment=env)
             if not mpiexec:
                 with (work / "solver.csv").open(newline="") as stream:
                     timings = list(csv.DictReader(stream))
@@ -116,17 +120,15 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
         with (old / name).open("r+b") as stream:
             stream.seek(84)
             stream.write(struct.pack("<i", 1))
-    execute(solver, old, ANSWERS, name="reject-global", failure="Global CSC is no longer supported")
+    execute(solver, old, name="reject-global", failure="Global CSC is no longer supported")
     if not mpiexec:
-        for variable, error in (("RELATOM_POTENTIAL_INDEX", "Expected scan, lookup, bitmap or both"),
-                                ("RELATOM_POTENTIAL_PROFILE", "Expected off, counts, first or timing")):
-            invalid_work = shutil.copytree(root / "source-None", root / variable)
-            env = density_environment()
-            env.pop("RELATOM_POTENTIAL_INDEX", None)
-            env.pop("RELATOM_POTENTIAL_PROFILE", None)
-            env[variable] = "invalid"
-            execute([*solver, "--timings", "solver.csv"], invalid_work, ANSWERS,
-                    name="invalid-setting", failure=error, environment=env)
+        invalid_work = shutil.copytree(root / "source-None", root / "invalid-index")
+        execute(solver, invalid_work, angular_case() + 'potential_index="invalid"\n',
+                name="invalid-index", failure="potential_index")
+        env = density_environment()
+        env["RELATOM_POTENTIAL_PROFILE"] = "invalid"
+        execute([*observed, "--timings", "solver.csv"], invalid_work, angular_case(),
+                name="invalid-profile", failure="Expected off, counts, first or timing", environment=env)
     if mpiexec:
         for kind in ("generation", "order"):
             work = shutil.copytree(root / "source-1", root / f"mixed-{kind}")
@@ -139,7 +141,7 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
                 struct.pack_into("<q", data, 104, other)
                 struct.pack_into("<q", data, len(data) - 16, other)
             path.write_bytes(data)
-            execute(solver, work, ANSWERS, name="reject", failure="inconsistent spin-angular shard")
+            execute(solver, work, name="reject", failure="inconsistent spin-angular shard")
     else:
         work = shutil.copytree(root / "source-1", root / "corrupt")
         shard = work / shards[0]
@@ -150,11 +152,9 @@ def run(root: Path, binaries: Path, mpiexec: str | None) -> None:
         assert block["group_count"] > 0
         struct.pack_into("<i", data, slot_offset, 0)
         shard.write_bytes(data)
-        execute(solver, work, ANSWERS, name="rejected", failure="Invalid slot")
-        for invalid in ("0", "24", "x"):
-            env = density_environment()
-            env["RELATOM_ANGULAR_WINDOW_POWER"] = invalid
-            execute(generator, work, answers, name=f"power-{invalid}", environment=env, failure="Expected 1 through 23")
+        execute(solver, work, name="rejected", failure="Invalid slot")
+        for invalid in (0, 24, "x"):
+            execute(generator, work, angular(window_power=invalid), name=f"power-{invalid}", failure="window_power")
             assert shard.read_bytes() == data
 
 

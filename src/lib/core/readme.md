@@ -11,14 +11,13 @@
 `report = report_for_rank(mpi_rank, mpi_process_count)` 初始化。报告对象不调用 MPI，不读 stdin，
 不打开文件。共享阶段、字段、结果、清单及默认诊断只由 rank 0 打印。
 
-以下片段假定调用方已确定状态名、格式化结果行并核实文件写出状态。
+配置段通过 [application_config](application_config.f90) 统一筛选和排版。若程序运行时才能确定选项值，在进入配置段前调用 `record_config` 更新显示值。其余阶段仍使用 `report%field`。
 
 ```fortran
-use run_report, only: terminal_report, stage_input, stage_checks
+use run_report, only: terminal_report, stage_configurations, stage_checks
 type(terminal_report) :: report
 
-call report%stage(stage_input)
-call report%field("State", state_name)
+call report%stage(stage_configurations)
 call report%stage(stage_checks)
 if (show_result) call report%result(result_row)
 call report%output("Summary", summary_path, written=summary_written)
@@ -38,7 +37,7 @@ call report%output("Summary", summary_path, written=summary_written)
 
 - 描述符读取器持有 V3 Rust 读取句柄。打开后读取轨道表和块目录，按块解码 CSF。Fortran 按每个 CSF 一列存放解码数据，闭核占据由轨道的 $2j+1$ 恢复。块读取失败时清空输出数组并关闭句柄。 [描述符读取器](csf_descriptor_reader.f90)
 - 核参数读取校验 `nucleus.nml` 的 `&isodata` 字段，再将核质量从 u 转为电子质量、Fermi 参数从 fm 转为 Bohr。零质量表示静止核，质量数为零选择点核。有限核的内部参数数组依次存放半密度半径和弥散度。 [核参数读取](nucleus_data_input.f90) · [核输入约定](../../apps/nucleus/README.md)
-- [二进制流写入器](binary_stream_writer.f90)统一字节缓冲、受检偏移、回填和[暂存发布](binary_stream_publish.f90)。各格式自行定义标签与载荷。[布局与恢复条件](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
+- [二进制流写入接口](binary_stream_writer.f90)由[共用写入器](binary_stream_output.f90)统一字节缓冲、受检偏移、回填和[暂存发布](binary_stream_publish.f90)。各格式自行定义标签与载荷。[布局与恢复条件](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
 - 径向流用 `RAD--WFN` 标识，轨道元数据之后依次存放共享网格及各轨道的 $P,Q$ 列，各列补齐到最长的轨道有效区间。ASF 混合流按块存放根号、能量及混合系数。每轮写到独立暂存，最后一块写完、关闭并核对字节数后原子发布 `CSF--MIX`。 [径向流](radial_wavefunction_format.f90) · [ASF 混合流](mixing_file_format.f90) · [二进制格式说明](../../../docs/reviews/evidence-0033-output-file-formats.md)
 
 ## 径向网格、导数和求积
@@ -412,7 +411,7 @@ $$
 
 ## 文本径向图的坐标
 
-[`radial_ascii_plot.f90`](radial_ascii_plot.f90) 先对两分量应用输入尺度，
+[`radial_ascii_plot.f90`](../../diagnostics/lib/core/radial_ascii_plot.f90) 先对两分量应用输入尺度，
 求参与绘图的合并最小值 $m$ 和最大值 $M$。有非零幅值跨度时，行缩放因子为
 $A=54/|M-m|$。如果 $m<0<M$，零基线行 $i_0$ 取 $4+A|m|$ 的 Fortran 整数截断值，
 否则 $i_0=1$。第 $i$ 个网格点上已缩放的分量 $F_i$ 对应

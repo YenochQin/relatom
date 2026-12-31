@@ -2,12 +2,14 @@
 module run_report
     use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
     use run_timer, only: write_run_stage
+    use application_config, only: report_config
     use terminal_output, only: write_field, write_line, rank_prefix
     implicit none (type, external)
     private
 
     ! Shared titles. Application-specific tables and compatibility records stay with their owners.
     character(*), parameter, public :: stage_input = "Input", stage_results = "Results", stage_output = "Output"
+    character(*), parameter, public :: stage_configurations = "configurations"
     character(*), parameter, public :: stage_initial_orbitals = "Initial orbitals"
     character(*), parameter, public :: stage_spin_angular = "Spin-angular coefficients"
     character(*), parameter, public :: stage_scf = "Self-consistent field iterations"
@@ -53,7 +55,11 @@ contains
         if (allocated(self%current_stage)) then
             if (self%current_stage == name) return
         end if
-        call write_run_stage(name)
+        if (name == stage_configurations) then
+            call report_config()
+        else
+            call write_run_stage(name)
+        end if
         self%current_stage = trim(name)
     end subroutine
 

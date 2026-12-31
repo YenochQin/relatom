@@ -1,7 +1,8 @@
 ! Check branch boundaries without forming any atomic matrix.
 program ci_storage_plan_test
     use iso_fortran_env, only: int64
-    use ci_storage_plan, only: ci_choice,choose_ci_storage,ci_restart_bytes
+    use ci_storage_plan, only: ci_choice,choose_ci_storage
+    use ci_profile, only: ci_restart_bytes
     use solver_memory, only: ci_direct,ci_disk,ci_sparse,ci_dense,local_packed_count
     implicit none (type,external)
     type(ci_choice) :: choice

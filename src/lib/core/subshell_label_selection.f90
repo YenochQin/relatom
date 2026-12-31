@@ -1,42 +1,21 @@
 ! Resolve a comma- or space-separated list of subshell labels and wildcards against the orbital basis.
 module subshell_label_selection
+    use application_config, only: config_error
     ! Module dependencies
     use integer_format, only: format_integer
-    use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
     ! Module interface
     private
-    public :: select_subshell_labels
+    public :: config_subshells
 contains
-    subroutine select_subshell_labels(matched_orbital_indices, matched_subshell_count)
-        ! Module dependencies
-        use calculation_file_units, only: calculation_log_unit, ensure_calculation_log
-        use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
-        implicit none (type, external)
-
-        ! Arguments
-        integer, intent(out) :: matched_subshell_count
-        integer, intent(inout) :: matched_orbital_indices(*)
-
-        ! Local declarations
-        logical :: retry_input
-        character(len=500) :: input_line
-
-        retry_input = .false.
-        do
-            if (retry_input) write (error_unit, *) " redo ..."
-            retry_input = .true.
-            matched_subshell_count = 0
-            call flush_answer_prompt()
-            read (*, "(A)") input_line
-            write (output_unit, "(a)") ""
-
-            call ensure_calculation_log()
-            write(calculation_log_unit,"(a)") trim(input_line)
-            if (parse_selection(input_line, matched_orbital_indices, matched_subshell_count)) exit
-        end do
-    end subroutine select_subshell_labels
+    subroutine config_subshells(key,text,indices,n)
+        character(*), intent(in) :: key,text
+        integer, intent(out) :: indices(*),n
+        n = 0
+        if (.not.parse_selection(text//" ",indices,n)) call config_error(key,"invalid subshell selection: "//text)
+        if (n==0 .and. text/="") call config_error(key,"empty selection")
+    end subroutine
 
     logical function parse_selection(input_line, matched_orbital_indices, matched_subshell_count) result(parsed)
         ! Module dependencies
@@ -57,6 +36,8 @@ contains
         character :: requested_orbital_letter, requested_spin_suffix, current_character, width_text*2, integer_format*5
 
         parsed = .false.
+        requested_principal_n = 0
+        requested_spin_suffix = " "
         token_start = 0
         do character_index = 1, len(input_line)
             current_character = input_line(character_index:character_index)
@@ -75,7 +56,7 @@ contains
                             if (.not.is_decimal_digit(input_line(orbital_index:orbital_index))) cycle
                             principal_digit_count = principal_digit_count + 1
                         end do
-                        if (principal_digit_count == 0) then
+                        if (principal_digit_count == 0 .or. principal_digit_count>9) then
                             write (error_unit, *) "parse_selection: Unable to interpret ", &
                                 "the principal quantum number;"
                             return
@@ -91,6 +72,7 @@ contains
                         end if
                         token_start = token_start + principal_digit_count
                     end if
+                    if (token_start>token_end .or. token_end-token_start>1) return
                     requested_orbital_letter = input_line(token_start:token_start)
                     if (requested_orbital_letter == "*") then
                         any_orbital_l = .true.

@@ -20,7 +20,7 @@ contains
         use eigenstate_expansions, only: csf_mixing_coefficients
         use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
         use angular_symmetry_labels, only: format_j_label, parity_labels
-        use mpi_state,           only: mpi_rank, mpi_process_count, mpi_comm_world
+        use mpi_state,           only: mpi_rank, mpi_process_count
         use isotope_properties, only: nuclear_spin
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count
         use selected_level_indices, only: active_level_indices, active_level_count

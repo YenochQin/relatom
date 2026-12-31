@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import filecmp
-import os
 import shutil
 import struct
 import subprocess
@@ -19,7 +18,6 @@ LIMIT = (1 << 21) - 1
 def run(probe: Path, work: Path, mode: str, error: str | None = None) -> None:
     result = subprocess.run(
         [probe, mode], cwd=work, text=True, capture_output=True, timeout=90,
-        env=os.environ | {"RELATOM_ANGULAR_WINDOW_POWER": "1", "RELATOM_DENSITY_MODE": "block"},
     )
     log = result.stdout + result.stderr
     if error is None:

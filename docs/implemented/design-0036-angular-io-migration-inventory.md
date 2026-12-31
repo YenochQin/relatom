@@ -1,5 +1,7 @@
 # 角系数生成、读取与迁移清单
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 2026-12-17 · Plan 0023-1 阶段 A 清点，依据 RelAtom `1e87f38` 及当日工作树。
 下文记录迁移前的文件名、路径发现、权限、暂存与恢复行为，供历史对照。
 后续迁移见[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md)。现行生成器和 MCDHF 读取器遵循 [ANG-CSFS 布局](design-0034-cache-restart-mcp-names.md#ang-csfs)。

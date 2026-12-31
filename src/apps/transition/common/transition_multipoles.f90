@@ -1,6 +1,6 @@
 ! One ordered list for input, selection, angular generation and reporting.
 module transition_multipoles
-    use input_error_handling, only: abort_input, read_input_record, flush_answer_prompt, fail_input_answer
+    use application_config, only: cfg_join, cfg_flag
     implicit none (type, external)
     private
     public :: multipole, requests, max_requests, read_requests, parse_requests, set_requests
@@ -13,7 +13,7 @@ module transition_multipoles
     end type
     type(multipole), allocatable, protected :: requests(:)
 contains
-    ! No options are prompted until every token, including the last one, is valid.
+    ! Validate all tokens before exposing the multipole count.
     subroutine parse_requests(record, codes, n)
         character(*), intent(in) :: record
         integer, intent(out) :: codes(max_requests), n
@@ -45,31 +45,13 @@ contains
         n = used
     end subroutine parse_requests
 
-    subroutine read_requests(codes, restrictions, n, abort_handler)
-        use iso_fortran_env, only: input_unit, output_unit, error_unit
-        use yes_no_input, only: read_yes_no
+    subroutine read_requests(codes, restrictions, n)
         integer, intent(out) :: codes(max_requests), restrictions(max_requests), n
-        procedure(abort_input), optional :: abort_handler
-        character(:), allocatable :: record
-        character(256) :: message
-        integer :: status, i
-
-        do
-            write(output_unit,*) "Enter the list of transition specifications"
-            write(output_unit,*) " e.g.,  E1,M2  or  E1 M2  or  E1;M2 :"
-            call flush_answer_prompt()
-            call read_input_record(input_unit,record,status,message)
-            if (status /= 0) call fail_input_answer(status,"transition specifications",abort_handler)
-            call parse_requests(record,codes,n)
-            if (n > 0) exit
-            write(error_unit,'(a)') "Enter E or M followed by one digit from 1 to 9. Reenter the list."
-        end do
+        call parse_requests(cfg_join("multipoles"),codes,n)
         restrictions = 0
-        do i = 1,n
-            if (codes(i) /= 1 .and. codes(i) /= 2) cycle
-            if (read_yes_no(merge("M1","E2",codes(i)==1)// &
-                " transitions only between levels with different J? (y/n)",abort_handler)) restrictions(i) = 1
-        end do
+        where (codes==1 .and. cfg_flag("m1_different_j")) restrictions = 1
+        where (codes==2 .and. cfg_flag("e2_different_j")) restrictions = 1
+        return
     end subroutine read_requests
 
     subroutine set_requests(codes, restrictions)

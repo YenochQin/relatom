@@ -162,7 +162,7 @@ contains
                         angular_coefficient = zero
                     end if
                 else if (total_occupation_difference == 2) then
-                    call calculate_scalar_transfer_coefficient(bra_csf_index,ket_csf_index,bra_shell_position, &
+                    call calculate_scalar_transfer_coefficient(bra_shell_position, &
                         & ket_shell_position,angular_coefficient)
 
                     ! For a transfer, return the T weight in slot 1 and the bra and ket orbital indices separately.

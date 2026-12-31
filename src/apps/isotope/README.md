@@ -9,8 +9,8 @@ Spectral lines from different isotopes display a small separation in energy, com
 
 In the [terminal report](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射), `[Isotope shifts]` shows progress.
 `[Output]` lists the factor report and only the caches written in this run.
-An interactive `isotope_mpi` run that rejects nondefault settings returns zero with a warning and no completion marker.
-For `isotope-line-shift`, check the sources, units and optional LSJ files in `[Input]`.
+Both executables read `[isotope]` from [relatom.toml](../../../manual/config.md) or the file selected with `-c FILE`. `isotope_mpi` rejects nondefault radial settings with a nonzero status.
+For `isotope-line-shift`, check the sources and active options in `[configurations]`.
 The line table goes to the `.fi` or `.cifi` file listed in `[Output]`.
 
 `isotope` is the serial program and `isotope_mpi` distributes the matrix-element
@@ -76,7 +76,7 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](common/configure_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
+| [`property_debug_output.f90`](../../diagnostics/lib/core/property_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
 | [`prepare_isotope_calculation.f90`](common/prepare_isotope_calculation.f90) | 程序入口读取同位素数据后，此过程通过径向设置生成网格、差分表和核势，再读取径向波函数供所有位移算符使用。 |
 | [`read_mixing_blocks.f90`](common/read_mixing_blocks.f90) | 读取状态对应的 `CSF--MIX`，逐块提取根编号、$J$、宇称、绝对能量和本征向量，将其按 CSF 偏移铺到共享数组，供各算符按态收缩。 |
 | [`isotope_main.f90`](serial/isotope_main.f90) | 选择 MCDHF／CI，装入状态基组、核和径向数据，再读各级混合向量，调用 ISOTOPE 的电子因子计算并输出每态报告。 |

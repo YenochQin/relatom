@@ -23,12 +23,12 @@ contains
     subroutine load_csf_basis_mpi(descriptor_path,core_subshell_count,pool)
         ! Arguments
         character(len=*), intent(in) :: descriptor_path
-        integer, intent(out) :: core_subshell_count
+        integer, optional, intent(out) :: core_subshell_count
         type(shared_csf_pool), asynchronous, optional, intent(inout) :: pool
 
         ! Local declarations
         type(descriptor_source) :: basis_reader
-        integer :: descriptor_status, mpi_return_code, root_basis_dimensions(5), total_csf_count
+        integer :: core_count, descriptor_status, mpi_return_code, root_basis_dimensions(5), total_csf_count
         integer(int8), pointer, contiguous :: occupations(:,:), subshell_codes(:,:,:), angular_codes(:,:)
 
         descriptor_status = 0
@@ -49,19 +49,19 @@ contains
             angular_codes => shared_csf_angular_codes
         end if
         if (mpi_rank == 0) then
-            call read_full_basis(basis_reader,core_subshell_count,occupations,subshell_codes,angular_codes,descriptor_status)
+            call read_full_basis(basis_reader,core_count,occupations,subshell_codes,angular_codes,descriptor_status)
             call close_descriptor_source(basis_reader)
         end if
         call require_collective_success(descriptor_status)
         ! Broadcast the descriptor digest and dimensions with the original CSF order preserved.
-        if (mpi_rank == 0) root_basis_dimensions=[csf_count,orbital_count,electron_count,basis_block_count,core_subshell_count]
+        if (mpi_rank == 0) root_basis_dimensions=[csf_count,orbital_count,electron_count,basis_block_count,core_count]
         call MPI_Bcast(root_basis_dimensions,5,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         call MPI_Bcast(loaded_csf_basis_id,len(loaded_csf_basis_id),MPI_CHARACTER,0,MPI_COMM_WORLD,mpi_return_code)
         csf_count=root_basis_dimensions(1)
         orbital_count=root_basis_dimensions(2)
         electron_count=root_basis_dimensions(3)
         basis_block_count=root_basis_dimensions(4)
-        core_subshell_count=root_basis_dimensions(5)
+        if (present(core_subshell_count)) core_subshell_count=root_basis_dimensions(5)
         call MPI_Bcast(cumulative_csf_counts,size(cumulative_csf_counts),MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         call MPI_Bcast(orbital_principal_n,orbital_count,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)
         call MPI_Bcast(orbital_kappa,orbital_count,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_return_code)

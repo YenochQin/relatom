@@ -1,5 +1,7 @@
 # RHFS `g_J` 计算流程报告
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 当前 Suite 从 `name_desc.parquet` 和 `name_header.toml` 读取 CSF，从 `name.wfn` 读取轨道，
 从 `name.mix` 或 `name.cimix` 读取混合系数。下文的矩阵元说明保留上游内核简称。[输入与输出](../../manual/gj.md)
 

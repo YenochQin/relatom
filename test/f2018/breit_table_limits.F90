@@ -5,7 +5,6 @@ program breit_table_limits
     use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_set_flag, ieee_divide_by_zero
     use atomic_calculation_state, only: nuclear_mass_in_electron_masses, working_tolerance, speed_of_light_au
     use orbital_csf_basis, only: orbital_count, orbital_l, orbital_two_j, orbital_energy_parameters
-    use debug_output_settings, only: rmcdhf_debug_flags
     use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, &
         radial_derivative_over_radius, transformed_grid_step
     use radial_stencil_weights, only: initialize_radial_stencil_weights
@@ -99,7 +98,6 @@ program breit_table_limits
     speed_of_light_au = 137.0_real64
     working_tolerance = 1.0e-12_real64
     transverse_photon_frequency_scale = 1.0_real64
-    rmcdhf_debug_flags = .false.
     orbital_energy_parameters = 0.0_real64
     radial_point_count = 51
     transformed_grid_step = 0.1_real64

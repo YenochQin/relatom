@@ -18,8 +18,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import pyarrow as arrow
 from pyarrow import parquet
-from verify_csf_descriptors import verify_descriptors
+from relatom_config import angular, write_config
 from test_angular_sparse_storage import angular_data_files, parse_file
+from verify_csf_descriptors import verify_descriptors
 
 ARGUMENTS: argparse.Namespace
 
@@ -221,6 +222,7 @@ class DescriptorTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        write_config(self.root, angular())
         self.parquet_path, self.header_path, self.text_path = write_fixture(
             self.root, ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], basic_blocks()
         )
@@ -445,10 +447,11 @@ class DescriptorTests(unittest.TestCase):
         self.parquet_path, self.header_path, self.text_path = write_fixture(
             self.root, [], ["5g"], [[Record((Shell("5g", 4, 8, 4),), 8)]]
         )
+        write_config(self.root, angular(csf_descriptors=self.parquet_path))
         result = subprocess.run(
-            [str(ARGUMENTS.rangular), "--csf-descriptors", str(self.parquet_path)],
+            [str(ARGUMENTS.rangular)],
             cwd=self.root,
-            input="case\ny\n",
+            stdin=subprocess.DEVNULL,
             text=True,
             capture_output=True,
             timeout=30,
@@ -462,13 +465,14 @@ class DescriptorTests(unittest.TestCase):
         path, _, _ = write_fixture(
             self.root, [], ["5g"], [[Record((Shell("5g", 3, 9, 1),), 9)]]
         )
+        write_config(self.root, angular(csf_descriptors=path))
         result = subprocess.run(
-            [str(ARGUMENTS.rangular), "--csf-descriptors", str(path)],
-            cwd=self.root, input="case\ny\n", text=True, capture_output=True, timeout=30,
+            [str(ARGUMENTS.rangular)],
+            cwd=self.root, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30, check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("spin-angular term table", result.stderr)
-        self.assertFalse([p for p in self.root.glob("case.spin-angular*") if p.name != "case.spin-angular.log"])
+        self.assertFalse(list(self.root.glob("case.spin-angular*")))
 
     def test_corrupt_parquet_rejected(self) -> None:
         original = self.parquet_path.read_bytes()
@@ -482,10 +486,12 @@ class DescriptorTests(unittest.TestCase):
             verify_descriptors(ARGUMENTS.verifier, self.parquet_path, self.text_path)
 
     def test_rangular_outputs_and_stage_timing(self) -> None:
-        for interaction_name, interactive_input in [
-            ("full", "y\n"),
-            ("first_order", "n\n1\n1\n1\n"),
-        ]:
+        for interaction_name, restricted in [("full", False), ("first_order", True)]:
+            if restricted:
+                self.parquet_path, self.header_path, self.text_path = write_fixture(
+                    self.root, ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], basic_blocks(),
+                    zero_order_counts=[1, 1, 1],
+                )
             generated_directories = []
             for input_mode in ("default", "descriptors"):
                 for timing_enabled in (False, True):
@@ -493,18 +499,20 @@ class DescriptorTests(unittest.TestCase):
                         self.root / f"{interaction_name}_{input_mode}_{timing_enabled}"
                     )
                     run_directory.mkdir()
+                    paths = {"csf_descriptors": self.parquet_path} if input_mode == "descriptors" else {}
+                    write_config(run_directory, angular(zero_first=restricted, **paths))
                     if input_mode == "default":
                         shutil.copyfile(self.parquet_path, run_directory / "case_desc.parquet")
                         shutil.copyfile(self.header_path, run_directory / "case_header.toml")
                     command = [str(ARGUMENTS.rangular)]
-                    if input_mode == "descriptors":
-                        command += ["--csf-descriptors", str(self.parquet_path)]
                     if timing_enabled:
+                        if ARGUMENTS.diagnostic:
+                            command[0] = str(ARGUMENTS.diagnostic.resolve())
                         command += ["--timings", "timings.csv"]
                     result = subprocess.run(
                         command,
                         cwd=run_directory,
-                        input=f"case\n{interactive_input}",
+                        stdin=subprocess.DEVNULL,
                         text=True,
                         capture_output=True,
                         timeout=60,
@@ -579,6 +587,7 @@ class DescriptorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--diagnostic", type=Path)
     parser.add_argument(
         "--rangular", type=lambda value: Path(value).resolve(), required=True
     )

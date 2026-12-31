@@ -1,12 +1,14 @@
 # ci-solver_mpi：并行相对论组态相互作用
 
+`ci-solver_mpi` 默认读取启动目录的 [relatom.toml](../../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../../diagnostics/README.md) `ci-solver_mpi_diag`。
+
 `ci-solver_mpi` 在固定的径向轨道上求解相对论组态相互作用，将哈密顿量组装和稀疏矩阵与向量的乘积
 分配给多个 MPI 进程。
 
 新算例读取 `nucleus.nml`、`name_desc.parquet`、`name_header.toml` 和 `name.wfn`。
 启用零阶优先分区时从头文件读取 `[block_info].zero_order_counts`。
-程序在永久 I/O 目录写出混合系数 `name.cimix` 和摘要 `name.cisum`。rank 0 在自己的工作目录写出日志
-`name.ci-solver.log`，各 rank 在各自工作目录写出 `name.rci.rankNNN.restart` 续算文件。
+程序在永久 I/O 目录写出混合系数 `name.cimix` 和摘要 `name.cisum`。rank 0 将配置写到标准输出。
+各 rank 在各自工作目录写出 `name.rci.rankNNN.restart` 续算文件。
 
 [串行版本与可选修正](../README.md) · [原生 CSF 输入及零阶优先分区](../../../../docs/implemented/design-0001-native-csf-descriptors.md)
 
@@ -14,7 +16,7 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 
 [统一 Davidson 配置](../../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
 直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
-`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+`davidson_profile = "compact"` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../../docs/reviews/evidence-0053-zn-i-as2-ci-rediagonalization.md)。
 
 各 rank 在续算时分别报告读取行数。`[Output]` 用 `<rank>` 表示新写或补写的检查点分片，完整复用时省略该项。[终端阶段与清单](../../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
@@ -22,7 +24,7 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 ## 求解器内存预检
 
 [自适应内存管理](../../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+在 `ci-solver_mpi_diag` 中设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
 先核算 CSF、装配和重启行缓冲。确定当前块的实际存储方式后，再检查矩阵和求解工作区。
@@ -42,7 +44,7 @@ MPI 构建选用 `mpi_module`，旧 Makefile 通过 `FC_MPI` 编译和链接。[
 
 阶数不超过 2000 时由 rank 0 直接求解并分发结果。迭代路径沿用稀疏内存、打包稠密内存和磁盘三种存储。磁盘扩展允许多列，内存扩展每次一列。每次从磁盘重算均定位到对应块，校验分片身份、行长、下标和对角项。成功后按请求根序提取系数，依主导分量定相，再按原顺序恢复闭壳层 Breit 位移。失败时退出求解，保留可恢复的矩阵行。
 
-设 `RELATOM_DAVIDSON_CHECKS=1` 开启[批次、基和缓存检查](../../../lib/davidson_eigensolver/readme.md#mpi-诊断)。诊断会增加矩阵乘法和读盘量。`Davidson verified` 是对最终向量重新施加平移算子的检查，`2048` 表示达到迭代上限。
+`ci-solver_mpi_diag` 设置 `RELATOM_DAVIDSON_CHECKS=1` 开启[批次、基和缓存检查](../../../lib/davidson_eigensolver/readme.md#mpi-诊断)。诊断会增加矩阵乘法和读盘量。`Davidson verified` 是对最终向量重新施加平移算子的检查，`2048` 表示达到迭代上限。
 
 ## 续算文件定位
 
@@ -57,7 +59,7 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 
 串行与 MPI 共用[矩阵记录检查](../common/rci_restart_records.f90#L272)和[本地磁盘乘法](../common/rci_disk_product.f90)。只有恢复扫描可以把缺失的下一条记录视为续写位置。加载已完成块时，记录缺失、长度越界、列号非严格递增、末项非对角、非有限值或非有限闭壳位移都会报错。
 
-已有设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。MPI 由 rank 0 报告分支，上限单位为每个 rank 的元素数。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
+已有在 `ci-solver_mpi_diag` 中设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。MPI 由 rank 0 报告分支，上限单位为每个 rank 的元素数。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
 
 冷启动在同目录暂存和回读，关闭并核对长度后替换旧分片。续算只接受完整记录边界。文件以 8 字节 ASCII 签名 `RCI-DIST` 开头，随后为基组摘要、维数、自能截止和运行标识。逻辑量用 int32 的 0/1 表示，全文件无 Fortran 首尾长度标记。块头占 16 字节。每行依次保存项数 k、闭壳 Breit 位移、k 个值和 k 个列号，共 12 + 12k 字节。串行和 MPI 文件不能互换，单进程 MPI 仍使用 `RCI-DIST`。旧版分片不可续算，请保留原件并在新目录冷算。重新构建包含新头摘要逻辑的 Rust 静态库后再启用跨轮复用，准备器也须同步更新。[格式与版本](../../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
 
@@ -69,10 +71,10 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_ci_debug_output.f90`](../common/configure_ci_debug_output.f90) | 为 CI 初始化诊断标志，包括角向输出和调试路径的开关。主流程以这些标志控制后续记录。 |
+| [`ci_profile.f90`](../../../diagnostics/apps/ci-solver/common/ci_profile.f90) | 独立诊断程序记录矩阵存储、续算和磁盘乘法信息。 |
 | [`connect_ci_restart_file.f90`](connect_ci_restart_file.f90) | 按 rank 打开分片。续算时核对 `RCI-DIST` 签名、基组摘要、共同运行标识和自能截止。 |
 | [`rci_mpi_main.f90`](rci_mpi_main.f90) | 初始化各 rank 的永久输入和临时目录，广播设置、打开分块描述符及本地续算流。并行生成径向积分表后进入分块求解，由 rank 0 写共享报告。 |
-| [`read_ci_mixing_coefficients_mpi.f90`](read_ci_mixing_coefficients_mpi.f90) | rank 0 交互取得目标根编号，广播根数、最大根号及选择列表。各 rank 由相同块维数计算本征向量布局，rank 0 写混合头。 |
+| [`read_ci_mixing_coefficients_mpi.f90`](read_ci_mixing_coefficients_mpi.f90) | rank 0 解析 `levels_by_block`，广播根数、最大根号及选择列表。各 rank 由相同块维数计算本征向量布局，rank 0 写混合头。 |
 | [`read_ci_options.f90`](read_ci_options.f90) | rank 0 读取非默认速度以及各物理修正选项并广播。若启用零阶优先分区，从描述符头取得每块截止。读取核和径向数据后写本地续算设置。 |
 | [`read_ci_restart.f90`](read_ci_restart.f90) | 恢复核模型、物理修正、径向网格与轨道记录，对照当前基组的电子、轨道和分块计数，并重建径向差分权重。 |
 

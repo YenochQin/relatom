@@ -22,14 +22,28 @@ from compare_first_sweep import (
     solver_inputs,
 )
 from native_fixture import descriptors
+from relatom_config import angular, check_report, config, diagnostic, estimate, report_values, write_config
 
 
-def run(command: list[str], answers: str, work: Path) -> str:
-    result = subprocess.run(command, cwd=work, input=answers, text=True, capture_output=True, timeout=60, check=False)
+def scf(limit: int, *, varied: str = "1s", mode: str | None = None,
+        weights: tuple[float, float] | None = None, **settings: object) -> str:
+    if mode is not None:
+        settings.update(detailed_scf=True, stopping_mode=mode)
+    if weights is not None:
+        settings.update(level_weighting="user", level_weights=weights)
+    return config("sweep", "mcdhf", levels_by_block=["1 2" if weights else "1"],
+                  varied_orbitals=varied, max_iterations=limit, **settings)
+
+
+def run(command: list[str], plan: str, work: Path) -> str:
+    write_config(work, plan)
+    result = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=60, check=False)
     log = result.stdout + result.stderr
     if result.returncode or "Calculation Completed :" not in log:
         raise RuntimeError(f"{command} failed ({result.returncode})\n{log}")
     check_diagnostics(log)
+    if Path(command[-1]).name.removesuffix("_diag") in ("mcdhf", "mcdhf_mpi"):
+        check_report(result.stdout, plan, "mcdhf")
     return log
 
 
@@ -49,15 +63,15 @@ def prepare(
         descriptors(source)
     else:
         prepare_inputs(state)
-    run([str(binaries / "wfn-estimator")], "sweep\ny\n2\n*\n", state)
+    run([str(binaries / "wfn-estimator")], estimate("sweep"), state)
     launch = root if launcher else state
     suffix = "_mpi" if launcher else ""
     if launcher:
         paths = [state, *(root / f"rank{i}" for i in range(4))]
         (launch / "disks").write_text("".join(f"'{path}'\n" for path in paths))
-    run([*launcher, str(binaries / f"spin-angular{suffix}")], "sweep\nn\nn\n" if launcher else "sweep\ny\n", launch)
+    run([*launcher, str(binaries / f"spin-angular{suffix}")], angular("sweep"), launch)
 
-    return state, launch, [*launcher, str(binaries / f"mcdhf{suffix}")]
+    return state, launch, [*launcher, str(diagnostic(binaries / f"mcdhf{suffix}"))]
 
 
 def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
@@ -65,15 +79,13 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
 
     def solve(limit: int, *, frozen: bool = False, mode: str | None = None) -> tuple[str, float]:
         varied = "" if frozen else "1s"
-        settings = "" if mode is None else f"s\n{mode}\n"
         for name in ("sweep.wfn", "sweep.mix"):
             (state / name).unlink(missing_ok=True)
-        log = run(solver, f"sweep\n{settings}y\n1\n{varied}\n\n{limit}\n", launch)
+        log = run(solver, scf(limit, varied=varied, mode=mode), launch)
         status, = (row for row in log.splitlines() if row.startswith("  Status "))
         assert status[:20] == "  Status".ljust(20) and status[20].isalpha(), status
         if mode is None:
-            assert "SCF stopping mode=joint" in log.splitlines()
-            assert "SCF correlation_phase=overlap" in log.splitlines()
+            assert not {"stopping_mode", "correlation_phase"} & report_values(log).keys()
             assert "SCF decision iter=" not in log and "SCF residual iter=" not in log
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (1, [1], 0, 1)
@@ -89,7 +101,8 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     log, _ = solve(1)
     assert limited in log and "Converged after" not in log
     assert "SCF multiplier (" not in log
-    assert log.count("SCF policy multiplier=smooth damping=adaptive\nSCF extra_updates=scaled") == 1
+    assert list(report_values(log)) == ["toml_file","conf","default_settings","levels_by_block",
+                                       "varied_orbitals","spectroscopic_orbitals","max_iterations"]
     assert "SCF stop reason=limit" in log and "energy=first" in log
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1"]
 
@@ -117,9 +130,8 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
     for mode in ("legacy", "joint", "joint2", "fixed"):
         expected = {"legacy": "energy", "fixed": "fixed"}.get(mode, "limit")
-        log = run(solver, f"sweep\ns\ninvalid\n{mode}\ny\n1\n1s\n\n{count}\n", launch)
+        log = run(solver, scf(count, mode=mode), launch)
         assert f"SCF stop reason={expected} iteration={count} energy=passed" in log, log
-        assert log.count("Invalid stopping mode.") == 1
         assert log.count("SCF decision iter=") == count
         assert log.count("SCF accepted iter=") == log.count("SCF trial iter=") == count
         assert log.count(" applied_weight=") == count
@@ -132,24 +144,20 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert "orbital=F joint=F streak=0" in log
         assert ("Converged after" in log) == (mode == "legacy")
         assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == baseline
-        answers = (launch / "sweep.mcdhf.log").read_text().splitlines()
-        assert [s.split("!")[0].strip() for s in answers[:4]] == ["sweep", "s", mode, "y"]
-    # Entering a different step refreshes the default before an optional override.
-    grid = solver_inputs(2).replace("0.05\n", "0.04\n").replace("sweep\n", "sweep\ns\nfixed\n", 1)
-    for answer, expected in (("n", 0.04**6), ("y\n1d-12", 1e-12)):
-        log = run(solver, grid.replace("y\n1.5625d-8", answer), launch)
+    # The final grid sets the implicit tolerance unless explicitly overridden.
+    for override, expected in ((None, 0.04**6), (1e-12, 1e-12)):
+        log = run(solver, solver_inputs(2, step=0.04, tolerance=override,
+                                        detailed_scf=True, stopping_mode="fixed"), launch)
         tolerances = re.findall(r"^SCF maxima .*? tolerance=\s*(\S+)", log, re.MULTILINE)
         assert len(tolerances) == 2 and all(math.isclose(float(x), expected, rel_tol=1e-14) for x in tolerances)
 
-    # The original 'n' path sets a fixture-only tolerance above this spinor's
-    # error plateau. Enter at the optional prompt must give the same result.
-    answers = solver_inputs(24).replace("1.5625d-8", "1d-5")
-    plain = run(solver, answers, launch)
-    assert "SCF stopping mode=joint" in plain.splitlines() and "SCF decision iter=" not in plain
+    # This fixture uses an explicit tolerance above the spinor error plateau.
+    production = [*solver[:-1], str(binaries / ("mcdhf_mpi" if launcher else "mcdhf"))]
+    plain = run(production, solver_inputs(24, tolerance=1e-5), launch)
+    assert "stopping_mode" not in report_values(plain) and "SCF decision iter=" not in plain
     default_files = [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")]
-    detailed = run(solver, answers.replace("sweep\n", "sweep\ns\n\n", 1), launch)
-    assert "SCF stopping (legacy, joint, joint2, fixed) [joint]" in detailed
-    assert "SCF stopping mode=joint" in detailed.splitlines()
+    detailed = run(solver, solver_inputs(24, tolerance=1e-5, detailed_scf=True), launch)
+    assert report_values(detailed)["stopping_mode"] == "joint"
     assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == default_files
     decisions = [line for line in detailed.splitlines() if line.startswith("SCF decision iter=")]
     assert len(decisions) >= 2 and all("mode=joint " in line for line in decisions)
@@ -157,16 +165,16 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     assert "joint=T streak=1" in decisions[-1], decisions
     stop = f"SCF stop reason=both iteration={len(decisions)} energy=passed"
     assert stop in plain and stop in detailed
-    explicit = run(solver, answers.replace("sweep\n", "sweep\ns\njoint\n", 1), launch)
-    assert stop in explicit and "SCF stopping mode=joint" in explicit.splitlines()
+    explicit = run(solver, solver_inputs(24, tolerance=1e-5, detailed_scf=True, stopping_mode="joint"), launch)
+    assert stop in explicit and report_values(explicit)["stopping_mode"] == "joint"
     assert [(state / f"sweep.{ext}").read_bytes() for ext in ("wfn", "mix")] == default_files
-    twice = run(solver, answers.replace("sweep\n", "sweep\ns\njoint2\n", 1), launch)
+    twice = run(solver, solver_inputs(24, tolerance=1e-5, detailed_scf=True, stopping_mode="joint2"), launch)
     checks = [line for line in twice.splitlines() if line.startswith("SCF decision iter=")]
     assert len(checks) == len(decisions) + 1 and all("mode=joint2 " in line for line in checks)
     assert "joint=T streak=1" in checks[-2] and "joint=T streak=2" in checks[-1], checks
     assert f"SCF stop reason=both iteration={len(checks)} energy=passed" in twice
     print(f"Default joint exit at {len(decisions)}, explicit joint2 at {len(checks)} with fixture tolerance")
-    log = run(solver, "sweep\ns\njoint2\ny\n1\n\n\n2\n", launch)
+    log = run(solver, scf(2, varied="", mode="joint2"), launch)
     assert "SCF stop reason=frozen iteration=1" in log and "SCF trial iter=" not in log
 
     # Recover the preceding energy at file precision, without subtracting rounded log values.
@@ -209,25 +217,29 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
         assert log.count("SCF stop reason=fixed iteration=101 ") == 1
         outputs = [state / "sweep.mix", state / "sweep.wfn"]
         saved_files = [path.read_bytes() for path in outputs]
-        failed = subprocess.run(
-            solver, input=solver_inputs(24).replace("1.5625d-8", "0"), cwd=launch,
-            capture_output=True, text=True, timeout=30, check=False,
-        )
-        assert failed.returncode != 0 and "Error [Self-consistent field iterations] Invalid tolerance" in failed.stderr
-        assert failed.stdout.count("  Status            Failed") == 1
-        assert "[Output]" not in failed.stdout and "Calculation Completed" not in failed.stdout
-        assert [path.read_bytes() for path in outputs] == saved_files
+        for key, invalid in (
+            ("working_tolerance", solver_inputs(24, tolerance=0.0)),
+            ("stopping_mode", scf(1, mode="invalid")),
+            ("orbital_damping", scf(1, orbital_damping="fixed=1")),
+        ):
+            write_config(launch, invalid)
+            failed = subprocess.run(solver, stdin=subprocess.DEVNULL, cwd=launch, capture_output=True,
+                                    text=True, timeout=30, check=False)
+            assert failed.returncode != 0 and f"mcdhf.{key}" in failed.stderr, failed
+            assert "[Output]" not in failed.stdout and "Calculation Completed" not in failed.stdout
+            assert [path.read_bytes() for path in outputs] == saved_files
 
 
-def check_snapshots(state: Path, launch: Path, solver: list[str], answers: str, baseline: str) -> None:
+def check_snapshots(state: Path, launch: Path, solver: list[str], plan: str, baseline: str) -> None:
+    write_config(launch, plan)
     directory = state.parent / "snapshots"
     directory.mkdir()
-    outputs = [state / "sweep.wfn", state / "sweep.mix", state / "sweep.rmcdhf.summary", launch / "sweep.mcdhf.log"]
+    outputs = [state / "sweep.wfn", state / "sweep.mix", state / "sweep.rmcdhf.summary"]
     original = [path.read_bytes() for path in outputs[:2]]
 
     def execute(*, reject: bool = False, **settings: str) -> str:
         process = subprocess.run(
-            solver, cwd=launch, input=answers, text=True, capture_output=True,
+            solver, cwd=launch, stdin=subprocess.DEVNULL, text=True, capture_output=True,
             env={**os.environ, **settings}, timeout=60, check=False,
         )
         log = process.stdout + process.stderr
@@ -376,11 +388,11 @@ def point_origin(root: Path, binaries: Path) -> None:
     state, launch, solver = prepare(root, binaries, [], two_roots=True, nucleus=point)
     directory = state.parent / "point"
     directory.mkdir()
-    answers = "sweep\ns\nfixed\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
+    write_config(launch, scf(3, varied="1s 2s", weights=(2, 1), mode="fixed"))
     run_capture = {"RELATOM_SCF_CAPTURE": str(directory)}
     run_check = {"RELATOM_SCF_ASSESS": str(directory / "sweep-3")}
     for settings in (run_capture, run_check):
-        proc = subprocess.run(solver, cwd=launch, env={**os.environ, **settings}, input=answers,
+        proc = subprocess.run(solver, cwd=launch, env={**os.environ, **settings}, stdin=subprocess.DEVNULL,
                               text=True, capture_output=True, timeout=60, check=False)
         assert proc.returncode == 0, proc.stdout[-1800:] + proc.stderr
         check_diagnostics(proc.stdout + proc.stderr)
@@ -391,19 +403,18 @@ def point_origin(root: Path, binaries: Path) -> None:
 def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     state, launch, solver = prepare(root, binaries, launcher, two_roots=True)
     initial = (state / "sweep.initial.wfn").read_bytes()
-    selection = "sweep\ny\n1 2\n9\n2 1\n"
     reference: list[tuple[float, tuple[float, ...]]] = []
     for frozen in (False, True):
         if frozen:
             (state / "sweep.wfn").replace(state / "sweep.initial.wfn")
             (state / "sweep.mix").unlink()
-        log = run(solver, selection + ("\n\n1\n" if frozen else "1s 2s\n\n3\n"), launch)
+        log = run(solver, scf(1 if frozen else 3, varied="" if frozen else "1s 2s", weights=(2, 1)), launch)
         reason = "frozen iteration=1" if frozen else "limit iteration=3"
         assert f"SCF stop reason={reason} " in log
         weights = re.findall(r"Weight =\s*(\S+)", log)
-        confirmed = log.split("[Input]")[1].split("[Spin-angular coefficients]")[0]
-        selected = re.findall(r"^    ASF root +(\d+)  EOL weight =\s*(\S+)", confirmed, re.MULTILINE)
-        assert [(int(root), float(weight)) for root, weight in selected] == [(1, 2 / 3), (2, 1 / 3)]
+        selected = report_values(log)
+        assert selected["levels_by_block"] == ["1 2"] and selected["level_weighting"] == "user"
+        assert selected["level_weights"] == [0.666666666667, 0.333333333333]
         assert list(map(float, weights)) == [0.666667, 0.333333] * (2 if frozen else 4)
         block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
         assert (block.csf_count, block.roots, block.two_j, block.parity) == (2, [1, 2], 0, 1)
@@ -423,18 +434,15 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
                 reference.append((energy, vector))
 
     # Rebuild the reported changes from the unrounded level series. The
-    # diagnostic selection must compose with the existing four policy answers.
-    answers = "sweep\ns\nfixed\np\n\nrelative\n0\nstandard\ny\n1 2\n9\n2 1\n1s 2s\n\n3\n"
-    log = run(solver, answers, launch)
+    # Diagnostic selection must compose with the numerical policies.
+    plan = scf(3, varied="1s 2s", weights=(2, 1), mode="fixed", orbital_damping="relative",
+               extra_updates=0, radial_protection="standard")
+    log = run(solver, plan, launch)
     assert "SCF stop reason=fixed iteration=3" in log
     assert log.count("Weights of major contributors to ASF:") == 4
     assert log.count("Generalised occupation numbers:") == 4
     assert log.count("  SCF result") == 1 and "Fixed SCF budget completed" in log
-    check_snapshots(state, launch, solver, answers, log)
-    settings = (launch / "sweep.mcdhf.log").read_text().splitlines()[:9]
-    assert [x.split("!")[0].strip() for x in settings] == [
-        "sweep", "s", "fixed", "p", "smooth", "relative", "0", "standard", "y"
-    ]
+    check_snapshots(state, launch, solver, plan, log)
     levels = [line for line in log.splitlines() if line.startswith("SCF level iter=")]
     totals = [line for line in log.splitlines() if line.startswith("SCF energy iter=")]
     assert len(levels) == 8 and len(totals) == 4
@@ -459,17 +467,11 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     # Leave both orbitals in method 3. Fixed half damping makes the first
     # continuous 1s trial almost cancel the input spinor before normalization.
     for damping in ("relative", "fixed=0.5"):
-        # Empty answers keep the multiplier and extra-update defaults.
-        invalid = "fixed=1\n" if damping == "fixed=0.5" else ""
-        answers = f"sweep\ns\nlegacy\np\n\n{invalid}{damping}\n\nguarded\ny\n1 2\n9\n4 1\n1s 2s\n\n24\n"
-        log = run(solver, answers, launch)
-        assert log.count("SCF correlation radial guard enabled") == 1
-        assert log.count("Orbital damping (") == 1 + bool(invalid)
-        assert log.count("SCF multiplier (") == 1
-        recorded = (launch / "sweep.mcdhf.log").read_text().splitlines()
-        assert [line.split("!")[0].strip() for line in recorded[:9]] == [
-            "sweep", "s", "legacy", "p", "smooth", damping, "scaled", "guarded", "y",
-        ]
+        log = run(solver, scf(24, varied="1s 2s", weights=(4, 1), mode="legacy",
+                              orbital_damping=damping, radial_protection="guarded"), launch)
+        choices = report_values(log)
+        assert choices["radial_protection"] == "guarded" and choices["orbital_damping"] == damping
+        assert choices["multiplier_policy"] == "smooth" and choices["extra_updates"] == "scaled"
         assert "SCF radial guard accepted method 4 orbital=1" in log, log
         assert "SCF stop reason=energy " in log
         if damping == "fixed=0.5":
@@ -483,10 +485,13 @@ def replay_two_roots(root: Path, binaries: Path, launcher: list[str]) -> None:
     for multiplier in ("hybrid", "smooth", "sum"):
         energies = []
         for weight in ("1.1111133193969729", "1.1111133241653444"):
-            answers = f"sweep\np\n{multiplier}\nfixed=0\n0\nstandard\ny\n1 2\n9\n{weight} 1\n1s 2s\n\n1\n"
-            log = run(solver, answers, launch)
-            assert "SCF stopping mode=joint" in log.splitlines() and "SCF decision iter=" not in log
-            assert f"SCF policy multiplier={multiplier} damping=fixed=0\nSCF extra_updates=0" in log
+            log = run(solver, scf(1, varied="1s 2s", weights=(float(weight), 1),
+                                  multiplier_policy=multiplier, orbital_damping="fixed=0",
+                                  extra_updates=0, radial_protection="standard"), launch)
+            assert "stopping_mode" not in report_values(log) and "SCF decision iter=" not in log
+            choices = report_values(log)
+            assert choices["multiplier_policy"] == multiplier
+            assert choices["orbital_damping"] == "fixed=0" and choices["extra_updates"] == 0
             assert "SCF stop reason=limit" in log
             block, = read_stream(state / "sweep.mix", state / "sweep_desc.parquet")
             energies.append(block.energies)

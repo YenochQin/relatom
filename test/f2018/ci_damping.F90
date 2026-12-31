@@ -8,7 +8,6 @@ program ci_damping
     use scf_damping_factors, only: mixing_damping_factors
     use atomic_calculation_state, only: electron_count, requested_level_indices, selected_level_count
     use scf_iteration_state, only: highest_requested_level_index
-    use debug_output_settings, only: general_debug_flags
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block, eigenvector_counts_by_block, &
         highest_selected_level_by_block
     use sparse_hamiltonian_storage, only: hamiltonian_values, matrix_partner_indices, stored_segment_end_offsets
@@ -68,7 +67,7 @@ program ci_damping
     highest_requested_level_index=2
     mixing_coefficient_storage_size=8
     angular_input%file%header%max_multipole_rank=1
-    general_debug_flags=.false.; packed_block_symmetries=1
+    packed_block_symmetries=1
     allocate(csf_counts_by_block(1), eigenvector_counts_by_block(1), highest_selected_level_by_block(1), &
         csf_offsets_by_block(1), eigenvalue_offsets_by_block(1), mixing_offsets_by_block(1), mean_energy_by_block(1))
     allocate(requested_level_indices(2), mixing_damping_factors(2), csf_mixing_coefficients(8), shifted_eigenvalues(2))
@@ -142,9 +141,9 @@ contains
     subroutine matrix_step(first)
         logical,intent(in)::first
 #ifdef CI_MPI
-        call solve_hamiltonian_blocks_mpi(first,davidson_options(),merge(0,1,first))
+        call solve_hamiltonian_blocks_mpi(first,davidson_options())
 #else
-        call solve_hamiltonian_blocks(first,davidson_options(),merge(0,1,first))
+        call solve_hamiltonian_blocks(first,davidson_options())
 #endif
         if (allocated(hamiltonian_values) .or. allocated(matrix_partner_indices) .or. &
             allocated(stored_segment_end_offsets)) error stop "solve left live matrix storage"

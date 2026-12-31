@@ -5,7 +5,6 @@ program cache_io
         write_one_body_pair, write_sms_term, open_isotope_shift_angular_cache, reopen_angular_cache, &
         next_one_body_pair, next_sms_term, set_cache_abort_handler
     use csf_descriptor_reader, only: loaded_csf_basis_id
-    use debug_output_settings, only: matrix_element_screening_cutoff
     use orbital_csf_basis, only: csf_count, orbital_count
     use grasp_parameters, only: orbital_index_radix
 #ifdef CACHE_MPI
@@ -26,7 +25,6 @@ program cache_io
 #endif
     call get_command_argument(1,scenario)
     loaded_csf_basis_id = repeat("a",64)
-    matrix_element_screening_cutoff = 1e-10_real64
     csf_count = 3
     orbital_count = 4
     if (rank == 0) then

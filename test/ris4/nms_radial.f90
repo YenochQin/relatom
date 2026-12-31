@@ -3,7 +3,6 @@ program nms_radial
     use iso_fortran_env, only: dp => real64
     use ieee_arithmetic, only: ieee_is_finite
     use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
-    use debug_output_settings, only: rmcdhf_debug_flags
     use grasp_parameters, only: max_radial_points
     use orbital_csf_basis, only: orbital_kappa
     use radial_grid_state, only: radial_grid, radial_grid_scale, radial_point_count, transformed_grid_step, &
@@ -24,7 +23,6 @@ program nms_radial
 
     call allocate_radial_orbital_set(orbitals,3,status)
     if (status /= 0) error stop "NMS fixture allocation"
-    rmcdhf_debug_flags = .false.
     nuclear_charge = 32.0_dp
     speed_of_light_au = 137.035999139_dp
     asymptotic_grid_step = 0.0_dp

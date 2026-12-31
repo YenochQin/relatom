@@ -6,10 +6,9 @@ module jj_intermediate_terms_same_parity
     private
     public :: select_same_parity_intermediate_terms
 contains
-    integer function select_same_parity_intermediate_terms(bra_shell_codes,ket_shell_codes,tensor_rank,bra_shell_values, &
-        & ket_shell_values, &
-        intermediate_shell_codes,intermediate_shell_values,two_tensor_rank,first_intermediate_term, &
-        last_intermediate_term,occupation_change) result(coupling_allowed)
+    integer function select_same_parity_intermediate_terms(bra_shell_codes, ket_shell_codes, tensor_rank, &
+        ket_shell_values, intermediate_shell_codes, intermediate_shell_values, two_tensor_rank, first_intermediate_term, &
+        last_intermediate_term, occupation_change) result(coupling_allowed)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use numeric_constants,          only: half
@@ -25,7 +24,7 @@ contains
         integer,      intent(out)               :: two_tensor_rank, first_intermediate_term, last_intermediate_term
         integer,      intent(in) :: bra_shell_codes(7), ket_shell_codes(7)
         integer,      intent(out) :: intermediate_shell_codes(7)
-        real(real64), intent(in) :: bra_shell_values(3), ket_shell_values(3)
+        real(real64), intent(in) :: ket_shell_values(3)
         real(real64), intent(out) :: intermediate_shell_values(3)
 
         ! Local declarations

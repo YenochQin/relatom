@@ -1,9 +1,9 @@
-! Provide MPI option broadcasts, density reductions, and error handling for radial-density_mpi.
+! Provide MPI density reductions, and error handling for radial-density_mpi.
 ! MPI processes isolate the mutable angular-library module state.
 module density_parallel
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use mpi_f08, only: mpi_bcast, mpi_character, mpi_comm_world, mpi_count_kind, mpi_integer, &
+    use mpi_f08, only: mpi_comm_world, mpi_count_kind, &
         mpi_double_precision, mpi_in_place, mpi_reduce, mpi_success, mpi_sum
     use mpi_csf_basis_input, only: load_density_basis => load_csf_basis_mpi
     use mpi_element_counts, only: checked_mpi_count
@@ -18,7 +18,7 @@ module density_parallel
     ! Module interface
     private
     public :: mpi_rank, mpi_process_count, parallel_start, parallel_finish
-    public :: broadcast_options, sum_density, density_fail, density_abort
+    public :: collect_density, density_fail, density_abort
     public :: load_density_basis, read_nucleus_data
 
     ! Module state
@@ -26,10 +26,12 @@ module density_parallel
     integer(int64) :: start_clock_count
 contains
     subroutine parallel_start
+        use mpi_application_config, only: load_mpi_config
         call start_mpi_application(mpi_rank, mpi_process_count, processor_name, processor_name_length, start_clock_count, &
             radial_density_program_name, "MPI density and natural orbitals", &
             "nucleus.nml, descriptor Parquet/header, name.wfn, name.mix/name.cimix", &
             "name.{mcdhf,ci}.natural-orbitals, name.(ci)density", .true., startup=radial_density_startup)
+        call load_mpi_config("radial-density")
     end subroutine parallel_start
 
     subroutine parallel_finish
@@ -37,19 +39,21 @@ contains
         call finish_mpi_application(mpi_rank, start_clock_count)
     end subroutine parallel_finish
 
-    subroutine broadcast_options(state_name, mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status)
-        ! Arguments
-        character(*), intent(inout) :: state_name
-        integer, intent(inout) :: mixing_file_kind, nondefault_options_flag, orbital_ordering, input_status
+    ! Only rank zero owns the complete density after the reductions.
+    subroutine collect_density(local, total)
+        real(real64), allocatable, intent(inout) :: local(:,:,:)
+        real(real64), allocatable, intent(out) :: total(:,:,:)
+        integer :: level
 
-        ! Local declarations
-        integer :: mpi_return_code
-        call mpi_bcast(state_name, len(state_name), mpi_character, 0, mpi_comm_world, mpi_return_code)
-        call mpi_bcast(mixing_file_kind, 1, mpi_integer, 0, mpi_comm_world, mpi_return_code)
-        call mpi_bcast(nondefault_options_flag, 1, mpi_integer, 0, mpi_comm_world, mpi_return_code)
-        call mpi_bcast(orbital_ordering, 1, mpi_integer, 0, mpi_comm_world, mpi_return_code)
-        call mpi_bcast(input_status, 1, mpi_integer, 0, mpi_comm_world, mpi_return_code)
-    end subroutine broadcast_options
+        do level = 1, size(local,3)
+            call sum_density(local(:,:,level))
+        end do
+        if (mpi_rank==0) then
+            call move_alloc(local, total)
+        else
+            deallocate(local)
+        end if
+    end subroutine collect_density
 
     subroutine sum_density(level_density_matrix)
         ! Arguments

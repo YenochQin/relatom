@@ -12,7 +12,6 @@ contains
         inverse_nuclear_mass,csf_self_energies)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
-        use grasp_parameters, only: orbital_index_radix
         use breit_core_occupations, only: breit_core_orbital_occupations
         use breit_integral_tables, only: breit_integral_counts
         use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
@@ -20,7 +19,6 @@ contains
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
         use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
             include_transverse_interaction, include_vacuum_polarization
-        use debug_output_settings, only: matrix_element_screening_cutoff, angular_coefficient_debug_flag
         use atomic_calculation_state, only: nuclear_mass_in_electron_masses
         use eigenstate_expansions, only: hamiltonian_energy_shift
         use sparse_hamiltonian_storage, only: stored_matrix_element_count, hamiltonian_values, matrix_partner_indices, &
@@ -41,7 +39,7 @@ contains
         use ci_restart_units, only: restart_matrix_unit
         use rci_restart_records, only: write_matrix_row
         use scf_previous_eigenvectors, only: previous_csf_mixing_coefficients
-        use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
+        use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
 
         ! Procedure interfaces
         use one_electron_integral_interface, only: one_electron_integral
@@ -95,7 +93,6 @@ contains
         real(real64) :: matrix_element, prerun_weight_product, one_body_angular_coefficient, coulomb_angular_coefficient, &
             & breit_contribution
         write (output_unit, "(a,i0)") "Assembling Hamiltonian block ", symmetry_block_index
-        matrix_element_screening_cutoff = rci_element_cutoff
 
         stored_matrix_element_count = initial_stored_element_count
 
@@ -111,7 +108,7 @@ contains
             end do
         end if
         ! Allocate the Coulomb and Breit angular coefficient buffer.
-        call manage_angular_coefficient_buffer (1)
+        call allocate_angular_buffer()
 
         allocate(hamiltonian_values(csf_count))
         allocate(matrix_partner_indices(csf_count))
@@ -207,7 +204,7 @@ contains
                             do bra_orbital_index = 1,orbital_count
                                 diagonal_integral_orbital_index = bra_orbital_index
                                 one_body_angular_coefficient = shell_coefficients(bra_orbital_index)
-                                if (abs (one_body_angular_coefficient) > matrix_element_screening_cutoff) then
+                                if (abs (one_body_angular_coefficient) > rci_element_cutoff) then
                                     coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count + 1
                                     call one_electron_integral (diagonal_integral_orbital_index, &
                                         & diagonal_integral_orbital_index, radial_integral_value)
@@ -227,7 +224,7 @@ contains
                             end do
                         else
                             one_body_angular_coefficient = shell_coefficients(1)
-                            if (abs (one_body_angular_coefficient) > matrix_element_screening_cutoff) then
+                            if (abs (one_body_angular_coefficient) > rci_element_cutoff) then
                                 coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count + 1
                                 call one_electron_integral (bra_orbital_index, ket_orbital_index, radial_integral_value)
                                 matrix_element = matrix_element + radial_integral_value*one_body_angular_coefficient
@@ -244,7 +241,6 @@ contains
                             end if
                         end if
                     end if
-                    angular_coefficient_debug_flag = 0
                     ! Accumulate the contributions from the two-electron
                     ! Coulomb operator and the mass polarisation; the latter
                     ! is computed first because the orbital indices may be
@@ -254,7 +250,7 @@ contains
                         & include_closed_shell_terms, 1)
                     do angular_coefficient_index = 1, angular_coefficient_count
                         coulomb_angular_coefficient = angular_coefficients(angular_coefficient_index)
-                        if (abs (coulomb_angular_coefficient) > matrix_element_screening_cutoff) then
+                        if (abs (coulomb_angular_coefficient) > rci_element_cutoff) then
                             coulomb_two_body_coefficient_count = coulomb_two_body_coefficient_count + 1
                             if (include_specific_mass_shift) then
                                 if (angular_coefficient_labels(5,angular_coefficient_index) == 1) then
@@ -276,7 +272,6 @@ contains
                             matrix_element = matrix_element + radial_integral_value*coulomb_angular_coefficient
                         end if
                     end do
-                    angular_coefficient_debug_flag = 0
 
                 end if
                 ! Include the Breit term when enabled and selected by the prerun cutoff.
@@ -287,7 +282,7 @@ contains
                     call calculate_two_electron_angular_coefficients (bra_csf_index, ket_csf_index, &
                         & accumulate_closed_shell_breit, 1, 2)
                     do angular_coefficient_index = 1, angular_coefficient_count
-                        if (abs(angular_coefficients(angular_coefficient_index)) > matrix_element_screening_cutoff) then
+                        if (abs(angular_coefficients(angular_coefficient_index)) > rci_element_cutoff) then
                             breit_coefficient_count = breit_coefficient_count + 1
                             breit_integral_type = abs (angular_coefficient_labels(6,angular_coefficient_index))
                             if (breit_integral_type == 1) then
@@ -337,11 +332,10 @@ contains
                             end if
                         end if
                     end do
-                    angular_coefficient_debug_flag = 0
                     ! The closed-shell Breit shift is common to all diagonal entries.
                 end if
                 ! Store the diagonal and off-diagonal elements above the magnitude cutoff.
-                if ( (ket_csf_index == bra_csf_index) .or. (abs(matrix_element) > matrix_element_screening_cutoff) ) then
+                if ( (ket_csf_index == bra_csf_index) .or. (abs(matrix_element) > rci_element_cutoff) ) then
                     stored_row_element_count       = stored_row_element_count + 1
                     hamiltonian_values(stored_row_element_count)  = matrix_element
                     matrix_partner_indices(stored_row_element_count) = ket_csf_index
@@ -367,14 +361,14 @@ contains
         end do
         ! Release the angular coefficient buffer.
         call finish_reuse_block(cache, symmetry_block_index, mpi_rank)
-        call manage_angular_coefficient_buffer (3)
+        call release_angular_buffer()
 
         deallocate(hamiltonian_values)
         deallocate(matrix_partner_indices)
 
         ! Save the per-block integral and coefficient counts for the CI summary.
 
-        block_matrix_element_cutoff = matrix_element_screening_cutoff
+        block_matrix_element_cutoff = rci_element_cutoff
         block_coulomb_one_body_integral_count = coulomb_integral_count
         block_coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count
         block_slater_integral_count = rk_local_count(size(local_slater_integral_values), mpi_rank, mpi_process_count)

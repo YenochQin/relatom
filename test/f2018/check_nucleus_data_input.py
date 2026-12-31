@@ -1,10 +1,12 @@
 """Exercise the generator, production loading and MPI distribution of isotope data."""
+import math
 import os
 import resource
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 FINITE_NUCLEUS = [2, 28, 57.919981762715999, 4.1774940282010959, 0.52338755531043146, 1, 1, 1]
@@ -30,34 +32,46 @@ def check_serial(probe: Path, fixture: Path, generator: Path) -> None:
             assert result.returncode > 0 and not result.stdout.strip(), result.stderr
             assert f"Opening nucleus data file: {generated}" in result.stderr, result.stderr
 
-        for answers, expected in (
-            ("28\n58\n0.52338755531043146\n4.1774940282010959\n57.919981762715999\n1\n1\n1\n", FINITE_NUCLEUS),
-            ("28\n0\n0\n0\n0\n0\n", [0, 28, 0, 0, 0, 0, 0, 0]),
-        ):
-            run = subprocess.run([generator], input=answers, cwd=directory, text=True, capture_output=True, check=True)
-            prompts, confirmed = run.stdout.split("[Input]\n")
-            summary, files = confirmed.split("[Output]\n")
-            assert "nuclear_electric_quadrupole_moment" in prompts and not run.stderr
-            assert files.startswith("  Nuclear data      nucleus.nml\n")
-            fields = {row[2:20].strip(): row[20:] for row in summary.splitlines() if row}
-            assert fields["Nuclear model"] == ("Fermi" if expected[0] else "Point")
-            for key, value in zip(("Z", "A", "Mass (u)", "Spin (hbar)", "Dipole (mu_N)", "Quadrupole (b)"),
-                                  (28, 58 if expected[0] else 0, expected[2], *expected[-3:]), strict=True):
-                assert float(fields[key]) == value
-            assert ("Fermi a (fm)" in fields) == ("Fermi c (fm)" in fields) == bool(expected[0])
+        config = directory / "relatom.toml"
+        for expected in (FINITE_NUCLEUS, [0, 28, 0, 0, 0, 0, 0, 0]):
+            settings = {
+                "nuclear_charge": 28,
+                "nuclear_mass_number": 58 if expected[0] else 0,
+                "nuclear_mass_u": expected[2],
+                "nuclear_spin": expected[5],
+                "nuclear_magnetic_dipole_moment": expected[6],
+                "nuclear_electric_quadrupole_moment": expected[7],
+            }
             if expected[0]:
-                assert float(fields["Fermi a (fm)"]) == expected[4] and float(fields["Fermi c (fm)"]) == expected[3]
+                settings["fermi_diffuseness_fm"] = expected[4]
+                settings["fermi_half_density_radius_fm"] = expected[3]
+            config.write_text(
+                'conf="case"\n[nucleus]\n' + "".join(f"{k}={v}\n" for k, v in settings.items()),
+                encoding="utf-8",
+            )
+            run = subprocess.run([generator], stdin=subprocess.DEVNULL, cwd=directory, text=True, capture_output=True, check=True)
+            banner, confirmed = run.stdout.split("[configurations]\n")
+            parameters, files = confirmed.split("[Output]\n")
+            assert "[Input]" not in run.stdout and not run.stderr
+            assert "nuclear_electric_quadrupole_moment" not in banner
+            values = tomllib.loads(parameters)
+            assert values.pop("toml_file") == "relatom.toml" and values.pop("conf") == "case"
+            assert values.keys() == settings.keys()
+            assert all(math.isclose(values[k],v,rel_tol=5e-12) for k,v in settings.items()), values
+            assert not list(directory.glob("*.log"))
+            assert files.startswith("  Nuclear data      nucleus.nml\n")
             result = subprocess.run([probe, generated], cwd=directory, text=True, capture_output=True, check=True)
             assert [float(field) for field in result.stdout.split()] == expected, result.stdout
             original = generated.read_bytes()
-            result = subprocess.run([generator], input=answers, cwd=directory, text=True, capture_output=True, check=False)
+            result = subprocess.run([generator], stdin=subprocess.DEVNULL, cwd=directory, text=True, capture_output=True, check=False)
             assert result.returncode > 0 and generated.read_bytes() == original, result.stderr
             assert "Error [Output] Opening nucleus.nml" in result.stderr and "[Output]" not in result.stdout
             generated.unlink()
 
-        for bad in ("", "NaN\n", "invalid\n"):
-            failed = subprocess.run([generator], input=bad, cwd=directory, text=True, capture_output=True, check=False)
-            assert failed.returncode != 0 and "Error [Input]" in failed.stderr
+        for bad in ("", "nuclear_charge=nan", 'nuclear_charge="invalid"'):
+            config.write_text(f'conf="case"\n[nucleus]\n{bad}\n', encoding="utf-8")
+            failed = subprocess.run([generator], stdin=subprocess.DEVNULL, cwd=directory, text=True, capture_output=True, check=False)
+            assert failed.returncode != 0 and "conf=case nucleus.nuclear_charge" in failed.stderr
             assert not generated.exists() and "Calculation Completed" not in failed.stdout
 
         generated.write_text(positional)

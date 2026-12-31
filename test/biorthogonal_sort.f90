@@ -1,10 +1,12 @@
 program biorthogonal_sort
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use binary_stream_writer, only: stream_writer, require_stream
     use iso_fortran_env, only: real64, int64
     use grasp_parameters, only: orbital_index_radix
     use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
     use biorthogonal_budget, only: group_cost,transfer_cost,transfer_budget
-    use biorthogonal_staging, only: scratch_live,scratch_peak,scratch_written,staging_bytes
+    use transfer_storage, only: scratch_live,scratch_peak,scratch_written,staging_bytes
     use biorthogonal_staging, only: begin_staging, append_transfer, drain_staging
     use biorthogonal_subshell_mapping, only: active_orbital_positions_by_group
     use sort_biorthogonal_mcp_interface, only: sort_biorthogonal_mcp
@@ -31,6 +33,8 @@ program biorthogonal_sort
     cost = group_cost(huge(0_int64),1_int64,1_int64,0_int64,0_int64)
     if (cost%peak >= 0) error stop "overflow"
     call get_command_argument(1,mode)
+    if (mode=="overlap") call install_config("biorthtransform","batch_size"//nul//"8"//nul)
+    if (mode=="segmented") call install_config("biorthtransform","batch_size"//nul//"1"//nul)
     open(newunit=biorthogonal_angular_unit,status="scratch",access="stream",form="unformatted")
     call sink%attach(biorthogonal_angular_unit)
     if (mode == "overlap") then

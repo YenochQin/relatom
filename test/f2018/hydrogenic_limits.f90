@@ -6,7 +6,6 @@ program hydrogenic_limits
     use atomic_calculation_state, only: nuclear_charge, electron_count, speed_of_light_au, working_tolerance, pi
     use scf_iteration_state, only: minimum_radial_solver_iterations
     use machine_constants, only: initialize_machine_constants
-    use debug_output_settings, only: rmcdhf_debug_flags, general_debug_flags
     use radial_grid_state, only: radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
         radial_point_count, transformed_grid_step
     use radial_stencil_weights, only: initialize_radial_stencil_weights
@@ -35,8 +34,6 @@ program hydrogenic_limits
 
     call initialize_machine_constants()
     pi = acos(-1.0_real64)
-    rmcdhf_debug_flags = .false.
-    general_debug_flags = .false.
     nuclear_charge = 1.0_real64
     electron_count = 1
     speed_of_light_au = 137.035999_real64
@@ -76,7 +73,7 @@ program hydrogenic_limits
         if (kappa == -2) orbital_symmetry_labels(1) = "p"
         if (kappa == -5) orbital_symmetry_labels(1) = "g"
         if (command_argument_count() > 1) working_tolerance = 100.0_real64
-        call estimate_hydrogenic_orbitals(indices, 1, .false., 3)
+        call estimate_hydrogenic_orbitals(indices, 1, 3, 0.0_real64)
         if (command_argument_count() > 1) stop
         if (.not. orbital_initialized(1)) error stop "missing estimate"
         call check(orbitals%large_components(:,1), orbitals%small_components(:,1), &

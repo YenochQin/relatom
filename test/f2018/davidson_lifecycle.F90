@@ -193,7 +193,7 @@ contains
 #ifdef CHECK_MPI
         if (name == "missing") workspace(:n) = 0
         call session%solve(product,1,2,diagonal,span,n,1,budget,workspace(:available),iterations,products,status, &
-            .false.,tolerance=residual_tol)
+            tolerance=residual_tol)
 #else
         low = 1
         high = span

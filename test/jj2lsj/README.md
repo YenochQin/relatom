@@ -153,13 +153,13 @@ unrounded coefficient and checks both adjacent binary64 values, default settings
 zero omission and signed zeros. Candidate tests include a zero-row group, a
 shared prefix, interleaved columns, and directed rounding when supported.
 
-The postprocessing regression also checks optional `JJ2LSJ_PROFILE=1`, exact
+The postprocessing regression also checks `JJ2LSJ_PROFILE=1` on `jj2lsj_omp_diag`, exact
 reported output sizes, serial versus parallel ASF ranking, and unchanged unique
 labels. `test.jj2lsj_ranking` compares against an independent insertion-sort
 oracle, including signed zeros, equal squares, nonexact sums and an 84,000-row
 zero plateau. Nonfinite coefficients must fail explicitly. These tests preserve
 the original LS-order norm accumulation and all original eigenvector entries.
 
-`JJ2LSJ_POST_SERIAL=1` disables only ranking concurrency; `JJ2LSJ_SERIAL=1`
+In `[jj2lsj]`, `post_serial = true` disables only ranking concurrency. `serial = true`
 disables both conversion and ranking concurrency. Both use the new stable sort.
 The original executable is needed to compare against the old sorting algorithm.

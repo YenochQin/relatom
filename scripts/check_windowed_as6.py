@@ -60,10 +60,20 @@ def compare(source: Path, scf_only: bool, require_files: bool, *, check_threads:
         elif type(expected) is not type(actual) or actual != expected:
             mismatches.append(f"{name} expected {expected!r}, got {actual!r}")
 
+    observed_files = json.loads(report["files.json"])
+    # Historical reports retain the original transcript digest. New runs
+    # must match its independently frozen TOML translation instead.
     expected_files = dict(reference["files"])
+    for name in ("relatom.toml", "config.toml"):
+        if name in observed_files["sha256"]:
+            digests = dict(reference["files"]["sha256"])
+            del digests["scf.in"]
+            digests[name] = reference["config_sha256"]
+            expected_files["sha256"] = digests
+            break
     if not check_threads:
         expected_files.pop("threads")
-    check("files", json.loads(report["files.json"]), expected_files)
+    check("files", observed_files, expected_files)
     shards = json.loads(report["shards.json"])
     check("shards", shards, reference["shards"])
     if not scf_only:

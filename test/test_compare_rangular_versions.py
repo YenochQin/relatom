@@ -107,6 +107,7 @@ if '--timings' in sys.argv:
         self.assertEqual(len(report["comparisons"]), 5)
         self.assertEqual(report["array_verification"]["status"], "verified")
         self.assertNotIn("preparation", report)
+        self.assertTrue(all("stage_wall_seconds" not in run for run in report["runs"]))
         self.assertTrue(
             all(
                 comparison["identical_except_generation"]

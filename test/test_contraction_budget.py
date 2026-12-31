@@ -25,8 +25,7 @@ def main(binary: Path) -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith("RELATOM_")}
         env.update(RELATOM_MEMORY_POLICY="auto", RELATOM_MEMORY_REPORT="detail")
         for mode in ("block", "direct"):
-            env["RELATOM_DENSITY_MODE"] = mode
-            result = subprocess.run([binary, "fixture"], cwd=root, env=env, text=True, capture_output=True, timeout=30)
+            result = subprocess.run([binary, "fixture", mode], cwd=root, env=env, text=True, capture_output=True, timeout=30)
             # The temporary directory disappears on failure. Keep the raw record in CTest's log.
             print(mode, result.stdout.strip(), result.stderr, sep="\n", flush=True)
             assert result.returncode == 0, result.returncode
@@ -57,7 +56,7 @@ def main(binary: Path) -> None:
                 else:
                     assert row["reads"] == 6 and row["payload_B"] == 96, row
                     assert row["sparse_B"] % 48 == 0 and row["directory_B"] % 8 == 0, row
-        env.update(RELATOM_DENSITY_MODE="block", RELATOM_CONTRACTION_MIB="0")
+        env.update(RELATOM_CONTRACTION_MIB="0")
         subprocess.run([binary, "zero"], cwd=root, env=env, check=True, timeout=30)
         env["RELATOM_CONTRACTION_MIB"] = "64"
         # The streaming allocation probe must actually attempt the table before

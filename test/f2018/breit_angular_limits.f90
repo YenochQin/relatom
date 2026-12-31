@@ -12,7 +12,6 @@ program breit_angular_limits
     use breit_bessel_workspace, only: breit_phi_minus_one, breit_psi_minus_one
     use atomic_calculation_state, only: speed_of_light_au, working_tolerance
     use radial_grid_state, only: radial_grid, radial_point_count
-    use debug_output_settings, only: rmcdhf_debug_flags
     implicit none (type, external)
 
     integer :: a,b,c,d,first,count,exchange,number,kind_d,kind_e,orders(4),i,k,unit
@@ -53,7 +52,6 @@ program breit_angular_limits
     speed_of_light_au = 137.0_real64
     working_tolerance = 1.0e-12_real64
     transverse_photon_frequency_scale = 1.0_real64
-    rmcdhf_debug_flags = .false.
     orbital_energy_parameters(1:2) = [0.0_real64,speed_of_light_au]
     radial_point_count = 8
     radial_grid(1) = 0.0_real64

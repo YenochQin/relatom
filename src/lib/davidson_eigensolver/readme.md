@@ -19,8 +19,8 @@
 ## 生产配置
 
 `ci-solver`、`ci-solver_mpi`、`mcdhf` 和 `mcdhf_mpi` 每次启动创建一份
-[`davidson_options`](../core/solver_dimensions.f90)。MPI 由 rank 0 读取环境并广播可变的额外列数。
-同一份配置用于选根预检、初猜、工作区分配和各块求解。原有交互答案和文件格式不变。
+[`davidson_options`](../core/solver_dimensions.f90)。MPI 由 rank 0 在启动目录读取 TOML，广播各进程共用的求解设置。
+同一份配置用于选根预检、初猜、工作区分配和各块求解。矩阵与混合系数的文件格式不变。
 
 | 参数 | 默认值 | 紧凑模式 |
 | --- | ---: | ---: |
@@ -31,14 +31,13 @@
 | 本征值变化、系数筛选、残差容差 | `1e-17`、`1e-9`、`1e-9` | 同默认值 |
 | 内存模式扩展宽度 | 1 | 1 |
 
-不设置 `RELATOM_DAVIDSON_PROFILE`、留空或设为 `default` 均使用默认配置。
-显式设置 `compact` 仅改变额外列数。其他值在选根及打开混合输出之前报错。
-以下示例只改变当前命令的环境，在 MPI 时将配置传给启动器。
+`[ci-solver]` 或 `[mcdhf]` 中省略 `davidson_profile` 或设为 `"default"` 均使用默认配置。将以下一行加入对应的程序表，额外列数即为 40。其他值在选根及打开混合输出之前报错。
 
-```fish
-env RELATOM_DAVIDSON_PROFILE=compact ci-solver
-env RELATOM_DAVIDSON_PROFILE=compact mpiexec -n 4 mcdhf_mpi
+```toml
+davidson_profile = "compact"
 ```
+
+正式求解器在返回前用原始矩阵算子核验本征对。独立的[迭代诊断](../../diagnostics/lib/davidson_eigensolver/davidson_iteration.f90)记录初始、重启和最终残差。两种实现共用[子空间更新和结果形成](davidson_steps.f90)，不向正式过程传入打印或检查开关。
 
 记 $N$ 为当前块的阶数，$m$ 为最高请求根号。$N\le2000$ 时使用直接解，单 CSF 块保留平凡解。
 大块从前 2000 行列构造冷初猜。MCDHF 可以复用完整且有效的旧列。
@@ -50,7 +49,7 @@ env RELATOM_DAVIDSON_PROFILE=compact mpiexec -n 4 mcdhf_mpi
   两者均独立于外层 SCF 轮数。
 - 实数主工作区为 $(2N+2L+11)L+m$ 个双精度元素。MPI 由 rank 0 保存完整子空间，
   工作进程另持结果区和批次缓冲。超限不会自动切换配置。紧凑模式可能增加重启次数或导致限步。
-- `Davidson profile=` 记录启动配置，`Davidson order=` 记录每个迭代块的实际维度、扩展宽度、
+- 求解器测试探针可通过 `Davidson profile=` 记录启动配置。MCDHF 和 CI 的常规配置段不显示该项。`Davidson order=` 记录每个迭代块的实际维度、扩展宽度、
   预算和容差。这里的 `initial_limit` 是冷初猜上限。是否使用旧列见 `Davidson warm start=`。
   `RELATOM_DAVIDSON_CHECKS` 只控制独立诊断。
 
@@ -152,9 +151,9 @@ MPI 驱动通过自身协议复核全部返回根，输出 `Davidson verified`�
 
 ### MPI 诊断
 
-rank 0 读取 `RELATOM_DAVIDSON_CHECKS` 并统一发布开关。设为 `1` 时，前 100 轮输出 `Davidson check`、逐根残差和 `Davidson Ritz`。Ritz 值属于平移后的 Hamiltonian，`abs_delta` 是同序号 Ritz 值相对上一轮的绝对变化量，首轮为 `NA`。诊断关闭时不重算缓存。
+`mcdhf_mpi_diag` 与 `ci-solver_mpi_diag` 的 rank 0 读取 `RELATOM_DAVIDSON_CHECKS` 并统一发布开关。设为 `1` 时，前 100 轮输出 `Davidson check`、逐根残差和 `Davidson Ritz`。Ritz 值属于平移后的 Hamiltonian，`abs_delta` 是同序号 Ritz 值相对上一轮的绝对变化量，首轮为 `NA`。诊断关闭时不重算缓存。
 
-[批次检查](../mpi/mpi_davidson_checks.f90) 独立广播 rank 0 的参考副本。每条 `Davidson batch` 记录实际送入乘法的批宽、最大列差二范数和逐位比较结果。失败时 `first_mismatch_col` 为批内一基列号，`rank` 为首个不一致的进程。MCDHF 还在密度更新入口检查各 rank 最终消费的能量和系数。
+[批次检查](../../diagnostics/lib/mpi/mpi_davidson_checks.f90) 独立广播 rank 0 的参考副本。每条 `Davidson batch` 记录实际送入乘法的批宽、最大列差二范数和逐位比较结果。失败时 `first_mismatch_col` 为批内一基列号，`rank` 为首个不一致的进程。MCDHF 还在密度更新入口检查各 rank 最终消费的能量和系数。
 
 令 $J$ 为 `first_col` 至 `subspace` 的列。首轮和压缩前后检查全部当前列，普通扩展检查新增列及其与现有列的交叉项。
 

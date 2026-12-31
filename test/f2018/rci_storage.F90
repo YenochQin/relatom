@@ -1,9 +1,11 @@
 ! Exercise the RCI block solver with a shifted tridiagonal Hamiltonian of known spectrum.
 program rci_storage
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use, intrinsic :: iso_fortran_env, only: int8, int64, real64, output_unit
     use solver_dimensions, only: davidson_options
 #ifdef CHECK_MPI
-    use mpi_davidson, only: read_options => read_mpi_davidson_options
+    use solver_dimensions, only: read_options => read_davidson_options
 #else
     use solver_dimensions, only: read_options => read_davidson_options
 #endif
@@ -45,8 +47,17 @@ program rci_storage
     call mpi_comm_rank(mpi_comm_world, mpi_rank, status)
     call mpi_comm_size(mpi_comm_world, mpi_process_count, status)
 #endif
+    block
+        character(16) :: variant
+        call get_command_argument(2,variant)
+        if (variant=="compact") call install_config("ci-solver","davidson_profile"//nul//"compact"//nul)
+    end block
     call read_options(options)
     call get_command_argument(1, storage)
+    if (mpi_rank==0.and.storage=="boundary") then
+        write(*,'(2a,2(a,i0))') "Davidson profile=",merge("compact","default",options%extra_subspace_columns==40), &
+            " direct_limit=",options%direct_diagonalization_limit," initial_order=",options%initial_submatrix_order
+    end if
     if (storage == "products") then
         call check_products()
 #ifdef CHECK_MPI

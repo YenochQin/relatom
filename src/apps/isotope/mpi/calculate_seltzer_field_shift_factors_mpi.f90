@@ -21,10 +21,10 @@ contains
         use isotope_direct_blocks, only: isotope_direct_block_view
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters, only: max_orbitals
-        use debug_output_settings, only: matrix_element_screening_cutoff
+        use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
         use orbital_csf_basis, only: csf_count, max_orbitals, orbital_count
         use mpi_state,            only: mpi_rank
-        use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
+        use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
         use one_electron_scalar_coefficients, only: screened_one_electron_scalar_coefficients
         implicit none (type, external)
 
@@ -53,7 +53,7 @@ contains
         integer :: diagonal_orbital_index
 
         if (angular_cache_write_mode /= 0) error stop "Only the root serial path can save isotope caches"
-        call manage_angular_coefficient_buffer (1)
+        call allocate_angular_buffer()
 
         block = 1
         column_csf_index = 0
@@ -142,7 +142,7 @@ contains
             end do
         end do
 
-        call manage_angular_coefficient_buffer (3)
+        call release_angular_buffer()
         return
     end subroutine calculate_seltzer_field_shift_factors_mpi
 end module seltzer_field_shift_mpi

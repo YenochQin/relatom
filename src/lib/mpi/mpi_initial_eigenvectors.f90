@@ -5,7 +5,7 @@ module mpi_initial_eigenvectors
     use mpi_state, only: mpi_rank, mpi_process_count, mpi_bcast, mpi_integer, mpi_comm_world
     use mpi_utilities, only: allreduce_mpi_real_sum
     use mpi_io_errors, only: fail_input_io_mpi, abort_input_mpi
-    use mpi_davidson_checks, only: check_mpi, broadcast_values
+    use mpi_davidson_exchange, only: check_mpi, broadcast_values
     use blas_lapack_interfaces, only: dspevx, dlamch
     implicit none (type, external)
     private

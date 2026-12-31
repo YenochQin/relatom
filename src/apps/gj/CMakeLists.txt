@@ -4,12 +4,12 @@ set(common_sources
     ../hyperfine/common/read_mixing_blocks.f90
     ../hyperfine/common/hyperfine_one_electron_element.f90
     ../hyperfine/common/hyperfine_radial_integral.f90
-    ../hyperfine/common/configure_debug_output.f90
 )
 
 if(GRASP_BUILD_SERIAL_APPS)
     add_executable(gj
         serial/compute_gj_only.f90
+        serial/gj_run.f90
         serial/gj.f90
         ${common_sources}
     )
@@ -20,6 +20,7 @@ endif()
 if(TARGET mpi_module)
     add_executable(gj_mpi
         mpi/compute_gj_only_mpi.f90
+        mpi/gj_mpi_run.f90
         mpi/gj_mpi.f90
         ${common_sources}
     )

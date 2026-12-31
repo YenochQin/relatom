@@ -20,7 +20,6 @@ import stat
 import subprocess
 import sys
 import tomllib
-
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -32,7 +31,7 @@ REQUIRED_SETTINGS = (
     "nuclear_model", "zero_order_cutoff", "orbital_order", "asf", "weights",
     "threshold", "damping", "threads", "binding", "filesystem", "cache_state",
 )
-REQUIRED_INPUTS = ("descriptor", "header", "initial_wavefunction")
+REQUIRED_INPUTS = ("descriptor", "header", "initial_wavefunction", "config")
 OPTIONAL_INPUTS = ("csf_text", "nucleus")
 THREAD_VARIABLES = (
     "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
@@ -452,7 +451,6 @@ def capture(specification: Path, output: Path) -> dict[str, Any]:
                 "ranks": mode.get("ranks", 1),
                 "mpi_launcher": mode.get("mpi_launcher_identity"),
                 "command": mode.get("command"),
-                "stdin": mode.get("stdin"),
                 "build": build,
                 "protocol_samples": samples,
                 "filesystem": run_filesystem(Path(filesystem_path)) if filesystem_path else None,

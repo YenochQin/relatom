@@ -1,5 +1,7 @@
 # rmcdhf 计算流程、核心例程与共享状态
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 核查日期：2026-11-10。源码基准：`d181bf4c14c6aecf55f5549cc1faebabd75cb095`。
 
 状态：依据源码完成普通串行主路径的静态梳理；没有修改计算实现，也没有运行新的物理计算或性能测试。
@@ -38,7 +40,7 @@ strict/diag 独立变体已按用户决定[移除](adr-0002-retire-strict-and-di
 | 交互输入 | 优化目标与权重、冻结轨道、改善顺序、求解方法、阻尼、精度和迭代上限。 |
 | `name.wfn` | 写出当前径向轨道，收敛状态见计算摘要。 |
 | EOL 的 `name.mix` | 保存混合结果。 |
-| `name.rmcdhf.summary`、`name.mcdhf.log`（旧版 `name.rmcdhf.log`）、可选 `name.rmcdhf.dbg` | 计算摘要、交互记录和调试输出。 |
+| `name.rmcdhf.summary`、可选 `name.rmcdhf.dbg` | 计算摘要和调试输出。配置见标准输出 `[configurations]`。 |
 
 ## 2. 初始化与 EOL 主流程
 

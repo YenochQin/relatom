@@ -1,8 +1,10 @@
 # mcdhf_mpi：并行 MCDHF
 
+`mcdhf_mpi` 默认读取启动目录的 [relatom.toml](../../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../../diagnostics/README.md) `mcdhf_mpi_diag`。
+
 `mcdhf_mpi` 将 MCDHF 哈密顿量和轨道方程的计算分配给多个 MPI 进程。
 每个 rank 只读当前临时根目录中的 `mpi_RRR.spin-angular`。核对共同代次和基组，禁止混用分片。
-`--spin-angular-read-batch=N` 控制消费窗口，物理段容量从文件头取得。
+`[mcdhf]` 的 `spin_angular_read_batch` 控制消费窗口，物理段容量从文件头取得。
 
 使用与 `spin-angular_mpi` 相同的基组、进程数和临时目录布局，并在永久 I/O 目录提供
 `nucleus.nml`、状态的描述符文件对及 `name.initial.wfn`。程序将 `name.wfn`、SCF 摘要和
@@ -23,7 +25,7 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 
 [统一 Davidson 配置](../../../lib/davidson_eigensolver/readme.md#生产配置)适用于串行和 MPI。
 直接求解与冷初猜的阶数上限均为 2000。默认额外子空间列数为 80，
-`RELATOM_DAVIDSON_PROFILE=compact` 将额外列数设为 40。每根基础预算为 200。
+`davidson_profile = "compact"` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
 
 ## 角系数组收缩
@@ -48,11 +50,11 @@ OL/EOL 计算的 `name.mix` 写入永久 I/O 目录，SCF 日志写入启动目�
 同一块允许先有紧凑目录再有宽目录，各 rank 可在不同窗切换。原紧凑分片可直接读取。
 写出宽目录后，需配套更新求解程序。所有 rank 的分片必须具有一致的代次、基组、布局和段容量。
 装配时按块计算径向积分，收缩时默认仅预计算当前窗的密度与对角标记。
-该切片计入必要工作区。`RELATOM_DENSITY_MODE=direct` 改为逐项计算。
+该切片计入必要工作区。`density_mode = "direct"` 改为逐项计算。
 `RELATOM_CONTRACTION_MIB=0` 仍能逐轨道回放，会按通道重扫窗目录。全块多通道扫描的跟踪记录使用 `channel=0`。
 
 只接受分窗 ANG-CSFS（`order_kind=101..123`）。窗宽从文件头读取，求解时无需设置生成端变量。
-旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式对 LBL 提问回答 `n`。
+旧全局 CSC 文件需用配套 spin-angular 全量重算，MPI 全相互作用模式设置 `reuse = false`。
 
 未设置 `RELATOM_MEMORY_POLICY` 时，MPI 收缩缓存默认使用 `auto`，按节点协调后的额度增长。
 所有 rank 的策略、缓存上限、密度模式和报告级别应相同。EAL 在首次扫描前协调一次，
@@ -62,10 +64,10 @@ EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分�
 
 - `RELATOM_CONTRACTION_MIB` 为每进程的非负整数 MiB 上限，限制收缩表及可选索引，不含必要的解码工作区。
   设为 0 强制逐轨道回放，此时没有 `contraction_scan` 建表行。表放不下或分配失败时也回放。
-- `RELATOM_DENSITY_MODE=block` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
-- `RELATOM_POTENTIAL_INDEX=both` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
+- `density_mode = "block"` 为默认，用当前窗的密度切片和对角标记进行收缩。设为 `direct` 时逐项求值。
+- `potential_index = "both"` 默认请求直接查找表和轨道位图。额度不足时优先保留完整组表，再依次尝试查找表和位图。
   两项独立申请，未获授权的部分使用顺序扫描。求解前释放组表和索引。
-- `RELATOM_MEMORY_REPORT=summary` 或 `detail` 输出工作区增量、需求和授予额度。详细报告的
+- `mcdhf_mpi_diag` 的 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 输出工作区增量、需求和授予额度。详细报告的
   `cache_lifetime` 给出实际 `lookup_B`、`bitmap_B`。额外计时默认关闭。
 
 [内存诊断与部署](../../../../scripts/README.md#内存诊断与部署)说明如何离线分析标准错误。
@@ -74,7 +76,7 @@ EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分�
 ## 求解器内存预检
 
 [自适应内存管理](../../../../docs/implemented/design-0048-adaptive-memory-management.md) 的求解器预检默认只做尺寸校验。
-设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
+在 `mcdhf_mpi_diag` 中设置 `RELATOM_MEMORY_REPORT=summary` 或 `detail` 可查看以字节计的分阶段估算。
 显式设置 `RELATOM_MEMORY_POLICY=auto` 或 `fixed` 时，即使关闭报告，也会在已知安全余量不足时提前停止。
 `report` 记录建议并沿用原执行路径。未知余量不触发内存拒绝，尺寸非法或溢出在所有模式下都会失败。
 装配前核算本地稀疏行、值、列偏移、角系数读取器及解码窗口。迭代初猜先检查上一轮向量的覆盖、
@@ -91,23 +93,11 @@ EOL 在更新混合系数后的下一轮扫描前重新协调。轨道或积分�
 
 ## SCF 数值策略
 
-串行和 MPI 使用[同一套默认值与交互问题](../README.md#scf-数值策略)。
-rank 0 读入回答，向所有进程广播。回答 `y` 或 `n` 时原有输入顺序不变。
+串行和 MPI 使用[同一套 SCF 设置](../README.md#scf-数值策略)。rank 0 读取配置并向所有进程广播。
 默认阻尼为 [adaptive](../README.md#自适应阻尼恢复)。rank 0 在完整轮结束且需要继续时判定恢复级别，
-广播后从下一轮生效。若只需相对阻尼，在 `p` 第二项显式输入 `relative`。旧输入省略阻尼时将使用新默认。
+广播后从下一轮生效。若只需相对阻尼，设置 `orbital_damping = "relative"`。旧输入省略阻尼时将使用新默认。
 
-需要复现旧 MPI 策略时，在状态名后逐行回答如下。旧组合仍使用修复后的原点求积。
-
-```text
-p
-sum
-consecutive
-extended
-standard
-y
-```
-
-启用[关联轨道保护](../README.md#关联轨道保护)时，在第四项回答 `guarded`。
+复现旧 MPI 策略时，设置 `multiplier_policy = "sum"`、`orbital_damping = "consecutive"` 和 `extra_updates = "extended"`，仍使用修复后的原点求积。启用[关联轨道保护](../README.md#关联轨道保护)时，设置 `radial_protection = "guarded"`。
 方法 3 试解失败时终止作业，不自动重试或恢复先前轮次。
 rank 0 广播方法 4 试用和翻相决定。任一 rank 拒绝方法 4 候选，全部进程都恢复方法 3。
 默认关闭方法 4 和翻相保护的额外广播。两种模式均在轮首、径向试解后及接纳更新时汇总失败状态。
@@ -143,7 +133,7 @@ set -lx RELATOM_SCF_PHASE_PROBE '4:4:17:0,4:5:17:0'
 set -lx RELATOM_SCF_PHASE_PROBE '3:6:28:0,10:6:21:0,11:6:20:0,13:6:21:20,27:6:21:0'
 ```
 
-[诊断入口](scf_phase_probe_mpi.f90)在指定更新的生产势场构造前，重读当前角系数分片并直接收缩。
+[诊断入口](../../../diagnostics/apps/mcdhf/mpi/scf_phase_probe_mpi.f90)在指定更新的生产势场构造前，重读当前角系数分片并直接收缩。
 每个现场先求 A。单轨道再求 B、C；双轨道各自单翻和共同翻转共三组 B、C。只对临时系数施加
 径向标签的符号乘积，保持当前目标列不动。B 冻结密度和乘子，C 还按占据奇偶对密度两端分别变号，
 等价于对所有根的 CSF 系数作同一基变换，乘子与伙伴符号相消。各路不写回轨道、混合向量和乘子。
@@ -159,8 +149,7 @@ set -lx RELATOM_SCF_PHASE_PROBE '3:6:28:0,10:6:21:0,11:6:20:0,13:6:21:20,27:6:21
 ## SCF 停止原因
 
 变分 EOL 默认采用 `joint`，能量和全部变分轨道在同一轮达标即停止。原输入无需修改。
-需要逐轮记录时，在默认设置提示处输入 `s`，选择
-`legacy`、`joint`、`joint2` 或 `fixed`，再按原顺序输入 `y`、`n` 或 `p`。选 `joint2` 要求连续两轮同时达标，选 `legacy` 可恢复单项达标即退出。
+可直接用 `stopping_mode` 选择 `legacy`、`joint`、`joint2` 或 `fixed`。选 `joint2` 要求连续两轮同时达标，选 `legacy` 可恢复单项达标即退出。
 详见[输入示例和诊断字段](../README.md#停止模式和逐轮诊断)。rank 0 连同原策略广播选择。
 所有进程在改变外层控制流之前核对最终动作，详细模式下共同复算混合后的逐根本征残差。
 只有 rank 0 保留上一轮轨道副本、计算径向诊断并写出记录。
@@ -171,7 +160,7 @@ rank 0 输出与[串行 SCF](../README.md#scf-停止原因)相同的分项停止
 
 [共用 MPI Davidson](../../../lib/mpi/mpi_davidson.f90) 只在 rank 0 保存迭代基和缓存。阶数不超过 2000 的块直接采用前导子矩阵解。大块首次求解使用冷初猜，后续仅复用完整、有限、正交归一且根号可对应的上一轮向量。跳号、缺列或失效时回退到完整冷初猜。每次求解均用当前 Hamiltonian 重新计算乘积。
 
-rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmidt 正交化，最后广播每块能量和向量。设 `RELATOM_DAVIDSON_CHECKS=1` 可查看[迭代诊断](../../../lib/davidson_eigensolver/readme.md#mpi-诊断)及每次密度更新前的 `scf_coefficients` 和 `scf_energies` 逐位比较。阻尼后的向量不使用未阻尼本征残差判据。
+rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmidt 正交化，最后广播每块能量和向量。`mcdhf_mpi_diag` 设置 `RELATOM_DAVIDSON_CHECKS=1` 可查看[迭代诊断](../../../lib/davidson_eigensolver/readme.md#mpi-诊断)及每次密度更新前的 `scf_coefficients` 和 `scf_energies` 逐位比较。阻尼后的向量不使用未阻尼本征残差判据。
 
 ## 逐文件计算与数据流程
 
@@ -181,13 +170,13 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
-| [`configure_debug_output_mpi.f90`](configure_debug_output_mpi.f90) | 在 rank 0 处理调试选项并广播诊断位，使各 rank 采用相同的临时诊断设置。 |
+| [`configure_debug_output.f90`](../../../diagnostics/apps/mcdhf/mpi/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
+| [`configure_debug_output_mpi.f90`](../../../diagnostics/apps/mcdhf/mpi/configure_debug_output_mpi.f90) | 在 rank 0 处理调试选项并广播诊断位，使各 rank 采用相同的临时诊断设置。 |
 | [`connect_mcp_files.f90`](connect_mcp_files.f90) | 打开临时根目录下的 `mpi_RRR.spin-angular`，校验分片身份及布局并安装基组和相互作用元数据。 |
 | [`load_csf_basis_data_mpi.f90`](load_csf_basis_data_mpi.f90) | 调用 MPI 适配器，由 rank 0 验证并读取描述符，各 rank 对照自己的自旋角系数元数据并取得广播的占据和块信息。 |
 | [`read_eol_average_options_mpi.f90`](read_eol_average_options_mpi.f90) | rank 0 读取目标根和轨道优化控制，广播各块最高根、请求根列表、权重与更新顺序，为共享波函数更新分配状态。 |
 | [`read_eol_level_weights.f90`](read_eol_level_weights.f90) | 等权与统计权用标记保留到根求出后确定。自定义输入要求正权重，立即除以权重总和。 |
-| [`read_scf_options_mpi.f90`](read_scf_options_mpi.f90) | 由 rank 0 读核、初猜与交互选项，广播网格、物理和 SCF 控制数据。各 rank 准备核势与等价的初始径向分量，然后选择 AL/EAL 或 OL/EOL 的目标及权重。 |
+| [`read_scf_options_mpi.f90`](read_scf_options_mpi.f90) | 由 rank 0 读核、初猜与配置选项，广播网格、物理和 SCF 控制数据。各 rank 准备核势与等价的初始径向分量，然后选择 AL/EAL 或 OL/EOL 的目标及权重。 |
 | [`rmcdhf_mpi_main.f90`](rmcdhf_mpi_main.f90) | 初始化 rank 工作目录，由 rank 0 读取状态和永久输入路径。各 rank 验证自己的自旋角系数记录，集体载入描述符并初始化 SCF，rank 0 保存轨道和相应级的结果。 |
 
 ### 矩阵与角向系数
@@ -240,8 +229,8 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`finish_summary.f90`](../common/finish_summary.f90) | 输出最后一轮的能量、能级权重和组态成分，按选取的平均模式完成报告并关闭相应输出单元。 |
 | [`open_mixing_output.f90`](open_mixing_output.f90) | 为 OL/EOL 创建混合文件并建立 `CSF--MIX` 块目录，供每轮矩阵求解写各块系数。 |
 | [`rmcdhf_summary_file.f90`](../common/rmcdhf_summary_file.f90) | 将状态摘要路径连接到 SCF 文本单元，检查是否成功打开，供初始设置和结束时的能量表写入。 |
-| [`print_radial_wavefunction.f90`](../common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
-| [`print_scf_results.f90`](../common/print_scf_results.f90) | 在交互选择前列出已加载的子壳层标签，供输入可变轨道时查用。 |
+| [`print_radial_wavefunction.f90`](../../../diagnostics/apps/mcdhf/common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
+| [`print_scf_results.f90`](../common/print_scf_results.f90) | 列出已加载的子壳层标签，供核对变分轨道。 |
 | [`write_csf_weights.f90`](../common/write_csf_weights.f90) | 据每块 CSF、根和混合系数偏移扫过本征向量，选出幅值最大的组态分量，以块内 CSF 序号、符号和对称性输出。 |
 | [`rmcdhf_input_summary.f90`](../common/rmcdhf_input_summary.f90) | 记录核模型、离化电荷、基组规模、径向网格、优化轨道和目标能级设置，建立计算报告的输入部分。 |
 | [`write_scf_energies.f90`](../common/write_scf_energies.f90) | 对请求的根恢复块平均能量偏移，按 `2J+1` 和宇称标注级能量，打印 Hartree、cm⁻¹ 和 eV 及当前模式要求的能差。 |

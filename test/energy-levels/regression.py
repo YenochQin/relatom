@@ -71,7 +71,9 @@ def check_real_fixture(binary: Path, data: Path, work: Path) -> None:
     result = run(binary, mixing)
     real = rows(result)
     timestamps = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{4}"
-    startup = ("\nenergy-levels\n\n    List sorted energy levels, excitation energies and intervals.\n\nInput files\n"
+    version = result.stdout.splitlines()[3]
+    assert re.fullmatch(r"    RelAtom \d+\.\d+\.\d+ \([^()]+\)", version), version
+    startup = (f"\nenergy-levels\n\n{version}\n    List sorted energy levels, excitation energies and intervals.\n\nInput files\n"
                f"  Mixing            {mixing}\n  Level labels      Matching .lsj.labels files (optional)\n" + "=" * 80 + "\n")
     mixing_summary = (f"  Mixing file       {mixing}\n"
                       "    symmetry_block_count = 5\n    csf_count            = 1042\n"

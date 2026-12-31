@@ -1,18 +1,19 @@
-! Shared terminal report. Call on rank zero only, never on an answer or summary unit.
+! Shared terminal report. Call on rank zero only, using the terminal output unit.
 module scf_report
+    use radial_config, only: record_radial_config
+    use application_config, only: record_config, cfg_flag, cfg_text, cfg_has
     use iso_fortran_env, only: real64, output_unit
-    use run_report, only: terminal_report, stage_input, stage_spin_angular, stage_scf
+    use run_report, only: terminal_report, stage_configurations, stage_spin_angular, stage_scf
     use terminal_output, only: write_field
-    use scf_policy, only: detailed_scf, write_scf_policy
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_symmetry_labels
     use atomic_calculation_state, only: selected_level_count, working_tolerance
     use scf_iteration_state, only: maximum_scf_iterations
     use fixed_orbital_flags, only: is_orbital_fixed
     implicit none (type, external)
     private
-    public :: report_radial_issue
+    public :: report_radial_issue, report_details
     public :: report_trial_failure, report_failure, orbital_label
-    public :: report_input, report_output, report_mixing, report_result, report_constraints, report_pair
+    public :: report_input, report_output, report_mixing, report_result, report_stop, report_constraints, report_pair
 contains
     function orbital_label(i) result(label)
         integer, intent(in) :: i
@@ -21,62 +22,57 @@ contains
         write(label,'(i0,a)') orbital_principal_n(i),trim(orbital_symmetry_labels(i))
     end function
 
-    subroutine report_input(report, labels, state, csf, header, initial, angular, options, eol, replay)
-        use block_level_selection, only: report_selected_blocks
-        use eol_weights, only: normalized_eol_weights
-        use solver_dimensions, only: davidson_options
-        use hamiltonian_symmetry_blocks, only: symmetry_block_count,csf_counts_by_block
-        use radial_grid_state, only: radial_point_count,transformed_grid_step
-        use radial_origin_blocks, only: origin_relative_tolerance
-        use radial_difference_coefficients, only: scf_origin_last
-        use scf_orbital_order, only: orbital_update_order
-        type(terminal_report), intent(inout) :: report
-        character(*), intent(in) :: labels(:), state, csf, header, initial, angular
-        real(real64), allocatable :: weights(:)
-        type(davidson_options), intent(in) :: options
-        logical, intent(in) :: eol,replay
-        character(80) :: value
-        character(:), allocatable :: varied
-        integer :: i,j
+    ! Snapshot the initial per-orbital policies before the first SCF update.
+    subroutine record_scf_config()
+        use scf_iteration_state, only: orbital_updates_per_scf_iteration, minimum_radial_solver_iterations, radial_solution_methods
+        use radial_node_count_settings, only: relative_extremum_cutoff
+        use scf_orthogonality_control, only: enforce_orbital_orthogonality
+        use orbital_inversion_flags, only: suppress_radial_inversion
+        use scf_damping_factors, only: orbital_damping_factors
+        integer :: i, method
+        character(:), allocatable :: suppressed, damped
+        character(6*orbital_count) :: methods(4)
 
-        call report%stage(stage_input)
-        call report%field("State",state)
-        call report%field("CSF file",csf)
-        call report%field("CSF header",header)
-        call report%field("Initial orbitals",initial)
-        write(value,'(i0,a,es12.5e3)') radial_point_count," points, H = ",transformed_grid_step
-        call report%field("Radial grid",value)
-        write(value,'(a,i0,a,es12.5e3)') "DEFCOR 8, T",scf_origin_last,", origin tolerance ",origin_relative_tolerance
-        call report%field("Radial solver",value)
-        write(value,'(i0)') maximum_scf_iterations
-        call report%field("Max iterations",value)
-        write(value,'(es24.16e3)') working_tolerance
-        call report%field("Working tolerance",adjustl(value))
-        varied = ""
-        do j=1,orbital_count
-            i = orbital_update_order(j)
+        call record_config("working_tolerance",working_tolerance)
+        call record_config("minimum_radial_solver_iterations",minimum_radial_solver_iterations)
+        call record_config("orbital_updates_per_scf_iteration",orbital_updates_per_scf_iteration)
+        call record_config("relative_extremum_cutoff",relative_extremum_cutoff)
+        call record_config("enforce_orbital_orthogonality",enforce_orbital_orthogonality)
+
+        methods = ""
+        suppressed = ""
+        damped = ""
+        do i=1,orbital_count
             if (is_orbital_fixed(i)) cycle
-            varied = varied//" "//trim(orbital_label(i))
+            method = radial_solution_methods(i)
+            methods(method) = trim(methods(method))//" "//trim(orbital_label(i))
+            if (suppress_radial_inversion(i)) suppressed = suppressed//" "//trim(orbital_label(i))
+            if (abs(orbital_damping_factors(i))>0.0_real64) damped = damped//" "//trim(orbital_label(i))
         end do
-        if (varied=="") varied = "None"
-        call report%field("Varied orbitals",adjustl(varied))
-        if (eol) then
-            write(value,'(i0)') selected_level_count
-            call report%field("Selected levels",value)
-            write(value,'(a,i0,a,i0)') "direct limit ", options%direct_diagonalization_limit, &
-                ", extra columns ", options%extra_subspace_columns
-            call report%field("Davidson",value)
-            write(value,'(a,i0,a,i0)') "initial order ",options%initial_submatrix_order, &
-                ", iterations per root ",options%iterations_per_root
-            call report%field("",value)
-            call write_scf_policy()
-            ! Never modify the solver's weights while printing the input selection.
+        call record_config("radial_methods",adjustl(methods))
+        call record_config("suppress_radial_inversion",adjustl(suppressed))
+        if (cfg_has("orbital_damping_factor")) call record_config("damping_orbitals",adjustl(damped))
+    end subroutine
+
+    subroutine report_input(report,angular,eol)
+        use eol_weights, only: normalized_eol_weights
+        use hamiltonian_symmetry_blocks, only: symmetry_block_count,csf_counts_by_block
+        type(terminal_report), intent(inout) :: report
+        character(*), intent(in) :: angular
+        logical, intent(in) :: eol
+        real(real64), allocatable :: weights(:)
+        character(80) :: value
+
+        if (.not.cfg_flag("default_settings",.true.)) then
+            call record_radial_config()
+            if (eol) call record_scf_config()
+        end if
+        if (eol.and.selected_level_count>1.and.cfg_text("level_weighting")=="user") then
             allocate(weights(selected_level_count))
             call normalized_eol_weights(weights)
-            call report_selected_blocks(report, labels, eol, weights)
-        else
-            call report_selected_blocks(report, labels, eol)
+            call record_config("level_weights",weights)
         end if
+        call report%stage(stage_configurations)
         call report%stage(stage_spin_angular)
         call report%field("Angular data",angular)
         write(value,'(i0)') symmetry_block_count
@@ -84,31 +80,16 @@ contains
         write(value,'(i0)') sum(csf_counts_by_block(:symmetry_block_count))
         call report%field("CSF count",value)
         call report%stage(stage_scf)
-        if (replay) then
-            write(output_unit,'(a)') "  Snapshot replay"
-        else if (eol) then
-            write(output_unit,'(a)') "  Initialization"
-        end if
     end subroutine
 
-    subroutine report_output(report, capture, orbitals, mixing, log_path, summary_path, eol)
+    subroutine report_output(report, orbitals, mixing, summary_path, eol)
         type(terminal_report), intent(inout) :: report
-        character(*), intent(in) :: capture, orbitals, mixing, log_path, summary_path
+        character(*), intent(in) :: orbitals, mixing, summary_path
         logical, intent(in) :: eol
-        character(:), allocatable :: stem
 
         call report%output("Orbitals", orbitals)
         call report%output("Mixing", mixing, written=eol)
-        call report%output("Log", log_path)
         call report%output("Summary", summary_path)
-        if (capture /= "") then
-            stem = trim(capture)//"/sweep-<iteration>"
-            call report%output("Capture directory", capture)
-            call report%output("Snapshot orbitals", stem//".wfn")
-            call report%output("Snapshot mixing", stem//".mix")
-            call report%output("Snapshot context", stem//".context")
-            call report%output("Snapshot marker", stem//".ready")
-        end if
     end subroutine
 
     subroutine report_failure(message)
@@ -121,7 +102,7 @@ contains
 
     subroutine report_radial_issue(issue,iteration,update)
         use radial_status, only: radial_issue
-        use terminal_output, only: write_line
+        use scf_issue_output, only: write_issue
         use scf_iteration_state, only: radial_solution_methods
         type(radial_issue), intent(in) :: issue
         integer, intent(in) :: iteration,update
@@ -132,12 +113,7 @@ contains
         write(record,'(3a,i0,4a,4(a,i0))') "SCF radial_failure orbital=",trim(orbital_label(k)), &
             " method=",radial_solution_methods(k)," stage=",trim(issue%stage)," reason=",trim(issue%reason), &
             " rank=",issue%rank," iter=",iteration," update=",update," point=",issue%point
-        ! Retain the single-line diagnostic in explicit trace mode only.
-        if (detailed_scf) then
-            write(output_unit, "(a)") trim(record)
-        else
-            call write_line(output_unit, record, continuation="  ")
-        end if
+        call write_issue(trim(record))
         flush(output_unit)
     end subroutine
 
@@ -185,11 +161,10 @@ contains
         else
             write(output_unit,'(a,es18.10e3,a)') "Weighted average energy: ",energy," Eh"
         end if
-        if (detailed_scf) call report_details()
     end subroutine
 
     subroutine report_result(action,iteration,orbital_passed,energy_status,change)
-        use scf_stopping, only: write_scf_status,write_scf_stop,scf_stop_reason, &
+        use scf_stopping, only: write_scf_status,scf_stop_reason, &
             energy_disabled,energy_label,energy_scale
         use scf_iteration_state, only: orbital_self_consistency_errors
         integer, intent(in) :: action,iteration,energy_status
@@ -221,9 +196,16 @@ contains
             write(text,'(es24.16e3,3a)') energy_scale*working_tolerance," (",trim(energy_label(energy_status)),")"
             call write_field("Relative limit",adjustl(text))
         end if
-        if (.not.detailed_scf.and.energy_status/=energy_disabled) call report_details()
+    end subroutine
+
+    subroutine report_stop(iteration, orbital_passed, energy_status, action)
+        use scf_stopping, only: write_scf_stop
+        use scf_iteration_state, only: orbital_self_consistency_errors
+        integer, intent(in) :: iteration, energy_status, action
+        logical, intent(in) :: orbital_passed
+
         write(output_unit,'(a)') ""
         call write_scf_stop(iteration,is_orbital_fixed(:orbital_count),orbital_self_consistency_errors(:orbital_count), &
             working_tolerance,orbital_passed,energy_status,action)
-    end subroutine
+    end subroutine report_stop
 end module scf_report

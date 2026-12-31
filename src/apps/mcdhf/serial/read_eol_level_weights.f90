@@ -1,5 +1,6 @@
 module read_eol_level_weights_interface
-    use input_error_handling, only: flush_answer_prompt
+    use application_config, only: cfg_reals
+    use scf_config, only: scf_weight_mode
     implicit none (type, external)
 
     ! Module interface
@@ -8,14 +9,12 @@ module read_eol_level_weights_interface
 contains
 
     ! Select and normalize the weights for the requested EOL states.
-    subroutine read_eol_level_weights(nondefault_options_flag, selected_level_count, level_weights)
+    subroutine read_eol_level_weights(selected_level_count, level_weights)
         ! Module dependencies
-        use calculation_file_units, only: calculation_log_unit
-        use, intrinsic :: iso_fortran_env, only: real64, error_unit, input_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         implicit none (type, external)
 
         ! Arguments
-        integer  :: nondefault_options_flag
         integer , intent(in) :: selected_level_count
         real(real64), intent(inout) :: level_weights(selected_level_count)
 
@@ -30,25 +29,7 @@ contains
             return
         end if
 
-        ! Select a weighting method for multiple levels.
-
-        write (output_unit, *) "level weights (1 equal;  5 standard;  9 user)"
-
-        ! Allow up to ten attempts to enter a supported weighting method.
-
-        do level_index = 1, 10
-            call flush_answer_prompt()
-            read (input_unit, *) weighting_mode
-            write (output_unit, "(a)") ""
-            if (weighting_mode==1 .or. weighting_mode==5 .or. weighting_mode==9) exit
-            write (error_unit, *) "Input not correct, do it again. tried=", level_index
-        end do
-
-        if (nondefault_options_flag==0) then
-            write(calculation_log_unit,*) weighting_mode,"! level weights"
-        end if
-
-        if (level_index > 10) error stop
+        weighting_mode = scf_weight_mode()
 
         select case (weighting_mode)
         case (1)
@@ -56,28 +37,11 @@ contains
         case (5)                                   ! Standard weight
             level_weights = -1.0_real64
         case (9)                                   ! User-input weight
-            do
-                write (output_unit, "(a,i0,a)") "Enter the (relative) weights of the ", selected_level_count, " levels:"
-                call flush_answer_prompt()
-                read (input_unit, *) (level_weights(level_index),level_index=1,selected_level_count)
-                write (output_unit, "(a)") ""
-
-                weight_sum = 0.0_real64
-                do level_index = 1, selected_level_count
-                    if (level_weights(level_index) <= 0.0_real64) then
-                        write (error_unit, *) "Weights must exceed 0;"
-                        exit
-                    else
-                        weight_sum = weight_sum + level_weights(level_index)
-                    end if
-                end do
-                if (level_index > selected_level_count) exit
+            level_weights = cfg_reals("level_weights",selected_level_count)
+            weight_sum = 0.0_real64
+            do level_index = 1, selected_level_count
+                weight_sum = weight_sum + level_weights(level_index)
             end do
-
-            if (nondefault_options_flag == 0) then
-                write (calculation_log_unit, '(*(1x,es24.16e3))') &
-                    (level_weights(level_index), level_index = 1, selected_level_count)
-            end if
 
             weight_sum = 1.0_real64/weight_sum
             level_weights = weight_sum*level_weights

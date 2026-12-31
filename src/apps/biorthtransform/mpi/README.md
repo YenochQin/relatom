@@ -1,5 +1,7 @@
 # biorthtransform_mpi：并行轨道双正交变换
 
+`biorthtransform_mpi` 默认读取启动目录的 [relatom.toml](../../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../../diagnostics/README.md) `biorthtransform_mpi_diag`。
+
 `biorthtransform_mpi` 为辐射跃迁计算变换初、末态的径向轨道与混合系数，
 将两套轨道变为双正交轨道。MPI 进程分担角系数计算。
 
@@ -17,15 +19,15 @@
 `RELATOM_ANGULAR_SORT_MIB` 可指定每个进程排序工作数组的正整数 MiB 上限。默认 auto 模式还会检查本进程可观测的内存余量。
 预算不足时报告块号、组号和所需字节数并停止。排序仍要求整组驻留。[工作区与验证](../../../../docs/archive/plan-0023-2-biorthogonal-angular-storage.md#stable-counting-sort)
 
-`RELATOM_BIORTH_BATCH` 控制每个 κ 组的暂存批量及补偿阶段的读取窗口，以记录为单位，默认 4096，最小为 1。
+`[biorthtransform]` 的 `batch_size` 控制每个 κ 组的暂存批量及补偿阶段的读取窗口，以记录为单位，默认 4096，最小为 1。
 超过批量时按发射顺序将 bra、ket、标签和权重四列分批写入私有流。完整组能放入读取窗口时复用三列数据，否则按目标子壳需要的区间读取。
 每次保存使用分片专用的 `.lock` 和 `.part.cols`。中断后再次保存时持锁清理专用暂存文件，保留锁文件和旧版数字后缀文件。
 
-同态复用时仅显示 `[Input]` 和复用提示。异态缓存若只重建部分分片，在 `[Output]` 查看 `Shards written`，按各进程临时目录核对缓存。[终端阶段与清单](../../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+同态复用时仅显示 `[configurations]` 和复用提示。异态缓存若只重建部分分片，在 `[Output]` 查看 `Shards written`，按各进程临时目录核对缓存。[终端阶段与清单](../../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 计算流程
 
-1. 广播运行设置，装入两态的径向轨道及基组，按 $\kappa$ 分组计算重叠。对每组的共同方块，以 $S^{-1}$ 的 UL 因子构造双正交旋转。处理不等维的剩余轨道。[MPI 主程序](biorthtransform_mpi_main.f90) · [轨道变换](transform_orbital_sets.f90)
+1. 广播运行设置，装入两态的径向轨道及基组，按 $\kappa$ 分组计算重叠。对每组的共同方块，以 $S^{-1}$ 的 UL 因子构造双正交旋转。处理不等维的剩余轨道。[MPI 主程序](biorthtransform_mpi_main.f90) · [轨道变换](../common/transform_orbital_sets.f90)
 2. 按 rank 循环分配 CSF 行，生成子壳转移的一体角系数。每个 rank 校验本分片的完成记录、基组摘要、κ 分组、所选 J、进程数和 rank。旧格式或身份不匹配的分片会重新生成。[分布式角数据](write_biorthogonal_mcp.f90) · [缓存检查](open_biorthogonal_angular_cache.f90)
 3. 按两态各自的轨道变换矩阵执行混合系数补偿变换。在 CI 向量上应用占据因子和子壳跃迁展开后，由 rank 0 保存共享结果。[反变换与写出](read_biorthogonal_mcp.f90)
 
@@ -55,15 +57,15 @@
 | [`invert_banded_matrix.f90`](../common/invert_banded_matrix.f90) | 用平面旋转将矩阵三角化，计算行列式，并以最小和最大绝对对角元之比判断奇异性。通过检查后回代求逆。 |
 | [`invert_dense_submatrix.f90`](../common/invert_dense_submatrix.f90) | 原地求左上方子矩阵的逆。标量直接取倒数，其余调用平面旋转求逆，奇异时经输入错误处理路径退出。 |
 | [`prepare_biorthogonal_subshells.f90`](prepare_biorthogonal_subshells.f90) | 收集两态的 $\kappa$ 值并建立对称组，检查两态轨道排序是否同为正序或同为逆序。生成原轨道、组内顺序与闭核／活跃分区间的映射，为方阵重叠和不等维变换准备索引。 |
-| [`transform_orbital_sets.f90`](transform_orbital_sets.f90) | 各 $\kappa$ 组取共同方块重叠 $S$，把 $S^{-1}$ 作 UL 分解，得到满足 $C_i^{\mathsf T}SC_f=I$ 的轨道旋转。额外轨道以共同子空间的投影消去重叠，再按两侧变换矩阵更新 $P,Q$ 及反变换所需数据。 |
+| [`transform_orbital_sets.f90`](../common/transform_orbital_sets.f90) | 各 $\kappa$ 组取共同方块重叠 $S$，把 $S^{-1}$ 作 UL 分解，得到满足 $C_i^{\mathsf T}SC_f=I$ 的轨道旋转。额外轨道以共同子空间的投影消去重叠，再按两侧变换矩阵更新 $P,Q$ 及反变换所需数据。 |
 | [`write_biorthogonal_mcp.f90`](write_biorthogonal_mcp.f90) | 按 rank 分派各块的 CSF 行，生成活跃子壳之间的一体角系数并排序。写出带进程布局元数据的本地 `.biorth.angular.cache` 记录。 |
 
 ### 径向积分与轨道
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`calculate_orbital_overlap_matrix.f90`](calculate_orbital_overlap_matrix.f90) | 在共同有效网格上对初末轨道计算 $\int(P_iP_f+Q_iQ_f)\,dr$，按两侧的轨道编号填入跨态重叠矩阵。 |
-| [`calculate_subshell_overlap.f90`](calculate_subshell_overlap.f90) | 在指定 $\kappa$ 组和指定轨道范围内分别重算所需的跨态重叠，输出组内小矩阵供旋转处理。 |
+| [`calculate_orbital_overlap_matrix.f90`](../../../diagnostics/apps/biorthtransform/common/calculate_orbital_overlap_matrix.f90) | 独立诊断程序在共同有效网格上对初末轨道计算 $\int(P_iP_f+Q_iQ_f)\,dr$，按两侧的轨道编号填入跨态重叠矩阵。 |
+| [`calculate_subshell_overlap.f90`](../common/calculate_subshell_overlap.f90) | 在指定 $\kappa$ 组和指定轨道范围内分别重算所需的跨态重叠，输出组内小矩阵供旋转处理。 |
 | [`final_state_radial_integral.f90`](../common/final_state_radial_integral.f90) | 对末态轨道对应用径向幂权与网格 Jacobian 求积，返回末态重叠或径向矩。 |
 | [`initial_state_radial_integral.f90`](../common/initial_state_radial_integral.f90) | 在初态两个轨道共同有效区间上对 $r^p(P_aP_b+Q_aQ_b)$ 求积，返回指定幂次的初态径向重叠。 |
 | [`interpolate_final_orbital.f90`](../common/interpolate_final_orbital.f90) | 对末态径向函数选择插值节点和误差控制，用 Aitken 递推计算两分量，更新归一化、原点系数与有效网格。 |
@@ -84,15 +86,12 @@
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`open_biorthogonal_angular_cache.f90`](open_biorthogonal_angular_cache.f90) | 校验角缓存的完成记录、来源基组、κ 分组、所选 J 及进程布局，打开可复用缓存或为重算准备输出。[共享缓存格式](../common/biorthogonal_angular_cache.f90) |
-| [`print_matrix_symmetry.f90`](../common/print_matrix_symmetry.f90) | 读取打包三角存储，按起止索引逐行输出矩阵，供 LU 分解诊断。 |
 | [`sort_biorthogonal_mcp.f90`](../common/sort_biorthogonal_mcp.f90) | 按打包轨道对标签做稳定计数排序。同键贡献保持本地发射顺序，按组写入从零开始的边界数组及三列贡献。 |
-| [`write_matrix.f90`](../common/write_matrix.f90) | 按给定子矩阵范围格式化打印工作区，供重叠、分解和变换矩阵诊断使用。 |
+| [`write_matrix.f90`](../../../diagnostics/apps/biorthtransform/common/write_matrix.f90) | 独立诊断程序按子矩阵范围输出重叠、分解和变换矩阵。 |
 | [`write_transformed_radial_wavefunctions.f90`](../common/write_transformed_radial_wavefunctions.f90) | 分别按 `RAD--WFN` 写初、末态 `.biorth.wfn`，保存变换后的大、小分量、能量、原点参数和对应的径向格点。 |
 
 ### 支持例程
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`combine_vectors.f90`](../common/combine_vectors.f90) | 按两个给定比例合并等长实数组，用于累计 CI 转移展开项。 |
-| [`find_integer_extremum.f90`](../common/find_integer_extremum.f90) | 根据模式在指定整数向量中返回最大或最小元素，非法模式停止并给出错误。 |
 | [`multiply_submatrices.f90`](../common/multiply_submatrices.f90) | 按模式计算两块实矩阵的乘积，支持直接相乘、左矩阵转置或右矩阵转置。 |

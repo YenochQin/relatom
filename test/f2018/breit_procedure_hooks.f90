@@ -1,9 +1,8 @@
 program breit_procedure_hooks
     use, intrinsic :: iso_fortran_env, only: real64
     use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
-    use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
+    use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
     use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient, store_breit_angular_coefficient
-    use debug_output_settings, only: angular_coefficient_debug_flag
     implicit none (type, external)
 
     angular_coefficient_count = 0
@@ -11,13 +10,12 @@ program breit_procedure_hooks
     if (angular_coefficient_count /= -1) error stop "The external Breit collector override was bypassed"
 
     angular_coefficient_count = 0
-    angular_coefficient_debug_flag = 0
-    call manage_angular_coefficient_buffer(1)
+    call allocate_angular_buffer()
     call store_breit_angular_coefficient([3, 4, 5, 6, 2, 7], 3.0_real64)
     if (angular_coefficient_count /= 1) error stop "The direct store used the external collector"
     if (any(angular_coefficient_labels(:,1) /= [3, 4, 5, 6, 2, 7])) error stop "Unexpected Breit coefficient labels"
     if (angular_coefficients(1) /= 3.0_real64) error stop "Unexpected Breit coefficient value"
-    call manage_angular_coefficient_buffer(3)
+    call release_angular_buffer()
 contains
     subroutine emit_test_coefficient(entry, value)
         procedure(collect_breit_angular_coefficient), pointer, intent(in) :: entry

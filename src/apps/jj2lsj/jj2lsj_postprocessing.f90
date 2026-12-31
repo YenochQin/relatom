@@ -1,4 +1,4 @@
-! Rank the LS components for diagnostics and labels while preserving the coefficient order.
+! Rank the LS components for labels while preserving the coefficient order.
 module jj2lsj_postprocessing
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64
@@ -14,29 +14,19 @@ module jj2lsj_postprocessing
         ! Components
         integer, allocatable :: component_order(:)
         real(real64) :: squared_norm = 0.0_real64
-        real(real64) :: ranking_seconds = 0.0_real64
     end type ls_ranking
 contains
     integer function post_worker_count(level_count) result(worker_count)
+        use application_config, only: cfg_flag
 !$      use omp_lib, only: omp_get_max_threads
         ! Arguments
         integer, intent(in) :: level_count
 
-        ! Local declarations
-        character(len=16) :: serial_setting
-        integer :: environment_status
-        worker_count=1
-        ! Keep the conversion team's size between active regions: its SIXJ
-        ! threadprivate caches must not depend on a changing team size.
-!$      if (level_count>1) worker_count=omp_get_max_threads()
-        call get_environment_variable("JJ2LSJ_SERIAL",serial_setting,status=environment_status)
-        if (environment_status==0) then
-            if (trim(serial_setting)=="1") worker_count=1
-        end if
-        call get_environment_variable("JJ2LSJ_POST_SERIAL",serial_setting,status=environment_status)
-        if (environment_status==0) then
-            if (trim(serial_setting)=="1") worker_count=1
-        end if
+        worker_count = 1
+        if (level_count<=1) return
+        if (cfg_flag("serial").or.cfg_flag("post_serial")) return
+        ! Retain the conversion team size for the threadprivate SIXJ caches.
+!$      worker_count = omp_get_max_threads()
     end function post_worker_count
 
     recursive subroutine rank_ls_components(amplitudes, ranking)

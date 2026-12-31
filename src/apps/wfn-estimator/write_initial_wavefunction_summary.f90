@@ -4,43 +4,43 @@ module initial_wavefunction_summary
     implicit none (type, external)
 
     private
-    public :: write_initial_wavefunction_summary
+    public :: write_initial_wavefunction_summary, write_orbital_table
 contains
-    subroutine write_initial_wavefunction_summary(report_unit, final_report)
+    subroutine write_initial_wavefunction_summary(report_unit)
+        use orbital_csf_basis, only: orbital_count
+        use initial_orbital_source, only: orbital_source_description, orbital_from_file
+        integer, intent(in) :: report_unit
+        character(len(orbital_source_description)) :: sources(orbital_count)
+
+        sources = orbital_source_description(:orbital_count)
+        call report_source_files(report_unit, sources, orbital_source_description(:orbital_count), &
+            orbital_from_file(:orbital_count))
+        write(report_unit,"(a)") "Initial orbitals after orthogonalization"
+        call write_orbital_table(report_unit,sources)
+    end subroutine write_initial_wavefunction_summary
+
+    subroutine write_orbital_table(report_unit, sources)
         ! Module dependencies
         use terminal_output, only: write_line, terminal_columns
         use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_origin_exponents, orbital_principal_n, &
             orbital_symmetry_labels
         use radial_wavefunctions, only: current_radial_orbitals
-        use initial_orbital_source, only: orbital_source_description, orbital_from_file
         use weighted_radial_overlap, only: integrate_weighted_radial_overlap
         implicit none (type, external)
 
         ! Arguments
         integer, intent(in) :: report_unit
-        logical, intent(in) :: final_report
+        character(*), intent(in) :: sources(:)
 
         ! Widen only the columns that need scientific notation. Reserve the source
         ! heading on the first line and put longer descriptions below their row.
         integer, parameter :: normal_width(5) = [12, 12, 11, 12, 5]
-        character(len(orbital_source_description)) :: sources(orbital_count)
         character(16) :: cells(5, orbital_count)
         character(12) :: orbital_label
         character(80) :: row
         integer :: widths(5), orbital_index
         logical :: integer_exponents
 
-        sources = orbital_source_description(:orbital_count)
-        if (final_report) then
-            call report_source_files(report_unit, sources, orbital_source_description(:orbital_count), &
-                orbital_from_file(:orbital_count))
-            write (report_unit, "(a)") "Initial orbitals after orthogonalization"
-        else
-            do orbital_index = 1, orbital_count
-                if (.not. orbital_from_file(orbital_index)) cycle
-                sources(orbital_index) = sources(orbital_index)(index(sources(orbital_index), "/", back=.true.)+1:)
-            end do
-        end if
         integer_exponents = .not. any(abs(orbital_origin_exponents(:orbital_count) - &
             aint(orbital_origin_exponents(:orbital_count))) > 0.0_real64)
         widths = normal_width
@@ -75,9 +75,9 @@ contains
                 end if
             end associate
         end do
-    end subroutine write_initial_wavefunction_summary
+    end subroutine write_orbital_table
 
-    ! Resolve only files still in use after any interactive revisions.
+    ! Resolve only files still in use after all revisions.
     subroutine report_source_files(report_unit, sources, descriptions, from_file)
         use terminal_output, only: write_line
         integer, intent(in) :: report_unit

@@ -77,6 +77,20 @@ class SourceLayoutTests(unittest.TestCase):
                     check_layout(self.source, self.build)
                 folder.rmdir()
 
+    def test_diagnostic_target_requires_its_own_entry_point(self) -> None:
+        entry = self.source / "src/diagnostics/apps/mcdhf/serial/rmcdhf_main.f90"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("program probe\nend program\n")
+        for candidate in (self.serial / "rmcdhf_main.f90", entry):
+            self.configure(("mcdhf_diag", candidate))
+            with (self.build / "f2018-targets.txt").open("a") as stream:
+                stream.write("mcdhf_diag\n")
+            if candidate == entry:
+                check_layout(self.source, self.build)
+            else:
+                with self.assertRaisesRegex(LayoutError, "Missing diagnostic entry point"):
+                    check_layout(self.source, self.build)
+
     def test_retired_build_target(self) -> None:
         with (self.build / "f2018-targets.txt").open("a") as stream:
             stream.write("rmcdhf_mem_diag_mpi\n")

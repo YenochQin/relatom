@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from mixing_stream import read_stream
 from rci_stream import records
+from relatom_config import ci, estimate
 from reuse_output import pair_counts
 from test_csf_descriptors import Record, Shell, write_fixture
 from test_rmcdhf_mcp_paths import execute
@@ -146,17 +147,17 @@ def run(root: Path, args: argparse.Namespace) -> None:
 
     radial = root / "radial"
     install(radial, pool)
-    execute([str(args.binaries / "wfn-estimator")], radial, "case\ny\n2\n*\n", name="estimate")
+    execute([str(args.binaries / "wfn-estimator")], radial, estimate(), name="estimate")
 
     def solve(
         name: str,
         basis: Path,
         ranks: int,
-        options: list[str],
+        options: dict[str, object],
         *,
         wave: Path | None = None,
-        flags: str | list[str] = "nnnnnn",
-        roots: str = "1-2\n1-2\n",
+        flags: dict[str, object] | None = None,
+        roots: tuple[str, ...] = ("1-2", "1-2"),
         restart: bool = False,
         nuclear_mass: float | None = None,
     ) -> tuple[Path, str]:
@@ -178,12 +179,8 @@ def run(root: Path, args: argparse.Namespace) -> None:
             if ranks
             else [str(args.binaries / "ci-solver")]
         )
-        answers = (
-            "n\ncase\ny\nn\n" + roots
-            if restart
-            else "y\ncase\n" + ("n\n" if ranks else "") + "\n".join(flags) + "\n" + roots
-        )
-        log = execute([*cmd, *options], work, answers, name="resume" if restart else "ci")
+        settings = ci(levels=roots, restart=restart, **options, **(flags or {}))
+        log = execute(cmd, work, settings, name="resume" if restart else "ci")
         return work, log
 
     def prep(
@@ -231,12 +228,12 @@ def run(root: Path, args: argparse.Namespace) -> None:
         cwd=root, check=True,
     )
     first, second = root / "as1_desc.parquet", root / "as2_desc.parquet"
-    saved, _ = solve("lbl-source", first, 0, ["--save-matrix-source"])
+    saved, _ = solve("lbl-source", first, 0, {"save_matrix_source": True})
     retained = prep("lbl-package", saved, first, second)
-    restored, log = solve("lbl-target", second, 0, ["--reuse-matrix", str(retained)])
+    restored, log = solve("lbl-target", second, 0, {"reuse_matrix": str(retained)})
     counts(log, (20, 0))
     report["lbl"] = compare_runs(saved, restored)
-    cold, _ = solve("full", new, 0, [])
+    cold, _ = solve("full", new, 0, {})
     # Only j=1/2 orbitals: first-group Breit integrals can still request k=2.
     padded = write_fixture(
         root / "padded-basis",
@@ -246,29 +243,29 @@ def run(root: Path, args: argparse.Namespace) -> None:
     )[0]
     template = root / "padded-orbitals"
     install(template, padded)
-    execute([str(args.binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="estimate")
+    execute([str(args.binaries / "wfn-estimator")], template, estimate(), name="estimate")
     same_wave = template / "case.initial.wfn"
-    upper, _ = solve("upper-breit-rank", new, 0, [], flags="ynnnnn", wave=same_wave)
-    spectator, _ = solve("spectator-breit", padded, 0, [], flags="ynnnnn", wave=same_wave)
+    upper, _ = solve("upper-breit-rank", new, 0, {}, flags={"breit": True}, wave=same_wave)
+    spectator, _ = solve("spectator-breit", padded, 0, {}, flags={"breit": True}, wave=same_wave)
     report["upper-rank"] = compare_runs(spectator, upper)
     for source_ranks, target_ranks in ((0, 0), (2, 4)):
-        source, _ = solve(f"source-{source_ranks}", old, source_ranks, ["--save-matrix-source"])
+        source, _ = solve(f"source-{source_ranks}", old, source_ranks, {"save_matrix_source": True})
         package = prep(f"package-{source_ranks}", source, old, new)
-        opts = ["--reuse-matrix", "../" + package.name, "--save-matrix-source"]
+        opts = {"reuse_matrix": "../" + package.name, "save_matrix_source": True}
         target, log = solve(f"reuse-{target_ranks}", new, target_ranks, opts)
         counts(log, (12, 8))
-        baseline = cold if not target_ranks else solve(f"full-{target_ranks}", new, target_ranks, [])[0]
+        baseline = cold if not target_ranks else solve(f"full-{target_ranks}", new, target_ranks, {})[0]
         report[f"subset-{target_ranks}"] = compare_runs(baseline, target)
-        solve(target.name, new, target_ranks, [], restart=True)
+        solve(target.name, new, target_ranks, {}, restart=True)
         report[f"restart-{target_ranks}"] = compare_runs(baseline, target)
         if not source_ranks:
             chained = prep("chained-package", target, new, old)
-            chained_target, log = solve("chained-reuse", old, 0, ["--reuse-matrix", str(chained)])
+            chained_target, log = solve("chained-reuse", old, 0, {"reuse_matrix": str(chained)})
             counts(log, (12, 8))
             report["chained"] = compare_runs(source, chained_target)
         if source_ranks:
             mixed = shutil.copytree(source, root / "mixed")
-            second, _ = solve("second-generation", old, source_ranks, ["--save-matrix-source"])
+            second, _ = solve("second-generation", old, source_ranks, {"save_matrix_source": True})
             for f in (second / "001").glob("case.rci.*"):
                 shutil.copyfile(f, mixed / "001" / f.name)
             prep("bad-mixed", mixed, old, new, negative="mixed-generation")
@@ -291,18 +288,18 @@ def run(root: Path, args: argparse.Namespace) -> None:
             prep("bad-missing", mixed, old, new, negative="missing")
         else:
             same = prep("identity", source, old, old)
-            full, log = solve("identity-reuse", old, 0, ["--reuse-matrix", str(same)])
+            full, log = solve("identity-reuse", old, 0, {"reuse_matrix": str(same)})
             counts(log, (20, 0))
             report["identity"] = compare_runs(source, full)
             for label, blocks, roots, wanted in (
-                ("no-overlap", [[even[4]], [odd[0]]], "1\n1\n", (0, 2)),
-                ("removed-block", [[even[4], even[1], even[0]]], "1-2\n", (3, 3)),
+                ("no-overlap", [[even[4]], [odd[0]]], ("1", "1"), (0, 2)),
+                ("removed-block", [[even[4], even[1], even[0]]], ("1-2",), (3, 3)),
             ):
                 basis = write_fixture(root / (label + "-basis"), [], peel, blocks)[0]
                 pkg = prep(label + "-package", source, old, basis)
-                recovered, log = solve(label + "-reuse", basis, 0, ["--reuse-matrix", str(pkg)], roots=roots)
+                recovered, log = solve(label + "-reuse", basis, 0, {"reuse_matrix": str(pkg)}, roots=roots)
                 counts(log, wanted)
-                reference, _ = solve(label + "-cold", basis, 0, [], roots=roots)
+                reference, _ = solve(label + "-cold", basis, 0, {}, roots=roots)
                 report[label] = compare_runs(reference, recovered)
 
             stale, log = solve("stale", old, 0, opts)
@@ -311,17 +308,17 @@ def run(root: Path, args: argparse.Namespace) -> None:
             broken = shutil.copytree(package, root / "damaged-package")
             with (broken / "block-1.bin").open("ab") as stream:
                 stream.write(b"x")
-            fallback, log = solve("partial-fallback", new, 0, ["--reuse-matrix", str(broken)])
+            fallback, log = solve("partial-fallback", new, 0, {"reuse_matrix": str(broken)})
             counts(log, (6, 14))
             report["damaged"] = compare_runs(cold, fallback)
             bad = shutil.copytree(source, root / "bad-checksum")
             with (bad / "case.rci.restart").open("ab") as stream:
                 stream.write(b"x")
             prep("bad-restart", bad, old, new, negative="trailing restart")
-            corr, log = solve("corrections", new, 0, opts, flags="nnnynn")
+            corr, log = solve("corrections", new, 0, opts, flags={"normal_mass_shift": True})
             counts(log, (0, 20))
             assert list(corr.glob("*.settings")) and "corrections differ" in log
-            correction_full, _ = solve("corrections-full", new, 0, [], flags="nnnynn")
+            correction_full, _ = solve("corrections-full", new, 0, {}, flags={"normal_mass_shift": True})
             report["correction_fallback"] = compare_runs(correction_full, corr)
             # An on-disk orbital phase change reaches the effective interpolated P and Q.
             raw = bytearray((radial / "case.initial.wfn").read_bytes())
@@ -337,7 +334,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             fallback, log = solve("phase", new, 0, opts, wave=changed)
             counts(log, (0, 20))
             assert "radial orbitals" in log
-            changed_cold, _ = solve("phase-full", new, 0, [], wave=changed)
+            changed_cold, _ = solve("phase-full", new, 0, {}, wave=changed)
             report["phase"] = compare_runs(changed_cold, fallback)
 
     # An algebraic degeneracy control. Two disjoint four-electron configurations differ by
@@ -349,7 +346,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
     next_basis = write_fixture(root / "cluster-new-basis", [], labels, [[configs[i] for i in (1, 3, 0, 2)]])[0]
     template = root / "cluster-orbitals"
     install(template, next_basis)
-    execute([str(args.binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="estimate")
+    execute([str(args.binaries / "wfn-estimator")], template, estimate(), name="estimate")
     raw = bytearray((template / "case.initial.wfn").read_bytes())
     count, points = struct.unpack_from("<ii", raw, 8)
     assert count == len(labels)
@@ -365,11 +362,11 @@ def run(root: Path, args: argparse.Namespace) -> None:
         ]
     wave = template / "cluster.wfn"
     wave.write_bytes(raw)
-    source, _ = solve("cluster-source", prior_basis, 0, ["--save-matrix-source"], wave=wave, roots="1-2\n")
+    source, _ = solve("cluster-source", prior_basis, 0, {"save_matrix_source": True}, wave=wave, roots=("1-2",))
     pkg = prep("cluster-package", source, prior_basis, next_basis)
-    cand, log = solve("cluster-target", next_basis, 0, ["--reuse-matrix", str(pkg)], wave=wave, roots="1-2\n")
+    cand, log = solve("cluster-target", next_basis, 0, {"reuse_matrix": str(pkg)}, wave=wave, roots=("1-2",))
     counts(log, (6, 4))
-    reference, _ = solve("cluster-full", next_basis, 0, [], wave=wave, roots="1-2\n")
+    reference, _ = solve("cluster-full", next_basis, 0, {}, wave=wave, roots=("1-2",))
     report["degenerate"] = compare_runs(reference, cand, degenerate=True)
     for work in (reference, cand):
         section = (
@@ -396,15 +393,16 @@ def run(root: Path, args: argparse.Namespace) -> None:
     prior = ni / "prior_desc.parquet"
     following = ni / "next_desc.parquet"
     ni_wave = SUITE / "data/test.wfn"
-    source, _ = solve("ni-source", prior, 2, ["--save-matrix-source"], wave=ni_wave, roots="1-2\n")
+    source, _ = solve("ni-source", prior, 2, {"save_matrix_source": True}, wave=ni_wave, roots=("1-2",))
     pkg = prep("ni-package", source, prior, following)
-    ni_opts = ["--reuse-matrix", str(pkg)]
-    target, log = solve("ni-target", following, 2, ni_opts, wave=ni_wave, roots="1-2\n")
+    ni_opts = {"reuse_matrix": str(pkg)}
+    target, log = solve("ni-target", following, 2, ni_opts, wave=ni_wave, roots=("1-2",))
     counts(log, (10, 11))
-    full, _ = solve("ni-full", following, 2, [], wave=ni_wave, roots="1-2\n")
+    full, _ = solve("ni-full", following, 2, {}, wave=ni_wave, roots=("1-2",))
     report["ni"] = compare_runs(full, target)
-    production = ["y", "n", "y", "n", "n", "y", "5"]
-    with_mass = ["y", "y", "1e-6", "y", "y", "y", "y", "3"]
+    production = {"breit": True, "vacuum_polarization": True, "self_energy": True, "self_energy_max_n": 5}
+    with_mass = dict(production, transverse_photon_frequency_scale=1e-6, normal_mass_shift=True,
+                     specific_mass_shift=True, self_energy_max_n=3)
     for label, src_ranks, dst_ranks, flags in (
         ("production-serial", 0, 0, production),
         ("production-mpi", 2, 4, production),
@@ -414,37 +412,37 @@ def run(root: Path, args: argparse.Namespace) -> None:
             label + "-source",
             prior,
             src_ranks,
-            ["--save-matrix-source"],
+            {"save_matrix_source": True},
             wave=ni_wave,
             flags=flags,
-            roots="1-2\n",
+            roots=("1-2",),
         )
         package = prep(label + "-package", sealed, prior, following)
-        opts = ["--reuse-matrix", str(package), "--save-matrix-source"]
+        opts = {"reuse_matrix": str(package), "save_matrix_source": True}
         target, log = solve(
-            label + "-target", following, dst_ranks, opts, wave=ni_wave, flags=flags, roots="1-2\n"
+            label + "-target", following, dst_ranks, opts, wave=ni_wave, flags=flags, roots=("1-2",)
         )
         counts(log, (9, 12))
         reference, _ = solve(
-            label + "-full", following, dst_ranks, [], wave=ni_wave, flags=flags, roots="1-2\n"
+            label + "-full", following, dst_ranks, {}, wave=ni_wave, flags=flags, roots=("1-2",)
         )
         report[label] = compare_runs(reference, target)
         assert abs(matrices(target, [6])[2][0]) > CUTOFF
         if label == "production-serial":
             for option, changed_flags, diagnostic in (
-                ("self-limit", [*production[:-1], "3"], "self-energy cutoff"),
-                ("self-off", [*production[:5], "n"], "correction flags"),
-                ("frequency", ["y", "y", "1e-6", *production[2:]], "settings differ"),
-                ("vacuum-off", ["y", "n", "n", *production[3:]], "correction flags"),
-                ("mass-on", ["y", "n", "y", "y", "n", "y", "5"], "correction flags"),
+                ("self-limit", dict(production, self_energy_max_n=3), "self-energy cutoff"),
+                ("self-off", {"breit": True, "vacuum_polarization": True}, "correction flags"),
+                ("frequency", dict(production, transverse_photon_frequency_scale=1e-6), "settings differ"),
+                ("vacuum-off", dict(production, vacuum_polarization=False), "correction flags"),
+                ("mass-on", dict(production, normal_mass_shift=True), "correction flags"),
             ):
                 fallback, log = solve(
-                    option, following, 0, opts, wave=ni_wave, flags=changed_flags, roots="1-2\n"
+                    option, following, 0, opts, wave=ni_wave, flags=changed_flags, roots=("1-2",)
                 )
                 counts(log, (0, 21))
                 assert diagnostic in log, log
                 full, _ = solve(
-                    option + "-full", following, 0, [], wave=ni_wave, flags=changed_flags, roots="1-2\n"
+                    option + "-full", following, 0, {}, wave=ni_wave, flags=changed_flags, roots=("1-2",)
                 )
                 report[option] = compare_runs(full, fallback)
                 if option == "frequency":
@@ -466,10 +464,10 @@ def run(root: Path, args: argparse.Namespace) -> None:
                 "orbital-se-guard",
                 following,
                 0,
-                ["--reuse-matrix", str(altered)],
+                {"reuse_matrix": str(altered)},
                 wave=ni_wave,
                 flags=production,
-                roots="1-2\n",
+                roots=("1-2",),
             )
             counts(log, (0, 21))
             assert "effective orbital self-energy differs" in log
@@ -480,17 +478,17 @@ def run(root: Path, args: argparse.Namespace) -> None:
             prep("rejected-settings", corrupt, prior, following, negative="settings checksum")
         if label == "all-corrections":
             fallback, log = solve(
-                "changed-mass", following, 0, opts, wave=ni_wave, flags=flags, roots="1-2\n", nuclear_mass=60.0
+                "changed-mass", following, 0, opts, wave=ni_wave, flags=flags, roots=("1-2",), nuclear_mass=60.0
             )
             counts(log, (0, 21))
             full, _ = solve(
                 "changed-mass-full",
                 following,
                 0,
-                [],
+                {},
                 wave=ni_wave,
                 flags=flags,
-                roots="1-2\n",
+                roots=("1-2",),
                 nuclear_mass=60.0,
             )
             report["changed-mass"] = compare_runs(full, fallback)
@@ -498,17 +496,17 @@ def run(root: Path, args: argparse.Namespace) -> None:
             # Independently resume the *target* and also use it as a corrected source on a new layout.
             resumed = shutil.copytree(target, root / "production-resume")
             cmd = [args.mpiexec, args.numproc_flag, str(dst_ranks), str(args.binaries / "ci-solver_mpi")]
-            execute(cmd, resumed, "n\ncase\ny\ny\n1-2\n", name="restart")
+            execute(cmd, resumed, ci(restart=True, self_energy=True), name="restart")
             report["production-restart"] = compare_runs(reference, resumed)
             reverse = prep("production-reverse", target, following, prior)
             chained, log = solve(
                 "production-chained",
                 prior,
                 2,
-                ["--reuse-matrix", str(reverse)],
+                {"reuse_matrix": str(reverse)},
                 wave=ni_wave,
                 flags=flags,
-                roots="1-2\n",
+                roots=("1-2",),
             )
             counts(log, (9, 6))
             report["production-chained"] = compare_runs(sealed, chained)
@@ -516,21 +514,21 @@ def run(root: Path, args: argparse.Namespace) -> None:
     # Same operator and wavefunctions, but 4s is full only throughout the old singleton block.
     singleton = ni / "closed_desc.parquet"
     sealed, _ = solve(
-        "ni-closed-source", singleton, 0, ["--save-matrix-source"], wave=ni_wave, flags=production, roots="1\n"
+        "ni-closed-source", singleton, 0, {"save_matrix_source": True}, wave=ni_wave, flags=production, roots=("1",)
     )
     closed_package = prep("ni-closed-package", sealed, singleton, following)
     corrected, log = solve(
         "ni-breit-guard",
         following,
         2,
-        ["--reuse-matrix", str(closed_package)],
+        {"reuse_matrix": str(closed_package)},
         wave=ni_wave,
         flags=production,
-        roots="1-2\n",
+        roots=("1-2",),
     )
     counts(log, (0, 21))
     assert "Breit common full-shell classification differs" in log
-    reference, _ = solve("ni-breit-cold", following, 2, [], wave=ni_wave, flags=production, roots="1-2\n")
+    reference, _ = solve("ni-breit-cold", following, 2, {}, wave=ni_wave, flags=production, roots=("1-2",))
     report["changed-full-shells"] = compare_runs(reference, corrected)
     assert (reference / "case.cimix").read_bytes() == (corrected / "case.cimix").read_bytes()
     for file in reference.rglob("*.restart"):
@@ -547,13 +545,13 @@ def run(root: Path, args: argparse.Namespace) -> None:
         root / "mixed-core-basis", [], peel, [[even[0]], [odd[i] for i in (1, 2, 3, 4)]]
     )[0]
     mixed_source, _ = solve(
-        "mixed-core-source", mixed_basis, 0, ["--save-matrix-source"], flags=production, roots="1\n1-2\n"
+        "mixed-core-source", mixed_basis, 0, {"save_matrix_source": True}, flags=production, roots=("1", "1-2")
     )
     package = prep("mixed-core-package", mixed_source, mixed_basis, new)
-    candidate, log = solve("mixed-core-target", new, 2, ["--reuse-matrix", str(package)], flags=production)
+    candidate, log = solve("mixed-core-target", new, 2, {"reuse_matrix": str(package)}, flags=production)
     counts(log, (5, 15))
     assert "RCI recompute block 2: Breit common full-shell classification differs" in log
-    full, _ = solve("mixed-core-full", new, 2, [], flags=production)
+    full, _ = solve("mixed-core-full", new, 2, {}, flags=production)
     report["mixed-core"] = compare_runs(full, candidate)
 
     if args.ml:
@@ -570,7 +568,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             write_selection(pool, indices, desc, indices_output=npy)
             sampled.append((desc, npy))
         (prev, idx1), (following, idx2) = sampled
-        source, _ = solve("ml-source", prev, 0, ["--save-matrix-source"])
+        source, _ = solve("ml-source", prev, 0, {"save_matrix_source": True})
         extra = ["--pool", str(pool), "--source-indices", str(idx1), "--target-indices", str(idx2)]
         # Keep only Parquet files in this directory. Both headers must follow the explicit CLI arguments.
         data = root / "sampled-descriptors"
@@ -581,16 +579,16 @@ def run(root: Path, args: argparse.Namespace) -> None:
             "ml-package", source, data / prev.name, data / following.name, *extra,
             source_header=root / "previous_header.toml", target_header=root / "next_header.toml",
         )
-        target, log = solve("ml-target", following, 2, ["--reuse-matrix", str(package)])
+        target, log = solve("ml-target", following, 2, {"reuse_matrix": str(package)})
         counts(log, (12, 8))
-        reference, _ = solve("ml-full", following, 2, [])
+        reference, _ = solve("ml-full", following, 2, {})
         report["ml"] = compare_runs(reference, target)
-        sealed, _ = solve("ml-corrected-source", prev, 0, ["--save-matrix-source"], flags=production)
+        sealed, _ = solve("ml-corrected-source", prev, 0, {"save_matrix_source": True}, flags=production)
         package = prep("ml-corrected-package", sealed, prev, following, *extra)
         target, log = solve(
-            "ml-corrected-target", following, 2, ["--reuse-matrix", str(package)], flags=production
+            "ml-corrected-target", following, 2, {"reuse_matrix": str(package)}, flags=production
         )
-        reference, _ = solve("ml-corrected-full", following, 2, [], flags=production)
+        reference, _ = solve("ml-corrected-full", following, 2, {}, flags=production)
         report["ml-corrected"] = compare_runs(reference, target)
         counts(log, (11, 9))
         with idx2.open("ab") as stream:

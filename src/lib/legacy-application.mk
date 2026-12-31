@@ -1,6 +1,14 @@
 # Use the libraries and Fortran modules of a Suite build or installation.
-GRASP_MODULE_ROOT ?= $(if $(wildcard $(GRASP)/modules/core),$(GRASP)/modules,$(GRASP)/lib)
+GRASP_MODULE_ROOT ?= $(if $(wildcard $(GRASP)/modules/core $(GRASP)/modules/angular_runtime),$(GRASP)/modules,$(GRASP)/lib)
 GRASP_MODULE_DIRS := $(addprefix $(GRASP_MODULE_ROOT)/,$(APP_LIBRARIES))
+# Installed archives ship the shared modules in their own directories.
+ifneq ($(filter core angular_runtime,$(APP_LIBRARIES)),)
+GRASP_MODULE_DIRS += $(wildcard $(GRASP_MODULE_ROOT)/angular_primitives)
+endif
+# A live build keeps those modules separate from the two collector variants.
+ifneq ($(filter spin_angular angular_runtime,$(APP_LIBRARIES)),)
+GRASP_MODULE_DIRS += $(wildcard $(GRASP_MODULE_ROOT)/spin_angular_shared)
+endif
 GRASP_MODULE_FILES := $(filter-out $(addprefix %/,$(APP_TRACKED_MODULES)),\
     $(wildcard $(addsuffix /*.mod,$(GRASP_MODULE_DIRS))))
 GRASP_LIBRARIES := $(APP_LIBRARIES) csf_descriptor

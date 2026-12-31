@@ -6,6 +6,7 @@
   "package_sha256": "f09d80f4065b23774d5476ab10326a5deb7cf6f0109c64cd32a55e9939293921",
   "manifest_sha256": "19c803bfc491a2bf4fb9d5f885d0e58de4d5609a4111734d436c8fdc991ed855",
   "report_sha256": "9321f433f37d37efdab91cc5247f8aaad664b99b77ea97e44e0fdee97bba7057",
+  "config_sha256": "29f16c2470274211e8ab0df51d6d38a776f48ee9974874ba4842e83ea5aab2c7",
   "files": {
     "state": "srdt_ss3pf_e_as6",
     "mpi": true,

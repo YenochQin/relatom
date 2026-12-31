@@ -15,6 +15,11 @@ The suite provides serial and MPI executables and an OpenMP jj–LSJ converter.
 Applications that load a configuration state function (CSF) basis use V3
 Parquet descriptors and their companion TOML headers.
 
+All applications except `energy-levels` read calculation parameters from
+[per-layer TOML](manual/config.md). Run a program without arguments to read
+`relatom.toml` in its launch directory, or use `-c FILE` to select another file.
+`--check-config [FILE]` validates the selected program table without starting a calculation.
+
 ## Download and build
 
 Use a shallow clone of `main` to download the latest commit and its complete

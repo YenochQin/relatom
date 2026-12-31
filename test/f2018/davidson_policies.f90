@@ -83,7 +83,7 @@ contains
                 serial_counts = [iterations,products]
             else
                 call session%solve(multiply_mpi_sparse_matrix,1,2,diagonal,roots,limit,1,budget,work, &
-                    iterations,products,code,.false.)
+                    iterations,products,code)
                 if (any([iterations,products] /= serial_counts)) error stop "different matched-policy counts"
             end if
             if (code /= expected) error stop "unexpected policy outcome"

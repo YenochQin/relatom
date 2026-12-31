@@ -1,0 +1,18 @@
+# Extra output can be requested only by the corresponding diagnostic tools.
+conf = "as2"
+
+[wfn-estimator]
+debug = ["tfpot"]
+new_add_method = "thomas-fermi"
+
+[mcdhf]
+levels_by_block = ["1"]
+varied_orbitals = "1s"
+detailed_scf = true
+stopping_mode = "joint2"
+
+[transition]
+source = "ci"
+final_state = "other"
+multipoles = ["M1"]
+debug = ["bessel", "angular_coefficients"]

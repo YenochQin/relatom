@@ -8,7 +8,6 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import shutil
 import statistics
@@ -16,9 +15,16 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
-from compare_rangular_versions import THREAD_ENVIRONMENT, file_identity, generation_independent_hash, save_json, stop_process
+from compare_rangular_versions import (
+    THREAD_ENVIRONMENT,
+    file_identity,
+    generation_independent_hash,
+    save_json,
+    stop_process,
+)
 from spin_angular_compare import Dataset
 from verify_csf_descriptors import verify_descriptors
 
@@ -62,23 +68,25 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
         shutil.copyfile(inputs / "csfs_header.toml", directory / "csfs_header.toml")
     command = [str(arguments.mpiexec), *arguments.mpiexec_arg, arguments.numproc_flag,
                str(arguments.ranks), str(arguments.executable)]
+    settings = 'conf = "csfs"\n[spin-angular]\nzero_first = false\nreuse = false\n'
     if mode == "descriptors":
-        command += ["--csf-descriptors", str(inputs / "csfs_desc.parquet")]
-    command += ["--timings", "timings.csv"]
+        settings += 'csf_descriptors = ' + json.dumps(str(inputs / "csfs_desc.parquet"), ensure_ascii=False) + "\n"
+    if arguments.timings:
+        command += ["--timings", "timings.csv"]
     execution: dict[str, Any] = {
         "mode": mode, "repetition": repetition, "command": command, "directory": str(destination),
         "scratch_directory": str(directory), "thread_environment": THREAD_ENVIRONMENT,
         "status": "running",
     }
     print(f"Running {mode}, repetition {repetition}", flush=True)
-    (directory / "stdin.txt").write_text("csfs\nn\nn\n")
+    (directory / "relatom.toml").write_text(settings, encoding="utf-8")
     process: subprocess.Popen[bytes] | None = None
     started = time.perf_counter()
     try:
-        with ((directory / "stdin.txt").open("rb") as stdin,
+        with (
               (directory / "stdout.log").open("wb") as stdout,
               (directory / "stderr.log").open("wb") as stderr):
-            process = subprocess.Popen(command, cwd=directory, env=environment, stdin=stdin,
+            process = subprocess.Popen(command, cwd=directory, env=environment, stdin=subprocess.DEVNULL,
                                        stdout=stdout, stderr=stderr, start_new_session=os.name == "posix")
             execution["returncode"] = process.wait(timeout=arguments.timeout)
         execution["status"] = "exited" if execution["returncode"] == 0 else "failed"
@@ -93,9 +101,10 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
         save_json(directory / "execution.json", execution)
     if execution["returncode"] != 0:
         raise RuntimeError(f"MPI {mode} failed; see {destination / 'stderr.log'}")
-    execution["rank_stages"] = read_rank_timings(directory, arguments.ranks)
-    root_stages = execution["rank_stages"][0]
-    execution["root_input_seconds"] = root_stages["input_header_and_broadcast"] + root_stages["csf_load_and_broadcast"]
+    if arguments.timings:
+        execution["rank_stages"] = read_rank_timings(directory, arguments.ranks)
+        root_stages = execution["rank_stages"][0]
+        execution["root_input_seconds"] = root_stages["input_header_and_broadcast"] + root_stages["csf_load_and_broadcast"]
     fingerprints = {}
     shards = Dataset(directory).paths
     if {shard.name for shard in shards} != {f"mpi_{rank:03d}.spin-angular" for rank in range(arguments.ranks)}:
@@ -105,23 +114,23 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
     execution["output_sha256"] = {path: raw for path, (raw, _) in fingerprints.items()}
     execution["normalized_mcp_sha256"] = {path: normalized for path, (_, normalized) in fingerprints.items()}
     save_json(directory / "execution.json", execution)
-    print(f"Finished {mode}: wall={execution['wall_seconds']:.6f}s, "
-          f"rank-0 input+broadcast={execution['root_input_seconds']:.6f}s", flush=True)
+    print(f"Finished {mode}: wall={execution['wall_seconds']:.6f}s", flush=True)
     return execution
 
 
 def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    quantities = ("wall_seconds", "root_input_seconds") if "rank_stages" in runs[0] else ("wall_seconds",)
     statistics_by_mode = {}
     for mode in ("default", "descriptors"):
         selected = [run for run in runs if run["mode"] == mode]
         statistics_by_mode[mode] = {}
-        for quantity in ("wall_seconds", "root_input_seconds"):
+        for quantity in quantities:
             values = [run[quantity] for run in selected]
             statistics_by_mode[mode][quantity] = {
                 "values": values, "median": statistics.median(values), "min": min(values), "max": max(values)
             }
     ratios = {}
-    for quantity in ("wall_seconds", "root_input_seconds"):
+    for quantity in quantities:
         reference = statistics_by_mode["default"][quantity]["median"]
         candidate = statistics_by_mode["descriptors"][quantity]["median"]
         ratios[quantity] = {"default_over_descriptors": reference / candidate,
@@ -131,6 +140,7 @@ def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--timings", action="store_true", help="collect rank timings with spin-angular_mpi_diag")
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--csf", type=Path, required=True)
     parser.add_argument("--descriptors", type=Path, required=True)

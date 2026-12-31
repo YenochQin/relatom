@@ -2,7 +2,6 @@
 !                                                                      *
       subroutine lodcslbio(ncore,igg, csf_input_unit)
       use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
-      use debug_output_settings, only: angular_debug_unit, ensure_debug_output
 !                                                                      *
 !   Loads the data from the  .csl  file. A number of checks are made   *
 !   to ensure correctness and consistency.                             *
@@ -21,11 +20,6 @@
 !   M o d u l e s
 !-----------------------------------------------
       use grasp_parameters,   only: max_orbitals
-      use debug_output_settings, only: cutoff => matrix_element_screening_cutoff, angular_coefficient_debug_flag, &
-          ibug2 => closed_shell_breit_debug_flag, ibug3, &
-          ibug4 => legacy_mct_quantum_number_debug_flag, ibug5 => legacy_jj_term_table_debug_flag, &
-          ibug6 => legacy_mct_recoupling_debug_flag, ldbpa => angular_debug_flags, &
-          ldbpg => general_debug_flags, rmcdhf_debug_flags
       use atomic_calculation_state, only: electron_count
       use orbital_csf_basis, only: csf_count, csf_subshell_occupations, max_orbitals, orbital_count, orbital_kappa, &
           orbital_l, orbital_principal_n, orbital_symmetry_labels, orbital_two_j
@@ -539,29 +533,6 @@
 !
 !   Debug printout
 !
-      if (ldbpa(1)) then
-         call ensure_debug_output()
-         write (angular_debug_unit, *) "From LODCSL:"
-         do i = 1, csf_count
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "CSF ", i
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "ITJPO: ", csf_total_j_code(i)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "ISPAR: ", csf_parity_code(i)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "IQ: ", (csf_occupation(j,i),j=1,orbital_count)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "JQS(1): ", (csf_subshell_quantum_code(1,j,i),j=1,orbital_count)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "JQS(2): ", (csf_subshell_quantum_code(2,j,i),j=1,orbital_count)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "JQS(3): ", (csf_subshell_quantum_code(3,j,i),j=1,orbital_count)
-            call ensure_debug_output()
-            write (angular_debug_unit, *) "JCUP: ", (csf_intermediate_coupling(j,i),j=1,orbital_count - 1)
-         end do
-      end if
-
 
       basis_block_count = basis_block_count + 1
       cumulative_csf_counts(basis_block_count) = csf_count

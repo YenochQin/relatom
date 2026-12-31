@@ -9,6 +9,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, write_config
+
 from test_projection import (
     Column,
     add,
@@ -30,7 +33,7 @@ DATA = Path(__file__).resolve().parents[2] / "data"
 
 def execute(root: Path, command: list[str | Path], code: int = 0) -> str:
     result = subprocess.run(
-        command, cwd=root, text=True, capture_output=True, timeout=45, check=False
+        command, cwd=root, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=45, check=False
     )
     assert result.returncode == code, (command, result.stdout, result.stderr)
     return result.stdout
@@ -39,19 +42,8 @@ def execute(root: Path, command: list[str | Path], code: int = 0) -> str:
 def check_quality(root: Path, quality: Path, state: str, prefix: str) -> None:
     before = (root / f"{state}.wfn").read_bytes()
     folder = root / ("quality-" + prefix)
-    execute(
-        root,
-        [
-            quality,
-            "inspect",
-            "--state",
-            state,
-            "--input-dir",
-            ".",
-            "--output-dir",
-            folder,
-        ],
-    )
+    write_config(root, config(state, "wavefunction-quality", input_dir=".", output_dir=folder))
+    execute(root, [quality])
     assert before == (root / f"{state}.wfn").read_bytes()
     for ref, observed in zip(
         table(folder / "orbitals.csv"), table(root / "joint/orbitals.csv"), strict=True
@@ -156,21 +148,12 @@ def handoff(root: Path, binary: Path) -> None:
     z = ([-0.6 * t for t in g], [0.8 * t for t in g], 2.0)
     store(root / "base", *basis)
     store(root / "a", (7, -1, add(0.5, u, 0.9, z), 430))
-    args = [
-        binary,
-        "verify",
-        "--input",
-        "result.wfn",
-        "--header",
-        "target",
-        "--descriptor",
-        descriptor,
-        "--report-dir",
-        "result",
-    ]
+    args = {"mode": "verify", "input": "result.wfn", "header": "target",
+            "descriptor": descriptor, "report_dir": "result"}
 
     def verify(ok: bool) -> None:
-        stdout = execute(root, args, 0 if ok else 3)
+        write_config(root, config("case", "wfn-merge", **args))
+        stdout = execute(root, [binary], 0 if ok else 3)
         assert ("WFN_MERGE_VERIFIED" in stdout.splitlines()) == ok
 
     report = invoke(binary, root, "result", [("a", "7s=4s")])
@@ -202,33 +185,21 @@ def handoff(root: Path, binary: Path) -> None:
     assert header.read_text() != original
     verify(False)
     invoke(binary, root, "mismatch", [("a", "7s=4s")])
-    args[3] = "mismatch.wfn"
-    args[-1] = "mismatch"
+    args["input"] = "mismatch.wfn"
+    args["report_dir"] = "mismatch"
     verify(False)
-    args[3] = "result.wfn"
-    args[-1] = "result"
+    args["input"] = "result.wfn"
+    args["report_dir"] = "result"
     header.write_text(original)
     verify(True)
     for mode in ("select", "inspect"):
         if mode == "select":
-            execute(
-                root,
-                [
-                    binary,
-                    mode,
-                    "--input",
-                    "result.wfn",
-                    "--map",
-                    "1s=1s",
-                    "--output",
-                    "one.wfn",
-                    "--report-dir",
-                    mode,
-                ],
-            )
+            write_config(root, config("case", "wfn-merge", mode=mode, input="result.wfn",
+                                      map="1s=1s", output="one.wfn", report_dir=mode))
+            execute(root, [binary])
         else:
             invoke(binary, root, mode, [("a", "7s=4s")], mode=mode)
-        args[-1] = mode
+        args["report_dir"] = mode
         verify(False)
 
 

@@ -4,7 +4,8 @@ module isotope_group_index
     use memory_budget, only: checked_product,checked_add,invalid
     use orbital_csf_basis, only: csf_count, orbital_count, max_orbitals
     use csf_quantum_queries, only: csf_total_j_code, csf_parity_code, csf_occupation
-    use isotope_pair_filter, only: occupation_change, screen_isotope_pair, scalar_transfer, one_body, two_body
+    use isotope_representatives, only: representatives
+    use isotope_pair_filter, only: occupation_change, scalar_transfer, one_body, two_body
     implicit none (type, external)
     private
     public :: group_builder, group_table, heap_entry, integer_bytes
@@ -30,11 +31,11 @@ module isotope_group_index
         integer(int64) :: construction=0, publish_private=0, shared=0, heap=0, peak=invalid
     end type
 
-    type :: group_builder
-        integer :: groups = 0, edges = 0, max_degree = 0, split_groups = 0, largest = 0
+    type, extends(representatives) :: group_builder
+        integer :: edges = 0, max_degree = 0
         integer(int64) :: construction = 0, publish_private = 0
-        integer(int64) :: words = 0, peak = 0, deletions = 0, comparisons = 0
-        integer, allocatable :: group_of(:), representative(:), counts(:), degrees(:), links(:,:), scratch(:)
+        integer(int64) :: words = 0, peak = 0, deletions = 0
+        integer, allocatable :: links(:,:)
     contains
         procedure :: build
         procedure :: publish
@@ -128,23 +129,13 @@ contains
             builder%group_of(csf) = group
             builder%counts(group) = builder%counts(group)+1
         end do
-        builder%largest = maxval(builder%counts(:builder%groups))
         indexed = .false.
         if (present(use_deletions)) indexed = use_deletions
         if (builder%groups == csf_count .and. .not. indexed) return
         deallocate(buckets)
         work = 5_int64*csf_count*integer_bytes
 
-        ! Each noncontiguous group ends later than its first row + size - 1.
-        do csf = 1,csf_count
-            builder%scratch(builder%group_of(csf)) = csf
-        end do
-        do group = 1,builder%groups
-            if (builder%scratch(group)-builder%representative(group)+1 > builder%counts(group)) &
-                builder%split_groups = builder%split_groups+1
-        end do
-
-        builder%degrees = 1
+        call builder%start_links()
         capacity = 0
         order = merge(two_body,one_body,need_sms)
         if (indexed) then
@@ -189,8 +180,7 @@ contains
             logical :: scalar_link
 
             success = .true.
-            builder%comparisons = builder%comparisons+1
-            if (.not. screen_isotope_pair(builder%representative(left),builder%representative(right),order,change)) return
+            if (.not. builder%candidate(left,right,order,change)) return
             scalar_link = need_one .and. scalar_transfer(change)
             if (builder%edges == capacity) then
                 success = .false.

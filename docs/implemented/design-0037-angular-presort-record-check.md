@@ -5,14 +5,27 @@
 
 ## 生成端记录
 
-串行 [spin-angular](../../src/apps/spin-angular/serial/compute_mcp_angular_coefficients.f90) 和
-[spin-angular_mpi](../../src/apps/spin-angular/mpi/compute_mcp_angular_coefficients_mpi.f90) 支持
+[诊断参数](../../src/apps/spin-angular/diagnostics/angular_reports.f90)单独保存记录路径。
+[块头](../../src/apps/spin-angular/diagnostics/angular_block_profile.f90)在分配和可选的父层导入后写出。
+[配对操作](../../src/apps/spin-angular/diagnostics/angular_pair_operations.f90)在规范化标签前记录每条贡献。
+正式程序和诊断程序共用[常规列遍历](../../src/apps/spin-angular/common/angular_generation.f90)及
+[串行缓存回放](../../src/apps/spin-angular/serial/angular_pair_cache.f90)。
+
+串行诊断程序 [spin-angular_diag](../../src/apps/spin-angular/diagnostics/compute_mcp_angular_coefficients.f90) 和
+[spin-angular_mpi_diag](../../src/apps/spin-angular/diagnostics/compute_mcp_angular_coefficients_mpi.f90) 支持
+
+```toml
+conf = "case"
+[spin-angular]
+csf_descriptors = "case_desc.parquet"
+header = "case_header.toml"
+```
+
+在计算目录把上述配置保存为 `relatom.toml`，按布局选择独立工具。
 
 ```fish
-spin-angular --csf-descriptors case_desc.parquet --header case_header.toml \
-    --presort-records NEW_FILE.csv
-spin-angular_mpi --csf-descriptors case_desc.parquet --header case_header.toml \
-    --presort-records /abs/dir/records.csv
+"$RELATOM_BIN_DIR/diagnostics/spin-angular_diag" --presort-records NEW_FILE.csv
+mpiexec -n 2 "$RELATOM_BIN_DIR/diagnostics/spin-angular_mpi_diag" --presort-records /abs/dir/records.csv
 ```
 
 MPI 版本沿用 `--timings` 的命名方式：文件名以 `.csv` 结尾时去掉后缀，再为每个 rank
@@ -20,7 +33,7 @@ MPI 版本沿用 `--timings` 的命名方式：文件名以 `.csv` 结尾时去�
 记录文件必须不存在（`status="new"`），与输入、头、计时、复用统计及保留角系数输出名冲突时拒绝执行。
 同一次复用运行的前后调用应使用不同的记录文件名；程序不会覆盖已有记录。
 
-[角系数发射记录模块](../../src/apps/spin-angular/common/angular_record_trace.f90) 在配对循环中、
+[角系数发射记录模块](../../src/apps/spin-angular/diagnostics/angular_record_trace.f90) 在配对循环中、
 系数已通过阈值和直接单极筛选之后、标签排序与暂存之前，直接写出原始字段。文件为 UTF-8/ASCII
 CSV 文本，首行固定为 `# angular-presort-records v1`，随后为列名：
 

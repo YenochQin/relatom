@@ -10,8 +10,7 @@ contains
         & two_rank_2, &
         two_rank_3,evaluate_coefficient,coupling_allowed,recoupling_coefficient)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use three_subshell_recoupling, only: recouple_three_subshells
         implicit none (type, external)
 
@@ -25,8 +24,7 @@ contains
         integer :: phase_sum
 
         if (first_shell_position == second_shell_position) then
-            call ensure_debug_output()
-            write(angular_debug_unit,'(5x,"The first and second shell positions must differ in recouple_permuted_three_subshells")')
+            write(error_unit,'(5x,"The first and second shell positions must differ in recouple_permuted_three_subshells")')
             stop
         end if
 

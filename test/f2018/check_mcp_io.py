@@ -74,10 +74,9 @@ def main(binary: Path) -> None:
             if valid:
                 parse_file(path)
             if case == "valid":
-                env = os.environ | {"RELATOM_MEMORY_POLICY": "auto", "RELATOM_DENSITY_MODE": "block",
+                env = os.environ | {"RELATOM_MEMORY_POLICY": "auto",
                                     "RELATOM_MEMORY_REPORT": "detail"}
                 env.pop("RELATOM_CONTRACTION_MIB", None)
-                env.pop("RELATOM_POTENTIAL_INDEX", None)
                 paths = subprocess.run([binary, "paths"], cwd=root, capture_output=True, text=True, timeout=15, env=env)
                 assert paths.returncode == 0, paths.stderr + paths.stdout
                 assert "group table to on-demand replay" in paths.stderr

@@ -9,23 +9,30 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from mixing_stream import Block, mixing_blocks, read_stream
 from native_fixture import descriptors
 from radial_density.regression import fixture
+from relatom_config import check_report, config, report_values, write_config
+from relatom_config import ci as ci_config
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "rmcdhf"))
 from compare_rwfn import Orbital, read_radial_stream, read_rwfn
 
 
 def execute(
-    binary: Path, directory: Path, stdin: str, launcher: list[str], *, native: bool, failure: str = ""
+    binary: Path, directory: Path, plan: str, launcher: list[str], *, native: bool, failure: str = "", skipped: bool = False
 ) -> None:
+    # Only the optional external GRASP baseline still uses its original interface.
+    if native:
+        write_config(directory, plan)
     result = subprocess.run(
         [*launcher, str(binary)],
         cwd=directory,
-        input=stdin,
+        input=None if native else plan,
+        stdin=subprocess.DEVNULL if native else None,
         text=True,
         check=False,
         capture_output=True,
@@ -48,36 +55,38 @@ def execute(
         result.returncode == 0 and "Calculation Completed :" in result.stdout + result.stderr
     ), result.stdout + result.stderr
     if native:
+        assert "Name of state:" not in result.stdout and "(y/n)" not in result.stdout
+        if skipped:
+            assert "[Output]" not in result.stdout
+            return
+        settings = tomllib.loads(plan)
         assert all(len(line) <= 80 for line in result.stdout.splitlines()), result.stdout
         lines = result.stdout.splitlines()
         iterations = [i for i, line in enumerate(lines) if line.strip().startswith("Iteration number ")]
         assert lines.count("=" * 80) == 1 + len(iterations), result.stdout
         assert all(lines[i-1] == "=" * 80 for i in iterations), result.stdout
         if binary.name.startswith(("biorthtransform", "transition")):
-            startup, actual = result.stdout.split("[Input]")
+            startup, actual = result.stdout.split("[configurations]")
             actual = actual.replace("\n" + " " * 20, "")
-            assert "Final state - Name of state:" in startup
             selection, files = actual.split("[Output]")
             phase = "[Transition]" if binary.name.startswith("transition") else "[Biorthogonal transformation]"
             inputs, _ = selection.split(phase)
             assert "Angular data read from file:" not in inputs, inputs
-            for role in ("Initial", "Final"):
-                state = selection.split(f"  {role} state")[1].splitlines()[0].strip()
-                assert state in stdin.splitlines(), actual
+            values = report_values(result.stdout)
+            table = "transition" if binary.name.startswith("transition") else "biorthtransform"
+            assert values["conf"] == settings["conf"]
+            assert values["final_state"] == settings[table]["final_state"]
+            assert values["source"] == settings[table]["source"]
+            for role in ("Initial","Final"):
                 for label, suffix in (("file", "_desc.parquet"), ("header", "_header.toml")):
                     field = f"  {role + ' CSF ' + label:<20}"
                     assert field + f"<{role.lower()}>" + suffix in startup, startup
-                    path = selection.split(f"  {role} CSF {label}")[1].splitlines()[0]
-                    assert path.endswith(state + suffix), actual
             if binary.name.startswith("biorthtransform"):
-                assert "Transformation of all J symmetries?" in startup, startup
-                assert selection.index("J symmetries") < selection.index("[Biorthogonal transformation]")
                 assert all(f"  {role}" in files for role in (
                     "Initial orbitals", "Initial mixing", "Final orbitals", "Final mixing", "Manifest", "Result directory"
                 )), files
             else:
-                assert "transition specifications" in startup
-                assert selection.index("Multipole") < selection.index("[Transition]")
+                assert values["multipoles"] == list(dict.fromkeys(settings["transition"]["multipoles"]))
                 for block in selection.split(" angular coefficients sorted\n")[1:]:
                     total = int(block.splitlines()[0].split("=")[1])
                     counts = re.findall(r"^  Blocks \d+ -> \d+  coefficients = (\d+)$", block.split("\n\n")[0], re.MULTILINE)
@@ -85,21 +94,17 @@ def execute(
                 assert "  Manifest" not in files
                 suffix = ".transition.phase.csv" if binary.name == "transition_phase" else ".transition.csv"
                 assert suffix in files, files
-            assert result.stdout.count("Name of state:") == 2, result.stdout
-            initial_prompt = "Initial state - Name of state:"
-            final_prompt = "Final state - Name of state:"
-            assert result.stdout.index(initial_prompt) < result.stdout.index(final_prompt), result.stdout
         else:
-            assert result.stdout.count("Name of state:") == 1, result.stdout
             if binary.name.startswith(("gj", "hyperfine", "isotope")):
-                assert "  CSF file          case_desc.parquet" in result.stdout, result.stdout
-                assert "  CSF header        case_header.toml" in result.stdout, result.stdout
-                prompts, actual = result.stdout.split("[Input]")
+                values = report_values(result.stdout)
+                assert values["conf"] == "case"
+                assert values["source"] == settings[binary.name.removesuffix("_mpi")]["source"]
+                _, actual = result.stdout.split("[configurations]")
                 confirmed, files = actual.split("[Output]")
-                assert "Radial grid" in confirmed and "Light speed (au)" in confirmed
+                assert "grid" not in values and "speed_of_light_au" not in values
                 if binary.name.startswith("gj"):
                     assert "[Landé g factors]" in confirmed
-                    assert ("case.cigj" if stdin.splitlines()[2] == "y" else "case.gj") in files
+                    assert ("case.cigj" if settings["gj"]["source"] == "ci" else "case.gj") in files
                 if binary.name.startswith("hyperfine"):
                     assert "[Hyperfine structure]" in confirmed
                     assert "case.hyperfine\n" in files and "case.hyperfine.off-diagonal\n" in files
@@ -116,7 +121,7 @@ def execute(
                 for row in lines[first:first + int(counts[-1].split()[-1])]:
                     assert [cell.end() for cell in re.finditer(r"-?\d+", row)] == edges, row
                 if binary.name.startswith("isotope"):
-                    assert "Compute higher order field shift" in prompts and "Higher order" in confirmed
+                    assert not values["higher_order_field_shift"]
                     assert "angular.cache" not in files
                     assert "[Output]\n  Isotope shifts    case.mcdhf.isotope-shift" in result.stdout, result.stdout
                     assert "Execution Begins" not in result.stdout and "Execution Finished" not in result.stdout
@@ -132,6 +137,7 @@ def pipeline(
     mix_suffix = ("cimix" if ci else "mix") if native else ("cm" if ci else "m")
     transformed_mix_suffix = "cbm" if ci else "bm"
     ci_answer = "y" if ci else "n"
+    source = "ci" if ci else "mcdhf"
     transition_name = "left.right.ct" if ci else "left.right.t"
     for stem, gap in (("left", False), ("right", True)):
         template = root / stem
@@ -147,7 +153,8 @@ def pipeline(
     suffix = "_mpi" if launcher else ""
     biorthogonal_program = "biorthtransform" if native else "rbiotransform"
     execute(
-        binaries / (biorthogonal_program + suffix), work, f"y\n{ci_answer}\nleft\nright\ny\n", launcher, native=native
+        binaries / (biorthogonal_program + suffix), work,
+        config("left", "biorthtransform", source=source, final_state="right") if native else f"y\n{ci_answer}\nleft\nright\ny\n", launcher, native=native
     )
     outputs: dict[str, bytes | list[Block] | dict[tuple[int, int], Orbital]] = {}
     pair = work / "biorth/left/right" / ("ci" if ci else "mcdhf")
@@ -178,7 +185,7 @@ def pipeline(
     execute(
         binaries / (("ci-solver" if native else "rci") + suffix),
         rci_work,
-        "y\ncase\n" + ("n\n" if launcher and native else "") + "n\nn\nn\nn\nn\nn\n1\n",
+        ci_config(levels=("1",)) if native else "y\ncase\nn\nn\nn\nn\nn\nn\n1\n",
         launcher,
         native=native,
     )
@@ -186,15 +193,16 @@ def pipeline(
     if native:
         assert (rci_work / "case.cisum").stat().st_size > 0
         log_dir = rci_work / "000" if launcher else rci_work
-        assert (log_dir / "case.ci-solver.log").stat().st_size > 0
+        assert not (log_dir / "case.ci-solver.log").exists()
+        check_report((rci_work / f"ci-solver{suffix}.stdout").read_text(), ci_config(levels=("1",)), "ci-solver")
     for program, extensions in [
         ("gj", ["gj"]),
         ("rhfs", ["h", "hoffd"]),
         ("ris4", ["i"]),
     ]:
-        answers = "y\ncase\nn\n" + ("n\nn\n" if program == "ris4" else "")
         executable = {"rhfs": "hyperfine", "ris4": "isotope"}.get(program, program) if native else program
-        execute(binaries / (executable + suffix), rci_work, answers, launcher, native=native)
+        execute(binaries / (executable + suffix), rci_work,
+                config("case", executable, source="mcdhf") if native else "y\ncase\nn\n" + ("n\nn\n" if program == "ris4" else ""), launcher, native=native)
         for extension in extensions:
             suffix_name = {
                 "h": "hyperfine", "hoffd": "hyperfine.off-diagonal", "i": "mcdhf.isotope-shift"
@@ -202,13 +210,13 @@ def pipeline(
             path = rci_work / f"case.{suffix_name}"
             assert path.stat().st_size > 0
             outputs[program + "." + extension] = path.read_bytes()
-    execute(binaries / ("gj" + suffix), rci_work, "y\ncase\ny\n", launcher, native=native)
+    execute(binaries / ("gj" + suffix), rci_work, config("case", "gj", source="ci") if native else "y\ncase\ny\n", launcher, native=native)
     outputs["gj.cgj"] = (rci_work / ("case.cigj" if native else "case.cgj")).read_bytes()
     transition = "transition" if native else "rtransition"
     for program in ((transition + "_mpi",) if launcher else (transition, transition + "_phase")):
         destination = root / program
         shutil.copytree(work, destination)
-        execute(binaries / program, destination, f"y\n{ci_answer}\nleft\nright\nE1\n", launcher, native=native)
+        execute(binaries / program, destination, config("left", "transition", source=source, final_state="right", multipoles=["E1"]) if native else f"y\n{ci_answer}\nleft\nright\nE1\n", launcher, native=native)
         name = transition_name
         if native:
             phase = ".phase" if program == "transition_phase" else ""
@@ -227,29 +235,27 @@ def check_property_options(binaries: Path, root: Path, launcher: list[str]) -> N
         folder = root / program
         fixture(folder, False, False)
         binary = binaries / (program + ("_mpi" if launcher else ""))
-        answers = "n\ncase\nn\nn\nn\nn\nn\n"
-        answers += {"isotope": "n\nn\n", "radial-density": "1\n"}.get(program, "")
+        options = {"order": 1} if program == "radial-density" else {}
+        write_config(folder, config("case", program, source="mcdhf", default_settings=False, **options))
         run = subprocess.run(
-            [*launcher, binary], input=answers, cwd=folder, capture_output=True,
+            [*launcher, binary], stdin=subprocess.DEVNULL, cwd=folder, capture_output=True,
             text=True, timeout=30, check=False, env=os.environ | {"MPI_TMP": str(folder)},
         )
-        if launcher and (program != "radial-density" or int(launcher[-1]) > 1):
-            # The three property drivers historically stop normally on this unsupported choice.
-            assert "default settings only" in run.stderr, run
-            assert "[Input]" not in run.stdout and "[Output]" not in run.stdout
+        if launcher:
+            assert "default_settings: MPI supports only true" in run.stderr, run
+            assert "[configurations]" not in run.stdout and "[Output]" not in run.stdout
             assert "Calculation Completed" not in run.stdout
-            assert (run.returncode != 0) == (program == "radial-density")
+            assert run.returncode != 0
             continue
         assert run.returncode == 0, run
-        prompts, confirmed = run.stdout.split("[Input]")
-        assert "revise this value?" in prompts and "as first-order perturbations?" in prompts
-        assert "revise these values?" in prompts
-        assert "First order       Off" in confirmed and "Radial grid       590 points" in confirmed
+        prompts, _ = run.stdout.split("[configurations]")
+        assert "?" not in prompts
+        values = report_values(run.stdout)
+        assert "first_order_csf_cutoff" not in values and values["grid"]["radial_point_count"] == 590
         if program == "radial-density":
-            assert "order your eigenvectors?" in prompts and "Dominant component" in confirmed
+            assert values["order"] == 1
         if program == "isotope":
-            assert "Compute higher order" in prompts
-            assert confirmed.index("[Isotope shifts]") < confirmed.index("Save ang. coefficients")
+            assert values["higher_order_field_shift"] is False
 
 
 def main() -> None:

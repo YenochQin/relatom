@@ -3,22 +3,24 @@
 计算各能级的正常质量位移（NMS）、比质量位移（SMS）和场位移电子因子。
 在计算目录准备 `nucleus.nml`、描述符文件对、`name.wfn` 和对应的混合系数文件。
 
+在[单层配置](config.md)中设置 `conf` 与混合来源。`source = "mcdhf"` 选择 `name.mix`，`source = "ci"` 选择 `name.cimix`。
+
+```toml
+conf = "name"
+[isotope]
+source = "mcdhf"
+```
+
+串行和 MPI 读取相同的表。任选一种方式运行。
+
 ```fish
 "$RELATOM_BIN_DIR/isotope"
+mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" -c relatom.toml
 ```
 
-串行版先询问默认设置，再读取状态名、混合系数来源。MPI 版交互时仅支持默认设置，
-也可由命令行指定状态名和混合系数来源。
-
-```fish
-mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" name --nonci
-mpiexec -n 2 "$RELATOM_BIN_DIR/isotope_mpi" name --ci
-```
-
-随后根据提示选择场位移模型。对 `Compute higher order field shift electronic factors?`
-回答 `n` 使用接触密度路径，回答 `y` 计算高阶 Seltzer 场位移电子因子。
-`[Input]` 中的 `Higher order` 确认上述选择。进入 `[Isotope shifts]` 后程序分别检查一体和二体缓存，
-仅对缺少有效缓存的算符询问是否保存。`[Output]` 列主报告和本次成功写出的缓存。若只补写了一体缓存，
+配置中 `higher_order_field_shift = true` 计算高阶 Seltzer 场位移电子因子，默认使用接触密度。
+`[configurations]` 中的 `higher_order_field_shift` 确认上述选择。进入 `[Isotope shifts]` 后程序分别检查一体和二体缓存，
+`save_angular_cache = true` 仅保存新生成的缓存。`[Output]` 列主报告和本次成功写出的缓存。若只补写了一体缓存，
 清单中不会出现复用的二体缓存。
 可选缓存为 `name.isotope.one-body.angular.cache` 和 `name.isotope.two-body.angular.cache`，
 用于同一有序 CSF 基组的后续计算。

@@ -1,6 +1,6 @@
 add_library(transition_serial STATIC
     transition_serial_driver.f90
-    calculate_biorthogonal_overlap.f90
+    transition_serial_orbitals.f90
     load_final_transition_basis.f90
     load_initial_transition_basis.f90
     merge_transition_basis_records.f90
@@ -11,6 +11,7 @@ add_library(transition_serial STATIC
 target_link_libraries_Fortran(transition_serial PUBLIC transition_common spin_angular breit_angular_support core relatom_base)
 install_transition_libraries(transition_serial transition_common)
 retire_fortran_modules("transition_serial"
+    calculate_biorthogonal_overlap_interface
     read_final_radial_wavefunctions_interface read_initial_radial_wavefunctions_interface sort_transition_angular_coefficients_interface
 )
 

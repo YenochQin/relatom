@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, diagnostic, report_values, write_config
 from mixing_stream import Block, read_stream, write_stream
 from native_fixture import descriptors, write_radial_stream
 from test_biorthogonal_states import orbital_values
@@ -115,7 +116,7 @@ def fixture(folder: Path, gap: bool, multiblock: bool, *, native: bool = True) -
 
 
 def run(
-    command: list[str], folder: Path, stdin: str | None = None, success: bool = True
+    command: list[str], folder: Path, settings: str | None = None, success: bool = True
 ) -> str:
     env = dict(
         os.environ,
@@ -131,11 +132,13 @@ def run(
         assert text_fixture.with_name(f"{text_fixture.stem}_header.toml").is_file()
         text_fixture.unlink()
     assert not list(folder.glob("*.c")), "radial-density must use descriptor-only CSF inputs"
+    if settings is not None:
+        write_config(folder, settings)
     result = subprocess.run(
         command,
         check=False,
         cwd=folder,
-        input=stdin,
+        stdin=subprocess.DEVNULL,
         text=True,
         capture_output=True,
         timeout=90,
@@ -144,12 +147,12 @@ def run(
     output = result.stdout + result.stderr
     (folder / "run.log").write_text(output)
     if success:
-        assert result.returncode == 0 and "Calculation Completed :" in output, output
+        assert result.returncode == 0 and ("--help" in command or "Calculation Completed :" in output), output
         if "--help" not in command and any(Path(item).name in {"radial-density", "radial-density_mpi"} for item in command):
-            _, confirmed = result.stdout.split("[Input]")
+            _, confirmed = result.stdout.split("[configurations]")
             inputs, stage = confirmed.split("[Radial density]")
             progress, files = stage.split("[Output]")
-            assert "Orbital ordering" in inputs and inputs.count("Mixing file blocks") == 1
+            assert report_values(result.stdout)["order"] in (1, 2) and progress.count("Mixing file blocks") == 1
             assert "How do you want to order" not in confirmed
             assert "Radial density: CSF " in progress and "Radial density complete (" in progress
             assert "  Density " in files and "  Natural orbitals " in files
@@ -214,22 +217,8 @@ def read_blocks(output: str, title: str) -> dict[int, list[list[float]]]:
     return result
 
 
-def run_interactive_failure(command: list[str], folder: Path, answers: str) -> str:
-    """Give each process a finite stdin without relying on MPI EOF forwarding."""
-    input_path = folder / "interactive.inp"
-    input_path.write_text(answers)
-    launcher = (
-        "import os, sys\n"
-        "with open(sys.argv[1], 'rb') as stream:\n"
-        "    os.dup2(stream.fileno(), 0)\n"
-        "os.execv(sys.argv[2], sys.argv[2:])\n"
-    )
-    # Interactive commands end with the executable and have no application args.
-    return run(
-        [*command[:-1], sys.executable, "-c", launcher, str(input_path), command[-1]],
-        folder,
-        success=False,
-    )
+def density(state: str = "case", source: str = "mcdhf", **options: object) -> str:
+    return config(state, "radial-density", source=source, **options)
 
 
 def close(a: float, b: float, tolerance: float = 2e-10) -> None:
@@ -389,17 +378,17 @@ def main() -> None:
         for case, gap, multiblock in [("weighted", False, True), ("gap", True, False)]:
             baseline = root / (case + "-serial")
             fixture(baseline, gap, multiblock)
-            output = run(serial + ["case", "--nonci"], baseline)
+            output = run(serial, baseline, density("case", "mcdhf"))
             check_analytic(output, baseline, multiblock)
             target = root / (case + "-candidate")
             fixture(target, gap, multiblock)
-            output = run(parallel + ["case", "--ci"], target)
+            output = run(parallel, target, density("case", "ci"))
             check_analytic(output, target, multiblock, ci=True)
             compare_outputs(baseline, target, "case", actual_ci=True)
 
             natural = baseline / "case.mcdhf.natural-orbitals"
             mcdhf_bytes = natural.read_bytes()
-            run(parallel + ["case", "--ci"], baseline)
+            run(parallel, baseline, density("case", "ci"))
             assert natural.read_bytes() == mcdhf_bytes
             assert not (baseline / "case.nw").exists()
             compare_outputs(baseline, baseline, "case", actual_ci=True)
@@ -409,69 +398,67 @@ def main() -> None:
         for name in ("case.natural.wfn", "case.ci.natural.wfn"):
             shutil.copyfile(target / "case.wfn", target / name)
         inputs = {path: path.read_bytes() for path in target.glob("*.wfn")}
-        run(parallel + ["case", "--nonci"], target)
-        run(parallel + ["case", "--ci"], target)
+        run(parallel, target, density("case", "mcdhf"))
+        run(parallel, target, density("case", "ci"))
         assert all(path.read_bytes() == content for path, content in inputs.items())
 
         target = root / "degenerate"
         degenerate_fixture(target)
-        check_degenerate(run(parallel + ["case", "--nonci"], target), target)
+        check_degenerate(run(parallel, target, density("case", "mcdhf")), target)
 
         # Existing repository data: 1042 CSFs, 5 J blocks, 9 levels.
         baseline = root / "ni-serial"
         baseline.mkdir()
         for name in ("nucleus.nml", "test.mix", "test.wfn", "test_desc.parquet", "test_header.toml"):
             shutil.copyfile(args.data / name, baseline / name)
-        ni_output = run(serial + ["test", "--nonci"], baseline)
+        ni_output = run(serial, baseline, density("test", "mcdhf"))
         check_eigensystem(ni_output, 28)
         if args.mpi:
             target = root / "ni-mpi"
             target.mkdir()
             for name in ("nucleus.nml", "test.mix", "test.wfn", "test_desc.parquet", "test_header.toml"):
                 shutil.copyfile(args.data / name, target / name)
-            check_eigensystem(run(parallel + ["test", "--nonci"], target), 28)
+            check_eigensystem(run(parallel, target, density("test", "mcdhf")), 28)
             compare_outputs(baseline, target, "test")
-        target = root / "interactive"
+        target = root / "ordered"
         fixture(target, False, False)
-        output = run(parallel, target, stdin="y\ncase\nn\n1\n")
-        assert output.count("Name of state:") == 1, output
+        output = run(parallel, target, density(order=1))
+        assert "Name of state:" not in output and report_values(output)["order"] == 1, output
         check_analytic((target / "run.log").read_text(), target, False)
         long_state = "case".ljust(127, "_")
         for suffix in ("_desc.parquet", "_header.toml", ".mix", ".wfn"):
             shutil.copyfile(target / f"case{suffix}", target / f"{long_state}{suffix}")
-        run(parallel + [long_state, "--nonci", "--order=1"], target)
+        run(parallel, target, density(long_state, order=1))
         assert (target / f"{long_state}.density").read_bytes() == (target / "case.density").read_bytes()
         program_name = "radial-density_mpi" if args.mpi else "radial-density"
-        assert f"Usage: {program_name} name " in run(parallel + ["--help"], root)
+        assert f"Usage: {program_name} [-c FILE]" in run(parallel + ["--help"], root)
         run(parallel + ["--unknown"], root, success=False)
         for invalid in ("x" * 128, "x" * 257, "two states", "case.natural"):
-            output = run(parallel + [invalid], root, success=False)
-            assert "1 to 127 characters" in output, output
-        run(parallel + ["missing"], root, success=False)
+            output = run(parallel, root, density(invalid), success=False)
+            assert "invalid state name" in output, output
+        run(parallel, root, density("missing"), success=False)
         if not args.mpi:
             target = root / "debug"
             fixture(target, False, False)
-            run(serial, target, stdin="n\ncase\nn\ny\n\ny\nn\nn\nn\nn\nn\nn\n2\n")
+            run([str(diagnostic(serial[0]))], target, density(debug=["machine_constants"]))
             assert (target / "rdensity.dbg").stat().st_size > 0
             assert not (target / "rdensity.db").exists()
 
             target = root / "archived-mixing"
             fixture(target, False, False)
-            for native_suffix, old_suffix, flag in ((".mix", ".m", "--nonci"), (".cimix", ".cm", "--ci")):
+            for native_suffix, old_suffix, source in ((".mix", ".m", "mcdhf"), (".cimix", ".cm", "ci")):
                 native = target / f"case{native_suffix}"
                 archived = native.rename(native.with_suffix(old_suffix))
-                output = run(serial + ["case", flag], target, success=False)
+                output = run(serial, target, density(source=source), success=False)
                 assert native.name in output and not native.exists() and archived.stat().st_size > 0
-        # Interactive READ failures must report the runtime message and reach
-        # the shared failure path without consuming invalid input or hanging MPI.
-        output = run_interactive_failure(parallel, root, "y\n")
-        assert "Cannot read state name:" in output, output
-        assert "Mixing coefficients from a CI calc.?" not in output, output
-        for case, answer in [("missing-order", ""), ("invalid-order", "invalid\n")]:
-            target = root / case
+        # A positional state and an old calculation flag must both be rejected.
+        for legacy in (["case"], ["case", "--nonci", "--order=1"]):
+            assert "Usage:" in run([*parallel, *legacy], root, success=False)
+        for order in (0, 3, "invalid"):
+            target = root / f"invalid-order-{order}"
             fixture(target, False, False)
-            output = run_interactive_failure(parallel, target, "y\ncase\nn\n" + answer)
-            assert "Cannot read orbital ordering:" in output, output
+            output = run(parallel, target, density(order=order), success=False)
+            assert "radial-density.order" in output, output
             assert not (target / "case.density").exists()
             assert not (target / "case.mcdhf.natural-orbitals").exists()
         target = root / "unsupported-wavefunction"
@@ -480,14 +467,14 @@ def main() -> None:
         previous_stream = b"GRWFRAD1" + wavefunction.read_bytes()[8:]
         for payload in (previous_stream, (args.data / "test.w").read_bytes()):
             wavefunction.write_bytes(payload)
-            output = run(parallel + ["case", "--nonci"], target, success=False)
+            output = run(parallel, target, density("case", "mcdhf"), success=False)
             assert "Invalid radial wavefunction header" in output, output
         # All ranks must terminate on malformed mixing data instead of waiting
         # indefinitely for a collective. Subprocess timeout checks this too.
         target = root / "truncated"
         fixture(target, False, False)
         (target / "case.mix").write_bytes((target / "case.mix").read_bytes()[:-8])
-        run(parallel + ["case"], target, success=False)
+        run(parallel, target, density(), success=False)
         target = root / "wrong-mixing-symmetry"
         fixture(target, False, True)
         descriptor = target / "case_desc.parquet"
@@ -495,7 +482,7 @@ def main() -> None:
         blocks = read_stream(mixing, descriptor)
         blocks[1].two_j = 5
         write_stream(mixing, 1, 3, blocks, descriptor)
-        output = run(parallel + ["case", "--nonci"], target, success=False)
+        output = run(parallel, target, density("case", "mcdhf"), success=False)
         assert "Mixing block J or parity does not match the CSF basis" in output, output
         assert not (target / "case.density").exists() and not (target / "case.mcdhf.natural-orbitals").exists()
     print(f"{program_name} regression passed ({args.ranks if args.mpi else 0} MPI ranks)")

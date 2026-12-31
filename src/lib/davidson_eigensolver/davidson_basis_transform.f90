@@ -25,7 +25,7 @@ contains
         integer :: row_index
         ! Compute the entire row before overwriting it. Successive columns are row_count elements apart.
         do row_index = 1, row_count
-            call dgemv ("Transp", input_column_count, output_column_count, 1.0_real64, transformation_coefficients, &
+            call dgemv ("T", input_column_count, output_column_count, 1.0_real64, transformation_coefficients, &
                 input_column_count, vector_columns(row_index), row_count, 0.0_real64, transformed_row, 1)
             call dcopy (output_column_count, transformed_row, 1, vector_columns(row_index), row_count)
         end do

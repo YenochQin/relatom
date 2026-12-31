@@ -71,6 +71,23 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0040-17 · wfn-merge](plans/plan-0040-17-wfn-merge-diagnostic-separation.md) | 轨道合并与回读。从回读层去掉求解器调试标志、节点追踪的假 rank 等历史耦合。 |
+| [Plan 0040-16 · wavefunction-quality](plans/plan-0040-16-wavefunction-quality-diagnostic-separation.md) | 波函数质量评估。移除为了禁用求解器追踪而写入的共享调试标志。 |
+| [Plan 0040-15 · energy-levels](plans/plan-0040-15-energy-levels-diagnostic-separation.md) | 能级整理。区分能级表的常规输出与开发记录。 |
+| [Plan 0040-14 · nucleus](plans/plan-0040-14-nucleus-diagnostic-separation.md) | 核参数文件。核对主程序及链接闭包，确保没有测试数据、调试开关或阶段剖析入口。 |
+| [Plan 0040-13 · jj2lsj_omp](plans/plan-0040-13-jj2lsj-diagnostic-separation.md) | jj 到 LSJ 变换。把 JJ2LSJ_PROFILE、阶段计时、文件规模和额外工作量采样移入独立工具。 |
+| [Plan 0040-12 · radial-density](plans/plan-0040-12-radial-density-diagnostic-separation.md) | 电子径向密度。分离调试配置、逐项打印和额外观测。 |
+| [Plan 0040-11 · gj](plans/plan-0040-11-gj-diagnostic-separation.md) | 朗德因子。把属性程序调试文件、标志初始化和额外轨道打印与正式入口分离。 |
+| [Plan 0040-10 · hyperfine](plans/plan-0040-10-hyperfine-diagnostic-separation.md) | 超精细结构。拆出调试文件和额外阶段计时。 |
+| [Plan 0040-9 · isotope-line-shift](plans/plan-0040-9-isotope-line-shift-diagnostic-separation.md) | 同位素谱线位移。审查独立主程序和共享库的实际依赖。 |
+| [Plan 0040-8 · isotope](plans/plan-0040-8-isotope-diagnostic-separation.md) | 同位素电子因子。分离积分跟踪、每组计时、额外诊断全秩路径和内存明细。 |
+| [Plan 0040-7 · transition_phase](plans/plan-0040-7-transition-phase-diagnostic-separation.md) | 带符号跃迁矩阵元。不为带符号输出复制一套角向或径向计算。 |
+| [Plan 0040-6 · transition](plans/plan-0040-6-transition-diagnostic-separation.md) | 辐射跃迁。清除无法启用的历史打印和调试参数。 |
+| [Plan 0040-5 · biorthtransform](plans/plan-0040-5-biorthtransform-diagnostic-separation.md) | 双正交变换。拆出 RELATOM_BIORTH_PROFILE 计时、追踪和回放检查。 |
+| [Plan 0040-4 · wfn-estimator](plans/plan-0040-4-wfn-estimator-diagnostic-separation.md) | 初猜轨道生成。把调试路径、径向表、读轨道过程打印及势函数跟踪放入独立诊断程序。 |
+| [Plan 0040-3 · ci-solver](plans/plan-0040-3-ci-solver-diagnostic-separation.md) | CI 矩阵装配与对角化。移除只把所有调试开关写成假的初始化。 |
+| [Plan 0040-2 · mcdhf](plans/plan-0040-2-mcdhf-diagnostic-separation.md) | 自洽场求解。把求解阶段计时、额外的分片读取跟踪和位模式文件、势函数计数、堆与分配报告、逐轨道跟踪、相位探针、SCF 捕获及离线重放放入诊断实现。 |
+| [Plan 0040-1 · spin-angular 正式计算与诊断分离](plans/plan-0040-1-spin-angular-diagnostic-separation.md) | 串行和 MPI 的正式、诊断程序使用独立源码和同一套计算过程。保留问答、选项和单层配置，`cal.toml` 迁移暂缓。 |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
 | [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
@@ -97,6 +114,10 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [应用入口与诊断分离验收](reviews/evidence-0158-application-separation.md) | Plan 0040-1 至 0040-17。单层输入、源文件与链接隔离、安装、告警及数值对照。 |
+| [spin-angular 原生源码分离与计算复核](reviews/evidence-0157-spin-angular-native-sources.md) | Plan 0040-1。独立入口、编译隔离、48 次端到端对照、Ni I 接口、分窗复用、性能与既有配置失败。 |
+| [spin-angular 收集器与预算接口清理](reviews/evidence-0156-spin-angular-interfaces.md) | Plan 0040-1。16 条目标告警清零，复核完整库与生成器的接口、内存授权和固定布局逐位结果。 |
+| [spin-angular 正式与诊断程序对照](reviews/evidence-0155-spin-angular-separation.md) | Plan 0040-1。Ge I 偶 AS0 和 Zn I 奇 AS1 在各自布局内四路逐位一致。记录跨布局差异、计时、资源和验证范围。 |
 | [Cd I 四模型闭合对照](reviews/evidence-0154-cd-four-model-closure.md) | Plan 0039 第四阶段。两套母集、两核素、12 条精确补项及 138 条极化扩展的小型分组验证和交互项。 |
 | [Cd I 独立芯极化轨道局部检验](reviews/evidence-0153-cd-independent-polarization-orbitals.md) | Plan 0039 第四阶段。小空间联合停止、36 组投影、受保护重读、12 条闭合缺项与大规模验收边界。 |
 | [跃迁单电子张量的公共准备](reviews/evidence-0152-transition-tensor-preparation.md) | Plan 0023-3 D2。占据和耦合复用、单阶与多阶逐位对照、A2 复核及 E.2 计时。 |
@@ -248,7 +269,8 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [实验构建与运行环境复现规范](reference/design-0043-experiment-reproducibility.md) | R0–R2 对照、来源清单、首差定位和精度链。 |
 | [SCF 质量指标与快照核验](reference/design-0040-scf-quality-metrics.md) | 数学定义、扩展验收清单和物理对照。 |
 | [同 κ 轨道的非对角拉格朗日乘子](reference/design-0035-mcdhf-orbital-multipliers.md) | Plan 0021 E。推导差式与和式，核对冻结分支、旋转导数与相对占据差 0.1 附近的首轮不连续。 |
-| [GNU 16.2 现行逐文件警告基线](reference/f2018/evidence-0140-gnu16-windowed-angular.md) | 分窗版本的 16 个 Check/Audit 配置，844 个输入、12,632 项编译记录。见[诊断差异](reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)。 |
+| [GNU 16.2 现行逐文件警告基线](reference/f2018/evidence-0159-gnu16-application-separation.md) | 程序分离后的 16 个 Check/Audit 组合，含正式程序、诊断实现与测试。 |
+| [GNU 16.2 分窗版本的逐文件警告基线](reference/f2018/evidence-0140-gnu16-windowed-angular.md) | 分窗版本的 16 个 Check/Audit 配置，844 个输入、12,632 项编译记录。见[诊断差异](reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)。 |
 | [GNU 16.2 目录迁移时的逐文件警告基线](reference/f2018/evidence-0124-gnu16-application-layout.md) | Plan 0037 的 16 个 Check/Audit 配置共 12,400 项编译记录，含生成源码。前后诊断按目标、源码位置和消息复核。 |
 | [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0016 在 Linux x86_64、GNU Fortran 16.2.1 上复核 16 个 Check/Audit 配置，涵盖 715 个源文件，保留同一源文件和目标的一条历史 MPI Audit 诊断。 |
 | [evidence-0018-gnu15-warning-baseline.md](reference/f2018/evidence-0018-gnu15-warning-baseline.md) | GNU Fortran 15.3.0 的历史告警记录，包含当时 24 个配置的编译覆盖与诊断。 |

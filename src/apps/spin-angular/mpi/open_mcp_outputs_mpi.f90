@@ -19,7 +19,7 @@ contains
         use csf_descriptor_reader, only: descriptor_source
         use mpi_csf_collectives, only: require_collective_success
         use csf_block_cutoffs, only: active_csf_cutoffs
-        use mcp_generation_options, only: diagonal_only, max_coulomb_multipole_rank, use_first_order_restriction
+        use mcp_generation_options, only: max_coulomb_multipole_rank, use_first_order_restriction
         use orbital_csf_basis, only: orbital_two_j, orbital_count
         use atomic_calculation_state, only: electron_count
         use mpi_state, only: mpi_bcast, mpi_comm_world, mpi_error_code, mpi_character, mpi_integer, mpi_logical, mpi_rank
@@ -45,7 +45,6 @@ contains
         call require_collective_success(interaction_input_status)
 
         call mpi_bcast (active_csf_cutoffs, size(active_csf_cutoffs), mpi_integer, 0, mpi_comm_world, mpi_error_code)
-        call mpi_bcast (diagonal_only,  1,mpi_logical,0,mpi_comm_world,mpi_error_code)
         call mpi_bcast (use_first_order_restriction,1,mpi_logical,0,mpi_comm_world,mpi_error_code)
 
         max_coulomb_multipole_rank = maxval(orbital_two_j(:orbital_count))
@@ -68,10 +67,10 @@ contains
         call mpi_bcast(basis_id,len(basis_id),mpi_character,0,mpi_comm_world,mpi_error_code)
         call output%open(path,mpi_rank,mpi_process_count,generation,core_subshell_count,max_coulomb_multipole_rank, &
             electron_count,orbital_count,csf_counts_by_block(1:symmetry_block_count), &
-            merge(1,0,diagonal_only)+merge(2,0,use_first_order_restriction),basis_id)
+            merge(2,0,use_first_order_restriction),basis_id)
         order=output%header%order_kind
         call mpi_bcast(order,1,mpi_integer,0,mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success .or. order/=output%header%order_kind) &
-            call fail_input_io_mpi(mpi_error_code,-1,"Inconsistent RELATOM_ANGULAR_WINDOW_POWER")
+            call fail_input_io_mpi(mpi_error_code,-1,"Inconsistent [spin-angular].window_power")
     end subroutine open_mcp_outputs_mpi
 end module open_mcp_outputs_mpi_interface

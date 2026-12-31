@@ -1,4 +1,5 @@
 module read_eol_average_options_interface
+    use scf_config, only: scf_selection
     implicit none (type, external)
 
     ! Module interface
@@ -17,7 +18,6 @@ contains
         use scf_iteration_state, only: level_average_weights, maximum_scf_iterations, orbital_updates_per_scf_iteration, &
             minimum_radial_solver_iterations, requested_level_weights
         use atomic_calculation_state, only: selected_level_count
-        use calculation_input_defaults, only: nondefault_options_flag
         use fixed_orbital_flags, only: is_orbital_fixed, fixed_orbital_count
         use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, highest_selected_level_by_block, &
             symmetry_block_count
@@ -34,7 +34,6 @@ contains
         use print_scf_results_interface, only: print_scf_results
 
         ! Module dependencies
-        use subshell_label_selection, only: select_subshell_labels
         implicit none (type, external)
 
         ! Arguments
@@ -55,13 +54,12 @@ contains
         allocate(eigenvector_counts_by_block(symmetry_block_count), stat=storage_status)
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate eigenvector_counts_by_block"
 
-
         call read_block_level_selection(block_labels,options,.true.)
         !    Allocate the storage for and set the weights
         allocate(requested_level_weights(selected_level_count), stat=storage_status)
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate requested_level_weights"
 
-        call read_eol_level_weights (nondefault_options_flag, selected_level_count, requested_level_weights)
+        call read_eol_level_weights (selected_level_count, requested_level_weights)
         ! Eigenvector damping
         allocate(mixing_damping_factors(selected_level_count), stat=storage_status)
         if (storage_status /= 0) error stop "read_eol_average_options: cannot allocate mixing_damping_factors"
@@ -72,8 +70,7 @@ contains
         ! Select the varied orbitals and keep all other orbitals fixed.
         is_orbital_fixed(:orbital_count) = .true.
 
-        write (output_unit, *) "Enter orbitals to be varied (Updating order)"
-        call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
+        call scf_selection("varied_orbitals",selected_orbital_indices,selected_subshell_count)
 
         is_orbital_fixed(selected_orbital_indices(:selected_subshell_count)) = .false.
         ! Initialize the varied orbitals with a large self-consistency error.
@@ -95,8 +92,7 @@ contains
         ! Classify the varied orbitals as spectroscopic or correlation orbitals.
         is_correlation_orbital(:orbital_count) = .true.
 
-        write (output_unit, *) "Which of these are spectroscopic orbitals?"
-        call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
+        call scf_selection("spectroscopic_orbitals",selected_orbital_indices,selected_subshell_count)
         if (selected_subshell_count > 0) then
             do selected_subshell_index = 1, selected_subshell_count
                 selected_orbital_index = selected_orbital_indices(selected_subshell_index)

@@ -4,23 +4,21 @@ module calculate_specific_mass_shift_interface
 
     ! Module interface
     private
-    public :: calculate_specific_mass_shift
+    public :: calculate_specific_mass_shift, apply_rank_one
 contains
 
     subroutine calculate_specific_mass_shift(angular_cache_write_mode,vinti_integrals,recoil_corrected_vinti_integrals, distributed)
         ! Module dependencies
         use isotope_fixed_groups, only: next_column
         use csf_progress, only: csf_progress_reporter
-        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache, write_sms_term
+        use open_isotope_shift_angular_cache_interface, only: finish_angular_cache
         use open_isotope_shift_angular_cache_interface, only: two_body_cache_unit
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: max_orbitals
-        use debug_output_settings, only: matrix_element_screening_cutoff, angular_debug_flags
-        use sms_contraction, only: sms_pair_weights, contract_sms_term
-        use orbital_csf_basis, only: csf_count, orbital_principal_n, orbital_symmetry_labels
+        use sms_contraction, only: sms_pair_weights
+        use orbital_csf_basis, only: csf_count
         use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
-        use angular_coefficient_buffer, only: manage_angular_coefficient_buffer
+        use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
         use csf_quantum_queries, only: csf_total_j_code
         use two_electron_angular_coefficients, only: calculate_two_electron_angular_coefficients
         use closed_shell_mcp, only: calculate_closed_shell_mcp
@@ -35,14 +33,13 @@ contains
         ! Local declarations
         type(csf_progress_reporter) :: progress
         type(sms_pair_weights) :: pair
-        real(real64) :: angular_coefficient
-        integer :: coefficient_index, tensor_rank, &
+        integer :: coefficient_index, &
             & column_csf_index,row_csf_index,column_two_j_plus_one, &
-            & orbital_a,orbital_b,orbital_c,orbital_d,include_closed_shell_terms
+            & include_closed_shell_terms
 
         include_closed_shell_terms = 1
         ! Allocate the angular coefficient buffer.
-        call manage_angular_coefficient_buffer (1)
+        call allocate_angular_buffer()
         ! Contract the two-electron mass-shift operator over the CSF pairs.
         column_csf_index = 0
         do while (next_column(column_csf_index,csf_count))
@@ -56,42 +53,33 @@ contains
                     call calculate_two_electron_angular_coefficients (column_csf_index, row_csf_index, calculate_closed_shell_mcp, &
                         & include_closed_shell_terms, 1)
                     do coefficient_index = 1,angular_coefficient_count
-                        angular_coefficient = angular_coefficients(coefficient_index)
-                        if (abs (angular_coefficient) > matrix_element_screening_cutoff) then
-                            orbital_a = angular_coefficient_labels(1,coefficient_index)
-                            orbital_b = angular_coefficient_labels(2,coefficient_index)
-                            orbital_c = angular_coefficient_labels(3,coefficient_index)
-                            orbital_d = angular_coefficient_labels(4,coefficient_index)
-                            tensor_rank   = angular_coefficient_labels(5,coefficient_index)
-                            ! Retain rank-1 terms in the two-electron tensor coupling.
-                            if (angular_coefficient_labels(5,coefficient_index) == 1) then
-                                if (angular_debug_flags(2)) then
-                                    call ensure_debug_output()
-                                    write (angular_debug_unit, &
-                                        & '(" V^[(",1i2,")]_[",1i3,",",1i3,"]"," (",1i2,1a2,",",1i2,1a2,";",1i2,1a2,",",1i2,&
-                                        &1a2,") = ",es20.12e3)') tensor_rank,column_csf_index,row_csf_index, &
-                                        orbital_principal_n(orbital_a),orbital_symmetry_labels(orbital_a), &
-                                            & orbital_principal_n(orbital_b), &
-                                        & orbital_symmetry_labels(orbital_b),                   &
-                                        orbital_principal_n(orbital_c),orbital_symmetry_labels(orbital_c), &
-                                            & orbital_principal_n(orbital_d), &
-                                        & orbital_symmetry_labels(orbital_d),angular_coefficient
-                                end if
-                                if (angular_cache_write_mode == 1) call write_sms_term(two_body_cache_unit, &
-                                    column_csf_index,row_csf_index,angular_coefficient,orbital_a,orbital_b, &
-                                    orbital_c,orbital_d)
-                                call contract_sms_term(pair, column_csf_index, row_csf_index, angular_coefficient, &
-                                    orbital_a, orbital_b, orbital_c, orbital_d, vinti_integrals, &
-                                    recoil_corrected_vinti_integrals)
-                            end if
-                        end if
+                        call apply_rank_one(pair,angular_cache_write_mode,column_csf_index,row_csf_index, &
+                            angular_coefficients(coefficient_index),angular_coefficient_labels(:,coefficient_index), &
+                            vinti_integrals,recoil_corrected_vinti_integrals)
                     end do
                 end if
             end do
         end do
         if(angular_cache_write_mode==1) call finish_angular_cache(two_body_cache_unit, 2)
         ! Release the angular coefficient buffer.
-        call manage_angular_coefficient_buffer (3)
+        call release_angular_buffer()
         return
     end subroutine calculate_specific_mass_shift
+
+    subroutine apply_rank_one(pair,mode,column,row,coefficient,labels,vinti,corrected)
+        use iso_fortran_env, only: real64
+        use numeric_constants, only: property_cutoff
+        use grasp_parameters, only: max_orbitals
+        use sms_contraction, only: sms_pair_weights
+        use isotope_sms_terms, only: accumulate_term
+        use open_isotope_shift_angular_cache_interface, only: write_sms_term,two_body_cache_unit
+        type(sms_pair_weights), intent(inout) :: pair
+        integer, intent(in) :: mode,column,row,labels(:)
+        real(real64), intent(in) :: coefficient,vinti(max_orbitals,max_orbitals),corrected(max_orbitals,max_orbitals)
+        if (labels(5)/=1.or..not.(abs(coefficient)>property_cutoff)) return
+        associate(a=>labels(1),b=>labels(2),c=>labels(3),d=>labels(4))
+            if (mode==1) call write_sms_term(two_body_cache_unit,column,row,coefficient,a,b,c,d)
+            call accumulate_term(pair,column,row,coefficient,a,b,c,d,vinti,corrected)
+        end associate
+    end subroutine
 end module calculate_specific_mass_shift_interface

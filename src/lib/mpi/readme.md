@@ -26,9 +26,9 @@
 
 | 使用临时目录的程序 | 写入各自 rank 子目录的文件 |
 | --- | --- |
-| `spin-angular_mpi` | 排序中间文件、相对路径的计时文件、索引分片（含发布前的 `.part-*`）和可选的 `.lbl-source` 完成记录 |
+| `spin-angular_mpi` | 角系数分片在临时根目录。诊断程序的相对路径计时和排序前记录保存在各 rank 子目录 |
 | `mcdhf_mpi` | 角系数读取跟踪和位模式诊断 |
-| `ci-solver_mpi` | 各 rank 的 CI 续算文件及源记录，rank 0 的 `S.ci-solver.log` |
+| `ci-solver_mpi` | 各 rank 的 CI 续算文件及源记录 |
 | `biorthtransform_mpi`、`transition_mpi` | 双正交一体角系数缓存、跃迁多极角系数缓存 |
 
 程序以该工作目录为基准打开 rank 本地文件。需要显式路径时，使用 `mpi_scratch_directory(startup_directory, scratch_root, rank)` 取得同一目录，即使配置的是相对根目录也可在切换工作目录后使用。角系数和 SCF 的主日志写在启动目录。
@@ -48,7 +48,7 @@ MPI 版本仅在 rank 0 调用并传入 `distributed=.true.`。跃迁计算还�
 
 ## 角系数分片与 RCI 复用校验
 
-各 rank 在临时根目录写 `mpi_RRR.spin-angular.part`，按块顺序写稀疏结构、系数段和目录。所有 rank 在写尾标前核对载荷，关闭后同步并分别发布为 `mpi_RRR.spin-angular`。读取时只接受 [ANG-CSFS](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)，核对代次、基组摘要和块分区。
+[正式程序和诊断程序](../../apps/spin-angular/mpi/README.md)共用[分片验证](mpi_angular_shards.f90)、[共享 CSF 映射](mpi_csf_storage.f90)和[节点授权](mpi_memory_domain.f90)。各 rank 在临时根目录写 `mpi_RRR.spin-angular.part`，按块顺序写稀疏结构、系数段和目录。所有 rank 在写尾标前核对载荷，关闭后同步并分别发布为 `mpi_RRR.spin-angular`。读取时只接受 [ANG-CSFS](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#ang-csfs)，核对代次、基组摘要和块分区。
 
 跨基组 RCI 复用时，rank 0 核对整个矩阵块的摘要，再向各 rank 分发对应行的摘要。各工作进程读取分给自己的行并独立复核。
 
@@ -127,7 +127,6 @@ $$
 `shared_csf_pool` 支持同一进程同时持有独立的窗口实例。每个显式加载的基组保有自己的标识和块边界。绑定切换描述符视图，对应的轨道表和对称块元数据由调用方安装。释放其他池不会改变当前绑定。窗口由调用方在 MPI 结束前集体释放。
 
 `spin-angular_mpi` 和 `ci-solver_mpi` 按对称性块共享三类描述符。`mcdhf_mpi` 在 SCF 中共享全基组的占据数。`gj_mpi`、`hyperfine_mpi`、`isotope_mpi` 和 MPI 电子密度路径共享只读全基组。`transition_mpi` 分别读取初态和末态，rank 0 重排并发布合并后的基组，随后释放两个输入池。`biorthtransform_mpi` 逐侧复用一个池，每侧角系数就绪后释放该池。
-
 
 ## 径向波函数的近原点指数、插值与正交化
 

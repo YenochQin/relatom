@@ -11,7 +11,7 @@ contains
         ! Module dependencies
         use ci_report, only: report_ci_integrals
         use calculation_file_units, only: summary_output_unit
-        use mpi_davidson_checks, only: check_mpi
+        use mpi_davidson_exchange, only: check_mpi
         use, intrinsic :: iso_fortran_env, only: real64, int64
         use sparse_hamiltonian_storage, only: block_matrix_element_cutoff, block_assembly_csf_count, &
             block_coulomb_one_body_coefficient_count, block_coulomb_one_body_integral_count, &

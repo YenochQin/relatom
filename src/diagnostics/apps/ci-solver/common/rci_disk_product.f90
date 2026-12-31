@@ -1,0 +1,75 @@
+! The serial and MPI disk paths traverse the same ordered lower triangle.
+module rci_disk_product
+    use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit
+    use ci_profile, only: product_block,ci_restart_bytes
+    use ci_restart_units, only: restart_matrix_unit
+    use input_error_handling, only: abort_input, fail_input_io
+    use memory_settings, only: memory_report_mode
+    use rci_restart_records, only: read_matrix_header, read_matrix_row
+    use ci_disk_rows, only: accumulate_row
+    implicit none (type, external)
+    private
+    public :: multiply_local_rows
+
+    abstract interface
+        subroutine sum_products(vectors)
+            import :: real64
+            implicit none (type, external)
+            real(real64), contiguous, intent(inout) :: vectors(:,:)
+        end subroutine
+    end interface
+contains
+    subroutine multiply_local_rows(order, vectors, input, output, rank, ranks, reduce, abort_handler)
+        integer, intent(in) :: order, vectors, rank, ranks
+        real(real64), intent(in) :: input(order,vectors)
+        real(real64), intent(out) :: output(order,vectors)
+        procedure(sum_products), optional :: reduce
+        procedure(abort_input), optional :: abort_handler
+        integer, allocatable :: partners(:)
+        real(real64), allocatable :: values(:)
+        integer :: row, entries, status
+        real(real64) :: seconds
+        logical :: detail
+        integer(int64) :: started, positioned, before_read, after_read, local_done, finished, rate
+        integer(int64) :: read_ticks, rows, elements
+
+        allocate(partners(order),values(order),stat=status)
+        if (status /= 0) call fail_input_io(status,-1,"CI disk product allocation",abort_handler)
+        output = 0.0_real64
+        detail = memory_report_mode() == 2
+        if (detail) then
+            read_ticks = 0
+            rows = 0
+            elements = 0
+            call system_clock(started,rate)
+        end if
+        call read_matrix_header(restart_matrix_unit,order,rank,ranks,abort_handler)
+        if (detail) call system_clock(positioned)
+        do row = rank+1,order,ranks
+            if (detail) call system_clock(before_read)
+            call read_matrix_row(restart_matrix_unit,row,entries,values,partners,abort_handler)
+            if (detail) then
+                call system_clock(after_read)
+                read_ticks = read_ticks + (after_read-before_read)
+                rows = rows+1
+                elements = elements+int(entries,int64)
+            end if
+            call accumulate_row(order,vectors,row,entries,values,partners,input,output)
+        end do
+        if (detail) call system_clock(local_done)
+        if (present(reduce)) call reduce(output)
+        if (detail) then
+            call system_clock(finished)
+            if (rate <= 0) return
+            if (.not. present(reduce)) finished = local_done
+            seconds = 1.0_real64/real(rate,real64)
+            write(error_unit,'(*(g0))') "CI disk product rank=",rank," order=",order," vectors=",vectors, &
+                " rows=",rows," backspaces=0 absolute_seeks=1"," entries=",elements, &
+                " block=",product_block," logical_read_B=",ci_restart_bytes(rows,elements), &
+                " position_header_s=",real(positioned-started,real64)*seconds, &
+                " read_check_s=",real(read_ticks,real64)*seconds, &
+                " local_work_s=",real(local_done-positioned-read_ticks,real64)*seconds, &
+                " reduction_s=",real(finished-local_done,real64)*seconds
+        end if
+    end subroutine
+end module rci_disk_product

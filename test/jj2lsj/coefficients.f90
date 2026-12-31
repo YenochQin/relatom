@@ -1,6 +1,8 @@
 ! Exercise the real parser, LS basis generator and transformation, then expose
 ! every signed double for bitwise comparison, including the zero truncated tail.
 program coefficients
+    use application_config, only: install_config
+    use config_file, only: read_toml
     use mixing_checks, only: check_mixing, check_large_layout
     use jj2lsj_report, only: conversion_run
     use jj2lsj_conversion, only: transform_asf_to_ls, asf_set_ls, max_symmetry_blocks, release_ls_expansion, &
@@ -18,6 +20,8 @@ program coefficients
     implicit none (type, external)
     type(conversion_run) :: run
     character(32) :: option
+    character(:), allocatable :: input
+    integer :: status
     integer :: coefficient_output_unit, key_unit, orbital
     integer :: counts(max_symmetry_blocks), vector_count
     integer, allocatable :: levels(:,:)
@@ -26,6 +30,9 @@ program coefficients
     real(real64) :: threshold, weight
 
     call get_command_argument(1, option)
+    call read_toml("relatom.toml", "jj2lsj", .false., input, status)
+    if (status/=0) error stop "Cannot read coefficient fixture"
+    call install_config("jj2lsj", input)
     call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
@@ -42,7 +49,7 @@ program coefficients
         first = mixing_blocks(block)%first_csf
         last = mixing_blocks(block)%last_csf
         if (counts(block) == 0) cycle
-        ! The interactive parser sorts its input. Exercise the kernel with the opposite order too.
+        ! The position parser sorts its input. Exercise the kernel with the opposite order too.
         if (option == "--reverse") levels(block,1:counts(block)) = levels(block,counts(block):1:-1)
         mask = 0
         do i = first,last

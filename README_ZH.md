@@ -10,6 +10,8 @@ RelAtom 是基于 GRASP 的 Fortran 相对论原子结构与性质计算程序�
 套件提供串行和 MPI 程序，以及支持 OpenMP 的 jj–LSJ 转换程序。
 读取组态态函数（CSF）基组的程序采用 V3 Parquet 描述符及配套 TOML 头文件。
 
+除 `energy-levels` 外，计算参数统一写入[单层 relatom.toml](manual/config.md)。程序无参数启动时读取启动目录中的文件，`-c FILE` 选择其他配置，`--check-config [FILE]` 单独校验参数。
+
 ## 下载与构建
 
 浅克隆 `main` 分支，只下载最新一次提交及其完整源码树，包括 Rust 读取库、测试、样例数据和手册。

@@ -5,20 +5,21 @@ import argparse
 import csv
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from radial_density.regression import fixture
-from mixing_stream import read_stream
-from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 import spin_angular_compare
+from mixing_stream import read_stream
+from radial_density.regression import fixture
+from relatom_config import angular, write_config
+from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 
 ARGUMENTS: argparse.Namespace
 
@@ -28,25 +29,28 @@ class MpiDescriptorTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="rgmpi-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        parquet_path, header_path, self.text_path = write_fixture(
+        parquet_path, _, self.text_path = write_fixture(
             self.root / "inputs", ["1s"], ["2s", "2p-", "2p", "3s", "3p-", "3p"], basic_blocks()
         )
         self.binary_path = parquet_path
 
     def execute(
-        self, label: str, ranks: int, options: list[str], *,
-        interactive_input: str = "n\nn\n", default_text: bool = False,
+        self, label: str, ranks: int, options: list[str], *, descriptor: Path | str | None = None,
+        zero_first: bool = False, default_text: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], Path]:
         directory = self.root / label
         directory.mkdir()
         if default_text:
             shutil.copyfile(self.binary_path, directory / "case_desc.parquet")
             shutil.copyfile(self.binary_path.parent / "csfs_header.toml", directory / "case_header.toml")
-        return self.run_mpi(ARGUMENTS.rangular, directory, ranks, options, f"case\n{interactive_input}"), directory
+        binary = ARGUMENTS.diagnostic if "--timings" in options else ARGUMENTS.rangular
+        paths = {"csf_descriptors": descriptor} if descriptor else {}
+        write_config(directory, angular(zero_first=zero_first, **paths))
+        return self.run_mpi(binary, directory, ranks, options), directory
 
     @staticmethod
     def run_mpi(
-        executable: Path, directory: Path, ranks: int, options: list[str], stdin: str
+        executable: Path, directory: Path, ranks: int, options: list[str]
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ | {
             "MPI_TMP": str(directory), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
@@ -55,16 +59,16 @@ class MpiDescriptorTests(unittest.TestCase):
         }
         return subprocess.run(
             [str(ARGUMENTS.mpiexec), ARGUMENTS.numproc_flag, str(ranks), str(executable), *options],
-            cwd=directory, input=stdin, text=True, capture_output=True,
+            cwd=directory, stdin=subprocess.DEVNULL, text=True, capture_output=True,
             env=environment, timeout=30, check=False,
         )
 
     def successful_run(
-        self, label: str, ranks: int, options: list[str], *,
-        interactive_input: str = "n\nn\n", default_text: bool = False,
+        self, label: str, ranks: int, options: list[str], *, descriptor: Path | str | None = None,
+        zero_first: bool = False, default_text: bool = False,
     ) -> Path:
         result, directory = self.execute(
-            label, ranks, options, interactive_input=interactive_input, default_text=default_text
+            label, ranks, options, descriptor=descriptor, zero_first=zero_first, default_text=default_text
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Calculation Completed :", result.stdout)
@@ -84,7 +88,7 @@ class MpiDescriptorTests(unittest.TestCase):
                 text_directory = self.successful_run(f"text-{ranks}", ranks, [], default_text=True)
                 binary_directory = self.successful_run(
                     f"binary-{ranks}", ranks,
-                    ["--csf-descriptors", str(self.binary_path), "--timings", "timings.csv"],
+                    ["--timings", "timings.csv"], descriptor=self.binary_path,
                 )
                 self.assertFalse((binary_directory / "rcsf.inp").exists())
                 self.assertEqual(len(self.outputs(text_directory)), ranks)
@@ -113,12 +117,12 @@ class MpiDescriptorTests(unittest.TestCase):
             basic_blocks(), zero_order_counts=[1, 2, 2],
         )
         full = self.successful_run(
-            "full", 2, ["--csf-descriptors", str(parquet_path)], interactive_input="n\nn\n"
+            "full", 2, [], descriptor=parquet_path, zero_first=False
         )
         candidate = self.successful_run(
             "first", 2,
-            ["--csf-descriptors", str(parquet_path), "--timings", str(self.root / "profile.csv")],
-            interactive_input="y\n",
+            ["--timings", str(self.root / "profile.csv")], descriptor=parquet_path,
+            zero_first=True,
         )
         self.assertNotEqual(self.outputs(full), self.outputs(candidate))
         summary = (candidate / "000" / "fort.24").read_text()
@@ -142,21 +146,21 @@ class MpiDescriptorTests(unittest.TestCase):
                     basic_blocks(), zero_order_counts=counts,
                 )
                 result, directory = self.execute(
-                    case, 2, ["--csf-descriptors", str(parquet)], interactive_input="y\n"
+                    case, 2, [], descriptor=parquet, zero_first=True
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
                 self.assertFalse(self.outputs(directory))
 
-    def test_rci_zero_first_prompt_is_independent_of_default_settings(self) -> None:
+    def test_rci_zero_first_is_independent_of_default_settings(self) -> None:
         if ARGUMENTS.rci is None:
             self.skipTest("ci-solver_mpi is needed for the shared partition test")
         energies: dict[str, float] = {}
-        for name, prefix, answer, counts in [
-            ("default-full", "y\ncase\n", "n", None),
-            ("default-full-with-counts", "y\ncase\n", "n", [1]),
-            ("default-partition", "y\ncase\n", "y", [1]),
-            ("nondefault-partition", "n\ncase\nn\nn\n", "y", [1]),
+        for name, defaults, restricted, counts in [
+            ("default-full", True, False, None),
+            ("default-full-with-counts", True, False, [1]),
+            ("default-partition", True, True, [1]),
+            ("nondefault-partition", False, True, [1]),
         ]:
             with self.subTest(case=name):
                 directory = self.root / name
@@ -176,14 +180,18 @@ class MpiDescriptorTests(unittest.TestCase):
                 header.rename(directory / "case_header.toml")
                 for filename in ("case.c", "case.cimix", "rcsf.inp"):
                     (directory / filename).unlink()
-                result = self.run_mpi(
-                    ARGUMENTS.rci, directory, 2, [],
-                    prefix + answer + "\nn\nn\nn\nn\nn\nn\n1\n",
+                (directory / "relatom.toml").write_text(
+                    'conf="case"\n[ci-solver]\nlevels_by_block=["1"]\n'
+                    'breit=false\nvacuum_polarization=false\nself_energy=false\n'
+                    f"default_settings={str(defaults).lower()}\n"
+                    f"zero_first={str(restricted).lower()}\n",
+                    encoding="utf-8",
                 )
+                result = self.run_mpi(ARGUMENTS.rci, directory, 2, [])
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertTrue((directory / "case.cimix").is_file())
                 summary = (directory / "case.cisum").read_text()
-                self.assertEqual("Configuration state functions 1--1 constitute the zero-order space" in summary, answer == "y")
+                self.assertEqual("Configuration state functions 1--1 constitute the zero-order space" in summary, restricted)
                 block, = read_stream(directory / "case.cimix", directory / "case_desc.parquet")
                 energy, = block.energies
                 self.assertTrue(math.isfinite(energy), f"{name}: nonfinite CI energy {energy}")
@@ -196,8 +204,8 @@ class MpiDescriptorTests(unittest.TestCase):
     def test_relative_inputs_use_serial_directory(self) -> None:
         # Relative paths are resolved before access from the rank-specific cwd.
         relative_binary = "../inputs/csfs_desc.parquet"
-        reference = self.successful_run("relative-text", 2, ["--csf-descriptors", str(self.binary_path)])
-        candidate = self.successful_run("relative-binary", 2, ["--csf-descriptors", relative_binary])
+        reference = self.successful_run("relative-text", 2, [], descriptor=self.binary_path)
+        candidate = self.successful_run("relative-binary", 2, [], descriptor=relative_binary)
         comparison = spin_angular_compare.compare(self.dataset(reference), self.dataset(candidate), atol=0.0, rtol=0.0)
         self.assertEqual(comparison["status"], "equal", comparison)
 
@@ -216,7 +224,7 @@ class MpiDescriptorTests(unittest.TestCase):
                     columns[1][0] = 1  # invalid full-shell seniority
                     parquet.write_table(arrow.Table.from_arrays(
                         [arrow.array(v, type=arrow.int8()) for v in columns], schema=table.schema), path)
-                result, _ = self.execute(label, 2, ["--csf-descriptors", str(path)])
+                result, _ = self.execute(label, 2, [], descriptor=path)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("CSF descriptor", result.stderr)
 
@@ -225,7 +233,7 @@ class MpiDescriptorTests(unittest.TestCase):
         profile_path.write_text("keep this file\n")
         result, _ = self.execute(
             "existing-profile", 2,
-            ["--csf-descriptors", str(self.binary_path), "--timings", str(self.root / "existing.csv")],
+            ["--timings", str(self.root / "existing.csv")], descriptor=self.binary_path,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(profile_path.read_text(), "keep this file\n")
@@ -240,18 +248,19 @@ class MpiDescriptorTests(unittest.TestCase):
         result = subprocess.run([str(ARGUMENTS.rangular), "--help"], cwd=self.root,
                                 text=True, capture_output=True, timeout=10, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--csf-descriptors", result.stdout)
-        self.assertIn("rank000.csv", result.stdout)
+        self.assertIn("relatom.toml", result.stdout)
+        self.assertNotIn("--csf-descriptors", result.stdout)
+        self.assertNotIn("--timings", result.stdout)
 
     def test_help_before_work_directory_setup(self) -> None:
         directory = self.root / "help"
         directory.mkdir()
-        programs = [(ARGUMENTS.rangular, "--csf-descriptors", 5)]
+        programs = [(ARGUMENTS.rangular, "relatom.toml", 3), (ARGUMENTS.diagnostic, "--timings", 4)]
         if ARGUMENTS.rci:
-            programs.append((ARGUMENTS.rci, "--reuse-matrix", 1))
+            programs.append((ARGUMENTS.rci, "relatom.toml", 3))
         for binary, option, line_count in programs:
             with self.subTest(binary=binary):
-                result = self.run_mpi(binary, directory, 2, ["--help"], "")
+                result = self.run_mpi(binary, directory, 2, ["--help"])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(len(result.stdout.splitlines()), line_count, result.stdout)
                 self.assertEqual(result.stdout.count(option), 1, result.stdout)
@@ -263,7 +272,8 @@ class MpiDescriptorTests(unittest.TestCase):
         directory.mkdir()
         # Only rank 1 finds a regular file instead of its scratch directory.
         (directory / "001").write_text("occupied")
-        result = self.run_mpi(ARGUMENTS.rangular, directory, 2, [], "")
+        write_config(directory, angular())
+        result = self.run_mpi(ARGUMENTS.rangular, directory, 2, [])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"error183 cannot enter MPI rank directory {directory}/001", result.stderr)
         self.assertIn("error201 MPI work directory setup failed", result.stderr)
@@ -274,6 +284,7 @@ class MpiDescriptorTests(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--rangular", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--diagnostic", type=Path, required=True)
     parser.add_argument("--rci", type=lambda value: Path(value).resolve())
     parser.add_argument("--mpiexec", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--numproc-flag", default="-np")

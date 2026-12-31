@@ -14,6 +14,8 @@ import tempfile
 from itertools import zip_longest
 from pathlib import Path
 
+from relatom_config import config, diagnostic, report_values, write_config
+
 from mixing_stream import Block, read_stream, write_stream
 from native_fixture import descriptors, write_radial_stream
 from rmcdhf.compare_rwfn import Orbital, read_radial_stream
@@ -191,19 +193,24 @@ def check_result(
     }
 
 
+def biorth(final: str = "right", source: str = "mcdhf", **options: object) -> str:
+    return config("left", "biorthtransform", final_state=final, source=source, **options)
+
+
 def execute(
     work: Path,
     binary: Path,
     launcher: list[str],
-    answers: str = "y\nn\nleft\nright\ny\n",
+    settings: str | None = None,
     tag: str = "output",
     profile: str = "",
 ) -> tuple[int, str]:
+    write_config(work, settings or biorth())
     run = subprocess.run(
-        [*launcher, str(binary)],
+        [*launcher, str(diagnostic(binary) if profile else binary)],
         check=False,
         cwd=work,
-        input=answers,
+        stdin=subprocess.DEVNULL,
         text=True,
         capture_output=True,
         timeout=45,
@@ -385,16 +392,16 @@ def check_streams(work: Path, reader: Path | None, ranks: int, blocks: int, sele
 def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | None) -> None:
     work = root / "forward"
 
-    def repeat(tag: str, answers: str = "y\nn\nleft\nright\ny\n", profile: str = "") -> str:
-        code, log = execute(work, binary, launcher, answers, tag, profile)
+    def repeat(tag: str, settings: str | None = None, profile: str = "") -> str:
+        code, log = execute(work, binary, launcher, settings, tag, profile)
         assert code == 0 and "Calculation Completed :" in log, (tag, log)
         return log
 
     pair = work / "biorth/left/right/mcdhf"
     expected = {p: p.read_bytes() for p in pair.glob("*.biorth.*")}
     ranks = 2 if launcher else 1
-    same = repeat("same", "y\nn\nleft\nleft\n")
-    assert "Reuse original orbitals and mixing" in same and "[Output]" not in same
+    same = repeat("same", biorth("left"))
+    assert "Use the original orbital and mixing files." in same and "[Output]" not in same
     assert "Transformation of all J symmetries?" not in same
     warm = repeat("warm", profile="1")
     assert "Angular data read from file:" not in warm.split("[Biorthogonal transformation]")[0]
@@ -517,17 +524,18 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
         assert repeat("repaired").count("Angular data read from file:") == 2 * ranks
         assert all(path.read_bytes() == data for path, data in expected.items())
     # A request for just J=1/2 uses the same block but a different selection key.
-    restricted = repeat("restricted", "y\nn\nleft\nright\nn\n1\n1\n1\n1\n")
+    restricted = repeat("restricted", biorth(initial_two_j=[1], final_two_j=[1]))
     assert restricted.count("Rebuilding incompatible") == 2 * ranks
-    questions, selected = restricted.split("[Input]")
-    assert questions.count("Give the J symmetries") == 2
-    assert "Initial 2J        1" in selected and "Final 2J          1" in selected
+    questions, selected = restricted.split("[configurations]")
+    assert "Give the J symmetries" not in questions
+    values = report_values(restricted)
+    assert values["initial_two_j"] == values["final_two_j"] == [1]
     assert all(path.read_bytes() == data for path, data in expected.items())
     check_streams(work, reader, ranks, 1, 1, 2)
     for stem in ("left", "right"):
         shutil.copyfile(work / f"{stem}.mix", work / f"{stem}.cimix")
     assert (
-        repeat("ci", "y\ny\nleft\nright\ny\n").count("Rebuilding incompatible")
+        repeat("ci", biorth(source="ci")).count("Rebuilding incompatible")
         == 2 * ranks
     )
     ci_pair = pair.with_name("ci")
@@ -537,7 +545,7 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert all(path.read_bytes() == data for path, data in expected.items())
     for cache in work.rglob("*.biorth.angular.cache"):
         cache.unlink()
-    scratch = repeat("scratch", "n\nn\nn\nn\nn\nleft\nright\ny\n", profile="replay")
+    scratch = repeat("scratch", biorth(dump_angular_data=False), profile="replay")
     assert "Initial cache" not in scratch and "Final cache" not in scratch
     assert scratch.count("BIO_REPLAY ") == scratch.count("BIO_GROUP ") == 2 * ranks, scratch
     generation = [line.split() for line in scratch.splitlines() if line.startswith("BIO_GENERATE ")]
@@ -547,15 +555,11 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
         assert len(fields) == 14 and all(float(value) >= 0 for value in fields[8:]), fields
     assert not list(work.rglob("*.biorth.angular.cache"))
     assert all(path.read_bytes() == data for path, data in expected.items())
-    for side, selection in (("initial", "41\n"), ("final", "1\n1\n-1\n")):
-        code, log = execute(
-            work,
-            binary,
-            launcher,
-            "y\nn\nleft\nright\nn\n" + selection,
-            "bad-j-" + side,
-        )
-        assert code != 0 and "Invalid number of selected J symmetries" in log, log
+    for side in ("initial", "final"):
+        selection = {"initial_two_j": [1], "final_two_j": [1]}
+        selection[side + "_two_j"] = list(range(41))
+        code, log = execute(work, binary, launcher, biorth(**selection), "bad-j-" + side)
+        assert code != 0 and "too many symmetries" in log, log
 
 
 def main() -> None:
@@ -572,10 +576,9 @@ def main() -> None:
         invalid = work / "invalid-state"
         invalid.mkdir()
         (invalid / "nucleus.nml").write_text(ISOTOPE)
-        code, log = execute(invalid, args.binary.resolve(), launcher, "y\nn\nleft\n../right\n")
-        assert code != 0 and "Invalid state name" in log, log
-        assert log.count("Initial state - Name of state:") == 1, log
-        assert log.count("Final state - Name of state:") == 1, log
+        code, log = execute(invalid, args.binary.resolve(), launcher, biorth("../right"))
+        assert code != 0 and "final_state" in log, log
+        assert "Name of state:" not in log, log
         assert not (invalid / "biorth").exists()
         for label in CASES:
             run_case(work, label, args.binary.resolve(), launcher)

@@ -17,13 +17,10 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/transition_mpi"
 "$RELATOM_BIN_DIR/transition_phase"
 ```
 
-1. 选择默认或自定义设置。自定义模式会询问是否保存角系数。
-   随后选择混合系数来源，MCDHF 回答 `n`，CI 回答 `y`。
-2. 依次输入初态与末态文件前缀。两侧前缀相同表示同态，两个前缀均需输入。
-3. 输入多极类型，可在一行输入逗号分隔的列表，例如 `E1,M1`。按提示回答适用的筛选问题，
-   包括 M1、E2 是否限制在不同 J 的能级间。自定义模式还可调整输出筛选。
+在[单层配置](config.md)中用 `conf` 指定初态，`[transition]` 中的 `final_state` 指定末态，`source` 选择两侧共同的混合来源。相同的前缀表示同态。
+用 `multipoles = ["E1","M1"]` 等数组指定多极类型。`m1_different_j` 和 `e2_different_j` 分别控制 M1、E2 是否仅保留不同 J 的跃迁，`dump_angular_data` 控制是否保存角系数。
 
-光速、网格和多极选项确认后，`[Input]` 列出有序态对、输入路径、网格和各多极的 J 筛选条件。
+光速、网格和多极选项确认后，`[configurations]` 列出有序态对、多极列表和适用的 J 筛选条件。
 `[Transition]` 按多极和初末态块对报告角系数进度。`Blocks i -> j` 的计数之和等于该多极本次排序的系数总数。
 MPI 只累计重建分片的系数。全部复用时没有新的排序计数。
 

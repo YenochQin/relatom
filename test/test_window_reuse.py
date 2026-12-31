@@ -15,7 +15,7 @@ from analyze_angular_profile import memory_report
 def run(root: Path, binary: Path, mode: str, grant: int, *, reject: bool = False) -> bytes:
     work = root / f"{mode}-{grant}"
     work.mkdir()
-    env = os.environ | {"RELATOM_ANGULAR_WINDOW_POWER": "1", "RELATOM_MEMORY_REPORT": "detail"}
+    env = os.environ | {"RELATOM_MEMORY_REPORT": "detail"}
     process = subprocess.run([binary, mode, str(grant)], cwd=work, env=env, capture_output=True,
                              text=True, timeout=20)
     output = work / "case.spin-angular"

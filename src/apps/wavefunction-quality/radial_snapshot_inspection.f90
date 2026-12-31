@@ -394,7 +394,7 @@ contains
         use atomic_calculation_state, only: working_tolerance
         use grasp_parameters, only: max_radial_points
         use radial_node_count, only: count_radial_nodes
-        use radial_node_count_settings, only: relative_extremum_cutoff, node_count_trace_rank
+        use radial_node_count_settings, only: relative_extremum_cutoff
         real(real64), intent(in) :: large_components(:,:)
         type(inspected_radial_snapshot), intent(inout) :: snapshot
         real(real64) :: samples(max_radial_points)
@@ -407,9 +407,6 @@ contains
         end if
         working_tolerance = snapshot%node_working_tolerance
         relative_extremum_cutoff = node_extremum_cutoff
-        ! The solver trace writes to a fixed log in the working directory. The evaluator writes
-        ! only into its report directory, so it acts as a non-reporting rank.
-        node_count_trace_rank = 1
         do orbital_index = 1, snapshot%orbital_count
             associate(orbital => snapshot%orbitals(orbital_index))
                 if (.not. orbital%valid) cycle

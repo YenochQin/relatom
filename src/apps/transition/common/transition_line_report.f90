@@ -16,22 +16,17 @@ module transition_line_report
         'wavelength_vacuum_angstrom,wavelength_air_angstrom'
     character(*), parameter :: phase_columns = ',matrix_element_C,matrix_element_B'
 contains
-    subroutine begin_transition_report(report, pair, names)
-        use biorthogonal_state_files, only: biorthogonal_pair, report_pair_inputs
-        use run_report, only: terminal_report, stage_transition
+    subroutine begin_transition_report(report)
+        use biorthogonal_state_files, only: report_pair_inputs
+        use application_config, only: record_config
         use transition_multipoles, only: requests
+        use run_report, only: terminal_report, stage_transition
         type(terminal_report), intent(inout) :: report
-        type(biorthogonal_pair), intent(in) :: pair
-        character(*), intent(in) :: names(2)
-        integer :: i
-        character(48) :: label
+        character(2) :: multipoles(size(requests))
 
-        call report_pair_inputs(report, pair, names, include_transformed=.true.)
-        do i = 1, size(requests)
-            label = requests(i)%name
-            if (requests(i)%different_j) label = trim(label)//" (different J only)"
-            call report%field("Multipole", label)
-        end do
+        multipoles = requests%name
+        call record_config("multipoles",multipoles)
+        call report_pair_inputs(report)
         call report%stage(stage_transition)
     end subroutine
 

@@ -7,12 +7,14 @@ import shutil
 import struct
 import tempfile
 from collections import defaultdict
-from itertools import combinations
+from itertools import combinations, pairwise
 from pathlib import Path
 
+from angular_scf_case import angular_case, estimate_command
 from mixing_stream import read_stream
+from relatom_config import angular, diagnostic
 from test_angular_sparse_storage import parse_file
-from test_rmcdhf_mcp_paths import ANSWERS, density_environment, execute, make_basis
+from test_rmcdhf_mcp_paths import density_environment, execute, make_basis
 
 # The fixture in make_basis has four even CSFs and one odd CSF. One root
 # per block, with equal level weights. Only the first two orbitals vary.
@@ -82,12 +84,12 @@ def sums(shard: dict, vectors: list[tuple[float, ...]]) -> dict[tuple[int, int, 
     for block, (raw, vector) in enumerate(zip(shard["blocks"], vectors, strict=True), 1):
         ends = raw["column_ends"]
         densities = []
-        for local, (start, stop) in enumerate(zip(ends, ends[1:])):
+        for local, (start, stop) in enumerate(pairwise(ends)):
             col = header["rank"] + header["rank_count"] * local
             for row in raw["rows"][start:stop]:
                 densities.append((vector[row - 1] * vector[col] * 0.5, row - 1 == col))
         channels, groups = raw["channel_offsets"], raw["group_offsets"]
-        for channel, (first, last) in enumerate(zip(channels, channels[1:]), 31):
+        for channel, (first, last) in enumerate(pairwise(channels), 31):
             for index in range(first, last):
                 value = 0.0
                 for i in range(groups[index], groups[index + 1]):
@@ -180,25 +182,25 @@ def check(work: Path, ranks: int, varied: int) -> None:
 def run(root: Path, binaries: Path, mpiexec: str | None, ranks: int) -> None:
     template = root / "input"
     make_basis(template)
-    execute([str(binaries / "wfn-estimator")], template, "case\ny\n2\n*\n", name="estimate")
+    execute(estimate_command(binaries, template), template, name="estimate")
     launcher = [mpiexec, "-n", str(ranks)] if mpiexec else []
     suffix = "_mpi" if mpiexec else ""
     env = density_environment()
-    env["RELATOM_ANGULAR_WINDOW_POWER"] = "1"
     execute([*launcher, str(binaries / f"spin-angular{suffix}")], template,
-            "case\nn\nn\n" if mpiexec else "case\ny\n", name="generate", environment=env)
+            angular(window_power=1), name="generate", environment=env)
     for varied in (1, 2):
-        answers = ANSWERS if varied == 1 else ANSWERS.replace("1s\n", "1s,2s\n")
+        settings = angular_case(varied="1s" if varied == 1 else "1s,2s")
         reference = {}
         for mode, budget in (("block", "64"), ("direct", "0")):
             work = shutil.copytree(template, root / f"{varied}-{mode}")
+            (work / "relatom.toml").write_text(settings + f'density_mode="{mode}"\n', encoding="utf-8")
             capture = work / "cap"
             capture.mkdir()
-            env = density_environment(mode, budget)
+            env = density_environment(budget)
             env["RELATOM_SCF_CAPTURE"] = str(capture)
             options = ["--spin-angular-trace"] if mpiexec else ["--timings", "solver.csv"]
-            log = execute([*launcher, str(binaries / f"mcdhf{suffix}"), "--spin-angular-verify", *options],
-                          work, answers, name="scf", environment=env)
+            log = execute([*launcher, str(diagnostic(binaries / f"mcdhf{suffix}")), "--spin-angular-verify", *options],
+                          work, name="scf", environment=env)
             assert "SCF stop reason=limit iteration=2" in log
             assert ("group table to on-demand replay" in log) == (budget == "0")
             check(work, ranks, varied)

@@ -1,10 +1,12 @@
 program memory_probe
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use iso_fortran_env, only: int64
     use memory_ledger, only: memory_object
     use memory_budget
     use memory_snapshot
     use memory_settings, only: observed_room, growth_room
-    use angular_sort_budget, only: channel_capacity, sort_limits, read_sort_policy, sort_policy, &
+    use angular_sort_budget, only: plan_channel_budget, sort_limits, read_sort_policy, sort_policy, &
         capacity_for_bytes, auto_policy
     implicit none (type, external)
     integer(int64), parameter :: maximum = huge(0_int64), gib = 1024*mib
@@ -54,6 +56,7 @@ program memory_probe
     if (comparison%status /= 'unlimited' .or. comparison%gap /= unknown) error stop 25
     comparison = compare_budget(read_failed,0_int64,1_int64,unknown,.true.)
     if (comparison%status /= 'unobserved' .or. comparison%margin /= unknown) error stop 26
+    call install_config("spin-angular","window_power"//nul//"1"//nul)
     call get_command_argument(1,prefix)
     if (prefix == 'ledger') then
         block
@@ -93,8 +96,10 @@ program memory_probe
         end block
     else if (prefix == '') then
         policy = read_sort_policy()
-        serial = channel_capacity(9,1,0,1,policy,limits)
-        parallel = channel_capacity(9,1,0,1,policy,limits,128*mib,'host')
+        call plan_channel_budget(9,1,0,1,policy,limits)
+        serial = capacity_for_bytes(9,limits%applied)
+        call plan_channel_budget(9,1,0,1,policy,limits,128*mib,source='host')
+        parallel = capacity_for_bytes(9,limits%applied)
         if (capacity_for_bytes(9,279_int64) /= 0 .or. capacity_for_bytes(9,280_int64) /= 1) error stop 15
         if (policy%mode == auto_policy .and. policy%cap == unlimited .and. parallel /= 479349) error stop 16
         if (limits%applied/280 < parallel) error stop 14

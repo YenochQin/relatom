@@ -1,90 +1,21 @@
-! Update the mixing coefficients for the next SCF iteration and evaluate their change.
 module update_scf_mixing_interface
+    use iso_fortran_env, only: real64
+    use eol_weights, only: normalized_eol_weights
+    use orbital_csf_basis, only: orbital_count
+    use atomic_calculation_state, only: selected_level_count
+    use scf_iteration_state, only: level_average_weights,orbital_occupation_weights
+    use scf_mixing_values, only: local_occupation,mix_energy
     implicit none (type, external)
-
-    ! Module interface
     private
     public :: update_scf_mixing
 contains
-
-    ! Recompute the EOL weights, generalized occupations, and weighted energy.
     subroutine update_scf_mixing(weighted_average_energy)
-        ! Module dependencies
-        use angular_contractions, only: begin_density_epoch
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
-        use debug_output_settings, only: general_debug_flags
-        use atomic_calculation_state, only: requested_level_indices, selected_level_count
-        use scf_iteration_state, only: level_average_weights
-        use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
-        use orbital_csf_basis, only: orbital_count
-        use scf_iteration_state, only: orbital_occupation_weights
-        use eol_weights, only: normalized_eol_weights
-        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
-        use symmetry_block_offsets, only: csf_offsets_by_block, mixing_offsets_by_block
-        use block_mean_energies, only: mean_energy_by_block
-        use eol_level_blocks, only: level_block_indices
-        use serial_mpi_context, only: mpi_process_count, mpi_rank
-
-        ! Procedure interfaces
-        use csf_density_matrix_element_interface, only: csf_density_matrix_element
-
-        ! Module dependencies
-        use csf_quantum_queries, only: csf_occupation
-
-        ! Procedure interfaces
-        use scf_report, only: report_mixing
-        use scf_iteration_output, only: write_level
-        implicit none (type, external)
-
-        ! Arguments
         real(real64), intent(out) :: weighted_average_energy
-
-        ! Local declarations
-        integer :: orbital_index, symmetry_block_index, csf_index, mixing_coefficient_offset, &
-            & selected_level_index
-        real(real64) :: level_energy, occupation_sum
-        logical :: use_extended_optimal_level
+        integer :: orbital
         call normalized_eol_weights(level_average_weights(:selected_level_count))
-        ! Compute generalised occupation numbers
-        use_extended_optimal_level = .true.
-
-        do orbital_index = 1, orbital_count
-            occupation_sum = 0.0_real64
-            do symmetry_block_index = 1, symmetry_block_count
-                do csf_index = mpi_rank + 1, csf_counts_by_block(symmetry_block_index), mpi_process_count
-                    occupation_sum = occupation_sum + csf_density_matrix_element(use_extended_optimal_level, &
-                        & csf_index,csf_index,symmetry_block_index)*csf_occupation(orbital_index, &
-                        & csf_index + csf_offsets_by_block(symmetry_block_index))
-                end do
-            end do
-            orbital_occupation_weights(orbital_index) = occupation_sum
+        do orbital=1,orbital_count
+            orbital_occupation_weights(orbital)=local_occupation(orbital,0,1)
         end do
-        ! Write out level energies and weights
-        weighted_average_energy = 0.0_real64
-        mixing_coefficient_offset = 0
-        do selected_level_index = 1, selected_level_count
-            symmetry_block_index = level_block_indices(selected_level_index)                       ! Block number of this state
-            level_energy = mean_energy_by_block(symmetry_block_index) + shifted_eigenvalues(selected_level_index)
-            call write_level(selected_level_index,symmetry_block_index,requested_level_indices(selected_level_index), &
-                level_energy,level_average_weights(selected_level_index))
-            if (general_debug_flags(5)) then
-                call ensure_debug_output()
-                write (angular_debug_unit, *) selected_level_index, symmetry_block_index, &
-                    & csf_counts_by_block(symmetry_block_index), &
-                    & mixing_offsets_by_block(symmetry_block_index)
-                call ensure_debug_output()
-                write (angular_debug_unit, '(/,"Configuration mixing coefficients:")')
-                call ensure_debug_output()
-                write (angular_debug_unit, '(1x,6es13.4e3)') (csf_mixing_coefficients(csf_index + &
-                    & mixing_coefficient_offset),csf_index=1, &
-                    & csf_counts_by_block(symmetry_block_index))
-                mixing_coefficient_offset = mixing_coefficient_offset + csf_counts_by_block(symmetry_block_index)
-            end if
-            weighted_average_energy = weighted_average_energy + level_average_weights(selected_level_index)*level_energy
-        end do
-        if (mpi_rank==0) call report_mixing(weighted_average_energy)
-
-        call begin_density_epoch()
-    end subroutine update_scf_mixing
+        call mix_energy(weighted_average_energy,0)
+    end subroutine
 end module update_scf_mixing_interface

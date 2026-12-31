@@ -10,6 +10,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, write_config
+
 from test_select import HEADER, META, decode
 
 type Vector = tuple[list[float], list[float], float]
@@ -102,16 +105,19 @@ def invoke(
     mode: str = "merge",
     target: bool = True,
 ) -> Path:
-    args = [mode, "--base", "base"]
-    for name, mapping in sources:
-        args += ["--source", name, "--map", mapping]
+    args: dict[str, object] = {
+        "mode": mode,
+        "base": "base",
+        "sources": [{"path": name, "map": mapping} for name, mapping in sources],
+        "report_dir": case,
+    }
     if target:
-        args += ["--header", "target"]
+        args["header"] = "target"
     if mode == "merge":
-        args += ["--output", case + ".wfn"]
-    args += ["--report-dir", case]
+        args["output"] = case + ".wfn"
+    write_config(root, config("case", "wfn-merge", **args))
     proc = subprocess.run(
-        [binary, *args],
+        [binary], stdin=subprocess.DEVNULL,
         cwd=root,
         capture_output=True,
         text=True,
@@ -217,19 +223,10 @@ def validate(binary: Path, reader: Path, root: Path) -> None:
     selected = []
     for path, key in sources:
         target = key.split("=")[1]
+        write_config(root, config("case", "wfn-merge", mode="select", input=path, map=key,
+                                  output=target, report_dir="selected-" + target))
         subprocess.run(
-            [
-                binary,
-                "select",
-                "--input",
-                path,
-                "--map",
-                key,
-                "--output",
-                target,
-                "--report-dir",
-                "selected-" + target,
-            ],
+            [binary], stdin=subprocess.DEVNULL,
             cwd=root,
             check=True,
             capture_output=True,

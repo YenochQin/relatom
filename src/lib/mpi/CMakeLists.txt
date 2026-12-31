@@ -1,4 +1,9 @@
 add_library(mpi_module STATIC
+    mpi_memory_constraints.f90
+    mpi_grant_layout.f90
+    mpi_memory_domain.f90
+    mpi_csf_storage.f90
+    mpi_angular_shards.f90
     mpi_csf_block_input.f90
     mpi_csf_collectives.f90
     mpi_shared_csf_descriptors.f90
@@ -11,15 +16,18 @@ add_library(mpi_module STATIC
     mpi_mcp_calculation_input.f90
     mpi_state.f90
     mpi_radial_status.f90
+    mpi_partner_merge.f90
     mpi_origin_partners.f90
     mpi_runtime.f90
     mpi_run_logging.f90
     mpi_utilities.f90
     mpi_reuse_checksum.f90
     mpi_work_paths.f90
+    mpi_application_config.f90
     mpi_calculation_state.f90
     mpi_davidson.f90
-    mpi_davidson_checks.f90
+    mpi_davidson_exchange.f90
+    mpi_davidson_transport.f90
     mpi_initial_eigenvectors.f90
     mpi_radial_wavefunction_reader.f90
     mpi_nucleus_input.f90

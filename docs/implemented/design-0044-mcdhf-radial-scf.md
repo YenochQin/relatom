@@ -1,5 +1,7 @@
 # MCDHF 径向求解与同轮双收敛
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 **Plan 0019 径向与停止阶段、Plan 0034 稳定性开发阶段均已结项。** 源码基准为 RelAtom 102fe25（径向求解）和 a4289cb（终端报告）。串行和 MPI 共用数值路径。验收范围为普通变分 EOL 能在工作容差下达到一次同轮双通过，保留原有输入、显式覆盖、诊断和停止模式。
 
 [用户手册](../../manual/mcdhf.md) · [同轮评价与停止契约](design-0039-mcdhf-scf-contract.md) · [结项与分项计划](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md) · [原研究记录](../archive/design-0045-plan-0019-research-record.md)
@@ -37,7 +39,7 @@ $$
 2. **独立相对精度。** [分块实现](../../src/lib/core/radial_origin_blocks.f90)用带主元的 LAPACK 求解各五阶对角块及六个右端，得到 $p=g_p+Uq,\ q=g_q+Vp$。设 $a=\|U\|_\infty,b=\|V\|_\infty$，要求 $ab<1$。若当前候选的两块映射增量范数为 $d_p,d_q$，则分别检查 $(d_p+a d_q)/(1-ab)$ 和 $(d_q+b d_p)/(1-ab)$ 相对于各自分量范数的比值，同时核验原系统 $Ax=f$ 的逐行相对残差 $|f-Ax|/(|A||x|+|f|)$。各项上限 1e−12，分母有浮点下限保护。最多 36 次更新，分解失败、无法确认收缩、非有限或超限均报告试解失败。
 3. **统一 T6。** [向外传播](../../src/apps/mcdhf/common/integrate_radial_outward.f90)保留全部六个起始点，第一次推进为 6→7。齐次、有源和适用的变分解共用该入口。匹配点必须在第 6 点之后，异常分母或非有限结果走失败路径。这样避开了第 3→4 点模板不足时对高 κ 主分量的相对误差放大。
 4. **八阶延迟修正。** [系数](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L22)和[调用](../../src/apps/mcdhf/common/calculate_deferred_corrections.f90#L44)使用上一列的有效样本。对 $d_j=u_{i+(j+1)/2}-u_{i-(j-1)/2}$，完整模板为 $C_8=(-d_7+14d_5-126d_3+315d_1)/840$。实现从 $C_6=(d_5-15d_3+40d_1)/120$ 减去七阶前向差分的 1/840。旧列末点为 L 时，6 至 L−4 使用八阶，L−3 在可用时保留六阶，末两段与起始区置零。八阶指平滑内区格式。
-5. **接纳和评价。** [匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90)后核查试解，再按[所选阻尼](design-0039-mcdhf-scf-contract.md#61-现行阻尼策略)更新并正交定相。工作区间内全量更新。[保存态评价](../../src/apps/mcdhf/common/scf_radial_assessment.f90)检查原点第 2–6 点，离散区间从 6→7 起算。13 点微分残差独立列示。文件检查、同轮重建和只读试解的权限及适用范围见[评价入口](design-0039-mcdhf-scf-contract.md#2-现有评价入口及独立性)。
+5. **接纳和评价。** [匹配](../../src/apps/mcdhf/common/solve_radial_orbital.f90)后核查试解，再按[所选阻尼](design-0039-mcdhf-scf-contract.md#61-现行阻尼策略)更新并正交定相。工作区间内全量更新。[保存态评价](../../src/diagnostics/apps/mcdhf/common/scf_radial_assessment.f90)检查原点第 2–6 点，离散区间从 6→7 起算。13 点微分残差独立列示。文件检查、同轮重建和只读试解的权限及适用范围见[评价入口](design-0039-mcdhf-scf-contract.md#2-现有评价入口及独立性)。
 
 ### 方法 3 共同末点
 

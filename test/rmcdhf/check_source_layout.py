@@ -15,6 +15,13 @@ IMPORT_DIGESTS = {
 # ADR 0001/0002 and obsolete solver names, including the old src/appl layout.
 RETIRED = re.compile(r"rmcdhf(?:_mpi)?|r?mcdhf(?:90|_orbopt|_mem|_strict|_diag|_csfg)(?:_.*)?", re.IGNORECASE)
 
+# The diagnostic executables are not retired solver variants. Check their
+# entry points explicitly before accepting either target name.
+DIAGNOSTIC_MAINS = {
+    "mcdhf_diag": "src/diagnostics/apps/mcdhf/serial/rmcdhf_main.f90",
+    "mcdhf_mpi_diag": "src/diagnostics/apps/mcdhf/mpi/rmcdhf_mpi_main.f90",
+}
+
 OWNERS = {
     "rmcdhf_common": ("src/apps/mcdhf/common", "solve_radial_orbital.f90"),
     "mcdhf": ("src/apps/mcdhf/serial", "rmcdhf_main.f90"),
@@ -32,6 +39,7 @@ APP_VARIANTS = {
     "open_mixing_output_interface",
     "orbital_potential_coefficients",
     "read_eol_level_weights_interface",
+    "scf_input",  # serial paths and MPI rank-local paths share the job interface
 }
 FORTRAN = {".f90", ".f", ".f95", ".for"}
 MODULE = re.compile(r"^\s*module[ \t]+(\w+)[ \t]*(?:!.*)?$", re.IGNORECASE | re.MULTILINE)
@@ -54,7 +62,7 @@ def modules(path: Path) -> set[str]:
 def compiled_sources(build: Path) -> dict[str, set[Path]]:
     # Follow the actual target, not the source directory. Independent test
     # drivers may compile a solver file too. Other targets can use generated files.
-    compiled: dict[str, set[Path]] = {name: set() for name in OWNERS}
+    compiled: dict[str, set[Path]] = {name: set() for name in (*OWNERS, *DIAGNOSTIC_MAINS)}
     for entry in json.loads((build / "compile_commands.json").read_text()):
         if Path(entry["file"]).suffix.lower() not in FORTRAN:
             continue
@@ -72,8 +80,13 @@ def check_layout(source: Path, build: Path) -> None:
             raise LayoutError(f"Missing or changed import record: {record}")
 
     targets = set((build / "f2018-targets.txt").read_text().splitlines())
+    compiled = compiled_sources(build)
     for target in targets:
-        if RETIRED.fullmatch(target):
+        if target in DIAGNOSTIC_MAINS:
+            main = source / DIAGNOSTIC_MAINS[target]
+            if not main.is_file() or main not in compiled[target]:
+                raise LayoutError(f"Missing diagnostic entry point for {target}: {main}")
+        elif RETIRED.fullmatch(target):
             raise LayoutError(f"Retired MCDHF build target: {target}")
     for parent in (source / "src/apps", source / "src/appl"):
         if parent.is_dir():
@@ -98,7 +111,6 @@ def check_layout(source: Path, build: Path) -> None:
 
     features = json.loads((build / "f2018-features.json").read_text())
     enabled = {"rmcdhf_common": True, "mcdhf": features["serial"], "mcdhf_mpi": features["mpi"]}
-    compiled = compiled_sources(build)
     for name, required in enabled.items():
         if (name in targets) != required:
             raise LayoutError(f"Build features disagree with target {name}")

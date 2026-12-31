@@ -1,6 +1,5 @@
 """Check CI block routing, both workspace profiles and storage-dependent widths."""
 
-import os
 import re
 import subprocess
 import sys
@@ -8,10 +7,8 @@ import sys
 
 def main() -> None:
     for profile, extra in (("default", 80), ("compact", 40)):
-        env = os.environ | {"RELATOM_DAVIDSON_PROFILE": profile}
         result = subprocess.run(
-            [*sys.argv[1:], "boundary"],
-            env=env,
+            [*sys.argv[1:], "boundary", profile],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

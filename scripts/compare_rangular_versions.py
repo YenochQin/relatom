@@ -16,6 +16,7 @@ import statistics
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -81,12 +82,14 @@ def wait_measured(
 def run_logged(
     command: list[str],
     directory: Path,
-    stdin_path: Path | None,
+    config_text: str | None,
     timeout_seconds: float | None,
     *,
     input_descriptors: Path | None = None,
 ) -> dict[str, Any]:
     directory.mkdir()
+    if config_text is not None:
+        (directory / "relatom.toml").write_text(config_text, encoding="utf-8")
     if input_descriptors is not None:
         shutil.copyfile(input_descriptors, directory / "csfs_desc.parquet")
         shutil.copyfile(input_descriptors.with_name("csfs_header.toml"), directory / "csfs_header.toml")
@@ -105,12 +108,11 @@ def run_logged(
         with (
             (directory / "stdout.log").open("wb") as stdout,
             (directory / "stderr.log").open("wb") as stderr,
-            (stdin_path or Path(os.devnull)).open("rb") as stdin,
         ):
             process = subprocess.Popen(
                 command,
                 cwd=directory,
-                stdin=stdin,
+                stdin=subprocess.DEVNULL,
                 stdout=stdout,
                 stderr=stderr,
                 env=os.environ | thread_environment,
@@ -260,7 +262,7 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
         "candidate": arguments.candidate.resolve(),
         "csf": arguments.csf.resolve(),
     }
-    for option in ("stdin_file", "descriptors", "header"):
+    for option in ("config", "descriptors", "header"):
         value = getattr(arguments, option)
         if value is not None:
             paths[option] = value.resolve()
@@ -289,6 +291,7 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
         "repetitions": arguments.repeat,
         "candidate_reuse_cache_mib": arguments.candidate_reuse_cache_mib,
         "reference_timings": arguments.reference_timings,
+        "candidate_timings": arguments.candidate_timings,
         "atol": arguments.atol,
         "rtol": arguments.rtol,
         "keyorb": arguments.keyorb,
@@ -300,14 +303,14 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
     summary_path = output / "summary.json"
     save_json(summary_path, summary)
     try:
-        for name in ("csf", "stdin_file", "descriptors", "header"):
+        for name in ("csf", "config", "descriptors", "header"):
             if name not in paths:
                 continue
             snapshot = (
                 snapshots
                 / {
                     "csf": "rcsf.inp",
-                    "stdin_file": "rangular.stdin",
+                    "config": "relatom.toml",
                     "descriptors": "csfs_desc.parquet",
                     "header": "csfs_header.toml",
                 }[name]
@@ -315,13 +318,15 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
             shutil.copyfile(paths[name], snapshot)
             if file_identity(snapshot)["sha256"] != identities[name]["sha256"]:
                 raise ValueError(f"{name} changed while taking its input snapshot")
-        stdin_path = snapshots / "rangular.stdin"
-        if "stdin_file" not in paths:
-            stdin_path.write_bytes(b"y\n")
-        summary["effective_stdin"] = file_identity(stdin_path)
-        named_stdin = snapshots / "rangular.named.stdin"
-        named_stdin.write_bytes(b"csfs\n" + stdin_path.read_bytes())
-        summary["effective_named_stdin"] = file_identity(named_stdin)
+        config_path = snapshots / "relatom.toml"
+        if "config" not in paths:
+            config_path.write_text('conf = "csfs"\n[spin-angular]\nzero_first = false\n', encoding="utf-8")
+        plan = tomllib.loads(config_path.read_text(encoding="utf-8"))
+        if plan.get("conf") != "csfs" or not isinstance(plan.get("spin-angular"), dict):
+            raise ValueError('expected conf="csfs" and a [spin-angular] table')
+        if {"csf_descriptors", "header"} & plan["spin-angular"].keys():
+            raise ValueError("the comparison owns the descriptor and header paths")
+        summary["effective_config"] = file_identity(config_path)
         summary["effective_binary"] = file_identity(snapshots / "csfs_desc.parquet")
         verification_directory = output / "array_verification"
         summary["array_verification"] = run_logged(
@@ -358,20 +363,23 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
                         f"{binary_name} executable changed during the comparison"
                     )
                 command = [str(executable)]
+                options = plan["spin-angular"].copy()
                 if mode == "candidate_descriptors":
-                    command += ["--csf-descriptors", str(snapshots / "csfs_desc.parquet")]
-                if mode != "reference_default" or arguments.reference_timings:
+                    options["csf_descriptors"] = str(snapshots / "csfs_desc.parquet")
+                timed = arguments.reference_timings if mode == "reference_default" else arguments.candidate_timings
+                if timed:
                     command += ["--timings", "timings.csv"]
-                if mode != "reference_default":
-                    if arguments.candidate_reuse_cache_mib is not None:
-                        command += [
-                            "--reuse-cache-mib", str(arguments.candidate_reuse_cache_mib),
-                            "--reuse-stats", "reuse.csv",
-                        ]
+                if mode != "reference_default" and arguments.candidate_reuse_cache_mib is not None:
+                    options["reuse_cache_mib"] = arguments.candidate_reuse_cache_mib
+                    if timed:
+                        command += ["--reuse-stats", "reuse.csv"]
                 execution = run_logged(
                     command,
                     directory,
-                    named_stdin,
+                    'conf = "csfs"\n[spin-angular]\n' + "".join(
+                        f"{json.dumps(key, ensure_ascii=False)} = {json.dumps(value, ensure_ascii=False)}\n"
+                        for key, value in options.items()
+                    ),
                     arguments.timeout,
                     input_descriptors=snapshots / "csfs_desc.parquet" if mode != "candidate_descriptors" else None,
                 )
@@ -396,11 +404,11 @@ def execute_comparison(arguments: argparse.Namespace) -> int:
                 execution["mcp_inspection"] = spin_angular_compare.inspect(
                     dataset, arguments.keyorb
                 )
-                if mode != "reference_default" or arguments.reference_timings:
+                if timed:
                     execution["stage_wall_seconds"] = stage_timings(
                         directory / "timings.csv"
                     )
-                if mode != "reference_default" and arguments.candidate_reuse_cache_mib is not None:
+                if timed and mode != "reference_default" and arguments.candidate_reuse_cache_mib is not None:
                     execution["angular_reuse"] = reuse_statistics(directory / "reuse.csv")
                 execution.update(mode=mode, trial=trial_index + 1, status="validated")
                 summary["runs"].append(execution)
@@ -530,9 +538,9 @@ def main() -> int:
         "--output", type=Path, required=True, help="new directory for all evidence"
     )
     parser.add_argument(
-        "--stdin-file",
+        "--config",
         type=Path,
-        help="settings answers; default is full interaction: y. The Suite state name is supplied automatically.",
+        help="TOML with conf=csfs and [spin-angular]. Default: full interaction.",
     )
     parser.add_argument("--descriptors", type=Path, required=True, help="native V3 descriptor Parquet")
     parser.add_argument("--header", type=Path, required=True, help="matching descriptor header")
@@ -545,6 +553,10 @@ def main() -> int:
     parser.add_argument(
         "--candidate-reuse-cache-mib", type=positive_integer,
         help="enable conservative serial angular reuse and collect reuse.csv for each candidate run",
+    )
+    parser.add_argument(
+        "--candidate-timings", action="store_true",
+        help="collect stage and reuse statistics with spin-angular_diag",
     )
     parser.add_argument(
         "--reference-timings", action="store_true",
@@ -566,9 +578,8 @@ def main() -> int:
     arguments = parser.parse_args()
     if arguments.keyorb < 2:
         parser.error("--keyorb must be >= 2")
-    if arguments.candidate_reuse_cache_mib is not None:
-        if arguments.candidate_reuse_cache_mib > 4096:
-            parser.error("--candidate-reuse-cache-mib must be <= 4096")
+    if arguments.candidate_reuse_cache_mib is not None and arguments.candidate_reuse_cache_mib > 4096:
+        parser.error("--candidate-reuse-cache-mib must be <= 4096")
     try:
         return execute_comparison(arguments)
     except (OSError, ValueError) as error:

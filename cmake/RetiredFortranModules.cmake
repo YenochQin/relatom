@@ -205,3 +205,27 @@ retire_fortran_modules("relatom_base"
     subshell_term_multiplicities symmetry_block_offsets transition_basis_blocks transition_block_indices
     transition_matrix_workspace transition_off_diagonal_flags
 )
+
+# Output-only modules now live in the non-installed diagnostic build.
+# Keep old target directories from shadowing the current interfaces.
+retire_fortran_modules("core" radial_ascii_plot yes_no_input energy_level_input)
+retire_fortran_modules("mpi_module" mpi_davidson_checks)
+retire_fortran_modules("biorthogonal_common"
+    biorthogonal_profile print_matrix_symmetry_interface write_matrix_interface
+    combine_vectors_interface find_integer_extremum_interface
+)
+retire_fortran_modules("biorthtransform;biorthtransform_mpi"
+    calculate_orbital_overlap_matrix_interface calculate_subshell_overlap_interface transform_orbital_sets_interface
+)
+retire_fortran_modules("rci_common" configure_ci_debug_output_interface)
+retire_fortran_modules("rmcdhf_common"
+    scf_phase_analysis scf_cycle_detection scf_eta_decomposition print_radial_wavefunction_interface
+    potential_index_profile radial_equation_defects scf_diagnostics scf_radial_assessment
+    serial_angular_profile scf_snapshot angular_verification
+)
+retire_fortran_modules("mcdhf_mpi" configure_debug_output_mpi_interface scf_phase_probe_mpi)
+retire_fortran_modules("mcdhf;mcdhf_mpi;wfn-estimator;gj;gj_mpi;hyperfine;hyperfine_mpi"
+    configure_debug_output_interface)
+retire_fortran_modules("isotope;isotope_mpi;radial-density;radial-density_mpi" configure_debug_output_interface)
+retire_fortran_modules("jj2lsj_conversion" jj2lsj_profile)
+retire_fortran_modules("transition_mpi" calculate_biorthogonal_overlap_interface)

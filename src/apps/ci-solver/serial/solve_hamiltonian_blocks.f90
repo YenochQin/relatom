@@ -10,13 +10,13 @@ contains
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
     subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, options)
         ! Module dependencies
-        use ci_storage_plan, only: ci_timer
         use solver_memory, only: ci_assembly_plan, solver_requirements, check_serial_solver
         use solver_dimensions, only: davidson_options
         use ci_report, only: report_ci_solution
         use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
-        use mixing_file_format, only: write_mixing_block, close_mixing_stream
+        use mixing_file_format, only: close_mixing_stream
+        use ci_mixing_output, only: write_mixing_block
         use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
         use grasp_parameters,   only: max_orbitals
         use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
@@ -53,7 +53,6 @@ contains
         ! Procedure interfaces
         use tabulate_self_energy_integrals_interface, only: tabulate_self_energy_integrals
         use assemble_ci_matrix_interface, only: assemble_ci_matrix
-        use assemble_ci_matrix_from_restart_interface, only: assemble_ci_matrix_from_restart
 
         ! Module dependencies
         use csf_quantum_queries, only: csf_occupation
@@ -71,7 +70,6 @@ contains
         integer,  intent(in):: max_orbital_two_j
 
         ! Local declarations
-        type(ci_timer) :: timer
         integer :: storage_status
         real(real64) :: orbital_self_energy_integrals(max_orbitals)
         real(real64) :: inverse_nuclear_mass, closed_shell_breit_shift, energy_hartree, energy_wavenumber, energy_ev, &
@@ -158,10 +156,8 @@ contains
             ! The complete restart block is needed even without requested roots.
             call assemble_ci_matrix(inverse_nuclear_mass, symmetry_block_index, &
                 csf_cutoff_by_block(symmetry_block_index), mpi_rank, mpi_process_count, &
-                closed_shell_breit_shift, restart_header_status,csf_self_energies)
-            call timer%start(symmetry_block_index,mpi_rank)
-            call assemble_ci_matrix_from_restart(restart_header_status,max_rank_stored_element_count,closed_shell_breit_shift)
-            call timer%mark("assembly_summary")
+                closed_shell_breit_shift, restart_header_status,csf_self_energies, &
+                max_rank_stored_element_count)
             if (active_level_count > 0) then
                 ! Manage the prerun mixing coefficients.
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
@@ -184,12 +180,10 @@ contains
                 call read_ci_level_selection (block_two_j_plus_one, block_parity_sign)
 
                 ! Write eigenpairs and absolute energies to the indexed CI mixing stream.
-                call timer%start(symmetry_block_index,mpi_rank)
                 call write_mixing_block(mixing_output_unit, symmetry_block_index, &
                     active_level_indices(:active_level_count), &
                     hamiltonian_energy_shift + shifted_eigenvalues(:active_level_count), &
                     csf_mixing_coefficients(:int(csf_count,int64)*active_level_count))
-                call timer%mark("mix_write")
                 !    Save the mixing coefficients from the prerun
                 if (prerun_stage == 1) then
                     allocate(previous_csf_mixing_coefficients(int(csf_count,int64)*active_level_count))

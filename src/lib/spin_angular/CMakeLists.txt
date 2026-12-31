@@ -1,4 +1,5 @@
-add_library(spin_angular STATIC
+# These units share the same interface and objects in all applications.
+add_library(spin_angular_shared OBJECT
     angular_recoupling_backup.f90
     high_j_subshell_term_data.f90
     subshell_term_multiplicities.f90
@@ -71,6 +72,24 @@ add_library(spin_angular STATIC
     subshell_product_a_aw.f90
     subshell_product_a_a_w.f90
     subshell_product_a_a_a_a.f90
+    one_electron_same_subshell_recoupling.f90
+    one_electron_two_subshell_recoupling.f90
+    one_electron_tensor_recoupling_selection.f90
+    one_electron_tensor_same_subshell.f90
+    one_electron_tensor_between_subshells.f90
+    one_electron_tensor_coefficients.f90
+    one_electron_scalar_recoupling_selection.f90
+    one_electron_scalar_same_subshell.f90
+    one_electron_scalar_between_subshells.f90
+    one_electron_scalar_coefficients.f90
+)
+set_target_properties(spin_angular_shared PROPERTIES Fortran_MODULE_DIRECTORY
+    "${Fortran_MODULE_DIRECTORY_root}/spin_angular_shared")
+target_link_libraries_Fortran(spin_angular_shared PRIVATE relatom_base angular_primitives)
+
+# Both libraries compile identical shell algebra against their own concrete
+# term collector. Only the full entry point exposes the legacy CI callback.
+set(pair_sources
     fixed_occupations.f90
     two_electron_pair_transfer.f90
     single_transfer_triple_on_first_shell.f90
@@ -83,21 +102,18 @@ add_library(spin_angular STATIC
     four_shell_transfer_13_24.f90
     four_shell_transfer_14_23.f90
     two_electron_four_shell_transfer.f90
-    one_electron_same_subshell_recoupling.f90
-    one_electron_two_subshell_recoupling.f90
-    one_electron_tensor_recoupling_selection.f90
-    one_electron_tensor_same_subshell.f90
-    one_electron_tensor_between_subshells.f90
-    one_electron_tensor_coefficients.f90
-    one_electron_scalar_recoupling_selection.f90
-    one_electron_scalar_same_subshell.f90
-    one_electron_scalar_between_subshells.f90
-    one_electron_scalar_coefficients.f90
-    two_electron_angular_coefficients.f90
+    two_electron_shells.f90
 )
+add_library(spin_angular STATIC two_electron_output.f90 two_electron_interactions.f90
+    selected_pair.f90 two_electron_angular_coefficients.f90
+    ${pair_sources} $<TARGET_OBJECTS:spin_angular_shared>)
+set_property(TARGET spin_angular PROPERTY ANGULAR_PAIR_SOURCES "${pair_sources}")
 setup_fortran_modules(spin_angular)
+target_include_directories(spin_angular PUBLIC $<TARGET_PROPERTY:spin_angular_shared,Fortran_MODULE_DIRECTORY>)
 target_link_libraries_Fortran(spin_angular PRIVATE relatom_base core breit_angular_support)
 install(TARGETS spin_angular DESTINATION lib/)
+install(DIRECTORY "${Fortran_MODULE_DIRECTORY_root}/spin_angular_shared/" DESTINATION lib/spin_angular
+    FILES_MATCHING PATTERN "*.mod")
 retire_fortran_modules("spin_angular"
     jj_reduced_w_from_cfp
 )

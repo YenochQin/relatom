@@ -14,6 +14,7 @@ from pathlib import Path
 from mixing_stream import Block, write_stream
 from native_fixture import descriptors, write_radial_stream
 from test_biorthogonal_states import GRID, ISOTOPE
+from relatom_config import ci as ci_config, config
 from test_lande_factors import DATA, ls_input, run
 from test_radiative_transitions import C, radial
 
@@ -172,7 +173,7 @@ def two_s_input(work: Path, order: tuple[int, int]) -> None:
 
 def one_electron(work: Path, ris: Path, line_shift: Path, mpi: list[str]) -> None:
     ls_input(work)
-    run(work, ris, mpi, "y\ntest\nn\nn\nn\n", "ls")
+    run(work, ris, mpi, config("test", "isotope", source="mcdhf"), "ls")
     levels = factors(work / "test.mcdhf.isotope-shift")
     for key, n, density in [
         ((1, "1/2", "+"), 1, 1 / math.pi),
@@ -190,11 +191,11 @@ def one_electron(work: Path, ris: Path, line_shift: Path, mpi: list[str]) -> Non
         if name == "upper":
             for ext in ("isotope.one-body.angular.cache", "isotope.two-body.angular.cache"):
                 shutil.copyfile(work / "lower" / f"test.{ext}", d / f"test.{ext}")
-        run(d, ris, mpi, "y\ntest\nn\nn\ny\n", "save")
+        run(d, ris, mpi, config("test", "isotope", source="mcdhf", save_angular_cache=True), "save")
         if name == "upper":
             assert (d / "save.log").read_text().count("incomplete or incompatible") == 2
         result = (d / "test.mcdhf.isotope-shift").read_bytes()
-        run(d, ris, mpi, "y\ntest\nn\nn\n", "reuse")
+        run(d, ris, mpi, config("test", "isotope", source="mcdhf"), "reuse")
         assert (d / "test.mcdhf.isotope-shift").read_bytes() == result
         assert (d / "reuse.log").read_text().count("angular file available") == 2
         shutil.copyfile(d / "test.mcdhf.isotope-shift", work / (name + ".mcdhf.isotope-shift"))
@@ -202,15 +203,16 @@ def one_electron(work: Path, ris: Path, line_shift: Path, mpi: list[str]) -> Non
     close(states["upper"].density, 1 / (8 * math.pi), rel=4e-5)
     key = (1, "1/2", "+")
     for upper, lower, masses in [
-        ("upper", "lower", "60\n58\n0.2"),
-        ("lower", "upper", "60\n58\n0.2"),
-        ("upper", "lower", "58\n60\n-0.2"),
+        ("upper", "lower", (60, 58, 0.2)),
+        ("lower", "upper", (60, 58, 0.2)),
+        ("upper", "lower", (58, 60, -0.2)),
     ]:
         run(
             work,
             line_shift,
             [],
-            f"n\n{upper}\n{lower}\nn\nn\nboth\nMHz\nn\nn\n{masses}\n",
+            config(upper, "isotope-line-shift", lower_state=lower, source="mcdhf", fitted_factors=False,
+                   units="MHz", relativistic_mass=False, mass_1_u=masses[0], mass_2_u=masses[1], delta_r2_fm2=masses[2]),
             "contact-" + upper,
         )
         verify_lines(
@@ -234,8 +236,8 @@ def check_density_fit_grid(work: Path, ris: Path, mpi: list[str]) -> None:
             lines[3] = "    fermi_diffuseness_fm = 0.0001"
             lines[4] = "    fermi_half_density_radius_fm = 0.002"
         path.write_text("\n".join(lines) + "\n")
-        run(work, ris, mpi, "y\ntest\nn\ny\nn\n", case, error=message)
-        run(work, ris, mpi, "y\ntest\nn\nn\nn\n", case + "-contact")
+        run(work, ris, mpi, config("test", "isotope", source="mcdhf", higher_order_field_shift=True), case, error=message)
+        run(work, ris, mpi, config("test", "isotope", source="mcdhf"), case + "-contact")
 
 
 def reject_wrong_mixing_symmetry(work: Path, ris: Path, mpi: list[str]) -> None:
@@ -249,7 +251,7 @@ def reject_wrong_mixing_symmetry(work: Path, ris: Path, mpi: list[str]) -> None:
     struct.pack_into("<q", damaged, offset, 5)
     mixing.write_bytes(damaged)
     run(
-        work, ris, mpi, "y\ntest\nn\nn\nn\n", "wrong-j",
+        work, ris, mpi, config("test", "isotope", source="mcdhf"), "wrong-j",
         error="Mixing block J or parity does not match the CSF basis",
     )
     assert not (work / "test.mcdhf.isotope-shift").exists()
@@ -281,7 +283,7 @@ def reject_damaged_reports(work: Path, line_shift: Path) -> None:
             work,
             line_shift,
             [],
-            "n\ntest\nbad\nn\ny\npara\nGHz\ny\n",
+            config("test", "isotope-line-shift", lower_state="bad", source="mcdhf", fitted_factors=True, report_mode="para"),
             f"bad-report-{index}",
             error=diagnostic,
         )
@@ -304,18 +306,12 @@ def nickel(work: Path, ris: Path, rci: Path, line_shift: Path, mpi: list[str]) -
     nickel_input(work)
     for ci in (False, True):
         if ci:
-            answers = (
-                "y\ntest\n"
-                + ("n\n" if mpi else "")
-                + "y\ny\n1e-6\n"
-                + "n\n" * 4
-                + "1 2\n1\n1 2 3\n1\n1 2\n"
-            )
-            run(work, rci, mpi, answers, "breit")
+            settings = ci_config("test", levels=("1-2", "1", "1-3", "1", "1-2"), breit=True, transverse_photon_frequency_scale=1e-6)
+            run(work, rci, mpi, settings, "breit")
             for ext in ("isotope.one-body.angular.cache", "isotope.two-body.angular.cache"):
                 (work / f"test.{ext}").unlink()
-        mode = "y" if ci else "n"
-        run(work, ris, mpi, f"y\ntest\n{mode}\ny\nn\n", "ris-" + mode)
+        mode = "ci" if ci else "mcdhf"
+        run(work, ris, mpi, config("test", "isotope", source=mode, higher_order_field_shift=True), "ris-" + mode)
         path = work / f"test.{'ci' if ci else 'mcdhf'}.isotope-shift"
         levels = factors(path)
         assert len(levels) == 9
@@ -342,8 +338,8 @@ def nickel(work: Path, ris: Path, rci: Path, line_shift: Path, mpi: list[str]) -
         if not ci:
             reject_damaged_reports(work, line_shift)
             # Save contact-mode coefficients and read them back in Seltzer mode.
-            run(work, ris, mpi, "y\ntest\nn\nn\ny\n", "cache-contact")
-            run(work, ris, mpi, "y\ntest\nn\ny\n", "cache-seltzer")
+            run(work, ris, mpi, config("test", "isotope", source="mcdhf", save_angular_cache=True), "cache-contact")
+            run(work, ris, mpi, config("test", "isotope", source="mcdhf", higher_order_field_shift=True), "cache-seltzer")
             assert (work / "cache-seltzer.log").read_text().count(
                 "angular file available"
             ) == 2
@@ -368,17 +364,18 @@ def nickel(work: Path, ris: Path, rci: Path, line_shift: Path, mpi: list[str]) -
             (True, True),
         ]:
             unit = "meV" if ci else "GHz"
-            isotope = "58\n60\n-0.2" if reverse else "60\n58\n0.2"
             if soph:
-                nuclei = ["60 3.80 2.3 0 0 0", "58 3.77 2.3 0 0 0"]
-                isotope = "\n".join(reversed(nuclei) if reverse else nuclei)
+                nuclei = [[60, 3.80, 2.3, 0, 0, 0], [58, 3.77, 2.3, 0, 0, 0]]
+                if reverse:
+                    nuclei.reverse()
+                isotope = {"radial_moments": True, "isotope_1": nuclei[0], "isotope_2": nuclei[1]}
+            else:
+                first, second, delta = (58, 60, -0.2) if reverse else (60, 58, 0.2)
+                isotope = {"mass_1_u": first, "mass_2_u": second, "delta_r2_fm2": delta}
             run(
-                work,
-                line_shift,
-                [],
-                f"n\ntest\ntest\n{mode}\ny\nboth\n{unit}\ny\n"
-                + ("y" if soph else "n")
-                + f"\n{isotope}\n",
+                work, line_shift, [],
+                config("test", "isotope-line-shift", lower_state="test", source=mode,
+                       fitted_factors=True, units=unit, **isotope),
                 "line-shift-" + mode + str((reverse, soph)),
             )
             output = work / ("test.test.cifi" if ci else "test.test.fi")

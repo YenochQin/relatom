@@ -19,13 +19,14 @@ OBJS = \
 	build_thomas_fermi_potential.o \
 	print_uninitialized_orbitals.o \
 	set_hydrogenic_screening.o \
-	configure_debug_output.o \
+	thomas_fermi_screening.o \
 	open_summary_file.o \
 	write_input_summary.o \
 	write_initial_wavefunction_summary.o \
 	write_initial_radial_wavefunctions.o \
 	generate_initial_radial_wavefunctions.o \
 	read_calculation_options.o \
+	wfn_estimator_run.o \
 	wfn_estimator_main.o
 
 include ../../lib/legacy-application.mk
@@ -46,4 +47,6 @@ estimate_thomas_fermi_orbitals.o: solve_homogeneous_radial_equation.o
 generate_initial_radial_wavefunctions.o: build_thomas_fermi_potential.o print_uninitialized_orbitals.o \
     estimate_from_saved_orbitals.o estimate_thomas_fermi_orbitals.o estimate_hydrogenic_orbitals.o \
     write_initial_wavefunction_summary.o
-wfn_estimator_main.o: $(filter-out wfn_estimator_main.o,$(OBJS))
+build_thomas_fermi_potential.o: thomas_fermi_screening.o
+wfn_estimator_run.o: $(filter-out wfn_estimator_main.o wfn_estimator_run.o,$(OBJS))
+wfn_estimator_main.o: wfn_estimator_run.o

@@ -103,7 +103,7 @@ def summarize(work: Path) -> dict[str, Any]:
     expected_order = [(e, i) for e in range(1, epochs + 1) for i in order]
     prefix = ref["files"]["state"] + ".spin-angular"
     run = json.loads((work / "scf.json").read_bytes())
-    mode = run["settings"]["RELATOM_POTENTIAL_INDEX"]
+    mode = run["potential_index"] if "potential_index" in run else run["settings"]["RELATOM_POTENTIAL_INDEX"]
     profile = run["settings"]["RELATOM_POTENTIAL_PROFILE"]
     issues: list[str] = []
     by_epoch: dict[int, Totals] = defaultdict(Totals)

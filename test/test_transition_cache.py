@@ -12,6 +12,7 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
+from relatom_config import config
 from test_descriptor_pipeline import execute
 
 
@@ -97,20 +98,20 @@ def failed_write(work: Path, binary: Path, launcher: list[str], limited: Path | 
     for path in files:
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(b"old shard")
-    answers = "y\nn\ntest\ntest\nE2\nn\n"
+    plan = config("test", "transition", source="mcdhf", final_state="test", multipoles=["E2"])
     if limited is not None:
-        execute(limited, work, answers, launcher, native=True, failure="file size limit exceeded")
+        execute(limited, work, plan, launcher, native=True, failure="file size limit exceeded")
     else:
         limit = (
             "import os, resource, sys; "
             "resource.setrlimit(resource.RLIMIT_FSIZE, (131072, 131072)); "
             "os.execv(sys.argv[1], sys.argv[1:])"
         )
-        execute(binary, work, answers, [sys.executable, "-c", limit], native=True, failure="file size limit exceeded")
+        execute(binary, work, plan, [sys.executable, "-c", limit], native=True, failure="file size limit exceeded")
     assert report.read_bytes() == b"previous complete report\n"
     assert all(p.read_bytes() == b"old shard" for p in files)
     assert list(work.rglob("*.part*")) == [foreign] and foreign.read_bytes() == b"unrelated"
-    execute(binary, work, answers, launcher, native=True)
+    execute(binary, work, plan, launcher, native=True)
     assert report.read_bytes().startswith(b"upper_file,")
     assert all(p.read_bytes().endswith(b"TRN-DONE") for p in files)
     assert list(work.rglob("*.part*")) == [foreign] and foreign.read_bytes() == b"unrelated"
@@ -123,11 +124,11 @@ def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> N
     ranks = 2 if launcher else 1
     report = work / "test.test.mcdhf.transition.csv"
 
-    def run(request: str, hits: int, *, rebuilds: int = 0, save: bool = True, m1: str = "n") -> bytes:
-        prefix = "y\nn" if save else "n\nn\nn"
-        options = "".join((m1 if op == "M1" else "n") + "\n" for op in dict.fromkeys(request.split(",")) if op in ("M1", "E2"))
-        answers = f"{prefix}\ntest\ntest\n" + ("" if save else "n\n") + request + "\n" + options
-        execute(binary, work, answers + ("" if save else "n\n"), launcher, native=True)
+    def run(request: str, hits: int, *, rebuilds: int = 0, save: bool = True, m1: bool = False) -> bytes:
+        options = {"m1_different_j": m1} if "M1" in request.split(",") else {}
+        plan = config("test", "transition", source="mcdhf", final_state="test",
+                      multipoles=request.split(","), dump_angular_data=save, **options)
+        execute(binary, work, plan, launcher, native=True)
         stdout = (work / (binary.name + ".stdout")).read_text()
         stderr = (work / (binary.name + ".stderr")).read_text()
         assert stdout.count("Angular data read from file:") == hits, stdout
@@ -203,7 +204,7 @@ def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> N
         assert shard.read_bytes() == changed != raw
         shard.write_bytes(raw)
     stamp = shard.stat().st_mtime_ns
-    run("M1,E2", ranks, rebuilds=ranks, m1="y")
+    run("M1,E2", ranks, rebuilds=ranks, m1=True)
     assert shard.read_bytes() == raw and shard.stat().st_mtime_ns == stamp
 
 

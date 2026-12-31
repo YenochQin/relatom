@@ -1,5 +1,7 @@
 # MCDHF 同轮评价与停止策略的现行契约
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 2026-12-20 · RelAtom `7d8ef54` 及拆分前工作树。文内保留原章节号，见[统一计划与编号对照](../plans/plan-0019-wavefunction-quality-and-orbital-damping.md#14-文献依据与实验证据索引)。
 实验源码优先按各证据页所列发包版本核对。
 
@@ -14,7 +16,7 @@
   已支持 `legacy`、`joint`、`joint2`、`fixed`。当前串行和 MPI 变分 EOL 默认使用 `joint`。
   [历史实验](../reviews/evidence-0055-zn-i-as2-scf-stopping.md)中第 9 轮退出对应 `legacy`，
   `joint` 和 `joint2` 分别在第 18、19 轮退出。复现实验须显式指定模式，勿用“默认”代替实际值。
-- [现有诊断](../../src/apps/mcdhf/common/scf_diagnostics.f90)已记录原始试探范数和自洽误差、
+- [现有诊断](../../src/diagnostics/apps/mcdhf/common/scf_diagnostics.f90)已记录原始试探范数和自洽误差、
   归一化及投影步长、整轮接纳的 P/Q 变化、逐根能量、混合后本征残差与判据状态。
 - [证据 0056](../reviews/evidence-0056-zn-i-as2-radial-defects.md)已复读第 9–100 轮的 460 次更新，
   并用[制造解及生产积分器](../../test/f2018/radial_defects.f90)检查了给定场的内部残差。
@@ -64,8 +66,8 @@
 `4272dea` 已把两种自适应规则并入[共享 SCF 策略](../../src/apps/mcdhf/common/scf_policy.f90)的 `update_damping`。
 [串行](../../src/apps/mcdhf/serial/check_orbital_damping.f90)和 [MPI](../../src/apps/mcdhf/mpi/check_orbital_damping.f90)
 的 `check_orbital_damping` 只是该过程的别名。单轨道变化存于轨道基组模块，上次触发的轨道及其变化存于
-[SCF 历史](../../src/apps/mcdhf/common/scf_iteration_state.f90)。在状态名后的 `Default settings?` 处回答 `p`
-即可选择策略。MPI 由 rank 0 读取并广播，非默认回答写入 `.mcdhf.log`，见
+[SCF 历史](../../src/apps/mcdhf/common/scf_iteration_state.f90)。通过 `[mcdhf]` 的 `orbital_damping` 选择策略。
+MPI 由 rank 0 读取、广播并在 `[configurations]` 段输出参数，见
 [程序说明](../../src/apps/mcdhf/README.md#scf-数值策略)。草案中的 `--orbital-damping` 开关、
 `orbital_damping_policy` 模块和按程序映射的 `legacy` 不再实施。对照时只切换**轨道阻尼**，
 不得同时改变 ASF 混合阻尼、对角化初猜、轨道更新次数、正交化、截断、数值精度或 CI 修正。

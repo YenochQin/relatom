@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 
-def check(app: str, executable: str, make: str, modules: Path, archives: Path, fc: str, mpifc: str, lapack: str) -> None:
+def check(app: str, executable: str, make: str, modules: Path, archives: Path, reader: Path, fc: str, mpifc: str, lapack: str) -> None:
     lib = Path(__file__).resolve().parents[1] / "src/lib"
     original = lib.parent / "apps" / app
     # Both serial transition drivers share a directory and have separate Make rules.
@@ -37,12 +37,17 @@ def check(app: str, executable: str, make: str, modules: Path, archives: Path, f
         installed = root / "prefix/lib"
         installed.mkdir(parents=True)
         for directory in modules.iterdir():
-            if directory.is_dir():
+            if directory.is_dir() and not directory.name.startswith(("observed","test.","csf_text_oracle")):
                 (installed / directory.name).symlink_to(directory)
         for archive in archives.glob("*.a"):
-            (installed / archive.name).symlink_to(archive)
+            if "_observed" not in archive.name and archive.name != "libcsf_descriptor.a":
+                (installed / archive.name).symlink_to(archive)
+        # An imported reader can live outside the Fortran archive directory.
+        (installed / "libcsf_descriptor.a").symlink_to(reader.resolve(strict=True))
 
         retired = {
+            "spin-angular": ("configure_debug_output_interface",),
+            "spin-angular_mpi": ("configure_debug_output_interface", "configure_debug_output_mpi_interface"),
             "biorthtransform_mpi": ("sort_biorthogonal_mcp_interface", "invert_dense_submatrix_interface",
                                     "build_subshell_transformation_matrix_interface"),
             "transition_mpi": (
@@ -66,8 +71,8 @@ def check(app: str, executable: str, make: str, modules: Path, archives: Path, f
 
 
 if __name__ == "__main__":
-    app, executable, make, modules, archives, fc, mpifc, lapack = sys.argv[1:]
+    app, executable, make, modules, archives, reader, fc, mpifc, lapack = sys.argv[1:]
     version = subprocess.run([make, "--version"], capture_output=True, text=True)
     if "GNU Make" not in version.stdout:
         sys.exit(77)
-    check(app, executable, make, Path(modules), Path(archives), fc, mpifc, lapack)
+    check(app, executable, make, Path(modules), Path(archives), Path(reader), fc, mpifc, lapack)

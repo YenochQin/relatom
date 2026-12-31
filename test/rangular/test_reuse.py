@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,12 +15,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "test"))
+from relatom_config import angular, write_config
 from test_csf_descriptors import Record, Shell, write_fixture
 
 ARGUMENTS: argparse.Namespace
 
 
-def reuse_fixture(root: Path, radial_count: int = 6) -> tuple[Path, Path, Path]:
+def reuse_fixture(root: Path, radial_count: int = 6, *, cutoffs: list[int] | None = None) -> tuple[Path, Path, Path]:
     # Interleaving symmetries forbids grouping/sorting orbitals by kappa. The
     # subset of occupations is intentionally not a complete Cartesian family.
     s = [f"{n}s" for n in range(2, radial_count + 2)]
@@ -49,7 +50,7 @@ def reuse_fixture(root: Path, radial_count: int = 6) -> tuple[Path, Path, Path]:
             records.append(Record((Shell(left, 2, two_j, seniority), Shell(right, 2, two_j, seniority)), 0))
         records.append(Record((Shell(left, 3, 3, 1), Shell(right, 1, 3, 1)), 0))
     # A second block with the same J/parity tests cache lifetime and block order.
-    return write_fixture(root, ["1s"], peel, [records, records[::7]])
+    return write_fixture(root, ["1s"], peel, [records, records[::7]], zero_order_counts=cutoffs)
 
 
 class AngularReuseTests(unittest.TestCase):
@@ -71,8 +72,8 @@ class AngularReuseTests(unittest.TestCase):
             [sys.executable, str(ROOT / "scripts/compare_rangular_versions.py"),
              "--reference", str(ARGUMENTS.rangular), "--candidate", str(ARGUMENTS.rangular),
              "--csf", str(csf), "--output", str(output),
-             "--candidate-reuse-cache-mib", str(memory), "--reference-timings", *options],
-            capture_output=True, text=True, timeout=120,
+             "--candidate-reuse-cache-mib", str(memory), "--reference-timings", "--candidate-timings", *options],
+            capture_output=True, text=True, timeout=120, check=False,
             env=os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -95,10 +96,10 @@ class AngularReuseTests(unittest.TestCase):
             self.assertTrue(all(run["peak_rss_bytes"] > 0 for run in report["runs"]))
 
     def test_first_order_subset_preserves_original_structure(self) -> None:
-        _, _, csf = reuse_fixture(self.root / "input")
-        answers = self.root / "stdin.txt"
-        answers.write_text("n\n5\n3\n")
-        report = self.compare(csf, "--stdin-file", str(answers))
+        parquet, header, csf = reuse_fixture(self.root / "input", cutoffs=[5, 3])
+        path = write_config(self.root, angular("csfs", zero_first=True))
+        report = self.compare(csf, "--config", str(path), "--descriptors", str(parquet),
+                              "--header", str(header), "--verifier", str(ARGUMENTS.verifier))
         self.assertTrue(all(run["mcp_inspection"]["header"]["lfordr"] for run in report["runs"]))
 
     def test_full_cache_falls_back_without_changing_output(self) -> None:
@@ -111,27 +112,28 @@ class AngularReuseTests(unittest.TestCase):
         self.compare(ROOT / "test/jj2lsj/f3.c")
 
     def test_reject_invalid_or_unsupported_options_before_computation(self) -> None:
-        for options in (
-            ["--reuse-cache-mib", "-1"], ["--reuse-cache-mib", "4097"],
-            ["--reuse-stats", "stats.csv"],
-            ["--reuse-cache-mib", "1", "--reuse-stats", "case.spin-angular"],
-            ["--timings", "case.spin-angular.log"],
-            ["--reuse-cache-mib", "1", "--timings", "same.csv", "--reuse-stats", "same.csv"],
+        for cache, options in (
+            (-1, []), (4097, []), (0, ["--reuse-stats", "stats.csv"]),
+            (1, ["--reuse-stats", "case.spin-angular"]),
+            (0, ["--timings", "case.spin-angular.lock"]),
+            (1, ["--timings", "same.csv", "--reuse-stats", "same.csv"]),
         ):
-            with self.subTest(options=options):
+            with self.subTest(cache=cache, options=options):
+                write_config(self.root, angular(reuse_cache_mib=cache))
                 result = subprocess.run([str(ARGUMENTS.rangular), *options], cwd=self.root,
-                                        input="case\ny\n", capture_output=True, text=True, timeout=10)
+                                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10, check=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(list(self.root.glob("case.spin-angular*")))
         existing = self.root / "stats.csv"
         existing.write_text("preserve me\n")
-        result = subprocess.run([str(ARGUMENTS.rangular), "--reuse-cache-mib", "1", "--reuse-stats", str(existing)],
-                                cwd=self.root, capture_output=True, timeout=10)
+        write_config(self.root, angular(reuse_cache_mib=1))
+        result = subprocess.run([str(ARGUMENTS.rangular), "--reuse-stats", str(existing)],
+                                cwd=self.root, capture_output=True, timeout=10, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(existing.read_text(), "preserve me\n")
         if ARGUMENTS.parallel:
-            result = subprocess.run([str(ARGUMENTS.parallel), "--reuse-cache-mib", "1"], cwd=self.root,
-                                    capture_output=True, timeout=10)
+            result = subprocess.run([str(ARGUMENTS.parallel), "--check-config"], cwd=self.root,
+                                    capture_output=True, timeout=10, check=False)
             self.assertNotEqual(result.returncode, 0)
 
 

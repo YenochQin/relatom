@@ -1,0 +1,6 @@
+conf = "upper"
+[transition]
+source = "mcdhf"
+final_state = "lower"
+multipoles = ["E1"]
+batch_size = 2147483647

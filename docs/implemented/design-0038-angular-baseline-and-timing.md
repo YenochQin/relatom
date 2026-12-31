@@ -1,5 +1,7 @@
 # 角系数基准清单、阶段计时与 I/O 报告工具
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 2026-12-17 · Plan 0023-1 阶段 A（A1/A2/A3）。依据 RelAtom `1e87f38` 及当前工作树。
 这些工具只收集清单、运行诊断计时或读取已有文件，不自动启动原子计算或提交作业。
 
@@ -19,7 +21,7 @@
 - `build_dir`：含 `CMakeCache.txt`、`compile_commands.json` 和
   `src/apps/<target>/CMakeFiles/<target>.dir/link.txt` 的构建目录。记录 CMake 关键项、目标实际编译命令、
   链接命令、编译器/MPI 版本、二进制 SHA-256 以及 `ldd` 实际库路径与摘要。
-- `inputs`：必须提供 `descriptor`、`header`、`initial_wavefunction`，可选 `csf_text`、`nucleus`；
+- `inputs`：必须提供 `descriptor`、`header`、`initial_wavefunction`、`config`（本次运行的 `relatom.toml`），可选 `csf_text`、`nucleus`；
   文件复制到 `inputs/` 并核对复制前后摘要。
 - `settings`：必须固定 `nuclear_model`、`zero_order_cutoff`、`orbital_order`、`asf`、`weights`、
   `threshold`（有限非负数值）、`damping`、`threads`（至少一项线程环境设置）、`binding`、`filesystem`、
@@ -31,7 +33,7 @@
     协议样本必须是 `mpi_*.spin-angular` 分片。串行与 MPI 单 rank 二进制路径和 SHA-256 都必须不同。
   - 归档后解析完整协议，核对分片数、通道、基组标识、模式间元数据与两组 MPI 截断。头文件的
     `csf_sha256` 必须等于描述符摘要。修改过轨道基数的构建需在规范顶层给出 `keyorb`，默认 215。
-  - 每个模式可给出 `target`、`run_directory`、`command`、`stdin`；若提供运行目录则记录挂载来源、文件系统类型、
+  - 每个模式可给出 `target`、`run_directory`、`command`；若提供运行目录则记录挂载来源、文件系统类型、
     选项和 `statvfs` 容量信息。
 - 主机部分记录平台、内核、CPU 型号/微核、亲和核、cgroup 内存上限、线程环境观测值和采样工具版本信息。
   基线报告如需对外公开，应另行脱敏，不把本清单中的本机路径直接提交到公共仓库。
@@ -46,26 +48,28 @@
 
 ### 生成端
 
-两端使用 [angular_scratch](../../src/apps/spin-angular/common/angular_scratch.f90) 写出通道 30，
-通过 [pair_loop_profile](../../src/apps/spin-angular/common/rangular_profile.f90) 汇总各块计时。
-[angular_diagnostics](../../test/rangular/test_angular_diagnostics.py) 使用合成记录核对通道字段、计数开关、
-重复项对内序号、跨块重置以及负零位模式。
+自 [Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 分离后，生成端计时使用
+[独立诊断程序](../../src/apps/spin-angular/README.md#正式运行与诊断)。
+`--timings NEW_FILE.csv` 写出阶段记录，MPI 为逐 rank 的 `.rankRRR.csv`。加 `--timing-detail`
+后，[配对计时](../../src/apps/spin-angular/diagnostics/rangular_profile.f90)记录单电子、双电子、
+位置与贡献暂存和串行缓存路径。缓存未命中时的内核计算计入 `pair_loop_reuse_cache`。
+`coefficient_buffer_allocation` 从开块前算起，包含预算、窗口、可能的父层导入和缓冲准备。
+`pair_generation_and_buffering` 包含配对循环触发的封窗。不将包络时间和子项相加。
+`window_sort_and_write` 的五个分项随普通计时写出，即使不启用逐对计时也可取得。
+`formal_write_calls` 和 `formal_flush_calls` 表示 Fortran 流调用，不代表设备持久化。
+历史通道 30 暂存、堆排序和外排阶段属于旧版记录。
 
-现有 `--timings NEW_FILE.csv`（MPI 为逐 rank `.rankRRR.csv`）保留全部旧阶段。新增 `--timing-detail`
-（必须同时给出 `--timings`）在诊断时记录配对循环内独占片段：
+[串行驱动](../../src/apps/spin-angular/diagnostics/rangular_diag_main.f90)和
+[MPI 驱动](../../src/apps/spin-angular/diagnostics/rangular_mpi_diag_main.f90)围绕共用计算步骤计时。
+[分窗计时](../../src/apps/spin-angular/diagnostics/angular_window_writer.f90)复用正式的排序与编码过程。
+[流调用计时](../../src/lib/core/binary_stream_channel.f90)包围实际写入和刷新，采集本身不增加刷新次数。
 
-- `pair_loop_one_electron_kernel`、`pair_loop_two_electron_kernel`（含闭壳层回调）、`pair_loop_staging`
-  （含通道 30 结构写入和 T/V 缓冲或临时文件写入）、`pair_loop_reuse_cache`（串行 CSF 对缓存查询）。
-- `pair_generation_and_buffering` 仍是这些片段的总包络；计时行中用 `storage=detail` 区分独占片段，
-  报告分析器计算剩余配对筛选/控制时间，不把总包络与子片段直接相加。
-- `sparsity_scratch_readback` / `sparsity_final_write` 分开通道 30 暂存读回与最终结构写出；
-  `sort_scratch_readback`（仅磁盘排序/MPI）、`sort_heap_order`、`sort_group_and_write` 分开排序读回、
-  堆排序和分组写出；MPI 的 `directory_and_publish` 记录积分组目录、同步和分片发布阶段。
-- 逐对计时仅在 `--timing-detail` 打开时调用时钟；生产默认关闭，不改变排序与输出。
+[合成探针](../../test/rangular/test_angular_diagnostics.py)检查计数开关与发射记录。
+[分离回归](../../test/rangular/test_separation.py)对照正式、诊断关闭和诊断开启时的文件及链接符号。
 
 ### MPI 求解端
 
-现有 `--spin-angular-trace` 的 `S.spin-angular.io.csv` 保持原列与旧行含义，并在每个通道增加
+`mcdhf_mpi_diag` 的 `--spin-angular-trace` 的 `S.spin-angular.io.csv` 保持原列与旧行含义，并在每个通道增加
 `source=<原source>_detail` 的独占微阶段行：`directory`（组目录读取）、`decode`（组校验与标签解码）、
 `payload`（贡献段读取）、`accumulate`（矩阵或收缩内层累加）、`radial_integral`（径向积分求值）。
 `sparse` 行现在也记录结构读取墙钟时间。微阶段只在 trace 打开时用 `mpi_wtime` 累计，关闭时返回零，
@@ -74,7 +78,7 @@
 
 ### 串行求解端
 
-串行 `mcdhf` 新增可选 `--timings NEW_FILE.csv`（默认关闭），通过 [solver_profile](../../src/lib/core/solver_profile.f90)
+串行诊断程序 `mcdhf_diag` 提供 `--timings NEW_FILE.csv`（默认关闭），通过 [solver_profile](../../src/diagnostics/lib/core/solver_profile.f90)
 记录以下阶段（`stage,block,orbital,channel,wall_seconds,records,bytes,source`）：
 `angular_preload`、`scf_iteration`、`lagrange_multipliers`、`orbital_update`、`extra_orbital_update`、
 `solve_hamiltonian_blocks`、`update_scf_mixing`、`orthogonalize_radials`、`write_wavefunctions`、

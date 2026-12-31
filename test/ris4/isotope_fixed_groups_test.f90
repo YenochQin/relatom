@@ -7,7 +7,6 @@ program isotope_fixed_groups_test
     use selected_level_indices, only: active_level_count
     use orbital_csf_basis, only: csf_count
     use eigenstate_expansions, only: csf_mixing_coefficients
-    use debug_output_settings, only: matrix_element_screening_cutoff
     implicit none (type,external)
 
     integer, parameter :: layouts(*) = [1,2,3,5,7,48,96,383,384,385,511]
@@ -34,7 +33,6 @@ program isotope_fixed_groups_test
     active_level_count = 1
     allocate(csf_mixing_coefficients(1))
     csf_mixing_coefficients = 1.0_real64
-    matrix_element_screening_cutoff = 1.0e-10_real64
     call contract_field_pair(1,1,1.0e-10_real64,0d0,0d0,0d0,0d0,0d0,0d0)
     if (density(1) /= 0) error stop "pair cutoff equality"
     call contract_field_pair(1,1,1.0e-10_real64,0d0,0d0,0d0,0d0,0d0,0d0,[0d0,1d0,2d0])

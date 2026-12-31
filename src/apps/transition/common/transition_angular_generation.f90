@@ -29,7 +29,6 @@ contains
         use grasp_parameters,   only: orbital_index_radix, max_orbitals
         use transition_basis_blocks, only: block_directory, multipole_run
         use transition_multipoles, only: multipole
-        use debug_output_settings,         only: angular_debug_flags
         use orbital_csf_basis, only: orbital_count
         ! Procedure interfaces
         use calculation_input_defaults, only: angular_output_dump_flag
@@ -116,7 +115,7 @@ contains
                     associate (entry => run%angular(initial_block_index,final_block_index))
                         entry%first = output%tell()
                         call sort_transition_angular_coefficients(counts,coefficient_scratch_unit,output,run%counts(pair_index), &
-                            angular_debug_flags(2),initial_block_index,final_block_index,entry%groups, &
+                            initial_block_index,final_block_index,entry%groups, &
                             scatter_limit=scatter_limit)
                         if (output%error%code == 0) entry%terms = int(run%counts(pair_index))
                         entry%after = output%tell()

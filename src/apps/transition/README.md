@@ -1,5 +1,7 @@
 # transition：辐射跃迁
 
+`transition` 默认读取启动目录的 [relatom.toml](../../../manual/config.md)，`-c FILE` 选择其他配置。本页额外的计时、跟踪和逐项核验使用[独立诊断入口](../../diagnostics/README.md) `transition_diag`。
+
 [公共实现](common/) · [串行实现](serial/) · [MPI 实现](mpi/) · [构建入口](CMakeLists.txt)
 
 `transition` 计算选定能级间的电、磁多极辐射跃迁，给出跃迁能量、Einstein `A` 系数、
@@ -15,9 +17,9 @@
 <a id="multipole-selection"></a>
 ## 多极请求与选择定则
 
-三个入口使用[同一解析器](common/transition_multipoles.f90)。每项写大写 E 或 M 加一位 1–9 的数字，空格、逗号和分号均可分隔。输入整行后按首次出现顺序去重。批处理脚本只需给每个出现的 M1、E2 各提供一次异 J 答案，顺序与首次出现一致。例如 `E2;M1 E2` 先回答 E2，再回答 M1。
+三个入口使用[同一解析器](common/transition_multipoles.f90)。在 `[transition]` 中给出 `multipoles = ["E2","M1"]` 等数组，各项为大写 E 或 M 加一位 1–9 的数字，按首次出现顺序去重。`m1_different_j` 和 `e2_different_j` 分别控制是否只计算不同 J 间的跃迁。
 
-程序在探测角缓存或打开 CSV 前核对两侧混合文件和基组。[块目录](common/transition_basis_blocks.f90)根据总 J 三角条件、算符宇称和异 J 答案确定允许的块对。仍按多极逐个生成和收缩。某类型没有允许块对时，终端报告一次选择定则禁戒或选项筛空，保留该类型历史缓存。全部跳过时成功结束，不创建或覆盖 CSV。目录中的已有 CSV 可能属于上次运行。存在允许块对但没有谱线通过能隙或跃迁率筛选时，本轮 CSV 只有表头。
+程序在探测角缓存或打开 CSV 前核对两侧混合文件和基组。[块目录](common/transition_basis_blocks.f90)根据总 J 三角条件、算符宇称和异 J 限制确定允许的块对。仍按多极逐个生成和收缩。某类型没有允许块对时，终端报告一次选择定则禁戒或选项筛空，保留该类型历史缓存。全部跳过时成功结束，不创建或覆盖 CSV。目录中的已有 CSV 可能属于上次运行。存在允许块对但没有谱线通过能隙或跃迁率筛选时，本轮 CSV 只有表头。
 
 ## 单类型角缓存
 
@@ -47,7 +49,7 @@
 <a id="pair-staging"></a>
 ## 排序前的暂存设置
 
-三个入口均可用 `RELATOM_TRANSITION_BATCH` 设置每个进程当前块对的暂存容量。默认 8192，每个容量单位为一条单项记录的 24 字节，共 192 KiB。接受非负十进制整数，0 强制每个非空对直接写入私有流。只在角缓存未命中、需要生成时读取该选项。MPI 各 rank 独立暂存。
+三个入口均可用 `[transition]` 的 `batch_size` 设置每个进程当前块对的暂存容量。默认 8192，每个容量单位为一条单项记录的 24 字节，共 192 KiB。接受非负十进制整数，0 强制每个非空对直接写入私有流。只在角缓存未命中、需要生成时读取该选项。MPI 各 rank 独立暂存。
 
 含 n 项的 CSF 对占 `12 × (1+n)` 字节，仍按初末行号、项数、全部标签、全部权重排列。首次需要时分配缓冲。恰好填满时继续驻留，下一对放不下才排空，单对过大则整对直接写入。申请尾批内存失败时该块改为直接落盘。首次溢写才打开无名 scratch，写者另用 16 KiB 缓冲。回放时先读文件，再读内存尾批。完全驻留时不创建排序前临时文件。
 
@@ -77,7 +79,7 @@
 | [`read_multipole_options.f90`](serial/read_multipole_options.f90) | 读取由空格、逗号或分号分隔的电／磁多极词元。整数的绝对值给出阶数，符号给出算符宇称，并可将 M1/E2 限于异 $J$ 态。 |
 | [`calculation_state_files.f90`](../../lib/core/calculation_state_files.f90) | 读取初态与末态状态名，按顺序交给文件加载和跨态输出路径解析。 |
 | [`read_transition_mixing_coefficients.f90`](common/read_transition_mixing_coefficients.f90) | 读取已定位的初、末态混合块，分别提取各级编号、对称性、平均能量、本征值和 CSF 向量。 |
-| [`read_transition_options.f90`](serial/read_transition_options.f90) | 读入核参数与电／磁多极选项，初始化共同径向网格，再装入两态轨道并打印同 $\kappa$ 轨道对的径向重叠。 |
+| [`read_transition_options.f90`](serial/read_transition_options.f90) | 读入核参数与电／磁多极选项，初始化共同径向网格，再装入两态轨道。串行诊断程序另行打印同 $\kappa$ 重叠。 |
 | [`rtransition_main.f90`](serial/rtransition_main.f90) | 调用共享串行驱动，选择常规的 18 列跃迁 CSV。 |
 
 ### 矩阵与角向系数
@@ -94,7 +96,7 @@
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`build_transition_bessel_functions.f90`](common/build_transition_bessel_functions.f90) | 在共同网格计算球 Bessel 函数。电多极用 $L-1,L,L+1$，磁多极用 $L$。小自变量用幂级数，超出适用区间后用正弦、余弦展开。 |
-| [`calculate_biorthogonal_overlap.f90`](serial/calculate_biorthogonal_overlap.f90) | 对每对同 `κ` 的初末轨道，在共同有效的径向区间计算重叠并逐对打印。 |
+| [`calculate_biorthogonal_overlap.f90`](../../diagnostics/apps/transition/serial/calculate_biorthogonal_overlap.f90) | 串行诊断程序对每对同 `κ` 的初末轨道计算重叠并逐对打印。 |
 | [`single_particle_transition_element.f90`](common/single_particle_transition_element.f90) | 由合并轨道索引定位初末 $P,Q$，与需要的球 Bessel 阶次及相对论角因子组合后求积。电多极返回 Coulomb 和 Babushkin 振幅，磁多极返回相应磁振幅。 |
 
 ### 性质与后处理

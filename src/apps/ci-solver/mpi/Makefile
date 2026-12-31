@@ -17,6 +17,7 @@ OBJS = \
 	read_ci_mixing_coefficients_mpi.o \
 	read_ci_restart.o \
 	multiply_restart_hamiltonian.o \
+	ci_block_solution.o \
 	diagonalize_hamiltonian_block.o \
 	tabulate_self_energy_integrals.o \
 	open_mixing_output_mpi.o \
@@ -24,6 +25,7 @@ OBJS = \
 	open_summary_file.o \
 	write_input_summary.o \
 	assemble_hamiltonian_block.o \
+	ci_assembly.o \
 	assemble_ci_matrix.o \
 	assemble_ci_matrix_from_restart.o \
 	solve_hamiltonian_blocks.o \

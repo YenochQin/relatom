@@ -1,63 +1,28 @@
 ! Rank-zero summaries of the confirmed grid, state and already validated mixing directory.
 module property_report
+    use radial_config, only: record_radial_config
+    use application_config, only: record_config
     use iso_fortran_env, only: output_unit
-    use run_report, only: terminal_report, stage_input
+    use run_report, only: terminal_report, stage_configurations
     use terminal_output, only: report_mixing_counts, report_mixing_heading, report_mixing_block
-    use calculation_state_files, only: state_files, files_for_state, mixing_input_path
     use mixing_file_format, only: mixing_file
     implicit none (type, external)
     private
-    public :: report_grid, report_property_inputs, finish_property_file, finish_property_debug
+    public :: report_property_inputs, finish_property_file
 contains
-    subroutine report_grid(report)
-        use atomic_calculation_state, only: speed_of_light_au
-        use radial_grid_state, only: radial_point_count, radial_grid_scale, transformed_grid_step, asymptotic_grid_step
-        type(terminal_report), intent(in) :: report
-        character(48) :: value
-
-        write(value, "(es24.16e3)") speed_of_light_au
-        call report%field("Light speed (au)", adjustl(value))
-        write(value, "(i0,a)") radial_point_count, " points"
-        call report%field("Radial grid", value)
-        write(value, "(es24.16e3)") radial_grid_scale
-        call report%field("RNT (Bohr)", adjustl(value))
-        write(value, "(es24.16e3)") transformed_grid_step
-        call report%field("H", adjustl(value))
-        write(value, "(es24.16e3)") asymptotic_grid_step
-        call report%field("HP (Bohr)", adjustl(value))
-    end subroutine
-
-    subroutine report_property_inputs(report, state, from_ci, mixing, higher_order, ordering)
-        use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
+    subroutine report_property_inputs(report, mixing, stage, higher_order, ordering)
         type(terminal_report), intent(inout) :: report
-        character(*), intent(in) :: state
-        logical, intent(in) :: from_ci
+        character(*), intent(in) :: stage
         type(mixing_file), intent(in) :: mixing
         logical, optional, intent(in) :: higher_order
         integer, optional, intent(in) :: ordering
-        type(state_files) :: files
-        character(32) :: value
         integer :: block
 
-        files = files_for_state(state)
-        call report%stage(stage_input)
-        call report%field("State", state)
-        call report%field("CSF file", files%descriptors)
-        call report%field("CSF header", files%header)
-        call report%field("Mixing", mixing_input_path(state, from_ci))
-        call report%field("Radial orbitals", files%orbitals)
-        call report_grid(report)
-        value = "Off"
-        if (use_first_order_csf_perturbation) write(value, "(i0,a)") first_order_csf_cutoff, " variational CSFs"
-        call report%field("First order", value)
-        if (present(higher_order)) call report%field("Higher order", merge("Yes", "No ", higher_order))
-        if (present(ordering)) then
-            if (ordering == 1) then
-                call report%field("Orbital ordering", "Dominant component")
-            else
-                call report%field("Orbital ordering", "Decreasing occupation (preserving pure orbitals)")
-            end if
-        end if
+        call record_radial_config()
+        if (present(ordering)) call record_config("order",ordering)
+        if (present(higher_order)) call record_config("higher_order_field_shift",higher_order)
+        call report%stage(stage_configurations)
+        call report%stage(stage)
         call report_mixing_counts(mixing%electron_count, mixing%csf_count, mixing%orbital_count, &
             mixing%block_count, "orbital_count")
         call report_mixing_heading(stored=.true.)
@@ -70,7 +35,7 @@ contains
             "The average energy includes only symmetry blocks with computed eigenstates."
     end subroutine
 
-    ! Take the name from this run's open unit, including user-selected debug paths.
+    ! Take the name from this run's open unit, including user-selected paths.
     subroutine finish_property_file(report, role, unit)
         use grasp_parameters, only: max_path_length
         use input_error_handling, only: close_output, fail_file_io
@@ -87,10 +52,4 @@ contains
         call report%output(role, trim(path))
     end subroutine
 
-    subroutine finish_property_debug(report)
-        use debug_output_settings, only: angular_debug_unit
-        type(terminal_report), intent(inout) :: report
-
-        if (angular_debug_unit /= -1) call finish_property_file(report, "Debug", angular_debug_unit)
-    end subroutine
 end module property_report

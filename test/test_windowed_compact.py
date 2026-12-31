@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 import math
-import os
 import struct
 import subprocess
 import sys
@@ -64,8 +63,7 @@ def main() -> None:
             work = Path(folder) / policy
             work.mkdir()
             subprocess.run(
-                [Path(sys.argv[1]).resolve()], cwd=work, check=True, timeout=30,
-                env=os.environ | {"RELATOM_ANGULAR_WINDOW_POWER": "1", "RELATOM_DENSITY_MODE": policy},
+                [Path(sys.argv[1]).resolve(), policy], cwd=work, check=True, timeout=30,
             )
             actual = (work / "probe.spin-angular").read_bytes()
             check_timing(work / "writer.csv", len(actual))

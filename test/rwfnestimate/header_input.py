@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from high_l import encode_header, orbital_tables, validate
+from relatom_config import config, diagnostic, report_values, write_config
 
 BINARY = Path()
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -28,28 +29,31 @@ class HeaderInput(unittest.TestCase):
 
     def run_case(
         self, *, toml: str | None = None, csf: str | None = None,
-        stdin: str = "y\n2\n*\n", arguments: list[str] | None = None,
+        settings: dict[str, object] | None = None, arguments: list[str] | None = None,
         filename: str | None = "header.toml", descriptor: bytes | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], Path]:
         self.counter += 1
         directory = self.root / str(self.counter)
         directory.mkdir()
         shutil.copyfile(FIXTURES / "Ni.nucleus.nml", directory / "nucleus.nml")
-        command = [str(BINARY)]
+        options = dict(settings or {"new_add_method": "thomas-fermi"})
+        tool = "debug" in options or "debug_file" in options
+        command = [str(diagnostic(BINARY) if tool else BINARY)]
         original = None
         if toml is not None:
             path = directory / (filename or "case_header.toml")
             path.write_text(toml, encoding="utf-8")
             original = hashlib.sha256(path.read_bytes()).hexdigest()
             if filename is not None:
-                command += ["--header", filename]
+                options["header"] = filename
         if csf is not None:
             (directory / "rcsf.inp").write_text(csf)
         if descriptor is not None:
             (directory / "rcsf_desc.parquet").write_bytes(descriptor)
         if arguments is not None:
             command += arguments
-        result = subprocess.run(command, cwd=directory, input=f"case\n{stdin}", text=True,
+        write_config(directory, config("case", "wfn-estimator", **options))
+        result = subprocess.run(command, cwd=directory, stdin=subprocess.DEVNULL, text=True,
                                 capture_output=True, timeout=30, check=False)
         (directory / "stdout.log").write_text(result.stdout)
         (directory / "stderr.log").write_text(result.stderr)
@@ -70,17 +74,19 @@ class HeaderInput(unittest.TestCase):
         self.assertFalse((directory / "case.initial.wfn").exists())
 
     def test_default_and_explicit_header_are_byte_identical_for_all_estimation_modes(self) -> None:
-        for mode, stdin in [("tf", "y\n2\n*\n"), ("hyd", "y\n3\n*\n"),
-                            ("custom", "y\n4\n*\n2\n")]:
+        for mode in ("thomas-fermi", "hydrogenic", "shifted-hydrogenic"):
             with self.subTest(mode=mode):
-                default, default_dir = self.run_case(toml=self.header, stdin=stdin, filename=None)
-                new, toml_dir = self.run_case(toml=self.header, stdin=stdin)
+                settings: dict[str, object] = {"new_add_method": mode}
+                if mode == "shifted-hydrogenic":
+                    settings["z_shift"] = 2.0
+                default, default_dir = self.run_case(toml=self.header, settings=settings, filename=None)
+                new, toml_dir = self.run_case(toml=self.header, settings=settings)
                 self.assert_success(default)
                 self.assert_success(new)
-                self.assertIn("Electrons: 28 | Orbitals: 88 | Closed-core subshells: 7", new.stdout)
+                self.assertEqual(report_values(new.stdout)["new_add_method"], mode)
                 self.assertEqual((default_dir / "case.initial.wfn").read_bytes(), (toml_dir / "case.initial.wfn").read_bytes())
                 self.assertFalse((toml_dir / "rcsf.inp").exists())
-                if mode == "tf":
+                if mode == "thomas-fermi":
                     self.assertRegex(new.stdout, r"(?m)^\d+\w-?\s+\S+\s+\d\.\d{6}E-\d{3}\s+")
                     validate(toml_dir / "case.initial.wfn", self.expected, 28)
 
@@ -89,18 +95,19 @@ class HeaderInput(unittest.TestCase):
         header = encode_header([], ["1s"], 2)
         baseline, seed = self.run_case(toml=header)
         self.assert_success(baseline)
-        for answer, expected in (
-            ("n", "137.0359991390"),
-            ("y\ny\n100000\nn", "100000.0000000000"),
-            ("y\ny\n1e40\nn", "1.0000000000E+040"),
+        for speed, expected in (
+            (None, "137.0359991390"),
+            (100000.0, "100000.0000000000"),
+            (1e40, "1.0000000000E+040"),
         ):
             with self.subTest(speed=expected):
-                result, directory = self.run_case(
-                    toml=header, stdin=f"n\nn\n\n{answer}\n1\n../{seed.name}/case.initial.wfn\n*\nn\n",
-                )
+                settings = {"default_settings": False, "previous_wfn": f"../{seed.name}/case.initial.wfn"}
+                if speed is not None:
+                    settings["speed_of_light_au"] = speed
+                result, directory = self.run_case(toml=header, settings=settings)
                 self.assert_success(result)
                 line = "Speed of light (atomic units)    =  " + expected
-                self.assertIn(line, result.stdout.splitlines())
+                self.assertAlmostEqual(report_values(result.stdout)["speed_of_light_au"] / float(expected), 1.0)
                 self.assertIn(line, (directory / "case.wfn-estimator.summary").read_text().splitlines())
 
     def test_no_core_and_closed_core_only(self) -> None:
@@ -144,17 +151,10 @@ class HeaderInput(unittest.TestCase):
         )
         self.assert_success(result)
 
-    def test_tab_in_saved_filename_wraps_before_orthogonalization(self) -> None:
-        header = encode_header([], ["1s"], 2)
-        baseline, seed = self.run_case(toml=header)
-        self.assert_success(baseline)
-        name = "abc\tlongname.wfn"
-        (seed / "case.initial.wfn").rename(seed / name)
-        result, _ = self.run_case(toml=header, stdin=f"n\nn\n\nn\n1\n../{seed.name}/{name}\n*\nn\n")
-        self.assert_success(result)
-        preview, final = result.stdout.split("source_wfn = ", 1)
-        self.assertIn(name, preview.splitlines())
-        self.assertTrue(final.startswith(f"{name}\nInitial orbitals after orthogonalization"))
+    def test_control_character_in_saved_filename_is_rejected(self) -> None:
+        result, _ = self.run_case(toml=self.header, settings={"previous_wfn": "abc\tlongname.wfn"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("control character", result.stderr)
 
     def test_final_source_legend_follows_revisions(self) -> None:
         seed, folder = self.run_case(toml=self.header)
@@ -163,9 +163,10 @@ class HeaderInput(unittest.TestCase):
         (folder / "case.initial.wfn").rename(source)
         for revise in (False, True):
             with self.subTest(revise=revise):
-                answers = f"n\ny\n\nn\nn\nn\nn\nn\nn\n\nn\n1\n../{folder.name}/{source.name}\n*\n"
-                answers += "y\n*\n2\n*\nn\n" if revise else "n\n"
-                result, directory = self.run_case(toml=self.header, stdin=answers)
+                settings = {"default_settings": False, "previous_wfn": f"../{folder.name}/{source.name}"}
+                if revise:
+                    settings["revisions"] = [{"orbitals": "*", "new_add_method": "thomas-fermi"}]
+                result, directory = self.run_case(toml=self.header, settings=settings)
                 self.assert_success(result)
                 output = result.stdout.split("[Initial orbitals]\n")[1].split("[Output]")[0]
                 output = output.split("Initial orbitals after orthogonalization", 1)[1]
@@ -181,7 +182,7 @@ class HeaderInput(unittest.TestCase):
 
     def test_nondefault_reports_use_estimator_name(self) -> None:
         result, directory = self.run_case(
-            toml=self.header, stdin="n\ny\n\nn\nn\nn\nn\nn\nn\n\nn\n3\n*\nn\n",
+            toml=self.header, settings={"new_add_method": "hydrogenic", "debug_file": "case.wfn-estimator.dbg"},
         )
         self.assert_success(result)
         summary = directory / "case.wfn-estimator.summary"
@@ -239,22 +240,24 @@ class HeaderInput(unittest.TestCase):
         self.assert_rejected(encode_header([], [f"{n}s" for n in range(1, 129)], 28), "max_orbitals capacity")
 
     def test_cli_errors_and_help(self) -> None:
-        help_result, directory = self.run_case(arguments=["--help"], stdin="")
+        help_result, directory = self.run_case(arguments=["--help"])
         self.assertEqual(help_result.returncode, 0)
-        self.assertIn("Usage: wfn-estimator [--header FILE.toml]", help_result.stdout)
+        self.assertIn("Usage: wfn-estimator [-c FILE]", help_result.stdout)
         self.assertFalse((directory / "case.initial.wfn").exists())
-        for arguments, diagnostic in [(["--header"], "missing command argument"),
-                                      (["--unknown"], "unknown option"),
-                                      (["--csf-text", "a", "--header", "b"], "unknown option"),
-                                      (["--header", "a", "--header", "b"], "duplicate --header"),
-                                      (["--header", "missing.toml"], "cannot parse TOML header"),
-                                      (["--header", "case.initial.wfn"], "reserved output name"),
-                                      (["--header", "case.wfn-estimator.summary"], "reserved output name"),
-                                      (["--header", "case.wfn-estimator.dbg"], "reserved output name")]:
+        for arguments in (["--header"], ["--unknown"], ["--csf-text", "a", "--header", "b"],
+                          ["--header", "a", "--header", "b"], ["--header", "missing.toml"]):
             with self.subTest(arguments=arguments):
                 result, _ = self.run_case(arguments=arguments)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(diagnostic, result.stderr)
+                self.assertIn("Usage:", result.stderr)
+        for name in ("missing.toml", "case.initial.wfn", "case.wfn-estimator.summary", "case.wfn-estimator.dbg"):
+            with self.subTest(name=name):
+                options = {"new_add_method": "thomas-fermi", "header": name}
+                if name.endswith(".dbg"):
+                    options["debug_file"] = name
+                result, _ = self.run_case(settings=options)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("cannot parse TOML header" if name == "missing.toml" else "reserved output name", result.stderr)
 
     def test_retired_text_filename_option_is_rejected(self) -> None:
         result, _ = self.run_case(csf="legacy text", arguments=["--csf-text", "rcsf.inp"])

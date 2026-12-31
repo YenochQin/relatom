@@ -10,18 +10,19 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import shutil
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rmcdhf"))
+from compare_rwfn import read_radial_stream
 from mixing_stream import read_stream
 from native_fixture import descriptors
-from compare_rwfn import read_radial_stream
+from relatom_config import config, write_config
 from test_angular_sparse_storage import parse_file
 
 NUCLEUS = (
@@ -32,7 +33,7 @@ NUCLEUS = (
 )
 CSF = "Core subshells:\n\nPeel subshells:\n  1s\nCSF(s):\n  1s ( 2)\n\n         0+\n"
 BINARY_FILES = {"sweep.initial.wfn", "sweep.wfn", "sweep.mix", "sweep.spin-angular"}
-NATIVE_TEXT_FILES = {"sweep.spin-angular.log", "sweep.mcdhf.log", "sweep.rmcdhf.summary"}
+NATIVE_TEXT_FILES = {"sweep.rmcdhf.summary"}
 INPUT_FILES = ("nucleus.nml", "sweep_header.toml", "sweep_desc.parquet")
 THREADS = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_DYNAMIC": "FALSE"}
 # Only these anchored, complete metadata records may differ. Scientific lines,
@@ -47,12 +48,18 @@ RUN_TIMESTAMP = re.compile(r"(Date and Time:|Finish Date and Time:|Start Calcula
                            r"\d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{4}")
 
 
-def solver_inputs(iteration_limit: int) -> str:
-    # Explicit finite-nucleus grid; one EOL level has no weight-menu prompt.
-    return (
-        "sweep\nn\nn\ny\nn\ny\n2d-7\n0.05\n0\n590\ny\n1.5625d-8\n"
-        f"1\n1s\n\n{iteration_limit}\nn\n1\n"
-    )
+def solver_inputs(iteration_limit: int, *, step: float = 0.05, tolerance: float | None = 1.5625e-8,
+                  **overrides: object) -> str:
+    """One frozen plan for the estimator, angular generator and one-root EOL solver."""
+    settings: dict[str, object] = {
+        "levels_by_block": ["1"], "varied_orbitals": "1s", "max_iterations": iteration_limit,
+        "grid.radial_grid_scale": 2e-7, "grid.transformed_grid_step": step,
+        "grid.asymptotic_grid_step": 0.0, "grid.radial_point_count": 590,
+    }
+    if tolerance is not None:
+        settings["working_tolerance"] = tolerance
+    settings.update(overrides)
+    return config("sweep", "mcdhf", **settings) + '[spin-angular]\n[wfn-estimator]\nnew_add_method = "thomas-fermi"\n'
 
 
 def sha256(data: bytes) -> str:
@@ -87,11 +94,10 @@ def check_diagnostics(text: str) -> None:
         raise ValueError("Runtime failure diagnostic")
 
 
-def run(binary: Path, program: str, stdin: str, work: Path) -> dict[str, object]:
-    (work / f"{program}.stdin").write_text(stdin)
+def run(binary: Path, program: str, work: Path) -> dict[str, object]:
     try:
-        result = subprocess.run([str(binary)], input=stdin, text=True, capture_output=True,
-                                cwd=work, env=os.environ | THREADS, timeout=90)
+        result = subprocess.run([str(binary)], stdin=subprocess.DEVNULL, text=True, capture_output=True,
+                                cwd=work, env=os.environ | THREADS, timeout=90, check=False)
     except subprocess.TimeoutExpired as error:
         for name, data in (("stdout", error.stdout), ("stderr", error.stderr)):
             (work / f"{program}.{name}.log").write_bytes(data.encode() if isinstance(data, str) else data or b"")
@@ -166,8 +172,9 @@ def exercise(bindir: Path, solver: str, work: Path, inputs: Path, input_hashes: 
     for name in INPUT_FILES:
         shutil.copyfile(inputs / name, work / name)
     runs = {}
-    for binary, stdin in (("wfn-estimator", "sweep\ny\n2\n*\n"), ("spin-angular", "sweep\ny\n"), (solver, solver_inputs(1))):
-        runs[binary] = run(bindir / binary, binary, stdin, work)
+    write_config(work, solver_inputs(1))
+    for binary in ("wfn-estimator", "spin-angular", solver):
+        runs[binary] = run(bindir / binary, binary, work)
     binaries = check_binary_files(work)
     texts = {}
     for name in sorted(NATIVE_TEXT_FILES):
@@ -181,7 +188,7 @@ def exercise(bindir: Path, solver: str, work: Path, inputs: Path, input_hashes: 
         raise ValueError(f"Production input changed: {work}")
     expected = {path.name for path in binaries.values()} | NATIVE_TEXT_FILES | set(INPUT_FILES)
     for binary in runs:
-        expected |= {f"{binary}.stdin", f"{binary}.stdout.log", f"{binary}.stderr.log"}
+        expected |= {"relatom.toml", f"{binary}.stdout.log", f"{binary}.stderr.log"}
     actual = {p.name for p in work.iterdir()} - {"sweep.spin-angular.lock"}
     if actual != expected:
         raise ValueError(f"Unexpected output inventory: missing={expected-actual}, extra={actual-expected}")
@@ -214,7 +221,7 @@ def main() -> int:
         inputs = output / "inputs"
         input_hashes = prepare_inputs(inputs)
         report["inputs"] = input_hashes | {
-            "sweep.c": sha256(CSF.encode()), "scf_stdin": sha256(solver_inputs(1).encode())
+            "sweep.c": sha256(CSF.encode()), "relatom.toml": sha256(solver_inputs(1).encode())
         }
         report["executables"] = {
             side: {name: sha256((bindir / name).read_bytes()) for name in ["wfn-estimator", "spin-angular", *args.solvers]}

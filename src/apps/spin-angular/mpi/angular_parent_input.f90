@@ -1,41 +1,40 @@
 ! Adjacent V3 layers may reuse only the verified prefix owned by this rank.
 module angular_parent_input
-    use iso_fortran_env, only: input_unit, output_unit
+    use application_config, only: config_error
+    use iso_fortran_env, only: output_unit
     use mpi_state, only: mpi_rank, mpi_comm_world
-    use mpi_f08, only: mpi_bcast, mpi_integer, mpi_logical, mpi_success
+    use mpi_f08, only: mpi_bcast, mpi_integer, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
-    use mpi_mcp_calculation_input, only: open_angular_shards
+    use mpi_angular_shards, only: open_angular_shards
     use angular_output, only: angular_parent
     use angular_window_writer, only: selected_order
     use angular_staging_config, only: segment_capacity
     use csf_descriptor_reader, only: descriptor_source, verify_lbl_reuse, descriptor_block_label
     implicit none (type, external)
     private
-    public :: read_reuse_choice, open_parent
+    public :: open_parent, check_parent_shards
 contains
-    subroutine read_reuse_choice(reuse)
-        use input_error_handling, only: flush_answer_prompt
-        logical, intent(out) :: reuse
-        character(512) :: answer
-        integer :: status
+    ! A completely absent previous layer is a cold start. A partial set
+    ! must never be combined with shards from a fresh generation.
+    subroutine check_parent_shards(path,reuse)
+        use mpi_f08, only: mpi_allreduce, mpi_sum
+        use mpi_state, only: mpi_process_count
+        character(*), intent(in) :: path
+        logical, intent(inout) :: reuse
+        integer :: status, available
+        logical :: exists
 
-        reuse = .false.
-        if (mpi_rank == 0) then
-            write(output_unit,"(a)") "Reuse spin-angular coefficients from the previous layer? (y/n)"
-            call flush_answer_prompt()
-            read(input_unit,"(a)",iostat=status) answer
-            if (status /= 0) call fail_input_io_mpi(status,-1,"Missing LBL reuse choice. Expected y or n")
-            select case (trim(adjustl(answer)))
-            case ("n","N")
-                reuse = .false.
-            case ("y","Y")
-                reuse = .true.
-            case default
-                call fail_input_io_mpi(0,-1,"Expected n or y for LBL reuse")
-            end select
+        if (.not.reuse) return
+        inquire(file=path,exist=exists,iostat=status)
+        if (status/=0) call config_error("reuse","cannot inspect "//path)
+        call mpi_allreduce(merge(1,0,exists),available,1,mpi_integer,mpi_sum,mpi_comm_world,status)
+        if (status/=mpi_success) call fail_input_io_mpi(status,-1,"check parent angular shards")
+        if (available==0) then
+            reuse = .false.
+            if (mpi_rank==0) write(output_unit,'(a)') "No parent angular shards found. Generating all coefficients."
+        else if (available/=mpi_process_count) then
+            call config_error("reuse","incomplete set of parent angular shards")
         end if
-        call mpi_bcast(reuse,1,mpi_logical,0,mpi_comm_world,status)
-        if (status /= mpi_success) call fail_input_io_mpi(status,-1,"Broadcast LBL choice")
     end subroutine
 
     subroutine open_parent(parent,path,descriptors,core,labels)

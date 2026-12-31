@@ -1,5 +1,7 @@
 # 普通 RMCDHF MPI 的自旋角系数读取与每轮收缩
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 2026-11-22，基准源码为 Suite `c1377aa0`。`3.4dev1` 的 `rangular_mpi` 和
 `rmcdhf_mpi` 使用相同的带目录格式。普通 MPI 的 EOL 生产验收已完成，冷／热缓存、峰值 RSS 和
 最慢 rank 墙钟的结果见[Plan 0005 结项记录](../archive/plan-0005-rmcdhf-mcp-production-io.md)。
@@ -25,25 +27,25 @@ Zn I AS2 已完成目标 XFS 的矩阵分段及逐轮页驻留诊断。Cd I 已�
 
 串行计算使用配套的 `spin-angular` 和 `mcdhf`。串行和 MPI 只接受分窗 ANG-CSFS。默认每窗最多 $2^{20}$ 个本地稀疏位置，
 求解器从文件头识别窗宽。全局 CSC 的旧分片须全量重算。MCDHF 默认申请直接查找表和轨道位图，
-内存不足时逐项回退。参数覆盖和 LBL 应答见[分窗迁移说明](../reviews/evidence-0131-angular-windowed-csc.md#12-默认值与迁移)。
+内存不足时逐项回退。参数和 LBL 配置见[分窗迁移说明](../reviews/evidence-0131-angular-windowed-csc.md#12-默认值与迁移)。
 
 ## 计数与诊断
 
-- `spin-angular_mpi --timings timing.csv` 输出各 rank 的生成、分窗及写出时间和记录数。
+- `spin-angular_mpi_diag --timings timing.csv` 输出各 rank 的生成、分窗及写出时间和记录数。
   窗内按通道和标签稳定分组，块内稀疏位置使用有界的 32 位整数，到达上界时报告错误。
   全块非零数和三角容量按 64 位计算。
-- `mcdhf_mpi --spin-angular-trace` 在各 rank 工作目录写 `S.spin-angular.io.csv`。`epoch` 随 EOL 密度权重更新递增。
+- `mcdhf_mpi_diag --spin-angular-trace` 在各 rank 工作目录写 `S.spin-angular.io.csv`。`epoch` 随 EOL 密度权重更新递增。
   结构行记录稀疏块读取、行号数及字节。通道行记录读过或跳过的组、贡献数、字节和最大窗内组长。
   `channel=0` 表示整个块的多通道扫描。按需回放按单个通道报告，实际读取的物理段按扫描计数。
   缓存行记录结构、收缩表、工作区估计和分配大小。阶段行记录矩阵装配、势系数构造、径向计算、
   归约、普通及追加更新、径向求解失败重试和每轮 SCF 墙钟。2026-12-17 为 Plan 0023-1 A 增加
   `source=<原source>_detail` 的目录、解码、有效载荷、累加和径向积分微阶段行，结构行补充墙钟。
 - 物理段容量从分片头读取，生成端默认每段最多 65,536 条贡献。每条含 3 字节窗内位置与 8 字节系数，
-  位置数组末尾补零至 8 字节边界。`--spin-angular-read-batch=` 限制段内单次循环的贡献数，
+  位置数组末尾补零至 8 字节边界。`[mcdhf]` 的 `spin_angular_read_batch` 限制段内单次循环的贡献数，
   默认 65,536，允许 1 到 262,144。改变它不会改变物理段大小或分窗宽度。
 - `bytes_read` 计应用消费的逻辑记录或流内容，包括已消费的标签和目录，以字节表示。跳过的负载大小单列。设备和页缓存的流量需用目标系统计数器量测。
   矩阵已有的 barrier 和归约分别计时，归约耗时可包含等候较慢 rank 的时间。
-- `mcdhf_mpi --spin-angular-verify` 在各 rank 工作目录写 `S.spin-angular.bits`，记录收缩和、DA/YA/XA 的标签和值、
+- `mcdhf_mpi_diag --spin-angular-verify` 在各 rank 工作目录写 `S.spin-angular.bits`，记录收缩和、DA/YA/XA 的标签和值、
   矩阵、乘子及径向数组的 IEEE 64 位模式。性能对照时关闭此选项。
 
 ## 带目录格式第 1 版

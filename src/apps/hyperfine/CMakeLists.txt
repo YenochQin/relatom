@@ -4,7 +4,6 @@ set(common_sources
     common/hyperfine_one_electron_element.f90
     common/hyperfine_radial_integral.f90
     common/hyperfine_nuclear_factors.f90
-    common/configure_debug_output.f90
     common/open_summary_file.f90
     common/write_input_summary.f90
 )
@@ -12,6 +11,7 @@ set(common_sources
 if(GRASP_BUILD_SERIAL_APPS)
     add_executable(hyperfine
         serial/calculate_hyperfine_matrix_elements.f90
+        serial/hyperfine_run.f90
         serial/hyperfine_main.f90
         ${common_sources}
     )
@@ -22,6 +22,7 @@ endif()
 if(TARGET mpi_module)
     add_executable(hyperfine_mpi
         mpi/calculate_hyperfine_matrix_elements_mpi.f90
+        mpi/hyperfine_mpi_run.f90
         mpi/hyperfine_mpi_main.f90
         ${common_sources}
     )

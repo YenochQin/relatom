@@ -1,4 +1,5 @@
 module read_eol_average_options_mpi_interface
+    use scf_config, only: scf_selection
     implicit none (type, external)
 
     ! Module interface
@@ -17,7 +18,6 @@ contains
         use atomic_calculation_state, only: resize_requested_levels, requested_level_indices, selected_level_count
         use scf_iteration_state, only: level_average_weights, maximum_scf_iterations, orbital_updates_per_scf_iteration, &
             minimum_radial_solver_iterations, requested_level_weights
-        use calculation_input_defaults, only: nondefault_options_flag
         use fixed_orbital_flags, only: is_orbital_fixed, fixed_orbital_count
         use hamiltonian_symmetry_blocks, only: eigenvector_counts_by_block, highest_selected_level_by_block, &
             symmetry_block_count
@@ -36,7 +36,6 @@ contains
         use print_scf_results_interface, only: print_scf_results
 
         ! Module dependencies
-        use subshell_label_selection, only: select_subshell_labels
         implicit none (type, external)
 
         ! Arguments
@@ -56,7 +55,6 @@ contains
         if (storage_status /= 0) error stop "read_eol_average_options_mpi: cannot allocate highest_selected_level_by_block"
         allocate(eigenvector_counts_by_block(symmetry_block_count), stat=storage_status)
         if (storage_status /= 0) error stop "read_eol_average_options_mpi: cannot allocate eigenvector_counts_by_block"
-
 
         if (mpi_rank == 0) then
             call read_block_level_selection(block_labels,options,.true.,abort_input_mpi)
@@ -82,7 +80,7 @@ contains
         if (storage_status /= 0) error stop "read_eol_average_options_mpi: cannot allocate requested_level_weights"
 
         if (mpi_rank == 0) then
-            call read_eol_level_weights (nondefault_options_flag, selected_level_count, requested_level_weights)
+            call read_eol_level_weights (selected_level_count, requested_level_weights)
         end if
         call mpi_bcast (requested_level_weights(:selected_level_count), selected_level_count, mpi_double_precision, 0,  &
             mpi_comm_world, mpi_error_code)
@@ -99,8 +97,7 @@ contains
         is_orbital_fixed(:orbital_count) = .true.
 
         if (mpi_rank == 0) then
-            write (output_unit, *) "Enter orbitals to be varied (Updating order)"
-            call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
+            call scf_selection("varied_orbitals",selected_orbital_indices,selected_subshell_count)
         end if
         call mpi_bcast (selected_subshell_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         if (selected_subshell_count > 0) call mpi_bcast (selected_orbital_indices(:selected_subshell_count), &
@@ -129,8 +126,7 @@ contains
         is_correlation_orbital(:orbital_count) = .true.
 
         if (mpi_rank == 0) then
-            write (output_unit, *) "Which of these are spectroscopic orbitals?"
-            call select_subshell_labels (selected_orbital_indices, selected_subshell_count)
+            call scf_selection("spectroscopic_orbitals",selected_orbital_indices,selected_subshell_count)
         end if
         call mpi_bcast (selected_subshell_count, 1, mpi_integer, 0, mpi_comm_world, mpi_error_code)
         if (selected_subshell_count > 0) then

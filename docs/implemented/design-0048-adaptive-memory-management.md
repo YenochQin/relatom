@@ -1,10 +1,16 @@
 # 设计 0048 · Linux 单节点自适应内存管理
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。
+
 原设计基于 `ebf3429`。角系数部分按 `a341cc5b` 后的分窗写入和收缩索引更新。
 [算例与历史版本](../reviews/evidence-0125-cd-as6-memory.md)记录已测边界。
 [Plan 0024](../plans/plan-0024-adaptive-memory-management.md)列出其后的候选方案。
 
 ## 1. 运行策略
+
+角系数生成器的摘要和详细报告由[独立诊断程序](../../src/apps/spin-angular/README.md#正式运行与诊断)提供。正式生成器保留授权、缺口拒绝和失败信息，不持有观测台账。其他应用沿用下表。
+
+正式角系数生成器单独编译内存模块。节点协调保留授权、缺口、原因和共享余量四个回复量。详细报告使用的第五个作用域字段、报告者编号广播和分层对照只在完整库保留。串行排序仍扣除块工作区并检查最低容量。MPI 请求的 `mandatory` 保留在授权计算中，与串行旁路对照参数分开。
 
 下表列出当前默认策略及显式覆盖方式。保留现有交互输入和文件格式。
 
@@ -13,8 +19,8 @@
 | `RELATOM_MEMORY_POLICY` | 未设置时排序与收缩缓存用 `auto`，求解器用 `report`。显式 `report` 沿用旧策略，`fixed` 默认上限 64 MiB/rank。显式 `auto` 或 `fixed` 同时启用求解器已知缺口拒绝 |
 | `RELATOM_ANGULAR_SORT_MIB` | 未设置时按策略决定，显式正整数作为排序弹性数组每 rank 上限。0 和非法值拒绝 |
 | `RELATOM_CONTRACTION_MIB` | 未设置时按策略决定，显式非负整数作为组表与可选索引每 rank 上限。0 继续强制按需回放 |
-| `RELATOM_DENSITY_MODE` | 保留 `block` 和 `direct`。显式指定不能突破安全额度 |
-| `RELATOM_MEMORY_REPORT` | 支持 `off`、`summary`、`detail`。默认关闭，已知必需空间不足时另有失败诊断 |
+| `[mcdhf]` 的 `density_mode` | 保留 `block` 和 `direct`。显式指定不能突破安全额度 |
+| `RELATOM_MEMORY_REPORT` | 仅独立诊断程序支持 `off`、`summary`、`detail`。默认关闭，已知必需空间不足时另有失败诊断 |
 
 先解析并验证所有显式设置。跨 rank 配置不一致时在第一次业务分配前统一报错。优先级为安全约束、用户上限、自动策略、实际需求，取同时满足条件的可行额度。生产运行不新增必答问题，不依赖 Python、外部命令或管理员权限。
 
@@ -32,6 +38,13 @@ RelAtom 仅面向 Linux。本计划覆盖 `spin-angular`、`mcdhf`、`ci-solver`
 | `src/lib/core/memory_budget.f90` | 纯函数处理约束、受检算术、需求峰值、预留和回退原因 | 不访问文件、不调用 MPI、不直接分配业务数组 |
 | `src/lib/mpi/mpi_memory_budget.f90` | 节点内协调、按作用域分配额度、全作业传播失败 | 不重复发放同一共享域的余量 |
 | 各业务模块 | 报告对象尺寸与寿命，选择允许的策略，实施分配、释放和计数 | 不各自解释 cgroup、SLURM 或重复计算同一份可用量 |
+
+[Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 将生成器的[正式运行库](../../src/apps/spin-angular/runtime/)与完整库分开。
+两者共用[资源读取与工作集扣减](../../src/lib/core/memory_resources.f90)、[受检算术和预留](../../src/lib/core/memory_arithmetic.f90)、
+[本地额度](../../src/lib/core/memory_policy_rules.f90)和[MPI 分组与分配](../../src/lib/mpi/mpi_memory_domain.f90)。
+正式生成器的采样不读取进程 PSS、文件 I/O 或内存事件，域内回复含四个整数。
+完整库在同一次采样中保留额外计数器和分层快照，第五个回复字段报告限制所在的作用域。
+[预算对照](../../src/diagnostics/lib/core/memory_comparison.f90)和[逐块台账](../../src/apps/spin-angular/diagnostics/angular_block_profile.f90)只用于观测。
 
 各程序共享采样、受检算术和授权接口。生成、读者、收缩和矩阵的主要数组已使用[逐 rank 对象台账](#rank-ledger)。
 `pending` 是调用方申报的承诺，不能由此推断所有已分配未触页对象都已登记。
@@ -102,7 +115,7 @@ deficit_s = max(0, mandatory_s - A_s)
    子组未用满的私有额度不会变成兄弟组的额度。仍有需求的兄弟组只能在自身上限以内竞争共同祖先的剩余量。
 6. 若 rank 分别处于不同子 cgroup，祖先共享上限仍只分一次。子组上限仅由其成员分享。不能让每个进程独占整节点余量，也不能把每个独立进程上限再除以全节点进程数。挂载身份不一致时不给出正授权。
 
-**同域注水。** [协调器](../../src/lib/mpi/mpi_memory_budget.f90)按最后一个成员访问路径前缀，确保先处理子组。
+**同域注水。** [协调器](../../src/lib/mpi/mpi_memory_domain.f90)按最后一个成员访问路径前缀，确保先处理子组。
 各级从剩余额度除以仍有需求的人数，固定不超过该份额的成员并扣去实际授予量，迭代至其余成员均可等分。
 不足整除的字节按域内 rank 升序逐一发放。只汇总已饱和的有限值，避免累加多个最大整数需求。
 父级只能缩小子级已经可行的分配，因此在每一级均守恒。共享实物仅在拥有者路径计一次，每个映射的地址空间单独计费。
@@ -147,7 +160,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 
 ### 逐 rank 对象台账
 
-本次在 `28ca7ae` 及旁路对照基础上加入[对象记录](../../src/lib/core/memory_ledger.f90)。
+本次在 `28ca7ae` 及旁路对照基础上加入[对象记录](../../src/diagnostics/lib/core/memory_ledger.f90)。
 `RELATOM_MEMORY_REPORT=detail` 时由各进程主控线程写出 `memory stage=allocation`。
 台账不分配业务数组、不调用 MPI、不补采系统快照，也不向授权器写入任何额度。
 关闭详细报告时保留固定大小的记录字段，不产生事件。详细模式的输出开销须与性能测量隔离。
@@ -168,7 +181,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 该值反映软件写入边界。首次确认写入可能晚于实际触页，未逐页确认 RSS 或同域用量。它与
 `budget_comparison.pending_B` 分列，不能直接相加，也不能从已计费容量中再扣一次。
 
-**覆盖范围。** [分窗写者](../../src/apps/spin-angular/common/angular_window_writer.f90)记录输入、排序副本、字典、目录、编码段和标签，
+**覆盖范围。** [诊断分窗写者](../../src/apps/spin-angular/diagnostics/angular_window_writer.f90)记录输入、排序副本、字典、目录、编码段和标签，
 另计列结构、通道、系数缓冲、CSF 及[父层导入](../../src/apps/spin-angular/common/angular_window_prefix.f90)。
 [读者](../../src/lib/core/angular_window_storage.f90)记录索引、行号、常驻载荷和临时解码数组。
 [收缩](../../src/apps/mcdhf/common/angular_contractions.f90)记录组表、可选索引及扫描数组。
@@ -207,8 +220,8 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 
 ### I3 · 角系数生成与分窗写出
 
-[分窗写者](../../src/apps/spin-angular/common/angular_window_writer.f90)在每块开始时按本地位置预留行号空间。
-默认窗宽为 $2^{20}$，通过 `RELATOM_ANGULAR_WINDOW_POWER` 指定 1–23 的整数指数。
+[分窗写者](../../src/apps/spin-angular/common/angular_window_core.f90)在每块开始时按本地位置预留行号空间。
+默认窗宽为 $2^{20}$，通过 `[spin-angular]` 的 `window_power` 指定 1–23 的整数指数。
 每个位置可有多条贡献。因此固定位宽或位置数无法单独确定峰值字节数。
 [串行预算](../../src/apps/spin-angular/common/angular_sort_budget.f90)和
 [MPI 协调](../../src/apps/spin-angular/mpi/angular_sort_budget_mpi.f90)预留必需工作区，再给出本块排序额度。
@@ -223,7 +236,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 - 令 `W` 为本地行号容量（至少 1），`A`、`S`、`D`、`Q` 分别为输入、排序、字典和目录字的容量，
   `K` 为位置编码缓冲字节数。每次申请检查 `4W + 20A + 20S + 12D + 4Q + K + extra`。
   `extra` 含新申请及同时存活的外部临时量，扩容时旧数组仍计费。窗间保留可复用的工作区，
-  排序缓冲按已遇到的最大记录数增长。[对象快照](../../src/apps/spin-angular/common/angular_lifetime.f90)
+  排序缓冲按已遇到的最大记录数增长。[对象快照](../../src/apps/spin-angular/diagnostics/angular_lifetime.f90)
   的 `arrays_B` 包含输入、排序、目录和位置编码缓冲。块结束在分配标签前释放后三项。
 - `4W + 63A + 24D` 只用于判断能否保留余量。它按最多 `A` 个组、`2A` 个目录字、`3A` 个编码字节
   和新旧字典同时存在估算。余量不足时按当前窗的实际需求申请。输入增长前先释放装不下新窗的排序缓冲，
@@ -247,7 +260,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 MPI [读者](../../src/apps/mcdhf/common/angular_reader_memory.f90)每次常驻一个块的行号、列末端和块字典。
 按实际数组计费，压缩载荷无需整体驻留。每次扫描保留一个物理段的编码和解码数组、窗目录、积分组值与筛选掩码。
 相位探针还可能请求一份绝对值和。默认密度切片按当前块实际窗宽计入必要工作区。
-`RELATOM_DENSITY_MODE=direct` 按贡献计算密度，可以省去切片。
+`density_mode = "direct"` 按贡献计算密度，可以省去切片。
 
 令 `G` 为本 rank 跨块总组数，`C` 为通道数，`K` 为块数，`n` 为轨道数，`m` 为覆盖轨道数。
 [收缩表预算](../../src/apps/mcdhf/common/contraction_budget.f90)按如下顺序使用可选额度。
@@ -258,7 +271,7 @@ MPI [读者](../../src/apps/mcdhf/common/angular_reader_memory.f90)每次常驻�
 | DA、YA、XA 首次匹配下标 | `4(n+n²+n³)` | 顺序查找 |
 | 轨道组位图 | `8m ceil(G/64)` | 逐组筛选 |
 
-`RELATOM_POTENTIAL_INDEX=both` 默认申请两项索引，也可以指定 `scan`、`lookup` 或 `bitmap`。
+`potential_index = "both"` 默认申请两项索引，也可以指定 `scan`、`lookup` 或 `bitmap`。
 表按全部组数申请，位图实际分配使用筛选后组数。索引各自允许回退。单次计算的密度周期结束时释放组表和索引。
 `RELATOM_CONTRACTION_MIB=0` 强制按需回放。缓存额度不包含必需的读取工作区。
 [作业 179](../reviews/evidence-0131-angular-windowed-csc.md#11-作业-179-复用作业-177-分片的-scf-结果)

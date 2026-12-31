@@ -14,7 +14,7 @@ if(Python3_Interpreter_FOUND)
 endif()
 
 add_executable(test.jj2lsj_f_index f_index.f90)
-target_link_libraries_Fortran(test.jj2lsj_f_index PRIVATE jj2lsj_conversion)
+target_link_libraries_Fortran(test.jj2lsj_f_index PRIVATE jj2lsj_conversion_observed core_observed spin_angular_observed relatom_base)
 add_test(NAME jj2lsj_f_index COMMAND test.jj2lsj_f_index)
 
 add_executable(test.jj2lsj_configurations configurations.f90)

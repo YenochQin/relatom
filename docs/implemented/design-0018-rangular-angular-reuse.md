@@ -8,17 +8,22 @@ MPI 不启用此缓存。rangular OpenMP 已移除。实现入口为
 
 ## 使用
 
-在新的计算目录内运行已构建的串行程序，交互输入与原版相同：
+在计算目录的 `relatom.toml` 中指定串行配对缓存额度。
 
-```fish
-/path/to/spin-angular --csf-descriptors /path/to/name_desc.parquet \
-  --header /path/to/name_header.toml \
-  --reuse-cache-mib 64 --reuse-stats reuse.csv --timings timings.csv
+```toml
+conf = "name"
+[spin-angular]
+csf_descriptors = "name_desc.parquet"
+header = "name_header.toml"
+reuse_cache_mib = 64
 ```
 
-按状态名运行时可省略显式文件路径，让程序查找配套 Parquet 和 TOML。
-`--reuse-cache-mib` 接受 0–4096，0 保留原计算路径；正值启用复用。
-统计与计时文件必须尚不存在。MPI 保留原入口，不接受这些选项。
+按状态名运行时可省略两个文件路径。`reuse_cache_mib` 接受 0–4096，默认 0。正值启用块内复用，MPI 程序不接受此项。正式和诊断入口任选其一，统计与计时文件必须尚不存在。
+
+```fish
+"$RELATOM_BIN_DIR/spin-angular"
+"$RELATOM_BIN_DIR/diagnostics/spin-angular_diag" --reuse-stats reuse.csv --timings timings.csv
+```
 
 ## 精确等价条件
 
@@ -76,11 +81,11 @@ Linux/macOS 使用针对当前子进程的 `wait4.ru_maxrss` 测量进程峰值 
 
 ```fish
 ../relatom-workflows/.venv/bin/python scripts/compare_rangular_versions.py \
-  --reference /path/to/baseline/spin-angular --candidate /path/to/candidate/spin-angular \
+  --reference /path/to/baseline/diagnostics/spin-angular_diag --candidate /path/to/candidate/diagnostics/spin-angular_diag \
   --csf /path/to/rcsf.inp --descriptors /path/to/name_desc.parquet \
   --header /path/to/name_header.toml \
   --verifier /path/to/csf_descriptor_verify \
-  --candidate-reuse-cache-mib 64 --reference-timings \
+  --candidate-reuse-cache-mib 64 --reference-timings --candidate-timings \
   --repeat 3 --output ../temp/tests/angular-reuse-comparison
 ```
 

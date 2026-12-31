@@ -92,7 +92,7 @@ contains
         speed_of_light_au = 1
         zero = 0
         call reset_density_epochs(parallel=.true.)
-        call measure_cache(1,needs)
+        call measure_cache(needs)
         if (needs%table /= 60 .or. needs%demand /= 132) error stop "incorrect cache demand"
         do i = 1,size(grants)
             call begin_density_epoch()

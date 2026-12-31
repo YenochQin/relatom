@@ -1,8 +1,11 @@
 # rangular 计算流程、核心例程与共享状态
 
+> **现行接口**　计算参数从 [relatom.toml](../../manual/config.md) 读取，`-c FILE` 显式选择其他单层配置。额外跟踪、计时和回放由[独立诊断程序](../../src/diagnostics/README.md)执行。下文涉及旧入口的说明保留对应版本的实现背景。
+
 核查日期：2026-11-10。源码基准：`d181bf4c14c6aecf55f5549cc1faebabd75cb095`。
 
 输入入口核对到 `0f35673`。普通串行入口使用 [Rust 原生 V3 输入](design-0001-native-csf-descriptors.md)。
+当前生成入口、分窗和诊断边界见[生成器说明](../../src/apps/spin-angular/README.md#正式运行与诊断)。
 以下保留历史内核简称以便对照上游公式。本文的输出流程对应历史修订。
 当前串行和 MPI 统一使用[分窗 ANG-CSFS](design-0034-cache-restart-mcp-names.md#ang-csfs)，
 求解和诊断见 [MPI 自旋角系数说明](design-0020-rmcdhf-mcp-io.md)。
@@ -103,7 +106,7 @@ graph TD
 | [ONESCALAR](../../src/lib/spin_angular/one_electron_scalar_coefficients.f90) | 对称性与选择定则筛选；输出一电子轨道标签和 `VSHELL` 系数。 | `SETQNA`、`ONESCALAR1/2`；读取 CSF，改写角动量工作区。 |
 | [RKCO_GG](../../src/lib/spin_angular/two_electron_angular_coefficients.f90) | 两电子角系数生成入口；按占据结构和耦合情况进入不同分支。 | `SETQNA`、`EL1…EL5`、`CORD` 回调；不能只搜 `CALL CORD` 来确定调用图。 |
 | [SETQNA](../../src/lib/core/csf_pair_quantum_numbers.f90) | 从两个 CSF 提取占据数、壳层和耦合链，写入当前对的共享工作区。 | `csf_pair_angular_state` 中 `NQ1/2`、`JJQ1/2`、`JLIST/KLIST`、`JJC1/2` 等。 |
-| [CORD](../../src/lib/core/closed_shell_mcp.f90)、[SPEAK](../../src/lib/core/mcp_coefficient_output.f90) | 组织生成的角系数及标签；`SPEAK` 追加到当前对的缓冲。 | `NVCOEF` 增长，必要时 `ALCBUF(2)` 扩容。 |
+| [CORD](../../src/lib/core/closed_shell_mcp.f90)、[SPEAK](../../src/diagnostics/lib/core/mcp_coefficient_output.f90) | 组织生成的角系数及标签；`SPEAK` 追加到当前对的缓冲。 | `NVCOEF` 增长，必要时 `ALCBUF(2)` 扩容。 |
 | [ALCBUF](../../src/lib/core/angular_coefficient_buffer.f90) | 当前对缓冲的分配、扩容、释放。 | `angular_coefficient_buffer_state` 的指针和容量；与 block 累积缓冲不同。 |
 | [SETSDA](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/write_mcp_sparsity.f90)、[OUTSDA](../../src/apps/spin-angular/serial/write_mcp_sparsity_summary.f90) | 临时 CSF 对记录 → 稀疏结构和统计；将结构追加到 `spin-angular.30`。 | 局部 `IENDC/IROW`、顺序文件读取、统计回调。 |
 | [SORTMEM](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients.f90) | 将 block 的系数按积分标签整理，追加到最终自旋角系数文件。 | 分别使用 `angular_coefficient_channels` 内存缓冲或磁盘记录；固定输出单元。 |

@@ -11,10 +11,8 @@ contains
     ! Add the fourth-order term to the second-order potential in radial_workspace_b.
     subroutine build_fourth_order_vacuum_polarization
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
-        use debug_output_settings, only: rmcdhf_debug_flags
         use atomic_calculation_state, only: nuclear_charge, pi, machine_precision, vacuum_speed_of_light_au
         use radial_grid_state, only: radial_grid, radial_point_count
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
@@ -31,8 +29,7 @@ contains
         ! Local declarations
         integer :: source_grid_index
         real(real64) :: finite_nucleus_prefactor, finite_nucleus_potential_value
-        integer :: point_nucleus_grid_index, target_grid_index, half_grid_point_count, row_count, printed_row_index, &
-            first_grid_index, second_grid_index
+        integer :: point_nucleus_grid_index, target_grid_index
         real(real64) :: fourth_order_potential(max_radial_points)
         real(real64) :: epsi, twocv, point_nucleus_prefactor, point_nucleus_radius, point_kernel_argument, &
             point_nucleus_potential_value, target_radius, scaled_target_radius, scaled_source_radius, &
@@ -88,37 +85,8 @@ contains
                 exit
             end do
         end if
-        if (rmcdhf_debug_flags(8)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,/,/," ++++++++++ VAC4 ++++++++++"/,/,2(" -------- r -------- ----- VV2 (r) -----",&
-                &" ----- VV4 (r) -----"))')
-            half_grid_point_count = radial_point_count/2
-            if (2*half_grid_point_count == radial_point_count) then
-                row_count = half_grid_point_count
-            else
-                row_count = half_grid_point_count + 1
-            end if
-            do printed_row_index = 1, row_count
-                first_grid_index = printed_row_index
-                second_grid_index = first_grid_index + row_count
-                if (second_grid_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(6(1x,1es20.12e3))') radial_grid(first_grid_index), &
-                        radial_workspace_b(first_grid_index), fourth_order_potential(first_grid_index), &
-                        radial_grid(second_grid_index), radial_workspace_b( &
-                        & second_grid_index), fourth_order_potential(&
-                        second_grid_index)
-                else if (first_grid_index <= radial_point_count) then
-                    call ensure_debug_output()
-                    write (angular_debug_unit, '(6(1x,1es20.12e3))') radial_grid(first_grid_index), &
-                        radial_workspace_b(first_grid_index), fourth_order_potential(first_grid_index)
-                end if
-            end do
-        end if
         ! Generate total vacuum-polarization potential
         radial_workspace_b(:radial_point_count) = fourth_order_potential(:radial_point_count) + radial_workspace_b &
             (:radial_point_count)
-        return
-        return
     end subroutine build_fourth_order_vacuum_polarization
 end module build_fourth_order_vacuum_polarization_interface

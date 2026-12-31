@@ -13,6 +13,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, write_config
+
 HEADER = struct.Struct("<8sii")
 META = struct.Struct("<iiiidd")
 KEYS = [(7, -1), (7, 2), (7, -3), (8, -1)]
@@ -59,13 +62,16 @@ def decode(raw: bytes) -> tuple[bytes, list[tuple[bytes, bytes, bytes]]]:
     return grid, columns
 
 
-def run(binary: Path, work: Path, args: list[str], code: int, limit: int = 0) -> None:
+def run(binary: Path, work: Path, args: dict[str, str] | list[str], code: int, limit: int = 0) -> None:
     def restrict() -> None:
         signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
         resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 
+    if isinstance(args, dict):
+        write_config(work, config("case", "wfn-merge", **args))
     result = subprocess.run(
-        [binary, *args],
+        [binary] if isinstance(args, dict) else [binary, *args],
+        stdin=subprocess.DEVNULL,
         cwd=work,
         check=False,
         capture_output=True,
@@ -76,7 +82,7 @@ def run(binary: Path, work: Path, args: list[str], code: int, limit: int = 0) ->
     )
     assert result.returncode == code, (args, result.stdout, result.stderr)
     if code:
-        assert "Error [" in result.stderr, result.stderr
+        assert "Error [" in result.stderr or (code == 2 and "Usage:" in result.stderr), result.stderr
     else:
         assert "runtime warning" not in result.stderr, result.stderr
     assert not list(work.rglob("*.part.*"))
@@ -84,18 +90,9 @@ def run(binary: Path, work: Path, args: list[str], code: int, limit: int = 0) ->
 
 def command(
     mapping: str, output: str = "selected.wfn", report: str = "report"
-) -> list[str]:
-    return [
-        "select",
-        "--input",
-        "source.wfn",
-        "--map",
-        mapping,
-        "--output",
-        output,
-        "--report-dir",
-        report,
-    ]
+) -> dict[str, str]:
+    return {"mode": "select", "input": "source.wfn", "map": mapping,
+            "output": output, "report_dir": report}
 
 
 def success(binary: Path, reader: Path, work: Path) -> None:
@@ -130,13 +127,13 @@ def success(binary: Path, reader: Path, work: Path) -> None:
     second = fixture(-1.25)
     (work / "other.wfn").write_bytes(second)
     args = command("7s=14s,8s=15s", 'new "s".wfn', "other report")
-    args[2] = "other.wfn"
+    args["input"] = "other.wfn"
     run(binary, work, args, 0)
     assert (
         json.loads((work / "other report/summary.json").read_text())["output"]
-        == args[6]
+        == args["output"]
     )
-    other = decode((work / args[6]).read_bytes())[1]
+    other = decode((work / args["output"]).read_bytes())[1]
     assert other[0][1:] == decode(second)[1][0][1:] != columns[0][1:]
     assert other[1][1:] == decode(second)[1][3][1:]
 
@@ -147,15 +144,12 @@ def invalid(binary: Path, work: Path) -> None:
     source.write_bytes(raw)
     args = command("7s=12s")
     for bad in (
-        [],
-        ["merge"],
-        ["inspect"],
-        args[:-1],
-        args + ["--map", "7s=7s"],
-        args + ["--unknown", "x"],
-        command(""),
+        {}, {"mode": "merge"}, {"mode": "inspect"},
+        {k: v for k, v in args.items() if k != "report_dir"},
+        args | {"unknown": "x"}, command(""),
     ):
         run(binary, work, bad, 2)
+    run(binary, work, ["select", "--map", "7s=7s"], 2)
     for bad_map in (
         "7s=12p",
         "7d-=12d",

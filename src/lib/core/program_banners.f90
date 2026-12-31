@@ -26,7 +26,7 @@ module program_banners
 
     type(startup_description), parameter, public :: nucleus_startup = startup_description( &
         "Write nuclear parameters to nucleus.nml.", [character(128) :: &
-        "Input source      stdin (nuclear parameters)", "", "", "", "", "", "", "", "", ""])
+        "Input source      TOML [nucleus]", "", "", "", "", "", "", "", "", ""])
     type(startup_description), parameter, public :: wfn_estimator_startup = startup_description( &
         "Estimate initial radial orbitals for a multiconfiguration"//new_line("a")// &
         "    Dirac-Hartree-Fock calculation.", &
@@ -36,7 +36,7 @@ module program_banners
         "Generate spin-angular coefficients for a multiconfiguration"//new_line("a")// &
         "    Dirac-Hartree-Fock calculation.", &
         [character(128) :: descriptor_input, header_input, &
-        "Basis reuse data  Directory from --lbl-reuse (optional)", "", "", "", "", "", "", ""])
+        "Basis reuse data  Previous layer selected by reuse (optional)", "", "", "", "", "", "", ""])
     type(startup_description), parameter, public :: mcdhf_startup = startup_description( &
         "Optimize radial orbitals and configuration state function"//new_line("a")// &
         "    mixing coefficients.", &

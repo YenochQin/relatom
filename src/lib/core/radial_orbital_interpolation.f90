@@ -54,11 +54,9 @@ contains
 
     subroutine interpolate_radial_orbital(source_large_component, source_small_component, source_radial_grid, &
         orbital_index, original_norm_squared, abort_handler)
-        ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use debug_output_settings, only: rmcdhf_debug_flags
+        use orbital_samples, only: sample_target,store_last_estimate,complete_table
         use atomic_calculation_state,           only: working_tolerance
-        use radial_grid_state, only: radial_point_count, radial_grid
+        use radial_grid_state, only: radial_grid
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use weighted_radial_overlap, only: integrate_weighted_radial_overlap
         implicit none (type, external)
@@ -71,10 +69,11 @@ contains
 
         ! Local declarations
         integer, parameter :: maximum_stencil_size = 13
+        type(sample_target) :: target
         integer :: source_grid_size
-        integer :: radial_index, last_target_index, lower_bracket_index, unconverged_point_count, stencil_row, stencil_size, &
+        integer :: radial_index, last_target_index, lower_bracket_index, stencil_row, stencil_size, &
             & candidate_node_index, upper_bracket_index, search_lower_bound, search_upper_bound, nearest_unused_index, &
-            table_cell_index, prior_diagonal_cell_index, preceding_table_cell_index, first_tail_index
+            table_cell_index, prior_diagonal_cell_index, preceding_table_cell_index
         real(real64) :: stencil_nodes(maximum_stencil_size), node_offsets(maximum_stencil_size)
         real(real64) :: large_component_table((maximum_stencil_size*(maximum_stencil_size + 1))/2), &
             & small_component_table((maximum_stencil_size*(maximum_stencil_size + 1))/2)
@@ -93,7 +92,8 @@ contains
         orbitals%small_components(1,orbital_index) = 0.0_real64
         orbitals%last_grid_index(orbital_index) = last_target_index
         lower_bracket_index = 0
-        unconverged_point_count = 0
+        target%orbital=orbital_index
+        target%extent=last_target_index
         stencil_size = min(maximum_stencil_size, source_grid_size)
         do radial_index = 2, last_target_index
             target_radius = radial_grid(radial_index)
@@ -168,7 +168,8 @@ contains
                         previous_large_estimate = large_estimate
                         previous_small_estimate = small_estimate
                         if (stencil_row < stencil_size) cycle
-                        unconverged_point_count = unconverged_point_count + 1
+                        call store_last_estimate(target,radial_index,large_estimate,small_estimate)
+                        exit
                     end if
                 end if
                 orbitals%large_components(radial_index,orbital_index) = large_estimate
@@ -176,16 +177,7 @@ contains
                 exit
             end do
         end do
-        first_tail_index = last_target_index + 1
-        orbitals%large_components(first_tail_index:radial_point_count,orbital_index) = 0.0_real64
-        orbitals%small_components(first_tail_index:radial_point_count,orbital_index) = 0.0_real64
-        if (rmcdhf_debug_flags(3) .and. unconverged_point_count>0) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,&
-                &"interpolate_radial_orbital: Interpolation procedure not converged to",1es20.12e3," for ",1i3," of ",1i3,&
-                &" tabulation points")') working_tolerance, unconverged_point_count, &
-                & last_target_index
-        end if
+        call complete_table(target)
         ! Return the norm squared before scaling both interpolated components.
         original_norm_squared = integrate_weighted_radial_overlap(orbital_index,orbital_index,0)
         normalization_factor = normalization_scale(original_norm_squared, "interpolate_radial_orbital", abort_handler)

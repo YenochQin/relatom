@@ -7,7 +7,7 @@ module orbital_multiplier
 contains
     real(real64) function varied_pair_multiplier(a,b,qa,qb,ya,yb,xpa,xpb,xqa,xqb,processes) result(value)
         use scf_policy, only: difference_weight
-        use one_electron_radial_integral, only: integrate_one_electron_radial
+        use radial_operations, only: integrate_one_electron_radial
         use radial_quadrature, only: integrate_radial_grid
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
         use radial_wavefunctions, only: orbitals => current_radial_orbitals

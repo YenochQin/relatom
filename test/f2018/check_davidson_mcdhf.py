@@ -16,7 +16,6 @@ def main() -> None:
             env=os.environ
             | {
                 "RELATOM_DAVIDSON_CHECKS": "1",
-                "RELATOM_DAVIDSON_PROFILE": "compact" if mode == "compact" else "default",
                 "OPENBLAS_NUM_THREADS": "1",
                 "MKL_NUM_THREADS": "1",
             },

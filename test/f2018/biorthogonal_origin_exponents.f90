@@ -9,7 +9,6 @@ program check_biorthogonal_origin_exponents
     use biorthogonal_subshell_layout, only: kappa_group_count, initial_orbital_counts_by_group, final_orbital_counts_by_group, &
         initial_orbitals_by_group, final_orbitals_by_group
     use calculation_state_files, only: state_files
-    use debug_output_settings, only: rmcdhf_debug_flags
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count
     use orbital_csf_basis, only: current_orbital_count => orbital_count, orbital_kappa, orbital_principal_n
     use radial_grid_setup, only: initialize_radial_grid
@@ -35,7 +34,6 @@ program check_biorthogonal_origin_exponents
     type(state_files) :: paths(2)
     integer :: model, storage_status
 
-    rmcdhf_debug_flags = .false.
     nuclear_charge = 20.0_real64
     speed_of_light_au = 137.0_real64
     working_tolerance = 1.0e-8_real64
@@ -74,9 +72,9 @@ program check_biorthogonal_origin_exponents
         nuclear_model_parameter_count = model
         expected = real(abs(kappa), real64)
         if (model == 0) expected = sqrt(expected**2 - (nuclear_charge/speed_of_light_au)**2)
-        call read_initial_radial_wavefunctions("origin", 0)
+        call read_initial_radial_wavefunctions("origin")
         expected_initial = initial_radial_orbitals
-        call read_final_radial_wavefunctions("reverse", 0)
+        call read_final_radial_wavefunctions("reverse")
         call check_orbitals(initial_radial_orbitals, expected_initial)
         if (any(transfer(initial_orbital_origin_exponents(:orbital_count), [0_int64]) /= transfer(expected, [0_int64]))) &
             error stop "Incorrect initial exponents"

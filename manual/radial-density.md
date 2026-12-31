@@ -3,16 +3,23 @@
 准备 `nucleus.nml`、描述符文件对、`name.wfn` 和 `name.mix` 或 `name.cimix`。
 MPI 运行时所有进程应能读取同一套输入。
 
-```fish
-"$RELATOM_BIN_DIR/radial-density" name --nonci --order=2
-mpiexec -n 2 "$RELATOM_BIN_DIR/radial-density_mpi" name --ci --order=1
+在 [relatom.toml](config.md) 中指定状态及混合来源。`order = 1` 按主导成分匹配自然轨道，`order = 2` 按占据数递减并保留纯轨道，默认值为 2。
+
+```toml
+conf = "name"
+[radial-density]
+source = "ci"
+order = 1
 ```
 
-`--order=1` 按主导成分匹配自然轨道，`--order=2` 按占据数递减并保留纯轨道。
-命令行默认使用 `--nonci --order=2`。无参数时按提示选择设置、状态和混合系数来源，
-最后回答自然轨道的排序方式 `1` 或 `2`。多个 MPI 进程的交互运行选用默认设置。
+串行和 MPI 任选其一。
 
-排序确认后，检查 `[Input]` 的 `Orbital ordering` 和混合块表。
+```fish
+"$RELATOM_BIN_DIR/radial-density"
+mpiexec -n 2 "$RELATOM_BIN_DIR/radial-density_mpi" -c relatom.toml
+```
+
+排序确认后，检查 `[configurations]` 的 `order`，然后在 `[Radial density]` 核对混合块表。
 `[Radial density]` 按时间间隔显示 CSF 列进度，随后按 κ 分组显示密度矩阵、输出轨道顺序下的占据数和本征向量。
 本征向量的每一列按行显示。`[Output]` 列出实际密度报告与自然轨道路径。
 

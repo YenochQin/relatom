@@ -2,18 +2,18 @@
 module four_shell_transfer_13_24
     ! Module dependencies
     use coulomb_angular_factor, only: coulomb_angular_factor_value
+    use two_electron_output, only: pair_terms, put_coulomb, put_breit
     implicit none (type, external)
 
     ! Module interface
     private
     public :: accumulate_four_shell_transfer_13_24
 contains
-    subroutine accumulate_four_shell_transfer_13_24(bra_csf_index,ket_csf_index,shell_position_a,shell_position_b, &
+    subroutine accumulate_four_shell_transfer_13_24(terms,shell_position_a,shell_position_b, &
         & shell_position_c, &
-        shell_position_d,orbital_order_case,interaction_type, output_rank)
+        shell_position_d,orbital_order_case,output_rank)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use, intrinsic :: iso_fortran_env, only: real64
+        use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use numeric_constants,          only: zero, half, angular_tolerance
         use csf_pair_angular_state,             only: bra_occupations, peel_orbital_indices, peel_orbital_count
         use orbital_csf_basis,           only: orbital_kappa
@@ -29,15 +29,14 @@ contains
         use shared_tensor_rank_range, only: shared_tensor_rank_bounds
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
         use wigner_6j, only: wigner_6j_value
-        use mcp_coefficient_output, only: buffer_mcp_coefficient
         use angular_momentum_triangle, only: satisfies_angular_triangle
         use breit_radial_weights, only: calculate_breit_radial_integral_coefficients
-        use breit_angular_coefficient_buffer, only: collect_breit_angular_coefficient
         implicit none (type, external)
 
         ! Arguments
-        integer, intent(in) :: bra_csf_index,ket_csf_index,shell_position_a,shell_position_b,shell_position_c, &
-            shell_position_d,orbital_order_case,interaction_type
+        type(pair_terms), intent(inout) :: terms
+        integer, intent(in) :: shell_position_a,shell_position_b,shell_position_c, &
+            shell_position_d,orbital_order_case
         integer, optional, intent(in) :: output_rank
 
         ! Local declarations
@@ -85,7 +84,7 @@ contains
         abs_kappa_2=(two_orbital_j(2)+1)/2
         abs_kappa_3=(two_orbital_j(3)+1)/2
         abs_kappa_4=(two_orbital_j(4)+1)/2
-        if (interaction_type == 2) then
+        if (terms%interaction == 2) then
             if(orbital_order_case == 1) then
                 integral_orbitals(1)=orbital_a
                 integral_orbitals(2)=orbital_c
@@ -185,7 +184,7 @@ contains
         if((intervening_electron_count/2)*2 == intervening_electron_count)permutation_sign=-permutation_sign
         do two_coupled_rank_plus_one=first_coupling_rank_weight,last_coupling_rank_weight,2
             multipole_rank=(two_coupled_rank_plus_one-1)/2
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 if (present(output_rank)) then
                     if (multipole_rank /= output_rank) cycle
                 end if
@@ -212,13 +211,13 @@ contains
                 phase_sum=two_orbital_j(1)+two_orbital_j(2)+two_orbital_j(4)+two_orbital_j(3)+4*multipole_rank
                 if((phase_sum/4)*4 /= phase_sum)angular_sum=-angular_sum
             end if
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
-                if(orbital_order_case == 1)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,orbital_a,orbital_c,orbital_b, &
+                if(orbital_order_case == 1)call put_coulomb(terms,orbital_a,orbital_c,orbital_b, &
                     orbital_d,multipole_rank,angular_coefficient, output_rank)
-                if(orbital_order_case == 2)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,orbital_b,orbital_d,orbital_a, &
+                if(orbital_order_case == 2)call put_coulomb(terms,orbital_b,orbital_d,orbital_a, &
                     orbital_c,multipole_rank,angular_coefficient, output_rank)
-            else if (interaction_type == 2) then
+            else if (terms%interaction == 2) then
                 breit_radial_rank=multipole_rank
                 if(((breit_radial_rank-first_direct_nu)/2)*2 == (breit_radial_rank-first_direct_nu)) then
                     if((satisfies_angular_triangle(two_j_plus_one(1),two_j_plus_one(3), &
@@ -277,45 +276,45 @@ contains
                 end if
             end if
         end do
-        if (interaction_type == 2) then
+        if (terms%interaction == 2) then
             do breit_rank_index = 1,direct_nu_count
                 breit_radial_rank=first_direct_nu+2*(breit_rank_index-1)
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(1), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(1), &
                     & integral_orbitals(3), &
                     integral_orbitals(2),integral_orbitals(4),1,direct_breit_coefficients(1,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(3), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(3), &
                     & integral_orbitals(1), &
                     integral_orbitals(4),integral_orbitals(2),1,direct_breit_coefficients(2,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(1), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(1), &
                     & integral_orbitals(3), &
                     integral_orbitals(4),integral_orbitals(2),1,direct_breit_coefficients(3,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(3), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(3), &
                     & integral_orbitals(1), &
                     integral_orbitals(2),integral_orbitals(4),1,direct_breit_coefficients(4,breit_rank_index))
                 if(breit_rank_index == direct_nu_count) cycle
                 next_breit_radial_rank=breit_radial_rank+1
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(1),integral_orbitals(3), &
                     integral_orbitals(2),integral_orbitals(4),2,direct_breit_coefficients(5,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(2),integral_orbitals(4), &
                     integral_orbitals(1),integral_orbitals(3),2,direct_breit_coefficients(6,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(3),integral_orbitals(1), &
                     integral_orbitals(4),integral_orbitals(2),2,direct_breit_coefficients(7,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(4),integral_orbitals(2), &
                     integral_orbitals(3),integral_orbitals(1),2,direct_breit_coefficients(8,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(1),integral_orbitals(3), &
                     integral_orbitals(4),integral_orbitals(2),2,direct_breit_coefficients(9,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(4),integral_orbitals(2), &
                     integral_orbitals(1),integral_orbitals(3),2,direct_breit_coefficients(10,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(3),integral_orbitals(1), &
                     integral_orbitals(2),integral_orbitals(4),2,direct_breit_coefficients(11,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(2),integral_orbitals(4), &
                     integral_orbitals(3),integral_orbitals(1),2,direct_breit_coefficients(12,breit_rank_index))
             end do
@@ -327,7 +326,7 @@ contains
         last_interaction_rank_weight=first_interaction_rank_weight+two_rank_range_size-1
         do two_multipole_rank_plus_one=first_interaction_rank_weight,last_interaction_rank_weight,2
             multipole_rank=(two_multipole_rank_plus_one-1)/2
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 if (present(output_rank)) then
                     if (multipole_rank /= output_rank) cycle
                 end if
@@ -370,13 +369,13 @@ contains
             end do
             if(abs(angular_sum) < angular_tolerance) cycle
             angular_sum=-angular_sum*real(permutation_sign, kind=real64)
-            if (interaction_type == 1) then
+            if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
-                if(orbital_order_case == 1)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,orbital_a,orbital_c,orbital_d, &
+                if(orbital_order_case == 1)call put_coulomb(terms,orbital_a,orbital_c,orbital_d, &
                     orbital_b,multipole_rank,angular_coefficient, output_rank)
-                if(orbital_order_case == 2)call buffer_mcp_coefficient(bra_csf_index,ket_csf_index,orbital_b,orbital_d,orbital_c, &
+                if(orbital_order_case == 2)call put_coulomb(terms,orbital_b,orbital_d,orbital_c, &
                     orbital_a,multipole_rank,angular_coefficient, output_rank)
-            else if (interaction_type == 2) then
+            else if (terms%interaction == 2) then
                 breit_radial_rank=multipole_rank
                 if(((breit_radial_rank-first_exchange_nu)/2)*2 == (breit_radial_rank-first_exchange_nu)) then
                     if((satisfies_angular_triangle(two_j_plus_one(1),two_j_plus_one(4), &
@@ -435,45 +434,45 @@ contains
                 end if
             end if
         end do
-        if (interaction_type == 2) then
+        if (terms%interaction == 2) then
             do breit_rank_index = 1,exchange_nu_count
                 breit_radial_rank=first_exchange_nu+2*(breit_rank_index-1)
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(1), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(1), &
                     & integral_orbitals(4), &
                     integral_orbitals(2),integral_orbitals(3),1,exchange_breit_coefficients(1,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(4), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(4), &
                     & integral_orbitals(1), &
                     integral_orbitals(3),integral_orbitals(2),1,exchange_breit_coefficients(2,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(1), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(1), &
                     & integral_orbitals(4), &
                     integral_orbitals(3),integral_orbitals(2),1,exchange_breit_coefficients(3,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,breit_radial_rank,integral_orbitals(4), &
+                call put_breit(terms,breit_radial_rank,integral_orbitals(4), &
                     & integral_orbitals(1), &
                     integral_orbitals(2),integral_orbitals(3),1,exchange_breit_coefficients(4,breit_rank_index))
                 if(breit_rank_index == exchange_nu_count) cycle
                 next_breit_radial_rank=breit_radial_rank+1
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(1),integral_orbitals(4), &
                     integral_orbitals(2),integral_orbitals(3),2,exchange_breit_coefficients(5,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(2),integral_orbitals(3), &
                     integral_orbitals(1),integral_orbitals(4),2,exchange_breit_coefficients(6,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(4),integral_orbitals(1), &
                     integral_orbitals(3),integral_orbitals(2),2,exchange_breit_coefficients(7,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(3),integral_orbitals(2), &
                     integral_orbitals(4),integral_orbitals(1),2,exchange_breit_coefficients(8,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(1),integral_orbitals(4), &
                     integral_orbitals(3),integral_orbitals(2),2,exchange_breit_coefficients(9,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(3),integral_orbitals(2), &
                     integral_orbitals(1),integral_orbitals(4),2,exchange_breit_coefficients(10,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(4),integral_orbitals(1), &
                     integral_orbitals(2),integral_orbitals(3),2,exchange_breit_coefficients(11,breit_rank_index))
-                call collect_breit_angular_coefficient(bra_csf_index,ket_csf_index,next_breit_radial_rank, &
+                call put_breit(terms,next_breit_radial_rank, &
                     & integral_orbitals(2),integral_orbitals(3), &
                     integral_orbitals(4),integral_orbitals(1),2,exchange_breit_coefficients(12,breit_rank_index))
             end do
@@ -482,8 +481,7 @@ contains
 
     contains
         subroutine report_rank_limit()
-            call ensure_debug_output()
-            write(angular_debug_unit,'(5x,"Error in accumulate_four_shell_transfer_13_24")')
+            write(error_unit,'(5x,"Error in accumulate_four_shell_transfer_13_24")')
             stop
         end subroutine report_rank_limit
     end subroutine accumulate_four_shell_transfer_13_24

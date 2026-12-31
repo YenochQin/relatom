@@ -7,6 +7,9 @@ module numeric_constants
     ! Module interface
     private :: real64
 
+    ! Selection threshold used in density and isotope contractions.
+    real(real64), parameter :: property_cutoff = 1.0e-10_real64
+
     ! Module state. These values are initialized module variables.
     real(real64) :: zero  = 0.0_real64, &
         half  = 0.5_real64, &

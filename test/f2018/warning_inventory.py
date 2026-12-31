@@ -18,7 +18,7 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-BASELINE = Path(__file__).resolve().parents[2] / "docs/reference/f2018/gfortran16-windowed-angular.json"
+BASELINE = Path(__file__).resolve().parents[2] / "docs/reference/f2018/gfortran16-application-separation.json"
 AXES = ("serial", "mpi", "csfg", "openmp")
 
 

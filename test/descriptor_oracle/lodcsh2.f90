@@ -36,11 +36,6 @@ contains
 !   M o d u l e s
 !-----------------------------------------------
       use grasp_parameters,   only: max_orbitals
-      use debug_output_settings, only: cutoff => matrix_element_screening_cutoff, angular_coefficient_debug_flag, &
-          ibug2 => closed_shell_breit_debug_flag, ibug3, &
-          ibug4 => legacy_mct_quantum_number_debug_flag, ibug5 => legacy_jj_term_table_debug_flag, &
-          ibug6 => legacy_mct_recoupling_debug_flag, ldbpa => angular_debug_flags, &
-          ldbpg => general_debug_flags, rmcdhf_debug_flags
       use atomic_calculation_state, only: electron_count
       use orbital_csf_basis, only: csf_count, csf_subshell_occupations, max_orbitals, orbital_count, orbital_l, &
           orbital_principal_n, orbital_symmetry_labels, orbital_two_j

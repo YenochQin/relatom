@@ -1,4 +1,4 @@
-! Print the loaded subshell labels for interactive orbital selection.
+! Print the loaded subshell labels for the orbital selection summary.
 module print_scf_results_interface
     implicit none (type, external)
 

@@ -20,7 +20,7 @@ def candidates() -> list[tuple[str, str, int]]:
     cases += [("src/apps/ci-solver/common/radial_density_ratio.f90", "0.0219", 1)]
     cases += [("src/apps/biorthtransform/common/invert_banded_matrix.f90", "1.0e-8", 1)]
     cases += [("src/apps/jj2lsj/jj2lsj_conversion.f90", literal, 1)
-              for literal in ("0.01", "1.0001", "0.00001", "1.001", ".998")]
+              for literal in ("0.005", "0.001", "1.0001", "0.00001", "1.001", ".998")]
     cases.append(("src/apps/mcdhf/common/scf_policy.f90", "-1.0e-4", 1))
     # One shared row stopping comparison and one final weight warning.
     cases += [("src/apps/jj2lsj/jj2lsj_conversion.f90", "100.0", 4)]

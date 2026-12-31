@@ -6,22 +6,21 @@
 
 ## 使用方式
 
-在包含 `nucleus.nml` 的计算目录中运行；以下可执行文件路径按安装位置调整：
+在包含 `nucleus.nml` 的目录中准备 `relatom.toml`，指定初猜与头文件。
 
-```fish
-# 在 Name of state 提示处输入状态名，读取 name_header.toml
-wfn-estimator
-
-# 显式指定 RelAtom CSF 导出的 header
-wfn-estimator --header "configuration_header.toml"
-
-wfn-estimator --help
+```toml
+conf = "name"
+[wfn-estimator]
+header = "configuration_header.toml"
+new_add_method = "thomas-fermi"
 ```
 
-`--header` 只能指定一次，文件路径支持空格和 Unicode。通过交互菜单选择初猜方式，
-可读取旧波函数或生成 Thomas–Fermi、屏蔽氢样、自定义 Z 初猜，正交化后写入 `name.initial.wfn`。
-从文件导入轨道时，文件名留空将读取该状态已有的 `name.wfn`。启动时须输入状态名。
-终端和可选摘要记录实际输入及正交化后的轨道来源和径向参数。[输出字段](../../src/apps/wfn-estimator/README.md)
+```fish
+wfn-estimator --check-config
+and wfn-estimator
+```
+
+省略 `header` 从 `conf` 推导 `name_header.toml`。导入旧轨道时用 `previous_wfn` 选择文件。估算器还支持屏蔽氢样和自定义 Z 初猜。正交化后写出 `name.initial.wfn`。详见[单层参数](../../manual/config.md)和[输出字段](../../src/apps/wfn-estimator/README.md)。
 
 ## Header 契约
 

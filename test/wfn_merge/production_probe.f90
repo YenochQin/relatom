@@ -2,7 +2,6 @@
 program production_probe
     use iso_fortran_env, only: real64
     use atomic_calculation_state, only: nuclear_charge, speed_of_light_au, working_tolerance
-    use debug_output_settings, only: rmcdhf_debug_flags
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count
     use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_principal_n
     use radial_grid_setup, only: initialize_radial_grid
@@ -19,7 +18,6 @@ program production_probe
     integer :: unit,status,i,j
     character(8) :: mode
 
-    rmcdhf_debug_flags = .false.
     nuclear_charge = 48.0_real64
     speed_of_light_au = 137.0_real64
     nuclear_model_parameter_count = 2

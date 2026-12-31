@@ -2,7 +2,7 @@
 
 Uses the default finite-nucleus grid and all orbitals through n=10, l=6.
 rwfnestimate reads orbital metadata from the header TOML.
-Requires Python 3.8+ and no third-party packages.
+Uses the standard library for TOML input and binary validation.
 """
 
 from __future__ import annotations
@@ -38,9 +38,9 @@ def orbital_tables() -> tuple[list[str], list[str], set[tuple[int, int]]]:
     return core, peel, expected
 
 
-def run(binary: Path, directory: Path, stdin: str) -> str:
-    (directory / f"{binary.name}.stdin").write_text(stdin)
-    result = subprocess.run([str(binary)], cwd=directory, input=stdin,
+def run(binary: Path, directory: Path, **options: object) -> str:
+    write_config(directory, config("case", "wfn-estimator", **options))
+    result = subprocess.run([str(binary)], cwd=directory, stdin=subprocess.DEVNULL,
                             text=True, capture_output=True, timeout=30, check=False)
     log = result.stdout + result.stderr
     (directory / f"{binary.name}.log").write_text(log)
@@ -52,6 +52,8 @@ def run(binary: Path, directory: Path, stdin: str) -> str:
 # Share the independent binary reader with RMCDHF regression utilities.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rmcdhf"))
 from compare_rwfn import read_radial_stream
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relatom_config import config, write_config
 
 
 def norm(p: tuple[float, ...], q: tuple[float, ...], r: tuple[float, ...],
@@ -102,7 +104,7 @@ def main() -> None:
     # Static, spin-zero finite nuclei generated with upstream rnucleus.
     shutil.copyfile(Path(__file__).parent / "fixtures" / f"{args.element}.nucleus.nml",
                     directory / "nucleus.nml")
-    log = run(bindir / "wfn-estimator", directory, "case\ny\n2\n*\n")
+    log = run(bindir / "wfn-estimator", directory, new_add_method="thomas-fermi")
     assert "Calculation Completed :" in log
     for error in (
         "Unable to compute",

@@ -700,7 +700,7 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 | `dpbdt` | `tatb_c::ta` | `ta` | `scaled_large_derivative_grid` |
 | `dpbdt` | `tatb_c::tb` | `tb` | `scaled_small_derivative_grid` |
 
-## [radial_ascii_plot.f90](../../src/lib/core/radial_ascii_plot.f90)
+## [radial_ascii_plot.f90](../../src/diagnostics/lib/core/radial_ascii_plot.f90)
 
 ### `radial_ascii_plot → draw`
 
@@ -801,7 +801,7 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 | `form` | `integer_format` | 变量 |
 | `record` | `input_line` | 变量 |
 
-## [yes_no_input.f90](../../src/lib/core/yes_no_input.f90)
+## [输入模块已移至 energy-levels](../../src/apps/energy-levels/energy_input.f90)
 
 ### `yes_no_input → getyn`
 
@@ -1615,7 +1615,7 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 | `slater` | `tatb_c::tb` | `tb` | `hartree_y_values` |
 | `slater` | `tatb_c::mtp` | `mtp` | `last_radial_index` |
 
-## [mcp_coefficient_output.f90](../../src/lib/core/mcp_coefficient_output.f90)
+## [mcp_coefficient_output.f90](../../src/diagnostics/lib/core/mcp_coefficient_output.f90)
 
 ### `mcp_coefficient_output → speak`
 

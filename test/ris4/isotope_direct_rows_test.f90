@@ -1,5 +1,7 @@
 ! Check the production iterator against the complete ordered C2 scan.
 program isotope_direct_rows_test
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use iso_fortran_env, only: int8, int64
     use mpi_state, only: mpi_init, mpi_finalize, mpi_rank, mpi_process_count, mpi_comm_world, mpi_comm_size, mpi_comm_rank
     use selected_level_indices, only: active_level_count
@@ -17,6 +19,13 @@ program isotope_direct_rows_test
     integer :: csf, first, second, order, mask
     logical :: need_one, need_sms
 
+    character(16) :: method, budget
+
+    call get_command_argument(3,method)
+    call get_command_argument(4,budget)
+    if (method=="") method="d1"
+    if (budget=="") budget="legacy"
+    call install_config("isotope","index_method"//nul//trim(method)//nul//"index_budget"//nul//trim(budget)//nul)
     call get_command_argument(1,fixture)
     call get_command_argument(2,expectation)
     call mpi_init()

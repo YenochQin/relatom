@@ -40,10 +40,9 @@ contains
         occupation_change_3=q_projection_3*two+q_projection_3*tenth
         occupation_change_4=q_projection_4*two+q_projection_4*tenth
         intermediate_occupation_change=occupation_change_3+occupation_change_4
-        if(select_same_parity_intermediate_terms(bra_shell_codes,ket_shell_codes,0,bra_shell_values,ket_shell_values, &
-            & intermediate_shell_codes, &
-            intermediate_shell_values,two_total_rank,first_intermediate_term,last_intermediate_term, &
-            intermediate_occupation_change) == 0)return
+        if(select_same_parity_intermediate_terms(bra_shell_codes, ket_shell_codes, 0, ket_shell_values, &
+            intermediate_shell_codes, intermediate_shell_values, two_total_rank, first_intermediate_term, &
+            last_intermediate_term, intermediate_occupation_change) == 0)return
         partial_phase_sum=two_w_rank-bra_shell_codes(6)
         two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 

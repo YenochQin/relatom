@@ -9,11 +9,19 @@ import re
 import shutil
 import struct
 import subprocess
+import tomllib
 from pathlib import Path
 
 from compare_windowed import compare_shard, without_generation
+from relatom_config import angular, diagnostic, write_config
 from reuse_output import pair_counts
-from test_angular_sparse_storage import BLOCK, BLOCK_FIELDS, HEADER, HEADER_FIELDS, angular_data_files
+from test_angular_sparse_storage import (
+    BLOCK,
+    BLOCK_FIELDS,
+    HEADER,
+    HEADER_FIELDS,
+    angular_data_files,
+)
 
 
 def block_table(path: Path) -> list[dict[str, int]]:
@@ -25,7 +33,7 @@ def block_table(path: Path) -> list[dict[str, int]]:
 
 def check_chain(
     root: Path, binaries: Path, launcher: list[str], ranks: int, layers: Path, states: list[str],
-    power: int, threads: int = 1, scf_answers: str | None = None,
+    power: int, threads: int = 1, scf_config: str | None = None,
 ) -> None:
     """Compare each child to independent full runs at another width and at the requested width."""
     assert len(states) >= 2 and 1 <= power <= 23 and ranks > 0 and threads > 0
@@ -36,8 +44,8 @@ def check_chain(
     for state in states:
         for suffix in ("_desc.parquet", "_header.toml"):
             shutil.copyfile(layers / (state + suffix), template / (state + suffix))
-    if scf_answers:
-        assert scf_answers.splitlines()[0] == states[-1]
+    if scf_config:
+        assert tomllib.loads(scf_config)["conf"] == states[-1]
         for name in ("nucleus.nml", states[-1] + ".initial.wfn"):
             shutil.copyfile(layers / name, template / name)
 
@@ -49,16 +57,18 @@ def check_chain(
                                                  "MKL_NUM_THREADS", "BLIS_NUM_THREADS")})
         env.update(MPI_TMP=str(work), TMPDIR=str(work), PYTHONDONTWRITEBYTECODE="1")
         if solver:
-            cmd = [*launcher, str(binaries / "mcdhf_mpi"), "--spin-angular-verify"]
-            answers = scf_answers
+            cmd = [*launcher, str(diagnostic(binaries / "mcdhf_mpi")), "--spin-angular-verify"]
+            assert scf_config is not None
+            (work / "relatom.toml").write_text(scf_config, encoding="utf-8")
             name = "scf"
         else:
-            if k:
-                env["RELATOM_ANGULAR_WINDOW_POWER"] = str(k)
-            cmd = [*launcher, str(binaries / "spin-angular_mpi"), "--timings", str(work / f"{state}.csv")]
-            answers = state + ("\nn\ny\n" if reuse else "\nn\nn\n")
+            cmd = [*launcher, str(binaries / "spin-angular_mpi")]
+            if reuse and not error:
+                cmd = [*launcher, str(binaries / "diagnostics" / "spin-angular_mpi_diag"),
+                       "--timings", str(work / f"{state}.csv")]
+            write_config(work, angular(state, reuse=reuse, **({"window_power": k} if k else {})))
             name = state
-        proc = subprocess.run(cmd, input=answers, env=env, cwd=work, capture_output=True, text=True, timeout=240)
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, env=env, cwd=work, capture_output=True, text=True, timeout=240, check=False)
         (work / f"{name}.stdout").write_text(proc.stdout)
         (work / f"{name}.stderr").write_text(proc.stderr)
         log = proc.stdout + proc.stderr
@@ -140,7 +150,7 @@ def check_chain(
             compare_shard(reference / name, chain / name, power)
             assert without_generation(full / name) == without_generation(chain / name), (state, name)
         print(f"LBL {state} k={power} ranks={ranks} retained_pairs={retained} copied={copied} tail={tail}", flush=True)
-        if state == states[-1] and scf_answers:
+        if state == states[-1] and scf_config:
             for work in (reference, full, chain):
                 log = launch(work, state, 0, False, solver=True)
                 assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
@@ -158,11 +168,13 @@ def check_chain(
         parent, child = states[-2:]
         previous = root / f"full-{parent}"
         new = shutil.copytree(template, root / "new-parent")
-        launch(new, parent, power, False)
+        # A completely absent parent falls back to a fresh calculation.
+        log = launch(new, parent, power, True)
+        assert log.count("No parent angular shards found") == 1, log
         last = shards[-1]
         assert without_generation(previous / last) == without_generation(new / last)
         assert (previous / last).read_bytes() != (new / last).read_bytes()
-        for case, message in (("mixed", "inconsistent spin-angular shard"), ("missing", "cannot open input file")):
+        for case, message in (("mixed", "inconsistent spin-angular shard"), ("missing", "incomplete set of parent angular shards")):
             work = shutil.copytree(new, root / f"reject-{case}")
             (work / last).rename(work / f"{last}.part")
             if case == "mixed":

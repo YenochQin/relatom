@@ -1,10 +1,10 @@
 # `nucleus`
 
-在计算目录运行已安装的 `nucleus`，按提示每行输入一个数值。程序写出当前目录下的
+运行 `nucleus` 时从[单层配置](../../../manual/config.md)读取 `[nucleus]`。程序写出当前目录下的
 `nucleus.nml`，并保留已存在的同名文件。MPI 计算将文件放在相应程序读取核参数的目录，
 例如 `mcdhf_mpi` 和 `ci-solver_mpi` 使用的永久 I/O 目录。
 
-`[Input]` 列已确认的核参数，点核不列 Fermi 参数。只有 `nucleus.nml` 成功关闭后才显示 `[Output]`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+`[configurations]` 列已确认的核参数，点核不列 Fermi 参数。只有 `nucleus.nml` 成功关闭后才显示 `[Output]`。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ```fish
 nucleus
@@ -21,7 +21,7 @@ nucleus
 | `nuclear_magnetic_dipole_moment` | 核磁偶极矩，单位为核磁子 |
 | `nuclear_electric_quadrupole_moment` | 核电四极矩，单位 `b` |
 
-质量数 `A > 0` 时，程序要求输入正的 `a` 和 `c`。选择点核时，程序跳过这两个提示并写入 `0`。
+质量数 `A > 0` 时，程序要求输入正的 `a` 和 `c`。选择点核时，省略这两个字段，程序写入 `0`。
 两种核模型都单独读取核质量。核质量填 `0` 选择静止核。
 文件由名为 `&isodata` 的 Fortran NAMELIST 组成，字段可换序，名称大小写等价，点核可省略
 两个 Fermi 参数。其余字段须显式给出。完整示例见 [Suite 样例](../../../data/nucleus.nml)。

@@ -29,16 +29,13 @@ cmake --install build --component jj2lsj_omp
 显式 `-DGRASP_JJ2LSJ_OPENMP=OFF` 可关闭 OpenMP。
 已验证 Linux / GNU Fortran 16.2.1；其他编译器尚未验证。
 
-在计算输入目录中运行已安装的程序，例如：
+在计算目录准备 `relatom.toml`，在 `[jj2lsj]` 中指定混合来源。使用已安装的程序运行。
 
 ```fish
-OMP_NUM_THREADS=8 /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
+env OMP_NUM_THREADS=8 "$RELATOM_BIN_DIR/jj2lsj_omp" > jj2lsj.log
 ```
 
-`/path/to/relatom` 是需要替换的安装位置，不是新的输入格式。
-`OMP_NUM_THREADS=1` 使用保留的串行转换路径；也可设置 `JJ2LSJ_SERIAL=1`
-在不改变线程环境的情况下强制走串行路径，以便同一构建做对照。
-其他 `JJ2LSJ_SERIAL` 值按未启用处理。
+`OMP_NUM_THREADS=1` 将线程预算设为 1。也可以在表中设置 `serial = true` 强制串行调度。
 并行路径报告一次最大线程数，并逐块报告每批 LS 行数。
 不需要用 `mpirun` 启动此程序。
 

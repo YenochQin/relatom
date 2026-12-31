@@ -15,13 +15,16 @@ from pathlib import Path
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
-from rmcdhf.compare_rwfn import read_radial_stream
+from angular_scf_case import angular_case, estimate_command
 from compare_rangular_versions import generation_independent_hash
+from relatom_config import angular as angular_config
+from relatom_config import config
 from reuse_output import pair_counts
+from rmcdhf.compare_rwfn import read_radial_stream
 from spin_angular_compare import Dataset, compare
-from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 from test_angular_sparse_storage import angular_data_files, parse_file
-from test_rmcdhf_mcp_paths import ANSWERS, execute, make_basis
+from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
+from test_rmcdhf_mcp_paths import execute, make_basis
 from windowed_lbl import check_chain
 
 
@@ -52,7 +55,6 @@ def split(rcsfs: str, root: Path, descriptor: Path, header: Path, spaces: tuple[
 
 
 def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
-    os.environ.pop("RELATOM_ANGULAR_WINDOW_POWER", None)
     rcsfs = os.environ.get("RCSFS_TEST_CLI") or shutil.which("rcsfs")
     assert rcsfs, "set RCSFS_TEST_CLI to an rcsfs with csfs-split and match-csfs"
 
@@ -64,9 +66,9 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     def angular(work: Path, ranks: int, descriptor: Path, *options: str) -> str:
         work.mkdir()
         return execute(
-            command("spin-angular", ranks) + ["--csf-descriptors", str(descriptor), *options],
+            command("spin-angular", ranks) + list(options),
             work,
-            "case\n" + ("n\nn\n" if ranks else "y\n"),
+            angular_config(csf_descriptors=descriptor),
             name="angular",
         )
 
@@ -94,33 +96,26 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     assert "Reuse spin-angular" not in log
     assert angular_data_files(cold) == {cold / "case.spin-angular"}
     for option in ("--save-lbl-source", "--lbl-reuse"):
-        execute([*command("spin-angular", 0), option], cold, name="removed", failure="Removed LBL option")
+        execute([*command("spin-angular", 0), option], cold, name="removed", failure="Usage:")
     reference = Dataset(cold)
     for ranks in (1, 2):
         chain = shutil.copytree(layers, root / f"chain-{ranks}")
         program = command("spin-angular", ranks)
-        execute(program, chain, "as1\nn\nn\n", name="as1")
+        execute(program, chain, angular_config("as1"), name="as1")
         check_files(chain, ranks)
         if ranks == 1:
             shard = chain / "mpi_000.spin-angular"
             expected = shard.read_bytes()
-            for reply in ("s\n", "\n", "yes\n"):
-                execute(program, chain, "as1\nn\n" + reply, name="bad-choice", failure="Expected n or y for LBL reuse")
+            for value in ("yes", 1):
+                execute(program, chain, config("as1", "spin-angular", reuse=value),
+                        name="bad-choice", failure="spin-angular.reuse")
                 assert shard.read_bytes() == expected
-            # Redirect stdin inside the rank. Some MPI launchers do not forward EOF.
-            (chain / "missing-choice.in").write_text("as1\nn\n")
-            redirect = (
-                "import os, sys\n"
-                "with open('missing-choice.in', 'rb') as answers:\n"
-                "    os.dup2(answers.fileno(), 0)\n"
-                "os.execv(sys.argv[1], sys.argv[1:])\n"
-            )
-            rank_input = [*program[:-1], sys.executable, "-c", redirect, program[-1]]
-            execute(rank_input, chain, name="missing-choice", failure="Missing LBL reuse choice")
+            (chain / "relatom.toml").unlink()
+            execute(program, chain, name="missing-config", failure="relatom.toml")
             assert shard.read_bytes() == expected
         for layer in (2, 3):
             previous = sum(n * (n + 1) // 2 for n in Dataset(chain).ncfs)
-            answers = f"as{layer}\nn\ny\n"
+            settings = angular_config(f"as{layer}", reuse=True)
             if layer == 3 and ranks == 1:
                 broken = shutil.copytree(chain, root / "duplicate")
                 path = broken / "mpi_000.spin-angular"
@@ -128,12 +123,12 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
                     stream.seek(84)
                     stream.write(struct.pack("<i", 1))
                 payload = path.read_bytes()
-                execute(program, broken, answers, name="retired-order", failure="Global CSC is no longer supported")
+                execute(program, broken, settings, name="retired-order", failure="Global CSC is no longer supported")
                 assert path.read_bytes() == payload
             if layer == 2 and ranks == 2:
-                execute(command("spin-angular", 1), chain, answers, name="layout", failure="Incompatible rank")
-                execute(program, chain, "as3\nn\ny\n", name="skip", failure="Invalid LBL")
-            log = execute(program, chain, answers, name=f"as{layer}")
+                execute(command("spin-angular", 1), chain, settings, name="layout", failure="Incompatible rank")
+                execute(program, chain, angular_config("as3", reuse=True), name="skip", failure="Invalid LBL")
+            log = execute(program, chain, settings, name=f"as{layer}")
             check_files(chain, ranks)
             current = Dataset(chain)
             counts(log, previous, sum(n * (n + 1) // 2 for n in current.ncfs) - previous)
@@ -156,35 +151,34 @@ def run(root: Path, binaries: Path, mpiexec: str, numproc_flag: str) -> None:
     pool = root / "pool"
     make_basis(pool)
     split(rcsfs, pool, pool / "case_desc.parquet", pool / "case_header.toml", ("1s,2p", "2s,2p"))
-    estimate = command("wfn-estimator", 0)
     generator = command("spin-angular", 2)
     solver = command("mcdhf", 2)
-    execute(generator, pool, "lblold\nn\nn\n", name="parent")
-    execute(estimate, pool, "lblold\ny\n2\n*\n", name="estimate-old")
-    execute(solver, pool, ANSWERS.replace("case", "lblold"), name="solve-old")
+    execute(generator, pool, angular_config("lblold"), name="parent")
+    execute(estimate_command(binaries, pool, "lblold"), pool, name="estimate-old")
+    execute([*solver, "-c", "lblold-estimate.toml"], pool, name="solve-old")
     initial = read_radial_stream(pool / "lblold.initial.wfn")[1, -1]
     optimized = read_radial_stream(pool / "lblold.wfn")[1, -1]
     assert optimized.energy != initial.energy
-    execute(estimate, pool, "lblnew\ny\n1\nlblold.wfn\n1s\n2\n*\n", name="estimate-new")
+    execute(estimate_command(binaries, pool, "lblnew", previous="lblold.wfn"), pool, name="estimate-new")
     imported = read_radial_stream(pool / "lblnew.initial.wfn")[1, -1]
     assert imported.energy == optimized.energy
     assert len(imported.p) == len(optimized.p)
     for component in ("p", "q"):
-        def distance(source: tuple[float, ...]) -> float:
+        def distance(source: tuple[float, ...], component: str = component) -> float:
             return max(abs(x-y) for x, y in zip(getattr(imported, component), source))
         assert distance(getattr(optimized, component)) < distance(getattr(initial, component))
     outputs = []
-    for mode, answer in (("full", "n"), ("reuse", "y")):
+    for mode, reuse in (("full", False), ("reuse", True)):
         work = shutil.copytree(pool, root / mode)
-        log = execute(generator, work, f"lblnew\nn\n{answer}\n", name=mode)
-        if answer == "y":
+        log = execute(generator, work, angular_config("lblnew", reuse=reuse), name=mode)
+        if reuse:
             counts(log, 4, 7)
-        log = execute(solver, work, ANSWERS.replace("case", "lblnew"), name="solve-new")
+        log = execute([*solver, "-c", "lblnew-estimate.toml"], work, name="solve-new")
         assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
         outputs.append([(work / ("lblnew" + suffix)).read_bytes() for suffix in (".initial.wfn", ".mix", ".wfn")])
     assert outputs[0] == outputs[1], "changed fixed-iteration result after orbital transfer"
     check_chain(root / "window-scf", binaries, [mpiexec, numproc_flag, "2"], 2, pool, ["lblold", "lblnew"],
-                power=20, scf_answers=ANSWERS.replace("case", "lblnew"))
+                power=20, scf_config=angular_case("lblnew"))
 
 
 if __name__ == "__main__":

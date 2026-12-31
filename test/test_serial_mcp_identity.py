@@ -2,29 +2,37 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
-from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
+from pathlib import Path
 
+from angular_scf_case import angular_case, estimate_command
 from mixing_stream import read_stream
+from relatom_config import angular, check_report, diagnostic
 from test_angular_sparse_storage import angular_data_files
-from test_rmcdhf_mcp_paths import ANSWERS, check_energy_resets, density_environment, execute, make_basis
+from test_rmcdhf_mcp_paths import (
+    check_energy_resets,
+    density_environment,
+    execute,
+    make_basis,
+)
 
 
 def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     original, reordered = root / "original", root / "reordered"
     for folder in (original, reordered):
         make_basis(folder, reversed_order=(folder == reordered))
-        execute([str(binaries / "spin-angular")], folder, "case\ny\n", name="angular")
-    execute([str(binaries / "wfn-estimator")], original, "case\ny\n2\n*\n", name="orbitals")
+        execute([str(binaries / "spin-angular")], folder, angular(), name="angular")
+    execute(estimate_command(binaries, original), original, name="orbitals")
+    (original / "relatom.toml").write_text(angular_case(), encoding="utf-8")
     if probe:
         subprocess.run([probe], cwd=original, env=density_environment(budget="64"), check=True, timeout=30)
     command = [str(binaries / "mcdhf")]
     check_energy_resets(original, command)
     custom = shutil.copytree(original, root / "custom")
-    log = execute(command, original, ANSWERS, name="valid")
+    log = execute(command, original, name="valid")
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1", "2"], log
     assert "Self-consistent field did not converge within maximum_scf_iterations = 2" in log, log
     headings = [line for line in log.splitlines() if line.startswith("  Orb.")]
@@ -43,7 +51,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     assert log.count("  SCF result") == 1 and "Iteration limit reached" in log
     assert log.count("Weights of major contributors to ASF:") == 1
     assert log.count("Generalised occupation numbers:") == 1
-    assert re.findall(r"^Level 1 .*? +([12]) +([01][+-])$",log,re.M) == [("1","0+"),("2","1-")] * 3
+    assert re.findall(r"^Level 1 .*? +([12]) +([01][+-])$",log,re.MULTILINE) == [("1","0+"),("2","1-")] * 3
     assert log.count("    Constraints") == 2
     assert "Include Lagrange multipliers between:" not in log
     blocks = read_stream(original / "case.mix", original / "case_desc.parquet")
@@ -51,23 +59,24 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
     assert [f"{b.energies[0]:.9f}" for b in blocks] == ["-774.686229924", "-488.684316183"]
     saved = {name: (original / name).read_bytes() for name in ("case.mix", "case.wfn")}
 
-    # Walk both optional menus, keeping the same physics and orbital update order.
-    settings = "case\nn\nn\ny\nn\nn\nn\n" + ANSWERS.removeprefix("case\ny\n")
-    settings += "y\n" + "n\n" * 8 + "1\n"
-    options = execute(command, custom, settings, name="nondefault")
-    prompts = options.split("Change the default speed", 1)[1].split("[Self-consistent field iterations]", 1)[0]
-    assert all(len(line) <= 80 for line in prompts.splitlines()), prompts
-    assert re.search(r"Default speed of light \(atomic units\) = \S+\nRevise the speed of light\? \(y/n\)", prompts)
-    assert "Radial integration method 1 is used for subshells\n1s\n" in prompts, prompts
-    assert "Orthonormalization order?" in options
+    # Select the same non-default path explicitly, keeping the original
+    # energy, line-width, update-order and binary identity requirements.
+    settings = angular_case() + "default_settings=false\northogonalization_order=1\n"
+    (custom / "relatom.toml").write_text(settings, encoding="utf-8")
+    options = execute(command, custom, name="nondefault")
+    assert "Default settings?" not in options and "Orthonormalization order?" not in options
+    assert "working_tolerance" in options and "varied_orbitals" in options
+    assert re.findall(r"Iteration number\s+(\d+)", options) == ["1", "2"], options
+    check_report(options, settings, "mcdhf")
     assert all((custom / name).read_bytes() == data for name, data in saved.items())
 
     # Re-enter the same basis in each policy with a fresh trace file.
     baseline = None
     for name, mode, budget in (("default", None, None), ("direct", "direct", "64"), ("replay", "block", "0")):
         work = shutil.copytree(original, root / name)
-        log = execute([*command, "--spin-angular-verify"], work, ANSWERS, name="verify",
-                      environment=density_environment(mode, budget))
+        settings = angular_case() + (f'density_mode="{mode}"\n' if mode else "")
+        log = execute([str(diagnostic(command[0])), "--spin-angular-verify"], work, settings,
+                      name="verify", environment=density_environment(budget))
         assert ("group table to on-demand replay" in log) == (budget == "0")
         assert all((work / filename).read_bytes() == data for filename, data in saved.items())
         trace = (work / "case.spin-angular.bits").read_bytes()
@@ -76,7 +85,7 @@ def run(root: Path, binaries: Path, probe: Path | None = None) -> None:
         assert trace and trace == baseline
 
     def reject(folder: Path, message: str, location: str) -> None:
-        log = execute(command, folder, ANSWERS, name="rejected", failure=message)
+        log = execute(command, folder, name="rejected", failure=message)
         assert location in log and "Iteration number" not in log and "Enter the atomic state function indices" not in log, log
         assert all((folder / name).read_bytes() == data for name, data in saved.items())
 

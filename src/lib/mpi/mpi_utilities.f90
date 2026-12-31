@@ -7,7 +7,6 @@ module mpi_utilities
     private
     public :: initialize_mpi_runtime
     public :: start_mpi_application
-    public :: show_mpi_help_and_stop
     public :: initialize_mpi_runtime_with_status
     public :: finish_mpi_application
     public :: finalize_mpi_runtime
@@ -16,28 +15,6 @@ module mpi_utilities
     public :: reduce_mpi_real_max_to_root
     public :: allreduce_mpi_integer_sum
 contains
-
-    ! Command-line help needs a rank, but no timer, input files or work directories.
-    subroutine show_mpi_help_and_stop(lines)
-        use, intrinsic :: iso_fortran_env, only: output_unit
-        use mpi_f08, only: mpi_finalize, mpi_success
-        use mpi_state, only: mpi_rank, mpi_process_count, processor_name, processor_name_length
-        implicit none (type, external)
-
-        character(*), intent(in) :: lines(:)
-        integer :: line_index, mpi_return_code
-
-        call initialize_mpi_runtime(mpi_rank, mpi_process_count, processor_name, processor_name_length)
-        if (mpi_rank == 0) then
-            do line_index = 1, size(lines)
-                write (output_unit, "(a)") trim(lines(line_index))
-            end do
-            flush (output_unit)
-        end if
-        call mpi_finalize(mpi_return_code)
-        if (mpi_return_code /= mpi_success) error stop "MPI_Finalize failed"
-        stop
-    end subroutine show_mpi_help_and_stop
 
     ! Start MPI in the caller's directory. Rank zero reports inputs and outputs, and workers can silence stdout.
     subroutine start_mpi_application (rank, process_count, processor_name, processor_name_length, start_ticks, &
@@ -93,7 +70,7 @@ contains
 
     ! Start MPI and configure per-rank work paths. Rank zero reports host and path groups.
     subroutine initialize_mpi_runtime_with_status (rank, process_count, processor_name, processor_name_length, start_ticks, &
-        startup_directory, serial_io_directory, rank_scratch_root, program_name, banner, startup, input_files)
+        startup_directory, serial_io_directory, rank_scratch_root, program_name, banner, startup, input_files, config_app)
 
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: int64, output_unit
@@ -101,6 +78,7 @@ contains
         use program_banners, only: startup_description
         use terminal_output, only: write_line, startup_rule
         use run_timer, only: begin_run_timer
+        use mpi_application_config, only: load_mpi_config
         use mpi_work_paths, only: prepare_mpi_work_directories
 
         implicit none (type, external)
@@ -111,11 +89,14 @@ contains
         character(len=*), intent(out) :: processor_name
         character(len=*), intent(in) :: program_name
         character(len=*), intent(out) :: startup_directory, serial_io_directory, rank_scratch_root
+        character(*), optional, intent(in) :: config_app
         character(len=*), optional, intent(in) :: banner(:)
         type(startup_description), optional, intent(in) :: startup
         character(len=*), optional, intent(in) :: input_files(:)
 
         call initialize_mpi_runtime (rank, process_count, processor_name, processor_name_length)
+        ! Read in the launch directory before changing to rank scratch directories.
+        if (present(config_app)) call load_mpi_config(config_app)
         start_ticks = 0_int64
         if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup, &
             input_files=input_files, defer_rule=.true.)

@@ -19,10 +19,14 @@ add_library(jj2lsj_thread_kernels OBJECT ${jj2lsj_kernels})
 target_link_libraries_Fortran(jj2lsj_thread_kernels PRIVATE spin_angular core relatom_base)
 
 add_library(jj2lsj_conversion STATIC
+    jj2lsj_f_ranges.f90
+    jj2lsj_label_blocks.f90
+    jj2lsj_input.f90
+    jj2lsj_driver.f90
     jj2lsj_basis_blocks.f90
     jj2lsj_configurations.f90
     ls_jj_subshell_terms.f90
-    jj2lsj_profile.f90 jj2lsj_postprocessing.f90 jj2lsj_report.f90
+    jj2lsj_postprocessing.f90 jj2lsj_report.f90
     jj2lsj_unique_labels.f90 jj2lsj_f_index.f90
     read_mixing_blocks.f90
     ascii_digit_value.f90  orbital_letter_to_l.f90  pack_ls_subshell_label.f90

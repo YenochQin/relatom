@@ -6,6 +6,7 @@ add_executable(ci-solver
     read_ci_mixing_coefficients.f90
     read_ci_restart.f90
     multiply_restart_hamiltonian.f90
+    ci_block_solution.f90
     diagonalize_hamiltonian_block.f90
     tabulate_self_energy_integrals.f90
     load_csf_basis_data.f90
@@ -14,6 +15,7 @@ add_executable(ci-solver
     open_summary_file.f90
     write_input_summary.f90
     assemble_hamiltonian_block.f90
+    ci_assembly.f90
     assemble_ci_matrix.f90
     assemble_ci_matrix_from_restart.f90
     solve_hamiltonian_blocks.f90

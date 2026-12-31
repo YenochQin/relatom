@@ -71,17 +71,15 @@ contains
         call counts%staging%append_pair(scratch,counts%pairs,bra,ket,labels,coefficients)
     end subroutine emit_transition_pair
 
-    subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, print_details, &
+    subroutine sort_transition_angular_coefficients(counts, coefficient_scratch_unit, output, total, &
         initial_block_index, final_block_index, group_count, zero_labels, scatter_limit)
         use ieee_arithmetic, only: ieee_is_finite
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
-        use orbital_csf_basis, only: orbital_principal_n, orbital_symmetry_labels
+        use transition_group_output, only: append_group
         use map_merged_orbitals_interface, only: valid_transition_orbitals
         type(transition_block_counts), intent(inout) :: counts
         integer(int64), intent(out) :: total
         integer, intent(in) :: coefficient_scratch_unit, initial_block_index, final_block_index
         type(stream_writer), intent(inout) :: output
-        logical, intent(in) :: print_details
         integer, intent(out) :: group_count
         integer(int64), optional, intent(out) :: zero_labels
         integer(int64), optional, intent(in) :: scatter_limit
@@ -161,32 +159,14 @@ contains
 
         call output%append([initial_block_index,final_block_index,group_count])
         if (output%error%code /= 0 .or. total == 0) return
-        if (print_details) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,/,"  k"/," d  (rs)  Coefficients:"/,"  ab"/,/,/,&
-                &"    a     b          r         s  Coefficient"/)')
-        end if
         first = 1
         do a = 1, orbital_count
             do b = 1, orbital_count
                 last = groups(b,a)%limit
                 if (last == 0) cycle
                 if (groups(b,a)%cursor /= last) call reject("Incomplete group on scratch replay")
-                call output%append([a*orbital_index_radix+b,int(last-first+1)])
-                do position = first,last
-                    call output%append(bra_rows(position))
-                    call output%append(ket_rows(position))
-                    call output%append(weights(position))
-                end do
+                call append_group(output,a,b,bra_rows(first:last),ket_rows(first:last),weights(first:last))
                 if (output%error%code /= 0) return
-                if (print_details) then
-                    write (angular_debug_unit, '(2(2x,i2,a2))') orbital_principal_n(a),orbital_symmetry_labels(a), &
-                        orbital_principal_n(b),orbital_symmetry_labels(b)
-                    do position = first,last
-                        write (angular_debug_unit, '(14x,1i6,2x,1i6,2x,1es23.15e3)') &
-                            bra_rows(position),ket_rows(position),weights(position)
-                    end do
-                end if
                 first = last + 1
             end do
         end do

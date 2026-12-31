@@ -45,7 +45,7 @@ end program
             binary = work / "angular_cutoff"
             modules = args.module_directory.resolve().parent
             subprocess.run(
-                [args.compiler, "-std=f2018", "-fcheck=all", "-I" + str(modules / "core"),
+                [args.compiler, "-std=f2018", "-fcheck=all", "-I" + str(modules / "angular_runtime"),
                  "-I" + str(modules / "rangular_support"), "-I" + str(modules / "relatom_base"),
                  str(path), "-o", str(binary)],
                 check=True, cwd=work,

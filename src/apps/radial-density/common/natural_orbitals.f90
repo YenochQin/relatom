@@ -76,7 +76,7 @@ contains
             do eigenvector_index = 1,block_orbital_count
                 orbital_slot = maxloc(abs(density_eigenvectors(:,eigenvector_index)), dim=1)
                 if (ordered_eigenvector_indices(orbital_slot) /= 0) then
-                    diagonalization_error = "Two eigenvectors have the same dominant component; use --order=2"
+                    diagonalization_error = "Two eigenvectors have the same dominant component. Set order=2 in [radial-density]"
                     return
                 end if
                 ordered_eigenvector_indices(orbital_slot) = eigenvector_index

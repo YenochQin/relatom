@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
-
+from pathlib import Path
 
 STATE_SOURCES = (
     "lib/relatom_base/cal_constants.f90",
@@ -38,6 +37,7 @@ PROCEDURE_SOURCES = (
     "lib/relatom_base/input_error_handling.f90",
     "lib/relatom_base/calculation_file_units.f90",
     "lib/core/radial_node_count_settings.f90",
+    "lib/core/radial_extrema.f90",
     "lib/core/radial_node_count.f90",
     "lib/core/radial_quadrature_weights.f90",
     "lib/core/radial_quadrature.f90",
@@ -45,16 +45,23 @@ PROCEDURE_SOURCES = (
     "apps/wfn-estimator/initial_orbital_selection.f90",
     "apps/wfn-estimator/initial_orbital_source.f90",
     "apps/wfn-estimator/estimate_thomas_fermi_orbitals.f90",
-    "lib/relatom_base/debug_output_settings.f90",
     "lib/core/weighted_radial_overlap.f90",
+    "lib/core/orbital_samples.f90",
     "lib/core/radial_orbital_interpolation.f90",
     "lib/core/posix_services.f90",
+    "lib/core/memory_arithmetic.f90",
     "lib/core/memory_budget.f90",
     "lib/core/binary_stream_codec.f90",
     "lib/core/binary_stream_publish.f90",
+    "lib/core/binary_stream_io.f90",
+    "lib/core/binary_stream_channel.f90",
+    "lib/core/binary_stream_output.f90",
     "lib/core/binary_stream_writer.f90",
     "lib/core/radial_wavefunction_format.f90",
     "lib/core/radial_orbital_mapping.f90",
+    "lib/core/orbital_projection_steps.f90",
+    "lib/core/radial_orbital_orthogonalization.f90",
+    "lib/core/radial_input_operations.f90",
     "apps/wfn-estimator/estimate_from_saved_orbitals.f90",
     "lib/core/terminal_output.f90",
     "apps/wfn-estimator/write_initial_wavefunction_summary.f90",

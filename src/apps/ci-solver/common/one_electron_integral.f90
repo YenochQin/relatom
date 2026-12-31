@@ -15,7 +15,7 @@ contains
         use radial_integral_cache, only: grow_radial_integral_cache
         use coulomb_integral_table, only: first_coulomb_integral_lookup, coulomb_integral_indices, coulomb_integral_count, &
             coulomb_integral_capacity, coulomb_integral_values
-        use one_electron_radial_integral, only: integrate_one_electron_radial
+        use radial_operations, only: integrate_one_electron_radial
         implicit none (type, external)
 
         ! Arguments

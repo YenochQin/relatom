@@ -62,7 +62,7 @@ contains
         write(*,"(a,i0,a,i0,a,i0)") "f",n," records ",size(table),", missing keys ",misses
     end subroutine check_table
 
-    integer function linear(table, key, jj) result(position)
+    pure integer function linear(table, key, jj) result(position)
         type(ls_jj_me), intent(in) :: table(:)
         integer, intent(in) :: key(5), jj(5)
         integer :: i

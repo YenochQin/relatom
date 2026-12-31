@@ -101,8 +101,7 @@ contains
                     if((twice_phase_exponent/4)*4 /= twice_phase_exponent)reduced_cfp=-reduced_cfp
                 end if
             else
-                call evaluate_reduced_cfp_j_nine_halves(bra_term_index,two_bra_q,two_bra_term_j,ket_term_index,two_ket_q, &
-                    & two_ket_term_j,reduced_cfp)
+                call evaluate_reduced_cfp_j_nine_halves(bra_term_index, ket_term_index, reduced_cfp)
                 if(bra_term_index > ket_term_index) then
                     if(mod(two_bra_q+two_bra_term_j-two_ket_q-two_ket_term_j+two_orbital_j-1,4) /= 0) reduced_cfp=-reduced_cfp
                 end if

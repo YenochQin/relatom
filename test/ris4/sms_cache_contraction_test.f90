@@ -7,13 +7,14 @@ program sms_cache_contraction_test
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use selected_level_indices, only: active_level_count
     use eigenstate_expansions, only: csf_mixing_coefficients
-    use debug_output_settings, only: matrix_element_screening_cutoff, angular_debug_flags, angular_coefficient_debug_flag
+    use numeric_constants, only: property_cutoff
+    use sms_contraction, only: sms_pair_weights
     use log_factorial_table, only: initialize_log_factorial_table
     use open_isotope_shift_angular_cache_interface, only: two_body_cache_unit
     use isotope_fixed_groups, only: start_serial_groups, release_groups
     use isotope_shift_options, only: leading_sms_by_level, total_sms_by_level
     use open_isotope_shift_angular_cache_interface, only: create_angular_cache, reopen_angular_cache, next_sms_term
-    use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift
+    use calculate_specific_mass_shift_interface, only: calculate_specific_mass_shift,apply_rank_one
     use read_specific_mass_shift_interface, only: read_specific_mass_shift
     implicit none (type, external)
 
@@ -34,8 +35,6 @@ program sms_cache_contraction_test
     allocate(csf_mixing_coefficients(1))
     call start_serial_groups(1,0)
     csf_mixing_coefficients = 1.0_real64
-    angular_debug_flags = .false.
-    angular_coefficient_debug_flag = 0
     call initialize_log_factorial_table()
 
     ! Zero radial products suppress contraction but the angular cache must retain the term.
@@ -43,14 +42,13 @@ program sms_cache_contraction_test
     corrected = 0.0_real64
     leading_sms_by_level = 0.0_real64
     total_sms_by_level = 0.0_real64
-    matrix_element_screening_cutoff = 1.0e-10_real64
     call create_angular_cache("sms-test",2,two_body_cache_unit)
     call calculate_specific_mass_shift(1,v,corrected)
     call check(0.0_real64)
     call reopen_angular_cache("sms-test",2,two_body_cache_unit)
     if (.not. next_sms_term(two_body_cache_unit,column,row,coefficient,a,b,c,d)) error stop "missing exchange term"
     if (any([column,row,a,b,c,d] /= [1,1,1,2,2,1])) error stop "exchange labels"
-    if (.not. (coefficient < -matrix_element_screening_cutoff)) error stop "exchange sign"
+    if (.not. (coefficient < -property_cutoff)) error stop "exchange sign"
     close(two_body_cache_unit)
 
     ! Reuse the saved angular term with V12*V21 = 6 and (5*3+7*2)/2 = 14.5.
@@ -63,18 +61,18 @@ program sms_cache_contraction_test
     close(two_body_cache_unit,status="delete")
     call check(-coefficient)
 
-    ! Move the cutoff by one representable value either side of the actual |V^1|.
-    call check_cutoff(nearest(abs(coefficient),-1.0_real64),-coefficient)
-    call check_cutoff(abs(coefficient),0.0_real64)
-    call check_cutoff(nearest(abs(coefficient),1.0_real64),0.0_real64)
+    ! Probe both nearest neighbors and equality at the immutable production cutoff.
+    call check_cutoff(nearest(property_cutoff,-1.0_real64),0.0_real64)
+    call check_cutoff(property_cutoff,0.0_real64)
+    call check_cutoff(nearest(property_cutoff,1.0_real64),nearest(property_cutoff,1.0_real64))
     call release_groups()
 contains
-    subroutine check_cutoff(cutoff,expected)
-        real(real64), intent(in) :: cutoff,expected
-        matrix_element_screening_cutoff = cutoff
+    subroutine check_cutoff(magnitude,expected)
+        real(real64), intent(in) :: magnitude,expected
+        type(sms_pair_weights) :: pair
         leading_sms_by_level = 0.0_real64
         total_sms_by_level = 0.0_real64
-        call calculate_specific_mass_shift(0,v,corrected)
+        call apply_rank_one(pair,0,column,row,-magnitude,[a,b,c,d,1],v,corrected)
         call check(expected)
     end subroutine
 

@@ -17,6 +17,8 @@ contains
 end module
 
 program angular_cache_probe
+    use application_config, only: install_config
+    use iso_c_binding, only: nul => c_null_char
     use angular_cache_callbacks, only: clock,report
     use iso_fortran_env, only: int64, real64
     use angular_solver_input, only: angular_input
@@ -39,6 +41,12 @@ program angular_cache_probe
     logical :: rebuilt
     character(16) :: scenario
 
+    character(16) :: fixture_policy
+
+    call get_command_argument(2,fixture_policy)
+    if (fixture_policy=="direct") then
+        call install_config("mcdhf","density_mode"//nul//"direct"//nul)
+    end if
     call angular_input%open("case.spin-angular",0,1,2)
     orbital_count = 3
     is_orbital_fixed = .false.
@@ -78,7 +86,7 @@ program angular_cache_probe
             use contraction_budget, only: cache_requirements, measure_cache, apply_cache_grant
             use memory_settings, only: slurm_baseline
             type(cache_requirements) :: needs
-            call measure_cache(1,needs)
+            call measure_cache(needs)
             call apply_cache_grant(needs,slurm_baseline,"slurm_baseline")
             if (needs%demand /= 0 .or. cache_budget /= 0) error stop "explicit zero overridden"
             call prepare()
@@ -247,7 +255,7 @@ contains
         exchange_coefficient_capacity = 0
         y_potential_coefficient_capacity = 0
         call reset_density_epochs(parallel=.true.)
-        call measure_cache(1,needs)
+        call measure_cache(needs)
         if (needs%demand /= 300) error stop "default index demand"
         if (needs%table /= 120 .or. needs%workspace <= 0) error stop "cache sizes"
         do i = 1,size(grants)
@@ -269,7 +277,7 @@ contains
         call release_contractions()
         ! Exercise the production allocator with synthetic counts, without reading dummy groups.
         angular_input%file%blocks(1)%group_count = 5600000
-        call measure_cache(1,needs)
+        call measure_cache(needs)
         call apply_cache_grant(needs,unknown,"unknown_headroom")
         call allocate_group_storage(needs,labels,values,bounds,success,storage)
         if (success .or. cache_budget /= 0) error stop "unknown table allowance"

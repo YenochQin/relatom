@@ -27,7 +27,7 @@ contains
     end subroutine solve_inhomogeneous_origin
 
     ! Prepare the exchange and deferred-correction sources consumed by the inward and outward integrators.
-    subroutine build_radial_inhomogeneous_terms(orbital_index)
+    subroutine build_radial_inhomogeneous_terms()
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use radial_dirac_workspace, only: large_deferred_correction, small_deferred_correction
@@ -37,7 +37,6 @@ contains
         implicit none (type, external)
 
         ! Arguments
-        integer  :: orbital_index
 
         ! Local declarations
         integer :: penultimate_radial_index

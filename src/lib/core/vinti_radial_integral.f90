@@ -10,11 +10,9 @@ contains
     ! Use the larger final grid index of the two orbitals for both parts of the integral.
     real(real64) function vinti_radial_integral (first_orbital, second_orbital)
         ! Module dependencies
-        use debug_output_settings, only: angular_debug_unit, ensure_debug_output
         use, intrinsic :: iso_fortran_env, only: real64
-        use debug_output_settings, only: rmcdhf_debug_flags
         use radial_grid_state, only: radial_derivative_over_radius, transformed_grid_step
-        use orbital_csf_basis, only: orbital_kappa, orbital_principal_n, orbital_symmetry_labels
+        use orbital_csf_basis, only: orbital_kappa
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a, radial_workspace_b
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use radial_wavefunction_derivatives, only: differentiate_radial_wavefunctions
@@ -63,13 +61,5 @@ contains
         call integrate_radial_grid (inverse_radius_correction)
         vinti_radial_integral = derivative_integral - inverse_radius_correction
 
-        if (rmcdhf_debug_flags(6)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,"vinti_radial_integral: V (",1i2,1a2,",",1i2,1a2,") = ",es20.12e3)') &
-                orbital_principal_n(first_orbital), orbital_symmetry_labels(first_orbital), orbital_principal_n(second_orbital), &
-                & orbital_symmetry_labels(second_orbital), vinti_radial_integral
-        end if
-        return
-        return
     end function vinti_radial_integral
 end module vinti_radial_integral_interface

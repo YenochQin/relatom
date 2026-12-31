@@ -7,29 +7,27 @@ module angular_storage_check
     private
     public :: check_storage
     interface
-        subroutine storage_available(path,bytes,descriptors) bind(c,name="angular_storage_available")
+        subroutine storage_available(path,bytes) bind(c,name="angular_storage_available")
             import c_char,c_int64_t
             implicit none (type, external)
             character(kind=c_char), intent(in) :: path(*)
-            integer(c_int64_t), intent(out) :: bytes,descriptors
+            integer(c_int64_t), intent(out) :: bytes
         end subroutine
     end interface
 contains
-    subroutine check_storage(path,needed,files,block)
+    subroutine check_storage(path,needed,block)
         character(*), intent(in) :: path
         integer(int64), intent(in) :: needed
-        integer, intent(in) :: files,block
+        integer, intent(in) :: block
         character(128) :: message
-        integer(int64) :: free,descriptors
+        integer(int64) :: free
         integer :: slash
         if (needed < 0) call fail_file_io("Angular window",0,"Disk size overflow",block)
         slash = scan(path,"/",back=.true.)
-        call storage_available(path(:slash)//"."//c_null_char,free,descriptors)
+        call storage_available(path(:slash)//"."//c_null_char,free)
         if (free >= 0 .and. needed > free) then
             write(message,'(a,i0,a,i0)') "Disk bytes needed=",needed," available=",free
             call fail_file_io("Angular window",0,trim(message),block)
         end if
-        if (descriptors >= 0 .and. files > descriptors) &
-            call fail_file_io("Angular window",0,"Insufficient file descriptors",block)
     end subroutine
 end module angular_storage_check

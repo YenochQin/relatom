@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from check import input_text, run, vectors, write_nucleus
+from relatom_config import write_config
 from mixing_stream import Block, write_stream
 
 # Complete J=0..12 block dimensions and signed anchors from Evidence 0148.
@@ -67,9 +68,10 @@ def prepare(work: Path, occupation: int) -> None:
 
 def matrices(driver: Path, work: Path, occupation: int) -> list[Matrix]:
     prepare(work, occupation)
+    write_config(work, input_text("full"))
     result = subprocess.run(
         [driver, "--shell-keys"],
-        input=input_text("full"),
+        stdin=subprocess.DEVNULL,
         cwd=work,
         env=dict(os.environ, OMP_NUM_THREADS="1"),
         text=True,

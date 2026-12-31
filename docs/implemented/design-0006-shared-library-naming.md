@@ -73,7 +73,7 @@
 | `cteilsrk_C.f90` | `cteilsrk_c` | [`distributed_slater_integrals`](../../src/apps/ci-solver/common/distributed_slater_integrals.f90) | Distributed Slater integral cache and local entry count |
 | `cuto_C.f90` | `cuto_c` | [`transition_output_cutoff`](../../src/apps/transition/common/transition_output_cutoff.f90) | Cutoff for printing transition data |
 | `damp_C.f90` | `damp_c` | [`scf_damping_factors`](../../src/apps/mcdhf/common/scf_damping_factors.f90) | Orbital and mixing coefficient damping factors |
-| `debug_C.f90` | `debug_c` | [`debug_output_settings`](../../src/lib/relatom_base/debug_output_settings.f90) | Debug output switches and cutoff |
+| `debug_C.f90` | `debug_c` | [`debug_output_settings`](../../src/diagnostics/lib/relatom_base/debug_output_settings.f90) | Debug output switches and cutoff |
 | `decide_C.f90` | `decide_c` | [`hamiltonian_correction_flags`](../../src/apps/ci-solver/common/hamiltonian_correction_flags.f90) | Switches for Breit, QED, and mass-shift terms |
 | `def_C.f90` | `def_c` | [`atomic_calculation_state`](../../src/lib/relatom_base/atomic_calculation_state.f90) | Atomic system, unit conversions, and calculation parameters |
 | `default_C.f90` | `default_c` | [`calculation_input_defaults`](../../src/lib/relatom_base/calculation_input_defaults.f90) | Calculation defaults and dump/input flags |
@@ -122,7 +122,7 @@
 | `npar_C.f90` | `npar_c` | [`nuclear_model_parameters_state`](../../src/lib/relatom_base/nuclear_model_parameters_state.f90) | Parameters of the nuclear charge model |
 | `npar_C.f90` | `nsmdat_c` | [`isotope_properties`](../../src/lib/relatom_base/isotope_properties.f90) | Nuclear spin, moments, and isotope property factors |
 | `npot_C.f90` | `npot_c` | [`nuclear_potential_state`](../../src/lib/relatom_base/nuclear_potential_state.f90) | Nuclear Coulomb potential array and Fermi radius index |
-| `offd_C.f90` | `offd_c` | [`transition_off_diagonal_flags`](../../src/apps/transition/common/transition_off_diagonal_flags.f90) | Off-diagonal transition calculation switches |
+| `offd_C.f90` | `offd_c` | [`transition_multipoles`](../../src/apps/transition/common/transition_multipoles.f90) | Off-diagonal transition calculation switches |
 | `orb_C.f90` | `orb_c` | [`orbital_csf_basis`](../../src/lib/relatom_base/orbital_csf_basis.f90) | Orbital quantum numbers, energies, and CSF occupations |
 | `orba_C.f90` | `orba_c` | [`scf_orbital_order`](../../src/apps/mcdhf/common/scf_orbital_order.f90) | Orbital processing order during SCF |
 | `orbord_C.f90` | `orbord_c` | [`biorthogonal_orbital_order`](../../src/apps/biorthtransform/common/biorthogonal_orbital_order.f90) | Initial and final orbital ordering flags |

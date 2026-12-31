@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 from mixing_stream import Block, read_stream, write_stream
 from test_biorthogonal_states import ISOTOPE
+from relatom_config import ci as ci_config, config, diagnostic
 from test_lande_factors import DATA, Level, ls_input, match_levels, run
 from test_radiative_transitions import KAYSERS, C
 
@@ -159,12 +160,12 @@ def one_electron(work: Path, rhfs: Path, launcher: list[str]) -> None:
                 work,
                 rhfs,
                 launcher,
-                "y\ntest\nn\n",
+                config("test", "hyperfine", source="mcdhf"),
                 tag,
                 error="nonnegative nuclear spin",
             )
             continue
-        run(work, rhfs, launcher, "y\ntest\nn\n", tag)
+        run(work, rhfs, launcher, config("test", "hyperfine", source="mcdhf"), tag)
         result = read_report(work)
         assert result.diagonal.keys() == expected_a.keys()
         assert set(result.pairs) == {
@@ -248,23 +249,18 @@ def nickel(work: Path, rhfs: Path, rci: Path, launcher: list[str]) -> None:
     ):
         shutil.copyfile(DATA / name, work / name)
     golden = read_report(DATA, archived=True)
-    run(work, rhfs, launcher, "y\ntest\nn\n", "mcdhf")
+    run(work, rhfs, launcher, config("test", "hyperfine", source="mcdhf"), "mcdhf")
     mcdhf = read_report(work)
     compare(mcdhf, golden)
     check_f_energies(mcdhf, 1)
     descriptor = work / "test_desc.parquet"
     reference = read_stream(work / "test.mix", descriptor)
     # Same fixed-orbital Coulomb Hamiltonian, independently diagonalized by RCI.
-    answers = (
-        "y\ntest\n"
-        + ("n\n" if launcher else "")
-        + "n\n" * 6
-        + "1 2\n1\n1 2 3\n1\n1 2\n"
-    )
-    run(work, rci, launcher, answers, "rci")
+    settings = ci_config("test", levels=("1-2", "1", "1-3", "1", "1-2"))
+    run(work, rci, launcher, settings, "rci")
     path = work / "test.cimix"
     ci = read_stream(path, descriptor)
-    run(work, rhfs, launcher, "y\ntest\ny\n", "ci")
+    run(work, rhfs, launcher, config("test", "hyperfine", source="ci"), "ci")
     report = read_report(work, True)
     compare(align(report, reference, ci), golden)
     check_f_energies(report, 1)
@@ -279,7 +275,7 @@ def nickel(work: Path, rhfs: Path, rci: Path, launcher: list[str]) -> None:
         b.energies.reverse()
         b.roots.reverse()
     write_stream(path, 28, 16, ci, descriptor)
-    run(work, rhfs, launcher, "y\ntest\ny\n", "phase")
+    run(work, rhfs, launcher, config("test", "hyperfine", source="ci"), "phase")
     changed = read_report(work, True)
     k = (Level(4, 1, 3), Level(2, 1, 1), Fraction(1))
     assert report.matrix[k] != 0 and changed.matrix[k] == -report.matrix[k]
@@ -298,7 +294,8 @@ def main() -> None:
         if not launcher:
             debug = work / "debug"
             ls_input(debug)
-            run(debug, args.rhfs.resolve(), launcher, "n\ntest\nn\ny\n\ny\nn\nn\nn\nn\nn\nn\n", "debug")
+            run(debug, diagnostic(args.rhfs.resolve()), launcher,
+                config("test", "hyperfine", source="mcdhf", debug=["machine_constants"]), "debug")
             assert (debug / "hyperfine.dbg").stat().st_size > 0
             assert not (debug / "hyperfine.d").exists()
         one_electron(work / "ls", args.rhfs.resolve(), launcher)

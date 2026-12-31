@@ -10,25 +10,34 @@ add_library(rmcdhf_common STATIC
     fixed_orbital_flags.f90
     scf_occupations.f90
     scf_policy.f90
+    scf_config.f90
+    orbital_multiplier_fields.f90
     orbital_multiplier.f90
     correlation_orbital_flags.f90
     expected_orbital_nodes.f90
     orbital_inversion_flags.f90
     scf_orbital_order.f90
     scf_orthogonality_control.f90
+    scf_sweeps.f90
     scf_stopping.f90
-    radial_equation_defects.f90
     angular_reader_memory.f90
+    angular_window_scan.f90
     angular_window_operations.f90
+    scf_matrix_diagonal.f90
     angular_group_operations.f90
+    potential_index_data.f90
+    radial_potential_terms.f90
     potential_group_index.f90
-    potential_index_profile.f90
+    contraction_groups.f90
     angular_contractions.f90
+    contraction_requirements.f90
     contraction_budget.f90
     sparse_density.f90
-    angular_verification.f90
+    potential_cursor_base.f90
+    potential_channels.f90
+    orbital_potential_terms.f90
     angular_potential_replay.f90
-    serial_angular_profile.f90
+    multiplier_source.f90
     apply_lagrange_constraints.f90
     apply_off_diagonal_integrals.f90
     build_radial_inhomogeneous_terms.f90
@@ -37,6 +46,7 @@ add_library(rmcdhf_common STATIC
     ci_root_phase.f90
     clear_radial_inhomogeneous_terms.f90
     csf_density_matrix_element.f90
+    orbital_mixture.f90
     damp_orbital_update.f90
     direct_angular_coefficient.f90
     energy_outside_bounds.f90
@@ -46,27 +56,34 @@ add_library(rmcdhf_common STATIC
     exchange_angular_coefficient.f90
     find_least_consistent_orbital.f90
     finish_summary.f90
-    scf_phase_analysis.f90
-    scf_diagnostics.f90
-    scf_eta_decomposition.f90
-    scf_radial_assessment.f90
     scf_multiplier_pairs.f90
-    scf_snapshot.f90
+    scf_mixing_values.f90
+    scf_level_output.f90
     scf_iteration_output.f90
+    scf_issue_output.f90
+    scf_job.f90
     scf_report.f90
+    radial_tail_system.f90
     integrate_radial_inward.f90
     integrate_radial_outward.f90
+    scf_subspace.f90
+    scf_eigen_storage.f90
+    scf_hamiltonian.f90
     mcdhf_initial_basis.f90
     mcdhf_solver_memory.f90
+    kappa_projection.f90
     orthogonalize_same_kappa_orbitals.f90
-    print_radial_wavefunction.f90
     print_scf_results.f90
     rmcdhf_input_summary.f90
     rmcdhf_summary_file.f90
+    orbital_binding.f90
     solve_radial_eigenvalue.f90
+    radial_trial_steps.f90
     solve_radial_orbital.f90
+    radial_trial_state.f90
+    orbital_trial_selection.f90
     radial_trial_control.f90
-    scf_cycle_detection.f90
+    scf_damping_rules.f90
     scf_damping_control.f90
     update_trial_orbital_energy.f90
     write_csf_weights.f90

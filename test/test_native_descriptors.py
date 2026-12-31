@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
-from itertools import combinations, islice
 import os
 import shutil
 import subprocess
 import tempfile
+from itertools import combinations, islice
 from pathlib import Path
 
+from relatom_config import angular, write_config
 from test_csf_descriptors import Record, Shell, basic_blocks, write_fixture
 
 
@@ -52,10 +53,11 @@ def main() -> None:
             result.returncode == 0 and "PASS descriptor lifecycle" in result.stdout
         ), result.stdout + result.stderr
         text.unlink()
+        write_config(root, angular(csf_descriptors=parquet))
         result = subprocess.run(
-            [str(binaries / "spin-angular"), "--csf-descriptors", str(parquet)],
+            [str(binaries / "spin-angular")],
             cwd=root,
-            input="case\ny\n",
+            stdin=subprocess.DEVNULL,
             check=False,
             capture_output=True,
             text=True,
@@ -66,15 +68,17 @@ def main() -> None:
         assert (root / "case.spin-angular").read_bytes().startswith(b"ANG-CSFS")
         legacy_parquet = root / "csfs_descriptors.parquet"
         shutil.copyfile(parquet, legacy_parquet)
+        write_config(root, angular(csf_descriptors=legacy_parquet, header=header))
         rejected = subprocess.run(
-            [binaries / "spin-angular", "--csf-descriptors", str(legacy_parquet), "--header", str(header)],
-            cwd=root, input="case\ny\n", capture_output=True, text=True, check=False, timeout=30,
+            [binaries / "spin-angular"],
+            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=30,
         )
         assert rejected.returncode != 0 and "use a *_desc.parquet" in rejected.stderr, rejected
         shutil.copyfile(parquet, root / "case_descriptors.parquet")
         shutil.copyfile(header, root / "case_header.toml")
+        write_config(root, angular())
         rejected = subprocess.run(
-            [binaries / "spin-angular"], cwd=root, input="case\ny\n",
+            [binaries / "spin-angular"], cwd=root, stdin=subprocess.DEVNULL,
             capture_output=True, text=True, check=False, timeout=30,
         )
         assert rejected.returncode != 0 and "case_desc.parquet" in rejected.stderr, rejected
@@ -84,10 +88,11 @@ def main() -> None:
         )
         shutil.copyfile(root / "legacy" / "rcsf.inp", text)
         header.write_bytes(header.read_bytes() + b"\n")
+        write_config(root, angular(csf_descriptors=parquet))
         result = subprocess.run(
-            [str(binaries / "spin-angular"), "--csf-descriptors", str(parquet)],
+            [str(binaries / "spin-angular")],
             cwd=root,
-            input="case\ny\n",
+            stdin=subprocess.DEVNULL,
             check=False,
             capture_output=True,
             text=True,

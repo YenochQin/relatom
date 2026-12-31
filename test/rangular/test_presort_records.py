@@ -14,12 +14,13 @@ sys.path.insert(0, str(SUITE / "test"))
 sys.path.insert(0, str(SUITE / "scripts"))
 import analyze_angular_profile
 import verify_angular_records
+from relatom_config import angular, write_config
 from test_csf_descriptors import basic_blocks, write_fixture
 
 KEY = 215
 
 
-def run_command(command: list[str], directory: Path, answers: str, environment: dict[str, str] | None = None,
+def run_command(command: list[str], directory: Path, settings: str | None = None, environment: dict[str, str] | None = None,
                 timeout: int = 60) -> subprocess.CompletedProcess[str]:
     env = os.environ | {
         "MPI_TMP": str(directory),
@@ -31,8 +32,10 @@ def run_command(command: list[str], directory: Path, answers: str, environment: 
     }
     if environment:
         env |= environment
+    if settings is not None:
+        write_config(directory, settings)
     return subprocess.run(
-        command, cwd=directory, input=answers, text=True, capture_output=True, env=env, timeout=timeout, check=False
+        command, cwd=directory, stdin=subprocess.DEVNULL, text=True, capture_output=True, env=env, timeout=timeout, check=False
     )
 
 
@@ -58,17 +61,18 @@ def check_run(directory: Path, ranks: int, *, expect_equal: bool = True) -> dict
 
 
 def generate(root: Path, args: argparse.Namespace, name: str, ranks: int, descriptor: Path,
-             answers: str, *options: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+             restricted: bool, *options: str, cache: int = 0) -> tuple[subprocess.CompletedProcess[str], Path]:
     directory = root / name
     directory.mkdir()
     records = directory / "records.csv"
     if ranks == 0:
-        command = [str(args.serial), "--csf-descriptors", str(descriptor),
+        command = [str(args.serial),
                    "--presort-records", str(records), *options]
     else:
         command = [str(args.mpiexec), args.numproc_flag, str(ranks), str(args.mpi),
-                   "--csf-descriptors", str(descriptor), "--presort-records", str(records), *options]
-    result = run_command(command, directory, answers)
+                    "--presort-records", str(records), *options]
+    settings = {"reuse_cache_mib": cache} if cache else {}
+    result = run_command(command, directory, angular(zero_first=restricted, csf_descriptors=descriptor, **settings))
     return result, directory
 
 
@@ -79,15 +83,15 @@ def run(root: Path, args: argparse.Namespace) -> None:
     del header
 
     # Full interaction: T/V, closed-shell core contributions and all blocks.
-    result, directory = generate(root, args, "serial-full", 0, descriptor, "case\ny\n")
+    result, directory = generate(root, args, "serial-full", 0, descriptor, False)
     assert_complete(result)
     report = check_run(directory, 0)
     assert report["compared_records"] > 0
 
     # Serial in-generator CSF-pair cache reuse.
     result, directory = generate(
-        root, args, "serial-cache-reuse", 0, descriptor, "case\ny\n",
-        "--reuse-cache-mib", "8", "--reuse-stats", "reuse.csv",
+        root, args, "serial-cache-reuse", 0, descriptor, False,
+        "--reuse-stats", "reuse.csv", cache=8,
     )
     assert_complete(result)
     files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
@@ -102,10 +106,10 @@ def run(root: Path, args: argparse.Namespace) -> None:
         basic_blocks(), zero_order_counts=[1, 1, 1],
     )
     result, directory = generate(
-        root, args, "serial-first-order", 0, cutoff_descriptor, "case\nn\n1\n1\n1\n"
+        root, args, "serial-first-order", 0, cutoff_descriptor, True
     )
     assert_complete(result)
-    assert result.stdout.rindex("Enter active_csf_cutoffs") < result.stdout.index("[Input]")
+    assert "zero_first = true" in result.stdout and "Enter active_csf_cutoffs" not in result.stdout
     assert "  Summary           fort.24" in result.stdout and (directory / "fort.24").is_file()
     check_run(directory, 0)
 
@@ -113,7 +117,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         # MPI full interaction with one, two and four ranks, including empty rank/block partitions.
         for ranks in (1, 2, 4):
             result, directory = generate(
-                root, args, f"mpi-full-{ranks}", ranks, descriptor, "case\nn\nn\n"
+                root, args, f"mpi-full-{ranks}", ranks, descriptor, False
             )
             assert_complete(result)
             files = result.stdout.split("[Output]\n")[1].replace("\n" + " " * 20, "")
@@ -125,7 +129,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
 
         # MPI zero-first partition from the descriptor header.
         result, directory = generate(
-            root, args, "mpi-zero-first", 2, cutoff_descriptor, "case\ny\n"
+            root, args, "mpi-zero-first", 2, cutoff_descriptor, True
         )
         assert_complete(result)
         assert "  Summary           <scratch>/000/fort.24" in result.stdout
@@ -136,20 +140,27 @@ def run(root: Path, args: argparse.Namespace) -> None:
     timing_dir.mkdir()
     timing_file = timing_dir / "timings.csv"
     result = run_command(
-        [str(args.serial), "--csf-descriptors", str(descriptor), "--timings", str(timing_file),
-         "--timing-detail"], timing_dir, "case\ny\n",
+        [str(args.serial),  "--timings", str(timing_file),
+         "--timing-detail"], timing_dir, angular(csf_descriptors=descriptor),
     )
     assert_complete(result)
     generation = analyze_angular_profile.generation_report([timing_file])
     assert generation["breakdown"]["pair_filtering_and_kernels_and_staging"]["status"] == "detailed"
     assert generation["missing_stages"] == [], generation
     if args.mpi is not None:
+        conflict = root / "mpi-expanded-conflict"
+        conflict.mkdir()
+        rejected = run_command(
+            [str(args.mpi), "--timings", "events", "--presort-records", "events.csv"], conflict, angular(csf_descriptors=descriptor),
+        )
+        assert rejected.returncode and "separate filename" in rejected.stderr, rejected
+        assert {p.name for p in conflict.iterdir()} == {"relatom.toml"}
         mpi_timing_dir = root / "mpi-timing"
         mpi_timing_dir.mkdir()
         timing_prefix = mpi_timing_dir / "timings.csv"
         result = run_command(
-            [str(args.mpiexec), args.numproc_flag, "2", str(args.mpi), "--csf-descriptors", str(descriptor),
-             "--timings", str(timing_prefix), "--timing-detail"], mpi_timing_dir, "case\nn\nn\n",
+            [str(args.mpiexec), args.numproc_flag, "2", str(args.mpi),
+             "--timings", str(timing_prefix), "--timing-detail"], mpi_timing_dir, angular(csf_descriptors=descriptor),
         )
         assert_complete(result)
         timing_files = [mpi_timing_dir / f"timings.rank{rank:03d}.csv" for rank in range(2)]
@@ -160,31 +171,31 @@ def run(root: Path, args: argparse.Namespace) -> None:
     failed_timing = root / "detail-only"
     failed_timing.mkdir()
     result = run_command(
-        [str(args.serial), "--csf-descriptors", str(descriptor), "--timing-detail"],
-        failed_timing, "case\ny\n",
+        [str(args.serial),  "--timing-detail"],
+        failed_timing, angular(csf_descriptors=descriptor),
     )
     assert result.returncode != 0 and "requires --timings" in result.stderr
 
     # Presort records cannot overwrite an existing file or use a reserved output name.
-    result, directory = generate(root, args, "serial-existing", 0, descriptor, "case\ny\n")
+    result, directory = generate(root, args, "serial-existing", 0, descriptor, False)
     assert_complete(result)
     existing = directory / "records.csv"
     original = existing.read_bytes()
     result = run_command(
-        [str(args.serial), "--csf-descriptors", str(descriptor), "--presort-records", str(existing)],
-        directory, "case\ny\n",
+        [str(args.serial),  "--presort-records", str(existing)],
+        directory, angular(csf_descriptors=descriptor),
     )
     assert result.returncode != 0
     assert original == existing.read_bytes()
     result = run_command(
-        [str(args.serial), "--csf-descriptors", str(descriptor), "--presort-records", "case.spin-angular"],
-        directory, "case\ny\n",
+        [str(args.serial),  "--presort-records", "case.spin-angular"],
+        directory, angular(csf_descriptors=descriptor),
     )
     assert result.returncode != 0
     result = run_command(
         [str(args.serial), "--presort-records", str(root / "a.csv"),
          "--presort-records", str(root / "b.csv")],
-        directory, "case\ny\n",
+        directory, angular(csf_descriptors=descriptor),
     )
     assert result.returncode != 0 and not (root / "a.csv").exists() and not (root / "b.csv").exists()
 

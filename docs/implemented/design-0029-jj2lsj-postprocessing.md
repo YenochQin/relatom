@@ -11,22 +11,20 @@
 默认在转换结束后对各 ASF 的 LS 系数进行稳定排序，多个 ASF 可并行排序。
 只有一个 ASF 或没有 OpenMP 时自动顺序执行。`OMP_NUM_THREADS` 控制线程预算。
 
+在已有 `relatom.toml` 的输入目录使用独立诊断程序。
+
 ```fish
-# 在已有输入目录运行；替换安装路径和问答文件。
-OMP_NUM_THREADS=8 OMP_DYNAMIC=FALSE JJ2LSJ_PROFILE=1 \
-    /path/to/relatom/bin/jj2lsj_omp < jj2lsj.inp > jj2lsj.log
+env OMP_NUM_THREADS=8 OMP_DYNAMIC=FALSE JJ2LSJ_PROFILE=1 \
+    "$RELATOM_BIN_DIR/diagnostics/jj2lsj_omp_diag" > jj2lsj.log
 ```
 
-`JJ2LSJ_PROFILE=1` 在当前目录写出 `S.mcdhf.lsj.profile.csv` 或 `S.ci.lsj.profile.csv`，
-其中 `S` 为输入的状态名。重复转换同一状态和来源时会覆盖对应的计时文件。默认关闭计时。
+此命令按来源写出 `S.mcdhf.lsj.profile.csv` 或 `S.ci.lsj.profile.csv`。`S` 为输入状态名。重复转换同一状态和来源时会覆盖对应的计时文件。诊断程序默认关闭计时。
 
-`JJ2LSJ_POST_SERIAL=1` 仅让新排序按 ASF 顺序执行，可用于隔离排序并发的影响；
-`JJ2LSJ_SERIAL=1` 同时关闭转换和排序的并发。两种模式都使用新的稳定归并排序，
-不是恢复旧的二次复杂度插入排序。与旧算法对照应使用改动前的可执行文件。
+`[jj2lsj]` 的 `post_serial = true` 仅让排序按 ASF 顺序执行，`serial = true` 同时关闭转换和排序的并发。两种模式均使用稳定归并排序。
 
 ## 计时内容及解释
 
-计时模块为 [jj2lsj_profile.f90](../../src/apps/jj2lsj/jj2lsj_profile.f90)，使用 `SYSTEM_CLOCK`。
+计时模块为 [jj2lsj_profile.f90](../../src/diagnostics/apps/jj2lsj/jj2lsj_profile.f90)，使用 `SYSTEM_CLOCK`。
 CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不适用。
 能级编号为输入 mixing 数据中的全局编号。`total` 包括交互等待，应使用固定问答文件做性能对照。
 

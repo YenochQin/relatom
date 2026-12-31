@@ -1,10 +1,10 @@
 ! Combine two ISOTOPE state reports and nuclear data into a line isotope shift.
 program isotope_line_shift_main
+    use application_config, only: load_config, cfg_text, cfg_flag, cfg_real, cfg_item, cfg_source
     use terminal_output, only: startup_rule
-    use run_report, only: terminal_report, stage_input, stage_output
-    use input_error_handling, only: flush_answer_prompt, fail_input_answer
+    use run_report, only: terminal_report, stage_input, stage_configurations, stage_output
     ! Module dependencies
-    use calculation_state_files, only: state_name_length, state_pair_output_path, read_state_pair, &
+    use calculation_state_files, only: state_name_length, state_pair_output_path, &
         isotope_shift_report_path, lsj_label_path
     use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -14,16 +14,17 @@ program isotope_line_shift_main
     use program_banners, only: isotope_line_shift_startup
     implicit none (type, external)
     type(terminal_report) :: report
-    integer :: isotope_shift_output_unit, input_status, close_status
+    integer :: isotope_shift_output_unit, close_status
     character(512) :: close_message
     integer(int64) :: start_clock_count
-    integer :: first_level_index,second_level_index,first_lsj_index,second_lsj_index,use_lsj_labels,max_label_length, &
+    integer :: first_level_index,second_level_index,first_lsj_index,second_lsj_index,max_label_length, &
         first_label_width,second_label_width
     integer :: radial_moment_index
     integer :: first_state_level_count,second_state_level_count,first_lsj_count,second_lsj_count,first_level_numbers(500), &
         second_level_numbers(500),first_lsj_level_numbers(500), &
         & second_lsj_level_numbers(500)
-    integer :: use_relativistic_mass_terms,has_fitted_field_factors
+    logical :: use_relativistic_mass_terms, has_fitted_field_factors, use_radial_moments
+    logical :: from_ci, use_lsj_labels
 
     real(real64) :: first_energies_hartree(500),first_nms_factors(500),first_sms_factors(500),first_mass_factors(500), &
         first_field_data(6,500),first_linear_field_factors(500),first_quadratic_field_factors(500)
@@ -53,8 +54,7 @@ program isotope_line_shift_main
     character(len=11) :: first_level_symmetries(500),second_level_symmetries(500)
     character(len=4) :: report_mode,first_lsj_j_text(500),second_lsj_j_text(500)
     character(len=3) :: output_unit_name
-    character(len=1) :: default_settings_choice,ci_source_choice,relativistic_mass_choice,fitted_factors_choice, &
-        radial_moment_model_choice,first_lsj_parities(500),second_lsj_parities(500)
+    character(len=1) :: first_lsj_parities(500),second_lsj_parities(500)
     character(len=200) :: first_lsj_labels(500),second_lsj_labels(500),first_level_label,second_level_label
     character(len=200) :: mass_heading_ghz,mass_heading_mhz,mass_heading_mev
     character(len=200) :: mass_lsj_heading_ghz,mass_lsj_heading_mhz,mass_lsj_heading_mev
@@ -119,7 +119,6 @@ program isotope_line_shift_main
     shift_heading_mev = '(1X,"Upper level",5X,"Lower level",5X,"Energy (cm-1)",6X,"MS (meV)",9X,"FS (meV)",10X,"IS (meV)")'
     shift_lsj_heading_mev = '(1X,a,5X,a,5X,"Energy (cm-1)",6X,"MS (meV)",9X,"FS (meV)",10X,"IS (meV)")'
 
-
     mass_row_format = "(i4,a13,i3,a12,f12.2,4es18.7e3)"
     mass_lsj_row_format = "(a,a10,a,a10,f12.2,4es18.7e3)"
     moment_row_format = "(i4,a13,i3,a12,f12.2,4es18.7e3)"
@@ -137,61 +136,35 @@ program isotope_line_shift_main
 
     write (output_unit, "(a)") "Output file: <upper>.<lower>.fi or <upper>.<lower>.cifi", startup_rule
 
+    call load_config("isotope-line-shift")
     ! Read the requested units and options.
     write(output_unit,*)
-    call read_choice("Default settings (y/n)?:", default_settings_choice, ["y","n"])
-    call read_state_pair(first_state_name, second_state_name, roles=[character(11) :: "Upper state", "Lower state"])
-    call read_choice("Resulting isotope shifts from CI calculations (y/n)?:", ci_source_choice, ["y","n"])
-    call read_choice("Have electronic factors been calculated (y/n)?:", fitted_factors_choice, ["y","n"])
-
-    radial_moment_model_choice = "n"
-    if (default_settings_choice == "y") then
-        report_mode = "both"
-        output_unit_name = "GHz"
-        relativistic_mass_choice = "y"
-    else
-        call read_choice("Compute IS parameters (para), IS energies (ener) or both (both)?:", &
-            report_mode, ["para","ener","both"])
-        call read_choice("Units (GHz, MHz or meV)?:", output_unit_name, ["GHz","MHz","meV"])
-        call read_choice("Use relativistically corrected mass shift parameters (y/n)?:", relativistic_mass_choice, ["y","n"])
-        if (report_mode /= "para") call read_choice("Use sophisticated model for radial moments (y/n)?:", &
-            radial_moment_model_choice, ["y","n"])
-    end if
-
+    first_state_name = cfg_text("conf")
+    second_state_name = cfg_text("lower_state")
+    from_ci = cfg_source()
+    has_fitted_field_factors = cfg_flag("fitted_factors")
+    report_mode = cfg_text("report_mode","both")
+    output_unit_name = cfg_text("units","GHz")
+    use_relativistic_mass_terms = cfg_flag("relativistic_mass",.true.)
+    use_radial_moments = cfg_flag("radial_moments")
     if ((report_mode=="ener").or.(report_mode=="both")) then
-        if(radial_moment_model_choice=="y") then
-            write(output_unit,*) "Data for isotope 1"
-            write(output_unit,*) "Enter mass(amu),rms radius, t, omega, b20, b40: "
-            call flush_answer_prompt()
-            read(*,*,iostat=input_status) &
-                isotope_1_mass_u,isotope_1_rms_radius_fm,isotope_1_skin_thickness_fm,isotope_1_fermi_omega, &
-                isotope_1_beta20,isotope_1_beta40
-            if (input_status /= 0) call fail_input_answer(input_status, "isotope 1 mass and parameters")
-            write (output_unit, "(a)") ""
-            write(output_unit,*) "Data for isotope 2"
-            write(output_unit,*) "Enter mass(amu),rms radius, t, omega, b20, b40: "
-            call flush_answer_prompt()
-            read(*,*,iostat=input_status) &
-                isotope_2_mass_u,isotope_2_rms_radius_fm,isotope_2_skin_thickness_fm,isotope_2_fermi_omega, &
-                isotope_2_beta20,isotope_2_beta40
-            if (input_status /= 0) call fail_input_answer(input_status, "isotope 2 mass and parameters")
-            write (output_unit, "(a)") ""
-        else if(radial_moment_model_choice=="n") then
-            write(output_unit,*) "Mass of isotope 1 (in amu)?: "
-            call flush_answer_prompt()
-            read(*,*,iostat=input_status) isotope_1_mass_u
-            if (input_status /= 0) call fail_input_answer(input_status, "isotope 1 mass and parameters")
-            write (output_unit, "(a)") ""
-            write(output_unit,*) "Mass of isotope 2 (in amu)?: "
-            call flush_answer_prompt()
-            read(*,*,iostat=input_status) isotope_2_mass_u
-            if (input_status /= 0) call fail_input_answer(input_status, "isotope 2 mass and parameters")
-            write (output_unit, "(a)") ""
-            write(output_unit,*) "d<r^2> (isotope 1 - isotope 2) (in fm^2)?: "
-            call flush_answer_prompt()
-            read(*,*,iostat=input_status) input_delta_r2_fm2
-            if (input_status /= 0) call fail_input_answer(input_status, "isotope radius difference")
-            write (output_unit, "(a)") ""
+        if(use_radial_moments) then
+            isotope_1_mass_u = cfg_real(cfg_item("isotope_1",1))
+            isotope_1_rms_radius_fm = cfg_real(cfg_item("isotope_1",2))
+            isotope_1_skin_thickness_fm = cfg_real(cfg_item("isotope_1",3))
+            isotope_1_fermi_omega = cfg_real(cfg_item("isotope_1",4))
+            isotope_1_beta20 = cfg_real(cfg_item("isotope_1",5))
+            isotope_1_beta40 = cfg_real(cfg_item("isotope_1",6))
+            isotope_2_mass_u = cfg_real(cfg_item("isotope_2",1))
+            isotope_2_rms_radius_fm = cfg_real(cfg_item("isotope_2",2))
+            isotope_2_skin_thickness_fm = cfg_real(cfg_item("isotope_2",3))
+            isotope_2_fermi_omega = cfg_real(cfg_item("isotope_2",4))
+            isotope_2_beta20 = cfg_real(cfg_item("isotope_2",5))
+            isotope_2_beta40 = cfg_real(cfg_item("isotope_2",6))
+        else
+            isotope_1_mass_u = cfg_real("mass_1_u")
+            isotope_2_mass_u = cfg_real("mass_2_u")
+            input_delta_r2_fm2 = cfg_real("delta_r2_fm2")
             ordered_delta_r2_fm2 = input_delta_r2_fm2
             if (isotope_1_mass_u < isotope_2_mass_u) ordered_delta_r2_fm2 = -input_delta_r2_fm2
         end if
@@ -202,68 +175,26 @@ program isotope_line_shift_main
 
     ! Resolve the two state reports and the transition output path.
 
-    first_lsj_path = lsj_label_path(first_state_name, ci_source_choice == "y")
-    second_lsj_path = lsj_label_path(second_state_name, ci_source_choice == "y")
-    first_isotope_report_path = isotope_shift_report_path(first_state_name, ci_source_choice == "y")
-    second_isotope_report_path = isotope_shift_report_path(second_state_name, ci_source_choice == "y")
-    if(ci_source_choice=="y") then
+    first_lsj_path = lsj_label_path(first_state_name, from_ci)
+    second_lsj_path = lsj_label_path(second_state_name, from_ci)
+    first_isotope_report_path = isotope_shift_report_path(first_state_name, from_ci)
+    second_isotope_report_path = isotope_shift_report_path(second_state_name, from_ci)
+    if(from_ci) then
         line_shift_report_path = state_pair_output_path(first_state_name, second_state_name, ".cifi")
     else
         line_shift_report_path = state_pair_output_path(first_state_name, second_state_name, ".fi")
     end if
 
-    ! Select the output units and the supported field-shift terms.
-
-    if(relativistic_mass_choice=="y") then
-        use_relativistic_mass_terms = 1
-    else
-        use_relativistic_mass_terms = 0
-    end if
-
-    if(fitted_factors_choice=="y") then
-        has_fitted_field_factors = 1
-    else
-        has_fitted_field_factors = 0
-    end if
-
     ! Load the electronic factors for each state.
 
-    use_lsj_labels = 0
+    use_lsj_labels = .false.
     first_lsj_count = 0
     second_lsj_count = 0
     inquire(file=first_lsj_path, exist=first_lsj_exists)
     inquire(file=second_lsj_path, exist=second_lsj_exists)
-    call report%stage(stage_input)
-    call report%field("Upper report", first_isotope_report_path)
-    call report%field("Lower report", second_isotope_report_path)
-    call report%field("Mixing source", merge("CI   ", "MCDHF", ci_source_choice == "y"))
-    call report%field("Report mode", report_mode)
-    call report%field("Units", output_unit_name)
-    call report%field("Fitted factors", merge("Yes", "No ", has_fitted_field_factors == 1))
-    call report%field("Relativistic MS", merge("Yes", "No ", use_relativistic_mass_terms == 1))
-    if (report_mode /= "para") then
-        call input_value("Mass 1 (u)", isotope_1_mass_u)
-        call input_value("Mass 2 (u)", isotope_2_mass_u)
-        if (radial_moment_model_choice == "y") then
-            call report%field("Radial moments", "Nuclear model")
-            call input_value("RMS 1 (fm)", isotope_1_rms_radius_fm)
-            call input_value("RMS 2 (fm)", isotope_2_rms_radius_fm)
-            call input_value("t 1 (fm)", isotope_1_skin_thickness_fm)
-            call input_value("t 2 (fm)", isotope_2_skin_thickness_fm)
-            call input_value("Omega 1", isotope_1_fermi_omega)
-            call input_value("Omega 2", isotope_2_fermi_omega)
-            call input_value("Beta20 1", isotope_1_beta20)
-            call input_value("Beta20 2", isotope_2_beta20)
-            call input_value("Beta40 1", isotope_1_beta40)
-            call input_value("Beta40 2", isotope_2_beta40)
-        else
-            call input_value("d<r^2> (fm^2)", input_delta_r2_fm2)
-        end if
-    end if
+    call report%stage(stage_configurations)
     if(first_lsj_exists.and.second_lsj_exists) then
-        call report%field("Upper LSJ", first_lsj_path)
-        call report%field("Lower LSJ", second_lsj_path)
-        use_lsj_labels = 1
+        use_lsj_labels = .true.
         call read_lsj_report(first_lsj_path,first_lsj_count,first_lsj_level_numbers,first_lsj_j_text,first_lsj_parities, &
             first_lsj_labels,first_label_width)
         call read_lsj_report(second_lsj_path,second_lsj_count,second_lsj_level_numbers,second_lsj_j_text,second_lsj_parities, &
@@ -287,7 +218,7 @@ program isotope_line_shift_main
     ! Write the nuclear input data to the report.
     if(report_mode/="para") then
         write(isotope_shift_output_unit,"(a)") " INPUT ISOTOPE DATA"
-        if(radial_moment_model_choice=="n") then
+        if(.not.use_radial_moments) then
             write(isotope_shift_output_unit,"(a22,f10.6,a)") " Mass of isotope 1: ",isotope_1_mass_u," amu"
             write(isotope_shift_output_unit,"(a22,f10.6,a)") " Mass of isotope 2: ",isotope_2_mass_u," amu"
             write(isotope_shift_output_unit,"(a22,f10.6,a)") " d<r^2>: ",input_delta_r2_fm2," fm^2"
@@ -303,7 +234,7 @@ program isotope_line_shift_main
     end if
     write(isotope_shift_output_unit,*)
 
-    if(has_fitted_field_factors==1) then
+    if(has_fitted_field_factors) then
         first_linear_field_factors(:first_state_level_count) = first_field_data(5,:first_state_level_count)
         second_linear_field_factors(:second_state_level_count) = second_field_data(5,:second_state_level_count)
         first_quadratic_field_factors(:first_state_level_count) = first_field_data(6,:first_state_level_count)
@@ -331,12 +262,11 @@ program isotope_line_shift_main
         second_quadratic_field_factors(:second_state_level_count) = 0.0_real64
     end if
 
-    if(radial_moment_model_choice=="y") then
+    if(use_radial_moments) then
         call fermi_nuclear_distribution(isotope_1_rms_radius_fm,isotope_1_skin_thickness_fm,isotope_1_fermi_omega, &
             isotope_1_beta20,isotope_1_beta40,0, isotope_1_radial_moments)
         call fermi_nuclear_distribution(isotope_2_rms_radius_fm,isotope_2_skin_thickness_fm,isotope_2_fermi_omega, &
             isotope_2_beta20,isotope_2_beta40,0, isotope_2_radial_moments)
-
 
         first_radial_field_shifts(:) = 0.0_real64
         do first_level_index=1,first_state_level_count
@@ -383,7 +313,7 @@ program isotope_line_shift_main
         write(isotope_shift_output_unit,*)
         if(output_unit_name=="GHz") then
             nms_scaling_factor = 29.9792458_real64/1822.888485_real64
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_ghz)
             else
                 write(isotope_shift_output_unit,mass_lsj_heading_ghz) upper_level_heading(1:max_label_length+8), &
@@ -391,7 +321,7 @@ program isotope_line_shift_main
             end if
         else if(output_unit_name=="MHz") then
             nms_scaling_factor = 29979.2458_real64/1822.888485_real64
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_mhz)
             else
                 write(isotope_shift_output_unit,mass_lsj_heading_mhz) upper_level_heading(1:max_label_length+8), &
@@ -399,7 +329,7 @@ program isotope_line_shift_main
             end if
         else if(output_unit_name=="meV") then
             nms_scaling_factor = 0.12398419739_real64/1822.888485_real64
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_mev)
             else
                 write(isotope_shift_output_unit,mass_lsj_heading_mev) upper_level_heading(1:max_label_length+8), &
@@ -428,7 +358,7 @@ program isotope_line_shift_main
                         second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
                     scaling_law_nms = -1.0_real64*line_wavenumber_cm*nms_scaling_factor
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,mass_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))), &
@@ -446,7 +376,7 @@ program isotope_line_shift_main
                                     first_mass_factors(first_level_index)-second_mass_factors(second_level_index)
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,mass_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))), &
@@ -469,7 +399,7 @@ program isotope_line_shift_main
                         first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
                     scaling_law_nms = -1.0_real64*line_wavenumber_cm*nms_scaling_factor
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,mass_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))), &
@@ -487,7 +417,7 @@ program isotope_line_shift_main
                                     second_mass_factors(second_level_index)-first_mass_factors(first_level_index)
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,mass_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))), &
@@ -512,21 +442,21 @@ program isotope_line_shift_main
         write(isotope_shift_output_unit,*) "LINE FIELD SHIFT PARAMETERS"
         write(isotope_shift_output_unit,*)
         if(output_unit_name=="GHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,moment_heading_ghz)
             else
                 write(isotope_shift_output_unit,moment_lsj_heading_ghz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="MHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,moment_heading_mhz)
             else
                 write(isotope_shift_output_unit,moment_lsj_heading_mhz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="meV") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,moment_heading_mev)
             else
                 write(isotope_shift_output_unit,moment_lsj_heading_mev) upper_level_heading(1:max_label_length+8), &
@@ -568,7 +498,7 @@ program isotope_line_shift_main
                     moment_linearity_per_mille = linearity_discrepancy(line_f0,line_f2,reference_f0,reference_f2)
 
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,moment_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))), &
@@ -581,7 +511,7 @@ program isotope_line_shift_main
                                     line_f4,line_f6
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,moment_linearity_row_format) first_level_numbers &
                                 (first_level_index), adjustl(trim(first_level_symmetries(first_level_index))), &
                                 second_level_numbers(second_level_index), &
@@ -613,7 +543,7 @@ program isotope_line_shift_main
                     moment_linearity_per_mille = linearity_discrepancy(line_f0,line_f2,reference_f0,reference_f2)
 
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,moment_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))), &
@@ -626,7 +556,7 @@ program isotope_line_shift_main
                                     line_f4,line_f6
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,moment_linearity_row_format) second_level_numbers &
                                 (second_level_index), adjustl(trim(second_level_symmetries(second_level_index))), &
                                 first_level_numbers(first_level_index), &
@@ -647,21 +577,21 @@ program isotope_line_shift_main
 
         write(isotope_shift_output_unit,*)
         if(output_unit_name=="GHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,corrected_heading_ghz)
             else
                 write(isotope_shift_output_unit,corrected_lsj_heading_ghz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="MHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,corrected_heading_mhz)
             else
                 write(isotope_shift_output_unit,corrected_lsj_heading_mhz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="meV") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,corrected_heading_mev)
             else
                 write(isotope_shift_output_unit,corrected_lsj_heading_mev) upper_level_heading(1:max_label_length+8), &
@@ -704,7 +634,7 @@ program isotope_line_shift_main
                         line_quadratic_field_factor,reference_linear_field_factor,reference_quadratic_field_factor)
 
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,corrected_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))), &
@@ -717,7 +647,7 @@ program isotope_line_shift_main
                                     line_linear_field_factor,line_quadratic_field_factor
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,corrected_linearity_row_format) first_level_numbers &
                                 (first_level_index), adjustl(trim(first_level_symmetries(first_level_index))), &
                                 second_level_numbers(second_level_index), &
@@ -751,7 +681,7 @@ program isotope_line_shift_main
                         line_quadratic_field_factor,reference_linear_field_factor,reference_quadratic_field_factor)
 
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,corrected_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))), &
@@ -764,7 +694,7 @@ program isotope_line_shift_main
                                     line_linear_field_factor,line_quadratic_field_factor
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,corrected_linearity_row_format) second_level_numbers &
                                 (second_level_index), adjustl(trim(second_level_symmetries(second_level_index))), &
                                 first_level_numbers(first_level_index), &
@@ -792,21 +722,21 @@ program isotope_line_shift_main
         write(isotope_shift_output_unit,*) "LINE ISOTOPE SHIFT ENERGIES"
         write(isotope_shift_output_unit,*)
         if(output_unit_name=="GHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,shift_heading_ghz)
             else
                 write(isotope_shift_output_unit,shift_lsj_heading_ghz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="MHz") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,shift_heading_mhz)
             else
                 write(isotope_shift_output_unit,shift_lsj_heading_mhz) upper_level_heading(1:max_label_length+8), &
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="meV") then
-            if(use_lsj_labels==0) then
+            if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,shift_heading_mev)
             else
                 write(isotope_shift_output_unit,shift_lsj_heading_mev) upper_level_heading(1:max_label_length+8), &
@@ -834,7 +764,7 @@ program isotope_line_shift_main
                 ! The line uses upper minus lower; isotope shifts use heavy minus light.
                 line_mass_shift = (first_mass_factors(first_level_index)-second_mass_factors(second_level_index))* &
                     ordered_inverse_mass_difference
-                if (radial_moment_model_choice == "y") then
+                if (use_radial_moments) then
                     line_field_shift = first_radial_field_shifts(first_level_index)-second_radial_field_shifts(second_level_index)
                     if (isotope_1_mass_u < isotope_2_mass_u) line_field_shift = -line_field_shift
                 else
@@ -852,7 +782,7 @@ program isotope_line_shift_main
                     line_wavenumber_cm = (first_energies_hartree(first_level_index)- &
                         second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),line_wavenumber_cm, &
@@ -865,7 +795,7 @@ program isotope_line_shift_main
                                     line_field_shift,line_isotope_shift
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),line_wavenumber_cm, &
@@ -882,7 +812,7 @@ program isotope_line_shift_main
                     line_wavenumber_cm = (second_energies_hartree(second_level_index)- &
                         first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),line_wavenumber_cm, &
@@ -895,7 +825,7 @@ program isotope_line_shift_main
                                     line_field_shift,line_isotope_shift
                         end if
                     else if(first_state_name/=second_state_name) then
-                        if(use_lsj_labels==0) then
+                        if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) second_level_numbers(second_level_index), &
                                 adjustl(trim(second_level_symmetries(second_level_index))),first_level_numbers(first_level_index), &
                                 adjustl(trim(first_level_symmetries(first_level_index))),line_wavenumber_cm, &
@@ -918,28 +848,6 @@ program isotope_line_shift_main
     call report%output("Line shifts", line_shift_report_path)
     call finish_run_timer (start_clock_count)
 contains
-    subroutine read_choice(prompt, answer, choices)
-        character(*), intent(in) :: prompt, choices(:)
-        character(*), intent(out) :: answer
-        integer :: status
-
-        write(output_unit, "(a)") prompt
-        call flush_answer_prompt()
-        answer = ""
-        read(*,*,iostat=status) answer
-        if (status /= 0) call fail_input_answer(status, prompt)
-        write(output_unit, "(a)") ""
-        if (.not. any(answer == choices)) call input_failure("Invalid case-sensitive answer for "//prompt)
-    end subroutine
-
-    subroutine input_value(label, value)
-        character(*), intent(in) :: label
-        real(real64), intent(in) :: value
-        character(32) :: text
-
-        write(text, "(g0)") value
-        call report%field(label, text)
-    end subroutine
 
     subroutine input_failure(message)
         character(*), intent(in) :: message
@@ -1108,7 +1016,7 @@ contains
 
         ! Arguments
         character(*), intent(in) :: report_path, output_unit_name
-        integer, intent(in) :: has_fitted_field_factors, use_relativistic_mass_terms
+        logical, intent(in) :: has_fitted_field_factors, use_relativistic_mass_terms
         integer, intent(out) :: level_count, level_numbers(:)
         character(len=11), intent(out) :: level_symmetries(:)
         real(real64), intent(out) :: energies_hartree(:), nms_factors(:), sms_factors(:), mass_factors(:), field_data(:,:)
@@ -1132,7 +1040,7 @@ contains
             call input_failure("unsupported output unit "//trim(output_unit_name))
         end select
         mass_term_index = 1
-        if (use_relativistic_mass_terms == 1) mass_term_index = 3
+        if (use_relativistic_mass_terms) mass_term_index = 3
 
         call open_report(report_unit, report_path, .false.)
         call next_report_line(report_unit,report_path,"eigenvalue count",level_count_record)
@@ -1178,7 +1086,7 @@ contains
                 call input_failure("mismatched density level in "//trim(report_path))
             field_data(2:6,level_index) = 0.0_real64
         end do
-        if (has_fitted_field_factors == 1) then
+        if (has_fitted_field_factors) then
             call expect_heading(report_unit,report_path,"electronic factors")
             call expect_field_units(report_unit,report_path,["F0 (GHz/fm^2)","F2 (GHz/fm^4)","F4 (GHz/fm^6)","F6 (GHz/fm^8)"])
             do level_index=1,level_count

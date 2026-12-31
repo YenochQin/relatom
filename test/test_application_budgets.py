@@ -29,8 +29,6 @@ def main(biorth: Path, isotope: Path, launcher: str, flag: str) -> None:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("RELATOM_", "SLURM_"))}
     env.update(
         RELATOM_MEMORY_REPORT="detail",
-        RELATOM_BIORTH_BUDGET="coordinated",
-        RELATOM_BIORTH_BATCH="1",
         OPENBLAS_NUM_THREADS="1",
         OMP_NUM_THREADS="1",
     )
@@ -57,9 +55,8 @@ def main(biorth: Path, isotope: Path, launcher: str, flag: str) -> None:
             assert log.count("biorth budget rank=") == 4 * ranks, log
             assert log.count("biorth block rank=") == 1 + ranks + ranks // 2, log
         for method in ("d1", "d2"):
-            env.update(RELATOM_ISOTOPE_INDEX=method, RELATOM_ISOTOPE_INDEX_BUDGET="shared")
             limit.write_text("1048576\n")
-            log = launch(isotope, 4, "active")
+            log = launch(isotope, 4, "active", method, "shared")
             (line,) = [s for s in log.splitlines() if s.startswith("isotope layout ")]
             values = dict(item.split("=") for item in line.split()[2:])
             peak, build, private, shared, heap = (
@@ -76,13 +73,12 @@ def main(biorth: Path, isotope: Path, launcher: str, flag: str) -> None:
             # Restore exactly the modeled peak on top of four 328-byte
             # angular commitments. An equal private share cannot fund it.
             limit.write_text(f"{2 * (peak + 4 * 328)}\n")
-            log = launch(isotope, 4, "active")
+            log = launch(isotope, 4, "active", method, "shared")
             assert log.count("indexed=T") == 4, log
-            env["RELATOM_ISOTOPE_INDEX_BUDGET"] = "legacy"
-            log = launch(isotope, 4, "fallback")
+            log = launch(isotope, 4, "fallback", method, "legacy")
             assert log.count("indexed=F") == 4, log
-            env.update(RELATOM_ISOTOPE_INDEX_BUDGET="shared", RELATOM_ISOTOPE_INDEX_MIB="0")
-            log = launch(isotope, 4, "fallback")
+            env["RELATOM_ISOTOPE_INDEX_MIB"] = "0"
+            log = launch(isotope, 4, "fallback", method, "shared")
             assert log.count("indexed=F") == 4, log
             env.pop("RELATOM_ISOTOPE_INDEX_MIB")
             print(method, "peak", peak, "shared", shared, "private heap", heap)

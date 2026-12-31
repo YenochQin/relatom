@@ -27,29 +27,24 @@ module directories and were built successfully with four compilation jobs.
 Run in a directory containing `nucleus.nml`, `name_desc.parquet`, `name_header.toml`, `name.wfn`, and `name.mix` or
 `name.cimix`. All ranks must see the same read-only input files.
 
+Use the same `relatom.toml` for either implementation. `source` must specify `"mcdhf"` or `"ci"`. The default ordering is 2.
+
+```toml
+conf = "name"
+[radial-density]
+source = "ci"
+order = 2
+```
+
 ```fish
-set bin_dir "$build_dir/install/bin"
-cd /path/to/calculation
-mpiexec -n 4 "$bin_dir/radial-density_mpi" name --ci --order=2
-"$bin_dir/radial-density" name --nonci --order=1
+mpiexec -n 4 "$RELATOM_BIN_DIR/radial-density_mpi"
+"$RELATOM_BIN_DIR/radial-density" -c relatom.toml
 ```
 
-The default mixing suffix is `.mix`. The `--ci` flag selects `.cimix`. The default ordering is
-2. State names use the Suite limit of 127 characters, with no spaces.
-Without arguments, both targets accept the upstream default-input sequence:
-
-```text
-y
-name
-y
-2
-```
-
-These answers select defaults, the state name, CI coefficients, and ordering.
-Multi-rank runs support default settings, following the RHFS/RIS entry points.
-Serial runs retain the upstream debug and custom radial-grid prompts. Both
-targets use the restored upstream `GETSMD` initialization and `grasp_parameters`:
-finite nuclei default to `N=NNNP=590`, with `NNN1=600`. Use the
+MPI runs support default radial settings. Serial applications accept custom
+grid settings. The separate serial diagnostic executable accepts debugging
+options. Both initialize the radial grid from the nuclear model and `grasp_parameters`.
+Finite nuclei default to `N=NNNP=590`, with `NNN1=600`. Use the
 [common-parameter contract](design-0003-shared-grid-parameters.md) to configure other grids.
 
 Only rank zero writes `name.mcdhf.natural-orbitals` for MCDHF or `name.ci.natural-orbitals` for CI,
@@ -64,7 +59,7 @@ new mixing coefficients are needed.
 ## Parallel and numerical implementation
 
 - [`radial_density_main.f90`](../../src/apps/radial-density/common/radial_density_main.f90) is shared by both targets.
-  Only rank zero reads interactive options, then broadcasts them. Each rank
+  Only rank zero reads the TOML table before broadcasting it. Each rank
   independently loads the read-only CSFs, nuclear data, wavefunctions and mixing
   coefficients using the existing suite libraries. No library was copied.
 - [`density_calculation.f90`](../../src/apps/radial-density/common/density_calculation.f90) assigns columns cyclically,
@@ -130,7 +125,7 @@ results, not a cluster speedup measurement.
 - Serial versus 1-, 2- and 4-rank output comparisons for the synthetic cases
   and the existing Ni fixture (1042 CSFs, five J blocks, nine levels).
   Four ranks exercise ranks with no assigned columns in the small fixtures.
-- Interactive ordering 1, CI/non-CI inputs, help, invalid arguments, missing
+- Explicit ordering 1, CI/non-CI inputs, help, invalid arguments, missing
   files and truncated mixing data. All generated files use temporary directories.
 
 These local tests check implementation consistency and mathematical invariants.

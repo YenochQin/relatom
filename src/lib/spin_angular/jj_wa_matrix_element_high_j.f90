@@ -41,8 +41,8 @@ contains
         two_total_rank=total_angular_rank+total_angular_rank+tenth*total_angular_rank
         occupation_change_3=q_projection_3*two+q_projection_3*tenth
         if(ket_shell_codes(3) > 37) return
-        if(select_bra_parity_intermediate_terms(bra_shell_codes,ket_shell_codes,two_total_rank,bra_shell_values,ket_shell_values, &
-            intermediate_shell_codes,intermediate_shell_values,first_intermediate_term,last_intermediate_term, &
+        if(select_bra_parity_intermediate_terms(bra_shell_codes, ket_shell_codes, two_total_rank, ket_shell_values, &
+            intermediate_shell_codes, intermediate_shell_values, first_intermediate_term, last_intermediate_term, &
             occupation_change_3) == 0)return
         two_abs_intermediate_projection=two*abs(intermediate_shell_values(3))+tenth
 
@@ -56,8 +56,7 @@ contains
             intermediate_shell_codes(1)=intermediate_term_index
             intermediate_shell_values(2)=real(intermediate_shell_codes(6), kind=real64)/two
             intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
-            call evaluate_jj_a_few_electrons(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes,ket_shell_values, &
-                q_projection_3,a_matrix_element_term)
+            call evaluate_jj_a_few_electrons(intermediate_shell_codes, ket_shell_codes, q_projection_3, a_matrix_element_term)
             if(abs(a_matrix_element_term) < angular_tolerance) cycle
             call evaluate_high_j_w(w_angular_rank,q_projection_1,q_projection_2,bra_shell_codes,bra_shell_values, &
                 intermediate_shell_codes,intermediate_shell_values,w_matrix_element)

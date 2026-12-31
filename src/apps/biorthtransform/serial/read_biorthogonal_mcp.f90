@@ -7,12 +7,9 @@ module read_biorthogonal_mcp_interface
 contains
 
     ! Read the sorted angular coefficients and apply the CI counter-transformation.
-    subroutine read_biorthogonal_mcp (state_name,state_side,global_trace_level,mixing_file_kind, &
+    subroutine read_biorthogonal_mcp (state_name,state_side,mixing_file_kind, &
         output_path, occupations)
         use biorthogonal_occupations, only: occupation_table
-        use biorthogonal_profile, only: profile_enabled, profile_start, profile_stop, sorted_read, transform, &
-            report_transform, begin_group
-        ! Module dependencies
         use biorthogonal_subshell_layout, only: biorthogonal_angular_unit
         use mixing_file_format, only: mixing_file, open_transformed_mixing_stream, write_mixing_block, close_mixing_stream
         use input_error_handling, only: fail_input_io
@@ -22,8 +19,6 @@ contains
         use input_error_handling, only: fail_file_io
         use selected_level_indices, only: active_level_indices, active_level_count
         use level_symmetry_metadata, only: level_parity_signs, level_two_j_plus_one
-        use mcp_coefficient_storage, only: read_transfer_group, release_transfer_group, mcp_coefficient_count, &
-            mcp_integral_count
         use biorthogonal_subshell_layout,         only: kappa_group_count, initial_orbital_counts_by_group, &
             final_orbital_counts_by_group, initial_orbital_positions_by_group, final_orbital_positions_by_group, &
             initial_core_counts_by_group, final_core_counts_by_group, initial_orbitals_by_group, final_orbitals_by_group, &
@@ -32,7 +27,6 @@ contains
         use biorthogonal_orbital_rotations,         only: initial_orbital_rotation_values, final_orbital_rotation_values
         use csf_basis_blocks, only: basis_block_count, cumulative_csf_counts
 
-        ! Procedure interfaces
         use transform_ci_coefficients_interface, only: transform_ci_coefficients
         use read_state_mixing_coefficients_interface, only: read_state_mixing_coefficients
         implicit none (type, external)
@@ -46,7 +40,7 @@ contains
         type(occupation_table), intent(in) :: occupations
         character(*), intent(in) :: state_name
         character(*), intent(in) :: output_path
-        integer, intent(in) :: state_side, global_trace_level, mixing_file_kind
+        integer, intent(in) :: state_side, mixing_file_kind
 
         integer :: orbital_counts_by_group(max_biorthogonal_kappa_groups), inactive_counts_by_group(max_biorthogonal_kappa_groups)
         real(real64) :: ci_rotation_matrices(20*max_biorthogonal_kappa_groups*max_biorthogonal_kappa_groups)
@@ -89,24 +83,10 @@ contains
                 else
                     ci_rotation_offset = ci_rotation_offset + orbital_counts_by_group(rotation_group_index-1)** 2
                 end if
-                if (profile_enabled) call begin_group(symmetry_block_index, rotation_group_index)
-                call read_transfer_group(biorthogonal_angular_unit,rotation_group_index)
-                if (profile_enabled) then
-                    call profile_stop(sorted_read)
-                    call profile_start(transform)
-                end if
-                ! Counter-transform the CI vectors for this kappa.
-                if (orbital_counts_by_group(rotation_group_index) > 0) &
-                    call transform_ci_coefficients(csf_mixing_coefficients(:), block_rows, active_level_count, &
-                        & rotation_group_index, &
-                        orbital_counts_by_group(rotation_group_index), ci_rotation_matrices(ci_rotation_offset), &
-                & inactive_counts_by_group(rotation_group_index), global_trace_level, transformed_ci_workspace, &
-                    & transfer_power_workspace, occupations, symmetry_block_index)
-                if (profile_enabled) then
-                    call profile_stop(transform)
-                    call report_transform(symmetry_block_index, rotation_group_index, mcp_integral_count, mcp_coefficient_count)
-                end if
-                call release_transfer_group()
+                call transform_ci_coefficients(csf_mixing_coefficients(:),block_rows,active_level_count, &
+                    rotation_group_index,orbital_counts_by_group(rotation_group_index), &
+                    ci_rotation_matrices(ci_rotation_offset:),inactive_counts_by_group(rotation_group_index), &
+                    transformed_ci_workspace,transfer_power_workspace,occupations,symmetry_block_index)
             end do
 
             if (associated(transfer_power_workspace)) then

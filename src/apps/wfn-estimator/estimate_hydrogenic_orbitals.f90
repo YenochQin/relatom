@@ -1,6 +1,5 @@
 ! Construct initial radial orbitals in a screened hydrogenic potential.
 module estimate_hydrogenic_orbitals_interface
-    use input_error_handling, only: flush_answer_prompt
     implicit none (type, external)
 
     ! Module interface
@@ -9,9 +8,9 @@ module estimate_hydrogenic_orbitals_interface
 contains
 
     subroutine estimate_hydrogenic_orbitals(matched_orbital_indices, matched_subshell_count, &
-        revise_screening_constants, estimation_method)
+        estimation_method, shift)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: input_unit, output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state, only: nuclear_charge
         use initial_orbital_selection, only: max_orbitals, orbital_initialized
@@ -24,10 +23,10 @@ contains
 
         ! Arguments and local declarations
         integer , intent(in) :: matched_subshell_count
-        logical , intent(in) :: revise_screening_constants
         integer , intent(in) :: matched_orbital_indices(max_orbitals)
         integer :: matched_subshell_index, orbital_index
         integer, intent(in) :: estimation_method
+        real(real64), intent(in) :: shift
         real(real64) :: effective_nuclear_charge, effective_nuclear_charge_shift
         character(16) :: charge_text
         character(len=48) :: custom_shift_description
@@ -36,10 +35,7 @@ contains
         effective_nuclear_charge_shift = 0.0_real64
         custom_shift_description = ""
         if (estimation_method == 4)  then
-            write (output_unit, "(A)") "Enter the shift to the screened nuclear charge:"
-            call flush_answer_prompt()
-            read  (input_unit, *) effective_nuclear_charge_shift
-            write (output_unit, "(a)") ""
+            effective_nuclear_charge_shift = shift
             ! A positive field width keeps the exponent letter on ifx.
             write (charge_text, "(es16.7e3)") effective_nuclear_charge_shift
             custom_shift_description = ", custom Z shift = "//adjustl(charge_text)
@@ -48,13 +44,6 @@ contains
         do matched_subshell_index = 1, matched_subshell_count
             orbital_index = matched_orbital_indices(matched_subshell_index)
             if (orbital_initialized(orbital_index)) cycle
-            if (revise_screening_constants) then
-                write (output_unit, "(A,I0,A,A)") "Enter the screening constant for ", &
-                    orbital_principal_n(orbital_index), trim(orbital_symmetry_labels(orbital_index)), ":"
-                call flush_answer_prompt()
-                read (input_unit, *) orbital_screening_constants(orbital_index)
-                write (output_unit, "(a)") ""
-            end if
             effective_nuclear_charge = nuclear_charge - orbital_screening_constants(orbital_index) + effective_nuclear_charge_shift
             write (output_unit, "(2X,I0,A,A,F0.6)") orbital_principal_n(orbital_index), &
                 trim(orbital_symmetry_labels(orbital_index)), "  Z_eff = ", effective_nuclear_charge

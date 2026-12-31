@@ -67,7 +67,7 @@ def check(probe: Path, mode: str, launcher: list[str]) -> None:
     assert stdout[6:9] == [
         "",
         "Input files",
-        "  Input source      stdin (nuclear parameters)",
+        "  Input source      TOML [nucleus]",
     ], run
     assert (
         stdout.count("=" * 80) == 1 and run.stdout.count("Start Calculation:") == 1
@@ -81,7 +81,7 @@ def check(probe: Path, mode: str, launcher: list[str]) -> None:
         body = body[:-3]
 
     # Reassemble just the indented path fragments. Assert every other line including blank lines.
-    expected = ["", "[Input]", "  State             sample"]
+    expected = ["", "[configurations]", "  State             sample"]
     for label in ("  轨道" + " " * 14, "  Orbitals" + " " * 10):
         if "Orbitals" in label and mode != "files":
             continue

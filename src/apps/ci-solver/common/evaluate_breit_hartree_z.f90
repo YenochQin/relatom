@@ -9,7 +9,7 @@ contains
 
     ! Tabulate Z_k[f](r) = integral from 0 to r of (s/r)**k * f(s) ds.
     ! Read f from radial_workspace_a up to integration_last_index and return Z_k in radial_workspace_b.
-    subroutine evaluate_breit_hartree_z(radius_power, first_orbital, second_orbital)
+    subroutine evaluate_breit_hartree_z(radius_power)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: radial_workspace_capacity
@@ -22,8 +22,6 @@ contains
 
         ! Arguments
         integer, intent(in) :: radius_power
-        integer  :: first_orbital
-        integer  :: second_orbital
 
         ! Local declarations
         integer :: radial_index, first_padding_index, final_accumulated_grid_index, final_padding_index, quadrature_weight_index

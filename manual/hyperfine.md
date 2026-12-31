@@ -3,20 +3,23 @@
 准备 `nucleus.nml`、描述符文件对、`name.wfn` 和选用的混合系数文件。
 查看 `nucleus.nml` 中的核自旋、核磁偶极矩和核电四极矩，它们影响超精细常数和矩阵元。
 
+在[单层配置](config.md)中设置 `conf` 与混合来源。`source = "mcdhf"` 选择 `name.mix`，`source = "ci"` 选择 `name.cimix`。
+
+```toml
+conf = "name"
+[hyperfine]
+source = "mcdhf"
+```
+
+串行和 MPI 读取相同的表。任选一种方式运行。
+
 ```fish
 "$RELATOM_BIN_DIR/hyperfine"
+mpiexec -n 2 "$RELATOM_BIN_DIR/hyperfine_mpi" -c relatom.toml
 ```
 
-按顺序选择默认设置、输入状态名并选择 MCDHF 或 CI 混合系数。
-MPI 版交互时只接受默认设置，也可以用命令行选择来源。
-
-```fish
-mpiexec -n 2 "$RELATOM_BIN_DIR/hyperfine_mpi" name --nonci
-mpiexec -n 2 "$RELATOM_BIN_DIR/hyperfine_mpi" name --ci
-```
-
-`[Input]` 显示混合来源、网格和块表。
-`[Hyperfine structure]` 报告矩阵元计算进度，`[Output]` 分别列出主报告、非对角报告及实际创建的调试文件。
+`[configurations]` 显示混合来源，非默认设置时还显示网格。混合块表见 `[Hyperfine structure]`。
+`[Hyperfine structure]` 报告矩阵元计算进度，`[Output]` 分别列出主报告、非对角报告。需要额外调试输出时使用[独立诊断程序](build.md#诊断程序)。
 MCDHF 输出 `name.hyperfine` 和 `name.hyperfine.off-diagonal`，CI 输出
 `name.cihyperfine` 和 `name.cihyperfine.off-diagonal`。
 主报告列出 J > 0 能级的 A、B（MHz）和电子 Landé 因子。

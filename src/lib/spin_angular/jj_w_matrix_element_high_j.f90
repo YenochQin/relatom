@@ -82,13 +82,11 @@ contains
                     intermediate_shell_codes(1)=intermediate_term_index
                     intermediate_shell_values(2)=real(intermediate_shell_codes(6), kind=real64)/two
                     intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
-                    call evaluate_jj_a_few_electrons(bra_shell_codes,bra_shell_values,intermediate_shell_codes, &
-                        & intermediate_shell_values, &
-                        q_projection_1,bra_a_matrix_element)
+                    call evaluate_jj_a_few_electrons(bra_shell_codes, intermediate_shell_codes, q_projection_1, &
+                        bra_a_matrix_element)
                     if(abs(bra_a_matrix_element) > angular_tolerance) then
-                        call evaluate_jj_a_few_electrons(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes, &
-                            & ket_shell_values, &
-                            q_projection_2,ket_a_matrix_element)
+                        call evaluate_jj_a_few_electrons(intermediate_shell_codes, ket_shell_codes, q_projection_2, &
+                            ket_a_matrix_element)
                         if(abs(ket_a_matrix_element) > angular_tolerance) then
                             bra_a_matrix_element=bra_a_matrix_element*ket_a_matrix_element
                             call wigner_6j_value(bra_shell_codes(3),bra_shell_codes(3),two_w_rank,ket_shell_codes(6), &

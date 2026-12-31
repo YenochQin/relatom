@@ -3,7 +3,7 @@ module field_shift_contraction
     use iso_fortran_env, only: real64
     use ieee_arithmetic, only: ieee_is_finite
     use orbital_csf_basis, only: csf_count
-    use debug_output_settings, only: matrix_element_screening_cutoff
+    use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
     use eigenstate_expansions, only: csf_mixing_coefficients
     use selected_level_indices, only: active_level_count
     use isotope_fixed_groups, only: level_density_profiles

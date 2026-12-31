@@ -10,7 +10,7 @@ contains
     subroutine read_hyperfine_options(state_name)
         use calculation_state_files, only: orbital_input_path
         use property_radial_grid, only: initialize_property_radial_grid
-        use nuclear_coulomb_potential, only: calculate_nuclear_coulomb_potential
+        use radial_operations, only: calculate_nuclear_coulomb_potential
         use radial_wavefunction_input, only: read_radial_wavefunction_file
         implicit none (type, external)
 

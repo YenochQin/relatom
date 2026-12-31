@@ -1,8 +1,8 @@
 ! Use dimensions alone. No large vectors, matrices, restart files or collective buffers.
 program solver_dimension_limits
+    use application_config, only: load_config, cfg_text
     use solver_dimensions, only: davidson_options, read_davidson_options, davidson_workspace_size, block_offsets
     use block_level_selection, only: read_block_level_selection
-    use calculation_file_units, only: calculation_log_unit
     use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block, &
         eigenvector_counts_by_block, highest_selected_level_by_block
     implicit none (type, external)
@@ -12,10 +12,13 @@ program solver_dimension_limits
     character(8) :: labels(12)
     character(32) :: mode
 
-    call get_command_argument(1,mode)
+    mode = ""
+    if (command_argument_count()>0) then
+        call load_config("mcdhf")
+        mode = cfg_text("conf")
+    end if
     if (len_trim(mode) > 0) then
         call read_davidson_options(options)
-        open(newunit=calculation_log_unit,status="scratch",action="write")
         symmetry_block_count = merge(12,1,mode == "mixing")
         if (mode == "multiple") symmetry_block_count = 3
         allocate(csf_counts_by_block(0:symmetry_block_count), eigenvector_counts_by_block(symmetry_block_count), &

@@ -11,7 +11,7 @@
 
 [输入选项与自然轨道排序](../../../docs/implemented/design-0026-radial-density.md)
 
-`[Input]` 确认轨道排序，`[Radial density]` 给出各 κ 的矩阵与占据数。`[Output]` 分列密度表和自然轨道文件。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
+`[configurations]` 确认轨道排序，`[Radial density]` 给出各 κ 的矩阵与占据数。`[Output]` 分列密度表和自然轨道文件。[终端阶段与清单](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射)
 
 ## 计算流程
 
@@ -27,7 +27,7 @@
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](common/configure_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
+| [`property_debug_output.f90`](../../diagnostics/lib/core/property_debug_output.f90) | 初始化诊断位，读取允许的非默认诊断选择，按需连接 `.dbg` 单元，供输入、积分与结果检查使用。 |
 | [`radial_density_main.f90`](common/radial_density_main.f90) | 解析状态、混合文件来源及自然轨道排序方式，检查输入并装入基组和径向轨道。初始化后调用密度组装，MPI 与串行都用同一入口。 |
 | [`read_mixing_blocks.f90`](common/read_mixing_blocks.f90) | 读取状态对应的 `CSF--MIX`，逐块提取根编号、$J$、宇称、绝对能量和本征向量，将其按 CSF 偏移铺到共享数组，供各算符按态收缩。 |
 | [`read_radial_density_input.f90`](common/read_radial_density_input.f90) | 程序入口读取核数据后，此过程处理光速和径向网格设置，初始化径向差分和网格，再从 `name.wfn` 载入用于构造密度的径向函数。 |

@@ -2,7 +2,6 @@ program radial_orbital_interpolation_contracts
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use atomic_calculation_state, only: working_tolerance
-    use debug_output_settings, only: rmcdhf_debug_flags
     use interpolate_final_orbital_interface, only: interpolate_final_orbital
     use interpolate_initial_orbital_interface, only: interpolate_initial_orbital
     use radial_grid_setup, only: initialize_radial_grid
@@ -47,7 +46,6 @@ program radial_orbital_interpolation_contracts
         call interpolate([0.0_real64], [0.0_real64], [0.0_real64], 1, norm_squared)
         error stop "Unexpected return from invalid interpolation"
     case ("regular", "short", "short-support", "zero-norm", "nonfinite", "repeated-grid")
-        rmcdhf_debug_flags = .false.
         radial_point_count = target_points
         radial_grid_scale = 0.01_real64
         transformed_grid_step = 0.05_real64

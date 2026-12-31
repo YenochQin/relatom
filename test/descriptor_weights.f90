@@ -1,24 +1,25 @@
-program descriptor_weights
-   use, intrinsic :: iso_fortran_env, only: real64, input_unit
-   use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
-   use level_symmetry_metadata, only: packed_block_symmetries
-   use csf_coupling_data, only: csf_angular_codes
-   use read_al_level_weights_interface, only: read_al_level_weights
-   implicit none (type, external)
-   real(real64) :: weights(3)
-   symmetry_block_count=2
-   allocate(csf_counts_by_block(0:2))
-   csf_counts_by_block=[0,2,1]
-   packed_block_symmetries=0
-   packed_block_symmetries(:2)=[1,-3]
-   close(input_unit)
-   open(unit=input_unit,status="scratch",form="formatted")
-   write(input_unit,*) 5
-   rewind(input_unit)
-   call read_al_level_weights(3,weights)
-   if (maxval(abs(weights-[0.2_real64,0.2_real64,0.6_real64])) > 1.0e-15_real64) &
-      error stop "Standard weights disagree with 2J+1"
-   if (allocated(csf_angular_codes)) error stop "Unexpected coupling allocation"
-   close(input_unit)
-   print *, "PASS standard weights without coupling arrays"
-end program descriptor_weights
+! Resolve the three selected EOL weights from header metadata alone.
+module descriptor_weights
+    use iso_fortran_env, only: real64
+    implicit none (type, external)
+contains
+    subroutine resolve_weights(weights)
+        use atomic_calculation_state, only: selected_level_count
+        use level_symmetry_metadata, only: packed_block_symmetries
+        use csf_coupling_data, only: csf_angular_codes
+        use scf_iteration_state, only: requested_level_weights
+        use eol_level_blocks, only: level_block_indices
+        use eol_weights, only: normalized_eol_weights
+        use read_eol_level_weights_interface, only: read_eol_level_weights
+        real(real64), intent(out) :: weights(:)
+
+        selected_level_count = size(weights)
+        allocate(requested_level_weights(selected_level_count),level_block_indices(selected_level_count))
+        packed_block_symmetries(:2) = [1,-3]
+        level_block_indices = [1,1,2]
+        call read_eol_level_weights(selected_level_count,requested_level_weights)
+        call normalized_eol_weights(weights)
+        if (allocated(csf_angular_codes)) error stop "Unexpected coupling allocation"
+        deallocate(requested_level_weights,level_block_indices)
+    end subroutine
+end module

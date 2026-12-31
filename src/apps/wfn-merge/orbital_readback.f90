@@ -11,11 +11,10 @@ module orbital_readback
     use radial_wavefunction_records, only: read_radial_wavefunction_records
     use radial_orbital_mapping, only: stored_wavefunction, load_stored_wavefunction, orbital_label
     use radial_node_count, only: count_radial_nodes
-    use radial_node_count_settings, only: node_extremum_cutoff, relative_extremum_cutoff, node_count_trace_rank
+    use radial_node_count_settings, only: node_extremum_cutoff, relative_extremum_cutoff
     use weighted_radial_overlap, only: integrate_weighted_radial_overlap
     use hyperfine_radial_integral_interface, only: hyperfine_radial_integral
     use physical_constants, only: initialize_physical_constants
-    use debug_output_settings, only: general_debug_flags
     use binary_stream_writer, only: stream_writer
     use quality_report_format, only: num => integer_text, val => real_text, json_logical
     use orbital_merge_validation, only: merge_plan
@@ -96,7 +95,6 @@ contains
         failed = 0
         call load_stored_wavefunction(path,saved,problem)
         if (allocated(problem)) return
-        general_debug_flags = .false.
         call initialize_physical_constants()
         speed_of_light_au = vacuum_speed_of_light_au
         ! Projection already rebuilt the matching grid and quadrature weights.
@@ -108,7 +106,6 @@ contains
         end if
         working_tolerance = plan%grid%transformed_grid_step**6
         relative_extremum_cutoff = node_extremum_cutoff
-        node_count_trace_rank = 1
         n = plan%protected_count
         call load(plan%files(0)%path,plan%data%n(:n),plan%data%kappa(:n),problem)
         if (allocated(problem)) return

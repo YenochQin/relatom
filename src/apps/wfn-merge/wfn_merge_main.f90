@@ -1,8 +1,8 @@
 program wfn_merge
     use iso_fortran_env, only: output_unit
     use run_timer, only: write_version
-    use run_report, only: terminal_report, stage_input, stage_checks, stage_output
-    use wfn_merge_command, only: merge_request, parse_command, usage
+    use run_report, only: terminal_report, stage_input, stage_configurations, stage_checks, stage_output
+    use wfn_merge_command, only: merge_request, read_merge_request
     use orbital_merge_validation, only: merge_plan, prepare_plan
     use radial_orbital_projection, only: project_additional_orbitals, projection_report
     use orbital_handoff, only: verify_handoff
@@ -13,24 +13,12 @@ program wfn_merge
     type(merge_plan) :: plan
     type(projection_report) :: checks
     type(terminal_report) :: report
-    logical :: help
     character(:), allocatable :: problem
 
-    call parse_command(request, help, problem)
-    if (allocated(problem)) then
-        call report%error(stage_input,problem)
-        call usage()
-        stop 2, quiet=.true.
-    end if
-    if (help) then
-        call usage()
-        stop 0, quiet=.true.
-    end if
+    call read_merge_request(request)
     write(output_unit,"(a)") "wfn-merge "//request%mode
     call write_version(output_unit)
-    call report%stage(stage_input)
-    call report%field("WFN",request%input)
-    if (allocated(request%mapping)) call report%field("Map",request%mapping)
+    call report%stage(stage_configurations)
     if (request%mode == "verify") then
         call verify_handoff(request,problem)
         if (allocated(problem)) then

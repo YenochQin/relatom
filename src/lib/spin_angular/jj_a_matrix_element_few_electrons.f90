@@ -6,9 +6,7 @@ module jj_a_matrix_element_few_electrons
     private
     public :: evaluate_jj_a_few_electrons
 contains
-    subroutine evaluate_jj_a_few_electrons(bra_shell_codes,bra_shell_values,ket_shell_codes,ket_shell_values, &
-        & operator_q_projection_1, &
-        a_matrix_element)
+    subroutine evaluate_jj_a_few_electrons(bra_shell_codes, ket_shell_codes, operator_q_projection_1, a_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use numeric_constants,          only: zero, angular_tolerance
@@ -16,7 +14,6 @@ contains
 
         ! Arguments
         integer,      intent(in) :: bra_shell_codes(7), ket_shell_codes(7)
-        real(real64), intent(in) :: bra_shell_values(3), ket_shell_values(3)
         real(real64), intent(in)               :: operator_q_projection_1
         real(real64), intent(out)              :: a_matrix_element
 

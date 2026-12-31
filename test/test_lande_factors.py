@@ -14,6 +14,7 @@ from itertools import permutations
 from pathlib import Path
 from typing import NamedTuple
 
+from relatom_config import ci as ci_config, config, diagnostic, write_config
 from mixing_stream import Block, read_stream, write_stream
 from native_fixture import descriptors, write_radial_stream
 from test_biorthogonal_states import GRID, ISOTOPE
@@ -99,14 +100,15 @@ def run(
     work: Path,
     binary: Path,
     launcher: list[str],
-    answers: str,
+    settings: str,
     tag: str,
     *,
     error: str = "",
 ) -> None:
+    write_config(work, settings)
     p = subprocess.run(
         [*launcher, str(binary)],
-        input=answers,
+        stdin=subprocess.DEVNULL,
         cwd=work,
         text=True,
         capture_output=True,
@@ -180,21 +182,15 @@ def nickel(work: Path, gj: Path, rci: Path, launcher: list[str]) -> None:
         "test.wfn",
     ):
         shutil.copyfile(DATA / name, work / name)
-    run(work, gj, launcher, "y\ntest\nn\n", "mcdhf")
+    run(work, gj, launcher, config("test", "gj", source="mcdhf"), "mcdhf")
     compare(report(work / "test.gj"), report(DATA / "test.gj"))
-    answers = (
-        "y\ntest\n"
-        + ("n\n" if launcher else "")
-        + "y\ny\n1e-6\n"
-        + "n\n" * 4
-        + "1 2\n1\n1 2 3\n1\n1 2\n"
-    )
-    run(work, rci, launcher, answers, "rci")
+    settings = ci_config("test", levels=("1-2", "1", "1-3", "1", "1-2"), breit=True, transverse_photon_frequency_scale=1e-6)
+    run(work, rci, launcher, settings, "rci")
     path = work / "test.cimix"
     descriptor = work / "test_desc.parquet"
     ci = read_stream(path, descriptor)
     identities = match_levels(read_stream(work / "test.mix", descriptor), ci)
-    run(work, gj, launcher, "y\ntest\ny\n", "ci")
+    run(work, gj, launcher, config("test", "gj", source="ci"), "ci")
     reference = report(work / "test.cigj")
     compare(reference, {identities[k]: v for k, v in BREIT.items()})
 
@@ -217,7 +213,7 @@ def nickel(work: Path, gj: Path, rci: Path, launcher: list[str]) -> None:
             if key.two_j:
                 selected[key] = reference[key]
     write_stream(path, 28, 16, ci, descriptor)
-    run(work, gj, launcher, "y\ntest\ny\n", "reordered")
+    run(work, gj, launcher, config("test", "gj", source="ci"), "reordered")
     compare(report(work / "test.cigj"), selected)
 
 
@@ -262,7 +258,7 @@ def wrong_inputs(work: Path, gj: Path, launcher: list[str]) -> None:
             blocks,
             descriptor,
         )
-        run(work, gj, launcher, "y\ntest\ny\n", case, error=error)
+        run(work, gj, launcher, config("test", "gj", source="ci"), case, error=error)
         assert not (work / "test.cigj").exists(), case
 
 
@@ -281,12 +277,13 @@ def main() -> None:
         if not launcher:
             debug = root / "debug"
             ls_input(debug)
-            run(debug, gj, launcher, "n\ntest\nn\ny\n\ny\nn\nn\nn\nn\nn\nn\n", "debug")
+            run(debug, diagnostic(gj), launcher,
+                config("test", "gj", source="mcdhf", debug=["machine_constants"]), "debug")
             assert (debug / "gj.dbg").stat().st_size > 0
             assert not list(debug.glob("hyperfine.d*"))
         ls = root / "ls"
         expected = ls_input(ls)
-        run(ls, gj, launcher, "y\ntest\nn\n", "ls")
+        run(ls, gj, launcher, config("test", "gj", source="mcdhf"), "ls")
         compare(report(ls / "test.gj"), expected)
         nickel(root / "ni", gj, args.rci.resolve(), launcher)
         wrong_inputs(root / "invalid", gj, launcher)

@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from native_fixture import descriptors
 from mixing_stream import read_stream
+from native_fixture import descriptors
 
 
 def run_case(
@@ -20,11 +20,16 @@ def run_case(
 ) -> float:
     shutil.copytree(inputs, work)
     # Keep the production frequency scale when the transverse term is enabled.
-    transverse = "y\ny\n1e-6" if breit else "n\nn"
+    (work / "relatom.toml").write_text(
+        'conf="case"\n[ci-solver]\nlevels_by_block=["1"]\n'
+        'self_energy=false\nvacuum_polarization=false\n'
+        f'breit={str(breit).lower()}\ntransverse_photon_frequency_scale=1e-6\n',
+        encoding="utf-8",
+    )
     result = subprocess.run(
         command,
         cwd=work,
-        input=f"y\ncase\nn\n{transverse}\nn\nn\nn\nn\n1\n",
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=45,

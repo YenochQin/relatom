@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from relatom_config import angular as angular_config
+from relatom_config import write_config
 from test_csf_descriptors import basic_blocks, write_fixture
 
 
@@ -27,6 +29,7 @@ def main() -> None:
             parquet.rename(work / "rcsf_desc.parquet")
             header.rename(work / "rcsf_header.toml")
             text.unlink()
+            write_config(work, angular_config("rcsf"))
             environment = os.environ | {
                 "MPI_TMP": str(work),
                 "OPENBLAS_NUM_THREADS": "1",
@@ -37,7 +40,7 @@ def main() -> None:
             result = subprocess.run(
                 [*prefix, str(angular)],
                 cwd=work,
-                input="rcsf\nn\nn\n" if args.mpiexec else "rcsf\ny\n",
+                stdin=subprocess.DEVNULL,
                 check=False,
                 capture_output=True,
                 text=True,

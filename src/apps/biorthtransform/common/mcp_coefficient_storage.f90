@@ -2,7 +2,7 @@
 module mcp_coefficient_storage
     use iso_fortran_env, only: int32, int64, real64
     use input_error_handling, only: fail_file_io
-    use biorthogonal_profile, only: profile_enabled, report_window
+    use transfer_cursor, only: column_cursor
     use biorthogonal_staging, only: segment_capacity
     use biorthogonal_subshell_mapping, only: active_orbital_positions_by_group, active_kappa_group_capacity
     use grasp_parameters, only: orbital_index_radix
@@ -10,22 +10,20 @@ module mcp_coefficient_storage
     private
     public :: read_transfer_group, release_transfer_group, apply_subshell_transfer
     integer(int64), protected, public :: mcp_integral_count, mcp_coefficient_count
-    integer :: head(active_kappa_group_capacity), stream
+    integer :: head(active_kappa_group_capacity)
     integer(int64) :: first, last
     integer, allocatable :: next_pair(:), source_shell(:)
     integer(int32), allocatable :: bra(:), ket(:)
     integer(int64), allocatable :: starts(:)
     real(real64), allocatable :: weights(:)
-    integer(int64) :: payload, loads, loaded_records
+    type(column_cursor) :: cursor
 contains
     subroutine read_transfer_group(unit, group)
         integer, intent(in) :: unit, group
         integer :: i, p, q, target, capacity, status, pad
         integer(int32), allocatable :: labels(:)
 
-        loads = 0
-        loaded_records = 0
-        stream = unit
+        cursor = column_cursor(unit,0_int64,0_int64)
         read(unit,iostat=status) mcp_integral_count, mcp_coefficient_count
         if (status /= 0) call fail_file_io("Read BIO-COLS counts",status,"Truncated group")
         if (mcp_integral_count < 0 .or. mcp_integral_count > int(orbital_index_radix,int64)**2 .or. &
@@ -36,7 +34,8 @@ contains
         read(unit,iostat=status) labels
         if (status == 0 .and. mod(mcp_integral_count,2_int64) /= 0) read(unit,iostat=status) pad
         if (status == 0) read(unit,iostat=status) starts
-        if (status == 0) inquire(unit=unit,pos=payload,iostat=status)
+        if (status == 0) inquire(unit=unit,pos=cursor%payload,iostat=status)
+        cursor%records = mcp_coefficient_count
         if (status /= 0) call fail_file_io("Read BIO-COLS directory",status,"Invalid group")
         head = 0
         ! Prepend in reverse order to preserve increasing packed labels for each target.
@@ -61,18 +60,11 @@ contains
 
     subroutine load_window(begin_index, end_index)
         integer(int64), intent(in) :: begin_index, end_index
-        integer(int64) :: column
-        integer :: n,status
+        integer :: n
         first = begin_index
         n = int(min(size(weights,kind=int64),end_index-first+1))
         last = first-1+n
-        loads = loads+1
-        loaded_records = loaded_records+n
-        column = 4_int64*mcp_coefficient_count
-        read(stream,pos=payload+4_int64*(first-1),iostat=status) bra(:n)
-        if (status == 0) read(stream,pos=payload+column+4_int64*(first-1),iostat=status) ket(:n)
-        if (status == 0) read(stream,pos=payload+2*column+8_int64*(first-1),iostat=status) weights(:n)
-        if (status /= 0) call fail_file_io("Read BIO-COLS window",status,"Truncated payload")
+        call cursor%read(first,bra(:n),ket(:n),weights(:n))
     end subroutine
 
     ! Complete every segment in this power before the caller reduces the vector.
@@ -103,11 +95,7 @@ contains
     end subroutine
 
     subroutine release_transfer_group()
-        integer :: status
-        ! Indexed reads need not end at the final contribution.
-        read(stream,pos=payload+16_int64*mcp_coefficient_count,iostat=status)
-        if (status /= 0) call fail_file_io("Position BIO-COLS group",status,"Truncated payload")
-        if (profile_enabled) call report_window(size(weights),loads,loaded_records)
+        call cursor%finish()
         deallocate(bra,ket,weights,starts,next_pair,source_shell)
     end subroutine
 end module mcp_coefficient_storage

@@ -14,7 +14,7 @@ from test_windowed_compact import compact_fixture
 def run(work: Path, binary: Path, mode: str, *args: str) -> Path:
     work.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("RELATOM_", "SLURM_"))}
-    env.update(RELATOM_MEMORY_REPORT=mode, RELATOM_ANGULAR_WINDOW_POWER="1")
+    env.update(RELATOM_MEMORY_REPORT=mode)
     log = work / "memory.log"
     with log.open("w") as stderr:
         subprocess.run([binary, *args], cwd=work, env=env, stderr=stderr, check=True, timeout=20)
@@ -90,8 +90,7 @@ def compact(root: Path, binary: Path) -> None:
                          ("double", "Invalid row loan"), ("wrong", "Invalid row return")):
         path = root / mode
         path.mkdir()
-        failed = subprocess.run([binary, mode], cwd=path, capture_output=True, text=True, timeout=20,
-                                env=os.environ | {"RELATOM_ANGULAR_WINDOW_POWER": "1"})
+        failed = subprocess.run([binary, mode], cwd=path, capture_output=True, text=True, timeout=20)
         assert failed.returncode != 0 and reason in failed.stderr, failed
 
 

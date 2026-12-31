@@ -3,8 +3,11 @@ APP_RETIRED_MODULES = apply_subshell_transfer_interface.mod sort_biorthogonal_mc
 include ../../../lib/legacy-application.mk
 
 read_biorthogonal_mcp.o: read_state_mixing_coefficients.o transform_ci_coefficients.o
-write_biorthogonal_mcp.o: open_biorthogonal_angular_cache.o
-transform_orbital_sets.o: calculate_subshell_overlap.o
+write_biorthogonal_mcp.o: transfer_driver.o
+transfer_driver.o: open_biorthogonal_angular_cache.o
+ifeq ($(APP_NAME),biorthtransform_mpi)
+transfer_driver.o: biorthogonal_budget_mpi.o
+endif
 ifeq ($(APP_NAME),biorthtransform)
 prepare_biorthogonal_mcp.o: load_merged_csf_basis.o read_biorthogonal_mcp.o write_biorthogonal_mcp.o
 endif
