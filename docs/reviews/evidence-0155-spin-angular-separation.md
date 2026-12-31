@@ -1,6 +1,6 @@
 # 证据 0155 · spin-angular 正式程序与诊断程序对照
 
-2026-12-31。基线为 RelAtom `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371`，候选为同一基线上实施 [Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 的工作树。只验收保留原计算输入的阶段。`cal.toml` 迁移暂缓。
+2026-12-31。基线为 RelAtom `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371`，候选为同一基线上实施 [Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1) 的工作树。只验收保留原计算输入的阶段。`cal.toml` 迁移暂缓。
 
 此处记录初次拆分时的构建机制。后续版本的源码边界见[生成器说明](../../src/apps/spin-angular/README.md#源码边界)。
 

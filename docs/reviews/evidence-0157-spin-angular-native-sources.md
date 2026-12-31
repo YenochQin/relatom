@@ -1,6 +1,6 @@
 # 证据 0157 · spin-angular 原生源码分离与计算复核
 
-2026-12-31。对应 [Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 在
+2026-12-31。对应 [Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1) 在
 [首次分离](evidence-0155-spin-angular-separation.md)和[接口清理](evidence-0156-spin-angular-interfaces.md)后的架构调整。
 RelAtom 基线提交为 `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371`。正式比较使用未提交工作树快照。
 本轮保留问答、计算选项和已有的[单层配置](../../manual/spin-angular.md)，未启用 `-c cal.toml` 唯一入口。

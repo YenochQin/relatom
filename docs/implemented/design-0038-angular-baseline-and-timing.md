@@ -48,7 +48,7 @@
 
 ### 生成端
 
-自 [Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 分离后，生成端计时使用
+自 [Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1) 分离后，生成端计时使用
 [独立诊断程序](../../src/apps/spin-angular/README.md#正式运行与诊断)。
 `--timings NEW_FILE.csv` 写出阶段记录，MPI 为逐 rank 的 `.rankRRR.csv`。加 `--timing-detail`
 后，[配对计时](../../src/apps/spin-angular/diagnostics/rangular_profile.f90)记录单电子、双电子、

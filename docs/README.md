@@ -71,23 +71,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [Plan 0040-17 · wfn-merge](plans/plan-0040-17-wfn-merge-diagnostic-separation.md) | 轨道合并与回读。从回读层去掉求解器调试标志、节点追踪的假 rank 等历史耦合。 |
-| [Plan 0040-16 · wavefunction-quality](plans/plan-0040-16-wavefunction-quality-diagnostic-separation.md) | 波函数质量评估。移除为了禁用求解器追踪而写入的共享调试标志。 |
-| [Plan 0040-15 · energy-levels](plans/plan-0040-15-energy-levels-diagnostic-separation.md) | 能级整理。区分能级表的常规输出与开发记录。 |
-| [Plan 0040-14 · nucleus](plans/plan-0040-14-nucleus-diagnostic-separation.md) | 核参数文件。核对主程序及链接闭包，确保没有测试数据、调试开关或阶段剖析入口。 |
-| [Plan 0040-13 · jj2lsj_omp](plans/plan-0040-13-jj2lsj-diagnostic-separation.md) | jj 到 LSJ 变换。把 JJ2LSJ_PROFILE、阶段计时、文件规模和额外工作量采样移入独立工具。 |
-| [Plan 0040-12 · radial-density](plans/plan-0040-12-radial-density-diagnostic-separation.md) | 电子径向密度。分离调试配置、逐项打印和额外观测。 |
-| [Plan 0040-11 · gj](plans/plan-0040-11-gj-diagnostic-separation.md) | 朗德因子。把属性程序调试文件、标志初始化和额外轨道打印与正式入口分离。 |
-| [Plan 0040-10 · hyperfine](plans/plan-0040-10-hyperfine-diagnostic-separation.md) | 超精细结构。拆出调试文件和额外阶段计时。 |
-| [Plan 0040-9 · isotope-line-shift](plans/plan-0040-9-isotope-line-shift-diagnostic-separation.md) | 同位素谱线位移。审查独立主程序和共享库的实际依赖。 |
-| [Plan 0040-8 · isotope](plans/plan-0040-8-isotope-diagnostic-separation.md) | 同位素电子因子。分离积分跟踪、每组计时、额外诊断全秩路径和内存明细。 |
-| [Plan 0040-7 · transition_phase](plans/plan-0040-7-transition-phase-diagnostic-separation.md) | 带符号跃迁矩阵元。不为带符号输出复制一套角向或径向计算。 |
-| [Plan 0040-6 · transition](plans/plan-0040-6-transition-diagnostic-separation.md) | 辐射跃迁。清除无法启用的历史打印和调试参数。 |
-| [Plan 0040-5 · biorthtransform](plans/plan-0040-5-biorthtransform-diagnostic-separation.md) | 双正交变换。拆出 RELATOM_BIORTH_PROFILE 计时、追踪和回放检查。 |
-| [Plan 0040-4 · wfn-estimator](plans/plan-0040-4-wfn-estimator-diagnostic-separation.md) | 初猜轨道生成。把调试路径、径向表、读轨道过程打印及势函数跟踪放入独立诊断程序。 |
-| [Plan 0040-3 · ci-solver](plans/plan-0040-3-ci-solver-diagnostic-separation.md) | CI 矩阵装配与对角化。移除只把所有调试开关写成假的初始化。 |
-| [Plan 0040-2 · mcdhf](plans/plan-0040-2-mcdhf-diagnostic-separation.md) | 自洽场求解。把求解阶段计时、额外的分片读取跟踪和位模式文件、势函数计数、堆与分配报告、逐轨道跟踪、相位探针、SCF 捕获及离线重放放入诊断实现。 |
-| [Plan 0040-1 · spin-angular 正式计算与诊断分离](plans/plan-0040-1-spin-angular-diagnostic-separation.md) | 串行和 MPI 的正式、诊断程序使用独立源码和同一套计算过程。保留问答、选项和单层配置，`cal.toml` 迁移暂缓。 |
+| [Plan 0040 · 计算入口与诊断分离的剩余验收](plans/plan-0040-application-separation.md) | S7 暂停。修正告警基线测试的旧路径，完成同版本回归、数值复核和发布检查。见[各程序的实施记录](archive/plan-0040-application-separation-completed.md#按程序查阅)。 |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
 | [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
@@ -114,10 +98,10 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
-| [应用入口与诊断分离验收](reviews/evidence-0158-application-separation.md) | Plan 0040-1 至 0040-17。单层输入、源文件与链接隔离、安装、告警及数值对照。 |
-| [spin-angular 原生源码分离与计算复核](reviews/evidence-0157-spin-angular-native-sources.md) | Plan 0040-1。独立入口、编译隔离、48 次端到端对照、Ni I 接口、分窗复用、性能与既有配置失败。 |
-| [spin-angular 收集器与预算接口清理](reviews/evidence-0156-spin-angular-interfaces.md) | Plan 0040-1。16 条目标告警清零，复核完整库与生成器的接口、内存授权和固定布局逐位结果。 |
-| [spin-angular 正式与诊断程序对照](reviews/evidence-0155-spin-angular-separation.md) | Plan 0040-1。Ge I 偶 AS0 和 Zn I 奇 AS1 在各自布局内四路逐位一致。记录跨布局差异、计时、资源和验证范围。 |
+| [应用入口与诊断分离的阶段证据](reviews/evidence-0158-application-separation.md) | Plan 0040。构建与安装、告警统计、同布局数值对照、已知失败和中断批次。 |
+| [spin-angular 原生源码分离与计算复核](reviews/evidence-0157-spin-angular-native-sources.md) | [Plan 0040-1](archive/plan-0040-application-separation-completed.md#plan-0040-1)。独立入口、编译隔离、48 次端到端对照、Ni I 接口、分窗复用、性能与既有配置失败。 |
+| [spin-angular 收集器与预算接口清理](reviews/evidence-0156-spin-angular-interfaces.md) | [Plan 0040-1](archive/plan-0040-application-separation-completed.md#plan-0040-1)。16 条目标告警清零，复核完整库与生成器的接口、内存授权和固定布局逐位结果。 |
+| [spin-angular 正式与诊断程序对照](reviews/evidence-0155-spin-angular-separation.md) | [Plan 0040-1](archive/plan-0040-application-separation-completed.md#plan-0040-1)。Ge I 偶 AS0 和 Zn I 奇 AS1 在各自布局内四路逐位一致。记录跨布局差异、计时、资源和验证范围。 |
 | [Cd I 四模型闭合对照](reviews/evidence-0154-cd-four-model-closure.md) | Plan 0039 第四阶段。两套母集、两核素、12 条精确补项及 138 条极化扩展的小型分组验证和交互项。 |
 | [Cd I 独立芯极化轨道局部检验](reviews/evidence-0153-cd-independent-polarization-orbitals.md) | Plan 0039 第四阶段。小空间联合停止、36 组投影、受保护重读、12 条闭合缺项与大规模验收边界。 |
 | [跃迁单电子张量的公共准备](reviews/evidence-0152-transition-tensor-preparation.md) | Plan 0023-3 D2。占据和耦合复用、单阶与多阶逐位对照、A2 复核及 E.2 计时。 |
@@ -280,6 +264,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0040 · 计算入口与诊断分离实施归档](archive/plan-0040-application-separation-completed.md) | 合并 0040-1 至 0040-17 已完成的改动，保留各程序的输入约定、源码和测试入口。联合验收仍由 [Plan 0040](plans/plan-0040-application-separation.md) 跟踪。 |
 | [Plan 0037 · RelAtom 源码目录、基础库改名与应用模块归属](archive/plan-0037-grasp-shared-module-ownership.md) | 2026-12-26 结项。9 组应用完成迁移，基础库现有 28 个模块。[实施记录](archive/plan-0037-grasp-shared-module-ownership.md#results)保留 24 个配置共 4,296 项次的跨运行核验。见[结项范围](archive/plan-0037-grasp-shared-module-ownership.md#closeout)、[依赖基线](archive/plan-0037-grasp-shared-module-ownership.md#dependencies)和[现行接口](implemented/design-0047-application-layout.md)。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](archive/plan-0026-unified-runtime-output-template.md) | 2026-12-26 结项。[稳定规范](implemented/design-0046-unified-runtime-output.md)、[迁移前基线](reviews/evidence-0122-runtime-output-baseline.md)和[验收证据](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](archive/plan-0036-shared-binary-stream-writer.md) | 2026-12-26 结项。四阶段 12 项完成，独立提交 `b4916c8` 的 [GNU Release 验收](archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)通过 243/243。文件布局与复用条件见[现行规范](implemented/design-0034-cache-restart-mcp-names.md)。 |

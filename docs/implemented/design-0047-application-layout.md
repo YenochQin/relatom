@@ -6,7 +6,7 @@
 
 - [单层配置](../../manual/config.md)中的 `conf` 和相应程序表是计算参数的唯一来源。默认读取启动目录的 `relatom.toml`，也可用 `-c FILE` 指定另一份文件。`energy-levels` 沿用原有接口，其[交互读取模块](../../src/apps/energy-levels/energy_input.f90)只属于该程序。
 - [诊断构建](../../src/diagnostics/CMakeLists.txt)显式选择普通源文件，对应目标使用 `_diag` 或 `_observed` 后缀。诊断模块、测试模块与正式模块的编译目录彼此隔离。`cmake --install` 只安装正式接口和工具。
-- [逐程序计划](../README.md#实施计划与清单)记录各应用的数值边界和回归入口。[验收证据](../reviews/evidence-0158-application-separation.md)区分源码覆盖、二进制检查和算例验证。
+- [实施归档](../archive/plan-0040-application-separation-completed.md#按程序查阅)按程序列出数值边界和回归入口。[阶段证据](../reviews/evidence-0158-application-separation.md)区分源码覆盖、二进制检查和算例验证。[Plan 0040](../plans/plan-0040-application-separation.md) 跟踪剩余验收。
 
 ## 找到实现
 

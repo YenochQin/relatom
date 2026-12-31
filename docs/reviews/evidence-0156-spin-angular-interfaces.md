@@ -1,6 +1,6 @@
 # 证据 0156 · spin-angular 收集器与预算接口清理
 
-**范围。** 2026-12-31，基于 [Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md)。本次直接对照[证据 0155](evidence-0155-spin-angular-separation.md)的未提交工作树与当时的最终可执行文件。还核对了该轮保留的 `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371` 归档结果。计算问答、描述符选项、LBL 交互、缓存和资源设置保持原样，未接入 `cal.toml`。
+**范围。** 2026-12-31，基于 [Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1)。本次直接对照[证据 0155](evidence-0155-spin-angular-separation.md)的未提交工作树与当时的最终可执行文件。还核对了该轮保留的 `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371` 归档结果。计算问答、描述符选项、LBL 交互、缓存和资源设置保持原样，未接入 `cal.toml`。
 
 本文保留接口清理阶段的事实。后续版本已移除参数宏和片段展开，当前实现见[源码边界](../../src/apps/spin-angular/README.md#源码边界)。
 
@@ -10,7 +10,7 @@
 
 | 原有形参 | 条数 | 正式程序保留的操作 |
 | --- | ---: | --- |
-| [MCP 收集器](../../src/lib/core/mcp_coefficient_output.f90)和[默认 Breit 收集器](../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90)各自的 bra、ket CSF 编号 | 4 | 外层检查 J、宇称、占据并准备耦合数据。内层保留轨道、张量秩、输出秩筛选、积分类型和系数。闭壳层回调与调用方同时切换 |
+| [原 MCP 收集器](https://github.com/YenochQin/relatom/blob/3d9fd2ebf2437a7aaedfa997cb0bd210f3957371/src/lib/core/mcp_coefficient_output.f90#L9)和[默认 Breit 收集器](../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90)各自的 bra、ket CSF 编号 | 4 | 外层检查 J、宇称、占据并准备耦合数据。内层保留轨道、张量秩、输出秩筛选、积分类型和系数。闭壳层回调与调用方同时切换 |
 | [缓冲区管理](../../src/lib/core/angular_coefficient_buffer.f90)的 rank 和块号 | 2 | 直接分配、按原容量翻倍和释放。缓存恢复仍支持不复制旧项。原有数值模式入口仅供完整库兼容 |
 | [读者](../../src/lib/core/angular_window_storage.f90)的 storage、[共享 CSF 分配](../../src/lib/mpi/mpi_shared_csf_descriptors.f90)的块号 | 2 | 省去空台账类型及上层转发。保留块号参与索引读取、行列检查和异常定位，保留共享映射大小和内存模型验证 |
 | [observed_room](../../src/lib/core/memory_settings.f90) 的 operation、block、rank、mandatory | 4 | 串行实际采样、扣除必需工作区、最低容量拒绝、SLURM 基线仍执行。额外预算模型、模拟路径和报告级别不传入正式采样过程 |

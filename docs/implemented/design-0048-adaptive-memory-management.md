@@ -39,7 +39,7 @@ RelAtom 仅面向 Linux。本计划覆盖 `spin-angular`、`mcdhf`、`ci-solver`
 | `src/lib/mpi/mpi_memory_budget.f90` | 节点内协调、按作用域分配额度、全作业传播失败 | 不重复发放同一共享域的余量 |
 | 各业务模块 | 报告对象尺寸与寿命，选择允许的策略，实施分配、释放和计数 | 不各自解释 cgroup、SLURM 或重复计算同一份可用量 |
 
-[Plan 0040-1](../plans/plan-0040-1-spin-angular-diagnostic-separation.md) 将生成器的[正式运行库](../../src/apps/spin-angular/runtime/)与完整库分开。
+[Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1) 将生成器的[正式运行库](../../src/apps/spin-angular/runtime/)与完整库分开。
 两者共用[资源读取与工作集扣减](../../src/lib/core/memory_resources.f90)、[受检算术和预留](../../src/lib/core/memory_arithmetic.f90)、
 [本地额度](../../src/lib/core/memory_policy_rules.f90)和[MPI 分组与分配](../../src/lib/mpi/mpi_memory_domain.f90)。
 正式生成器的采样不读取进程 PSS、文件 I/O 或内存事件，域内回复含四个整数。

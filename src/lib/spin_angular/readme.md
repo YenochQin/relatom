@@ -1,6 +1,6 @@
 # 自旋–角向系数
 
-[Plan 0040-1](../../../docs/plans/plan-0040-1-spin-angular-diagnostic-separation.md) 对生成器采用独立接口。
+[Plan 0040-1](../../../docs/archive/plan-0040-application-separation-completed.md#plan-0040-1) 对生成器采用独立接口。
 `spin_angular_shared` 的对象由两个版本共用。双电子分派和壳层转移过程使用同一份源码，按目标分别编译。
 [配对入口](two_electron_shells.f90)显式使用 CSF 编号筛选、准备量子数并判断是否同一 CSF。
 后续壳层转移向 `pair_terms` 提交轨道与系数。[生成器实现](../../apps/spin-angular/runtime/two_electron_output.f90)直接追加贡献。
