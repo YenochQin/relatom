@@ -194,7 +194,7 @@ def check_bad_inputs(binary: Path, root: Path) -> None:
             text=True, capture_output=True, timeout=30, check=False,
         )
         log = result.stdout + result.stderr
-        (directory / "rwfnestimate.log").write_text(log)
+        (directory / f"{binary.name}.log").write_text(log)
         assert result.returncode > 0 and diagnostic in log, log
         # INQUIRE(NAME=) can report either the supplied name or its absolute path.
         reported = re.search(r"^Input file: (.+)$", log, re.MULTILINE)
