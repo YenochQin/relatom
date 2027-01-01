@@ -12,11 +12,11 @@ module mcdhf_solver_memory
     private
     public :: mcdhf_block_plan,matrix_boundary,basis_boundary,release_block_matrix
 contains
-    function mcdhf_block_plan(block,roots,levels,options,read_capacity,parallel,owner,warm,checks,report,detail, &
+    function mcdhf_block_plan(block,roots,levels,options,read_capacity,parallel,owner,warm,checks,detail, &
             assess) result(plan)
         integer, intent(in) :: block,roots,levels,read_capacity
         type(davidson_options), intent(in) :: options
-        logical, intent(in) :: parallel,owner,warm,checks,report,detail
+        logical, intent(in) :: parallel,owner,warm,checks,detail
         logical, optional, intent(in) :: assess
         logical :: checking
         type(solver_requirements) :: plan
@@ -39,7 +39,7 @@ contains
                 plan%roots = levels
                 plan%matrix = checked_add(checked_product(8_int64,b%sparse_positions),8_int64*(n+1_int64))
             else
-                plan = eigensolver_plan(n,roots,levels,mcdhf_sparse,b%sparse_positions,options,parallel,owner,checks,warm,report)
+                plan = eigensolver_plan(n,roots,levels,mcdhf_sparse,b%sparse_positions,options,parallel,owner,checks,warm,.false.)
             end if
             if (plan%peak() < 0) return
             ends = merge(4*(b%local_columns+1),0_int64,parallel)

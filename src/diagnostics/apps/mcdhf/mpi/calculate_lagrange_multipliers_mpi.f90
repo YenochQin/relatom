@@ -15,7 +15,6 @@ module calculate_lagrange_multipliers_mpi_interface
     use iso_fortran_env, only: int64
     use radial_grid_state, only: radial_point_count
     use rmcdhf_mcp_io, only: mcp_now,profile_stage,log_bits,log_radial_grid,verification_enabled
-    use mcp_density_contractions, only: print_multiplier_potentials
     implicit none (type, external)
     private
     public :: calculate_lagrange_multipliers_mpi
@@ -51,14 +50,14 @@ contains
         logical, intent(in) :: eol
         real(real64) :: started
         if (orbital==field%orbital) return
-        if (is_orbital_fixed(orbital).and..not.print_multiplier_potentials()) then
+        if (is_orbital_fixed(orbital)) then
             field%orbital=orbital
             return
         end if
         call assemble_orbital_potential_coefficients(eol,orbital)
         started=mcp_now()
-        call build_direct_radial_potential(orbital)
-        call build_exchange_radial_potential(orbital)
+        call build_direct_radial_potential()
+        call build_exchange_radial_potential()
         call apply_off_diagonal_integrals()
         call profile_stage("multiplier_radial",orbital,0,started)
         call log_radial_grid("multiplier_radial",orbital,radial_point_count)

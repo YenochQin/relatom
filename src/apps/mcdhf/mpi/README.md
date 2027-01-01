@@ -170,8 +170,6 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](../../../diagnostics/apps/mcdhf/mpi/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
-| [`configure_debug_output_mpi.f90`](../../../diagnostics/apps/mcdhf/mpi/configure_debug_output_mpi.f90) | 在 rank 0 处理调试选项并广播诊断位，使各 rank 采用相同的临时诊断设置。 |
 | [`connect_mcp_files.f90`](connect_mcp_files.f90) | 打开临时根目录下的 `mpi_RRR.spin-angular`，校验分片身份及布局并安装基组和相互作用元数据。 |
 | [`load_csf_basis_data_mpi.f90`](load_csf_basis_data_mpi.f90) | 调用 MPI 适配器，由 rank 0 验证并读取描述符，各 rank 对照自己的自旋角系数元数据并取得广播的占据和块信息。 |
 | [`read_eol_average_options_mpi.f90`](read_eol_average_options_mpi.f90) | rank 0 读取目标根和轨道优化控制，广播各块最高根、请求根列表、权重与更新顺序，为共享波函数更新分配状态。 |
@@ -229,7 +227,6 @@ rank 0 先验证未阻尼本征对，再按原有顺序定相、阻尼和 Schmid
 | [`finish_summary.f90`](../common/finish_summary.f90) | 输出最后一轮的能量、能级权重和组态成分，按选取的平均模式完成报告并关闭相应输出单元。 |
 | [`open_mixing_output.f90`](open_mixing_output.f90) | 为 OL/EOL 创建混合文件并建立 `CSF--MIX` 块目录，供每轮矩阵求解写各块系数。 |
 | [`rmcdhf_summary_file.f90`](../common/rmcdhf_summary_file.f90) | 将状态摘要路径连接到 SCF 文本单元，检查是否成功打开，供初始设置和结束时的能量表写入。 |
-| [`print_radial_wavefunction.f90`](../../../diagnostics/apps/mcdhf/common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
 | [`print_scf_results.f90`](../common/print_scf_results.f90) | 列出已加载的子壳层标签，供核对变分轨道。 |
 | [`write_csf_weights.f90`](../common/write_csf_weights.f90) | 据每块 CSF、根和混合系数偏移扫过本征向量，选出幅值最大的组态分量，以块内 CSF 序号、符号和对称性输出。 |
 | [`rmcdhf_input_summary.f90`](../common/rmcdhf_input_summary.f90) | 记录核模型、离化电荷、基组规模、径向网格、优化轨道和目标能级设置，建立计算报告的输入部分。 |

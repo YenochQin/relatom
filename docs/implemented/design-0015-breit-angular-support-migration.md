@@ -21,7 +21,7 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 映射适用于 [库模块及接口](../../src/lib/breit_angular_support/breit_angular_coefficient_buffer.f90)、
 [静态库默认收集过程](../../src/lib/breit_angular_support/collect_breit_angular_coefficient.f90)、
 [串行 RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)和 [MPI RCI 实现](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90)。
-轨道命名沿用 [SPEAK](../../src/diagnostics/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
+轨道命名沿用 [SPEAK](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/lib/core/mcp_coefficient_output.f90) 的左右态约定。[RCI 矩阵组装](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 按以下顺序读取缓冲区标签，并按类型码选用相应的 Breit 径向积分。
 
 | 原名 | 迁移后 | 含义 |
@@ -75,13 +75,11 @@ Fortran 源码共有 33 个声明实体。`TALK` 的 9 个形参和 `CXK` 的 7 
 还有 `rtransition_phase` 直接链接这两个库。`biorthtransform`、`radial-density` 及其 MPI 版本、`rwfnestimate`、
 `jj2lsj` 的内核与转换目标和 `test.f2018_nmtejj` 通过 `spin_angular` 引用这些库。
 
-模块 `breit_angular_coefficient_buffer` 声明 `collect_breit_angular_coefficient` 的九参数外部接口。自旋角库和 RCI 闭芯路径直接调用收集过程。
+模块 `breit_angular_coefficient_buffer` 声明 `collect_breit_angular_coefficient` 的八参数外部接口。首项为可更新的计数器 `count`，后接阶数、四个轨道、类型码与系数。
 串行和 MPI RCI 都提供自己的 `collect_breit_angular_coefficient_`，只登记绝对值大于阈值的系数。
 默认收集过程单独编译为静态归档成员，调用 `store_breit_angular_coefficient` 记录每个系数，包括零值。
-两个收集器都先按调试标志写出记录，再决定是否入缓冲区。直接写缓冲区的调用方使用
-`store_breit_angular_coefficient(labels, coefficient)`。六个标签依次是两个 bra 轨道、两个 ket 轨道、
-径向积分阶数和有符号类型码。原先直接调用九参数存储过程并依赖其调试输出的调用方，还需在
-`angular_coefficient_debug_flag /= 0` 时调用 `trace_breit_angular_coefficient(bra_csf_index, ket_csf_index, labels, coefficient)`。
+两种构建共用 `store_breit_angular_coefficient(count, labels, coefficient)`。六个标签依次是两个 bra 轨道、两个 ket 轨道、
+径向积分阶数和有符号类型码。旧的 CSF 对调试参数与单元 99 输出已移除。
 
 `calculate_two_electron_angular_coefficients` 的闭壳层回调现在要求五个整型形参都声明 `intent(in)`。
 串行和 MPI CI 直接传入 `accumulate_closed_shell_breit`。自定义回调也需采用同一形参属性并重新编译。

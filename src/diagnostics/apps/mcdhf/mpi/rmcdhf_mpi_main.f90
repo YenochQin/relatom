@@ -9,22 +9,19 @@ program rmcdhf_mpi_main
     use scf_snapshot, only: snapshot_session,sha256
     use scf_detail, only: select_detail,report_snapshots
     use calculation_file_units, only: summary_output_unit
-    use configure_debug_output_mpi_interface, only: configure_debug_output_mpi
     use mpi_f08, only: mpi_allgather,mpi_bcast,mpi_character,mpi_logical,mpi_comm_world,mpi_success
     use mpi_state, only: mpi_process_count
     use mpi_io_errors, only: abort_input_mpi
     use grasp_parameters, only: max_path_length
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     use rmcdhf_mcp_io, only: start_mcp_logs,logging_enabled,verification_enabled
     implicit none (type,external)
     type(job) :: run
     type(snapshot_session) :: snapshots
-    character(:), allocatable :: debug_file
     integer :: policy_status
 
     call begin_job(run)
     call select_detail()
-    debug_file=run%root//trim(run%state)//".rmcdhf.dbg"
     trace_rank=mpi_rank
     snapshots%parallel = .true.
     if (mpi_rank==0) call snapshots%configure()
@@ -43,7 +40,6 @@ program rmcdhf_mpi_main
     else if (mpi_rank==0) then
         call run%check_output()
     end if
-    call configure_debug_output_mpi(debug_file)
     call initialize_machine_constants()
     call initialize_physical_constants()
     if (mpi_rank==0.and.snapshots%replay=="") call open_summary_file(run%summary)

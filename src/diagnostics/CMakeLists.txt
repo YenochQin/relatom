@@ -54,30 +54,20 @@ endif()
 
 add_observed(core
     SOURCES
-        lib/relatom_base/debug_output_settings.f90
         lib/core/angular_block_io.f90
         lib/core/angular_coefficient_buffer.f90
         lib/core/angular_window_storage.f90
         lib/core/binary_stream_channel.f90
         lib/core/binary_stream_writer.f90
         lib/core/config_options.f90
-        lib/core/coulomb_terms.f90
+        lib/core/diagnostic_context.f90
         lib/core/csf_occupation_storage.f90
-        lib/core/debug_selection.f90
-        lib/core/machine_constants.f90
-        lib/core/mcp_coefficient_output.f90
         lib/core/memory_budget.f90
         lib/core/memory_comparison.f90
         lib/core/memory_ledger.f90
         lib/core/memory_settings.f90
         lib/core/memory_snapshot.f90
-        lib/core/orbital_samples.f90
-        lib/core/property_debug_output.f90
-        lib/core/radial_ascii_plot.f90
-        lib/core/radial_input_operations.f90
         lib/core/radial_node_count.f90
-        lib/core/radial_operations.f90
-        lib/core/radial_orbital_orthogonalization.f90
         lib/core/solver_memory.f90
         lib/core/solver_profile.f90
     LIBRARIES relatom_base relatom_version)
@@ -85,15 +75,9 @@ target_include_directories(core_observed PUBLIC $<TARGET_PROPERTY:angular_primit
 target_link_libraries(core_observed PUBLIC csf_descriptor)
 
 add_observed(breit_angular_support
-    SOURCES
-        lib/breit_angular_support/breit_angular_coefficient_buffer.f90
-        lib/breit_angular_support/collect_breit_angular_coefficient.f90
     LIBRARIES relatom_base core_observed)
 
 add_observed(spin_angular
-    SOURCES
-        lib/spin_angular/selected_pair.f90
-        lib/spin_angular/two_electron_output.f90
     LIBRARIES relatom_base core_observed breit_angular_support_observed)
 target_include_directories(spin_angular_observed PUBLIC $<TARGET_PROPERTY:spin_angular_shared,Fortran_MODULE_DIRECTORY>)
 
@@ -125,14 +109,9 @@ if(NOT RELATOM_BUILD_DIAGNOSTICS AND NOT BUILD_TESTING)
 endif()
 
 add_observed(wfn-estimator
-    SOURCES
-        apps/wfn-estimator/build_thomas_fermi_potential.f90
-        apps/wfn-estimator/wfn_estimator_main.f90
     LIBRARIES spin_angular_observed core_observed relatom_base)
 
 add_observed(hyperfine
-    SOURCES
-        apps/hyperfine/serial/hyperfine_main.f90
     LIBRARIES spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(hyperfine_mpi
@@ -141,48 +120,33 @@ add_observed(hyperfine_mpi
     LIBRARIES mpi_module_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(gj
-    SOURCES
-        apps/gj/serial/gj.f90
     LIBRARIES spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(gj_mpi
-    SOURCES
-        apps/gj/mpi/gj_mpi.f90
     LIBRARIES mpi_module_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(radial-density
-    SOURCES
-        apps/radial-density/common/radial_density_main.f90
     LIBRARIES spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(radial-density_mpi
-    SOURCES
-        apps/radial-density/common/radial_density_main.f90
     LIBRARIES mpi_module_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(isotope
     SOURCES
         apps/isotope/common/isotope_fixed_groups.f90
-        apps/isotope/common/isotope_sms_terms.f90
-        apps/isotope/serial/isotope_main.f90
         apps/isotope/serial/isotope_sequence.f90
     LIBRARIES spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(isotope_mpi
     SOURCES
         apps/isotope/common/isotope_fixed_groups.f90
-        apps/isotope/common/isotope_sms_terms.f90
         apps/isotope/mpi/isotope_direct_rows.f90
         apps/isotope/mpi/isotope_group_collectives.f90
-        apps/isotope/mpi/isotope_mpi_main.f90
         apps/isotope/mpi/isotope_representatives.f90
         apps/isotope/mpi/isotope_sequence.f90
-        apps/isotope/mpi/isotope_sms_selection.f90
     LIBRARIES mpi_module_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(rci_breit_collector
-    SOURCES
-        apps/ci-solver/common/collect_breit_angular_coefficient.f90
     LIBRARIES breit_angular_support_observed core_observed relatom_base)
 
 add_observed(rci_common
@@ -205,10 +169,6 @@ add_observed(ci-solver_mpi
     LIBRARIES rci_common_observed mpi_module_observed davidson_eigensolver_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(transition_common
-    SOURCES
-        apps/transition/common/build_transition_bessel_functions.f90
-        apps/transition/common/transition_group_output.f90
-        apps/transition/common/transition_traces.f90
     LIBRARIES spin_angular_observed core_observed relatom_base)
 
 add_observed(transition_serial
@@ -218,13 +178,9 @@ add_observed(transition_serial
     LIBRARIES transition_common_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(transition
-    SOURCES
-        apps/transition/serial/rtransition_main.f90
     LIBRARIES transition_serial_observed transition_common_observed davidson_eigensolver_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(transition_phase
-    SOURCES
-        apps/transition/serial/rtransition_phase_main.f90
     LIBRARIES transition_serial_observed transition_common_observed davidson_eigensolver_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(transition_mpi
@@ -295,14 +251,11 @@ add_observed(rmcdhf_common
         apps/mcdhf/common/contraction_budget.f90
         apps/mcdhf/common/damp_orbital_update.f90
         apps/mcdhf/common/integrate_radial_inward.f90
-        apps/mcdhf/common/list_direct_potential.f90
-        apps/mcdhf/common/list_exchange_potential.f90
         apps/mcdhf/common/mcdhf_solver_memory.f90
         apps/mcdhf/common/orthogonalize_same_kappa_orbitals.f90
         apps/mcdhf/common/potential_channels.f90
         apps/mcdhf/common/potential_group_index.f90
         apps/mcdhf/common/potential_index_profile.f90
-        apps/mcdhf/common/print_radial_wavefunction.f90
         apps/mcdhf/common/radial_equation_defects.f90
         apps/mcdhf/common/radial_trial_control.f90
         apps/mcdhf/common/scf_cycle_detection.f90
@@ -312,7 +265,6 @@ add_observed(rmcdhf_common
         apps/mcdhf/common/scf_eigen_storage.f90
         apps/mcdhf/common/scf_eta_decomposition.f90
         apps/mcdhf/common/scf_issue_output.f90
-        apps/mcdhf/common/scf_level_output.f90
         apps/mcdhf/common/scf_phase_analysis.f90
         apps/mcdhf/common/scf_radial_assessment.f90
         apps/mcdhf/common/scf_snapshot.f90
@@ -326,11 +278,8 @@ add_observed(mcdhf
     SOURCES
         apps/mcdhf/serial/assemble_hamiltonian_block.f90
         apps/mcdhf/serial/assemble_orbital_potential_coefficients.f90
-        apps/mcdhf/serial/build_direct_radial_potential.f90
-        apps/mcdhf/serial/build_exchange_radial_potential.f90
         apps/mcdhf/serial/build_orbital_potential.f90
         apps/mcdhf/serial/calculate_lagrange_multipliers.f90
-        apps/mcdhf/serial/configure_debug_output.f90
         apps/mcdhf/serial/diagonalize_hamiltonian_block.f90
         apps/mcdhf/serial/improve_orbital.f90
         apps/mcdhf/serial/rmcdhf_main.f90
@@ -343,12 +292,8 @@ add_observed(mcdhf_mpi
     SOURCES
         apps/mcdhf/mpi/assemble_hamiltonian_block.f90
         apps/mcdhf/mpi/assemble_orbital_potential_coefficients.f90
-        apps/mcdhf/mpi/build_direct_radial_potential.f90
-        apps/mcdhf/mpi/build_exchange_radial_potential.f90
         apps/mcdhf/mpi/build_orbital_potential_mpi.f90
         apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90
-        apps/mcdhf/mpi/configure_debug_output.f90
-        apps/mcdhf/mpi/configure_debug_output_mpi.f90
         apps/mcdhf/mpi/diagonalize_hamiltonian_block_mpi.f90
         apps/mcdhf/mpi/improve_orbital_mpi.f90
         apps/mcdhf/mpi/mcp_density_contractions.f90

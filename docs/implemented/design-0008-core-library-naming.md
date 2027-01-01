@@ -41,7 +41,7 @@ GNU Fortran 15 的干净 Release 构建启用 MPI 和 OpenMP，110 项 CTest 全
 | `dinit.f90` | `dinit_i` | `real_vector_initialization` · `real_vector_initialization.f90`（已从应用库移除） |
 | `dmerge.f90` | `dmerge_i` | `sparse_dot_and_scatter` · [sparse_dot_and_scatter.f90](../../src/lib/core/sparse_dot_and_scatter.f90) |
 | `dpbdt.f90` | `dpbdt_i` | `radial_wavefunction_derivatives` · [radial_wavefunction_derivatives.f90](../../src/lib/core/radial_wavefunction_derivatives.f90) |
-| `draw.f90` | `draw_i` | `radial_ascii_plot` · [radial_ascii_plot.f90](../../src/diagnostics/lib/core/radial_ascii_plot.f90) |
+| `draw.f90` | `draw_i` | `radial_ascii_plot` · [radial_ascii_plot.f90](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/lib/core/radial_ascii_plot.f90) |
 | `es.f90` | `es_i` | `alternating_exponential_series` · [alternating_exponential_series.f90](../../src/lib/core/alternating_exponential_series.f90) |
 | `factt.f90` | `factt_i` | `log_factorial_table` · [log_factorial_table.f90](../../src/lib/core/log_factorial_table.f90) |
 | `getrsl.f90` | `getrsl_i` | `subshell_label_selection` · [subshell_label_selection.f90](../../src/lib/core/subshell_label_selection.f90) |
@@ -81,7 +81,7 @@ GNU Fortran 15 的干净 Release 构建启用 MPI 和 OpenMP，110 项 CTest 全
 | `setrwfa.f90` | `setrwfa_i` | `radial_wavefunction_input` · [radial_wavefunction_input.f90](../../src/lib/core/radial_wavefunction_input.f90) |
 | `skrc.f90` | `skrc_i` | `coulomb_tensor_rank_range` · coulomb_tensor_rank_range.f90（已从应用库移除） |
 | `slater.f90` | `slater_i` | `slater_radial_integral` · [slater_radial_integral.f90](../../src/lib/core/slater_radial_integral.f90) |
-| `speak.f90` | `speak_i` | `mcp_coefficient_output` · [mcp_coefficient_output.f90](../../src/diagnostics/lib/core/mcp_coefficient_output.f90) |
+| `speak.f90` | `speak_i` | `mcp_coefficient_output` · [mcp_coefficient_output.f90](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/lib/core/mcp_coefficient_output.f90) |
 | `spicmv2.f90` | `spicmv2_i` | `sparse_symmetric_matvec` · [sparse_symmetric_matvec.f90](../../src/lib/core/sparse_symmetric_matvec.f90) |
 | `start.f90` | `start_i` | `radial_origin_solution` · [radial_origin_solution.f90](../../src/lib/core/radial_origin_solution.f90) |
 | `starttime.f90` | `starttime_i` | `run_timer` · [run_timer.f90](../../src/lib/core/run_timer.f90) |

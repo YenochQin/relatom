@@ -54,10 +54,14 @@ foreach(app IN ITEMS spin-angular wfn-estimator mcdhf ci-solver jj2lsj_omp hyper
 endforeach()
 foreach(app IN ITEMS wfn-estimator mcdhf transition)
     if(TARGET ${app}_diag)
-        add_test(NAME config_reports_${app} COMMAND ${app}_diag --check-config
-            "${CMAKE_CURRENT_SOURCE_DIR}/diagnostic_config.toml")
-        add_test(NAME config_reject_reports_${app} COMMAND ${app} --check-config
-            "${CMAKE_CURRENT_SOURCE_DIR}/diagnostic_config.toml")
+        set(report_fixture "${CMAKE_CURRENT_SOURCE_DIR}/diagnostic_config.toml")
+        if(app STREQUAL "mcdhf")
+            add_test(NAME config_reports_${app} COMMAND ${app}_diag --check-config "${report_fixture}")
+            add_test(NAME config_reject_reports_${app} COMMAND ${app} --check-config "${report_fixture}")
+        else()
+            add_test(NAME config_reports_${app} COMMAND ${app}_diag --check-config "${config_fixture}")
+            add_test(NAME config_reject_reports_${app} COMMAND ${app}_diag --check-config "${report_fixture}")
+        endif()
         set_tests_properties(config_reject_reports_${app} PROPERTIES WILL_FAIL TRUE TIMEOUT 15)
     endif()
 endforeach()

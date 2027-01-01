@@ -14,7 +14,6 @@ module diagonalize_hamiltonian_block_mpi_interface
     use iso_fortran_env, only: int64,output_unit
     use mcdhf_solver_memory, only: basis_boundary
     use scf_detail, only: detailed_scf
-    use debug_output_settings, only: general_debug_flags
     implicit none (type, external)
     private
     public :: diagonalize_hamiltonian_block_mpi
@@ -61,7 +60,7 @@ contains
                 call space%build_diagonal(mpi_rank,mpi_process_count,abort_input_mpi)
                 call allreduce_mpi_real_sum(space%diagonal,n)
                 call basis_boundary(block,roots,limit,space%warm,space%work,space%diagonal)
-                session%report=general_debug_flags(3).or.detailed_scf
+                session%report=detailed_scf
                 call session%solve(multiply_mpi_sparse_matrix,block,2,space%diagonal,roots,limit,space%width, &
                     space%budget,space%work,iterations,products,status,options=options)
                 if (status/=0) call abort_input_mpi()

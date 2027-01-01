@@ -139,7 +139,7 @@ self_energy_max_n = 3
 - `[jj2lsj]` 供 `jj2lsj_omp` 使用。`unique_labeling` 和 `all_levels` 默认开启。关闭后者时，`levels_by_block` 按每块中已存 ASF 的位置选择，空串跳过整块，至少保留一项。若保存根 1 和 5，位置 2 对应根 5。
 - `max_omitted_percent`、`coefficient_threshold`、`reporting_weight_threshold` 默认分别为 1.0、0.005、0.001。`write_csf_list` 和 `write_ls_expansion` 默认关闭。允许遗漏百分数为零时省略系数截断和这两个开关，程序使用角容差的平方并强制输出两份文件。`d_shell_label_convention` 可取 0 或 1，默认 1。
 - `[hyperfine]` 和 `[gj]` 只需来源。`[isotope]` 可设置 `higher_order_field_shift`、`save_angular_cache`，默认均关闭。已有有效角系数缓存仍会复用。`[radial-density]` 用 `order = 1` 按主成分排序，默认 2 按占据数排序。
-- 以上四个性质程序的 MPI 版仅允许默认设置。串行版还可指定光速、网格、调试和 `first_order_csf_cutoff`。
+- 以上四个性质程序的 MPI 版仅允许默认设置。串行版还可指定光速、网格和 `first_order_csf_cutoff`。
 
 ## 计算选项迁移
 
@@ -157,13 +157,15 @@ self_energy_max_n = 3
 
 调度器分配、进程数、OpenMP 线程数、工作目录和内存授权仍由运行环境管理。`RELATOM_MEMORY_POLICY` 和各项内存上限仍生效。额外内存报表、计时和轨迹由[独立诊断程序](build.md#诊断程序)生成。
 
-## 光速、网格和调试
+<a id="光速网格和调试"></a>
 
-诊断程序读取同一表，使用同样的默认文件和 `-c` 规则。正式程序收到已启用的逐轮诊断、跟踪、核验、非空 `debug` 或 `debug_file` 时会报错并提示诊断程序。串行 `transition_diag` 和 `transition_phase_diag` 支持 `debug = ["bessel", "angular_coefficients"]`，只有启用调试项时才能指定 `debug_file`。
+## 光速、网格和独立诊断
+
+正式程序和诊断程序都已移除 GRASP 的 `debug`、`debug_file`。从对应程序表及分层覆盖中删除这两个键，空数组也会被拒绝。旧的 `.dbg` 文件无需作为输入。
 
 各程序独立应用核模型默认值，再覆盖本表中的 `speed_of_light_au`、`grid.radial_grid_scale`、`grid.transformed_grid_step`、`grid.asymptotic_grid_step` 和 `grid.radial_point_count`。请保持初猜与求解使用的网格一致。
 
-估算器、MCDHF 和上述串行性质程序的 `_diag` 版本接受 `debug_file` 和字符串数组 `debug`。共用标志为 `machine_constants`、`physical_constants`、`radgrd`、`nucpot`、`lodcsl`。估算器另有 `tfpot`。串行性质程序另有 `lodrwf`，超精细和 gj 可选 `t_coefficients`，同位素和密度可选 `v_coefficients`。MCDHF 还支持 `fndblk`、`hamiltonian`、`eigenvectors`、`lodrwf`、`i_integrals`、`slater_integrals`、`solve_progress`、`orbitals_each_solve`、`orbitals_each_scf`、`orbitals_converged`、`exchange_composition`、`exchange_table`、`direct_composition`、`direct_table`、`t_coefficients` 和 `v_coefficients`。
+[独立诊断程序](../src/diagnostics/README.md)沿用默认文件和 `-c` 规则。详细 SCF 记录使用 `detailed_scf`，MPI 角系数跟踪和矩阵核验使用 `spin_angular_trace`、`spin_angular_verify`，排序前角系数记录使用自旋角诊断入口的 `--presort-records`。不要把这些输出开关传给正式入口。
 
 ## 双状态程序及工具
 

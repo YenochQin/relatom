@@ -71,6 +71,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0041 · 单层 relatom.toml 参数与读取规范](plans/plan-0041-relatom-toml-input.md) | 已核对程序参数，旧 GRASP 调试菜单已移除。保留逐层输入、独立诊断与待验项目。 |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
 | [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
@@ -252,7 +253,8 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [实验构建与运行环境复现规范](reference/design-0043-experiment-reproducibility.md) | R0–R2 对照、来源清单、首差定位和精度链。 |
 | [SCF 质量指标与快照核验](reference/design-0040-scf-quality-metrics.md) | 数学定义、扩展验收清单和物理对照。 |
 | [同 κ 轨道的非对角拉格朗日乘子](reference/design-0035-mcdhf-orbital-multipliers.md) | Plan 0021 E。推导差式与和式，核对冻结分支、旋转导数与相对占据差 0.1 附近的首轮不连续。 |
-| [GNU 16.2 现行逐文件警告基线](reference/f2018/evidence-0159-gnu16-application-separation.md) | 程序分离后的 16 个 Check/Audit 组合，含正式程序、诊断实现与测试。 |
+| [GNU 16.2 现行逐文件警告基线](reference/f2018/evidence-0160-gnu16-debug-removal.md) | 移除旧调试菜单后，16 个 Check/Audit 组合共 25,436 项编译。 |
+| [GNU 16.2 计算与诊断分离基线](reference/f2018/evidence-0159-gnu16-application-separation.md) | 程序分离后的 16 个 Check/Audit 组合，含正式程序、诊断实现与测试。 |
 | [GNU 16.2 分窗版本的逐文件警告基线](reference/f2018/evidence-0140-gnu16-windowed-angular.md) | 分窗版本的 16 个 Check/Audit 配置，844 个输入、12,632 项编译记录。见[诊断差异](reviews/evidence-0132-angular-storage-closeout.md#gnu-window-budget)。 |
 | [GNU 16.2 目录迁移时的逐文件警告基线](reference/f2018/evidence-0124-gnu16-application-layout.md) | Plan 0037 的 16 个 Check/Audit 配置共 12,400 项编译记录，含生成源码。前后诊断按目标、源码位置和消息复核。 |
 | [evidence-0019-gnu16-warning-baseline.md](reference/f2018/evidence-0019-gnu16-warning-baseline.md) | Plan 0016 在 Linux x86_64、GNU Fortran 16.2.1 上复核 16 个 Check/Audit 配置，涵盖 715 个源文件，保留同一源文件和目标的一条历史 MPI Audit 诊断。 |

@@ -163,7 +163,7 @@ wavefunction-quality
 | 应用目标 | 数量 | 当前阶段顺序 | 当前输出行为 |
 | --- | ---: | --- | --- |
 | [`nucleus`](../../src/apps/nucleus/nucleus_main.f90) | 1 | `[configurations]` → `[Output]` | 报告确认后的点核或有限核参数，文件写入和关闭成功后列出 `nucleus.nml`。 |
-| [`wfn-estimator`](../../src/apps/wfn-estimator/wfn_estimator_main.f90) | 1 | `[configurations]` → `[Initial orbitals]` → `[Output]` | 轨道阶段含来源与正交化后轨道表，最后列初猜、实际生成的摘要及调试文件。 |
+| [`wfn-estimator`](../../src/apps/wfn-estimator/wfn_estimator_main.f90) | 1 | `[configurations]` → `[Initial orbitals]` → `[Output]` | 轨道阶段含来源与正交化后轨道表，最后列初猜和实际生成的摘要。 |
 | [`spin-angular`](../../src/apps/spin-angular/serial/rangular_main.f90)、[`spin-angular_mpi`](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90) | 2 | `[configurations]` → `[Spin-angular coefficients]` → `[Output]` | 分块报告 J/宇称、CSF 数、密度、T/V 计数和排序组数。列角数据和启用的附加文件。 |
 | [`mcdhf`](../../src/apps/mcdhf/serial/rmcdhf_main.f90)、[`mcdhf_mpi`](../../src/apps/mcdhf/mpi/rmcdhf_mpi_main.f90) | 2 | `[configurations]` → `[Spin-angular coefficients]` → `[Self-consistent field iterations]` → `[Output]` | 见 §2.4，回放省略输出清单。 |
 | [`ci-solver`](../../src/apps/ci-solver/serial/rci_main.f90)、[`ci-solver_mpi`](../../src/apps/ci-solver/mpi/rci_mpi_main.f90) | 2 | `[configurations]` → `[Configuration interaction]` → `[Output]` | 确认根选择，保留块 BEGIN/END 和 QED 提示。列混合、摘要、新建或补写的检查点和实际发布的复用文件。 |

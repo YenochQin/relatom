@@ -30,11 +30,11 @@ contains
 
         call assemble_orbital_potential_coefficients (extended_optimal_level, orbital_index)
         stage_started = solver_now()
-        call build_direct_radial_potential (orbital_index)
+        call build_direct_radial_potential()
         if (solver_profile_enabled()) call record_solver_stage("radial_direct_potential", 0, orbital_index, 0, &
             solver_now()-stage_started, source="orbital")
         stage_started = solver_now()
-        call build_exchange_radial_potential (orbital_index)
+        call build_exchange_radial_potential()
         if (solver_profile_enabled()) call record_solver_stage("radial_exchange_potential", 0, orbital_index, 0, &
             solver_now()-stage_started, source="orbital")
         stage_started = solver_now()

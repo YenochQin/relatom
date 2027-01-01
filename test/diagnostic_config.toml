@@ -1,9 +1,9 @@
-# Extra output can be requested only by the corresponding diagnostic tools.
+# Detailed SCF is diagnostic-only. Both former debug keys must be rejected even by diagnostic tools.
 conf = "as2"
 
 [wfn-estimator]
-debug = ["tfpot"]
 new_add_method = "thomas-fermi"
+debug_file = "retired.dbg"
 
 [mcdhf]
 levels_by_block = ["1"]
@@ -15,4 +15,4 @@ stopping_mode = "joint2"
 source = "ci"
 final_state = "other"
 multipoles = ["M1"]
-debug = ["bessel", "angular_coefficients"]
+debug = ["bessel"]

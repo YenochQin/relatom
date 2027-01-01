@@ -6,7 +6,7 @@ module biorthogonal_rotation
     use biorthogonal_orbital_rotations, only: initial_orbital_rotation_values, final_orbital_rotation_values
     use mpi_io_errors, only: abort_input_mpi
     use calculate_orbital_overlap_matrix_interface, only: calculate_orbital_overlap_matrix
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     use mpi_state, only: mpi_rank
     implicit none (type, external)
     private

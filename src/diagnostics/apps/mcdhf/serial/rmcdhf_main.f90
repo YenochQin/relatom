@@ -8,7 +8,6 @@ program rmcdhf_main
     use scf_snapshot, only: snapshot_session,sha256
     use scf_detail, only: select_detail,report_snapshots
     use calculation_file_units, only: summary_output_unit
-    use configure_debug_output_interface, only: configure_debug_output
     use application_config, only: cfg_text,cfg_flag
     use calculation_state_files, only: named_angular_output
     use solver_profile, only: open_solver_profile,close_solver_profile,solver_now,record_solver_stage
@@ -19,7 +18,6 @@ program rmcdhf_main
     type(job) :: run
     integer, parameter :: mpi_rank=0
     type(snapshot_session) :: snapshots
-    character(:), allocatable :: debug_file
     logical :: verify_requested
     integer :: basename_start
     character(:), allocatable :: timings_filename
@@ -27,7 +25,6 @@ program rmcdhf_main
 
     call begin_job(run)
     call select_detail()
-    debug_file=run%root//trim(run%state)//".rmcdhf.dbg"
     verify_requested=cfg_flag("--spin-angular-verify")
     timings_filename=cfg_text("--timings")
     call snapshots%configure()
@@ -38,8 +35,7 @@ program rmcdhf_main
         associate(name => timings_filename(basename_start:))
             if (named_angular_output(trim(name)) .or. name == run%mixing .or. &
                 name == run%orbitals .or. &
-                name == run%summary .or. &
-                name == debug_file) error stop "Timings conflict with state output"
+                name == run%summary) error stop "Timings conflict with state output"
         end associate
         if (verify_requested .and. timings_filename(basename_start:) == trim(run%state)//".spin-angular.bits") &
             error stop "Timings conflict with verification output"
@@ -52,7 +48,6 @@ program rmcdhf_main
     else if (mpi_rank==0) then
         call run%check_output()
     end if
-    call configure_debug_output(debug_file)
     call initialize_machine_constants()
     call initialize_physical_constants()
     if (mpi_rank==0.and.snapshots%replay=="") call open_summary_file(run%summary)

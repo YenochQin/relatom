@@ -28,7 +28,6 @@ module solve_hamiltonian_blocks_mpi_interface
     use mpi_sparse_matrix_product, only: multiply_mpi_sparse_matrix
     use rmcdhf_mcp_io, only: read_batch_records, select_sparse, profile_indexed_matrix_skip, mcp_now, profile_stage
     use mcp_density_contractions, only: record_solver_workspace
-    use debug_output_settings, only: general_debug_flags
     implicit none (type, external)
     private
     public :: solve_hamiltonian_blocks_mpi
@@ -81,7 +80,7 @@ contains
             call check_mpi(mpi_error_code,"MCDHF preflight basis selection")
             call matrix_boundary("matrix_before",block,iteration,previous=previous_bytes)
             plan=mcdhf_block_plan(block,b%roots,b%levels,options, &
-                read_batch_records,.true.,mpi_rank==0,b%warm,checks,general_debug_flags(3),detailed_scf,assess=checking)
+                read_batch_records,.true.,mpi_rank==0,b%warm,checks,detailed_scf,assess=checking)
             call check_mpi_solver(plan,block)
             call record_solver_workspace(plan%peak())
             call select_sparse(block,"matrix")

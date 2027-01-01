@@ -17,7 +17,6 @@ program scf_state_lifecycle
     use symmetry_block_offsets, only: csf_offsets_by_block, eigenvalue_offsets_by_block, mixing_offsets_by_block, &
         mixing_coefficient_storage_size
     use hamiltonian_symmetry_blocks, only: csf_counts_by_block
-    use debug_output_settings, only: rmcdhf_debug_flags, angular_debug_unit
     use atomic_calculation_state, only: working_tolerance
     use atomic_calculation_state, only: requested_level_indices
     use scf_iteration_state, only: requested_level_weights
@@ -31,14 +30,12 @@ program scf_state_lifecycle
     use radial_wavefunctions, only: allocate_radial_orbital_set, orbitals => current_radial_orbitals
     use radial_quadrature_workspace, only: radial_workspace_a, radial_workspace_b
     use hartree_yz_functions, only: evaluate_hartree_yz_functions, invalidate_hartree_powers
-    use radial_ascii_plot, only: plot_radial_orbital_ascii
     implicit none (type, external)
 
     integer, parameter :: points = 20
     integer :: status, i, pass
     integer(int64) :: cold(2*points), warm(2*points), original(2*points)
     real(real64), parameter :: scales(*) = [0.03_real64, 0.09_real64, 0.03_real64]
-    character(160) :: next_line
 
     ! Exercise a fresh process, A-B-A with different allocations, and idempotent release.
     call release_scf_workspace(.true.)
@@ -54,7 +51,6 @@ program scf_state_lifecycle
 
     call allocate_radial_orbital_set(orbitals, 1, status)
     if (status /= 0) error stop "test orbital allocation"
-    rmcdhf_debug_flags = .false.
     working_tolerance = epsilon(1.0_real64)
     radial_point_count = points
     transformed_grid_step = 0.05_real64
@@ -78,25 +74,6 @@ program scf_state_lifecycle
         if (pass == 2 .and. all(warm == original)) error stop "grid change did not exercise cache"
         if (pass == 3 .and. any(warm /= original)) error stop "original grid did not reproduce"
     end do
-
-    ! Fewer than 60 samples must still produce the full 60-row diagnostic twice.
-    open(newunit=angular_debug_unit, status="scratch", action="readwrite", form="formatted")
-    do pass = 1, 2
-        call plot_radial_orbital_ascii(orbitals%large_components(:,1), 1.0_real64, &
-            orbitals%small_components(:,1), 1.0_real64, points - 4)
-    end do
-    rewind(angular_debug_unit)
-    block
-        character(160) :: first_plot(63)
-        do i = 1, size(first_plot)
-            read(angular_debug_unit, "(a)") first_plot(i)
-        end do
-        do i = 1, size(first_plot)
-            read(angular_debug_unit, "(a)") next_line
-            if (first_plot(i) /= next_line) error stop "radial plot changed on repeated call"
-        end do
-    end block
-    close(angular_debug_unit)
 contains
     subroutine check_scf_run(levels)
         integer, intent(in) :: levels

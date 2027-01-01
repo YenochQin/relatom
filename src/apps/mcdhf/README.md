@@ -30,7 +30,7 @@
 ## 阶段计时
 
 可选 `mcdhf_diag --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、
-势系数、径向势和轨道势收缩等阶段墙钟与字节计数。默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、摘要或调试输出同名。
+势系数、径向势和轨道势收缩等阶段墙钟与字节计数。默认关闭，文件必须不存在，文件名不得与该状态的轨道、混合、摘要或核验输出同名。
 `angular_preload` 记录一次预读的耗时、贡献数和各块的文件字节数，不含文件头、块表和尾标。
 后续选块和扫描的读盘字节数为零。串行 MPI 等待和归约
 在[报告分析器](../../../scripts/analyze_angular_profile.py)中标为不适用。字段和工具说明见
@@ -245,7 +245,7 @@ MPI 可另行选择[同现场相位对照](mpi/README.md#p2-同现场相位对�
 串行与 MPI 共用[阶段和结果报告](common/scf_report.f90)及[迭代表](common/scf_iteration_output.f90)。
 正常报告按 80 显示列排版。块选择前仍显示可选的 J/宇称和 CSF 数。确认设置后依次输出
 
-- `[configurations]` 列出状态、选根、轨道和迭代上限。多根、自定义策略、调试和网格等选项按分支显示。
+- `[configurations]` 列出状态、选根、轨道和迭代上限。多根、自定义策略和网格等选项按分支显示。
   每个块列 J/宇称和 CSF 数。EOL 下的 `ASF root` 为块内根号，`EOL weight` 是全部所选根一起归一化后的优化权重。
   能量和 `Level … Energy = … Weight =` 仍在初始化及每轮求解后打印。
 - `[Spin-angular coefficients]` 列出角数据路径、块数和 CSF 总数。
@@ -266,7 +266,7 @@ MPI 可另行选择[同现场相位对照](mpi/README.md#p2-同现场相位对�
 
 默认将 ASF 主成分和带轨道标签的占据数集中在末尾。要在保持同一停止条件时查看逐轮明细，
 运行 `mcdhf_diag` 或 `mcdhf_mpi_diag`，在 `[mcdhf]` 中设置 `detailed_scf = true`。省略 `stopping_mode` 使用 `"joint"`。诊断记录为便于解析可超过 80 列。
-重放、详细诊断和调试输出不能按普通报告的固定位置解析。
+重放和详细诊断输出不能按普通报告的固定位置解析。
 
 ### 详细输出
 
@@ -384,7 +384,6 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse "$RELATOM_BIN_DIR/d
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [`configure_debug_output.f90`](../../diagnostics/apps/mcdhf/serial/configure_debug_output.f90) | 初始化 SCF 径向、角向、矩阵与正交化诊断位，按需打开指定 `.dbg` 路径。 |
 | [`connect_mcp_files.f90`](serial/connect_mcp_files.f90) | 从 `name.spin-angular` 载入块表、基组身份与相互作用设置。 |
 | [`load_csf_basis_data.f90`](serial/load_csf_basis_data.f90) | 以已经读出的自旋角系数元数据调用 RMCDHF 描述符适配器，核查轨道、CSF 和对称性块，随后装入占据及块量子数，供 SCF 用统一的全基组下标访问。 |
 | [`read_eol_average_options.f90`](serial/read_eol_average_options.f90) | 逐块读取需优化的能级并登记块偏移。设置固定和关联轨道、更新次序、能级权重及混合／轨道阻尼。 |
@@ -442,7 +441,6 @@ env RELATOM_SCF_ASSESS="$snapshot" RELATOM_SCF_ORDER=reverse "$RELATOM_BIN_DIR/d
 | [`finish_summary.f90`](common/finish_summary.f90) | 输出最后一轮的能量、能级权重和组态成分，按选取的平均模式完成报告并关闭相应输出单元。 |
 | [`open_mixing_output.f90`](serial/open_mixing_output.f90) | 为 OL/EOL 创建混合文件并建立 `CSF--MIX` 块目录，供每轮矩阵求解写各块系数。 |
 | [`rmcdhf_summary_file.f90`](common/rmcdhf_summary_file.f90) | 将状态摘要路径连接到 SCF 文本单元，检查是否成功打开，供初始设置和结束时的能量表写入。 |
-| [`print_radial_wavefunction.f90`](../../diagnostics/apps/mcdhf/common/print_radial_wavefunction.f90) | 按列打印网格上的大、小分量及相关势的诊断样本，可调用 ASCII 绘图例程查看径向形状。 |
 | [`print_scf_results.f90`](common/print_scf_results.f90) | 列出已加载的子壳层标签，供核对变分轨道。 |
 | [`write_csf_weights.f90`](common/write_csf_weights.f90) | 据每块 CSF、根和混合系数偏移扫过本征向量，选出幅值最大的组态分量，以块内 CSF 序号、符号和对称性输出。 |
 | [`rmcdhf_input_summary.f90`](common/rmcdhf_input_summary.f90) | 记录核模型、离化电荷、基组规模、径向网格、优化轨道和目标能级设置，建立计算报告的输入部分。 |

@@ -107,8 +107,8 @@ contains
             if (branch=="B") frozen = partners
             call replay_potential(.true.,target,mpi_rank,mpi_process_count,mcp_now,profile_channel,density_flips,sums)
             call sign_radial_factors(partners)
-            call build_direct_radial_potential(target)
-            call build_exchange_radial_potential(target)
+            call build_direct_radial_potential()
+            call build_exchange_radial_potential()
             local(:,1) = y(:n)
             local(:,2) = xp(:n)
             local(:,3) = xq(:n)

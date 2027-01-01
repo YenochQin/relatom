@@ -5,7 +5,7 @@ module biorthogonal_rotation
     use radial_wavefunctions, only: initial_radial_orbitals, final_radial_orbitals
     use biorthogonal_orbital_rotations, only: initial_orbital_rotation_values, final_orbital_rotation_values
     use calculate_orbital_overlap_matrix_interface, only: calculate_orbital_overlap_matrix
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     implicit none (type, external)
     private
     public :: rotate_pair

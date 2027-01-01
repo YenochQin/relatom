@@ -19,7 +19,7 @@
 | [spin-angular](../../src/apps/spin-angular/CMakeLists.txt) | `spin-angular`、`spin-angular_mpi` | [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 维护生成、排序和写出。[正式运行库](../../src/apps/spin-angular/runtime.cmake)和[独立诊断程序](../../src/diagnostics/apps/spin-angular/CMakeLists.txt)使用[共用角代数](../../src/lib/spin_angular/CMakeLists.txt) |
 | [biorthtransform](../../src/apps/biorthtransform/CMakeLists.txt) | `biorthtransform`、`biorthtransform_mpi` | [biorthogonal_common](../../src/apps/biorthtransform/common/CMakeLists.txt) 维护双正交变换、J 选择和对应报告 |
 | [transition](../../src/apps/transition/CMakeLists.txt) | `transition`、`transition_phase`、`transition_mpi` | [transition_common](../../src/apps/transition/common/CMakeLists.txt) 提供通用实现。两个串行入口共用 [transition_serial](../../src/apps/transition/serial/CMakeLists.txt) |
-| [hyperfine](../../src/apps/hyperfine/CMakeLists.txt) 与 [gj](../../src/apps/gj/CMakeLists.txt) | `hyperfine`、`hyperfine_mpi`、`gj`、`gj_mpi` | gJ 直接复用 HFS 的输入、混合、单电子、径向积分和调试共五个文件 |
+| [hyperfine](../../src/apps/hyperfine/CMakeLists.txt) 与 [gj](../../src/apps/gj/CMakeLists.txt) | `hyperfine`、`hyperfine_mpi`、`gj`、`gj_mpi` | gJ 直接复用 HFS 的输入、混合、单电子和径向积分共四个文件 |
 | [isotope](../../src/apps/isotope/CMakeLists.txt) | `isotope`、`isotope_mpi` | 共编性质计算源码。独立的 `isotope-line-shift` 仍在根目录 |
 | [radial-density](../../src/apps/radial-density/CMakeLists.txt) | `radial-density`、`radial-density_mpi` | 共编主程序和计算源码，各自只选择一个 `density_parallel` |
 

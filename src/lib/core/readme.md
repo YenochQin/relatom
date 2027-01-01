@@ -408,18 +408,3 @@ C_B=\frac{10a_0^3}{\hbar}C_A ,
 $$
 
 其中输入为文件中的 CGS 常数。
-
-## 文本径向图的坐标
-
-[`radial_ascii_plot.f90`](../../diagnostics/lib/core/radial_ascii_plot.f90) 先对两分量应用输入尺度，
-求参与绘图的合并最小值 $m$ 和最大值 $M$。有非零幅值跨度时，行缩放因子为
-$A=54/|M-m|$。如果 $m<0<M$，零基线行 $i_0$ 取 $4+A|m|$ 的 Fortran 整数截断值，
-否则 $i_0=1$。第 $i$ 个网格点上已缩放的分量 $F_i$ 对应
-
-$$
-\mathrm{row}(F_i)=i_0+\operatorname{NINT}(AF_i),
-\qquad
-\mathrm{column}(i)=\max(1,\operatorname{NINT}(131\,i/N)).
-$$
-
-$N$ 是活动网格点数。因此横轴按采样点编号排布。两个分量全零时直接报告无曲线。

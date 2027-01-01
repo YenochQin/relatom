@@ -292,12 +292,12 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="rhfs-") as tmp:
         work = Path(tmp)
         if not launcher:
-            debug = work / "debug"
-            ls_input(debug)
-            run(debug, diagnostic(args.rhfs.resolve()), launcher,
-                config("test", "hyperfine", source="mcdhf", debug=["machine_constants"]), "debug")
-            assert (debug / "hyperfine.dbg").stat().st_size > 0
-            assert not (debug / "hyperfine.d").exists()
+            observed = work / "observed"
+            ls_input(observed)
+            run(observed, diagnostic(args.rhfs.resolve()), launcher,
+                config("test", "hyperfine", source="mcdhf", default_settings=False), "observed")
+            assert not list(observed.glob("*.dbg"))
+            assert not (observed / "hyperfine.d").exists()
         one_electron(work / "ls", args.rhfs.resolve(), launcher)
         nickel(work / "ni", args.rhfs.resolve(), args.rci.resolve(), launcher)
 

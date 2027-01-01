@@ -106,7 +106,7 @@ graph TD
 | [ONESCALAR](../../src/lib/spin_angular/one_electron_scalar_coefficients.f90) | 对称性与选择定则筛选；输出一电子轨道标签和 `VSHELL` 系数。 | `SETQNA`、`ONESCALAR1/2`；读取 CSF，改写角动量工作区。 |
 | [RKCO_GG](../../src/lib/spin_angular/two_electron_angular_coefficients.f90) | 两电子角系数生成入口；按占据结构和耦合情况进入不同分支。 | `SETQNA`、`EL1…EL5`、`CORD` 回调；不能只搜 `CALL CORD` 来确定调用图。 |
 | [SETQNA](../../src/lib/core/csf_pair_quantum_numbers.f90) | 从两个 CSF 提取占据数、壳层和耦合链，写入当前对的共享工作区。 | `csf_pair_angular_state` 中 `NQ1/2`、`JJQ1/2`、`JLIST/KLIST`、`JJC1/2` 等。 |
-| [CORD](../../src/lib/core/closed_shell_mcp.f90)、[SPEAK](../../src/diagnostics/lib/core/mcp_coefficient_output.f90) | 组织生成的角系数及标签；`SPEAK` 追加到当前对的缓冲。 | `NVCOEF` 增长，必要时 `ALCBUF(2)` 扩容。 |
+| [CORD](../../src/lib/core/closed_shell_mcp.f90)、[append_coulomb](../../src/lib/core/angular_term_storage.f90) | 组织生成的角系数及标签；`SPEAK` 追加到当前对的缓冲。 | `NVCOEF` 增长，必要时 `ALCBUF(2)` 扩容。 |
 | [ALCBUF](../../src/lib/core/angular_coefficient_buffer.f90) | 当前对缓冲的分配、扩容、释放。 | `angular_coefficient_buffer_state` 的指针和容量；与 block 累积缓冲不同。 |
 | [SETSDA](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/write_mcp_sparsity.f90)、[OUTSDA](../../src/apps/spin-angular/serial/write_mcp_sparsity_summary.f90) | 临时 CSF 对记录 → 稀疏结构和统计；将结构追加到 `spin-angular.30`。 | 局部 `IENDC/IROW`、顺序文件读取、统计回调。 |
 | [SORTMEM](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients_in_memory.f90)、[SORT](https://github.com/YenochQin/relatom/blob/22f48d3a86ed960f830c1d9e4eebd6f61e657c80/src/apps/spin-angular/sort_mcp_coefficients.f90) | 将 block 的系数按积分标签整理，追加到最终自旋角系数文件。 | 分别使用 `angular_coefficient_channels` 内存缓冲或磁盘记录；固定输出单元。 |

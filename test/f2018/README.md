@@ -302,11 +302,16 @@ warning to the wrong file. `check.py` rejects missing/stale records; after enabl
 capture on an older build, use a fresh directory or rebuild with `--clean-first`.
 The launcher adds only diagnostic-format flags, preserving numerical options.
 
-The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-application-separation.json)
-covers 25,588 compilations of 1,153 inputs across 16 Check and Audit configurations
-using GNU Fortran 16.2.1 on Linux x86_64. It includes production, diagnostic and
-test targets. See the [per-file report](../../docs/reference/f2018/evidence-0159-gnu16-application-separation.md)
-and [review](../../docs/reviews/evidence-0158-application-separation.md#编译告警).
+The [GNU 16.2 JSON baseline](../../docs/reference/f2018/gfortran16-debug-removal.json)
+covers 25,436 compilations of 1,112 inputs across 16 Check and Audit configurations
+using GNU Fortran 16.2.1 on Linux x86_64. See the
+[per-file report](../../docs/reference/f2018/evidence-0160-gnu16-debug-removal.md).
+Compared with the [application separation budget](../../docs/reference/f2018/gfortran16-application-separation.json),
+each configuration lost four warnings in the retired ASCII plotter. Five test
+diagnostics moved with unchanged source statements. No new warnings appeared.
+The [earlier report](../../docs/reference/f2018/evidence-0159-gnu16-application-separation.md)
+and [review](../../docs/reviews/evidence-0158-application-separation.md#编译告警)
+cover the source before retirement of the legacy debug menu.
 The previous [windowed storage budget](../../docs/reference/f2018/gfortran16-windowed-angular.json),
 [per-file report](../../docs/reference/f2018/evidence-0140-gnu16-windowed-angular.md),
 [Plan 0037 budget](../../docs/reference/f2018/gfortran16-application-layout.json)

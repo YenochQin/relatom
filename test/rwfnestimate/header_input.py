@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from high_l import encode_header, orbital_tables, validate
-from relatom_config import config, diagnostic, report_values, write_config
+from relatom_config import config, report_values, write_config
 
 BINARY = Path()
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -37,8 +37,7 @@ class HeaderInput(unittest.TestCase):
         directory.mkdir()
         shutil.copyfile(FIXTURES / "Ni.nucleus.nml", directory / "nucleus.nml")
         options = dict(settings or {"new_add_method": "thomas-fermi"})
-        tool = "debug" in options or "debug_file" in options
-        command = [str(diagnostic(BINARY) if tool else BINARY)]
+        command = [str(BINARY)]
         original = None
         if toml is not None:
             path = directory / (filename or "case_header.toml")
@@ -182,7 +181,7 @@ class HeaderInput(unittest.TestCase):
 
     def test_nondefault_reports_use_estimator_name(self) -> None:
         result, directory = self.run_case(
-            toml=self.header, settings={"new_add_method": "hydrogenic", "debug_file": "case.wfn-estimator.dbg"},
+            toml=self.header, settings={"new_add_method": "hydrogenic", "default_settings": False},
         )
         self.assert_success(result)
         summary = directory / "case.wfn-estimator.summary"
@@ -190,8 +189,8 @@ class HeaderInput(unittest.TestCase):
         self.assertTrue(report.startswith("wfn-estimator\n"))
         self.assertIn("CSF header: header.toml", report)
         self.assertNotIn("CSFs", report)
-        self.assertTrue((directory / "case.wfn-estimator.dbg").is_file())
-        self.assertIn("Orbital estimates before orthogonalization", result.stdout)
+        self.assertFalse(list(directory.glob("*.dbg")))
+        self.assertNotIn("Orbital estimates before orthogonalization", result.stdout)
         final_report = report.split("Initial orbitals after orthogonalization", 1)[1]
         self.assertIn("Orb.  Binding_(Eh)  Origin_par. Origin_exp.     <r>_(a0)  Last Source\n", final_report)
         self.assertIn("Screened hydrogenic (Z_eff = ", final_report)
@@ -202,7 +201,7 @@ class HeaderInput(unittest.TestCase):
         self.assertNotIn("Initial orbitals after orthogonalization", files)
         self.assertIn("  Initial orbitals  case.initial.wfn", files)
         self.assertIn("  Summary           case.wfn-estimator.summary", files)
-        self.assertIn("  Debug             case.wfn-estimator.dbg", files)
+        self.assertNotIn("  Debug", files)
         self.assertEqual(result.stdout.split("[Output]")[1].count("case.initial.wfn"), 1)
         self.assertFalse(summary.with_suffix(".summary.txt").exists())
 
@@ -250,11 +249,9 @@ class HeaderInput(unittest.TestCase):
                 result, _ = self.run_case(arguments=arguments)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Usage:", result.stderr)
-        for name in ("missing.toml", "case.initial.wfn", "case.wfn-estimator.summary", "case.wfn-estimator.dbg"):
+        for name in ("missing.toml", "case.initial.wfn", "case.wfn-estimator.summary"):
             with self.subTest(name=name):
                 options = {"new_add_method": "thomas-fermi", "header": name}
-                if name.endswith(".dbg"):
-                    options["debug_file"] = name
                 result, _ = self.run_case(settings=options)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("cannot parse TOML header" if name == "missing.toml" else "reserved output name", result.stderr)

@@ -1,7 +1,6 @@
 ! MPI owns the policy and diagnostics. The local group table is shared with serial MCDHF.
 module mcp_density_contractions
     use iso_fortran_env, only: int64, real64
-    use debug_output_settings, only: rmcdhf_debug_flags
     use angular_solver_input, only: angular_input
     use angular_window_storage, only: sparse_span=>structure_bytes
     use angular_contractions, only: prepare_group_table, table_bytes, density_peak_bytes, workspace_peak_bytes
@@ -10,13 +9,9 @@ module mcp_density_contractions
     implicit none (type, external)
     private
     public :: plan_density_epoch
-    public :: prepare_contractions, record_solver_workspace, print_multiplier_potentials
+    public :: prepare_contractions, record_solver_workspace
     integer(int64) :: solver_workspace_reserve_bytes = 0
 contains
-    logical function print_multiplier_potentials()
-        print_multiplier_potentials = any(rmcdhf_debug_flags(27:30))
-    end function
-
     subroutine record_solver_workspace(bytes)
         integer(int64), intent(in) :: bytes
         solver_workspace_reserve_bytes = max(solver_workspace_reserve_bytes,bytes)
@@ -60,7 +55,7 @@ contains
         logical :: rebuilt
 
         started = mcp_now()
-        call prepare_group_table(extended_optimal_level,orbital,print_multiplier_potentials(),read_batch_records, &
+        call prepare_group_table(extended_optimal_level,orbital,.false.,read_batch_records, &
             mcp_now,profile_channel,rebuilt,stored)
         if (.not. rebuilt .or. .not. logging_enabled) return
         associate(b=>angular_input%file%blocks,h=>angular_input%file%header)

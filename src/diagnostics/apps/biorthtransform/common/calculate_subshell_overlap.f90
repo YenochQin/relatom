@@ -1,7 +1,7 @@
 module calculate_subshell_overlap_interface
     use subshell_overlap_integrals, only: integrate_overlap
     use iso_fortran_env, only: real64,output_unit
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     use write_matrix_interface, only: write_matrix
     implicit none (type, external)
     private

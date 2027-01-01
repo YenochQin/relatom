@@ -23,16 +23,21 @@ from test_presort_records import assert_complete, check_run, run_command
 def verify_link(nm: str, program: Path, diagnostic: Path) -> None:
     symbols = subprocess.check_output([nm, str(program)], text=True).lower()
     observed = subprocess.check_output([nm, str(diagnostic)], text=True).lower()
-    for name in ("read_yes_no", "read_state_entry", "resolve_mixing_file"):
+    for name in (
+        "read_yes_no",
+        "read_state_entry",
+        "resolve_mixing_file",
+        "trace_breit_angular_coefficient",
+        "debug_output_settings",
+        "configure_debug_output",
+    ):
         assert name not in symbols and name not in observed, (program, diagnostic, name)
     for name in (
         "rangular_profile",
         "angular_record_trace",
         "angular_heap_observation",
         "memory_ledger",
-        "trace_breit_angular_coefficient",
         "compare_budget",
-        "debug_output_settings",
         "reader_storage",
         "memory_report_mode",
         "angular_reports",
@@ -41,7 +46,6 @@ def verify_link(nm: str, program: Path, diagnostic: Path) -> None:
     ):
         assert name in observed and name not in symbols, (program, name)
     for name in (
-        "configure_debug_output",
         "report_comparison",
         "finish_write",
         "resident_csf_bytes",

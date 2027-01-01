@@ -6,17 +6,17 @@
 
 ## 参数与输出
 
-两种入口默认从启动目录读取 `relatom.toml`。指定文件使用 `-c FILE`，诊断工具的附加输出选项放在它之后。MPI 由 rank 0 读取配置并广播。`--check-config [FILE]` 只校验配置，`--help` 只显示用法。控制算法、输入数据和输出状态的字段属于相应的程序表。额外的诊断输出不会改变停止条件、截断值或内存授权。
+旧 GRASP 的 `debug`、`debug_file` 和 `fort.99` 输出已移除。两种入口默认从启动目录读取 `relatom.toml`。指定文件使用 `-c FILE`，诊断工具的附加输出选项放在它之后。MPI 由 rank 0 读取配置并广播。`--check-config [FILE]` 只校验配置，`--help` 只显示用法。控制算法、输入数据和输出状态的字段属于相应的程序表。额外的诊断输出不会改变停止条件、截断值或内存授权。
 
 | 程序 | 诊断入口和用途 |
 | --- | --- |
 | `spin-angular`、`spin-angular_mpi` | [诊断工具](../apps/spin-angular/README.md#诊断与基准选项)用 `--timings FILE`、`--timing-detail`、`--presort-records FILE` 记录计时与排序前系数。串行的 `--reuse-stats FILE` 需要 `reuse_cache_mib` 为正。 |
-| `wfn-estimator` | [初猜检查](apps/wfn-estimator/wfn_estimator_main.f90)在正交化前显示估算，以 `debug` 或 `debug_file` 选择额外输出。 |
+| `wfn-estimator` | 估算器与正式入口共用初猜和正交化路径，保留[节点跟踪](lib/core/radial_node_count.f90)。 |
 | `mcdhf`、`mcdhf_mpi` | [逐轮数据、快照、回放和保存态评价](../apps/mcdhf/README.md#停止模式和逐轮诊断)由独立入口安排。`detailed_scf = true` 开启详细输出，`stopping_mode` 独立生效。串行可用 `--timings FILE`，两版可用 `--spin-angular-verify`，MPI 还支持 `--spin-angular-trace`。 |
 | `ci-solver`、`ci-solver_mpi` | [CI 记录](apps/ci-solver/common/ci_profile.f90)跟踪存储和磁盘乘法。MPI 的 `RELATOM_DAVIDSON_CHECKS=1` 开启[矩阵乘积与子空间验证](lib/mpi/mpi_davidson_checks.f90)。正式求解仍检查真实残差与失败状态。 |
 | `biorthtransform`、`biorthtransform_mpi` | `RELATOM_BIORTH_PROFILE` 选择[缓存、变换和向量记录](apps/biorthtransform/common/biorthogonal_profile.f90)。 |
-| `transition`、`transition_phase`、`transition_mpi` | [跃迁诊断](apps/transition/common/transition_traces.f90)与行强度、相位和正式 CSV 分开。两种串行入口支持 `debug` 中的 `bessel`、`angular_coefficients`。 |
-| `hyperfine`、`gj`、`isotope`、`radial-density` 及各自的 MPI 版 | 诊断程序使用独立的调试输出与内存记录。各程序能接受的设置仍受[单层表](../../manual/config.md#光速网格和调试)约束，MPI 性质程序仅接受默认径向设置。 |
+| `transition`、`transition_phase`、`transition_mpi` | 保留独立运行统计。串行入口另有[双正交重叠输出](apps/transition/serial/calculate_biorthogonal_overlap.f90)。 |
+| `hyperfine`、`gj`、`isotope`、`radial-density` 及各自的 MPI 版 | 保留内存记录及各程序独立的计时功能。各程序能接受的设置仍受[单层表](../../manual/config.md#光速网格和独立诊断)约束，MPI 性质程序仅接受默认径向设置。 |
 | `jj2lsj_omp` | `JJ2LSJ_PROFILE=1` 启用[各阶段计时](apps/jj2lsj/jj2lsj_profile.f90)。`serial` 和 `post_serial` 属于 `[jj2lsj]`。 |
 
 `nucleus`、`isotope-line-shift`、`wavefunction-quality` 和 `wfn-merge` 各自执行输入生成、谱线计算、质量评价或文件交接校验。它们的结果和错误报告属于正式功能。`energy-levels` 单独保留原有调用方式。这五个程序没有额外的诊断可执行文件。

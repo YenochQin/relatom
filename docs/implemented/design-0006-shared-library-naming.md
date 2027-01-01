@@ -73,7 +73,7 @@
 | `cteilsrk_C.f90` | `cteilsrk_c` | [`distributed_slater_integrals`](../../src/apps/ci-solver/common/distributed_slater_integrals.f90) | Distributed Slater integral cache and local entry count |
 | `cuto_C.f90` | `cuto_c` | [`transition_output_cutoff`](../../src/apps/transition/common/transition_output_cutoff.f90) | Cutoff for printing transition data |
 | `damp_C.f90` | `damp_c` | [`scf_damping_factors`](../../src/apps/mcdhf/common/scf_damping_factors.f90) | Orbital and mixing coefficient damping factors |
-| `debug_C.f90` | `debug_c` | [`debug_output_settings`](../../src/diagnostics/lib/relatom_base/debug_output_settings.f90) | Debug output switches and cutoff |
+| `debug_C.f90` | `debug_c` | [`debug_output_settings`](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/lib/relatom_base/debug_output_settings.f90) | Debug output switches and cutoff |
 | `decide_C.f90` | `decide_c` | [`hamiltonian_correction_flags`](../../src/apps/ci-solver/common/hamiltonian_correction_flags.f90) | Switches for Breit, QED, and mass-shift terms |
 | `def_C.f90` | `def_c` | [`atomic_calculation_state`](../../src/lib/relatom_base/atomic_calculation_state.f90) | Atomic system, unit conversions, and calculation parameters |
 | `default_C.f90` | `default_c` | [`calculation_input_defaults`](../../src/lib/relatom_base/calculation_input_defaults.f90) | Calculation defaults and dump/input flags |

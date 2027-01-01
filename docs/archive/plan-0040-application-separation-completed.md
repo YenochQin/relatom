@@ -83,7 +83,7 @@
 
 `[wfn-estimator]` 中，`header` 可替换由 `conf` 推导的头文件。`previous_wfn`、`previous_orb` 描述父轨道，`new_add_method`、`new_add_orb` 和 `revisions` 描述补齐及重估。缺文件、控制字符或超长路径在写结果前失败。
 
-[正式入口](../../src/apps/wfn-estimator/wfn_estimator_run.f90)将估算和正交化写出分成两个阶段。核模型、网格、投影、相位和归一化仍由正式流程处理。[诊断入口](../../src/diagnostics/apps/wfn-estimator/wfn_estimator_main.f90)在两阶段之间预览未正交化轨道，单独管理 `.dbg`。正式报告逐轨道列出投影、Thomas–Fermi 或类氢估算的初猜来源以及最终正交化结果。
+[正式入口](../../src/apps/wfn-estimator/wfn_estimator_run.f90)将估算和正交化写出分成两个阶段。核模型、网格、投影、相位和归一化仍由正式流程处理。[诊断入口](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/apps/wfn-estimator/wfn_estimator_main.f90)在两阶段之间预览未正交化轨道，单独管理 `.dbg`。正式报告逐轨道列出投影、Thomas–Fermi 或类氢估算的初猜来源以及最终正交化结果。
 
 [wfn_estimator_main.f90](../../src/apps/wfn-estimator/wfn_estimator_main.f90) · [generate_initial_radial_wavefunctions.f90](../../src/apps/wfn-estimator/generate_initial_radial_wavefunctions.f90) · [estimate_from_saved_orbitals.f90](../../src/apps/wfn-estimator/estimate_from_saved_orbitals.f90) · [build_thomas_fermi_potential.f90](../../src/apps/wfn-estimator/build_thomas_fermi_potential.f90) · [专项测试](../../test/rwfnestimate/header_input.py)
 
@@ -113,7 +113,7 @@
 
 与 `transition` 共用 `[transition]`，选择双状态与多极列表。该程序只提供串行版本。
 
-[相位入口](../../src/apps/transition/serial/rtransition_phase_main.f90)选择 `signed_elements` 并调用同一个串行驱动。符号列是正式结果。普通和带符号的入口共用角向、径向和线强计算。额外的 Bessel 和角向记录由[独立相位入口](../../src/diagnostics/apps/transition/serial/rtransition_phase_main.f90)管理。
+[相位入口](../../src/apps/transition/serial/rtransition_phase_main.f90)选择 `signed_elements` 并调用同一个串行驱动。符号列是正式结果。普通和带符号的入口共用角向、径向和线强计算。额外的 Bessel 和角向记录由[独立相位入口](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/apps/transition/serial/rtransition_phase_main.f90)管理。
 
 [rtransition_phase_main.f90](../../src/apps/transition/serial/rtransition_phase_main.f90) · [transition_serial_driver.f90](../../src/apps/transition/serial/transition_serial_driver.f90) · [transition_line_report.f90](../../src/apps/transition/common/transition_line_report.f90) · [专项测试](../../test/test_radiative_transitions.py)
 
@@ -163,7 +163,7 @@
 
 `[radial-density]` 中，`source` 必填。`order = 1` 按主导成分排列自然轨道，`order = 2` 按占据数递减并保留纯轨道，默认使用 2。
 
-[密度求积](../../src/apps/radial-density/common/density_calculation.f90)计算各能级的密度矩阵。串行转交原数组，MPI 先按能级归约并只向 rank 0 转移结果。移除串行空归约过程。额外调试输出位于[独立入口](../../src/diagnostics/apps/radial-density/common/radial_density_main.f90)。自然轨道排序、密度矩阵和占据数保留在正式结果中。
+[密度求积](../../src/apps/radial-density/common/density_calculation.f90)计算各能级的密度矩阵。串行转交原数组，MPI 先按能级归约并只向 rank 0 转移结果。移除串行空归约过程。额外调试输出位于[独立入口](https://github.com/YenochQin/relatom/blob/c306c0e82b8536b8b4f53a37a2520791bad4fbcd/src/diagnostics/apps/radial-density/common/radial_density_main.f90)。自然轨道排序、密度矩阵和占据数保留在正式结果中。
 
 [radial_density_main.f90](../../src/apps/radial-density/common/radial_density_main.f90) · [density_calculation.f90](../../src/apps/radial-density/common/density_calculation.f90) · [natural_orbitals.f90](../../src/apps/radial-density/common/natural_orbitals.f90) · [专项测试](../../test/radial_density/regression.py)
 

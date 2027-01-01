@@ -32,7 +32,7 @@ H_{LR}^{\mathrm{DC}}=
 +\sum_{abcd,k}V_{LR}^{k}(abcd)\,R^k(abcd).
 $$
 
-$T$ 对应 `shell_coefficients` 输出的单电子权重，$V^k$ 对应 `buffer_mcp_coefficient` 接收的 Coulomb 角向贡献。$I$ 是单电子积分，$R^k$ 是 Slater 双电子径向积分。Coulomb 的 $V^k$ 已含单轨道球张量因子。Breit 由 `collect_breit_angular_coefficient` 按径向积分类型收集。 [RMCDHF 矩阵装配](../../apps/mcdhf/serial/assemble_hamiltonian_block.f90) · [RCI 的 Coulomb/Breit 装配](../../apps/ci-solver/serial/assemble_hamiltonian_block.f90)
+$T$ 对应 `shell_coefficients` 输出的单电子权重，$V^k$ 对应 [`put_coulomb`](../core/coulomb_terms.f90) 接收的 Coulomb 角向贡献。$I$ 是单电子积分，$R^k$ 是 Slater 双电子径向积分。Coulomb 的 $V^k$ 已含单轨道球张量因子。Breit 由 `collect_breit_angular_coefficient` 按径向积分类型收集。 [RMCDHF 矩阵装配](../../apps/mcdhf/serial/assemble_hamiltonian_block.f90) · [RCI 的 Coulomb/Breit 装配](../../apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 
 生成 MCP 时，非对角单电子转移的 $T$ 放入通道 31，用排序后的轨道对打包标签。$V^k$ 放入通道 `32+k`，将 $(a,c)$ 和 $(b,d)$ 各自排序，再对两组标签排序并打包。通道 30 保存稀疏结构。串行每块与 MPI 每块每 rank 用各自的稀疏位置索引贡献。 [串行 MCP](../../apps/spin-angular/README.md#存储和暂存) · [MPI MCP](../../apps/spin-angular/mpi/README.md#存储和暂存)
 
@@ -542,7 +542,7 @@ $$
 
 $N_{\mathrm{span}}(p,q)$ 是从两个活跃位置中较早者到较晚者之前的 bra 占据数之和。[subshell_permutation_sign.f90](subshell_permutation_sign.f90) 用四个壳层位置的逆序数给出 $s_{\mathrm{perm}}=(-1)^{\#\{p<q:i_p>i_q\}}$。
 
-下表中的 $V^k$ 指传给 `buffer_mcp_coefficient` 的角向系数。写成 $V^k=\sigma_l C_k B_k$，其中 $C_k$ 按源码相应的四轨道顺序取值。
+下表中的 $V^k$ 指传给 [`put_coulomb`](../core/coulomb_terms.f90) 的角向系数。写成 $V^k=\sigma_l C_k B_k$，其中 $C_k$ 按源码相应的四轨道顺序取值。
 
 | 路径 | $M_\lambda$ 与 $R_\lambda$ | $B_k$ |
 | --- | --- | --- |
@@ -577,7 +577,7 @@ $$
 | [four_shell_transfer_13_24.f90](four_shell_transfer_13_24.f90) | $\mathcal D(k)$，$b=2$ 时再乘 $\eta_4(t_1+t_2+t_3+t_4+4k)$ | $-\mathcal U(k;1,4;3,2;\theta)$，$\theta_1=2t_3-4k-4\lambda$，$\theta_2=t_1+t_2+t_3-t_4-4k$ |
 | [four_shell_transfer_14_23.f90](four_shell_transfer_14_23.f90) | $\mathcal D(k)\eta_4(\theta)$，$\theta_1=t_4+t_3-2k+2$，$\theta_2=t_1+t_2-2k+2$ | $\mathcal U(k;1,3;4,2;\theta)$，$\theta_1=t_3-t_4-4k+2\lambda$，$\theta_2=t_1-t_2-4k-2\lambda$ |
 
-分派入口从轨道位置选择配对与 $b$。各求值例程按 $b$ 确定 `coulomb_angular_factor_value` 和 `buffer_mcp_coefficient` 的轨道顺序。 [四壳层分派](two_electron_four_shell_transfer.f90)
+分派入口从轨道位置选择配对与 $b$。各求值例程按 $b$ 确定 `coulomb_angular_factor_value` 和 [`put_coulomb`](../core/coulomb_terms.f90) 的轨道顺序。 [四壳层分派](two_electron_four_shell_transfer.f90)
 
 ### Breit 径向阶数和系数累加
 

@@ -6,15 +6,13 @@
 | --- | --- |
 | [breit_angular_coefficient_buffer.f90](breit_angular_coefficient_buffer.f90) | 定义外部 `collect_breit_angular_coefficient` 的显式接口和无筛选的模块存储过程。 |
 | [breit_radial_weights.f90](breit_radial_weights.f90) | 模块过程 `calculate_breit_radial_integral_coefficients` 计算 Breit 有效相互作用展开中各径向积分的权重。 |
-| [collect_breit_angular_coefficient.f90](collect_breit_angular_coefficient.f90) | 默认外部收集过程，组装积分标签、按调试标志打印并追加系数。 |
+| [collect_breit_angular_coefficient.f90](collect_breit_angular_coefficient.f90) | 默认外部收集过程，组装积分标签并追加系数。 |
 
 ## 角系数缓冲
 
-`store_breit_angular_coefficient(labels, coefficient)` 每次调用追加一条记录，包括系数为零的情况。计数超过当前容量时，调用 `grow_angular_buffer()` 将容量翻倍并保留已有记录。每条记录由一个实数系数和六个整数标签组成，标签依次是左态的两个轨道索引、右态的两个轨道索引、径向积分阶数和有符号的积分类型码。 [缓冲区扩容实现](../core/angular_coefficient_buffer.f90)
+`store_breit_angular_coefficient(count, labels, coefficient)` 每次调用追加一条记录，包括系数为零的情况。计数超过当前容量时，调用 `grow_angular_buffer()` 将容量翻倍并保留已有记录。每条记录由一个实数系数和六个整数标签组成，标签依次是左态的两个轨道索引、右态的两个轨道索引、径向积分阶数和有符号的积分类型码。 [缓冲区扩容实现](../core/angular_coefficient_buffer.f90)
 
-完整库的调试标志 `angular_coefficient_debug_flag` 非零时，默认收集器和 CI 收集器都会向角系数调试单元写出 CSF 对、轨道主量子数及对称性标签、积分阶数、类型码和系数。两个 CSF 索引在收集器中仅用于这一行调试输出。
-
-[正式生成器](../../apps/spin-angular/README.md#正式运行与诊断)使用独立构建的短接口。它省略前导两个 CSF 索引和打印过程，保留径向阶数、四个轨道、带符号积分类型码和系数。CI 仍使用完整的外部过程签名，保留先跟踪再筛选的顺序。
+正式计算与独立诊断共用带显式计数器的收集接口。每次调用依次传入计数器、径向阶数、四个轨道、带符号积分类型码和系数。[CI 的收集器](../../apps/ci-solver/common/collect_breit_angular_coefficient.f90)只存储超过阈值的贡献。
 
 RCI 用类型码的绝对值选择径向积分。正码的贡献加到当前矩阵元，负码的贡献计入闭壳层能量平移。 [RCI 矩阵装配](../../apps/ci-solver/serial/assemble_hamiltonian_block.f90)
 

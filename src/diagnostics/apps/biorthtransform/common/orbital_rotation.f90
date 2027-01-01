@@ -1,6 +1,6 @@
 module orbital_rotation
     use iso_fortran_env, only: real64
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     use biorthogonal_subshell_layout, only: rotate => rotate_orbital_metadata
     use write_matrix_interface, only: write_matrix
     implicit none (type, external)

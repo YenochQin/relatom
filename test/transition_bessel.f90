@@ -3,45 +3,26 @@ program transition_bessel
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use atomic_calculation_state, only: speed_of_light_au, vacuum_speed_of_light_au
     use build_transition_bessel_functions_interface, only: build_transition_bessel_functions
-    use debug_output_settings, only: angular_debug_unit, rmcdhf_debug_flags
     use radial_grid_state, only: radial_grid, radial_point_count
     use transition_bessel_workspace, only: values => transition_spherical_bessel_values
     use transition_matrix_workspace, only: transition_multipole_rank, transition_multipole_type
     implicit none (type, external)
 
-    integer :: i, status, headers
-    character(160) :: line
+    integer :: i
     real(real64) :: previous(4,3)
 
     radial_point_count = 4
     radial_grid(:4) = [0.0_real64, 0.2_real64, 0.8_real64, 0.9_real64]
     vacuum_speed_of_light_au = 1.0_real64
     speed_of_light_au = 1.25_real64
-    rmcdhf_debug_flags = .false.
 
-    ! A first magnetic call must neither scale stale columns nor print them.
+    ! A first magnetic call must not scale stale columns.
     values(:4,:) = 7.0_real64
-    open(newunit=angular_debug_unit, status="scratch", form="formatted")
-    rmcdhf_debug_flags(16) = .true.
     transition_multipole_rank = 2
     transition_multipole_type = 1
     call build_transition_bessel_functions(1.0_real64)
     if (any(abs(values(:4,1:3:2)-7.0_real64) > 0.0_real64)) error stop "M2 touched an inactive column"
     call check_value(values(4,2), 0.050945154668579684_real64*1.25_real64**2, "scaled M2")
-    rewind(angular_debug_unit)
-    headers = 0
-    do
-        read(angular_debug_unit, "(a)", iostat=status) line
-        if (is_iostat_end(status)) exit
-        if (status /= 0) error stop "reading magnetic trace"
-        if (index(line,"Bessel function of order") == 0) cycle
-        headers = headers + 1
-        if (line(len_trim(line):len_trim(line)) /= "2") error stop "wrong magnetic trace order"
-    end do
-    if (headers /= 1) error stop "magnetic trace column count"
-    close(angular_debug_unit)
-    angular_debug_unit = -1
-    rmcdhf_debug_flags(16) = .false.
 
     ! Only the final sample leaves the power series. Change its prior contents.
     speed_of_light_au = vacuum_speed_of_light_au

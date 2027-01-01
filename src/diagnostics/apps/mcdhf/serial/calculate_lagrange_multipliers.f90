@@ -42,8 +42,8 @@ contains
         logical, intent(in) :: eol
         if (orbital==field%orbital) return
         call assemble_orbital_potential_coefficients(eol,orbital)
-        call build_direct_radial_potential(orbital)
-        call build_exchange_radial_potential(orbital)
+        call build_direct_radial_potential()
+        call build_exchange_radial_potential()
         call apply_off_diagonal_integrals()
         call log_radial_grid("multiplier_radial",orbital,radial_point_count)
         call field%store(orbital)

@@ -3,13 +3,11 @@ program hyperfine_mpi_main
     use iso_fortran_env, only: real64
     use mpi_state, only: mpi_wtime
     use mpi_utilities, only: reduce_mpi_real_max_to_root
-    use debug_output_settings, only: trace_rank
     implicit none (type, external)
     type(calculation) :: job
     real(real64) :: elapsed(4),started
 
     call start(job)
-    trace_rank = mpi_rank
     call prepare(job)
     started = mpi_wtime()
     call load_basis(job)

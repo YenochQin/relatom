@@ -19,15 +19,12 @@ module run_scf_iterations_interface
     use write_scf_radial_wavefunctions_interface, only: write_scf_radial_wavefunctions
     use finish_summary_interface, only: finish_summary
     use scf_detail, only: detailed_scf
-    use scf_stopping, only: scf_converged
     use scf_diagnostics, only: sweep_trace
     use scf_snapshot, only: snapshot_session,report_fields
     use calculation_file_units, only: summary_output_unit
     use memory_ledger, only: memory_object
     use symmetry_block_offsets, only: total_csf_count
     use orbital_csf_basis, only: csf_count
-    use debug_output_settings, only: rmcdhf_debug_flags
-    use print_radial_wavefunction_interface, only: print_radial_wavefunction
     use solve_hamiltonian_blocks_interface, only: solve_hamiltonian_blocks
     use update_scf_mixing_interface, only: update_scf_mixing
     use calculate_lagrange_multipliers_interface, only: calculate_lagrange_multipliers
@@ -151,7 +148,6 @@ contains
                 if (solver_profile_enabled()) call record_solver_stage("extra_orbital_update",0,orbital,0, &
                     solver_now()-started,source="iteration")
             end do
-            if (rmcdhf_debug_flags(24).and.mpi_rank==0) call print_radial_wavefunction(0)
             if (.not.enforce_orbital_orthogonality) then
                 started=solver_now()
                 call orthogonalize_radial_orbitals()
@@ -204,8 +200,6 @@ contains
             if (snapshots%capture/="") then
                 call report_fields(mpi_rank,.false.,calculate_lagrange_multipliers,build_orbital_potential)
             end if
-            if (sweep%action==scf_converged.and.rmcdhf_debug_flags(25).and..not.rmcdhf_debug_flags(24).and.mpi_rank==0) &
-                call print_radial_wavefunction(0)
             exit
         end do
         call release_contractions("scf_end")

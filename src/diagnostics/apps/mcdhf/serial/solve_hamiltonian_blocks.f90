@@ -68,7 +68,7 @@ contains
             end if
             call matrix_boundary("matrix_before",block,iteration,previous=previous_bytes)
             plan=mcdhf_block_plan(block,b%roots,b%levels,options, &
-                angular_input%file%header%segment_capacity,.false.,.true.,b%warm,.false.,.false.,detailed_scf,assess=checking)
+                angular_input%file%header%segment_capacity,.false.,.true.,b%warm,.false.,detailed_scf,assess=checking)
             call check_serial_solver(plan,block)
             call angular_input%select_block(block)
             index_bytes=8_int64*(csf_count+1_int64)

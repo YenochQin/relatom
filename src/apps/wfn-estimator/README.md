@@ -12,7 +12,7 @@ Thomas–Fermi、屏蔽氢样或自定义有效核电荷生成初猜。
 选择自定义氢样方法时，来源同时显示加到屏蔽电荷上的偏移量。参数从[单层配置](../../../manual/config.md)的 `[wfn-estimator]` 读取。
 Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表位于 `[Initial orbitals]`，
 `[Output]` 在写出后列文件。选择非默认设置时，默认摘要文件是
-`name.wfn-estimator.summary`，可选调试文件是 `name.wfn-estimator.dbg`。
+`name.wfn-estimator.summary`。
 
 [统一运行输出](../../../docs/implemented/design-0046-unified-runtime-output.md#3-各应用模板映射) · [MCDHF 程序](../mcdhf/README.md) · [头文件与初猜选项](../../../docs/implemented/design-0023-rwfnestimate-header-input.md)
 
@@ -28,7 +28,6 @@ Thomas–Fermi 估计警告写入标准错误。来源图例和最终轨道表�
 
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
-| [独立诊断入口](../../diagnostics/apps/wfn-estimator/wfn_estimator_main.f90) | `wfn-estimator_diag` 由 `debug` 或 `debug_file` 选择调试输出，并在正交化前预览初猜。 |
 | [`read_calculation_options.f90`](../wfn-estimator/read_calculation_options.f90) | 读取 `nucleus.nml` 并设置默认光速和径向网格。点核默认至多使用 220 点，有限核默认使用全部网格容量。根据最终网格步长设置数值容差，再初始化网格、差分和求积权重及核 Coulomb 势。 |
 | [`wfn_estimator_input.f90`](../wfn-estimator/wfn_estimator_input.f90) | 读取 `header` 或状态对应的默认路径，通过 header-only 接口读取轨道表、闭核数和电子数。由 `n,κ` 生成轨道量子数及标签，安装到共享轨道数组。 |
 | [`wfn_estimator_main.f90`](../wfn-estimator/wfn_estimator_main.f90) | 解析状态和头文件，读取轨道元数据及总电子数并初始化屏蔽常数。读取核和网格设置，按轨道生成初猜，最后同 κ 正交化并写径向记录。 |

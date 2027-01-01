@@ -3,7 +3,7 @@ module radial_node_count
     use grasp_parameters, only: max_radial_points
     use radial_extrema, only: radial_peaks,find_extrema,count_signs
     use radial_grid_state, only: radial_grid
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     implicit none (type, external)
     private
     public :: count_radial_nodes

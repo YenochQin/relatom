@@ -10,7 +10,6 @@ import re
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -175,39 +174,24 @@ def check_multiplier_sides(indexed: Path, solver: list[str]) -> None:
     # Keep the original launch-directory regression even on hosts with a short TMPDIR.
     parent = indexed.parent / ("deep-launch-" + "d" * 120)
     parent.mkdir()
-    # Exchange composition also requests the frozen member of a multiplier pair.
+    # Frozen multiplier partners must stay skipped in both density implementations.
     for varied, orbital_ids in [("1s", {1}), ("2s", {2}), ("1s,2s", {1, 2})]:
         runs = []
-        for name in ("ordinary", "debug"):
-            work = shutil.copytree(indexed, parent / f"multipliers-{varied}-{name}")
-            settings = angular_case(varied=varied, iterations=1) + "spin_angular_verify=true\nspin_angular_trace=true\n"
-            if name == "debug":
-                settings += 'debug=["exchange_composition"]\n'
-            (work / "relatom.toml").write_text(settings, encoding="utf-8")
-            # The frozen-side comparator requires one table build per epoch.
-            execute(solver, work, name="scf",
-                    environment=density_environment(budget="64"))
+        for mode in ("block", "direct"):
+            work = shutil.copytree(indexed, parent / f"multipliers-{varied}-{mode}")
+            settings = angular_case(varied=varied, iterations=1) + (
+                f'spin_angular_verify=true\nspin_angular_trace=true\ndensity_mode="{mode}"\n'
+            )
+            execute(solver, work, settings, name="scf", environment=density_environment(budget="64"))
             runs.append(work)
-        ordinary, diagnostic = runs
+        block, direct = runs
         for output in ("case.mix", "case.wfn"):
-            assert (ordinary / output).read_bytes() == (diagnostic / output).read_bytes()
+            assert (block / output).read_bytes() == (direct / output).read_bytes()
         for rank in ("000", "001"):
-            used, both = read_potentials(ordinary, rank), read_potentials(diagnostic, rank)
+            used = read_potentials(block, rank)
             assert {int(row[2]) for row in used if row[0] == b"multiplier_radial"} == orbital_ids
-            assert {int(row[2]) for row in both if row[0] == b"multiplier_radial"} == {1, 2}
             assert any(row[0] == b"multiplier" for row in used)
-            assert used == [row for row in both if row[0] == b"multiplier" or int(row[2]) in orbital_ids]
-        if varied == "1s":
-            for work in runs:
-                (work / "scf.log").rename(work / "scf.stdout")
-            compare = Path(__file__).resolve().parents[1] / "scripts/compare_frozen_multiplier_runs.py"
-            command = [sys.executable, str(compare), str(diagnostic), str(ordinary), "--state", "case",
-                       "--ranks", "2", "--pairs", "1", "--before-calls", "3", "--after-calls", "2"]
-            subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
-            wrong_count = subprocess.run([*command[:-1], "5"], capture_output=True, text=True, check=False)
-            assert wrong_count.returncode != 0 and "wrong potential count" in wrong_count.stderr
-            capped = subprocess.run([*command, "--converged"], capture_output=True, text=True, check=False)
-            assert capped.returncode != 0 and "SCF convergence criterion" in capped.stderr
+            assert used == read_potentials(direct, rank)
 
 
 def run_paths(root: Path, binaries: Path, mpiexec: str) -> None:

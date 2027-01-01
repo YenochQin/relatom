@@ -3,11 +3,10 @@ program isotope_output_rank_test
     use angular_coefficient_buffer, only: allocate_angular_buffer, release_angular_buffer
     use angular_coefficient_buffer_state, only: labels => angular_coefficient_labels, &
         values => angular_coefficients, terms => angular_coefficient_count, angular_buffer_capacity
-    use coulomb_terms, only: pair_terms
+    use coulomb_terms, only: pair_terms, put_coulomb
     use closed_shell_mcp, only: calculate_closed_shell_mcp, calculate_rank_one_closed_shell_mcp
     use csf_pair_angular_state, only: core_orbital_indices, peel_orbital_indices, bra_occupations
     use log_factorial_table, only: initialize_log_factorial_table
-    use mcp_coefficient_output, only: buffer_mcp_coefficient
     use orbital_csf_basis, only: orbital_kappa
     implicit none (type, external)
 
@@ -17,15 +16,15 @@ program isotope_output_rank_test
     call initialize_log_factorial_table()
     call allocate_angular_buffer()
     initial_capacity = angular_buffer_capacity
-    terms = 0
+    pair%count = 0
     do i = 1, initial_capacity+1
-        call buffer_mcp_coefficient(1,1,1,2,2,1,0,1.0_real64,output_rank=2)
+        call put_coulomb(pair,1,2,2,1,0,1.0_real64,output_rank=2)
     end do
-    if (terms /= 0 .or. angular_buffer_capacity /= initial_capacity) error stop "excluded rank consumed buffer"
-    call buffer_mcp_coefficient(1,1,1,2,2,1,2,0.5_real64,output_rank=2)
-    call buffer_mcp_coefficient(1,1,1,2,2,1,2,0.5_real64,output_rank=2)
-    call buffer_mcp_coefficient(1,1,1,2,2,1,0,1.0_real64)
-    if (terms /= 3 .or. any(labels(5,:3) /= [2,2,0])) error stop "repeated term or default rank"
+    if (pair%count /= 0 .or. angular_buffer_capacity /= initial_capacity) error stop "excluded rank consumed buffer"
+    call put_coulomb(pair,1,2,2,1,2,0.5_real64,output_rank=2)
+    call put_coulomb(pair,1,2,2,1,2,0.5_real64,output_rank=2)
+    call put_coulomb(pair,1,2,2,1,0,1.0_real64)
+    if (pair%count /= 3 .or. any(labels(5,:3) /= [2,2,0])) error stop "repeated term or default rank"
 
     ! A closed p3/2 and a d5/2 shell allow exchange at both ranks 1 and 3.
     orbital_kappa(:3) = [-2,-3,-3]
@@ -34,21 +33,21 @@ program isotope_output_rank_test
     peel_orbital_indices(1) = 3
     call compare_callback(2,2)
     call compare_callback(1,1)
-    terms = 0
+    pair%count = 0
     call calculate_rank_one_closed_shell_mcp(pair,1,2,1)
-    if (terms /= 0) error stop "equivalent closed shell emitted an odd rank"
+    if (pair%count /= 0) error stop "equivalent closed shell emitted an odd rank"
     ! Opposite signs can shift the exchange minimum from 0 to 1,
     ! or from 1 to 2. Equal signs with equal |kappa| give only even ranks.
     orbital_kappa(:2) = [-2,2]
     bra_occupations(2) = 4
     call compare_callback(2,2)
     orbital_kappa(:2) = [-2,3]
-    terms = 0
+    pair%count = 0
     call calculate_rank_one_closed_shell_mcp(pair,2,2,1)
-    if (terms /= 0) error stop "exchange minimum above one"
+    if (pair%count /= 0) error stop "exchange minimum above one"
     orbital_kappa(2) = -2
     call calculate_rank_one_closed_shell_mcp(pair,2,2,1)
-    if (terms /= 0) error stop "even exchange sequence"
+    if (pair%count /= 0) error stop "even exchange sequence"
 
     call check_recoupling()
     call release_angular_buffer()
@@ -58,14 +57,14 @@ contains
         integer :: expected(6)
         integer(int64) :: bits
 
-        terms = 0
+        pair%count = 0
         call calculate_closed_shell_mcp(pair,position,selector,1)
-        if (terms /= 3 .or. any(labels(5,:3) /= [0,1,3])) error stop "full closed-shell sequence"
+        if (pair%count /= 3 .or. any(labels(5,:3) /= [0,1,3])) error stop "full closed-shell sequence"
         expected = labels(:,2)
         bits = transfer(values(2),0_int64)
-        terms = 0
+        pair%count = 0
         call calculate_rank_one_closed_shell_mcp(pair,position,selector,1)
-        if (terms /= 1 .or. any(labels(:,1) /= expected)) error stop "closed-shell labels"
+        if (pair%count /= 1 .or. any(labels(:,1) /= expected)) error stop "closed-shell labels"
         if (transfer(values(1),0_int64) /= bits) error stop "closed-shell coefficient"
     end subroutine
 

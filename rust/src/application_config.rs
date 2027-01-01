@@ -221,56 +221,6 @@ impl Fields<'_> {
         }
         Ok(custom)
     }
-    fn radial(&mut self, app: &str, limit: i32) -> Result<bool> {
-        let custom = self.grid(limit)? || self.has("debug_file");
-        self.text("debug_file", "")?;
-        let flags = self.strings("debug", false)?;
-        self.default_for_report("debug", Value::Array(vec![]));
-        for f in &flags {
-            let common = [
-                "machine_constants",
-                "physical_constants",
-                "radgrd",
-                "nucpot",
-                "lodcsl",
-            ];
-            let scf = [
-                "fndblk",
-                "hamiltonian",
-                "eigenvectors",
-                "lodrwf",
-                "i_integrals",
-                "slater_integrals",
-                "solve_progress",
-                "orbitals_each_solve",
-                "orbitals_each_scf",
-                "orbitals_converged",
-                "exchange_composition",
-                "exchange_table",
-                "direct_composition",
-                "direct_table",
-                "t_coefficients",
-                "v_coefficients",
-            ];
-            ensure!(
-                common.contains(&f.as_str())
-                    || if app == "mcdhf" {
-                        scf.contains(&f.as_str())
-                    } else if app == "wfn-estimator" {
-                        f == "tfpot"
-                    } else {
-                        f == "lodrwf"
-                            || if app == "gj" || app == "hyperfine" {
-                                f == "t_coefficients"
-                            } else {
-                                f == "v_coefficients"
-                            }
-                    },
-                "debug: invalid flag {f}"
-            );
-        }
-        Ok(custom || !flags.is_empty())
-    }
     fn estimate(&mut self, revision: bool, max_path: usize) -> Result<()> {
         if revision {
             self.required("orbitals")?;
@@ -683,7 +633,7 @@ impl Fields<'_> {
                 self.text("header", "")?;
             }
             "wfn-estimator" => {
-                let custom = self.radial(app, grid)?;
+                let custom = self.grid(grid)?;
                 self.text("header", "")?;
                 self.estimate(false, path)?;
                 let rev = self.array("revisions")?;
@@ -701,7 +651,7 @@ impl Fields<'_> {
                     "both",
                     &["scan", "lookup", "bitmap", "both"],
                 )?;
-                let custom = self.radial(app, grid)?;
+                let custom = self.grid(grid)?;
                 self.scf(custom, mpi)?;
             }
             "ci-solver" => self.ci()?,
@@ -714,7 +664,7 @@ impl Fields<'_> {
                         "default_settings: MPI supports only true"
                     );
                 } else {
-                    let custom = self.radial(app, grid)? || self.has("first_order_csf_cutoff");
+                    let custom = self.grid(grid)? || self.has("first_order_csf_cutoff");
                     self.int("first_order_csf_cutoff", 0, i32::MAX.into())?;
                     self.settings(custom)?;
                 }
@@ -735,21 +685,6 @@ impl Fields<'_> {
                 if app == "transition" {
                     self.int("batch_size", 0, i64::from(i32::MAX) / 6)?;
                     self.default_for_report("batch_size", 8192);
-                    if !mpi {
-                        let flags = self.strings("debug", false)?;
-                        ensure!(
-                            flags.iter().all(|key| matches!(
-                                key.as_str(),
-                                "bessel" | "angular_coefficients"
-                            )),
-                            "debug: expected bessel or angular_coefficients"
-                        );
-                        ensure!(
-                            !self.has("debug_file") || !flags.is_empty(),
-                            "debug_file: requires debug"
-                        );
-                        self.text("debug_file", "")?;
-                    }
                 } else {
                     self.int("batch_size", 1, i32::MAX.into())?;
                     self.default_for_report("batch_size", 4096);
@@ -888,7 +823,6 @@ fn write_report(packet: &mut Packet, mut t: Table, app: &str, mpi: bool) {
             ]);
             group(&["stopping_mode", "correlation_phase"]);
             if custom {
-                group(&["debug", "debug_file"]);
                 group(&radial);
                 group(&[
                     "relative_extremum_cutoff",
@@ -939,7 +873,6 @@ fn write_report(packet: &mut Packet, mut t: Table, app: &str, mpi: bool) {
                 "revisions",
             ]);
             if custom {
-                group(&["debug", "debug_file"]);
                 group(&radial);
             }
         }
@@ -967,7 +900,6 @@ fn write_report(packet: &mut Packet, mut t: Table, app: &str, mpi: bool) {
                 "save_angular_cache",
             ]);
             if custom {
-                group(&["debug", "debug_file"]);
                 group(&radial);
                 group(&["first_order_csf_cutoff"]);
             }
@@ -1120,19 +1052,14 @@ fn parse(
     let Some(Value::Table(data)) = root.remove(app) else {
         bail!("{context}: required table")
     };
-    for key in ["header", "csf_descriptors", "debug_file", "reuse_matrix"] {
+    for key in ["header", "csf_descriptors", "reuse_matrix"] {
         if let Some(Value::String(filename)) = data.get(key) {
             ensure!(filename.len() <= path, "{context}.{key}: path too long");
         }
     }
-    let diagnostic_output = data.contains_key("debug_file")
-        || data
-            .get("debug")
-            .and_then(Value::as_array)
-            .is_some_and(|v| !v.is_empty())
-        || ["detailed_scf", "spin_angular_trace", "spin_angular_verify"]
-            .iter()
-            .any(|key| data.get(*key).and_then(Value::as_bool) == Some(true));
+    let diagnostic_output = ["detailed_scf", "spin_angular_trace", "spin_angular_verify"]
+        .iter()
+        .any(|key| data.get(*key).and_then(Value::as_bool) == Some(true));
     let mut fields = Fields {
         report: data.clone(),
         data,
@@ -1142,12 +1069,7 @@ fn parse(
     fields
         .check(app, mpi, grid, capacity, path)
         .map_err(|e| anyhow::anyhow!("{context}.{e:#}"))?;
-    let mut report = fields.report;
-    if !instrumented {
-        report.remove("debug");
-        report.remove("debug_file");
-    }
-    write_report(&mut packet, report, app, mpi);
+    write_report(fields.out, fields.report, app, mpi);
     ensure!(
         instrumented || !diagnostic_output,
         "{context}: diagnostic output requires {app}{}_diag",
@@ -1451,6 +1373,50 @@ mod tests {
         }
     }
     #[test]
+    fn retired_debug_keys_are_rejected_even_by_diagnostic_tools() {
+        for (app, fields, flag) in [
+            ("wfn-estimator", "new_add_method='thomas-fermi'", "tfpot"),
+            (
+                "mcdhf",
+                "levels_by_block=['1']\nvaried_orbitals='1s'",
+                "fndblk",
+            ),
+            (
+                "transition",
+                "source='ci'\nfinal_state='lower'\nmultipoles=['E1']",
+                "bessel",
+            ),
+            ("hyperfine", "source='ci'", "machine_constants"),
+            ("gj", "source='ci'", "machine_constants"),
+            ("isotope", "source='ci'", "v_coefficients"),
+            ("radial-density", "source='ci'", "v_coefficients"),
+        ] {
+            let input = format!("conf='test'\n[{app}]\n{fields}\n");
+            for name in [app.to_owned(), format!("{app}_diag")] {
+                for mpi in [false, true] {
+                    if mpi && app == "wfn-estimator" {
+                        continue;
+                    }
+                    let check = |s: &str| parse(s, &name, mpi, 590, 127, 1024);
+                    check(&input).unwrap();
+                    for setting in [
+                        "debug=[]",
+                        &format!("debug=['{flag}']"),
+                        "debug_file='old.dbg'",
+                    ] {
+                        let error = check(&format!("{input}{setting}")).unwrap_err();
+                        let key = setting.split_once('=').unwrap().0;
+                        assert!(
+                            format!("{error:#}").contains(&format!("{app}.{key}: unknown")),
+                            "{name}: {error:#}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn scf_validation() {
         let base = "levels_by_block=['1-3,5','2']\nvaried_orbitals='4p,4s'\n";
         for fields in [
@@ -1462,7 +1428,6 @@ mod tests {
             "spin_angular_read_batch=262145",
             "speed_of_light_au=nan",
             "working_tolerance=inf",
-            "debug=['tfpot']",
             "extra_updates=-1",
             "max_iterations=1.0",
             "orbital_damping_factor=0.0",

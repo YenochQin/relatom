@@ -3,7 +3,7 @@ module scf_eigen_storage
     use input_error_handling, only: abort_input, fail_input_io
     use iso_fortran_env, only: int64
     use memory_ledger, only: memory_object
-    use debug_output_settings, only: trace_rank
+    use diagnostic_context, only: trace_rank
     implicit none (type,external)
     private
     type, public, extends(subspace) :: eigen_space

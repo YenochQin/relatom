@@ -275,12 +275,12 @@ def main() -> None:
         root = args.output.resolve() if args.output else Path(tmp)
         root.mkdir(exist_ok=True)
         if not launcher:
-            debug = root / "debug"
-            ls_input(debug)
-            run(debug, diagnostic(gj), launcher,
-                config("test", "gj", source="mcdhf", debug=["machine_constants"]), "debug")
-            assert (debug / "gj.dbg").stat().st_size > 0
-            assert not list(debug.glob("hyperfine.d*"))
+            observed = root / "observed"
+            ls_input(observed)
+            run(observed, diagnostic(gj), launcher,
+                config("test", "gj", source="mcdhf", default_settings=False), "observed")
+            assert not list(observed.glob("*.dbg"))
+            assert not list(observed.glob("hyperfine.d*"))
         ls = root / "ls"
         expected = ls_input(ls)
         run(ls, gj, launcher, config("test", "gj", source="mcdhf"), "ls")

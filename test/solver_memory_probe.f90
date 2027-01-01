@@ -103,20 +103,20 @@ program solver_memory_probe
     ! 96 B of rows and ends, 40 B of dictionary. Scratch holds one group,
     ! decoded and encoded segments and the bounded codec buffer.
     total = 16+storage_size(.true.)/8+12*4+11*4+7+16384
-    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.false.,.false.,.false.,.false.)
+    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.false.,.false.,.false.)
     if (plan%assembly /= 264+16+136+total .or. plan%initial /= 264+3288+136+80+480) error stop 14
-    worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.,.false.)
+    worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.true.,.false.,.false.)
     if (worker%initial /= 264+312+136 .or. worker%packed /= 0 .or. .not. worker%warm) error stop 15
-    worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.false.,.false.,.false.,.false.,assess=.true.)
+    worker = mcdhf_block_plan(1,3,2,options,2,.true.,.false.,.false.,.false.,.false.,assess=.true.)
     if (worker%assembly/=plan%assembly.or.worker%results/=264+136+8*12) error stop "assessment image"
     if (worker%workspace/=0.or.worker%initial/=0.or.worker%iteration/=0) error stop "unexpected Davidson workspace"
     associate(b=>angular_input%file%blocks(1))
         b%contribution_count = 1024
         b%directory_offset = 16+104+12*1024
         b%block_end = b%directory_offset+40
-        worker = mcdhf_block_plan(1,3,2,options,1,.true.,.false.,.true.,.false.,.false.,.false.)
+        worker = mcdhf_block_plan(1,3,2,options,1,.true.,.false.,.true.,.false.,.false.)
         if (worker%assembly /= plan%assembly) error stop "payload charged as sparse"
-        worker = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.,.false.)
+        worker = mcdhf_block_plan(1,3,2,options,2,.false.,.true.,.true.,.false.,.false.)
         if (worker%assembly /= plan%assembly-16 .or. worker%matrix /= 264) error stop "serial extra columns"
     end associate
     angular_input%block = 1
@@ -124,9 +124,9 @@ program solver_memory_probe
     associate(b=>angular_input%current)
         allocate(b%row_indices(20),b%column_ends(4),b%channel_offsets(4),b%labels(1),b%canonical_index(1))
     end associate
-    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.true.,.false.,.false.,.false.)
+    plan = mcdhf_block_plan(1,3,2,options,2,.true.,.true.,.true.,.false.,.false.)
     if (plan%assembly /= 264+16+total .or. plan%initial /= 264+3288) error stop "duplicate reader charge"
-    plan = mcdhf_block_plan(1,3,2,options,0,.true.,.true.,.true.,.false.,.false.,.false.)
+    plan = mcdhf_block_plan(1,3,2,options,0,.true.,.true.,.true.,.false.,.false.)
     if (plan%peak() >= 0) error stop "invalid read batch"
     allocate(csf_mixing_coefficients(36),source=0.0_real64)
     csf_mixing_coefficients([1,14,27]) = 1

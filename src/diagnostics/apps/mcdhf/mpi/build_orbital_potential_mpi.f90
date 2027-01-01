@@ -38,8 +38,8 @@ contains
 
         call assemble_orbital_potential_coefficients (extended_optimal_level, orbital_index)
         potential_reduction_start_time = mcp_now()
-        call build_direct_radial_potential (orbital_index)
-        call build_exchange_radial_potential (orbital_index)
+        call build_direct_radial_potential()
+        call build_exchange_radial_potential()
         call apply_lagrange_constraints (orbital_index, mpi_process_count)
         call apply_off_diagonal_integrals
         call profile_stage("radial_potential",orbital_index,0,potential_reduction_start_time)

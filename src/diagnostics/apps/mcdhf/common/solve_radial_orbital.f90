@@ -11,14 +11,8 @@ module solve_radial_orbital_interface
     use scf_detail, only: detailed_scf
     use scf_iteration_state, only: orbital_occupation_weights,lower_trial_energy_bound,upper_trial_energy_bound, &
         initial_lower_trial_energy_bound
-    use orbital_csf_basis, only: orbital_principal_n,orbital_symmetry_labels
     use scf_phase_analysis, only: energy_condition,report_match,report_propagation
-    use radial_quadrature_workspace, only: integration_last_index
-    use expected_orbital_nodes, only: expected_radial_node_counts
-    use debug_output_settings, only: angular_debug_unit,ensure_debug_output,rmcdhf_debug_flags
-    use radial_dirac_workspace, only: trial_large_origin_parameter
     use integrate_radial_inward_interface, only: report_combination
-    use print_radial_wavefunction_interface, only: print_radial_wavefunction
     implicit none (type,external)
     private
     public :: solve_radial_orbital, choose_variation_step, normalization_step
@@ -47,11 +41,6 @@ contains
 
         trial%k=orbital_index
         trial%reversals=orbital_sign_reversal_count
-        if (rmcdhf_debug_flags(22)) then
-            call ensure_debug_output()
-            write (angular_debug_unit, '(/,/," Debug printout active; orbital: ",1i2,1a2)') &
-                orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index)
-        end if
         call prepare_trial(trial)
         diagnose = report_energy_reset.and.detailed_scf.and.trial%paired
         raw_binding = solve_radial_eigenvalue(orbital_index,binding_terms)
@@ -144,23 +133,7 @@ contains
             if (trial%failed) exit
             if (diagnose) call report_combination(trial%k,trial%match,trial%last, &
                 trial_large_component,trial_small_component,trial%factor,trial%pair)
-            if (rmcdhf_debug_flags(23)) call print_radial_wavefunction (trial%k)
             call count_nodes(trial)
-            if (rmcdhf_debug_flags(22)) then
-                call ensure_debug_output()
-                write (angular_debug_unit, '(" Iteration number: ",1i2,", limit: ",1i2,/, &
-                    &" trial_large_origin_parameter = ",1es21.13e3,/&
-                    &," orbital_energy_parameters = ",1es21.13e3,", energy_correction = ",1es21.13e3,/, &
-                    &" Lower bound on energy: ",1es21.13e3,&
-                    &", upper bound: ",1es21.13e3,/," Join point: ",1i4,", Maximum tabulation point:",1i4,/,&
-                    &" Number of nodes counted: ",1i2,", Correct number: ",1i2,/," Sign of P at first oscillation: ",f3.0)') &
-                    trial%iteration, trial%limit, trial_large_origin_parameter, &
-                        orbital_energy_parameters(trial%k), &
-                        & trial%correction, lower_trial_energy_bound, &
-                    upper_trial_energy_bound, trial%match, integration_last_index, trial%nodes, &
-                        expected_radial_node_counts(trial%k), &
-                        & trial%first_sign
-            end if
             call update_energy(trial)
             if (.not.trial%failed) exit
             ! Methods 1 and 2 request another trial when the energy is updated.

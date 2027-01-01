@@ -438,10 +438,10 @@ def main() -> None:
             assert "invalid state name" in output, output
         run(parallel, root, density("missing"), success=False)
         if not args.mpi:
-            target = root / "debug"
+            target = root / "observed"
             fixture(target, False, False)
-            run([str(diagnostic(serial[0]))], target, density(debug=["machine_constants"]))
-            assert (target / "rdensity.dbg").stat().st_size > 0
+            run([str(diagnostic(serial[0]))], target, density(default_settings=False))
+            assert not list(target.glob("*.dbg"))
             assert not (target / "rdensity.db").exists()
 
             target = root / "archived-mixing"

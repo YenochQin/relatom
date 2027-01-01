@@ -253,7 +253,7 @@ def exercise(binary: Path, root: Path) -> None:
         (binary, {"previous_wfn": boundary}, "file not found: " + boundary),
         (binary, {"previous_wfn": oversized}, "previous_wfn: path too long"),
         (binary, {"new_add_method": "file", "new_add_wfn": oversized}, "new_add_wfn"),
-        (diagnostic(binary), {"new_add_method": "thomas-fermi", "debug_file": oversized}, "debug_file: path too long"),
+        (diagnostic(binary), {"new_add_method": "thomas-fermi", "debug_file": oversized}, "debug_file: unknown or incompatible key"),
     ):
         write_config(mixed, config("case", "wfn-estimator", **options))
         result = subprocess.run([program], cwd=mixed, stdin=subprocess.DEVNULL, text=True,
