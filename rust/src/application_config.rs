@@ -1052,6 +1052,25 @@ fn parse(
     let Some(Value::Table(data)) = root.remove(app) else {
         bail!("{context}: required table")
     };
+    // All ranks receive the same root in the configuration packet, before chdir.
+    if mpi || root.contains_key("mpi_tmp") {
+        let scratch = root
+            .get("mpi_tmp")
+            .and_then(Value::as_str)
+            .with_context(|| format!("{context}: mpi_tmp: required top-level string"))?;
+        ensure!(
+            valid_text(scratch) && !scratch.trim().is_empty(),
+            "{context}: mpi_tmp: empty path, control character or trailing blank"
+        );
+        ensure!(
+            scratch.len() <= path,
+            "{context}: mpi_tmp: path is too long: {} bytes, capacity {path}",
+            scratch.len()
+        );
+        if mpi {
+            packet.put("mpi_tmp", scratch);
+        }
+    }
     for key in ["header", "csf_descriptors", "reuse_matrix"] {
         if let Some(Value::String(filename)) = data.get(key) {
             ensure!(filename.len() <= path, "{context}.{key}: path too long");
@@ -1118,7 +1137,7 @@ mod tests {
 
     fn read(app: &str, fields: &str) -> Result<String> {
         parse(
-            &format!("conf='example'\n[{app}]\n{fields}"),
+            &format!("conf='example'\nmpi_tmp='.'\n[{app}]\n{fields}"),
             app,
             true,
             590,
@@ -1132,7 +1151,7 @@ mod tests {
         let base = "[hyperfine]\nsource='ci'\n[isotope]\nsource=false";
         assert!(
             parse(
-                &format!("conf='{}'\n{base}", "a".repeat(127)),
+                &format!("conf='{}'\nmpi_tmp='.'\n{base}", "a".repeat(127)),
                 "hyperfine",
                 true,
                 590,
@@ -1144,7 +1163,7 @@ mod tests {
         for state in ["", "a b", "a.b", "a/b", "a\\b", &"a".repeat(128)] {
             assert!(
                 parse(
-                    &format!("conf='{state}'\n{base}"),
+                    &format!("conf='{state}'\nmpi_tmp='.'\n{base}"),
                     "hyperfine",
                     true,
                     590,
@@ -1161,6 +1180,40 @@ mod tests {
             .to_string();
         assert!(error.contains("conf=example hyperfine.conf"), "{error}");
     }
+    #[test]
+    fn mpi_tmp_belongs_to_the_launch_configuration() {
+        let read = |root: &str, mpi: bool| {
+            let text = format!("conf='case'\n{root}\n[spin-angular]\n");
+            parse(&text, "spin-angular", mpi, 590, 127, 1024)
+        };
+        assert!(read("", false).is_ok());
+        for root in [
+            "",
+            "mpi_tmp=1",
+            "mpi_tmp=''",
+            "mpi_tmp='   '",
+            "mpi_tmp=\"a\\nb\"",
+            "mpi_tmp='x '",
+        ] {
+            assert!(
+                read(root, true)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("mpi_tmp")
+            );
+        }
+        let path = format!("{}ab", "长".repeat(340));
+        let field = format!("mpi_tmp='{path}cd'");
+        assert!(
+            read(&field, true)
+                .unwrap()
+                .contains(&format!("mpi_tmp\0{path}cd\0"))
+        );
+        assert!(read(&field, false).is_ok());
+        assert!(read(&format!("mpi_tmp='{path}cde'"), true).is_err());
+        assert!(read("mpi_tmp=\"/tmp path/it's literal\"", true).is_ok());
+    }
+
     #[test]
     fn compact_display() {
         assert_eq!(display_real(0.05), "0.05");
@@ -1257,7 +1310,7 @@ mod tests {
     }
     #[test]
     fn calculation_and_diagnostic_settings() {
-        let input = "conf='case'\n[mcdhf]\nlevels_by_block=['1']\nvaried_orbitals='1s'\nstopping_mode='fixed'\n";
+        let input = "conf='case'\nmpi_tmp='.'\n[mcdhf]\nlevels_by_block=['1']\nvaried_orbitals='1s'\nstopping_mode='fixed'\n";
         let ordinary = parse(input, "mcdhf", false, 590, 127, 1024).unwrap();
         assert!(ordinary.contains("stopping_mode\0fixed\0"));
         let detail = format!("{input}detailed_scf=true\n");
@@ -1268,7 +1321,7 @@ mod tests {
                 .contains("mcdhf_diag")
         );
         assert!(parse(&detail, "mcdhf_diag", false, 590, 127, 1024).is_ok());
-        let cache = "conf='case'\n[spin-angular]\nreuse_cache_mib=4096\n";
+        let cache = "conf='case'\nmpi_tmp='.'\n[spin-angular]\nreuse_cache_mib=4096\n";
         assert!(parse(cache, "spin-angular", false, 590, 127, 1024).is_ok());
         assert!(parse(cache, "spin-angular", true, 590, 127, 1024).is_err());
         for invalid in [
@@ -1279,7 +1332,7 @@ mod tests {
         ] {
             assert!(
                 parse(
-                    &format!("conf='case'\n[spin-angular]\n{invalid}"),
+                    &format!("conf='case'\nmpi_tmp='.'\n[spin-angular]\n{invalid}"),
                     "spin-angular",
                     false,
                     590,
@@ -1391,7 +1444,7 @@ mod tests {
             ("isotope", "source='ci'", "v_coefficients"),
             ("radial-density", "source='ci'", "v_coefficients"),
         ] {
-            let input = format!("conf='test'\n[{app}]\n{fields}\n");
+            let input = format!("conf='test'\nmpi_tmp='.'\n[{app}]\n{fields}\n");
             for name in [app.to_owned(), format!("{app}_diag")] {
                 for mpi in [false, true] {
                     if mpi && app == "wfn-estimator" {

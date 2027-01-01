@@ -1,4 +1,5 @@
 conf = "conflict"
+mpi_tmp = "."
 [mcdhf]
 levels_by_block = ["1"]
 varied_orbitals = "4s"

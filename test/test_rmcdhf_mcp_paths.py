@@ -120,7 +120,6 @@ def execute(
     result = subprocess.run(
         command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30, check=False,
         env=(environment if environment is not None else os.environ) | {
-            "MPI_TMP": str(work),
             "OMP_NUM_THREADS": "1",
             "OPENBLAS_NUM_THREADS": "1",
             "OMPI_MCA_rmaps_base_oversubscribe": "1",
@@ -143,7 +142,7 @@ def check_energy_resets(inputs: Path, command: list[str]) -> None:
     nucleus.write_text(re.sub(r"nuclear_charge\s*=\s*\S+", "nuclear_charge = 6.0", nucleus.read_text()))
     result = subprocess.run(
         command, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30, check=False,
-        env=os.environ | {"MPI_TMP": str(work), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
+        env=os.environ | {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
     )
     message = "reset to lower_trial_energy_bound"
     assert result.returncode == 0 and message not in result.stdout, result.stdout + result.stderr

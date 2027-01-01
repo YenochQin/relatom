@@ -16,7 +16,7 @@ def main() -> None:
             path.write_bytes(marker)
             for profile in ("default", "compact", "unknown"):
                 (Path(directory) / "relatom.toml").write_text(
-                    'conf="boundary"\n[ci-solver]\nlevels_by_block=["1 30"]\nrestart=true\nself_energy=false\n'
+                    'conf="boundary"\nmpi_tmp="."\n[ci-solver]\nlevels_by_block=["1 30"]\nrestart=true\nself_energy=false\n'
                     f'davidson_profile="{profile}"\n', encoding="utf-8")
                 result = subprocess.run(
                     sys.argv[2:],
@@ -62,7 +62,7 @@ def main() -> None:
             config = Path(directory) / "relatom.toml"
             profile = "compact" if mode.endswith("compact") else "default"
             config.write_text(
-                f'conf="{mode}"\n[mcdhf]\nlevels_by_block={json.dumps(selection.splitlines())}\nvaried_orbitals="1s"\ndavidson_profile="{profile}"\n',
+                f'conf="{mode}"\nmpi_tmp="."\n[mcdhf]\nlevels_by_block={json.dumps(selection.splitlines())}\nvaried_orbitals="1s"\ndavidson_profile="{profile}"\n',
                 encoding="utf-8",
             )
             result = subprocess.run(

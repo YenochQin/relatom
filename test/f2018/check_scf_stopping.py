@@ -64,11 +64,8 @@ def prepare(
     else:
         prepare_inputs(state)
     run([str(binaries / "wfn-estimator")], estimate("sweep"), state)
-    launch = root if launcher else state
+    launch = state
     suffix = "_mpi" if launcher else ""
-    if launcher:
-        paths = [state, *(root / f"rank{i}" for i in range(4))]
-        (launch / "disks").write_text("".join(f"'{path}'\n" for path in paths))
     run([*launcher, str(binaries / f"spin-angular{suffix}")], angular("sweep"), launch)
 
     return state, launch, [*launcher, str(diagnostic(binaries / f"mcdhf{suffix}"))]
@@ -101,7 +98,7 @@ def exercise(root: Path, binaries: Path, launcher: list[str]) -> None:
     log, _ = solve(1)
     assert limited in log and "Converged after" not in log
     assert "SCF multiplier (" not in log
-    assert list(report_values(log)) == ["toml_file","conf","default_settings","levels_by_block",
+    assert list(report_values(log)) == ["toml_file","conf",*(["mpi_tmp"] if launcher else []),"default_settings","levels_by_block",
                                        "varied_orbitals","spectroscopic_orbitals","max_iterations"]
     assert "SCF stop reason=limit" in log and "energy=first" in log
     assert re.findall(r"Iteration number\s+(\d+)", log) == ["1"]

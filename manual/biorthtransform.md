@@ -16,6 +16,7 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/biorthtransform_mpi"
 
 ```toml
 conf = "even"
+mpi_tmp = "mpi_tmp"
 [biorthtransform]
 final_state = "odd"
 source = "mcdhf"

@@ -52,7 +52,6 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
             timeout=45,
             env=os.environ
             | {
-                "MPI_TMP": str(directory),
                 "OMP_NUM_THREADS": "1",
                 "OPENBLAS_NUM_THREADS": "1",
                 "OMPI_MCA_rmaps_base_oversubscribe": "1",

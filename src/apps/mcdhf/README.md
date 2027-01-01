@@ -339,7 +339,7 @@ env RELATOM_SCF_REPLAY="$snapshot" RELATOM_SCF_ORDER=reverse "$RELATOM_BIN_DIR/d
 ### 同轮保存态评价
 
 使用上节的快照主干和原始 `relatom.toml`。一次进程只评价一个快照。`RELATOM_SCF_ASSESS` 与
-`RELATOM_SCF_CAPTURE`、`RELATOM_SCF_REPLAY` 互斥。MPI 使用原进程数、分片、启动目录和 `disks`。
+`RELATOM_SCF_CAPTURE`、`RELATOM_SCF_REPLAY` 互斥。MPI 使用原进程数、分片、启动目录和 `relatom.toml` 顶层 `mpi_tmp`。
 
 ```fish
 env RELATOM_SCF_ASSESS="$snapshot" "$RELATOM_BIN_DIR/diagnostics/mcdhf_diag" > "$capture/quality.log"

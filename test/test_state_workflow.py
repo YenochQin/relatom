@@ -30,12 +30,7 @@ CSF(s):
 def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     permanent = root / "serial io"
     permanent.mkdir()
-    launch = root / "launch" if launcher else permanent
-    scratch_roots = (root / "scratch A", root / "scratch B")
-    if launcher:
-        launch.mkdir()
-        # Each rank resolves its own relative scratch root from the launch directory.
-        (launch / "disks").write_text(f"'{permanent}'\n" + "".join(f"'../{scratch.name}'\n" for scratch in scratch_roots))
+    scratch = permanent / "scratch area"
     (permanent / "nucleus.nml").write_bytes(
         (Path(__file__).resolve().parents[1] / "data/nucleus.nml").read_bytes()
     )
@@ -44,7 +39,9 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         program: str, plan: str, directory: Path | None = None, *, failure: str | None = None
     ) -> str:
         mpi = program.endswith("_mpi")
-        work = directory or (launch if mpi else permanent)
+        work = directory or permanent
+        if mpi:
+            plan = plan.replace('mpi_tmp = "."', 'mpi_tmp = "scratch area"')
         write_config(work, plan)
         result = subprocess.run(
             [*(launcher if mpi else []), binaries / program],
@@ -181,8 +178,6 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
             deep.mkdir(parents=True)
             for filename in ("nucleus.nml", "N_header.toml", "N_desc.parquet"):
                 (deep / filename).write_bytes((permanent / filename).read_bytes())
-            if launcher:
-                (deep / "disks").write_text(f"'{deep}'\n" + "'scratch'\n" * 2)
             run("wfn-estimator", estimate("N"), deep)
             run("spin-angular" + suffix, angular("N"), deep)
             actual = run(solver, scf_plan, deep)
@@ -219,10 +214,9 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
         for rank in range(2 if launcher else 1):
             channel_dir = permanent
             if launcher:
-                scratch = scratch_roots[rank]
                 channel_dir = scratch / f"{rank:03d}"
                 shard = scratch / f"mpi_{rank:03d}.spin-angular"
-                assert set(scratch.iterdir()) == {channel_dir, shard, shard.with_name(shard.name + ".lock")}
+                assert {channel_dir, shard, shard.with_name(shard.name + ".lock")} <= set(scratch.iterdir())
             else:
                 shard = permanent / f"{name}.spin-angular"
                 previous_files[shard] = shard.read_bytes()
@@ -257,10 +251,10 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     saved_wave = permanent / "N_3s.wfn"
     archived_wave = saved_wave.with_suffix(".w")
     saved_wave.rename(archived_wave)
-    write_config(launch, ci("N_3s", levels=("1",)))
+    write_config(permanent, ci("N_3s", levels=("1",), mpi_tmp="scratch area"))
     result = subprocess.run(
         [*launcher, binaries / ("ci-solver" + suffix)],
-        cwd=launch,
+        cwd=permanent,
         stdin=subprocess.DEVNULL,
         text=True,
         capture_output=True,
@@ -314,8 +308,6 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     # Reject bad prefixes before touching calculation output, even with old inputs present.
     invalid = root / "invalid"
     invalid.mkdir()
-    if launcher:
-        (invalid / "disks").write_bytes((launch / "disks").read_bytes())
     for source, target in (
         ("N_header.toml", "rcsf_header.toml"),
         ("N_desc.parquet", "rcsf_desc.parquet"),
@@ -380,7 +372,7 @@ def workflow(binaries: Path, root: Path, launcher: list[str]) -> None:
     assert summary.count("Energy of each level relative to lowest level:") == 1, summary
 
     # Interaction flag bit zero marks diagonal-only angular data.
-    shards = ([scratch / f"mpi_{rank:03d}.spin-angular" for rank, scratch in enumerate(scratch_roots)]
+    shards = ([scratch / f"mpi_{rank:03d}.spin-angular" for rank in range(2)]
               if launcher else [permanent / "blocks.spin-angular"])
     for shard in shards:
         data = bytearray(shard.read_bytes())

@@ -7,6 +7,7 @@ MPI 运行时所有进程应能读取同一套输入。
 
 ```toml
 conf = "name"
+mpi_tmp = "mpi_tmp"
 [radial-density]
 source = "ci"
 order = 1

@@ -42,7 +42,7 @@ def check(fixture: bytes, launcher: list[str], program: Path) -> None:
             result = subprocess.run(
                 [*launcher, str(program), *args],
                 cwd=cwd,
-                env=os.environ | {"MPI_TMP": folder},
+                env=os.environ | {"MPI_TMP": str(cwd / "ignored")},
                 input="obsolete\ny\nn\n",
                 text=True,
                 capture_output=True,
@@ -63,7 +63,14 @@ def check(fixture: bytes, launcher: list[str], program: Path) -> None:
         invoke(["-c", "absent.toml"], "cannot read absent.toml")
         invoke(["--config", custom.name], "Usage:")
         invoke(OLD_OPTIONS[program.stem.removesuffix("_mpi")], "Usage:")
-        default.write_bytes(fixture)
+        # Neither legacy input can supply a missing top-level directory.
+        (cwd / "disks").write_text("invalid old file\n")
+        default.write_bytes(fixture.replace(b'mpi_tmp = "."\n', b""))
+        if launcher:
+            invoke(["--check-config"], "mpi_tmp")
+        else:
+            invoke(["--check-config"], "configuration for conf=as2", success=True)
+        default.write_bytes(fixture.replace(b'mpi_tmp = "."', b'mpi_tmp = "unused scratch"'))
         invoke(["--check-config"], "configuration for conf=as2", success=True)
         invoke(["-c", custom.name, "--state", "obsolete"], "Usage:")
         invoke(["--help"], "relatom.toml", success=True)

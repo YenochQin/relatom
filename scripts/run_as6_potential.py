@@ -157,14 +157,15 @@ def launch(work: Path, args: argparse.Namespace, binary: Path) -> None:
     cmd = [str(Path(launcher).absolute()), *args.launcher_arg, "-n", str(args.ranks)]
     if Path(launcher).name == "srun":
         cmd.extend(["--kill-on-bad-exit=1", "--cpus-per-task", str(args.threads)])
-    # Preserve the frozen input and record the two per-run overrides separately.
+    # Preserve the archived input. Only the run copy carries the scratch root.
     frozen = (work / "relatom.toml").read_text(encoding="utf-8")
     variant = work / "profile.toml"
     variant.write_text(
-        frozen + f'\npotential_index = "{args.mode}"\nspin_angular_trace = true\n',
+        'mpi_tmp = "."\n' + frozen + f'\npotential_index = "{args.mode}"\nspin_angular_trace = true\n',
         encoding="utf-8",
     )
     expected = tomllib.loads(frozen)
+    expected["mpi_tmp"] = "."
     expected["mcdhf"].update(potential_index=args.mode, spin_angular_trace=True)
     if tomllib.loads(variant.read_text(encoding="utf-8")) != expected:
         raise ValueError("Unexpected changes to frozen SCF settings")
@@ -174,7 +175,7 @@ def launch(work: Path, args: argparse.Namespace, binary: Path) -> None:
     settings.update(RELATOM_MEMORY_REPORT="detail",
                     RELATOM_POTENTIAL_PROFILE=args.profile)
     (work / "tmp").mkdir()
-    env.update(settings, MPI_TMP=str(work), TMPDIR=str(work / "tmp"), PYTHONDONTWRITEBYTECODE="1")
+    env.update(settings, TMPDIR=str(work / "tmp"), PYTHONDONTWRITEBYTECODE="1")
     record = {"command": cmd, "settings": settings, "binary_sha256": digest(binary),
               "potential_index": args.mode, "profile_config_sha256": digest(variant),
               "node": platform.node(), "system": platform.platform(),

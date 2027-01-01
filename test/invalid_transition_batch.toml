@@ -1,4 +1,5 @@
 conf = "upper"
+mpi_tmp = "."
 [transition]
 source = "mcdhf"
 final_state = "lower"

@@ -94,7 +94,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         try:
             result = subprocess.run(
                 command, check=False, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8 if diagnostic else 45,
-                env=os.environ | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+                env=os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
             )
         except subprocess.TimeoutExpired as error:
             (work / "stdout.log").write_bytes(error.stdout or b"")

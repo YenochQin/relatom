@@ -40,7 +40,6 @@ def execute(
         | {
             "OPENBLAS_NUM_THREADS": "1",
             "OMP_NUM_THREADS": "1",
-            "MPI_TMP": str(directory),
             "OMPI_MCA_rmaps_base_oversubscribe": "1",
         },
         timeout=60,
@@ -239,7 +238,7 @@ def check_property_options(binaries: Path, root: Path, launcher: list[str]) -> N
         write_config(folder, config("case", program, source="mcdhf", default_settings=False, **options))
         run = subprocess.run(
             [*launcher, binary], stdin=subprocess.DEVNULL, cwd=folder, capture_output=True,
-            text=True, timeout=30, check=False, env=os.environ | {"MPI_TMP": str(folder)},
+            text=True, timeout=30, check=False,
         )
         if launcher:
             assert "default_settings: MPI supports only true" in run.stderr, run

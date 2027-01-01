@@ -54,6 +54,7 @@ rank 0 从 `relatom.toml` 的 `conf` 和 `[spin-angular]` 读取参数并广播�
 
 ```toml
 conf = "as2"
+mpi_tmp = "mpi_tmp"
 [spin-angular]
 reuse = true
 ```

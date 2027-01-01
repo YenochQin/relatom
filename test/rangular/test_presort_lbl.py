@@ -23,7 +23,6 @@ KEY = 215
 
 def execute(command: list[str], work: Path, settings: str, name: str) -> str:
     environment = os.environ | {
-        "MPI_TMP": str(work),
         "OMP_NUM_THREADS": "1",
         "OPENBLAS_NUM_THREADS": "1",
         "OMPI_ALLOW_RUN_AS_ROOT": "1",

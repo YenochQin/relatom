@@ -21,7 +21,7 @@ def run_case(
     shutil.copytree(inputs, work)
     # Keep the production frequency scale when the transverse term is enabled.
     (work / "relatom.toml").write_text(
-        'conf="case"\n[ci-solver]\nlevels_by_block=["1"]\n'
+        'conf="case"\nmpi_tmp="."\n[ci-solver]\nlevels_by_block=["1"]\n'
         'self_energy=false\nvacuum_polarization=false\n'
         f'breit={str(breit).lower()}\ntransverse_photon_frequency_scale=1e-6\n',
         encoding="utf-8",
@@ -35,7 +35,7 @@ def run_case(
         timeout=45,
         check=False,
         env=os.environ | {
-            "MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+            "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
         },
     )
     output = result.stdout + result.stderr

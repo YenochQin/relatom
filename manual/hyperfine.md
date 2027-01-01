@@ -7,6 +7,7 @@
 
 ```toml
 conf = "name"
+mpi_tmp = "mpi_tmp"
 [hyperfine]
 source = "mcdhf"
 ```

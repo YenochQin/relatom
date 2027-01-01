@@ -1,5 +1,6 @@
 # Detailed SCF is diagnostic-only. Both former debug keys must be rejected even by diagnostic tools.
 conf = "as2"
+mpi_tmp = "."
 
 [wfn-estimator]
 new_add_method = "thomas-fermi"

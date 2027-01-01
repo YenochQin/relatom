@@ -23,7 +23,6 @@ KEY = 215
 def run_command(command: list[str], directory: Path, settings: str | None = None, environment: dict[str, str] | None = None,
                 timeout: int = 60) -> subprocess.CompletedProcess[str]:
     env = os.environ | {
-        "MPI_TMP": str(directory),
         "OMPI_ALLOW_RUN_AS_ROOT": "1",
         "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM": "1",
         "OMPI_MCA_rmaps_base_oversubscribe": "1",

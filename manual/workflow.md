@@ -64,7 +64,7 @@ RelAtom 的径向文件使用 `RAD--WFN` 流，混合文件使用 `CSF--MIX` 流
 表中 `stored_block` 为文件中的块号，`block_csf` 和 `block_ASF` 分别为该块的 CSF 数和能级数。
 MPI 性质程序只支持默认径向与调试设置。若提供了不支持的配置，所有进程以非零状态退出。
 
-双正交和跃迁的 MPI 缓存模板中，`<scratch>` 为各进程的临时根目录，`<rank>` 为编号子目录。
+双正交和跃迁的 MPI 缓存模板中，`<scratch>` 为所有进程共用的临时根目录，`<rank>` 为编号子目录。
 仅部分进程重建缓存时，`Shards written` 表示本次写出的分片数和总进程数。缓存全部命中或只用临时文件时，
 对应缓存不会列入 `[Output]`。
 
@@ -80,7 +80,7 @@ MPI 性质程序只支持默认径向与调试设置。若提供了不支持的�
 
 ## 路径长度
 
-启动目录、`disks` 中每个目录、`MPI_TMP` 或回退得到的 `/scratch/$USER` 各允许 1024 字节。
+启动目录和顶层 `mpi_tmp` 各允许 1024 字节。
 初始轨道来源路径也适用这个上限。中文按 UTF-8 编码后的字节数计算。
 状态名仍限 127 字节。
 
@@ -89,21 +89,20 @@ MPI 性质程序只支持默认径向与调试设置。若提供了不支持的�
 
 ## MPI 工作目录
 
-从计算目录通过 `mpiexec` 启动程序。rank 0 读取配置，先广播读取状态，再分发参数。
-`spin-angular_mpi`、`mcdhf_mpi`、`ci-solver_mpi`、`biorthtransform_mpi`
-和 `transition_mpi` 使用 `disks` 或 `MPI_TMP` 配置 rank 工作目录。
-下例从计算目录执行，并为当前算例设置临时根目录。
+从保存输入和最终结果的计算目录启动程序。所有 MPI 入口均要求在 [relatom.toml](config.md) 的首个表头之前指定临时根目录。例如：
 
-```fish
-mkdir -p mpi_tmp
-set -gx MPI_TMP (realpath mpi_tmp)
+```toml
+conf = "example_as1"
+mpi_tmp = "mpi_tmp"
+
+[spin-angular]
+zero_first = false
 ```
 
-没有 `disks` 时，这些程序以启动目录为永久 I/O 目录，使用 `MPI_TMP` 作为临时根目录。
-未设置 `MPI_TMP` 时会尝试 `/scratch/$USER`。需要分开设置时，在启动目录创建
-`disks` 文本文件，第一行为永久 I/O 目录，后面每个 rank 一行临时根目录，从 rank 0 开始。
-用单引号或双引号包住每个路径。永久目录建议写绝对路径，相对临时根目录以启动目录为基准。每个 rank 在其临时根下使用至少三位的编号子目录。
-例如上述配置中 rank 0 的角系数分片在 `mpi_tmp/mpi_000.spin-angular`。
-自旋角系数、MCDHF 和 RCI 程序从永久 I/O 目录读取状态输入。自旋角系数与 MCDHF 日志
-写至启动目录。双正交和跃迁 MPI 程序从启动目录读取输入并把共享结果写回该目录。
+rank 0 在切换目录前读取配置并广播给所有进程。相对路径以启动目录为基准，即使用 `-c` 指定其他目录中的配置也一样。程序忽略旧 `disks` 文件和 `MPI_TMP` 环境变量。迁移旧作业时，从原永久 I/O 目录启动，把原共用的临时根目录写入 `mpi_tmp`。
+
+`spin-angular_mpi`、`mcdhf_mpi`、`ci-solver_mpi`、`biorthtransform_mpi` 和 `transition_mpi` 按需创建并进入根目录下至少三位的编号子目录，例如 `000`、`001`。MPI 性质程序校验同一个选项，仍在启动目录读写。`--check-config` 不创建目录。
+
+上例的 rank 0 角系数分片为 `mpi_tmp/mpi_000.spin-angular`。CI 的 rank 0 续算文件为 `mpi_tmp/000/example_as1.rci.rank000.restart`。复用分片或续算时保留原根目录和进程布局。并发作业应使用独立目录。
+
 [缓存和续算文件位置](../docs/implemented/design-0034-cache-restart-mcp-names.md)

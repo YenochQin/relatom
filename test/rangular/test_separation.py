@@ -110,6 +110,8 @@ def compare(root: Path, args: argparse.Namespace) -> None:
             filename = str(path) if explicit else "relatom.toml"
             values = check_report(result.stdout, text, "spin-angular", filename)
             expected = {"toml_file": filename, "conf": "case", "zero_first": restricted}
+            if ranks:
+                expected["mpi_tmp"] = "."
             if ranks and not restricted:
                 expected["reuse"] = False
             assert values == expected, values
@@ -145,7 +147,7 @@ def compare(root: Path, args: argparse.Namespace) -> None:
     # Reject malformed and missing files without prompting, even with extra CLI options.
     bad = root / "invalid"
     bad.mkdir()
-    (bad / "relatom.toml").write_text('conf="case"\n[spin-angular]\nzero_first=3\n')
+    (bad / "relatom.toml").write_text('conf="case"\nmpi_tmp="."\n[spin-angular]\nzero_first=3\n')
     failed = run_command([*launcher, str(args.program)], bad)
     assert failed.returncode and "Name of state:" not in failed.stdout, failed
     assert not list(bad.rglob("*.spin-angular"))

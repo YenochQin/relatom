@@ -6,6 +6,7 @@
 
 ```toml
 conf = "name"
+mpi_tmp = "mpi_tmp"
 [gj]
 source = "mcdhf"
 ```

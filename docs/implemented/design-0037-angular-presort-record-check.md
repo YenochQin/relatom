@@ -16,6 +16,7 @@
 
 ```toml
 conf = "case"
+mpi_tmp = "mpi_tmp"
 [spin-angular]
 csf_descriptors = "case_desc.parquet"
 header = "case_header.toml"

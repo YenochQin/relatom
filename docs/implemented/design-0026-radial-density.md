@@ -31,6 +31,7 @@ Use the same `relatom.toml` for either implementation. `source` must specify `"m
 
 ```toml
 conf = "name"
+mpi_tmp = "mpi_tmp"
 [radial-density]
 source = "ci"
 order = 2

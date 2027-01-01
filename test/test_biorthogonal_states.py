@@ -216,7 +216,7 @@ def execute(
         timeout=45,
         env=os.environ
         | {"RELATOM_BIORTH_PROFILE": profile}
-        | {"MPI_TMP": str(work), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+        | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
     )
     log = run.stdout + run.stderr
     assert "Rebuilding incompatible" not in run.stdout and "Angular data read from file:" not in run.stderr, log

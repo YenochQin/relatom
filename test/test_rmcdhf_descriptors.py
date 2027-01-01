@@ -31,7 +31,6 @@ def main() -> None:
             text.unlink()
             write_config(work, angular_config("rcsf"))
             environment = os.environ | {
-                "MPI_TMP": str(work),
                 "OPENBLAS_NUM_THREADS": "1",
                 "OMP_NUM_THREADS": "1",
                 "OMPI_MCA_rmaps_base_oversubscribe": "1",

@@ -22,7 +22,7 @@
 
 `Participating nodes:` 汇总主机数、MPI rank 总数和每台主机上的 rank 数。配置 rank 本地工作目录的程序还会报告
 启动目录、rank 0 的串行 I/O 目录和并行 I/O 根目录。所有 rank 的路径值相同时显示一行，多个路径按相同值归并并标注
-适用的 rank，例如 `0-2,4`。`prepare_mpi_work_directories` 按 `disks`、`MPI_TMP`、`/scratch/$USER` 的顺序确定根目录，并创建和进入当前 rank 的工作目录。编号使用全局 rank，至少三位，例如 `000`、`001`、`1000`。
+适用的 rank，例如 `0-2,4`。`prepare_mpi_work_directories` 使用 rank 0 广播的顶层 `mpi_tmp` 作为共用根目录，以启动目录解析相对路径，并创建和进入当前 rank 的工作目录。永久 I/O 目录为启动目录。详见 [MPI 工作目录](../../../manual/workflow.md#mpi-工作目录)。编号使用全局 rank，至少三位，例如 `000`、`001`、`1000`。
 
 | 使用临时目录的程序 | 写入各自 rank 子目录的文件 |
 | --- | --- |

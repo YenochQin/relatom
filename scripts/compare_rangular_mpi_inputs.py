@@ -62,13 +62,12 @@ def run_mode(arguments: argparse.Namespace, inputs: Path, mode: str, repetition:
     arguments.pending_directories.append((directory, destination))
     if len(os.fsencode(str(directory))) > 100:
         raise ValueError("MPI scratch path is too long; choose a shorter --scratch-root")
-    environment["MPI_TMP"] = str(directory)
     if mode == "default":
         shutil.copyfile(inputs / "csfs_desc.parquet", directory / "csfs_desc.parquet")
         shutil.copyfile(inputs / "csfs_header.toml", directory / "csfs_header.toml")
     command = [str(arguments.mpiexec), *arguments.mpiexec_arg, arguments.numproc_flag,
                str(arguments.ranks), str(arguments.executable)]
-    settings = 'conf = "csfs"\n[spin-angular]\nzero_first = false\nreuse = false\n'
+    settings = 'conf = "csfs"\nmpi_tmp = "."\n[spin-angular]\nzero_first = false\nreuse = false\n'
     if mode == "descriptors":
         settings += 'csf_descriptors = ' + json.dumps(str(inputs / "csfs_desc.parquet"), ensure_ascii=False) + "\n"
     if arguments.timings:

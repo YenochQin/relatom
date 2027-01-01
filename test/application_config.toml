@@ -1,5 +1,6 @@
 # Schema fixture only. No calculation files are required by --check-config.
 conf = "as2"
+mpi_tmp = "."
 
 [spin-angular]
 zero_first = true

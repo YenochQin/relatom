@@ -74,7 +74,6 @@ def execute(command: list[str], cwd: Path, log: str, settings: str = "") -> subp
         check=False,
         env=os.environ
         | {
-            "MPI_TMP": str(cwd),
             "OMP_NUM_THREADS": "1",
             "OPENBLAS_NUM_THREADS": "1",
             "OMPI_MCA_rmaps_base_oversubscribe": "1",
@@ -161,7 +160,8 @@ def exercise(
         shutil.copyfile(SUITE / "data/test.wfn", work / "case.wfn")
         shutil.copyfile(SUITE / "data/nucleus.nml", work / "nucleus.nml")
         options = {"reuse_matrix": package} if package else {}
-        settings = ci(breit=True, vacuum_polarization=True, self_energy=True, self_energy_max_n=5,
+        settings = ci(mpi_tmp=".rci-scratch/mpi_tmp" if (work / ".rci-scratch").is_symlink() else ".",
+                      breit=True, vacuum_polarization=True, self_energy=True, self_energy_max_n=5,
                       save_matrix_source=seal, **options)
         worker = [str(binaries / (program + ("_mpi" if ranks else "")))]
         command = [*(launcher if ranks else []), *worker]
@@ -315,14 +315,13 @@ def exercise(
     )
     final_result = check(last_control, last)
     if ranks:
-        # Tools writes a short relative symlink to an external scratch base in disks.
+        # ML rounds publish a relative alias to an external scratch root.
         work = root / "relative-retry"
         work.mkdir()
         external = root / "external"
         scratch = external / "mpi_tmp"
         scratch.mkdir(parents=True)
         (work / ".rci-scratch").symlink_to(external, target_is_directory=True)
-        (work / "disks").write_text(f"'{work}'\n" + "'.rci-scratch/mpi_tmp'\n" * ranks)
         for attempt in (1, 2):
             run(work, "last", f"retry-{attempt}")
             result = execute([sys.executable, str(SUITE / "scripts/prepare_rci_matrix.py"), "verify-source",

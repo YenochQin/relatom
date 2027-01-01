@@ -89,20 +89,20 @@ contains
         character(len=*), intent(out) :: processor_name
         character(len=*), intent(in) :: program_name
         character(len=*), intent(out) :: startup_directory, serial_io_directory, rank_scratch_root
-        character(*), optional, intent(in) :: config_app
+        character(*), intent(in) :: config_app
         character(len=*), optional, intent(in) :: banner(:)
         type(startup_description), optional, intent(in) :: startup
         character(len=*), optional, intent(in) :: input_files(:)
 
         call initialize_mpi_runtime (rank, process_count, processor_name, processor_name_length)
         ! Read in the launch directory before changing to rank scratch directories.
-        if (present(config_app)) call load_mpi_config(config_app)
+        call load_mpi_config(config_app)
         start_ticks = 0_int64
         if (rank == 0) call begin_run_timer (start_ticks, program_name, banner=banner, startup=startup, &
             input_files=input_files, defer_rule=.true.)
         call report_mpi_rank_values (rank, process_count, "Participating nodes:", processor_name, as_hosts=.true.)
 
-        ! Keep the serial I/O directory for rank 0 and select a scratch root for each rank.
+        ! The launch directory holds named files. mpi_tmp is shared by all ranks.
         call prepare_mpi_work_directories (startup_directory, serial_io_directory, rank_scratch_root)
 
         call report_mpi_rank_values (rank, process_count, "Start Dir:", startup_directory, as_hosts=.false.)

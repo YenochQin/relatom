@@ -12,6 +12,7 @@ MPI 不启用此缓存。rangular OpenMP 已移除。实现入口为
 
 ```toml
 conf = "name"
+mpi_tmp = "mpi_tmp"
 [spin-angular]
 csf_descriptors = "name_desc.parquet"
 header = "name_header.toml"

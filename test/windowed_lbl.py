@@ -55,7 +55,7 @@ def check_chain(
         env = {key: value for key, value in os.environ.items() if not key.startswith("RELATOM_")}
         env.update({key: str(threads) for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
                                                  "MKL_NUM_THREADS", "BLIS_NUM_THREADS")})
-        env.update(MPI_TMP=str(work), TMPDIR=str(work), PYTHONDONTWRITEBYTECODE="1")
+        env.update(TMPDIR=str(work), PYTHONDONTWRITEBYTECODE="1")
         if solver:
             cmd = [*launcher, str(diagnostic(binaries / "mcdhf_mpi")), "--spin-angular-verify"]
             assert scf_config is not None

@@ -18,7 +18,7 @@ def angular_case(
     if previous:
         seed = f'previous_wfn={json.dumps(previous)}\nprevious_orb="1s"\n'
     return (
-        f"conf={json.dumps(state)}\n"
+        f"conf={json.dumps(state)}\nmpi_tmp=\".\"\n"
         "[spin-angular]\n"
         '[wfn-estimator]\nnew_add_method="thomas-fermi"\n'
         f"{seed}"

@@ -53,7 +53,7 @@ class MpiDescriptorTests(unittest.TestCase):
         executable: Path, directory: Path, ranks: int, options: list[str]
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ | {
-            "MPI_TMP": str(directory), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+            "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
             "OMPI_ALLOW_RUN_AS_ROOT": "1", "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM": "1",
             "OMPI_MCA_rmaps_base_oversubscribe": "1",
         }
@@ -181,7 +181,7 @@ class MpiDescriptorTests(unittest.TestCase):
                 for filename in ("case.c", "case.cimix", "rcsf.inp"):
                     (directory / filename).unlink()
                 (directory / "relatom.toml").write_text(
-                    'conf="case"\n[ci-solver]\nlevels_by_block=["1"]\n'
+                    'conf="case"\nmpi_tmp="."\n[ci-solver]\nlevels_by_block=["1"]\n'
                     'breit=false\nvacuum_polarization=false\nself_energy=false\n'
                     f"default_settings={str(defaults).lower()}\n"
                     f"zero_first={str(restricted).lower()}\n",
@@ -275,7 +275,7 @@ class MpiDescriptorTests(unittest.TestCase):
         write_config(directory, angular())
         result = self.run_mpi(ARGUMENTS.rangular, directory, 2, [])
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(f"error183 cannot enter MPI rank directory {directory}/001", result.stderr)
+        self.assertIn(f"error183 cannot enter MPI rank directory {directory}/./001", result.stderr)
         self.assertIn("error201 MPI work directory setup failed", result.stderr)
         self.assertNotIn("error183", result.stdout)
         self.assertNotIn("Calculation Completed :", result.stdout)

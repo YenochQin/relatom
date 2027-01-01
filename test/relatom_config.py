@@ -25,9 +25,9 @@ def literal(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
-def config(state: str, program: str, **settings: object) -> str:
+def config(state: str, program: str, *, mpi_tmp: str = ".", **settings: object) -> str:
     """Write a typed program table, including any inline source tables."""
-    lines = [f"conf = {json.dumps(state, ensure_ascii=False)}", f"[{program}]"]
+    lines = [f"conf = {literal(state)}", f"mpi_tmp = {literal(mpi_tmp)}", f"[{program}]"]
     for key, value in settings.items():
         lines.append(f"{key} = {literal(value)}")
     return "\n".join(lines) + "\n"
@@ -96,6 +96,8 @@ def check_report(
     actual = report_values(output)
     plan = tomllib.loads(text)
     supplied = plan[program]
+    if "mpi_tmp" in actual:
+        assert actual["mpi_tmp"] == plan["mpi_tmp"], actual
     assert actual["toml_file"] == filename and actual["conf"] == plan["conf"], actual
     hidden = {
         "program",
@@ -171,7 +173,7 @@ def check_report(
         assert actual["levels_by_block"] == supplied["levels_by_block"]
         assert actual["self_energy"] == supplied["self_energy"]
         if supplied.get("restart"):
-            assert set(actual) == {
+            assert set(actual) - {"mpi_tmp"} == {
                 "toml_file",
                 "conf",
                 "default_settings",

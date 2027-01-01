@@ -2,6 +2,10 @@
 
 同一层的各程序可共用一份配置。顶层 `conf` 是当前层完整状态名，长度为 1–127 字节，不能含点号、路径分隔符、空白或控制字符。程序按它构造文件名，不追加层号。脚本仍负责生成每层的配置、准备数据、安排执行顺序和检查作业结果。程序不读取跨层计划 `cal.toml`。
 
+顶层 `mpi_tmp` 指定 [MPI 临时根目录](workflow.md#mpi-工作目录)。所有 MPI 入口均必填，包括单进程运行、诊断版、性质程序和 `--check-config`。纯串行和 OpenMP 入口可以省略，提供时仍校验。把它写在首个表头之前，与 `conf` 同级。
+
+路径必须是非空字符串，最多 1024 个 UTF-8 字节，不能全为空白、包含控制字符或以空格结尾。可以是绝对路径或相对于启动目录的路径。程序直接使用该根目录，不再追加一层 `mpi_tmp`。
+
 ## 如何读取
 
 除 `energy-levels` 外，所有正式计算入口采用以下规则。无参数与 `-c relatom.toml` 等价。只允许一次 `-c`，不叠加文件，不从标准输入、旧的 `config.toml`、命令行逐项选项或旧算法环境变量补充参数。仍可显式指定 `-c config.toml` 来读取内容合规的旧文件。
@@ -16,15 +20,15 @@ mpiexec -n 2 ci-solver_mpi --check-config
 - `--check-config [FILE]` 只校验配置，省略文件时检查 `relatom.toml`。它检查 TOML 语法、当前表的键、类型、范围和组合。实际文件、CSF 块数、轨道匹配、混合文件中的 ASF 数量和重启分片仍在使用数据时核验。
 - MPI 由 rank 0 在进入各进程工作目录前读取配置，先同步状态，再广播当前程序的参数。数据路径沿用各程序的工作目录规则，不随配置文件所在目录改变。
 - 串行和 MPI 变体共用同名表。整个文件必须符合 TOML 语法，其他程序表不参与当前程序的参数校验。`energy-levels` 保留原入口，不读取配置。
-- 使用预编译 Rust 库时，需使用包含 `relatom_read_config` 和 `relatom_config_real` 的新版 `libcsf_descriptor.a`。常规 CMake 构建会重新编译有变更的读取库。
+- 使用预编译 Rust 库时，需使用支持顶层 `mpi_tmp` 的新版 `libcsf_descriptor.a`。常规 CMake 构建会重新编译有变更的读取库。
 
 ## 查看本次配置
 
-所有读取 TOML 的程序都在标准输出的 `[configurations]` 段列出 `toml_file`、`conf` 和当前分支可选的计算参数。MPI 仅由 rank 0 打印。等号按本段最长键名对齐，长值在值列续行。浮点数最多显示 12 位有效数字，计算和科学数据文件保留原精度。
+所有读取 TOML 的程序都在标准输出的 `[configurations]` 段列出 `toml_file`、`conf` 和当前分支可选的计算参数。MPI 还列出顶层 `mpi_tmp`，仅由 rank 0 打印。等号按本段最长键名对齐，长值在值列续行。浮点数最多显示 12 位有效数字，计算和科学数据文件保留原精度。
 
 - 只列出当前分支适用的计算选项。内部常量、推导路径、基组统计、命令行诊断开关和性能设置不进入本段。`energy-levels` 保持原样。
 - `spin-angular` 列出 `zero_first`。MPI 全相互作用计算还列出 `reuse`。若父层分片全部缺失，程序说明回退原因，并显示 `reuse = false`。
-- 默认单根 MCDHF 只列下例七项。多根时增加 `level_weighting`，自定义加权时才打印归一化的 `level_weights`。指定一项 SCF 策略后显示同组四项；指定停止模式、启用详细诊断或指定定相时按需显示 `stopping_mode`、`correlation_phase`。非默认分支另列网格、工作容差、阻尼及相关设置。
+- 默认单根串行 MCDHF 只列下例七项。多根时增加 `level_weighting`，自定义加权时才打印归一化的 `level_weights`。指定一项 SCF 策略后显示同组四项；指定停止模式、启用详细诊断或指定定相时按需显示 `stopping_mode`、`correlation_phase`。非默认分支另列网格、工作容差、阻尼及相关设置。
 - CI 冷启动显示适用的相互作用修正。开启 Breit 或自能修正时才列相应的频率比例或主量子数上限。重启时不重复展示从检查点恢复的固定设置。
 - `--check-config` 只显示校验阶段能确定的参数；实际复用状态、轨道选择和网格等以正式运行时的记录为准。
 
@@ -60,6 +64,7 @@ mpiexec -n 2 ci-solver_mpi --check-config test/application_config.toml
 
 ```toml
 conf = "example_as1"
+mpi_tmp = "mpi_tmp"
 
 [spin-angular]
 zero_first = false
@@ -121,6 +126,7 @@ source = "mcdhf"
 
 ```toml
 conf = "example_as1"
+mpi_tmp = "mpi_tmp"
 [ci-solver]
 levels_by_block = ["1-3,5", "2"]
 breit = true

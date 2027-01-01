@@ -25,7 +25,7 @@ def generate(directory: Path, command: list[str], descriptor: Path, zero_first: 
     directory.mkdir()
     write_config(directory, angular(zero_first=zero_first, csf_descriptors=descriptor))
     env = os.environ | {
-        "MPI_TMP": str(directory), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
         "OMPI_ALLOW_RUN_AS_ROOT": "1", "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM": "1",
         "OMPI_MCA_rmaps_base_oversubscribe": "1",
     }
