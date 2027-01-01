@@ -236,7 +236,7 @@ Zn-67 连续两次复用的分片核对、同层恢复三项服务器验收已�
   忙碌率用忙碌毫秒增量除以间隔毫秒数，平均队列用加权毫秒增量除以间隔毫秒数。
   不累加同一设备的多层数据。同步记录 Dirty、Writeback、I/O PSI、内存峰值和实际可见的 RAID 层次。
   对共享设备注明背景流量。退出后的回写如需测量另列，不能混入程序墙钟。
-- [ ] 用现有 [分段计时](../../src/apps/spin-angular/diagnostics/rangular_profile.f90) 和
+- [ ] 用现有 [分段计时](../../src/diagnostics/apps/spin-angular/common/rangular_profile.f90) 和
   [MPI 入口](../../src/apps/spin-angular/mpi/rangular_mpi_input.f90)的 `--timings`。
   每次生成全新的逐 rank CSV。核对 `stage,block,channel,wall_seconds,records,storage`，
   按实际最大多极阶推导通道数，不把 Ni 的 122 行硬编码到其他体系。记录头读入、初始化、分配、

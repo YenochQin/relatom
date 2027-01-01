@@ -264,7 +264,7 @@ if(TARGET mpi_module)
         endforeach()
         add_executable(test.mpi_memory_budget mpi_memory_budget_probe.f90
             ../src/apps/spin-angular/mpi/angular_block_request.f90
-            ../src/apps/spin-angular/diagnostics/angular_sort_budget_mpi.f90
+            ../src/diagnostics/apps/spin-angular/mpi/angular_sort_budget_mpi.f90
             ../src/diagnostics/apps/mcdhf/mpi/rmcdhf_mcp_io.f90
             ../src/diagnostics/apps/mcdhf/mpi/mcp_density_contractions.f90)
         set_fortran_module_path(test.mpi_memory_budget)

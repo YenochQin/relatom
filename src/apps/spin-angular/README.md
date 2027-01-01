@@ -76,13 +76,13 @@ CMake 参数 `GRASP_ANGULAR_SEGMENT` 控制物理段最多容纳的贡献数，�
 
 | 操作 | 共用实现 | 正式程序 | 诊断程序 |
 | --- | --- | --- | --- |
-| 串行入口 | [运行状态](serial/angular_serial_run.f90) | [主程序](serial/rangular_main.f90) | [主程序](diagnostics/rangular_diag_main.f90) |
-| MPI 入口 | [工作目录与发布](mpi/angular_mpi_run.f90) | [主程序](mpi/rangular_mpi_main.f90) | [主程序](diagnostics/rangular_mpi_diag_main.f90) |
-| 配对 | [列遍历](common/angular_generation.f90)、[贡献筛选](common/angular_pairs.f90) | [直接调用](common/angular_pair_operations.f90) | [计时与发射记录](diagnostics/angular_pair_operations.f90) |
-| 分窗 | [排序与打包](common/angular_window_core.f90)、[父层导入](common/angular_prefix_reader.f90) | [写窗](common/angular_window_writer.f90) | [计时与台账](diagnostics/angular_window_writer.f90) |
+| 串行入口 | [运行状态](serial/angular_serial_run.f90) | [主程序](serial/rangular_main.f90) | [主程序](../../diagnostics/apps/spin-angular/serial/rangular_diag_main.f90) |
+| MPI 入口 | [工作目录与发布](mpi/angular_mpi_run.f90) | [主程序](mpi/rangular_mpi_main.f90) | [主程序](../../diagnostics/apps/spin-angular/mpi/rangular_mpi_diag_main.f90) |
+| 配对 | [列遍历](common/angular_generation.f90)、[贡献筛选](common/angular_pairs.f90) | [直接调用](common/angular_pair_operations.f90) | [计时与发射记录](../../diagnostics/apps/spin-angular/common/angular_pair_operations.f90) |
+| 分窗 | [排序与打包](common/angular_window_core.f90)、[父层导入](common/angular_prefix_reader.f90) | [写窗](common/angular_window_writer.f90) | [计时与台账](../../diagnostics/apps/spin-angular/common/angular_window_writer.f90) |
 | 内存 | [采样](../../lib/core/memory_resources.f90)、[策略](../../lib/core/memory_policy_rules.f90)、[共享域](../../lib/mpi/mpi_memory_domain.f90) | [短接口](runtime/) | [资源报告](../../lib/core/memory_settings.f90)、[MPI 约束报告](../../lib/mpi/mpi_memory_budget.f90) |
 
-[正式运行库](runtime.cmake)和[诊断目标](diagnostics/CMakeLists.txt)分别列出普通 Fortran 文件，模块输出目录隔离。
+[正式运行库](runtime.cmake)和[诊断目标](../../diagnostics/apps/spin-angular/CMakeLists.txt)分别列出普通 Fortran 文件，模块输出目录隔离。
 新增观测应放在诊断驱动中，围绕同一项真实操作取样。计算过程不接收观测开关或占位回调。
 两端使用同一份窗口容量常量。Open MPI 的平台选项只决定共享窗口传输方式。
 

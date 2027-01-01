@@ -8,7 +8,7 @@ RelAtom 基线提交为 `3d9fd2ebf2437a7aaedfa997cb0bd210f3957371`。正式比�
 ## 1. 变更边界
 
 - [串行](../../src/apps/spin-angular/serial/rangular_main.f90)与[MPI](../../src/apps/spin-angular/mpi/rangular_mpi_main.f90)
-  主程序只调用计算、普通输出和资源释放过程。[诊断目录](../../src/apps/spin-angular/diagnostics/)另外提供两个入口与独立报告参数。
+  主程序只调用计算、普通输出和资源释放过程。[诊断目录](../../src/diagnostics/apps/spin-angular/)另外提供两个入口与独立报告参数。
   撤销 13 个文件内的 193 个插入标记、13 份片段、CMake 展开函数和双电子参数宏。14 个库文件中原有的 131 个版本条件块不再存在。
 - [基础模块](../../src/lib/core/CMakeLists.txt)和[角代数](../../src/lib/spin_angular/CMakeLists.txt)分别共享 8 和 82 个对象。
   13 个壳层计算单元按所用的具体 `pair_terms` 类型编译同一份源码。
@@ -53,7 +53,7 @@ Release 和 Audit 采用 `-O2`。Check 采用 `-O0 -fcheck=all`、回溯和浮�
 ## 3. 回归与失败归因
 
 首轮发现三个问题。独立窗口夹具结束后标签数组已释放，账本仍留有 8 字节记录。改由持有块标签的
-[诊断写出器](../../src/apps/spin-angular/diagnostics/angular_output.f90)在关闭块时释放记录。
+[诊断写出器](../../src/diagnostics/apps/spin-angular/common/angular_output.f90)在关闭块时释放记录。
 安装时移除共用角代数模块的重复副本，补充[旧接口清理验证](../../test/test_base_install.py)。
 MPI 帮助恢复 3 行和 5 行的接口，保留逐 rank 文件示例。
 优化告警检查后，显式初始化策略缺省值，固定单次流操作的计时选择，合并预加载缓冲和对应记账对象的寿命。最终构建复跑计算。

@@ -1,6 +1,6 @@
 # Plan 0040 实施归档 · 计算入口与诊断分离
 
-本档合并原 Plan 0040-1 至 0040-17 的已实施内容。各节沿用原计划编号，按程序定位正式计算、独立诊断和专项测试。剩余工作只在 [Plan 0040](../plans/plan-0040-application-separation.md) 跟踪。各批次的覆盖范围和测试名称见[证据 0158 的逐程序记录](../reviews/evidence-0158-application-separation.md#逐程序专项记录)。
+本档合并原 Plan 0040-1 至 0040-17 的已实施内容。各节沿用原计划编号，按程序定位正式计算、独立诊断和专项测试。[Plan 0040 联合验收](plan-0040-application-separation.md)已归档。各批次的覆盖范围和测试名称见[证据 0158 的逐程序记录](../reviews/evidence-0158-application-separation.md#逐程序专项记录)。
 
 | 版本 | 归档范围 |
 | --- | --- |
@@ -48,7 +48,7 @@
 | 原阶段 | 已实施的改动 |
 | --- | --- |
 | S0、S1　基线与清理 | 定位并移除固定的 `input_format_name`、不可达问答及调试广播、未完成的稀疏摘要、无读取者的交换计数和容量字段。保留实际轨道交换、稀疏度统计、零阶限制外的对角贡献以及旧文件的读取约定。|
-| S2、S3　入口与配对 | [正式运行库](../../src/apps/spin-angular/runtime.cmake)与[诊断工具](../../src/apps/spin-angular/diagnostics/)独立绑定。正式配对和系数缓冲过程不接收统计对象或计时形参。诊断端记录轨道交换前的原始贡献、探测桶数和扩容共存量。标签反解只在[测试探针](../../test/rangular/angular_diagnostics_probe.f90#L33)中使用。|
+| S2、S3　入口与配对 | [正式运行库](../../src/apps/spin-angular/runtime.cmake)与[诊断工具](../../src/diagnostics/apps/spin-angular/)独立绑定。正式配对和系数缓冲过程不接收统计对象或计时形参。诊断端记录轨道交换前的原始贡献、探测桶数和扩容共存量。标签反解只在[测试探针](../../test/rangular/angular_diagnostics_probe.f90#L33)中使用。|
 | S4　排序与发布 | 两种实现共用分窗、位置与标签编码、父层完整窗和尾窗处理、封口及重开校验。正式路径保留空间和实际写出失败处理，移除了仅用于观测的文件描述符枚举。诊断程序独立收集计时和排序前记录，按 rank 展开文件名并预检冲突。|
 | S5　资源 | 内存请求和真实授权留在计算层。[预算探针](../../test/mpi_memory_budget_probe.f90#L52)负责模拟环境。对象台账、堆与映射检查以及[预算对照](../implemented/design-0048-adaptive-memory-management.md#budget-comparison)留在诊断侧。|
 | S6　调用方 | 生成器、诊断程序、比较脚本和工作流使用单层配置。正式入口拒绝旧的逐项计算选项。`--timings`、`--timing-detail`、`--presort-records` 和串行 `--reuse-stats` 仅供独立诊断工具输出报告。|

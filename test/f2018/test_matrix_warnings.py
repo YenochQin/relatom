@@ -46,6 +46,20 @@ class MatrixWarningTests(unittest.TestCase):
                             if case["profile"] != "f2018-release"}
         self.assertTrue(baseline["compiler_version"].startswith("16."))
         self.assertEqual(set(baseline["cases"]), set(diagnostic_cases))
+        root = Path(__file__).resolve().parents[2]
+        angular = "src/diagnostics/apps/spin-angular/"
+        sources = baseline["source_files"]
+        groups = {}
+        for group, count in (("common", 12), ("serial", 3), ("mpi", 3)):
+            paths = sorted((root / angular / group).glob("*.f90"))
+            self.assertEqual(len(paths), count, group)
+            groups[group] = {path.relative_to(root).as_posix() for path in paths}
+        migrated = set().union(*groups.values())
+        self.assertEqual({name for name in sources if name.startswith(angular)}, migrated)
+        for name in sorted(migrated):
+            self.assertEqual(sources[name], digest(root / name), name)
+        retired = ("src/lib/core/memory_ledger.f90", "src/apps/spin-angular/diagnostics/")
+        self.assertFalse([name for name in sources if name.startswith(retired)])
         for case_id, case in diagnostic_cases.items():
             with self.subTest(case=case_id):
                 budget = baseline["cases"][case_id]
@@ -56,10 +70,16 @@ class MatrixWarningTests(unittest.TestCase):
                 # The windowed producer and consumer are built even in library-only cases.
                 for source in ("src/apps/spin-angular/common/angular_window_writer.f90",
                                "src/apps/mcdhf/common/angular_window_operations.f90",
-                               "src/lib/core/angular_window_storage.f90", "src/lib/core/memory_ledger.f90",
+                               "src/lib/core/angular_window_storage.f90", "src/diagnostics/lib/core/memory_ledger.f90",
                                "test/rangular/windowed_csc_probe.f90", "test/rangular/window_reuse_probe.f90"):
                     self.assertIn(source, budget["files"])
-                    self.assertIn(source, baseline["source_files"])
+                    self.assertIn(source, sources)
+                expected = groups["common"].copy()
+                for variant in ("serial", "mpi"):
+                    if case["features"][variant]:
+                        expected.update(groups[variant])
+                self.assertEqual({name for name in budget["files"] if name.startswith(angular)}, expected)
+                self.assertFalse([name for name in budget["files"] if name.startswith(retired)])
                 self.assertIn("relatom_base", budget["target_compilation_counts"])
                 self.assertNotIn("grasp_shared", budget["target_compilation_counts"])
                 self.assertEqual(budget["target_compilation_counts"]["test.radial_orbital_interpolation"], 1)

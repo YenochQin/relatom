@@ -6,7 +6,7 @@
 
 rank 0 从 `relatom.toml` 的 `conf` 和 `[spin-angular]` 读取参数并广播。
 配置入口和文件选项见[输入方式](../README.md#正式运行与诊断)。
-[正式入口](rangular_mpi_main.f90)和[诊断入口](../diagnostics/rangular_mpi_diag_main.f90)共用
+[正式入口](rangular_mpi_main.f90)和[诊断入口](../../../diagnostics/apps/spin-angular/mpi/rangular_mpi_diag_main.f90)共用
 [启动与发布过程](angular_mpi_run.f90)，两者均在准备、封口、发布和复核后同步。
 
 各 rank 在配置的临时根目录生成 `mpi_RRR.spin-angular` 分片，rank 0 在标准输出中列出本次配置。

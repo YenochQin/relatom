@@ -44,7 +44,7 @@ RelAtom 仅面向 Linux。本计划覆盖 `spin-angular`、`mcdhf`、`ci-solver`
 [本地额度](../../src/lib/core/memory_policy_rules.f90)和[MPI 分组与分配](../../src/lib/mpi/mpi_memory_domain.f90)。
 正式生成器的采样不读取进程 PSS、文件 I/O 或内存事件，域内回复含四个整数。
 完整库在同一次采样中保留额外计数器和分层快照，第五个回复字段报告限制所在的作用域。
-[预算对照](../../src/diagnostics/lib/core/memory_comparison.f90)和[逐块台账](../../src/apps/spin-angular/diagnostics/angular_block_profile.f90)只用于观测。
+[预算对照](../../src/diagnostics/lib/core/memory_comparison.f90)和[逐块台账](../../src/diagnostics/apps/spin-angular/common/angular_block_profile.f90)只用于观测。
 
 各程序共享采样、受检算术和授权接口。生成、读者、收缩和矩阵的主要数组已使用[逐 rank 对象台账](#rank-ledger)。
 `pending` 是调用方申报的承诺，不能由此推断所有已分配未触页对象都已登记。
@@ -181,7 +181,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 该值反映软件写入边界。首次确认写入可能晚于实际触页，未逐页确认 RSS 或同域用量。它与
 `budget_comparison.pending_B` 分列，不能直接相加，也不能从已计费容量中再扣一次。
 
-**覆盖范围。** [诊断分窗写者](../../src/apps/spin-angular/diagnostics/angular_window_writer.f90)记录输入、排序副本、字典、目录、编码段和标签，
+**覆盖范围。** [诊断分窗写者](../../src/diagnostics/apps/spin-angular/common/angular_window_writer.f90)记录输入、排序副本、字典、目录、编码段和标签，
 另计列结构、通道、系数缓冲、CSF 及[父层导入](../../src/apps/spin-angular/common/angular_window_prefix.f90)。
 [读者](../../src/lib/core/angular_window_storage.f90)记录索引、行号、常驻载荷和临时解码数组。
 [收缩](../../src/apps/mcdhf/common/angular_contractions.f90)记录组表、可选索引及扫描数组。
@@ -236,7 +236,7 @@ cgroup 工作集估算不足报 `estimate_shortfall`。两者都以申报量为�
 - 令 `W` 为本地行号容量（至少 1），`A`、`S`、`D`、`Q` 分别为输入、排序、字典和目录字的容量，
   `K` 为位置编码缓冲字节数。每次申请检查 `4W + 20A + 20S + 12D + 4Q + K + extra`。
   `extra` 含新申请及同时存活的外部临时量，扩容时旧数组仍计费。窗间保留可复用的工作区，
-  排序缓冲按已遇到的最大记录数增长。[对象快照](../../src/apps/spin-angular/diagnostics/angular_lifetime.f90)
+  排序缓冲按已遇到的最大记录数增长。[对象快照](../../src/diagnostics/apps/spin-angular/common/angular_lifetime.f90)
   的 `arrays_B` 包含输入、排序、目录和位置编码缓冲。块结束在分配标签前释放后三项。
 - `4W + 63A + 24D` 只用于判断能否保留余量。它按最多 `A` 个组、`2A` 个目录字、`3A` 个编码字节
   和新旧字典同时存在估算。余量不足时按当前窗的实际需求申请。输入增长前先释放装不下新窗的排序缓冲，

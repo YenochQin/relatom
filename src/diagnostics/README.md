@@ -24,6 +24,6 @@
 ## 代码边界
 
 - [正式应用](../apps/)经由各自的普通模块调用数值实现。应用层的输入检查、物理可行性判断、重启身份核验、SCF 停止和错误处理在所有构建中生效。
-- 本目录的 CMake 清单按文件名选择相同接口的诊断实现。数值核使用同一源码。Fortran 模块按目标分目录生成，目标之间不共享同名模块的搜索路径。自旋角系数沿用[应用内诊断目录](../apps/spin-angular/diagnostics/)。
+- 本目录的 CMake 清单按文件名选择相同接口的诊断实现。数值核使用同一源码。Fortran 模块按目标分目录生成，目标之间不共享同名模块的搜索路径。[自旋角诊断程序](apps/spin-angular/CMakeLists.txt)单独列出共用模块和串行、MPI 入口。
 - [配置选择](lib/core/config_options.f90)只处理诊断工具参数。没有通过预处理宏、拼接源文件或在正式过程上附加调试形参选择程序用途。MPI 传输与 OpenMP 本身的编译设置独立于这些入口。
 - [构建图检查](../../test/test_application_layout.py)、[启动契约](../../test/test_toml_entry.py)和[安装检查](../../test/test_base_install.py)分别覆盖源码归属、默认与显式路径、无效输入以及旧模块清理。[迭代上限对照](../../test/f2018/check_davidson_limit.py)比较两套 Davidson 实现返回的数据。

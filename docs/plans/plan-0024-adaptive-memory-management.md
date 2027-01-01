@@ -105,7 +105,7 @@ extra = 新申请及上述各项未含的同时存活临时量
   分开核实输入增长时的新旧数组、稳定排序副本、字典合并、窗目录、位置编码和结束时的标签数组。
   比较同时存活量，不能把互斥峰值相加，也不能把上述检查值当成完整 RSS。
 - [ ] 将块外工作区、共享 CSF、运行库和[父层导入](../../src/apps/spin-angular/common/angular_window_prefix.f90)的
-  列末端、slot 映射、段解码及未满尾窗列入同一时间轴。用[对象快照](../../src/apps/spin-angular/diagnostics/angular_lifetime.f90)
+  列末端、slot 映射、段解码及未满尾窗列入同一时间轴。用[对象快照](../../src/diagnostics/apps/spin-angular/common/angular_lifetime.f90)
   对齐块间残留。已释放对象、分配器留存、文件缓存和应用可复用容量分别记录。
 - [ ] 用[证据 0132](../reviews/evidence-0132-angular-storage-closeout.md#builds)中单窗要求 1,316,920 B、
   仅获 1,146,880 B 的缺测回退作为反例。该记录来自非 Linux 环境，只复现容量边界，不推断 Linux 性能。
@@ -253,7 +253,7 @@ P2-1 先覆盖现行 `.restart` 格式。[Plan 0038 草案](plan-0038-ci-isotope
 第 4 块沿用当时的需求，即使去掉全部预留仍有估算缺口。换用当时的分阶段估算，保留 50% 即可覆盖申报量。
 该反例说明要单独验证需求模型。现行分窗构建的 U 和误拒率仍未知。
 
-- [x] 将[生成边界快照](../../src/apps/spin-angular/diagnostics/angular_lifetime.f90)、读者、组表和矩阵的主要数组接入
+- [x] 将[生成边界快照](../../src/diagnostics/apps/spin-angular/common/angular_lifetime.f90)、读者、组表和矩阵的主要数组接入
   [逐 rank 对象台账](../implemented/design-0048-adaptive-memory-management.md#rank-ledger)。
   [证据 0135](../reviews/evidence-0135-rank-memory-ledger.md)核对了合成输入的共存峰值、扩容重叠、所有权转移、
   失败回滚、空列和待写入承诺。原授权和求解器拒绝条件不变。

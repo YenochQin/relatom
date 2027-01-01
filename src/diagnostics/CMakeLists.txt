@@ -118,7 +118,7 @@ if(TARGET mpi_module_observed)
 endif()
 
 get_target_property(angular_common_sources rangular_support ANGULAR_SHARED_SOURCES)
-add_subdirectory("../apps/spin-angular/diagnostics" "spin-angular")
+add_subdirectory(apps/spin-angular)
 
 if(NOT RELATOM_BUILD_DIAGNOSTICS AND NOT BUILD_TESTING)
     return()

@@ -51,7 +51,7 @@
 自 [Plan 0040-1](../archive/plan-0040-application-separation-completed.md#plan-0040-1) 分离后，生成端计时使用
 [独立诊断程序](../../src/apps/spin-angular/README.md#正式运行与诊断)。
 `--timings NEW_FILE.csv` 写出阶段记录，MPI 为逐 rank 的 `.rankRRR.csv`。加 `--timing-detail`
-后，[配对计时](../../src/apps/spin-angular/diagnostics/rangular_profile.f90)记录单电子、双电子、
+后，[配对计时](../../src/diagnostics/apps/spin-angular/common/rangular_profile.f90)记录单电子、双电子、
 位置与贡献暂存和串行缓存路径。缓存未命中时的内核计算计入 `pair_loop_reuse_cache`。
 `coefficient_buffer_allocation` 从开块前算起，包含预算、窗口、可能的父层导入和缓冲准备。
 `pair_generation_and_buffering` 包含配对循环触发的封窗。不将包络时间和子项相加。
@@ -59,9 +59,9 @@
 `formal_write_calls` 和 `formal_flush_calls` 表示 Fortran 流调用，不代表设备持久化。
 历史通道 30 暂存、堆排序和外排阶段属于旧版记录。
 
-[串行驱动](../../src/apps/spin-angular/diagnostics/rangular_diag_main.f90)和
-[MPI 驱动](../../src/apps/spin-angular/diagnostics/rangular_mpi_diag_main.f90)围绕共用计算步骤计时。
-[分窗计时](../../src/apps/spin-angular/diagnostics/angular_window_writer.f90)复用正式的排序与编码过程。
+[串行驱动](../../src/diagnostics/apps/spin-angular/serial/rangular_diag_main.f90)和
+[MPI 驱动](../../src/diagnostics/apps/spin-angular/mpi/rangular_mpi_diag_main.f90)围绕共用计算步骤计时。
+[分窗计时](../../src/diagnostics/apps/spin-angular/common/angular_window_writer.f90)复用正式的排序与编码过程。
 [流调用计时](../../src/lib/core/binary_stream_channel.f90)包围实际写入和刷新，采集本身不增加刷新次数。
 
 [合成探针](../../test/rangular/test_angular_diagnostics.py)检查计数开关与发射记录。

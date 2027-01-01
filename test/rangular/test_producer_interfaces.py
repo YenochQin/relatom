@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "src/apps/spin-angular"
 RUNTIME = APP / "runtime"
-TOOLS = APP / "diagnostics"
+TOOLS = ROOT / "src/diagnostics/apps/spin-angular"
 FORMAL = {
     "angular_runtime",
     "angular_mpi_runtime",
@@ -66,6 +66,7 @@ def check_ownership(sources: dict[str, set[Path]]) -> set[Path]:
     observed = set().union(*(sources.get(target, set()) for target in OBSERVED))
     assert not any(p.is_relative_to(TOOLS) for p in production)
     assert not any(p.is_relative_to(RUNTIME) for p in observed)
+    assert not (APP / "diagnostics").exists()
     assert not list(APP.rglob("*.inc"))
     script = (TOOLS / "CMakeLists.txt").read_text()
     assert not re.search(
@@ -91,7 +92,7 @@ def check_ownership(sources: dict[str, set[Path]]) -> set[Path]:
         "angular_window_writer",
     ):
         assert APP / "common" / f"{name}.f90" in support - tracing, name
-        assert TOOLS / f"{name}.f90" in tracing - support, name
+        assert TOOLS / "common" / f"{name}.f90" in tracing - support, name
     for program, driver, tool, run in (
         ("spin-angular", "rangular_main", "rangular_diag_main", "angular_serial_run"),
         (
@@ -105,7 +106,8 @@ def check_ownership(sources: dict[str, set[Path]]) -> set[Path]:
             continue
         native = sources[program]
         diagnostic = sources[f"{program}_diag"]
-        assert TOOLS / f"{tool}.f90" in diagnostic
+        variant = "mpi" if program.endswith("_mpi") else "serial"
+        assert TOOLS / variant / f"{tool}.f90" in diagnostic
         assert f"{driver}.f90" in {p.name for p in native - diagnostic}
         assert f"{run}.f90" in {p.name for p in native & diagnostic}
     for library, runtime in (

@@ -6,7 +6,7 @@
 
 - [单层配置](../../manual/config.md)中的 `conf` 和相应程序表是计算参数的唯一来源。默认读取启动目录的 `relatom.toml`，也可用 `-c FILE` 指定另一份文件。`energy-levels` 沿用原有接口，其[交互读取模块](../../src/apps/energy-levels/energy_input.f90)只属于该程序。
 - [诊断构建](../../src/diagnostics/CMakeLists.txt)显式选择普通源文件，对应目标使用 `_diag` 或 `_observed` 后缀。诊断模块、测试模块与正式模块的编译目录彼此隔离。`cmake --install` 只安装正式接口和工具。
-- [实施归档](../archive/plan-0040-application-separation-completed.md#按程序查阅)按程序列出数值边界和回归入口。[阶段证据](../reviews/evidence-0158-application-separation.md)区分源码覆盖、二进制检查和算例验证。[Plan 0040](../plans/plan-0040-application-separation.md) 跟踪剩余验收。
+- [实施归档](../archive/plan-0040-application-separation-completed.md#按程序查阅)按程序列出数值边界和回归入口。[阶段证据](../reviews/evidence-0158-application-separation.md)区分源码覆盖、二进制检查和算例验证。[Plan 0040](../archive/plan-0040-application-separation.md) 收录联合验收清单。
 
 ## 找到实现
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [mcdhf](../../src/apps/mcdhf/CMakeLists.txt) | `mcdhf`、`mcdhf_mpi` | [rmcdhf_common](../../src/apps/mcdhf/common/CMakeLists.txt) 维护 SCF、径向试解和诊断 |
 | [ci-solver](../../src/apps/ci-solver/CMakeLists.txt) | `ci-solver`、`ci-solver_mpi` | [rci_common](../../src/apps/ci-solver/common/CMakeLists.txt) 和优先于默认实现的 `rci_breit_collector` 对象 |
-| [spin-angular](../../src/apps/spin-angular/CMakeLists.txt) | `spin-angular`、`spin-angular_mpi` | [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 维护生成、排序和写出。[正式运行库](../../src/apps/spin-angular/runtime.cmake)和[独立诊断程序](../../src/apps/spin-angular/diagnostics/CMakeLists.txt)使用[共用角代数](../../src/lib/spin_angular/CMakeLists.txt) |
+| [spin-angular](../../src/apps/spin-angular/CMakeLists.txt) | `spin-angular`、`spin-angular_mpi` | [rangular_support](../../src/apps/spin-angular/common/CMakeLists.txt) 维护生成、排序和写出。[正式运行库](../../src/apps/spin-angular/runtime.cmake)和[独立诊断程序](../../src/diagnostics/apps/spin-angular/CMakeLists.txt)使用[共用角代数](../../src/lib/spin_angular/CMakeLists.txt) |
 | [biorthtransform](../../src/apps/biorthtransform/CMakeLists.txt) | `biorthtransform`、`biorthtransform_mpi` | [biorthogonal_common](../../src/apps/biorthtransform/common/CMakeLists.txt) 维护双正交变换、J 选择和对应报告 |
 | [transition](../../src/apps/transition/CMakeLists.txt) | `transition`、`transition_phase`、`transition_mpi` | [transition_common](../../src/apps/transition/common/CMakeLists.txt) 提供通用实现。两个串行入口共用 [transition_serial](../../src/apps/transition/serial/CMakeLists.txt) |
 | [hyperfine](../../src/apps/hyperfine/CMakeLists.txt) 与 [gj](../../src/apps/gj/CMakeLists.txt) | `hyperfine`、`hyperfine_mpi`、`gj`、`gj_mpi` | gJ 直接复用 HFS 的输入、混合、单电子、径向积分和调试共五个文件 |
