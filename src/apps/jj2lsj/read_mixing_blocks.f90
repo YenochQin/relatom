@@ -1,5 +1,6 @@
 ! Load level energies and mixing coefficients from the selected block-structured mixing file.
 module read_mixing_blocks_interface
+    ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64
     use jj2lsj_basis_blocks, only: mixing_block, max_symmetry_blocks, build_mixing_layout
     implicit none (type, external)
@@ -8,6 +9,7 @@ module read_mixing_blocks_interface
     private
     public :: read_mixing_blocks, release_mixing_blocks, mixing_blocks
 
+    ! Module state
     type(mixing_block), protected :: mixing_blocks(max_symmetry_blocks)
     real(real64), allocatable, target :: coefficients(:)
 contains
@@ -100,11 +102,13 @@ contains
     end subroutine read_mixing_blocks
 
     subroutine release_mixing_blocks()
+
+        ! Local declarations
         integer :: b
 
         do b = 1, size(mixing_blocks)
             nullify(mixing_blocks(b)%values)
         end do
-        deallocate(coefficients)
+        if (allocated(coefficients)) deallocate(coefficients)
     end subroutine release_mixing_blocks
 end module read_mixing_blocks_interface

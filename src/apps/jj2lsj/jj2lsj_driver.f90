@@ -16,6 +16,7 @@ contains
             call screen_block(job)
             write(output_unit,*) "The program generates a list of CSFs in LS-coupling"
             call build_ls_basis(job%retained)
+            call require_ls_rows(job)
             if (job%write_list==1) call write_ls_csf_list(ls_csf_output_unit,asf_set_ls%csf_set_ls,job%wrote_first)
             call prepare_levels(job)
             do slot=1,job%counts(block)

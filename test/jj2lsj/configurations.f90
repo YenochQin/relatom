@@ -52,30 +52,13 @@ program configurations
     ! A zero-row group still owns columns. A shared first occupied shell after
     ! the first peel shell disallows pruning even when the later shells differ.
     retained = [2,4,7,8,9,10]
-    groups = configuration_groups()
-    allocate(groups%occupation(5,5), groups%row_offset(0:5), groups%member_offset(0:5))
-    allocate(groups%column_group(6), groups%members(6))
-    groups%members = [2,7,4,8,9,10]
-    groups%member_offset = [0,2,3,4,5,6]
-    groups%row_offset = [0,2,2,3,4,5]
-    groups%occupation(:,1) = [2,1,0,1,0]
-    groups%occupation(:,2) = [2,1,1,0,0]
-    groups%occupation(:,3) = [2,0,1,0,1]
-    groups%occupation(:,4) = [2,1,0,0,1]
-    groups%occupation(:,5) = [2,2,0,0,0]
-    call prepare_candidates(groups, 2, candidates)
-    if (.not. allocated(candidates%restricted)) error stop "Missing restricted groups"
-    if (any(candidates%restricted .neqv. [.true.,.false.,.false.,.true.,.false.])) error stop "Unsafe group"
-    call candidates%select_columns(2, retained, selected)
-    if (size(selected) /= 2) error stop "Missing member range"
-    if (any(selected /= [2,7])) error stop "Unstable candidate order"
-    call candidates%select_columns(3, retained, selected)
-    if (.not. associated(selected, retained)) error stop "Shared prefix must keep all columns"
-    call candidates%select_columns(4, retained, selected)
-    if (size(selected) /= 1) error stop "Wrong group after empty range"
-    if (selected(1) /= 9) error stop "Wrong global column"
-    call candidates%select_columns(5, retained, selected)
-    if (.not. associated(selected, retained)) error stop "Nontrivial first factor must keep all columns"
+    call check_disabled()
+    call check_handoff(.true.)
+    call candidates%clear()
+    call check_disabled()
+    call candidates%clear()
+    call check_disabled()
+    call check_handoff(.false.)
 
     if (ieee_support_rounding(ieee_down)) then
         call ieee_get_rounding_mode(saved_rounding)
@@ -84,6 +67,20 @@ program configurations
         call ieee_set_rounding_mode(saved_rounding)
         if (.not. associated(selected, retained)) error stop "Directed rounding needs full summation"
     end if
+
+    ! When no row can be restricted, preparation must discard the flags
+    ! without taking ownership of the group directory.
+    groups = configuration_groups()
+    allocate(groups%occupation(3,2))
+    groups%occupation(:,1) = [1,1,0]
+    groups%occupation(:,2) = [0,1,1]
+    allocate(groups%row_offset(0:2), source=[0_int64,1_int64,2_int64])
+    allocate(groups%member_offset(0:2), source=[0_int64,1_int64,2_int64])
+    allocate(groups%members(2), source=retained(:2))
+    call prepare_candidates(groups, 1, candidates)
+    call check_disabled()
+    if (.not. allocated(groups%members) .or. .not. allocated(groups%member_offset) .or. &
+        .not. allocated(groups%row_offset)) error stop "Disabled candidates took the directory"
 
     ! Every column distinct, crossing two capacity boundaries.
     csf_angular_codes(csf_total_j_slot,:) = 1
@@ -123,4 +120,50 @@ program configurations
         if (any(asf_set_ls%csf_set_ls%csf(1)%occupation /= [2,1])) error stop "Core or s occupation"
         call release_ls_expansion(asf_set_ls)
     end do
+contains
+    subroutine check_disabled()
+        if (candidates%enabled()) error stop "Unexpected candidate restrictions"
+        if (allocated(candidates%restricted) .or. allocated(candidates%members) .or. &
+            allocated(candidates%member_offset) .or. allocated(candidates%row_offset)) &
+            error stop "Disabled candidates retained storage"
+        call candidates%select_columns(2, retained, selected)
+        if (.not. associated(selected, retained)) error stop "Disabled candidates must retain all columns"
+    end subroutine check_disabled
+
+    subroutine check_handoff(with_map)
+        logical, intent(in) :: with_map
+
+        groups = configuration_groups()
+        allocate(groups%occupation(5,5), groups%row_offset(0:5), groups%member_offset(0:5))
+        if (with_map) allocate(groups%column_group(6),source=[1,2,1,3,4,5])
+        allocate(groups%members(6))
+        groups%members = [2,7,4,8,9,10]
+        groups%member_offset = [0,2,3,4,5,6]
+        groups%row_offset = [0,2,2,3,4,5]
+        groups%occupation(:,1) = [2,1,0,1,0]
+        groups%occupation(:,2) = [2,1,1,0,0]
+        groups%occupation(:,3) = [2,0,1,0,1]
+        groups%occupation(:,4) = [2,1,0,0,1]
+        groups%occupation(:,5) = [2,2,0,0,0]
+        call prepare_candidates(groups, 2, candidates)
+        if (.not. candidates%enabled()) error stop "Expected active candidate restrictions"
+        if (allocated(groups%column_group)) error stop "Column map still allocated"
+        if (lbound(candidates%member_offset,1) /= 0 .or. lbound(candidates%row_offset,1) /= 0) &
+            error stop "Lost zero-based offsets"
+        if (any(candidates%member_offset /= [0,2,3,4,5,6]) .or. any(candidates%row_offset /= [0,2,2,3,4,5])) &
+            error stop "Changed group offsets"
+        if (any(candidates%members /= [2,7,4,8,9,10])) error stop "Lost zero-row group member"
+        if (.not. allocated(candidates%restricted)) error stop "Missing restricted groups"
+        if (any(candidates%restricted .neqv. [.true.,.false.,.false.,.true.,.false.])) error stop "Unsafe group"
+        call candidates%select_columns(2, retained, selected)
+        if (size(selected) /= 2) error stop "Missing member range"
+        if (any(selected /= [2,7])) error stop "Unstable candidate order"
+        call candidates%select_columns(3, retained, selected)
+        if (.not. associated(selected, retained)) error stop "Shared prefix must keep all columns"
+        call candidates%select_columns(4, retained, selected)
+        if (size(selected) /= 1) error stop "Wrong group after empty range"
+        if (selected(1) /= 9) error stop "Wrong global column"
+        call candidates%select_columns(5, retained, selected)
+        if (.not. associated(selected, retained)) error stop "Nontrivial first factor must keep all columns"
+    end subroutine
 end program configurations

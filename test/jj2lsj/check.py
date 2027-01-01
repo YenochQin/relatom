@@ -336,6 +336,7 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
             values[1] = 0.6
         block.coefficients = struct.pack(f"<{len(values)}d", *values)
     write_stream(path, 2, 16, blocks, work / "test_desc.parquet")
+    check_toml_selection(work, executable)
     env = dict(os.environ, OMP_NUM_THREADS="4", OMP_DYNAMIC="FALSE")
     last_block = [""] * 6 + ["3,1"]
     duplicates = [""] * 6 + ["3,1,3"]
@@ -363,8 +364,6 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
         assert result.returncode != 0 and message in result.stderr, result
 
     original = path.read_bytes()
-    reject(original, "invalid stored ASF position",
-           input_text("full", all_levels=False, levels_by_block=["", "2"] + [""] * 5))
     reject(original[:-1], "Truncated mixing coefficient matrix")
     for field in (2, 3, 5):
         damaged = bytearray(original)
@@ -373,6 +372,87 @@ def check_compact_mixing(work: Path, executable: Path, coefficients: Path) -> No
     damaged = bytearray(original)
     struct.pack_into("<q", damaged, struct.calcsize("<8s5q64s") + len(blocks) * 48, 0)
     reject(bytes(damaged), "Invalid ASF root index")
+
+
+def check_toml_selection(fixture: Path, executable: Path) -> None:
+    """Exercise both validation layers before any other run writes reports in the fixture."""
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    root = fixture.parent / "selection"
+
+    def invoke(case: str, ci: bool = False, **options: object) -> tuple[Path, subprocess.CompletedProcess[str]]:
+        work = shutil.copytree(fixture, root / case)
+        if ci:
+            (work / "test.mix").rename(work / "test.cimix")
+        write_config(work, input_text("full", unique=True, ci=ci, **options))
+        result = subprocess.run([executable], cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                text=True, capture_output=True, timeout=30, check=False)
+        return work, result
+
+    def reject(case: str, field: str, reason: str, **options: object) -> None:
+        work, result = invoke(case, **options)
+        assert result.returncode > 0, (case, result)
+        assert f"Error [config] conf=test jj2lsj.{field}: {reason}" in result.stderr, (case, result)
+        assert "[Output]" not in result.stdout and "Calculation Completed :" not in result.stdout, case
+        assert not list(work.glob("test.*lsj.*")), case
+
+    key = "levels_by_block"
+    skipped = [""] * 6
+    selected = skipped + ["1"]
+    reject("all-with-list", key, "unknown or incompatible key", levels_by_block=selected)
+    reject("explicit-all", key, "unknown or incompatible key", all_levels=True, levels_by_block=selected)
+    reject("missing", key, "required", all_levels=False)
+    reject("scalar", key, "expected array", all_levels=False, levels_by_block="1")
+    reject("integer", key + ".7", "invalid string", all_levels=False, levels_by_block=skipped + [1])
+    reject("defaults", "default_settings", "true conflicts with custom settings",
+           default_settings=True, all_levels=False, levels_by_block=selected)
+    reject("empty", key, "invalid selection size", all_levels=False, levels_by_block=skipped + [""])
+    reject("length", key, "expected one entry per mixing block", all_levels=False, levels_by_block=["1"])
+    reject("single-root", key + ".2", "invalid stored ASF position",
+           all_levels=False, levels_by_block=["", "2"] + [""] * 5)
+
+    # The first block contributes one position to the expanded i32 count.
+    # At the limit, the last range must reach Fortran's block bounds check.
+    invalid = {
+        "invalid index": ("abc", "1 2x", "1 - x", "1 -- 3", "0", "1 -", "1-", "-1", "1--3",
+                          "1-0", "1-2-3", "1-2x", "1 - 3", "3 - 1 2", "+1", "2147483648", "00000000001"),
+        "descending range": ("3-1",),
+        "invalid string": (" ", "1 ", "1\t2"),
+        "empty selection": (",",),
+        "invalid stored ASF position": ("4", "100001", "1-4", "1-2147483646"),
+    }
+    for reason, entries in invalid.items():
+        for index, entry in enumerate(entries):
+            reject(f"{reason}-{index}", key + ".7", reason, all_levels=False,
+                   levels_by_block=["1"] + [""] * 5 + [entry])
+    reject("expanded-count", key, "invalid selection size", all_levels=False,
+           levels_by_block=skipped + ["1-2147483647,1"])
+
+    # Positions 1, 2, 3 map to physical roots 10, 2, 5. Check that order
+    # independently of the byte comparisons against the canonical list.
+    groups = (
+        (skipped, (10,), ("1", "01", " 1", "1,")),
+        (skipped, (2,), ("2", "2-2")),
+        (skipped, (10, 2), ("1,2", "2 1")),
+        (skipped, (10, 5), ("1,3", "3,1,3", "1,,3", "1, 3")),
+        (skipped, (10, 2, 5), ("1,2,3", "1-3", "1-2 2-3")),
+        (["1"] + [""] * 5, (16, 10, 5), ("1,3", "3 1")),
+    )
+    suffixes = ("labels", "csf-list", "expansion", "unique-labels", "unique-labels.summary")
+    for group, (prefix, roots, entries) in enumerate(groups):
+        reference: dict[str, bytes] | None = None
+        for source in ("mcdhf", "ci"):
+            for index, entry in enumerate(entries):
+                case = f"{source}-{group}-{index}"
+                work, result = invoke(case, ci=source == "ci", all_levels=False, levels_by_block=prefix + [entry])
+                assert result.returncode == 0 and "Calculation Completed :" in result.stdout, (case, result)
+                reports = {s: (work / f"test.{source}.lsj.{s}").read_bytes() for s in suffixes}
+                assert all(reports.values()), case
+                ids = re.findall(rb"(?m)^ *(\d+) +\d+ +[+-] ", reports["labels"])
+                assert tuple(map(int, ids)) == roots, (case, ids)
+                if reference is None:
+                    reference = reports
+                for suffix in suffixes:
+                    assert reports[suffix] == reference[suffix], (case, entry, suffix)
 
 
 def check_ranking_workspace(work: Path, executable: Path, coefficients: Path) -> None:
@@ -408,6 +488,19 @@ def check_ranking_workspace(work: Path, executable: Path, coefficients: Path) ->
             if coupling == "LS":
                 expected += [("0.00000", "0")] * (5 - count)
             assert pairs == expected, (coupling, count, pairs, expected)
+
+    # Nonempty basis, but each weight is below the default 0.001 print cutoff.
+    # The legacy STOP may return success, so check the diagnostic and completion marker.
+    unit = 1 / math.sqrt(n)
+    values = [unit if i % 2 else -unit for i in range(n)]
+    block = Block(0, 1, n, [1], [-10.0], struct.pack(f"<{n}d", *values))
+    write_stream(work / "test.mix", 6, 20, [block], work / "test_desc.parquet")
+    write_config(work, input_text("full"))
+    result = subprocess.run([executable], cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
+                            env=dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"), timeout=30)
+    assert f"LS rows processed in block 1: {n}/{n}" in result.stdout, result
+    assert "program stop C" in result.stderr and "No LS-CSFs generated" not in result.stderr, result
+    assert "Calculation Completed :" not in result.stdout
 
 
 def main() -> None:

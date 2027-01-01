@@ -23,6 +23,7 @@ contains
             write(output_unit,*) "The program generates a list of CSFs in LS-coupling"
             call build_ls_basis(job%retained)
             call profile_emit("ls_basis",started,block,items=asf_set_ls%csf_set_ls%ls_csf_count)
+            call require_ls_rows(job)
             started = profile_time()
             if (job%write_list==1) call write_ls_csf_list(ls_csf_output_unit,asf_set_ls%csf_set_ls,job%wrote_first)
             call profile_emit("csf_write",started,block)

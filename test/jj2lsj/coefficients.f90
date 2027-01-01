@@ -21,7 +21,8 @@ program coefficients
     type(conversion_run) :: run
     character(32) :: option
     character(:), allocatable :: input
-    integer :: status
+    integer :: status, prepared_terms
+    integer(int64) :: table_limit, nine_j_limit
     integer :: coefficient_output_unit, key_unit, orbital
     integer :: counts(max_symmetry_blocks), vector_count
     integer, allocatable :: levels(:,:)
@@ -30,6 +31,11 @@ program coefficients
     real(real64) :: threshold, weight
 
     call get_command_argument(1, option)
+    table_limit = huge(0_int64)
+    nine_j_limit = huge(0_int64)
+    if (option == "--direct-nine-j") nine_j_limit = 0
+    if (option == "--all-columns" .or. option == "--direct-first") table_limit = 0
+    if (option == "--small-budget") table_limit = 65536_int64
     call read_toml("relatom.toml", "jj2lsj", .false., input, status)
     if (status/=0) error stop "Cannot read coefficient fixture"
     call install_config("jj2lsj", input)
@@ -37,6 +43,7 @@ program coefficients
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
     allocate(levels(max_symmetry_blocks,max_selected_levels))
+    if (option == "--check-mixing") call release_and_check()
     call read_ls_conversion_options(threshold,levels,counts,outc,outj,unique,run)
     if (option == "--check-mixing") then
         call check_large_layout()
@@ -95,7 +102,9 @@ program coefficients
             level = levels(block,lev)
             if (.not.associated(asf_set_ls%asf(level)%eigenvector)) error stop "Missing selected LS vector"
         end do
-        call transform_asf_to_ls(first,retained_csfs,counts(block),block,levels,run%row_threads)
+        call transform_asf_to_ls(first,retained_csfs,counts(block),block,levels,run%row_threads, &
+            table_limit,prepared_terms,nine_j_limit)
+        write(*,"(a,i0)") "Prepared first-shell terms: ", prepared_terms
         write(coefficient_output_unit) block, counts(block), asf_set_LS%csf_set_LS%ls_csf_count
         do lev = 1,counts(block)
             write(coefficient_output_unit) asf_set_LS%asf(levels(block,lev))%eigenvector
@@ -103,11 +112,18 @@ program coefficients
         call release_ls_expansion(asf_set_LS)
         deallocate(retained_csfs)
     end do
-    call release_mixing_blocks()
-    do block = 1,basis_block_count
-        if (associated(mixing_blocks(block)%values)) error stop "Dangling mixing block view"
-    end do
+    call release_and_check()
+    if (option == "--check-mixing") call release_and_check()
     close(coefficient_output_unit)
     if (option == "--shell-keys") close(key_unit)
     print *, "Coefficient dump complete"
+contains
+    subroutine release_and_check()
+        integer :: b
+
+        call release_mixing_blocks()
+        do b = 1,size(mixing_blocks)
+            if (associated(mixing_blocks(b)%values)) error stop "Dangling mixing block view"
+        end do
+    end subroutine
 end program coefficients

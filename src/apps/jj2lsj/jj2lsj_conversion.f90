@@ -5,6 +5,7 @@ module jj2lsj_conversion
     use jj2lsj_report, only: conversion_run
     use jj2lsj_basis_blocks, only: mixing_block, max_symmetry_blocks
     use read_mixing_blocks_interface, only: mixing_blocks, release_mixing_blocks
+    use jj2lsj_nine_j, only: nine_j_table, prepare_nine_j, worker_table, evaluate_nine_j
     use jj2lsj_configurations, only: row_candidates, prepare_candidates
     use csf_progress, only: csf_progress_reporter
     ! Module dependencies
@@ -14,6 +15,7 @@ module jj2lsj_conversion
 
     ! Module interface
     private :: mixing_block, mixing_blocks, release_mixing_blocks
+    private :: nine_j_table, prepare_nine_j, worker_table, evaluate_nine_j
     private :: row_candidates, prepare_candidates, finite_columns, needs_full_row
     private :: open_required_file, close_output
     private :: real64, write_line, conversion_run, csf_progress_reporter
@@ -179,6 +181,13 @@ module jj2lsj_conversion
     integer, private :: unique_label_unit = -1
 
     integer, private, parameter :: jj_rank_limit=999, jj_rank_slots=jj_rank_limit+1, display_limit=5
+    ! First-shell terms are numbered in first-use order within one transformation.
+    type, private :: first_shell_table
+        ! Components
+        integer, allocatable :: slot(:), representative(:)
+        real(real64), allocatable :: factor(:,:)
+    end type
+
     type, private :: conversion_job
         type(conversion_run) :: run
         integer :: block, slot, level, first, leading, count, reported
@@ -197,16 +206,22 @@ module jj2lsj_conversion
             implicit none (type, external)
         end subroutine
     end interface
-    private :: initialize_conversion, screen_block, prepare_levels, rank_jj, report_level
+    private :: plan_first_shell, first_shell_factor, finish_overlap
+    private :: initialize_conversion, screen_block, require_ls_rows, prepare_levels, rank_jj, report_level
     private :: report_jj, gather_ls, select_labels, report_ls, start_labels
     private :: write_component, write_expansion, release_block, close_conversion, transform_block
 
 contains
     ! Preserve the global jj indices within each mixing vector, in summation order.
     subroutine collect_retained_csfs(first_csf_index, block_mask, retained_csfs)
+        ! Module dependencies
         use iso_fortran_env, only: int64
+
+        ! Arguments
         integer, intent(in) :: first_csf_index, block_mask(:)
         integer, allocatable, intent(out) :: retained_csfs(:)
+
+        ! Local declarations
         integer(int64) :: block_start, position, retained_count
 
         block_start = int(first_csf_index, int64) - 1_int64
@@ -223,10 +238,15 @@ contains
 
     ! Omitting a zero product must never hide Inf*0 or NaN*0.
     logical function finite_columns(part, retained, levels) result(finite)
+        ! Module dependencies
         use iso_fortran_env, only: int64
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+
+        ! Arguments
         type(mixing_block), intent(in) :: part
         integer, intent(in) :: retained(:), levels(:)
+
+        ! Local declarations
         integer :: level
         integer(int64) :: position
 
@@ -244,22 +264,135 @@ contains
     ! A skipped +0 could turn a negative zero into +0. Replay before committing
     ! that row, including exceptional results, with the original sequence of terms.
     recursive logical function needs_full_row(amplitudes)
+        ! Module dependencies
         use, intrinsic :: ieee_arithmetic, only: ieee_class, ieee_negative_zero, ieee_is_finite, operator(==)
+
+        ! Arguments
         real(real64), intent(in) :: amplitudes(:)
+
         needs_full_row = any(ieee_class(amplitudes) == ieee_negative_zero) .or. .not. all(ieee_is_finite(amplitudes))
     end function
 
+    ! Rows share a factor only for the same first peel shell and LS term.
+    ! The retained position fixes the jj column, including both partners and 2J.
+    subroutine plan_first_shell(table, retained, parity_index, start_row, batch_rows, levels, byte_limit, remaining)
+        ! Module dependencies
+        use iso_fortran_env, only: int64
+        use memory_settings, only: growth_room
+        use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
+
+        ! Arguments
+        type(first_shell_table), intent(out) :: table
+        integer, intent(in) :: retained(:), parity_index, start_row, batch_rows, levels
+        integer(int64), optional, intent(in) :: byte_limit
+        integer(int64), intent(out) :: remaining
+
+        ! Local declarations
+        integer(int64), parameter :: int_bytes = storage_size(0)/8, real_bytes = storage_size(0.0_real64)/8
+        ! Avoid a memory sample and a directory for small direct transforms.
+        integer(int64), parameter :: min_pairs = 65536_int64
+        integer(int64) :: rows, columns, available, reserved, per_term
+        integer :: shell, l, i, j, n, eligible, status, two_j
+        character :: parity
+        integer, allocatable :: slot(:), representative(:)
+
+        remaining = 0
+        associate (basis => asf_set_ls%csf_set_ls)
+            rows = basis%ls_csf_count
+            columns = size(retained,kind=int64)
+            shell = basis%closed_shell_count+1
+            if (shell >= basis%shell_count .or. columns == 0) return
+            if ((rows-start_row+1)*columns < min_pairs) return
+            l = basis%shell(shell)%l
+            if (l < 1) return
+            two_j = csf_total_j_code(retained(1))-1
+            if (abs(csf_parity_code(parity_index)) /= 1) return
+            parity = merge("+","-",csf_parity_code(parity_index)==1)
+            do i = 2,size(retained)
+                if (csf_total_j_code(retained(i))-1 /= two_j) return
+            end do
+
+            ! Only first-shell occupations above one can enter the table. The
+            ! structural-zero selector always leaves these rows on the full list.
+            eligible = 0
+            do i = start_row,basis%ls_csf_count
+                if (reusable(basis%csf(i))) eligible = eligible+1
+            end do
+            if (eligible*columns < min_pairs) return
+
+            ! Reserve the batch, ranking buffers and both maps before allocating factors.
+            ! Ranking of the LS vectors starts after this local table goes out of scope.
+            reserved = real_bytes*(int(batch_rows,int64)+1)*levels + int_bytes*levels + &
+                (storage_size(.true.)/8)*batch_rows + (int_bytes+real_bytes)*max(int(jj_rank_slots,int64),rows+1) + &
+                real_bytes*max(int(display_limit,int64),rows) + int_bytes*(rows+eligible)
+            per_term = real_bytes*columns
+            available = growth_room()
+            if (present(byte_limit)) available = min(available,byte_limit)
+            if (available < reserved+per_term) return
+            allocate(slot(rows),representative(eligible),stat=status)
+            if (status /= 0) return
+            slot = 0
+            n = 0
+            do i = start_row,basis%ls_csf_count
+                associate (row => basis%csf(i))
+                    if (.not. reusable(row)) cycle
+                    ! Consecutive LS rows usually differ only beyond this shell.
+                    do j = n,1,-1
+                        associate (other => basis%csf(representative(j)))
+                            if (row%occupation(shell) /= other%occupation(shell)) cycle
+                            if (row%w(shell) /= other%w(shell)) cycle
+                            if (row%seniority(shell) /= other%seniority(shell)) cycle
+                            if (row%shell_two_l(shell) /= other%shell_two_l(shell)) cycle
+                            if (row%shell_two_s(shell) == other%shell_two_s(shell)) exit
+                        end associate
+                    end do
+                    if (j == 0) then
+                        n = n+1
+                        representative(n) = i
+                        j = n
+                    end if
+                    slot(i) = j
+                end associate
+            end do
+        end associate
+        ! Require at least two eligible rows per distinct term on average.
+        if (n == 0 .or. eligible/2 < n) return
+        if (n > (available-reserved)/per_term) return
+        allocate(table%factor(columns,n),stat=status)
+        if (status /= 0) return
+        call move_alloc(slot,table%slot)
+        call move_alloc(representative,table%representative)
+        remaining = available-reserved-per_term*n
+    contains
+        ! Exclude cheap factors before reading any term fields of an empty shell.
+        logical function reusable(row)
+            ! Arguments
+            type(cs_function_ls), intent(in) :: row
+
+            ! Local declarations
+            integer :: occupation
+
+            occupation = row%occupation(shell)
+            reusable = min(occupation,4*l+2-occupation) >= 2 .and. row%two_j == two_j .and. row%parity == parity
+        end function reusable
+    end subroutine plan_first_shell
+
     ! Serial runs compute one row on demand. Only parallel runs may compute ahead.
     subroutine transform_asf_to_ls(parity_reference_index,retained_csfs,selected_level_count,symmetry_block_index, &
-        selected_global_levels,max_threads)
+        selected_global_levels,max_threads,first_shell_byte_limit,prepared_terms,nine_j_byte_limit)
         ! Module dependencies
-        use, intrinsic :: iso_fortran_env, only: output_unit
+        use, intrinsic :: iso_fortran_env, only: output_unit, int64
         use selected_level_indices, only: active_level_indices
         implicit none (type, external)
 
         ! Arguments
         integer, intent(in) :: parity_reference_index, selected_level_count, symmetry_block_index, max_threads
         integer, intent(in) :: retained_csfs(:), selected_global_levels(max_symmetry_blocks,max_selected_levels)
+
+        ! Optional bounds and diagnostics for the block-local tables.
+        integer(int64), optional, intent(in) :: first_shell_byte_limit
+        integer, optional, intent(out) :: prepared_terms
+        integer(int64), optional, intent(in) :: nine_j_byte_limit
 
         ! Local declarations
         type(csf_progress_reporter) :: progress
@@ -269,6 +402,12 @@ contains
         real(real64), allocatable :: batch_amplitudes(:,:), cumulative_weights(:)
         logical, allocatable :: batch_row_active(:)
         logical :: parallel_rows, weight_target_reached
+        type(first_shell_table) :: first_shell
+        type(nine_j_table), allocatable, target :: tables(:)
+        integer :: start_row, ready, needed, term
+        integer(int64) :: position, remaining
+
+        if (present(prepared_terms)) prepared_terms = 0
 
         if (symmetry_block_index < 1 .or. symmetry_block_index > max_symmetry_blocks) &
             error stop "JJ2LSJ invalid transform block"
@@ -281,16 +420,17 @@ contains
                 error stop "JJ2LSJ level outside mixing block"
             if (any(retained_csfs < part%first_csf .or. retained_csfs > part%last_csf)) &
                 error stop "JJ2LSJ CSF outside mixing block"
-            if (allocated(asf_set_ls%csf_set_ls%candidates%restricted)) then
-                if (.not. finite_columns(part,retained_csfs,levels)) asf_set_ls%csf_set_ls%candidates = row_candidates()
+            if (asf_set_ls%csf_set_ls%candidates%enabled()) then
+                if (.not. finite_columns(part,retained_csfs,levels)) call asf_set_ls%csf_set_ls%candidates%clear()
             end if
         end associate
-        parallel_rows = max_threads > 1
-        if (selected_level_count <= 0 .or. asf_set_ls%csf_set_ls%ls_csf_count <= 0) then
-            if (.not. parallel_rows) call report_ls_rows(symmetry_block_index, 0)
+        if (selected_level_count == 0) return
+        if (asf_set_ls%csf_set_ls%ls_csf_count <= 0) then
+            call report_ls_rows(symmetry_block_index, 0)
             return
         end if
 
+        parallel_rows = max_threads > 1
         ls_rows_per_batch = 1
         if (parallel_rows) then
             ! Each full row stays contiguous. Bound the amplitude buffer to 8 MiB.
@@ -305,16 +445,45 @@ contains
         cumulative_weights = 0.0_real64
         weight_target_reached = .false.
 
+        ! An early stop in the first batch needs no table or memory sample.
+        start_row = 1
+        if (limit_omitted_weight == 1) start_row = 1+ls_rows_per_batch
+        ready = 0
         do first_ls_row = 1, asf_set_ls%csf_set_ls%ls_csf_count, ls_rows_per_batch
             last_ls_row = min(first_ls_row+ls_rows_per_batch-1,asf_set_ls%csf_set_ls%ls_csf_count)
+            if (first_ls_row == start_row) then
+                call plan_first_shell(first_shell,retained_csfs,parity_reference_index,start_row, &
+                    ls_rows_per_batch,selected_level_count,first_shell_byte_limit,remaining)
+                ! Reuse only in large blocks with repeated terms. Share the first-shell
+                ! allowance after accounting for its directory, payload and live buffers.
+                if (present(nine_j_byte_limit)) remaining = min(remaining,nine_j_byte_limit)
+                if (remaining > 0) call prepare_nine_j(tables,max_threads,remaining)
+            end if
+            ! First-use order makes the new slots a contiguous suffix. Never fill
+            ! terms beyond the current batch, even for a full expansion.
+            needed = ready
+            if (allocated(first_shell%slot)) needed = max(ready,maxval(first_shell%slot(first_ls_row:last_ls_row)))
+            if (needed > ready) then
+!$omp parallel do default(none) if(parallel_rows) collapse(2) schedule(static) &
+!$omp shared(first_shell,retained_csfs,ready,needed) private(term,position)
+                do term = ready+1,needed
+                    do position = 1,size(retained_csfs,kind=int64)
+                        first_shell%factor(position,term) = first_shell_factor(retained_csfs(position), &
+                            first_shell%representative(term))
+                    end do
+                end do
+!$omp end parallel do
+                ready = needed
+            end if
             if (parallel_rows) then
 !$omp parallel do default(none) schedule(dynamic,1) &
-!$omp shared(first_ls_row,last_ls_row,parity_reference_index,retained_csfs,batch_level_indices, &
+!$omp shared(first_ls_row,last_ls_row,parity_reference_index,retained_csfs,batch_level_indices,first_shell,tables, &
 !$omp& batch_amplitudes,batch_row_active,mixing_blocks,symmetry_block_index) private(batch_row_index,ls_csf_index)
                 do ls_csf_index = first_ls_row, last_ls_row
                     batch_row_index = ls_csf_index-first_ls_row+1
                     call transform_ls_row(mixing_blocks(symmetry_block_index),ls_csf_index,parity_reference_index, &
-                        retained_csfs,batch_level_indices,batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index))
+                        retained_csfs,batch_level_indices,batch_amplitudes(:,batch_row_index),batch_row_active(batch_row_index), &
+                        first_shell,tables)
                 end do
 !$omp end parallel do
             end if
@@ -326,7 +495,7 @@ contains
                 batch_row_index = ls_csf_index-first_ls_row+1
                 if (.not. parallel_rows) then
                     call transform_ls_row(mixing_blocks(symmetry_block_index),ls_csf_index,parity_reference_index, &
-                        retained_csfs,batch_level_indices,batch_amplitudes(:,1),batch_row_active(1))
+                        retained_csfs,batch_level_indices,batch_amplitudes(:,1),batch_row_active(1),first_shell,tables)
                 end if
                 if (.not. batch_row_active(batch_row_index)) cycle
                 do selection_index = 1,selected_level_count
@@ -343,12 +512,13 @@ contains
             end do
             if (weight_target_reached) exit
         end do
+        if (present(prepared_terms)) prepared_terms = ready
         call report_ls_rows(symmetry_block_index, ls_csf_index)
         deallocate(batch_amplitudes,batch_row_active,cumulative_weights,batch_level_indices)
     end subroutine transform_asf_to_ls
 
     recursive subroutine transform_ls_row(part,ls_csf_index,parity_reference_index,retained_csfs,batch_level_indices, &
-        ls_amplitudes,row_matches_parity)
+        ls_amplitudes,row_matches_parity,first_shell,tables)
         ! Module dependencies
         use csf_quantum_queries, only: csf_total_j_code, csf_parity_code
         use, intrinsic :: iso_fortran_env, only: int64
@@ -362,9 +532,12 @@ contains
         integer, pointer :: columns(:)
         real(real64), intent(out) :: ls_amplitudes(:)
         logical, intent(out) :: row_matches_parity
+        type(first_shell_table), intent(in), optional :: first_shell
+        type(nine_j_table), target, optional, intent(inout) :: tables(:)
 
         ! Local declarations
-        integer :: jj_csf_index, selection_index, reference_parity_sign
+        type(nine_j_table), pointer :: cache
+        integer :: jj_csf_index, selection_index, reference_parity_sign, term
         integer(int64) :: retained_position
         real(real64) :: transformation_coefficient
 
@@ -374,12 +547,23 @@ contains
             (asf_set_ls%csf_set_ls%csf(ls_csf_index)%parity == "-" .and. reference_parity_sign == -1)
         if (.not. row_matches_parity) return
         call asf_set_ls%csf_set_ls%candidates%select_columns(ls_csf_index, retained_csfs, columns)
+        nullify(cache)
+        if (present(tables)) cache => worker_table(tables)
+        term = 0
+        if (present(first_shell)) then
+            if (allocated(first_shell%slot) .and. associated(columns,retained_csfs)) term = first_shell%slot(ls_csf_index)
+        end if
         do
             ls_amplitudes = 0.0_real64
             do retained_position = 1, size(columns, kind=int64)
                 jj_csf_index = columns(retained_position)
                 if (asf_set_ls%csf_set_ls%csf(ls_csf_index)%two_j /= csf_total_j_code(jj_csf_index)-1) cycle
-                transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index)
+                if (term > 0) then
+                    transformation_coefficient = finish_overlap(jj_csf_index,ls_csf_index, &
+                        first_shell%factor(retained_position,term),cache)
+                else
+                    transformation_coefficient = ls_jj_csf_overlap(jj_csf_index,ls_csf_index,cache)
+                end if
                 do selection_index = 1,size(batch_level_indices)
                     ls_amplitudes(selection_index) = ls_amplitudes(selection_index) + &
                         part%values(jj_csf_index,batch_level_indices(selection_index))*transformation_coefficient
@@ -393,8 +577,13 @@ contains
 
     ! Only rows committed in scalar order count. Discarded speculative rows are not reported.
     subroutine report_ls_rows(block, last_row)
+        ! Module dependencies
         use iso_fortran_env, only: output_unit
+
+        ! Arguments
         integer, intent(in) :: block, last_row
+
+        ! Local declarations
         integer :: count
 
         count = asf_set_ls%csf_set_ls%ls_csf_count
@@ -410,12 +599,13 @@ contains
     recursive function ls_jj_recoupling_coefficient(l_shell, subshell_occupation, ls_term_index, two_ls_quasispin, &
         & two_ls_term_l, two_ls_term_s, two_ls_term_j, lower_partner_orbital_two_j, lower_j_partner_occupation, &
         & lower_j_partner_two_quasispin, lower_j_partner_two_term_j, upper_partner_orbital_two_j, &
-        & upper_j_partner_two_quasispin, upper_j_partner_two_term_j) result(coefficient_value)
+        & upper_j_partner_two_quasispin, upper_j_partner_two_term_j,cache) result(coefficient_value)
         ! Module dependencies
         use numeric_constants,          only: zero, one
         implicit none (type, external)
 
         ! Arguments
+        type(nine_j_table), optional, intent(inout) :: cache
         integer, intent(in) :: l_shell, subshell_occupation, ls_term_index, two_ls_quasispin, two_ls_term_l, two_ls_term_s, &
             two_ls_term_j
         integer, intent(in) :: lower_partner_orbital_two_j, lower_j_partner_occupation
@@ -459,13 +649,13 @@ contains
                 else
                     if (lower_effective_occupation == 2 .and. upper_effective_occupation == 0) then
                         coefficient_value = single_partner_ls_jj_coefficient(l_shell,two_ls_term_l,two_ls_term_s,two_ls_term_j, &
-                            & lower_partner_orbital_two_j,lower_partner_orbital_two_j)
+                            & lower_partner_orbital_two_j,lower_partner_orbital_two_j,cache)
                     else if (lower_effective_occupation == 1 .and. upper_effective_occupation == 1) then
                         coefficient_value = single_partner_ls_jj_coefficient(l_shell,two_ls_term_l,two_ls_term_s,two_ls_term_j, &
-                            & lower_partner_orbital_two_j,upper_partner_orbital_two_j)
+                            & lower_partner_orbital_two_j,upper_partner_orbital_two_j,cache)
                     else if (lower_effective_occupation == 0 .and. upper_effective_occupation == 2) then
                         coefficient_value = single_partner_ls_jj_coefficient(l_shell,two_ls_term_l,two_ls_term_s,two_ls_term_j, &
-                            & upper_partner_orbital_two_j,upper_partner_orbital_two_j)
+                            & upper_partner_orbital_two_j,upper_partner_orbital_two_j,cache)
                     end if
                 end if
             else if (l_shell==1 .or. l_shell==2 .or. l_shell==3)  then
@@ -496,13 +686,14 @@ contains
     !     for the quantum numbers L, S, J, jm_shell, jp_shell.
     !
     recursive function single_partner_ls_jj_coefficient(l_shell,two_term_l,two_term_s,two_term_j,first_orbital_two_j, &
-        second_orbital_two_j)   result(coefficient_value)
+        second_orbital_two_j,cache)   result(coefficient_value)
         ! Module dependencies
         use numeric_constants,          only: zero, one
         use wigner_9j, only: wigner_9j_value
         implicit none (type, external)
 
         ! Arguments
+        type(nine_j_table), optional, intent(inout) :: cache
         integer, intent(in) :: l_shell, two_term_l, two_term_s, two_term_j, first_orbital_two_j, second_orbital_two_j
         real(real64)        :: coefficient_value
 
@@ -530,9 +721,9 @@ contains
                 two_term_j, &
                 1,triangles_allowed,wigner_9j_coefficient)
             if (triangles_allowed /= 0)  then
-                call wigner_9j_value(2*l_shell,2*l_shell,two_term_l,1,1,two_term_s,first_orbital_two_j,second_orbital_two_j, &
-                    two_term_j,&
-                    0,triangles_allowed,wigner_9j_coefficient)
+                call evaluate_nine_j([2*l_shell,2*l_shell,two_term_l,1,1,two_term_s,first_orbital_two_j,second_orbital_two_j, &
+                    two_term_j], &
+                    triangles_allowed,wigner_9j_coefficient,cache)
                 coefficient_value = coefficient_value * wigner_9j_coefficient
             end if
         end if
@@ -858,8 +1049,11 @@ contains
 
     ! Keep global metadata slots, but own a full, zero-filled LS vector only for each selected root.
     subroutine allocate_ls_vectors(expansion, level_count, selected_levels)
+        ! Arguments
         type(asf_basis_ls), intent(inout) :: expansion
         integer, intent(in) :: level_count, selected_levels(:)
+
+        ! Local declarations
         integer :: i, level, status
 
         if (associated(expansion%asf)) error stop "JJ2LSJ LS vectors already allocated"
@@ -883,7 +1077,10 @@ contains
     end subroutine allocate_ls_vectors
 
     subroutine release_ls_expansion(expansion)
+        ! Arguments
         type(asf_basis_ls), intent(inout) :: expansion
+
+        ! Local declarations
         integer :: i
 
         ! A skipped block or a failed allocation may leave some or all slots empty.
@@ -895,7 +1092,7 @@ contains
         end if
         expansion%asf_count = 0
         associate (basis => expansion%csf_set_ls)
-            basis%candidates = row_candidates()
+            call basis%candidates%clear()
             if (associated(basis%shell)) deallocate(basis%shell)
             if (associated(basis%parent)) deallocate(basis%parent)
             if (associated(basis%csf)) then
@@ -1111,8 +1308,11 @@ contains
 
     ! The compact orbital and global CSF indices address a stored 2J+1 code.
     recursive integer function intermediate_two_j(orbital_index, csf_index) result(two_j)
+        ! Module dependencies
         use csf_quantum_queries, only: csf_cumulative_coupling
         implicit none (type, external)
+
+        ! Arguments
         integer, intent(in) :: orbital_index, csf_index
 
         two_j = csf_cumulative_coupling(orbital_index, csf_index) - 1
@@ -1490,6 +1690,20 @@ contains
             error stop 1
         end if
     end subroutine screen_block
+
+    ! A selected block must have a basis before any of its rows or labels are written.
+    subroutine require_ls_rows(job)
+        use run_report, only: stage_lsj
+
+        ! Arguments and local declarations
+        type(conversion_job), intent(inout) :: job
+        character(128) :: message
+
+        if (asf_set_ls%csf_set_ls%ls_csf_count > 0) return
+        write(message, "(a,i0)") "No LS-CSFs generated in block ", job%block
+        call job%run%report%error(stage_lsj, message)
+        error stop 1
+    end subroutine require_ls_rows
 
     subroutine prepare_levels(job)
         use iso_fortran_env, only: int64
@@ -2197,8 +2411,9 @@ contains
         next_ls_csf_index = 0
         basis_action = 2
         ! Defer construction for small single-shell blocks. A directory built earlier remains usable.
-        prepare_f_tables = asf_set_ls%csf_set_ls%shell_count-asf_set_ls%csf_set_ls%closed_shell_count > 1 .or. &
-            total_rows*size(retained_csfs,kind=int64) >= min_f_index_pairs
+        prepare_f_tables = total_rows > 0 .and. &
+            (asf_set_ls%csf_set_ls%shell_count-asf_set_ls%csf_set_ls%closed_shell_count > 1 .or. &
+            total_rows*size(retained_csfs,kind=int64) >= min_f_index_pairs)
         do representative_list_index = 1, representative_csfs%list_size
             call select_representative(representative_list_index)
             call count_ls_basis_jobs(1, generated_csf_count)
@@ -2229,6 +2444,7 @@ contains
     contains
         ! Both recursion passes consume the same full occupation, including closed shells.
         subroutine select_representative(group)
+            ! Arguments
             integer, intent(in) :: group
 
             representative_csf_index = representative_csfs%items(group)
@@ -2432,10 +2648,19 @@ contains
     !     from jj- to LS-coupling scheme in the case of any number of
     !     open shells.
     !
-    recursive function ls_jj_csf_overlap(jj_csf_index,ls_csf_index)          result(coefficient_value)
+    recursive function ls_jj_csf_overlap(jj_csf_index,ls_csf_index,cache)          result(coefficient_value)
+        ! Arguments and result
+        type(nine_j_table), optional, intent(inout) :: cache
+        integer, intent(in) :: jj_csf_index, ls_csf_index
+        real(real64) :: coefficient_value
+
+        coefficient_value = finish_overlap(jj_csf_index,ls_csf_index,first_shell_factor(jj_csf_index,ls_csf_index),cache)
+    end function ls_jj_csf_overlap
+
+    ! Preserve the signed result, including particle-hole phase, before thresholding.
+    recursive function first_shell_factor(jj_csf_index,ls_csf_index) result(coefficient_value)
         ! Module dependencies
         use orbital_csf_basis,           only: orbital_kappa
-        use numeric_constants,          only: zero
         use csf_quantum_queries, only: csf_occupation, csf_subshell_quantum_code
         implicit none (type, external)
 
@@ -2444,7 +2669,7 @@ contains
         real(real64)        :: coefficient_value
 
         ! Local declarations
-        integer :: peel_shell_count, shell_number, lower_j_orbital_index, upper_j_orbital_index, &
+        integer :: shell_number, lower_j_orbital_index, upper_j_orbital_index, &
             lower_orbital_two_j, lower_occupation, lower_two_quasispin, lower_term_two_j,                 &
             upper_orbital_two_j, upper_occupation, upper_two_quasispin, upper_term_two_j, first_peel_coupled_two_j,                &
             l_shell, ls_occupation, ls_term_index, ls_two_quasispin, ls_term_two_l, ls_term_two_s
@@ -2486,6 +2711,22 @@ contains
             ls_term_two_s,first_peel_coupled_two_j, &
             lower_orbital_two_j,lower_occupation,lower_two_quasispin,lower_term_two_j,   &
             upper_orbital_two_j,upper_two_quasispin,upper_term_two_j)
+    end function first_shell_factor
+
+    recursive function finish_overlap(jj_csf_index,ls_csf_index,first,cache) result(coefficient_value)
+        ! Module dependencies
+        use numeric_constants, only: zero
+
+        ! Arguments and result
+        type(nine_j_table), optional, intent(inout) :: cache
+        integer, intent(in) :: jj_csf_index, ls_csf_index
+        real(real64), intent(in) :: first
+        real(real64) :: coefficient_value
+
+        ! Local declarations
+        integer :: peel_shell_count, shell_number
+
+        coefficient_value = first
         if (abs(coefficient_value) > coefficient_threshold) then
             peel_shell_count =                                                 &
                 asf_set_ls%csf_set_ls%shell_count - asf_set_ls%csf_set_ls%closed_shell_count
@@ -2496,7 +2737,7 @@ contains
                     asf_set_ls%csf_set_ls%shell_count
                     if (abs(coefficient_value) > coefficient_threshold) then
                         coefficient_value = coefficient_value * ls_jj_shell_recoupling_factor(shell_number,jj_csf_index, &
-                            & ls_csf_index)
+                            & ls_csf_index,cache)
                     end if
                 end do
             else
@@ -2505,13 +2746,13 @@ contains
         else
             coefficient_value = zero
         end if
-    end function ls_jj_csf_overlap
+    end function finish_overlap
 
     !     Return the value of main part of the transformation matrix from
     !     jj- to LS-coupling scheme in the case of any number of open
     !     shells.
     !
-    recursive function ls_jj_shell_recoupling_factor(shell_number,jj_csf_index,ls_csf_index)   result(coefficient_value)
+    recursive function ls_jj_shell_recoupling_factor(shell_number,jj_csf_index,ls_csf_index,cache)   result(coefficient_value)
         ! Module dependencies
         use orbital_csf_basis,           only: orbital_kappa
         use numeric_constants,          only: zero, one
@@ -2522,6 +2763,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(nine_j_table), optional, intent(inout) :: cache
         integer, intent(in) :: shell_number,jj_csf_index,ls_csf_index
         real(real64)        :: coefficient_value
 
@@ -2602,14 +2844,14 @@ contains
                     if (triangles_allowed /= 0) then
                         call wigner_6j_value(lower_term_two_j,upper_term_two_j,shell_two_j,through_shell_two_j, &
                             previous_shell_two_j,through_lower_two_j,0,wigner_6j_coefficient)
-                        call wigner_9j_value(previous_shell_two_l,previous_shell_two_s,previous_shell_two_j,shell_two_l, &
-                            shell_two_s,shell_two_j,through_shell_two_l,through_shell_two_s,through_shell_two_j,&
-                            0,triangles_allowed,wigner_9j_coefficient)
+                        call evaluate_nine_j([previous_shell_two_l,previous_shell_two_s,previous_shell_two_j,shell_two_l, &
+                            shell_two_s,shell_two_j,through_shell_two_l,through_shell_two_s,through_shell_two_j], &
+                            triangles_allowed,wigner_9j_coefficient,cache)
                         recoupling_sum = recoupling_sum + (shell_two_j + one) * wigner_6j_coefficient * wigner_9j_coefficient * &
                             ls_jj_recoupling_coefficient(l_shell,ls_occupation,ls_term_index,ls_two_quasispin,shell_two_l, &
                                 shell_two_s,shell_two_j, &
                             lower_orbital_two_j,lower_occupation,lower_two_quasispin,lower_term_two_j,    &
-                            upper_orbital_two_j,upper_two_quasispin,upper_term_two_j)
+                            upper_orbital_two_j,upper_two_quasispin,upper_term_two_j,cache)
                     end if
                 end if
             end do

@@ -50,6 +50,31 @@ checks include the particle–hole phase on zero results.
 The f-shell integration test verifies that a small two-column selection stays
 linear and that larger f⁶ and f⁸ conversions build the f⁶ directory only once.
 
+[`jj2lsj_f_index_failures`](check_f_index.py) runs a fresh process for each
+empty table, split prefix, duplicate key and valid out-of-order directory.
+The probe compiles the production range builder with private test tables.
+On GNU Fortran/Linux with linker support for `--wrap=malloc`, three more
+processes fail one real directory allocation each and rerun the exhaustive
+checks. The test verifies one diagnostic event per table, warning counts,
+directory sizes and first-match fallback. See the
+[acceptance record](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#f-index-failures).
+
+The [first-shell regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#first-shell-acceptance)
+uses 4f⁶5p² and 4f⁸5p² at J=4. Each block has 602 rows and two dense
+synthetic vectors. The coefficient driver accepts `--direct-first` to keep
+the f-table index but disable first-shell reuse, and `--small-budget` to
+force a fallback after directory sizing. The test compares the stopping
+row and signed coefficient bytes for full and partial selections. It also
+checks that only reached terms are filled. `--all-columns` disables both
+candidate pruning and first-shell reuse.
+
+[`jj2lsj_nine_j`](nine_j.f90) compares the ordered numerical 9j values and
+status codes with direct evaluation, including a five-key collision in one
+four-way bucket. It checks thread ownership, the worker budget and invalidation
+on changes to rounding and underflow modes. In the multi-shell regression,
+`--direct-nine-j` retains the first-shell table and disables only the row
+workers' 9j tables. See the [5.7 results](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#nine-j-acceptance).
+
 The [ranking workspace regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)
 uses 1,004 closed-shell configurations. Column 1,004 has the largest weight,
 including when only one column survives. The test independently sorts the jj
@@ -91,6 +116,17 @@ and 5. The test selects positions 3 and 1, then exercises the opposite order
 with `--reverse` because the parser sorts input. Empty blocks, invalid root IDs,
 bad offsets, short payloads and positions outside the selected block must fail.
 
+The same driver checks every mixing view after release before loading, after use
+and on repeated release. The configuration test exercises candidate handoff
+with and without a column map, including a zero-row group that still owns columns.
+
+[`jj2lsj_zero_rows`](check_zero_rows.py) uses a [test input adapter](zero_rows.f90)
+to change the second [4f⁵5s](f5s.c) block from J=3 to J=20 in memory after
+validation. It checks the row kernel, deferred f⁵ preparation, rejection of an
+empty selected block before its output, and skipping an unselected block.
+The ranking fixture separately covers a nonempty basis below the print cutoff.
+See the [acceptance record](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#cleanup-zero-rows).
+
 The standalone [unique label tests](check_unique_io.py) compile the production
 [jj2lsj_unique_labels module](../../src/apps/jj2lsj/jj2lsj_unique_labels.f90)
 with runtime checks. They compare both output files, exercise repeated
@@ -114,7 +150,7 @@ From the suite root with the [configured build](../../AGENTS.md#environment-and-
 
 ```fish
 set build_dir "$PWD/../temp/tests/relatom-gf16"
-cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_f_index test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults test.jj2lsj_configurations
+cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp test.jj2lsj_f_index test.jj2lsj_f_index_probe test.jj2lsj_nine_j test.jj2lsj_zero_rows test.jj2lsj_coefficients test.jj2lsj_ranking test.jj2lsj_pointer_defaults test.jj2lsj_configurations
 ctest --test-dir "$build_dir" -V -R '^jj2lsj_' --output-on-failure
 ```
 
@@ -163,3 +199,31 @@ the original LS-order norm accumulation and all original eigenvector entries.
 In `[jj2lsj]`, `post_serial = true` disables only ranking concurrency. `serial = true`
 disables both conversion and ranking concurrency. Both use the new stable sort.
 The original executable is needed to compare against the old sorting algorithm.
+
+## Downstream acceptance
+
+[Plan 0023-6 §6](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#6-验收与回退)
+checks the labels from the production converter against the consumer programs.
+Run the following from the RelAtom root with a configured serial-app build.
+The script creates synthetic mixing streams and does not invoke an atomic solver.
+Each invocation needs a new output directory and preserves the inputs and logs.
+
+```fish
+set build_dir "$PWD/../temp/tests/relatom-gf16"
+set -lx TMPDIR (mktemp -d "$PWD/../temp/tests/jj-consumers.XXXXXXXX")
+set -lx RCSFS_TEST_CLI "$PWD/../relatom-workflows/.venv/bin/rcsfs"
+set -lx OMP_NUM_THREADS 1
+set -lx OPENBLAS_NUM_THREADS 1
+set python_bin "$PWD/../relatom-workflows/.venv/bin/python"
+cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp energy-levels isotope-line-shift biorthtransform transition transition_phase
+"$python_bin" test/jj2lsj/check_consumers.py "$build_dir/bin" "$TMPDIR/continuous"
+"$python_bin" test/jj2lsj/check_consumers.py "$build_dir/bin" "$TMPDIR/sparse" --sparse-roots
+```
+
+The first invocation checks short and long state names, roots 1 and 2, isotope
+line pairs and both transition CSV variants. The second isolates the
+[nonconsecutive-root regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#sparse-root-mismatch).
+It requires roots 1 and 3 to retain their labels in the exported table.
+Both invocations should exit 0 with the physical-root matching fix in `35fb48a`.
+On a mismatch, compare `combined.level` with the two `*.lsj.labels` files
+under each source directory. These checks run separately from CTest.

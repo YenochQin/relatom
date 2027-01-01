@@ -85,7 +85,8 @@ def check_feature_commands(commands: list[dict], features: dict) -> None:
     openmp_targets = {"jj2lsj_conversion", "jj2lsj_thread_kernels", "jj2lsj_omp",
                       "jj2lsj_conversion_observed", "jj2lsj_omp_diag",
                       "test.jj2lsj_coefficients", "test.jj2lsj_ranking", "test.jj2lsj_pointer_defaults",
-                      "test.jj2lsj_configurations", "test.jj2lsj_f_index",
+                      "test.jj2lsj_nine_j",
+                      "test.jj2lsj_zero_rows", "test.jj2lsj_configurations", "test.jj2lsj_f_index",
                       "test.f2018_strict_warning_boundaries"}
     for entry in commands:
         if Path(entry["file"]).suffix.lower() not in {".f90", ".f", ".for", ".f95"}:

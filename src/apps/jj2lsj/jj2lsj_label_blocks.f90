@@ -1,22 +1,29 @@
 ! Assign unique labels within each symmetry block of the rounded LSJ report.
 module jj2lsj_label_blocks
+    ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64, iostat_end, error_unit, output_unit
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use input_error_handling, only: fail_input_io
     implicit none (type, external)
+
+    ! Module interface
     private
     public :: read_header, read_label_block, assign_block, write_label_block, label_level
 
+    ! Module constants
     integer, parameter :: level_capacity = 10000, component_capacity = 10000
     integer, parameter :: label_length = 256
     character(*), parameter :: context = "assign_unique_lsj_labels: "
 
+    ! Derived types
     type :: label_component
+        ! Components
         real(real64) :: amplitude, weight
         character(label_length) :: label
     end type
 
     type :: level_header
+        ! Components
         character(3) :: number
         character(5) :: j
         character(1) :: parity
@@ -24,6 +31,7 @@ module jj2lsj_label_blocks
     end type
 
     type :: label_level
+        ! Components
         type(level_header) :: header
         type(label_component), allocatable :: components(:)
         integer :: original_rank = 1
@@ -31,9 +39,13 @@ module jj2lsj_label_blocks
     end type
 contains
     subroutine read_header(lsj_label_unit,unique_label_unit)
+        ! Arguments
         integer, intent(in) :: lsj_label_unit, unique_label_unit
+
+        ! Local declarations
         character(53) :: report_header
         integer :: status
+
         rewind(lsj_label_unit,iostat=status)
         if (status /= 0) call fail_input_io(status,lsj_label_unit,context//"rewind labels")
         read(lsj_label_unit,"(A53)",iostat=status) report_header
@@ -43,10 +55,13 @@ contains
     end subroutine
 
     subroutine read_label_block(unit, levels, count, longest, last_block)
+        ! Arguments
         integer, intent(in) :: unit
         type(label_level), allocatable, intent(out) :: levels(:)
         integer, intent(out) :: count, longest
         logical, intent(out) :: last_block
+
+        ! Local declarations
         type(label_component), allocatable :: buffer(:), larger(:)
         type(label_level), allocatable :: directory(:)
         character(512) :: record
@@ -136,8 +151,11 @@ contains
     end subroutine read_label_block
 
     subroutine assign_block(unit, summary, levels, longest)
+        ! Arguments
         integer, intent(in) :: unit, summary, longest
         type(label_level), intent(inout) :: levels(:)
+
+        ! Local declarations
         character(label_length), allocatable :: assigned_labels(:)
         type(label_component), allocatable :: scratch(:)
         integer :: status, assigned_count, chosen, candidate, i, n
@@ -198,9 +216,12 @@ contains
     end subroutine assign_block
 
     subroutine rotate_left(items, shift, scratch)
+        ! Arguments
         type(label_component), intent(inout) :: items(:)
         integer, intent(in) :: shift
         type(label_component), intent(out) :: scratch(:)
+
+        ! Local declarations
         integer :: n
 
         if (shift == 0) return
@@ -211,8 +232,11 @@ contains
     end subroutine rotate_left
 
     subroutine write_label_block(unit, levels)
+        ! Arguments
         integer, intent(in) :: unit
         type(label_level), intent(in) :: levels(:)
+
+        ! Local declarations
         integer :: i, j
 
         do i = 1,size(levels)

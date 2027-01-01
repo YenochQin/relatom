@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -35,7 +36,7 @@ class Matrix(NamedTuple):
 
 
 def mixing_block(j: int, columns: list[list[float]]) -> Block:
-    n = DIMENSIONS[j]
+    n = len(columns[0])
     roots = list(range(1, len(columns) + 1))
     data = b"".join(struct.pack(f"<{n}d", *column) for column in columns)
     return Block(
@@ -43,14 +44,14 @@ def mixing_block(j: int, columns: list[list[float]]) -> Block:
     )
 
 
-def prepare(work: Path, occupation: int) -> None:
+def generate(work: Path, config: str, active: str, j_min: int, j_max: int) -> None:
     work.mkdir()
     cli = os.environ.get("RCSFS_TEST_CLI") or shutil.which("rcsfs")
     assert cli, "Set RCSFS_TEST_CLI to a V3 rcsfs executable"
     (work / "in.toml").write_text(
         '[csfsgenerate]\ninactive_core=0\noutput="test_desc.parquet"\n'
-        f'reference_configuration=["4f({occupation},i)"]\nactive_space="4f"\n'
-        "j_min=0\nj_max=24\nexcitations=0\n"
+        f'reference_configuration=["{config}"]\nactive_space="{active}"\n'
+        f"j_min={j_min}\nj_max={j_max}\nexcitations=0\n"
     )
     subprocess.run(
         [str(Path(cli).resolve()), "csfsgenerate", "-c", "in.toml", "--threads", "1"],
@@ -59,6 +60,10 @@ def prepare(work: Path, occupation: int) -> None:
         timeout=90,
     )
     write_nucleus(work)
+
+
+def prepare(work: Path, occupation: int) -> None:
+    generate(work, f"4f({occupation},i)", "4f", 0, 24)
     identity = [
         mixing_block(j, [[float(i == k) for i in range(n)] for k in range(n)])
         for j, n in enumerate(DIMENSIONS)
@@ -159,9 +164,20 @@ def check_labels(
     executable: Path, work: Path, occupation: int, matrices: list[Matrix]
 ) -> None:
     # Two identity columns of the J=1 block give only 38 pairs. Stay linear.
-    run(executable, work, "selected", 1, profile=True)
+    output = run(executable, work, "selected", 1, profile=True)
+    assert "Using linear lookup" not in output
     with (work / "test.mcdhf.lsj.profile.csv").open() as profile:
         assert not any(r["phase"].endswith("_index") for r in csv.DictReader(profile))
+
+    # In one process, J=0 stays linear (14² pairs), then J=1 builds (19²).
+    output = run(executable, work, "full", 1, profile=True)
+    assert "Using linear lookup" not in output
+    with (work / "test.mcdhf.lsj.profile.csv").open() as profile:
+        events = [(row["phase"], int(row["block"])) for row in csv.DictReader(profile)
+                  if row["phase"] == "ls_basis" or row["phase"].endswith("_index")]
+    assert events == [("ls_basis", 1), ("f6_index", 0)] + [
+        ("ls_basis", block) for block in range(2, len(matrices) + 1)
+    ], events
 
     theta = math.pi / 4 + 1e-7
     u, v = math.cos(theta), math.sin(theta)
@@ -177,8 +193,15 @@ def check_labels(
             columns = [[1.0] + [0.0] * (DIMENSIONS[j] - 1)]
         blocks.append(mixing_block(j, columns))
     write_stream(work / "test.mix", occupation, 2, blocks, work / "test_desc.parquet")
+    reference = None
     for threads in (1, 4):
-        run(executable, work, "full", threads, unique=True, profile=True)
+        output = run(executable, work, "full", threads, unique=True, profile=True)
+        assert "Using linear lookup" not in output
+        reports = [(work / f"test.mcdhf.lsj.{suffix}").read_bytes() for suffix in
+                   ("labels", "csf-list", "expansion", "unique-labels", "unique-labels.summary")]
+        if reference is None:
+            reference = reports
+        assert reports == reference, (occupation, threads)
         # Particle and hole inputs share the same effective table across all J blocks.
         with (work / "test.mcdhf.lsj.profile.csv").open() as profile:
             indexes = [(r["phase"], int(r["items"])) for r in csv.DictReader(profile)
@@ -207,6 +230,42 @@ def check_labels(
                         )
 
 
+def check_first_shell(driver: Path, work: Path, occupation: int) -> None:
+    # J=4 has 602 LS rows but only 94 first-shell terms, including repeated
+    # terms with distinct w. Keep all columns in both the full and early runs.
+    generate(work, f"4f({occupation},i)5p(2,i)", "5f", 8, 8)
+    n = 602
+    unit = 1 / math.sqrt(n)
+    block = mixing_block(4, [[unit] * n, [(-1)**i * unit for i in range(n)]])
+    write_stream(work / "test.mix", occupation + 2, 4, [block], work / "test_desc.parquet")
+
+    for early in (False, True):
+        settings = input_text("default", all_levels=False, levels_by_block=["1"],
+                              max_omitted_percent=75) if early else input_text("full")
+        write_config(work, settings)
+        for threads, option in (
+            (1, "--direct-first"), (1, "--small-budget"), (1, "--direct-nine-j"), (1, ""), (4, "")
+        ):
+            result = subprocess.run(
+                [driver, *([option] if option else [])], cwd=work, capture_output=True,
+                env=dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE"),
+                text=True, timeout=60, check=True,
+            )
+            assert "Coefficient dump complete" in result.stdout
+            terms = int(result.stdout.split("Prepared first-shell terms: ")[1].split()[0])
+            stop = int(re.findall(r"LS rows processed in block 1: (\d+)/602", result.stdout)[0])
+            raw = (work / "coefficients.raw").read_bytes()
+            if option == "--direct-first":
+                reference = stop, raw
+            assert (stop, raw) == reference, (occupation, early, threads, option)
+            if option in ("--direct-first", "--small-budget"):
+                assert terms == 0
+            elif early:
+                assert 0 < stop < n and 0 < terms < 94
+            else:
+                assert stop == n and terms == 94
+
+
 def main() -> None:
     executable, driver = (Path(arg).resolve() for arg in sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="jj2lsj-f-shell-") as tmp:
@@ -217,6 +276,8 @@ def main() -> None:
             check_phase(j, left, right)
         check_labels(executable, root / "f6", 6, six)
         check_labels(executable, root / "f8", 8, eight)
+        for occupation in (6, 8):
+            check_first_shell(driver, root / f"f{occupation}p2", occupation)
     print(
         "f6/f8: 26 orthogonal blocks, particle-hole and pair-creation relations, 3I3/3I4 labels passed"
     )

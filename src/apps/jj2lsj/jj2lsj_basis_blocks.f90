@@ -1,14 +1,20 @@
 ! Map the validated mixing directory to contiguous, root-major blocks in memory.
 module jj2lsj_basis_blocks
+    ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use mixing_file_format, only: mixing_file
     implicit none (type, external)
+
+    ! Module interface
     private
     public :: mixing_block, build_mixing_layout, max_symmetry_blocks
 
+    ! Module constants
     integer, parameter :: max_symmetry_blocks = 20
 
+    ! Derived types
     type :: mixing_block
+        ! Components
         integer :: first_csf, last_csf, first_level, last_level
         ! Zero-based element offsets, independent of the stream's byte positions.
         integer(int64) :: offset, end_offset
@@ -18,8 +24,11 @@ module jj2lsj_basis_blocks
 
 contains
     subroutine build_mixing_layout(file, blocks)
+        ! Arguments
         type(mixing_file), intent(in) :: file
         type(mixing_block), intent(out) :: blocks(:)
+
+        ! Local declarations
         integer :: b
         integer(int64) :: csfs, levels, offset, n, k
 

@@ -1,13 +1,19 @@
 module jj2lsj_unique_labels
+    ! Module dependencies
     use jj2lsj_label_blocks, only: label_level, read_header, read_label_block, assign_block, write_label_block
     use iso_fortran_env, only: real64
     use jj2lsj_profile, only: profile_emit,profile_time
     implicit none (type, external)
+
+    ! Module interface
     private
     public :: assign_unique_lsj_labels
 contains
     subroutine assign_unique_lsj_labels(lsj_label_unit, unique_summary_unit, unique_label_unit)
+        ! Arguments
         integer, intent(in) :: lsj_label_unit, unique_summary_unit, unique_label_unit
+
+        ! Local declarations
         type(label_level), allocatable :: levels(:)
         integer :: count, longest
         logical :: last_block

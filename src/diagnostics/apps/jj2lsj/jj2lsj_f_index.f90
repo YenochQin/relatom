@@ -1,15 +1,22 @@
 module jj2lsj_f_index
+    ! Module dependencies
     use iso_fortran_env, only: real64
     use jj2lsj_f_ranges, only: initialize => prepare_f_index, find_f_record, indexes
     use jj2lsj_profile, only: profile_time, profile_emit
     implicit none (type, external)
+
+    ! Module interface
     private
     public :: prepare_f_index, find_f_record, f_index_bytes
 contains
     subroutine prepare_f_index(occupation)
+        ! Arguments
         integer, intent(in) :: occupation
+
+        ! Local declarations
         character(8) :: phase
         real(real64) :: start
+
         if (occupation<5.or.occupation>7) return
         if (indexes(occupation)%attempted) return
         start = profile_time()
@@ -19,6 +26,7 @@ contains
     end subroutine
 
     integer function f_index_bytes(occupation) result(bytes)
+        ! Arguments
         integer, intent(in) :: occupation
 
         bytes = 0

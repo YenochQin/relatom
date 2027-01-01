@@ -1,27 +1,38 @@
 ! Read-only ranges into the original f-shell coefficient tables, keyed by (w,2Q,2L,2S,2J).
 module jj2lsj_f_ranges
+    ! Module dependencies
     use iso_fortran_env, only: error_unit
     use ls_jj_subshell_terms, only: ls_jj_me
     use ls_jj_coefficients_low_j, only: ls_jj_f_5
     use ls_jj_coefficients_f6, only: ls_jj_f_6
     use ls_jj_coefficients_f7, only: ls_jj_f_7
     implicit none (type, external)
+
+    ! Module interface
     private
     public :: prepare_f_index, find_f_record, indexes
 
+    ! Derived types
     type :: prefix_range
+        ! Components
         integer :: key(5), first, last
     end type
 
     type :: table_index
+        ! Components
         logical :: attempted = .false.
         type(prefix_range), allocatable :: ranges(:)
     end type
+
+    ! Module state
     type(table_index), protected, save :: indexes(5:7)
 contains
     ! Called only by the serial LS basis builder, once per needed effective occupation.
     subroutine prepare_f_index(occupation)
+        ! Arguments
         integer, intent(in) :: occupation
+
+        ! Local declarations
         character(64) :: reason
 
         if (occupation < 5 .or. occupation > 7) return
@@ -40,14 +51,20 @@ contains
     end subroutine prepare_f_index
 
     pure function prefix(entry) result(key)
+        ! Arguments
         type(ls_jj_me), intent(in) :: entry
+
+        ! Function result
         integer :: key(5)
 
         key = [entry%ls_term_index,entry%ls_two_quasispin,entry%ls_two_l,entry%ls_two_s,entry%ls_two_j]
     end function prefix
 
     pure function partners(entry) result(key)
+        ! Arguments
         type(ls_jj_me), intent(in) :: entry
+
+        ! Function result
         integer :: key(5)
 
         key = [entry%lower_j_occupation,entry%lower_two_quasispin,entry%lower_term_two_j, &
@@ -56,8 +73,11 @@ contains
 
     ! A negative result gives the insertion position for a missing prefix.
     pure integer function locate(ranges, key) result(position)
+        ! Arguments
         type(prefix_range), intent(in) :: ranges(:)
         integer, intent(in) :: key(5)
+
+        ! Local declarations
         integer :: low, high, mid, field
 
         low = 1
@@ -82,12 +102,19 @@ contains
     end function locate
 
     subroutine build_ranges(table, ranges, reason)
+        ! Arguments
         type(ls_jj_me), contiguous, intent(in) :: table(:)
         type(prefix_range), allocatable, intent(out) :: ranges(:)
         character(*), intent(out) :: reason
+
+        ! Local declarations
         type(prefix_range), allocatable :: pending(:)
         integer :: i, j, count, first, last, pos, status, key(5)
 
+        if (size(table) == 0) then
+            reason = "empty coefficient table"
+            return
+        end if
         reason = ""
         count = 1
         do i = 2,size(table)
@@ -131,6 +158,7 @@ contains
     end subroutine build_ranges
 
     pure subroutine find_f_record(occupation, key, jj, position, entry)
+        ! Arguments
         integer, intent(in) :: occupation, key(5), jj(5)
         integer, intent(out) :: position
         type(ls_jj_me), intent(out) :: entry
@@ -148,11 +176,14 @@ contains
     end subroutine find_f_record
 
     pure subroutine search(table, index, key, jj, position, entry)
+        ! Arguments
         type(ls_jj_me), contiguous, intent(in) :: table(:)
         type(table_index), intent(in) :: index
         integer, intent(in) :: key(5), jj(5)
         integer, intent(out) :: position
         type(ls_jj_me), intent(out) :: entry
+
+        ! Local declarations
         integer :: i, slot
 
         position = 0
