@@ -28,7 +28,13 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 常规构建使用 Suite 的 CMake。使用旧 Makefile 时，`GRASP` 指向已有 Suite 静态库的构建目录或安装前缀。编译器 `FC` 和 `FC_MPI` 须与预编译的 Fortran 模块兼容，`LAPACK_LIBS` 指定相同的 LP64 BLAS/LAPACK 链接参数。Makefile 按构建目录的 `modules/` 或安装前缀的 `lib/` 查找模块。库的 `.mod` 更新会重新编译应用和收集器对象。
 
-两种构建方式都先链接 RCI 专用的 Breit 收集器，再链接共享静态库，保留 `abs(coefficient) > angular_tolerance` 的筛选条件。[串行构建清单](serial/CMakeLists.txt) · [Makefile 共用规则](common/legacy-rci.mk)
+两种构建方式都先链接 RCI 专用的 Breit 收集器，再链接共享静态库。[串行构建清单](serial/CMakeLists.txt) · [Makefile 共用规则](common/legacy-rci.mk)
+
+## Final 角筛选与旧数据
+
+串行和 MPI 共用 [Final 筛选规则](../../lib/relatom_base/angular_screening.f90)。先检查有限性，中间乘数及求和项只跳过精确的正负零。小量可能被后续因子放大，或参与相消。完成角权重后，发射端、闭壳 MCP、Breit 收集器和 CI 收缩入口按无量纲的 `abs(w) > 1e-12` 保留，等值舍弃。非对角矩阵元收缩后独立按 `abs(H) > 1e-12` Hartree 保留，对角恒留。量子数、分母及递推保护沿用原判断。
+
+**切换构建时用新目录冷启动。** [Plan 0038 N3](../../../docs/plans/plan-0038-ci-isotope-restart.md#n3-identity) 已迁移文件身份。旧 restart、共同子矩阵以及实验组文件不能据已有头部证明使用了 Final。请从原始 CSF、核输入、WFN 和修正配置重建矩阵，关闭 `restart`，不提供 `reuse_matrix`。后续性质计算也需隔离旧角缓存。不能只凭矩阵截断值判断兼容性。
 
 ## 求解器内存预检
 
@@ -56,7 +62,7 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 已有在 `ci-solver_diag` 中设置 `RELATOM_MEMORY_REPORT=detail` 还会向标准错误输出 `CI storage`，列出块号、阶数、存储分支、最大本地项数和上限。串行上限单位为存储字数，不能直接与元素数比较。每次磁盘乘法的 `CI disk product` 按进程报告向量数、本地行数、元素数、定位操作及耗时（秒）。`backspaces=0 absolute_seeks=1` 描述每次乘法的 Fortran 定位操作，系统调用次数取决于运行库。`position_header_s` 包含绝对定位与读块头，`read_check_s` 含逐行读取与校验，`local_work_s` 含本地点积、散加和循环开销，`reduction_s` 含归约与等待。逐行计时会引入额外耗时，端到端性能对照应另用默认设置。
 
-冷启动在同目录暂存和回读，关闭并核对长度后替换旧分片。续算只接受完整记录边界。文件以 8 字节 ASCII 签名 `RCI-SERL` 开头，随后为基组摘要、维数、自能截止和运行标识。逻辑量用 int32 的 0/1 表示，全文件无 Fortran 首尾长度标记。块头占 16 字节。每行依次保存项数 k、闭壳 Breit 位移、k 个值和 k 个列号，共 12 + 12k 字节。串行和 MPI 文件不能互换，单进程 MPI 仍使用 `RCI-DIST`。旧版分片不可续算，请保留原件并在新目录冷算。重新构建包含新头摘要逻辑的 Rust 静态库后再启用跨轮复用，准备器也须同步更新。[格式与版本](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
+冷启动在同目录暂存和回读，关闭并核对长度后替换旧分片。续算只接受完整记录边界。文件以 8 字节 ASCII 签名 `RCI-SER3` 开头，随后为基组摘要、维数、自能截止、运行标识和 48 B 的 Final 角与矩阵规则身份。逻辑量用 int32 的 0/1 表示，全文件无 Fortran 首尾长度标记。块头占 16 字节。每行依次保存项数 k、闭壳 Breit 位移、k 个值和 k 个列号，共 12 + 12k 字节。串行和 MPI 文件不能互换，单进程 MPI 仍使用 `RCI-MPI3`。旧版分片不可续算，请保留原件并在新目录冷算。重新构建包含新头摘要逻辑的 Rust 静态库后再启用跨轮复用，准备器也须同步更新。[格式与版本](../../../docs/implemented/design-0034-cache-restart-mcp-names.md)
 
 ## 逐文件计算与数据流程
 
@@ -67,7 +73,7 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 | 源文件 | 计算或数据处理步骤 |
 | --- | --- |
 | [`ci_profile.f90`](../../diagnostics/apps/ci-solver/common/ci_profile.f90) | 独立诊断程序记录矩阵存储、续算和磁盘乘法信息。 |
-| [`connect_ci_restart_file.f90`](serial/connect_ci_restart_file.f90) | 冷启动时创建 `.rci.restart`。续算时校验 `RCI-SERL` 签名与基组摘要，并恢复保存的自能截止。 |
+| [`connect_ci_restart_file.f90`](serial/connect_ci_restart_file.f90) | 冷启动时创建 `.rci.restart`。续算时校验 `RCI-SER3` 签名、数值身份与基组摘要，并恢复保存的自能截止。 |
 | [`load_csf_basis_data.f90`](serial/load_csf_basis_data.f90) | 调用 `open_csf_blocks` 安装描述符头及块标签，准备按对称性块装入 CSF。矩阵求解循环访问各块。 |
 | [`rci_main.f90`](serial/rci_main.f90) | 读取运行模式与状态，打开基组、续算、混合及摘要文件，制备 Slater 与可选 Breit 积分表，再按对称性块求本征对。 |
 | [`read_ci_mixing_coefficients.f90`](serial/read_ci_mixing_coefficients.f90) | 按块读取目标根编号，计算每块请求根数、最大根号、根到块的映射和向量总大小，供混合流写入器建立块目录。 |

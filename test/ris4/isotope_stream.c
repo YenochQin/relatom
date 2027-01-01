@@ -40,12 +40,16 @@ int main(int argc, char **argv) {
     int empty = strcmp(argv[4], "empty") == 0;
     char magic[8];
     check(fread(magic, 1, 8, file) == 8, "header");
-    check(memcmp(magic, op == 1 ? "ISO-1ANG" : "ISO-2ANG", 8) == 0, "signature");
+    check(memcmp(magic, op == 1 ? "ISO-1AN2" : "ISO-2AN2", 8) == 0, "signature");
     for (int i = 0; i < 64; ++i) check(fgetc(file) == 'a', "basis");
     check(word(file, 4) == op, "operator");
     indices(file, 3, 4);
     check(word(file, 4) == (unsigned)atoi(argv[3]), "radix");
     number(file, 1e-10);
+    check(word(file, 8) == 2, "angular revision");
+    check(word(file, 8) == 15, "angular policy");
+    number(file, 0.0);
+    number(file, 1e-12);
     uint64_t footer = word(file, 8);
     if (!empty && op == 1) {
         indices(file, 1, 3);
@@ -74,7 +78,7 @@ int main(int argc, char **argv) {
     check(word(file, 8) == (empty ? 0u : 2u), "pairs");
     check(word(file, 8) == (empty ? 0u : 3u), "terms");
     uint64_t length = word(file, 8);
-    check(length == (empty ? 128u : op == 1 ? 208u : 224u), "size");
+    check(length == (empty ? 160u : op == 1 ? 240u : 256u), "size");
     check(length == (uint64_t)ftell(file) && fgetc(file) == EOF && feof(file), "end");
     return fclose(file) != 0;
 }

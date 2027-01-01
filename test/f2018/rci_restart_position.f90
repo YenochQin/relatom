@@ -143,14 +143,14 @@ contains
             call publish_restart()
             open(newunit=file,file=path,status="old",access="stream",form="unformatted")
             read(file) signature
-            if (signature /= merge("RCI-DIST","RCI-SERL",model /= 0)) error stop "unexpected stream signature"
+            if (signature /= merge("RCI-MPI3","RCI-SER3",model /= 0)) error stop "unexpected stream signature"
             ! Signature, identity, nuclear data, options, padded grid, one orbital, block header and row.
             inquire(unit=file,size=payload_size)
-            if (payload_size /= 8+100+16+(4+8*model)+(8+8*15)+40+24*26+28+16*5+16+24) &
+            if (payload_size /= 8+100+48+16+(4+8*model)+(8+8*15)+40+24*26+28+16*5+16+24) &
                 error stop "unexpected bytes in restart stream"
             ! Skip the identity, nuclear data and light speed. Inspect the five wire
             ! integers without using the production decoder, then clear the state.
-            read(file,pos=1+108+16+4+8*model+8+8*15+8) flags(1),cutoff,flags(2),frequency,flags(3:5)
+            read(file,pos=1+156+16+4+8*model+8+8*15+8) flags(1),cutoff,flags(2),frequency,flags(3:5)
             if (any(flags /= merge(1_int32,0_int32,enabled)) .or. cutoff /= 1 .or. nint(frequency) /= 1) &
                 error stop "restart flag encoding"
             close(file)

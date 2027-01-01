@@ -68,9 +68,9 @@ def parse_file(path: Path) -> dict:
         raise ValueError("bad kmax")
     if not 0 <= header["rank"] < header["rank_count"]:
         raise ValueError("bad rank")
-    if header["angular_convention"] != 1 or not 0 <= header["interaction_flags"] <= 2:
+    if header["angular_convention"] != 2 or not 0 <= header["interaction_flags"] <= 2:
         raise ValueError("bad angular convention or interaction")
-    if not math.isfinite(header["cutoff"]) or header["cutoff"] < 0:
+    if not math.isfinite(header["cutoff"]) or header["cutoff"] != 1e-12:
         raise ValueError("bad cutoff")
     if header["block_count"] < 1:
         raise ValueError("bad block count")
@@ -174,7 +174,7 @@ def make_shard(
     end = base_offset + len(body)
     header = HEADER.pack(MAGIC, bytes(range(32)).hex().encode(), HEADER.size, BLOCK.size, capacity, 100 + power,
                          rank, ranks, 215, 1, 42, len(blocks), sum(b[0] for b in blocks), orbitals, 2, 0,
-                         HEADER.size, end, 1e-10, 0, 1)
+                         HEADER.size, end, 1e-12, 0, 2)
     return header + entries + body + FOOTER.pack(end + FOOTER.size, 42, FOOTER_MAGIC)
 
 
@@ -213,7 +213,7 @@ def check_large_extents(probe: Path, path: Path) -> None:
     end = 1 << 36
     tail = end - 8 * (4 + limit)
     header = HEADER.pack(MAGIC, bytes(range(32)).hex().encode(), HEADER.size, BLOCK.size, 65536, 106,
-                         0, 1, 215, 1, 42, 1, columns, 214, 2, 0, HEADER.size, end, 1e-10, 0, 1)
+                         0, 1, 215, 1, 42, 1, columns, 214, 2, 0, HEADER.size, end, 1e-12, 0, 2)
     entry = BLOCK.pack(0, 1, columns, 0, columns, limit, limit, boundary, start, data, tail, end)
     with path.open("wb") as out:
         out.write(header + entry)
@@ -337,7 +337,7 @@ def main(probe: Path, cprobe: Path) -> None:
             (84, "i", 1), (84, "i", 100), (84, "i", 124), (88, "i", 1), (92, "i", 0),
             (96, "i", 0), (100, "i", 0), (100, "i", 2), (104, "q", -1), (112, "q", 2**62),
             (120, "q", 2), (128, "q", 215), (144, "q", 3), (152, "q", 0), (160, "q", 1),
-            (168, "d", math.nan), (176, "i", 4), (180, "i", 2), (pos, "i", 1), (pos + 4, "i", 0),
+            (168, "d", math.nan), (168, "d", 1e-10), (176, "i", 4), (180, "i", 1), (180, "i", 3), (pos, "i", 1), (pos + 4, "i", 0),
             (pos + 16, "q", 1), (pos + 24, "q", 2), (pos + 32, "q", MAX_LOCAL_POSITION + 1),
             (pos + 40, "q", 0), (pos + 48, "q", 1), (pos + 56, "q", -1), (pos + 64, "q", tail),
             (pos + 72, "q", start), (pos + 80, "q", 0), (sparse, "i", 1), (sparse + 4, "i", 0),

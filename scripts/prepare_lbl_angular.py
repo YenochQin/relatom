@@ -21,9 +21,9 @@ from basis_reuse import (
     match_descriptors,
     require,
 )
-from spin_angular_compare import Dataset, orbitals
+from spin_angular_compare import ANGULAR_CONVENTION, ANGULAR_CUTOFF, Dataset, orbitals
 
-CUTOFF = 1.0e-10
+CUTOFF = ANGULAR_CUTOFF
 RECORD = struct.Struct("<iiid")
 HEADER = struct.Struct("<8s64s5id")
 
@@ -102,8 +102,9 @@ def source_identity(dataset: Dataset, source: Basis) -> tuple[int, dict[Path, st
         require(label == expected, "source MCP symmetry differs from descriptor")
     # ANG-CSFS embeds the basis, cutoff, interaction flags and shard identity.
     # Bind both reads to the same complete byte stream, including generation.
-    require(not any(dataset.cutoffs), "source uses ICCUT")
     shard = dataset.shards[0]
+    require(shard.angular_convention == ANGULAR_CONVENTION, "unexpected angular convention")
+    require(not any(shard.cutoffs), "source uses ICCUT")
     require(shard.cutoff_bits == struct.unpack("<Q", struct.pack("<d", CUTOFF))[0], "unexpected angular cutoff")
     return shard.radix, {path: digest(path) for path in dataset.paths}
 
@@ -243,6 +244,7 @@ def prepare(args: argparse.Namespace) -> None:
                     "match": match,
                     "source_files": {str(p.relative_to(args.source_output)): v for p, v in checksums.items()},
                     "orbital_index_radix": radix,
+                    "angular_convention": ANGULAR_CONVENTION,
                     "angular_coefficient_cutoff": CUTOFF,
                 },
                 indent=2,

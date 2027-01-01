@@ -10,7 +10,8 @@ contains
         total_angular_rank,q_projection_1,q_projection_2,q_projection_3,wa_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, tenth, two, angular_tolerance
+        use numeric_constants,          only: zero, tenth, two
+        use angular_screening, only: small_angular_term
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
         use jj_wa_matrix_element_high_j, only: evaluate_high_j_wa
         use quasispin_projection_selection, only: allows_quasispin_projection
@@ -74,14 +75,14 @@ contains
             call evaluate_quasispin_cg_rank_half(ket_shell_values(1),ket_shell_values(3),q_projection_3, &
                 & intermediate_shell_values(1), &
                 intermediate_shell_values(3),a_matrix_element_term)
-            if(abs(a_matrix_element_term) < angular_tolerance) cycle
+            if(small_angular_term(a_matrix_element_term)) cycle
             call evaluate_jj_reduced_cfp(ket_shell_codes(3),intermediate_shell_codes(1),intermediate_shell_codes(7), &
                 intermediate_shell_codes(6),ket_shell_codes(1),ket_shell_codes(7),ket_shell_codes(6),reduced_cfp)
-            if(abs(reduced_cfp) < angular_tolerance) cycle
+            if(small_angular_term(reduced_cfp)) cycle
             a_matrix_element_term=a_matrix_element_term*reduced_cfp
             call evaluate_jj_w(bra_shell_codes,bra_shell_values,intermediate_shell_codes,intermediate_shell_values, &
                 w_angular_rank,q_projection_1,q_projection_2,w_matrix_element)
-            if(abs(w_matrix_element) < angular_tolerance) cycle
+            if(small_angular_term(w_matrix_element)) cycle
             a_matrix_element_term=a_matrix_element_term*w_matrix_element
             call wigner_6j_value(two_w_rank,bra_shell_codes(3),two_total_rank,ket_shell_codes(6),bra_shell_codes(6), &
                 intermediate_shell_codes(6),0,six_j_value)

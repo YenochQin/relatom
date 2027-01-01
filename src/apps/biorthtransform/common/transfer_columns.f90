@@ -16,7 +16,7 @@ contains
         read(stream,pos=payload+4_int64*(first-1),iostat=status) bra
         if (status == 0) read(stream,pos=payload+column+4_int64*(first-1),iostat=status) ket
         if (status == 0) read(stream,pos=payload+2*column+8_int64*(first-1),iostat=status) weights
-        if (status /= 0) call fail_file_io("Read BIO-COLS window",status,"Truncated payload")
+        if (status /= 0) call fail_file_io("Read BIO-COL2 window",status,"Truncated payload")
     end subroutine
 
     subroutine finish_columns(stream,payload,records)
@@ -24,6 +24,6 @@ contains
         integer(int64), intent(in) :: payload,records
         integer :: status
         read(stream,pos=payload+16_int64*records,iostat=status)
-        if (status/=0) call fail_file_io("Position BIO-COLS group",status,"Truncated payload")
+        if (status/=0) call fail_file_io("Position BIO-COL2 group",status,"Truncated payload")
     end subroutine
 end module transfer_columns

@@ -6,6 +6,7 @@ module rci_restart_records
     use binary_stream_codec, only: check_native_input
     use input_error_handling, only: abort_input, fail_input_io
     use rci_matrix_file_position, only: reset_rci_position, mark_rci_block, rci_block_start
+    use angular_screening, only: ci_identity
     use csf_descriptor_reader, only: loaded_csf_basis_id
     implicit none (type, external)
 
@@ -15,7 +16,7 @@ module rci_restart_records
     public :: seal_restart, publish_restart, restart_header_path
     public :: write_matrix_header, write_matrix_row, read_matrix_header, read_matrix_row
 
-    character(8), parameter :: serial_signature = "RCI-SERL", mpi_signature = "RCI-DIST"
+    character(8), parameter :: serial_signature = "RCI-SER3", mpi_signature = "RCI-MPI3"
     character(*), parameter :: digest_digits = "0123456789abcdef"
 
     ! A cold matrix is private until every local row and the final read pass
@@ -25,6 +26,15 @@ module rci_restart_records
     logical, save :: distributed = .false.
     integer, save :: warm_unit = -1
     logical, public, protected :: restart_written = .false.
+
+    abstract interface
+        subroutine verify_restart_set(run_id, cutoff)
+            import int64
+            implicit none (type, external)
+            integer(int64), intent(in) :: run_id(2)
+            integer, intent(in) :: cutoff
+        end subroutine
+    end interface
 contains
 
     subroutine open_rci_restart_file(unit, path, is_restart, mpi, abort_handler)
@@ -107,6 +117,7 @@ contains
         call matrix%append(loaded_csf_basis_id)
         call matrix%append([electron_count,csf_count,orbital_count,symmetry_block_count,self_energy_max_principal_n])
         call matrix%append(file_run_id)
+        call matrix%append(ci_identity)
         call matrix%append([nuclear_charge,nuclear_mass_in_electron_masses])
         call matrix%append(nuclear_model_parameter_count)
         call matrix%append(nuclear_model_parameters(:nuclear_model_parameter_count))
@@ -184,7 +195,7 @@ contains
     end subroutine
 
     ! Validate the descriptor identity, then restore nuclear and orbital data.
-    subroutine read_rci_restart_header(unit, abort_handler, run_id)
+    subroutine read_rci_restart_header(unit, abort_handler, run_id, verify_set)
         use grasp_parameters, only: max_radial_points, radial_workspace_capacity
         use qed_orbital_cutoffs, only: self_energy_max_principal_n
         use hamiltonian_correction_flags, only: estimate_self_energy, include_normal_mass_shift, include_specific_mass_shift, &
@@ -206,29 +217,40 @@ contains
         integer, intent(in) :: unit
         procedure(abort_input), optional :: abort_handler
 
+        procedure(verify_restart_set), optional :: verify_set
         integer(int64), optional, intent(out) :: run_id(2)
+        integer(int64) :: rules(size(ci_identity))
+        integer :: saved_cutoff, saved_electrons
         integer(int64) :: file_run_id(2)
         integer(int32) :: flags(5)
         integer :: status, file_csfs, file_orbitals, file_blocks, padded_points, orbital, last_point
         character(len(loaded_csf_basis_id)) :: file_basis_id
         character(16) :: orbital_label
 
-        read(unit,iostat=status) file_basis_id,left_electron_count,file_csfs,file_orbitals,file_blocks, &
-            self_energy_max_principal_n,file_run_id
+        read(unit,iostat=status) file_basis_id,saved_electrons,file_csfs,file_orbitals,file_blocks, &
+            saved_cutoff,file_run_id
         if (status /= 0) call fail_input_io(status,unit,"RCI restart basis identity",abort_handler)
-        if (left_electron_count /= electron_count .or. file_csfs /= csf_count .or. file_orbitals /= orbital_count .or. &
+        if (saved_electrons /= electron_count .or. file_csfs /= csf_count .or. file_orbitals /= orbital_count .or. &
             file_blocks /= symmetry_block_count) &
             call fail_input_io(0, unit, "RCI restart basis counts differ from the current basis", abort_handler)
         if (verify(file_basis_id, digest_digits) /= 0) &
             call fail_input_io(0, unit, "RCI restart has an invalid CSF basis digest", abort_handler)
         if (file_basis_id /= loaded_csf_basis_id) &
             call fail_input_io(0, unit, "RCI restart basis digest differs from the current CSF basis", abort_handler)
-        if (self_energy_max_principal_n < -1 .or. self_energy_max_principal_n > 8) &
+        if (saved_cutoff < -1 .or. saved_cutoff > 8) &
             call fail_input_io(0, unit, "RCI restart invalid self-energy cutoff", abort_handler)
-        estimate_self_energy = self_energy_max_principal_n >= 0
         if (present(run_id) .neqv. any(file_run_id /= 0_int64)) &
             call fail_input_io(0, unit, "RCI restart serial/MPI run identity mismatch", abort_handler)
+        read(unit,iostat=status) rules
+        if (status /= 0) call fail_input_io(status,unit,"RCI restart numerical identity",abort_handler)
+        if (any(rules /= ci_identity)) &
+            call fail_input_io(0,unit,"RCI restart numerical identity mismatch; cold run required",abort_handler)
+        ! MPI must agree before any rank restores physical state or scans rows.
+        if (present(verify_set)) call verify_set(file_run_id,saved_cutoff)
         if (present(run_id)) run_id = file_run_id
+        left_electron_count = saved_electrons
+        self_energy_max_principal_n = saved_cutoff
+        estimate_self_energy = saved_cutoff >= 0
 
         read(unit,iostat=status) nuclear_charge,nuclear_mass_in_electron_masses
         if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear charge and mass",abort_handler)

@@ -14,7 +14,8 @@ contains
         bra_integral_shell_2,ket_integral_shell_1,ket_integral_shell_2,output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: keep_angular_term, keep_angular_weight, small_angular_term
         use csf_pair_angular_state,             only: bra_occupations, peel_orbital_indices, peel_orbital_count
         use orbital_csf_basis,           only: orbital_kappa
         use jj_tensor_coupling_tables, only: ket_shell_values_1, ket_shell_values_2, bra_shell_values_1, bra_shell_values_2, &
@@ -108,7 +109,7 @@ contains
                 call coulomb_angular_factor_value(abs_kappa_2,abs_kappa_1,abs_kappa_1,abs_kappa_1,ket_shell_codes_2(5), &
                     & ket_shell_codes_1(5), &
                     ket_shell_codes_1(5),ket_shell_codes_1(5),multipole_rank,coulomb_angular_factor)
-                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(small_angular_term(coulomb_angular_factor)) cycle
                 coulomb_angular_factor=-coulomb_angular_factor
             end if
 
@@ -125,7 +126,7 @@ contains
                     & ket_shell_codes_2, &
                     ket_shell_codes_1,ket_shell_values_2,ket_shell_values_1,coupled_rank,  &
                     q_projection_1,q_projection_2,q_projection_3,q_projection_4,coupled_term)
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 call wigner_6j_value(two_orbital_j(2),two_orbital_j(1),multipole_rank*2,two_orbital_j(1),two_orbital_j(1), &
                     coupled_rank*2,0,six_j_value)
                 coupled_term=coupled_term*six_j_value*sqrt(real(two_coupled_rank_plus_one, kind=real64))
@@ -134,7 +135,7 @@ contains
                 angular_sum=angular_sum+coupled_term
             end do
             angular_sum=angular_sum*recoupling_factor
-            if(abs(angular_sum) < angular_tolerance) cycle
+            if(small_angular_term(angular_sum)) cycle
             subshell_order_sign = 1
             phase_sum=bra_shell_codes_1(5)*bra_shell_codes_1(4)+bra_shell_codes_2(5)*bra_shell_codes_2(4)- &
                 ket_shell_codes_1(5)*ket_shell_codes_1(4)-ket_shell_codes_2(5)*ket_shell_codes_2(4)
@@ -157,9 +158,9 @@ contains
                 if(((multipole_rank-first_direct_nu)/2)*2 == (multipole_rank-first_direct_nu)) then
                     call calculate_breit_radial_integral_coefficients(breit_factors, integral_orbitals, &
                         two_kappas, multipole_rank, multipole_rank, 2, 1)
-                    if(abs(breit_factors(1)) > angular_tolerance) then
+                    if(keep_angular_term(breit_factors(1))) then
                         angular_coefficient=-breit_factors(1)*angular_sum
-                        if(abs(angular_coefficient) > angular_tolerance)                                &
+                        if(keep_angular_weight(angular_coefficient))                                &
                             call put_breit(terms,multipole_rank, &
                                 & integral_orbitals(1),integral_orbitals(3), &
                             integral_orbitals(2),integral_orbitals(4),3,angular_coefficient)

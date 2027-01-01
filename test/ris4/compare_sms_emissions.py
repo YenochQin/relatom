@@ -11,7 +11,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from struct import Struct
 
-HEADER = Struct("<8s64s4idq")
+HEADER = Struct("<8s64s4id32sq")
+RULES = Struct("<2q2d").pack(2, 15, 0.0, 1e-12)
 FOOTER = Struct("<3q")
 CACHE_TERM = Struct("<2iQ4i")
 TRACE_TERM = Struct("<6iQ")
@@ -42,9 +43,9 @@ def compare_emissions(reference: Path, directory: Path, ranks: int) -> int:
     if length < HEADER.size + FOOTER.size:
         raise ValueError(f"{reference}: incomplete cache")
     with reference.open("rb") as cache, ExitStack() as stack:
-        magic, _, op, csfs, orbitals, radix, _, footer = HEADER.unpack(cache.read(HEADER.size))
-        if (magic, op, footer) != (b"ISO-2ANG", 2, length - FOOTER.size):
-            raise ValueError(f"{reference}: expected a little-endian ISO-2ANG cache")
+        magic, _, op, csfs, orbitals, radix, cutoff, rules, footer = HEADER.unpack(cache.read(HEADER.size))
+        if (magic, op, cutoff, rules, footer) != (b"ISO-2AN2", 2, 1e-10, RULES, length - FOOTER.size):
+            raise ValueError(f"{reference}: expected a little-endian ISO-2AN2 cache")
         cache.seek(-FOOTER.size, 2)
         pairs, terms, size = FOOTER.unpack(cache.read(FOOTER.size))
         if size != length or length != HEADER.size + terms * CACHE_TERM.size + FOOTER.size:

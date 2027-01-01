@@ -10,7 +10,8 @@ contains
         angular_coefficient)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, tenth, half, angular_tolerance
+        use numeric_constants,          only: zero, tenth, half
+        use angular_screening, only: small_angular_term
         use csf_pair_angular_state,             only: bra_occupations, peel_orbital_indices
         use orbital_csf_basis,           only: orbital_kappa
         use jj_tensor_coupling_tables, only: ket_shell_values_1, ket_shell_values_2, bra_shell_values_1, bra_shell_values_2, &
@@ -54,16 +55,16 @@ contains
         if(bra_shell_codes_2(4) /= (ket_shell_codes_2(4)+occupation_change_2)) return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_1(1),ket_shell_values_1(3),q_projection_1,bra_shell_values_1(1), &
             bra_shell_values_1(3),first_cg_factor)
-        if(abs(first_cg_factor) < angular_tolerance) return
+        if(small_angular_term(first_cg_factor)) return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_2(1),ket_shell_values_2(3),q_projection_2,bra_shell_values_2(1), &
             bra_shell_values_2(3),second_cg_factor)
-        if(abs(second_cg_factor) < angular_tolerance) return
+        if(small_angular_term(second_cg_factor)) return
         call evaluate_jj_reduced_cfp(bra_shell_codes_1(3),bra_shell_codes_1(1),bra_shell_codes_1(7),bra_shell_codes_1(6), &
             ket_shell_codes_1(1),ket_shell_codes_1(7),ket_shell_codes_1(6),first_reduced_cfp)
-        if(abs(first_reduced_cfp) < angular_tolerance) return
+        if(small_angular_term(first_reduced_cfp)) return
         call evaluate_jj_reduced_cfp(bra_shell_codes_2(3),bra_shell_codes_2(1),bra_shell_codes_2(7),bra_shell_codes_2(6), &
             ket_shell_codes_2(1),ket_shell_codes_2(7),ket_shell_codes_2(6),second_reduced_cfp)
-        if(abs(second_reduced_cfp) < angular_tolerance) return
+        if(small_angular_term(second_reduced_cfp)) return
         subshell_matrix_element=first_reduced_cfp*second_reduced_cfp*first_cg_factor*second_cg_factor
         call recouple_one_electron_two_subshells(active_shell_count,first_shell_position,last_shell_position,two_first_orbital_j, &
             two_last_orbital_j,tensor_rank,1,coupling_allowed,recoupling_factor)

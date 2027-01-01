@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def compact_fixture() -> bytes:
-    """The original k=1, 128-record segments and 215-radix writer at a341cc5b."""
+    """Use the layout at a341cc5b with the current Final angular cutoff."""
     big = float(2**55)
     small = (215 + 1) * (215**2 + 1)
     start = 184 + 88
@@ -27,7 +27,7 @@ def compact_fixture() -> bytes:
     end = start + len(data)
     header = struct.pack(
         "<8s64s8i8qd2i", b"ANG-CSFS", b"a" * 64, 184, 88, 128, 101, 0, 1, 215, 1,
-        1, 1, 5, 2, 2, 0, 184, end, 1e-10, 0, 1,
+        1, 1, 5, 2, 2, 0, 184, end, 1e-12, 0, 2,
     )
     block = struct.pack("<2i10q", 0, 1, 5, 0, 5, 5, 2, 2051, start, start + len(columns), end - len(dictionary), end)
     return header + block + data + struct.pack("<2q8s", end + 24, 1, b"ANG-DONE")

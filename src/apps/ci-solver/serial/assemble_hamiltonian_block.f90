@@ -34,7 +34,8 @@ contains
         use radial_wavefunctions, only: max_orbitals
         use distributed_slater_integrals, only: local_slater_integral_values, rk_local_count
         use rci_prerun_settings, only: prerun_one_body_weight_cutoff, prerun_two_body_weight_cutoff, prerun_stage, prerun_csf_count
-        use rci_matrix_reuse, only: rci_element_cutoff, reuse_block, open_reuse_block, load_reuse_row, &
+        use angular_screening, only: hamiltonian_element_cutoff, ci_angular_cutoff, require_finite
+        use rci_matrix_reuse, only: reuse_block, open_reuse_block, load_reuse_row, &
             take_reused_element, finish_reuse_block
         use ci_restart_units, only: restart_matrix_unit
         use rci_restart_records, only: write_matrix_row
@@ -204,7 +205,9 @@ contains
                             do bra_orbital_index = 1,orbital_count
                                 diagonal_integral_orbital_index = bra_orbital_index
                                 one_body_angular_coefficient = shell_coefficients(bra_orbital_index)
-                                if (abs (one_body_angular_coefficient) > rci_element_cutoff) then
+                                call require_finite(one_body_angular_coefficient, "CI T", &
+                                    symmetry_block_index, bra_csf_index, ket_csf_index)
+                                if (abs (one_body_angular_coefficient) > ci_angular_cutoff) then
                                     coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count + 1
                                     call one_electron_integral (diagonal_integral_orbital_index, &
                                         & diagonal_integral_orbital_index, radial_integral_value)
@@ -224,7 +227,9 @@ contains
                             end do
                         else
                             one_body_angular_coefficient = shell_coefficients(1)
-                            if (abs (one_body_angular_coefficient) > rci_element_cutoff) then
+                            call require_finite(one_body_angular_coefficient, "CI T", &
+                                symmetry_block_index, bra_csf_index, ket_csf_index)
+                            if (abs (one_body_angular_coefficient) > ci_angular_cutoff) then
                                 coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count + 1
                                 call one_electron_integral (bra_orbital_index, ket_orbital_index, radial_integral_value)
                                 matrix_element = matrix_element + radial_integral_value*one_body_angular_coefficient
@@ -250,7 +255,9 @@ contains
                         & include_closed_shell_terms, 1)
                     do angular_coefficient_index = 1, angular_coefficient_count
                         coulomb_angular_coefficient = angular_coefficients(angular_coefficient_index)
-                        if (abs (coulomb_angular_coefficient) > rci_element_cutoff) then
+                        call require_finite(coulomb_angular_coefficient, "CI V", &
+                            symmetry_block_index, bra_csf_index, ket_csf_index)
+                        if (abs (coulomb_angular_coefficient) > ci_angular_cutoff) then
                             coulomb_two_body_coefficient_count = coulomb_two_body_coefficient_count + 1
                             if (include_specific_mass_shift) then
                                 if (angular_coefficient_labels(5,angular_coefficient_index) == 1) then
@@ -282,7 +289,9 @@ contains
                     call calculate_two_electron_angular_coefficients (bra_csf_index, ket_csf_index, &
                         & accumulate_closed_shell_breit, 1, 2)
                     do angular_coefficient_index = 1, angular_coefficient_count
-                        if (abs(angular_coefficients(angular_coefficient_index)) > rci_element_cutoff) then
+                        call require_finite(angular_coefficients(angular_coefficient_index), "CI Breit", &
+                            symmetry_block_index, bra_csf_index, ket_csf_index)
+                        if (abs(angular_coefficients(angular_coefficient_index)) > ci_angular_cutoff) then
                             breit_coefficient_count = breit_coefficient_count + 1
                             breit_integral_type = abs (angular_coefficient_labels(6,angular_coefficient_index))
                             if (breit_integral_type == 1) then
@@ -329,13 +338,16 @@ contains
                                 !    A negative type label marks a closed-shell Breit contribution.
                                 closed_shell_contribution_count = closed_shell_contribution_count + 1
                                 closed_shell_breit_shift = closed_shell_breit_shift + breit_contribution
+                                call require_finite(closed_shell_breit_shift, "CI closed-shell Breit", &
+                                    symmetry_block_index, bra_csf_index, ket_csf_index)
                             end if
                         end if
                     end do
                     ! The closed-shell Breit shift is common to all diagonal entries.
                 end if
                 ! Store the diagonal and off-diagonal elements above the magnitude cutoff.
-                if ( (ket_csf_index == bra_csf_index) .or. (abs(matrix_element) > rci_element_cutoff) ) then
+                call require_finite(matrix_element, "CI matrix", symmetry_block_index, bra_csf_index, ket_csf_index)
+                if (ket_csf_index == bra_csf_index .or. abs(matrix_element) > hamiltonian_element_cutoff) then
                     stored_row_element_count       = stored_row_element_count + 1
                     hamiltonian_values(stored_row_element_count)  = matrix_element
                     matrix_partner_indices(stored_row_element_count) = ket_csf_index
@@ -346,6 +358,8 @@ contains
             if (estimate_self_energy .and. .not. reuse_row) hamiltonian_values(stored_row_element_count) = &
                 & hamiltonian_values(stored_row_element_count) + csf_self_energies(bra_csf_index)
             ! Write the completed sparse row to the restart file.
+            call require_finite(hamiltonian_values(stored_row_element_count), "CI diagonal", &
+                symmetry_block_index, bra_csf_index, bra_csf_index)
             call write_matrix_row(restart_matrix_unit, symmetry_block_index, bra_csf_index, stored_row_element_count, &
                 closed_shell_breit_shift, hamiltonian_values, matrix_partner_indices)
             ! Accumulate the diagonal before adding the closed-shell Breit shift.
@@ -368,7 +382,7 @@ contains
 
         ! Save the per-block integral and coefficient counts for the CI summary.
 
-        block_matrix_element_cutoff = rci_element_cutoff
+        block_matrix_element_cutoff = hamiltonian_element_cutoff
         block_coulomb_one_body_integral_count = coulomb_integral_count
         block_coulomb_one_body_coefficient_count = coulomb_one_body_coefficient_count
         block_slater_integral_count = rk_local_count(size(local_slater_integral_values), mpi_rank, mpi_process_count)

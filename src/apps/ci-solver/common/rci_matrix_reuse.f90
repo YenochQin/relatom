@@ -1,5 +1,6 @@
 ! Read the common principal submatrix of a completed full fixed-orbital RCI calculation.
 module rci_matrix_reuse
+    use angular_screening, only: hamiltonian_element_cutoff, ci_identity
     use application_config, only: cfg_text, cfg_flag
     use input_error_handling, only: fail_file_io
     use binary_stream_writer, only: stream_writer, require_stream
@@ -19,7 +20,6 @@ module rci_matrix_reuse
     public :: read_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
     public :: open_reuse_block, load_reuse_row, take_reused_element, finish_reuse_block, reuse_block
     public :: record_reuse_self_energy
-    real(real64), parameter, public :: rci_element_cutoff = 1.0e-12_real64
 
     type :: matrix_entry
         integer(int32) :: column
@@ -102,7 +102,7 @@ contains
         type(stream_writer) :: output
         integer :: block,status
         character(64) :: digest,settings_digest,mixing_digest
-        character(96) :: layout,tolerances
+        character(96) :: layout,tolerances,rules_hex
         character(:), allocatable :: signature
         character, parameter :: nl = new_line("a")
         source_written = .false.
@@ -113,14 +113,15 @@ contains
             if (file_sha256(mixing_path//c_null_char,mixing_digest) /= 0) &
                 call fail_file_io("Hash CI mixing stream",1,mixing_path)
         end if
-        signature = "GRASP-RCI-DC-2"
+        signature = "GRASP-RCI-DC-3"
         if (correction_flags /= 0) then
             if (.not.all(recorded .and. self_energy_ready)) call fail_file_io("Incomplete RCI correction metadata",1,path)
-            signature = "GRASP-RCI-CORR-2"
+            signature = "GRASP-RCI-CORR-3"
             call output%open_staged(path//".settings")
-            call output%append("GRCIOPS1")
+            call output%append("GRCIOPS2")
             call output%append(loaded_csf_basis_id)
             call output%append(generation)
+            call output%append(ci_identity)
             call output%append([correction_flags,principal_cutoff,size(full_shells,1),size(full_shells,2)])
             do block=1,size(recorded)
                 call output%append(full_shells(:,block))
@@ -135,10 +136,12 @@ contains
         ! Publish the ASCII receipt last. Its hashes bind the published files,
         ! including the exact rank-local restart and the rank-zero mixing pass.
         write(layout,'(3(i0,1x))',iostat=status) rank,ranks,generation
-        if (status == 0) write(tolerances,'(2(es25.17e3,1x))',iostat=status) rci_element_cutoff,working_tolerance
+        if (status == 0) write(tolerances,'(2(es25.17e3,1x))',iostat=status) hamiltonian_element_cutoff,working_tolerance
+        if (status == 0) write(rules_hex,'(6z16.16)',iostat=status) ci_identity
         if (status /= 0) call fail_file_io("Format RCI receipt",status,path)
         call output%open_staged(path//".source")
         call output%append(signature//nl//loaded_csf_basis_id//nl//trim(layout)//nl//trim(tolerances)//nl//digest//nl)
+        call output%append(rules_hex//nl)
         if (correction_flags /= 0) call output%append(settings_digest//nl)
         if (rank == 0) call output%append(mixing_digest//nl)
         call output%append("complete"//nl)
@@ -174,9 +177,9 @@ contains
         end if
     end subroutine
 
-    function read_block_header(path, index, size, cache) result(reason)
+    function read_block_header(path, index, order, cache) result(reason)
         character(*), intent(in) :: path
-        integer, intent(in) :: index, size
+        integer, intent(in) :: index, order
         type(reuse_block), intent(inout) :: cache
         character(:), allocatable :: reason
         character(8) :: magic
@@ -185,7 +188,8 @@ contains
         integer(int32) :: dimensions(2), options(2)
         integer(int8) :: expected_shells(orbital_count)
         real(real64) :: expected_self_energy(orbital_count)
-        integer(int64) :: bytes, payload_bytes
+        integer(int64) :: bytes, payload_bytes, rules(size(ci_identity))
+        character(64) :: source_id
         real(real64) :: cutoff, accuracy
 
         reason = "missing or damaged matrix package"
@@ -195,11 +199,19 @@ contains
         read(unit,iostat=status) magic, basis_id, expected_header, cutoff, accuracy, dimensions
         if (status /= 0) return
         reason = "target basis, block or matrix format differs"
-        if (loaded_csf_basis_id /= basis_id .or. any(dimensions /= [index,size])) return
-        if (magic /= merge("GRCISUB2","GRCISUB1",correction_flags /= 0)) then
+        if (loaded_csf_basis_id /= basis_id .or. any(dimensions /= [index,order])) return
+        if (magic /= "GRCISUB3" .and. magic /= "GRCISUB4") then
+            reason = "unsupported matrix package version"
+            return
+        end if
+        if (magic /= merge("GRCISUB4","GRCISUB3",correction_flags /= 0)) then
             reason = "source and target Hamiltonian corrections differ"
             return
         end if
+        reason = "invalid source or numerical identity"
+        read(unit,iostat=status) rules, source_id
+        if (status /= 0) return
+        if (any(rules /= ci_identity) .or. verify(source_id,"0123456789abcdef") /= 0) return
         if (correction_flags /= 0) then
             reason = "incomplete source correction settings"
             read(unit,iostat=status) options, expected_shells, expected_self_energy
@@ -210,19 +222,19 @@ contains
             if (options(2) /= principal_cutoff) return
         end if
         reason = "target radial orbitals, grid, nuclear model or numerical settings differ"
-        if (expected_header /= header_digest .or. transfer(cutoff,0_int64) /= transfer(rci_element_cutoff,0_int64) .or. &
+        if (expected_header /= header_digest .or. transfer(cutoff,0_int64) /= transfer(hamiltonian_element_cutoff,0_int64) .or. &
             transfer(accuracy,0_int64) /= transfer(working_tolerance,0_int64)) return
         reason = "invalid matrix row directory"
-        allocate(cache%common(size),cache%offsets(0:size),stat=status)
+        allocate(cache%common(order),cache%offsets(0:order),stat=status)
         if (status /= 0) return
         read(unit,iostat=status) cache%common, cache%offsets
         if (status /= 0) return
         inquire(unit=unit,pos=cache%data_position,size=bytes)
         payload_bytes = bytes-cache%data_position+1
         if (any(cache%common /= 0 .and. cache%common /= 1)) return
-        if (cache%offsets(0) /= 0 .or. cache%offsets(size) /= payload_bytes/12 .or. mod(payload_bytes,12_int64) /= 0) return
-        if (any(cache%offsets(1:) < cache%offsets(:size-1))) return
-        if (any((cache%offsets(1:) > cache%offsets(:size-1)) .neqv. (cache%common == 1))) return
+        if (cache%offsets(0) /= 0 .or. cache%offsets(order) /= payload_bytes/12 .or. mod(payload_bytes,12_int64) /= 0) return
+        if (any(cache%offsets(1:) < cache%offsets(:order-1))) return
+        if (any((cache%offsets(1:) > cache%offsets(:order-1)) .neqv. (cache%common == 1))) return
         if (.not. any(cache%common == 1)) then
             reason = "no common CSF rows"
             return

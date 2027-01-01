@@ -447,6 +447,8 @@ def capture(specification: Path, output: Path) -> dict[str, Any]:
             filesystem_path = mode.get("run_directory")
             mode_records[name] = {
                 "layout": layout,
+                "angular_convention": dataset.shards[0].angular_convention,
+                "angular_cutoff_bits": f"{dataset.shards[0].cutoff_bits:016x}",
                 "target": target,
                 "ranks": mode.get("ranks", 1),
                 "mpi_launcher": mode.get("mpi_launcher_identity"),

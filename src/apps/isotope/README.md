@@ -20,9 +20,9 @@ write `name.mcdhf.isotope-shift` for MCDHF or `name.ci.isotope-shift` for CI.
 These per-state reports are the inputs to [isotope-line-shift](#isotope-line-shift). The optional
 `name.isotope.one-body.angular.cache` and `name.isotope.two-body.angular.cache`
 can be reused across mixing vectors and field models on the same ordered CSF basis.
-Both programs check only these two names. The [ISO-1ANG and ISO-2ANG streams](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)
+Both programs check only these two names. The [ISO-1AN2 and ISO-2AN2 streams](../../../docs/implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)
 use fixed-width little-endian fields without Fortran record markers. Serial and MPI
-runs can exchange files across rank counts. Regenerate earlier caches from the original inputs. The header is 104 bytes.
+runs can exchange files across rank counts. Regenerate earlier caches from the original inputs. The 136-byte header includes the 32-byte Final angular identity in addition to the property cutoff.
 One-body pairs are stored in columns and empty pairs are omitted. For missing or incompatible caches the program asks whether
 to save the recomputed coefficients. Each file is replaced independently after
 a successful write.
@@ -126,8 +126,8 @@ The linear-dependence discrepancy is reported as `NaN` when its normalization de
 | [`read_field_shift_factors_mpi.f90`](mpi/read_field_shift_factors_mpi.f90) | 按列所属逻辑组取缓存的一体角系数，以对应轨道积分组装局部的 $\rho(0)$、NMS 和径向矩贡献。 |
 | [`read_seltzer_field_shift_factors.f90`](common/read_seltzer_field_shift_factors.f90) | 复用缓存一体角系数并同时重建每个 CSF 对的径向密度剖面，收缩到能级后交给拟合。 |
 | [`read_seltzer_field_shift_factors_mpi.f90`](mpi/read_seltzer_field_shift_factors_mpi.f90) | 按列所属逻辑组筛选缓存条目，重建本地一体矩阵元和近核密度剖面，按态累加等待归约。 |
-| [`read_specific_mass_shift.f90`](common/read_specific_mass_shift.f90) | 顺序读取 ISO-2ANG 的角项并调用共用 SMS 收缩例程。 |
-| [`read_specific_mass_shift_mpi.f90`](mpi/read_specific_mass_shift_mpi.f90) | 扫描 ISO-2ANG，仅将所属列的角项交给共用 SMS 收缩例程。 |
+| [`read_specific_mass_shift.f90`](common/read_specific_mass_shift.f90) | 顺序读取 ISO-2AN2 的角项并调用共用 SMS 收缩例程。 |
+| [`read_specific_mass_shift_mpi.f90`](mpi/read_specific_mass_shift_mpi.f90) | 扫描 ISO-2AN2，仅将所属列的角项交给共用 SMS 收缩例程。 |
 
 #### 支持例程
 

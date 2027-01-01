@@ -23,6 +23,7 @@ def replace_i32(raw: bytes, offset: int, value: int) -> bytes:
 def directories(raw: bytes) -> list[tuple[int, int, list[tuple[int, int]]]]:
     """Locate every block and group without reading a Fortran object."""
     assert raw[:8] == b"TRN--ANG" and struct.unpack_from("<i", raw, 8)[0] == 2
+    assert struct.unpack_from("<i", raw, 12) == (2,)
     orbitals, ni, nf = struct.unpack_from("<3i", raw, 20)
     pos = 192 + 16 * orbitals + 12 * (ni + nf)
     blocks = []
@@ -51,6 +52,8 @@ def corruptions(raw: bytes) -> Iterator[tuple[str, bytes]]:
         ("orbital n", 192), ("orbital kappa", 196), ("initial map", 200), ("final map", 204),
     ):
         yield field, raw[:offset] + bytes([raw[offset] ^ 1]) + raw[offset + 1:]
+    yield "pre-Final tensor convention", replace_i32(raw, 12, 1)
+    yield "previous internal cutoff", raw[:56] + struct.pack("<d", 1.0e-8) + raw[64:]
     side = 192 + 16 * struct.unpack_from("<i", raw, 20)[0]
     for j in (0, 4, 8):
         yield "partition", replace_i32(raw, side + j, 0)

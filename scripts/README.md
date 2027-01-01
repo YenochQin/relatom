@@ -25,7 +25,7 @@
 
 角系数文件的解析、统计和原版/候选程序对比见
 [自旋角系数解析与比较工具](../docs/implemented/design-0024-mcp-compare.md)，入口为
-[spin_angular_compare.py](spin_angular_compare.py)。只读取 `ANG-CSFS` 串行
+[spin_angular_compare.py](spin_angular_compare.py)。只读取 Final 约定 2、出口 `1e-12` 的 `ANG-CSFS` 串行
 `.spin-angular` 主文件与平铺 MPI 分片，以及 JSON 全局 rank 路径映射；不运行原子计算。
 `export` 输出原序贡献与结构/通道标记，`compare` 分别报告逐片原序和全局物理比较。
 - [verify_angular_records.py](verify_angular_records.py) 读取 `spin-angular_diag`/`spin-angular_mpi_diag` 的
@@ -36,7 +36,7 @@
   和 `sample_rmcdhf_mpi.py` 的 `/proc` 样本，分开报告应用字节、进程 I/O 计数、设备字节和页缓存。
   记录格式与各阶段约定见 [design-0037](../docs/implemented/design-0037-angular-presort-record-check.md) 和
   [design-0038](../docs/implemented/design-0038-angular-baseline-and-timing.md)。
-- [analyze_angular_windows.cpp](analyze_angular_windows.cpp) 以 C++17 流式读取规范的 `ANG-CSFS` 分片。
+- [analyze_angular_windows.cpp](analyze_angular_windows.cpp) 以 C++17 流式读取证据 0131 的旧式未分窗分片（仅历史分析）。
   一次位置扫描比较多个窗宽的局部组长、目录字节和轨道筛选的整段覆盖，可对照 MCDHF 建表日志。
   构建、独立夹具和测试机运行命令见[证据 0131](../docs/reviews/evidence-0131-angular-windowed-csc.md#4-测试机运行)。
 - [check_windowed_as6.py](check_windowed_as6.py) 对照[作业 177 清单](windowed_as6_177.json)只读核对分片统计、
@@ -297,18 +297,20 @@ end
 ## 跨基组 LBL 角系数复用
 
 同一次 `csfs-split` 的相邻层可以使用[生产入口的分层复用](../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)。
-要求全相互作用、相同进程布局、相邻描述符和上一层的 `ANG-CSFS` 分片。第一层设 `reuse = false`，下一层设 `reuse = true`。
+要求 Final 约定 2、全相互作用、相同进程布局、相邻描述符和上一层的 `ANG-CSFS` 分片。第一层设 `reuse = false`，下一层设 `reuse = true`。
 旧的 `--save-lbl-source` 和 `--lbl-reuse` 选项已移除。
 
 [离线前缀工具](prepare_lbl_angular.py) 仍可用 `rcsfs match-csfs` 对照描述符并导出前缀供诊断。
 `--source-output` 目录应包含唯一的串行主文件或完整的平铺 MPI 分片。工具核对内嵌基组摘要、
-截断、阈值和轨道基数，在导出前后比较源文件摘要。生产程序不会读取这种离线导出包。
+截断、约定、阈值和轨道基数，在导出前后比较源文件摘要。历史诊断格式 `GLBLPRE1` 保持不变，`provenance.json` 同时记录角约定和出口值。生产程序不会读取这种离线导出包。
 
 ## 固定轨道的 RCI 子矩阵复用
 
 `ci-solver` 和 `ci-solver_mpi` 可在两次固定轨道、全相互作用的 RCI 计算间复用共同 CSF 的主子矩阵。支持 Dirac–Coulomb、Breit、真空极化、正常与比质量位移，以及写入矩阵对角元的自能。源层使用 `[ci-solver]` 中的 `save_matrix_source = true`，正常完成冷启动后，每个普通 `.restart` 文件旁会出现 `.restart.source`。它记录基组、生成批次、rank 布局、筛选阈值、工作精度及分片 SHA-256。rank 0 的完成记录还绑定最终 `.cimix` 的 SHA-256。带修正的冷启动还写出 `.restart.settings`，记录各块的满壳层分类及实际逐轨道自能积分，其 SHA-256 写入完成记录。准备程序要求全部源分片及其配套文件。
 
-重启文件使用 8 字节签名（串行 `RCI-SERL`，MPI `RCI-DIST`）和无长度标记的 Stream 布局。旧分片不能作为新来源，需用新求解器冷算并重新封存。准备器核对源分片的基组、自能截止和共同运行标识。核验签名与运行标识一致后，跨作业物理头摘要统一按 `RCI-SERL` 和全零运行标识计算，允许串行与 MPI 之间准备共同矩阵。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。
+重启文件使用 8 字节签名（串行 `RCI-SER3`，MPI `RCI-MPI3`）和无长度标记的 Stream 布局。旧分片不能作为新来源，需用新求解器冷算并重新封存。准备器核对源分片的基组、自能截止、共同运行标识和 48 B Final 数值身份。核验签名与运行标识一致后，跨作业物理头摘要统一按 `RCI-SER3` 和全零运行标识计算，允许串行与 MPI 之间准备共同矩阵。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。`.source`、`.settings` 和 `GRCISUB3/4` 的[版本与字段](../docs/implemented/design-0034-cache-restart-mcp-names.md#rci-restart)须与求解器及 Rust 摘要库配套。
+
+[compare_rci_runs.py](compare_rci_runs.py) 默认要求两侧都是 N3。仅在离线迁移审计时可用 `--legacy-left` 读取左侧旧签名，报告其数值身份为空，右侧仍须通过全部 Final 检查。该选项不用于续算、封存或准备复用包。
 
 以下纯 Coulomb 串行示例从计算目录运行。两个单块算例各自已有 `case_desc.parquet`、`case_header.toml`、`case.wfn` 和 `nucleus.nml`，并选取第一根。`suite`、`tools_root` 分别指向 RelAtom 和 RelAtom Workflows 的源码目录，两个有绑定的 NPY 来自同一全池。
 
@@ -343,7 +345,7 @@ popd
 
 - **匹配与准备。** `--pool` 路径调用 Tools 的 `match_sampled_rounds` 校验两个 NPY、伴随 JSON 和实际描述符行。独立生成的基组可省略三个全池参数，程序调用 `rcsfs match-csfs` 做精确匹配。若两侧为带 `[lbl]` 的相邻拆分层，程序直接使用已验证的前缀映射。重复对称块可用 `--block 旧块=新块` 显式对应。两轮须有相同的有序 core、peel 轨道表。准备程序逐行校验源矩阵，按目标块和下三角坐标重排稀疏项，只保存两端都留用的元素。完整数据和 `provenance.json` 一起发布到新目录。[准备程序](prepare_rci_matrix.py)
 - **计算与续算。** 目标作业使用自己的实际输入。准备程序根据源头记录构造预期目标头，仅替换基组身份、块数及全相互作用的逐块行数。目标比较自己刚写出的头摘要，核对核势、光速、网格、有效径向轨道 P/Q 等记录，并核对数值阈值。每个 rank 按块分两行打印 `reused_pairs` 和 `computed_pairs`。解析时按块号和 rank 配对。普通 RCI 装配写出目标稀疏行、重新累计能量位移并求解所选根。随后可从目标的标准重启文件续算；目标冷启动同时加 `[ci-solver]` 中的 `save_matrix_source = true` 可供下一轮使用。
-- **MPI 与回退。** MPI 源在 `relatom.toml` 顶层指定 `mpi_tmp = "mpi_tmp"` 时，向 `--source-restart` 传入所有 rank 的文件，例如 `previous/mpi_tmp/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 RelAtom 的小端 `RCI-SERL` 和 `RCI-DIST` 重启文件（4 字节整数、binary64 数值）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
+- **MPI 与回退。** MPI 源在 `relatom.toml` 顶层指定 `mpi_tmp = "mpi_tmp"` 时，向 `--source-restart` 传入所有 rank 的文件，例如 `previous/mpi_tmp/*/case.rci.rank*.restart`。目标进程读取同一已发布目录，按本轮 rank 数分行。沿用 RCI 对每个显式块至少一个 CSF/rank 的要求。当前准备器支持 RelAtom 的小端 `RCI-SER3` 和 `RCI-MPI3` 重启文件（含 64 位运行标识和规则字）。源数据或索引绑定校验失败时，准备程序报错。目标包损坏、径向输入或设置不符时，目标重算相应范围。zero-first、预运行筛选和普通 restart 使用原计算路径。
 
 带修正的两轮计算使用相同的物理选项。目标先校验实际核质量、横向光子频率比例、算符、网格及径向头记录，再逐块核对满壳层掩码、自能最大主量子数及逐轨道积分。分类发生变化的块全量重算。分类相同时，Breit 块的第一个对角元仍走内核，为本轮生成独立的闭壳层位移。旧稀疏行中的对角元已经含自能，复用时保留原值；新增对角元加上本轮自能。输出中的 `reused_pairs` 统计实际跳过的候选对。
 

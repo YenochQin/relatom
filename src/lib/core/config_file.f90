@@ -6,6 +6,7 @@ module config_file
     use grasp_parameters, only: max_radial_points, max_orbitals, max_path_length
     implicit none (type, external)
     private
+    public :: report_angular_identity
     public :: argument, select_config, read_toml, usage
     character(*), parameter :: default_file = "relatom.toml"
     character(:), allocatable, protected, public :: config_path
@@ -20,6 +21,17 @@ module config_file
         end function
     end interface
 contains
+    ! Query before MPI initialization. No job files or scratch directories are opened.
+    logical function report_angular_identity() result(requested)
+        use angular_screening, only: angular_identity
+
+        requested = .false.
+        if (command_argument_count() /= 1) return
+        if (argument(1) /= "--angular-identity") return
+        write(*,'(a,4z16.16)') "ANG-CSFS ",angular_identity
+        requested = .true.
+    end function
+
     function argument(i) result(value)
         integer, intent(in) :: i
         character(:), allocatable :: value

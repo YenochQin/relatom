@@ -5,6 +5,8 @@
 `spin-angular` 按对称性块生成 Dirac–Coulomb 哈密顿量的一电子和二电子角系数及稀疏矩阵结构。
 MCDHF 在优化轨道时将这些系数与径向积分结合，组装哈密顿量。
 
+[Final 规则](../../lib/relatom_base/angular_screening.f90)先检查有限性，角贡献的中间筛选只跳过精确零。角文件按 `abs(w) > 1e-12` 保留完成的 T/V 权重。MCDHF 和[离线 LBL 准备器](../../../scripts/prepare_lbl_angular.py)逐片检查约定号 2 和出口阈值。MPI 生成器与 MCDHF（含诊断版）单独执行 `--angular-identity` 时，在 MPI 初始化前输出 `ANG-CSFS` 与四个规则字，不读取作业输入。切换到 Final 时在新目录从最早受影响层以 `reuse = false` 重新生成，不沿用旧层或 N2 实验分片。相同的出口值也可能对应不同的内部规则，见 [Plan 0038](../../../docs/plans/plan-0038-ci-isotope-restart.md#n2-final-pending)。
+
 程序读取 `name_desc.parquet` 和 `name_header.toml`，生成 `name.spin-angular`。
 同一目录可容纳不同状态。串行只生成本层，保留块内 CSF 对缓存，不接受旧版跨层选项。
 即使显式指定描述符，输出仍按配置中的 `conf` 命名。后续使用相同状态名启动 `mcdhf`。

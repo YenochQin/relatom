@@ -1,4 +1,5 @@
 program rmcdhf_mpi_main
+    use config_file, only: report_angular_identity
     use scf_job, only: job
     use scf_input, only: begin_job,open_basis,read_options,finish_job,open_summary_file,open_mixing_output
     use run_scf_iterations_mpi_interface, only: run_scf_iterations_mpi
@@ -20,6 +21,7 @@ program rmcdhf_mpi_main
     type(snapshot_session) :: snapshots
     integer :: policy_status
 
+    if (report_angular_identity()) stop
     call begin_job(run)
     call select_detail()
     trace_rank=mpi_rank

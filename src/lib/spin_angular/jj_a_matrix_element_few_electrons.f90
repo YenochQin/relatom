@@ -9,7 +9,7 @@ contains
     subroutine evaluate_jj_a_few_electrons(bra_shell_codes, ket_shell_codes, operator_q_projection_1, a_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, angular_tolerance
+        use numeric_constants,          only: zero, quasispin_tolerance
         implicit none (type, external)
 
         ! Arguments
@@ -21,7 +21,7 @@ contains
         integer      :: twice_phase_exponent, integer_norm_squared
         real(real64) :: norm_squared
         a_matrix_element=zero
-        if(operator_q_projection_1 < angular_tolerance) then
+        if(operator_q_projection_1 < quasispin_tolerance) then
             integer_norm_squared=(ket_shell_codes(6)+1)*ket_shell_codes(4)
             norm_squared=real(integer_norm_squared, kind=real64)
             a_matrix_element=sqrt(norm_squared)

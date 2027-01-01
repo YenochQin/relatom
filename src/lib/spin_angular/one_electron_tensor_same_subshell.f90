@@ -11,7 +11,8 @@ contains
         ket_shell_position,angular_coefficient)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: keep_angular_term
         use jj_tensor_coupling_tables, only: ket_shell_values_1, bra_shell_values_1, ket_shell_codes_1, bra_shell_codes_1
         use one_electron_tensor_recoupling_selection, only: select_one_electron_tensor_recoupling
         use one_electron_same_subshell_recoupling, only: recouple_one_electron_same_subshell
@@ -43,7 +44,7 @@ contains
             q_projection_2=-half
             call evaluate_jj_w(bra_shell_codes_1,bra_shell_values_1,ket_shell_codes_1,ket_shell_values_1,tensor_rank, &
                 q_projection_1,q_projection_2,w_matrix_element)
-            if(abs(w_matrix_element) > angular_tolerance) then
+            if(keep_angular_term(w_matrix_element)) then
                 call recouple_one_electron_same_subshell(active_shell_count,bra_shell_position,tensor_rank,1,coupling_allowed, &
                     & recoupling_factor)
                 angular_coefficient=w_matrix_element*recoupling_factor*sqrt(real(ket_shell_codes_1(3)+1, &

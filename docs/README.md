@@ -72,7 +72,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
-| [Plan 0038 · 固定轨道 CI 跨同位素重启](plans/plan-0038-ci-isotope-restart.md) | 设计草案。保留每个 rank 一个 .restart 分片，比较容量、首次冷算开销及与目标同位素独立冷算的逐位一致性。 |
+| [Plan 0038 · CI 跨同位素复用、MCDHF 角系数导入与单 J 共同前缀](plans/plan-0038-ci-isotope-restart.md) | [N3](plans/plan-0038-ci-isotope-restart.md#n3-identity) 已完成数值身份迁移，冻结两例 Ni I 的 Final 冷算基线。A1 未启动。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
@@ -97,6 +97,10 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0038 · N3 数值身份迁移](reviews/evidence-0164-final-numerical-identity.md) | 角缓存与 CI 新旧隔离、8 组冷算、16 次续算和工作流验证。 |
+| [Plan 0038 · Final 接入与 Ni I 回归](reviews/evidence-0163-final-angular-integration.md) | 1042 和 53 CSF 的串行及双 rank MPI 对照、逐项差异和缓存边界。 |
+| [Plan 0038 · 非对角 T 与阈值敏感项](reviews/evidence-0162-ni-transfer-screening.md) | 53 CSF 的 Ni I 数值算例。独立核对 406 个非零 T、5278 个直接单极项及下游差异。 |
+| [Plan 0038 · CI 角筛选数值对照](reviews/evidence-0161-ci-angular-screening.md) | N0 流式比较、N1 旧行为回归和 N2 五块 Ni I 的阈值、下游性质及资源差异。 |
 | [应用入口与诊断分离的阶段证据](reviews/evidence-0158-application-separation.md) | Plan 0040。Check、Release 和纯串行三组完整回归，14 组数值对照、发布边界、性能与历史失败。 |
 | [spin-angular 原生源码分离与计算复核](reviews/evidence-0157-spin-angular-native-sources.md) | [Plan 0040-1](archive/plan-0040-application-separation-completed.md#plan-0040-1)。独立入口、编译隔离、48 次端到端对照、Ni I 接口、分窗复用、性能与既有配置失败。 |
 | [spin-angular 收集器与预算接口清理](reviews/evidence-0156-spin-angular-interfaces.md) | [Plan 0040-1](archive/plan-0040-application-separation-completed.md#plan-0040-1)。16 条目标告警清零，复核完整库与生成器的接口、内存授权和固定布局逐位结果。 |
@@ -266,6 +270,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | --- | --- |
 | [Plan 0041 · 单层 relatom.toml 参数与读取规范](archive/plan-0041-relatom-toml-input.md) | 2027-01-01 结项。[输入与续算](archive/plan-0041-relatom-toml-input.md#input-acceptance)和[完整 SCF 对照](archive/plan-0041-relatom-toml-input.md#scf-acceptance)通过，保留两组非收敛对照。现行用法见[配置手册](../manual/config.md)。 |
 | [Plan 0040 · 计算入口与诊断分离实施归档](archive/plan-0040-application-separation-completed.md) | 合并 0040-1 至 0040-17 已完成的改动，保留各程序的输入约定、源码和测试入口。[S7 联合验收](archive/plan-0040-application-separation.md)于 2027-01-01 通过，见[三组回归与数值证据](reviews/evidence-0158-application-separation.md#s7-恢复验收)。 |
+| [Plan 0038 原草案 · 固定轨道 CI 跨同位素重启](archive/plan-0038-ci-isotope-restart-original.md) | 已由[现行计划](plans/plan-0038-ci-isotope-restart.md)取代，保留原格式取舍、容量敏感性和验证方法。 |
 | [Plan 0037 · RelAtom 源码目录、基础库改名与应用模块归属](archive/plan-0037-grasp-shared-module-ownership.md) | 2026-12-26 结项。9 组应用完成迁移，基础库现有 28 个模块。[实施记录](archive/plan-0037-grasp-shared-module-ownership.md#results)保留 24 个配置共 4,296 项次的跨运行核验。见[结项范围](archive/plan-0037-grasp-shared-module-ownership.md#closeout)、[依赖基线](archive/plan-0037-grasp-shared-module-ownership.md#dependencies)和[现行接口](implemented/design-0047-application-layout.md)。 |
 | [Plan 0026 · RelAtom 统一运行输出模板](archive/plan-0026-unified-runtime-output-template.md) | 2026-12-26 结项。[稳定规范](implemented/design-0046-unified-runtime-output.md)、[迁移前基线](reviews/evidence-0122-runtime-output-baseline.md)和[验收证据](reviews/evidence-0123-runtime-output-acceptance.md)。 |
 | [Plan 0036 · C 可读二进制流的公共写入基础设施与角系数迁移](archive/plan-0036-shared-binary-stream-writer.md) | 2026-12-26 结项。四阶段 12 项完成，独立提交 `b4916c8` 的 [GNU Release 验收](archive/plan-0036-shared-binary-stream-writer.md#standalone-acceptance)通过 243/243。文件布局与复用条件见[现行规范](implemented/design-0034-cache-restart-mcp-names.md)。 |
@@ -276,7 +281,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | 2026-12-29 GNU 单节点结项。Cd I AS6 性能、Zn-67 [同层恢复 3/3](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#slurm-results)和 [AS3 全算与复用求解](reviews/evidence-0132-angular-storage-closeout.md#job-214)通过。保留[厂商工具链暂缓条件](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#vendor-hold)与历史排序裁决。 |
 | [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。当时移除旧名回退，保留 `RISANG01` 格式，暂缓性能迁移。现行格式见[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。 |
 | [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。归档时的无标记流完成构建与合成验证。现行格式见[RCI 重启](implemented/design-0034-cache-restart-mcp-names.md#rci-restart)。CSR 暂缓。 |
-| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](archive/plan-0023-2-biorthogonal-angular-storage.md) | 已完成并归档。当时的 `BIO-TRAN` 分列缓存通过[两套 Zn 逐位对照和单节点恢复验收](reviews/evidence-0095-zn-biorthogonal-cols.md)，已交付 AS2 冻结包。现行格式见 [BIO-COLS](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。 |
+| [Plan 0023-2 · 双正交轨道与 CI 向量补偿变换](archive/plan-0023-2-biorthogonal-angular-storage.md) | 已完成并归档。当时的 `BIO-TRAN` 分列缓存通过[两套 Zn 逐位对照和单节点恢复验收](reviews/evidence-0095-zn-biorthogonal-cols.md)，已交付 AS2 冻结包。现行格式见 [BIO-COL2](implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。 |
 | [Plan 0018 · F2018 源码合规与可移植性收尾](archive/plan-0018-f2018-source-portability.md) | 2026-12-14 结项。修复 JJ2LSJ 续行超限，统一实数转换、文件错误处理和 SCF 状态管理，核对串行与 MPI 新旧文件互读。 |
 | [Plan 0016 · RelAtom 路径容量与长路径支持](archive/plan-0016-path-length-capacity.md) | 2026-12-13 结项。定长路径入口支持 1024 字节。[Linux 补验](archive/plan-0016-path-length-capacity.md#linux-补验)通过 154 项严格 Check 测试和 16 组告警预算核对。 |
 | [Plan 0015 · RelAtom 程序标准输出调整](archive/plan-0015-program-stdout-adjustments.md) | 2026-12-13 结项。统一 80 列终端输出、输入摘要与表格。[格式复查](archive/plan-0015-program-stdout-adjustments.md#2026-12-13-格式复查)通过 44 项定向回归，40 对结果文件逐字节一致。 |

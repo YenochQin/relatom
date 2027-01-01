@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stream-compare 1- and 4-rank RCI restart matrices and verify two CSF--MIX roots.
 
-Requires NumPy and little-endian RCI-SERL or RCI-DIST streams.
+Requires NumPy and little-endian RCI-SER3 or RCI-MPI3 streams.
 The input contract is a single J=0 even block without a closed-shell Breit shift.
 """
 
@@ -24,9 +24,16 @@ from numpy.typing import NDArray
 MIX_HEADER = struct.Struct("<8s5q64s")
 MIX_BLOCK = struct.Struct("<6q")
 MIX_LEVEL = struct.Struct("<qd")
-SERIAL_SIGNATURE = b"RCI-SERL"
-MPI_SIGNATURE = b"RCI-DIST"
+SERIAL_SIGNATURE = b"RCI-SER3"
+MPI_SIGNATURE = b"RCI-MPI3"
 RESTART_BASIS = struct.Struct("<64s5i16s")
+# Exact little-endian words shared with angular_screening and the Rust digest.
+# Angular revision, policy, intermediate and final cutoff, matrix policy and cutoff.
+MATRIX_CUTOFF = 1.0e-12
+CI_IDENTITY = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 3, MATRIX_CUTOFF)
+CI_IDENTITY_TEXT = "".join(f"{word:016X}" for word in struct.unpack("<6Q", CI_IDENTITY))
+LEGACY_SERIAL = b"RCI-SERL"
+LEGACY_MPI = b"RCI-DIST"
 HAMILTONIAN_OPTIONS = struct.Struct("<diiidiii")
 BLOCK_HEADER = struct.Struct("<4i")
 ROW_HEADER = struct.Struct("<id")
@@ -96,39 +103,48 @@ class RestartRecords:
             self.file_hash.update(payload)
         return payload
 
-    def read_settings(self, blocks: int, orbitals: int) -> tuple[bytes, bytes, bytes]:
+    def read_settings(self, blocks: int, orbitals: int, *, check_finite: bool = False) -> tuple[bytes, bytes, bytes]:
         """Return the nuclear fields, options and radial data for hashing or remapping."""
-        charge_mass = self.read_exact(16)
+        def reals(count: int) -> bytes:
+            data = self.read_exact(8 * count)
+            if check_finite and not np.isfinite(np.frombuffer(data, dtype="<f8")).all():
+                self.fail("nonfinite physical setting")
+            return data
+
+        charge_mass = reals(2)
         count = self.read_exact(4)
         parameters, = COUNT.unpack(count)
         if parameters not in (0, 2):
             self.fail("invalid nuclear model parameter count")
-        nuclear = charge_mass + count + self.read_exact(8 * parameters)
+        nuclear = charge_mass + count + reals(parameters)
         count = self.read_exact(4)
         points, = COUNT.unpack(count)
         if not 0 < points <= ((1 << 26) - 8) // 8:
             self.fail("invalid radial point count")
-        nuclear += count + self.read_exact(8 * points + 4)
+        nuclear += count + reals(points) + self.read_exact(4)
         options = self.read_exact(36 + 4 * blocks)
-        _, first, *rest = struct.unpack(f"<di{blocks}iidiii", options)
-        breit, _, vacuum, normal, specific = rest[blocks:]
+        light_speed, first, *rest = struct.unpack(f"<di{blocks}iidiii", options)
+        breit, frequency, vacuum, normal, specific = rest[blocks:]
+        if check_finite and not (math.isfinite(light_speed) and math.isfinite(frequency)):
+            self.fail("nonfinite Hamiltonian option")
         if any(value not in (0, 1) for value in (first, breit, vacuum, normal, specific)):
             self.fail("invalid Hamiltonian flags")
-        radial = [self.read_exact(24 * (points + 11))]
+        radial = [reals(3 * (points + 11))]
         for _ in range(orbitals):
-            metadata = self.read_exact(28)
+            metadata = reals(3) + self.read_exact(4)
             tail, = COUNT.unpack_from(metadata, 24)
             if not 0 < tail <= points:
                 self.fail("invalid orbital extent")
-            radial.extend((metadata, self.read_exact(16 * tail)))
+            radial.extend((metadata, reals(2 * tail)))
         return nuclear, options, b"".join(radial)
 
     def read_identity(self, electrons: int, csfs: int, orbitals: int, blocks: int, basis: bytes,
-                      self_energy_cutoff: int, *, mpi: bool | None) -> bytes:
+                      self_energy_cutoff: int, *, mpi: bool | None, legacy_analysis: bool = False) -> bytes:
         signature = self.read_exact(len(SERIAL_SIGNATURE))
-        if signature not in (SERIAL_SIGNATURE, MPI_SIGNATURE):
-            self.fail("expected RCI-SERL or RCI-DIST signature, regenerate from a cold run")
-        is_mpi = signature == MPI_SIGNATURE
+        signatures = (LEGACY_SERIAL, LEGACY_MPI) if legacy_analysis else (SERIAL_SIGNATURE, MPI_SIGNATURE)
+        if signature not in signatures:
+            self.fail(f"expected {signatures!r} restart signature, regenerate from a cold run")
+        is_mpi = signature == signatures[1]
         if mpi is not None and is_mpi != mpi:
             self.fail("restart signature does not match the requested serial or MPI layout")
         payload = self.read_exact(RESTART_BASIS.size)
@@ -139,6 +155,8 @@ class RestartRecords:
             self.fail("restart self-energy cutoff differs from the expected setting")
         if any(run_id) != is_mpi:
             self.fail("run identity does not match the restart signature")
+        if not legacy_analysis and self.read_exact(len(CI_IDENTITY)) != CI_IDENTITY:
+            self.fail("incompatible CI numerical identity")
         return run_id
 
     def read_row(self, row: int) -> tuple[NDArray[np.int32], NDArray[np.float64]]:

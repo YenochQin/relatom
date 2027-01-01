@@ -36,10 +36,18 @@ def main() -> None:
             path.write_text("""program angular_cutoff
     use iso_fortran_env, only: real64
     use angular_reader, only: angular_threshold
+    use angular_screening, only: angular_convention
+    use angular_screening, only: intermediate_cutoff, emission_cutoff, ci_angular_cutoff, hamiltonian_element_cutoff
+    use numeric_constants, only: quasispin_tolerance, cg_denominator_guard, recurrence_weight_guard, occupation_bias
     use mcp_generation_options, only: angular_coefficient_cutoff
     implicit none (type, external)
+    if (angular_convention /= 2) error stop "Final convention"
     if (kind(angular_threshold) /= real64 .or. kind(angular_coefficient_cutoff) /= real64) error stop "cutoff kind"
-    if (angular_threshold /= 1.0e-10_real64 .or. angular_coefficient_cutoff /= angular_threshold) error stop "cutoff value"
+    if (angular_threshold /= 1.0e-12_real64 .or. angular_coefficient_cutoff /= angular_threshold) error stop "cutoff value"
+    if (intermediate_cutoff /= 0.0_real64 .or. emission_cutoff /= 1.0e-12_real64) error stop "Final angular cutoff"
+    if (ci_angular_cutoff /= 1.0e-12_real64 .or. hamiltonian_element_cutoff /= 1.0e-12_real64) error stop "CI cutoffs"
+    if (any([quasispin_tolerance,cg_denominator_guard,recurrence_weight_guard,occupation_bias] /= 1.0e-8_real64)) &
+        error stop "independent guards"
 end program
 """)
             binary = work / "angular_cutoff"
@@ -77,6 +85,10 @@ end program
             assert result.returncode == 0, (variant, result.stdout+result.stderr)
             print(variant + ": working-precision EPS verified")
 
+        # Current MPI jobs read mpi_tmp from TOML. f2018_cpath_io_mpi exercises
+        # that path. Only historical CPATH revisions have an environment helper.
+        if not args.baseline_ref:
+            return
         text = source("src/lib/mpi/mpi_work_paths.f90", "src/lib/mpi90/cpath.f90")
         helper = re.search(
             r"^\s*function getenv_allocating\([^\n]+\n.*?^\s*end"

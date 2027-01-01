@@ -1,9 +1,9 @@
-! The CI storage cutoff is applied before appending a weight.
+! The CI Breit emission cutoff is applied before appending a weight.
 subroutine collect_breit_angular_coefficient(count,radial_integral_order, bra_orbital_1, bra_orbital_2, &
     ket_orbital_1, ket_orbital_2, integral_type_code, coefficient)
     use, intrinsic :: iso_fortran_env, only: real64
     use breit_angular_coefficient_buffer, only: store_breit_angular_coefficient
-    use numeric_constants, only: angular_tolerance
+    use angular_screening, only: keep_angular_weight
     implicit none (type, external)
 
     ! Arguments
@@ -14,5 +14,5 @@ subroutine collect_breit_angular_coefficient(count,radial_integral_order, bra_or
     integer :: labels(6)
 
     labels = [bra_orbital_1, bra_orbital_2, ket_orbital_1, ket_orbital_2, radial_integral_order, integral_type_code]
-    if (abs(coefficient) > angular_tolerance) call store_breit_angular_coefficient(count,labels,coefficient)
+    if (keep_angular_weight(coefficient)) call store_breit_angular_coefficient(count,labels,coefficient)
 end subroutine collect_breit_angular_coefficient

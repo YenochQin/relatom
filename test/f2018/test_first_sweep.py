@@ -24,7 +24,7 @@ elif name=='rangular':
     name_out='sweep.mcp' if mode=='named_mcp' else 'sweep.spin-angular'
     digest=sha256(Path('sweep_desc.parquet').read_bytes()).hexdigest().encode()
     if mode=='mcp_digest': digest=b'0'*64
-    header=struct.pack('<8s64s8i6q2qd2i',b'ANG-CSFS',digest,184,88,64,120,0,1,215,1,42,1,1,1,2,0,184,336,1e-10,0,1)
+    header=struct.pack('<8s64s8i6q2qd2i',b'ANG-CSFS',digest,184,88,64,120,0,1,215,1,42,1,1,1,2,0,184,336,1e-12,0,2)
     block=struct.pack('<2i10q',0,1,1,0,1,1,0,0,272,280,304,336)
     data=header+block+struct.pack('<8i4q',0,1,1,0,0,0,1,0,0,0,0,0)+struct.pack('<2q8s',360,42,b'ANG-DONE')
     if mode!='missing': Path(name_out).write_bytes(data[:-1] if mode=='missing_record' else data)

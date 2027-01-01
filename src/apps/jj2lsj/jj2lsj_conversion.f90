@@ -1534,7 +1534,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: output_unit
         use jj2lsj_input, only: read_conversion_basis
         use selected_level_indices,          only: active_level_count
-        use numeric_constants,          only: angular_tolerance, zero
+        use numeric_constants,          only: zero
         use csf_basis_blocks, only: basis_block_count
         use application_config, only: cfg_source, cfg_real, cfg_int, cfg_text, cfg_flag, &
             cfg_item, config_error
@@ -1607,7 +1607,7 @@ contains
             write_ls_expansion = merge(1,0,cfg_flag("write_ls_expansion"))
         else
             limit_omitted_weight = 0
-            coefficient_threshold = angular_tolerance**2
+            coefficient_threshold = (1.0e-8_real64)**2
             write_csf_list = 1
             write_ls_expansion = 1
         end if

@@ -1,4 +1,4 @@
-"""Check the ISO-1ANG/ISO-2ANG streams in both directions without running a solver."""
+"""Check the ISO-1AN2/ISO-2AN2 streams in both directions without running a solver."""
 
 import struct
 import subprocess
@@ -11,17 +11,17 @@ from compare_sms_emissions import compare_bytes, compare_emissions
 
 def fixture(op: int, radix: int, empty: bool) -> bytes:
     header = struct.pack(
-        "<8s64s4id",
-        b"ISO-1ANG" if op == 1 else b"ISO-2ANG",
+        "<8s64s4id2q2d",
+        b"ISO-1AN2" if op == 1 else b"ISO-2AN2",
         b"a" * 64,
         op,
         3,
         4,
         radix,
-        1e-10,
+        1e-10, 2, 15, 0.0, 1e-12,
     )
     if empty:
-        return header + struct.pack("<4q", 104, 0, 0, 128)
+        return header + struct.pack("<4q", 136, 0, 0, 160)
     if op == 1:
         body = (
             struct.pack("<2iqd2i", 1, 3, 1, 0.125, 4, 2)
@@ -33,7 +33,7 @@ def fixture(op: int, radix: int, empty: bool) -> bytes:
             + struct.pack("<2id4i", 1, 2, -0.25, 1, 3, 2, 4)
             + struct.pack("<2id4i", 3, 3, 0.5, 4, 2, 3, 1)
         )
-    return header + struct.pack("<q", 104 + len(body)) + body + struct.pack("<3q", 2, 3, 128 + len(body))
+    return header + struct.pack("<q", 136 + len(body)) + body + struct.pack("<3q", 2, 3, 160 + len(body))
 
 
 def damaged(data: bytes, op: int) -> dict[str, bytes]:
@@ -46,7 +46,7 @@ def damaged(data: bytes, op: int) -> dict[str, bytes]:
         "empty file": b"",
         "old sequential": struct.pack("<iii", 4, -1, 4) + b"RISANG01" + bytes(120),
         "header": data[:90],
-        "payload": data[:110],
+        "payload": data[:142],
         "footer": data[:-1],
         "extra": data + b"x",
         "magic": change(0, 0),
@@ -57,16 +57,22 @@ def damaged(data: bytes, op: int) -> dict[str, bytes]:
         "radix": change(84, 100),
         "cutoff": change(88, 0, "q"),
         "basis": change(8, 0),
-        "footer offset": change(96, 0, "q"),
-        "row": change(108, 4),
-        "backwards": change(136 if op == 1 else 140, 1),
-        "orbital": change(128 if op == 1 else 120, 5),
-        "nan": change(120 if op == 1 else 112, 0x7FF8000000000000, "q"),
+        "pre-N3": (b"ISO-1ANG" if op == 1 else b"ISO-2ANG") + data[8:96] + data[128:],
+        "kernel": change(96, 1, "q"),
+        "policy": change(104, 13, "q"),
+        "no-skip": change(104, 14, "q"),
+        "internal": change(112, 1, "q"),
+        "final": change(120, 0, "q"),
+        "footer offset": change(128, 0, "q"),
+        "row": change(140, 4),
+        "backwards": change(168 if op == 1 else 172, 1),
+        "orbital": change(160 if op == 1 else 152, 5),
+        "nan": change(152 if op == 1 else 144, 0x7FF8000000000000, "q"),
         "pairs": change(-24, -1, "q"),
         "terms": change(-16, 2**63 - 1, "q"),
         "length": change(-8, 0, "q"),
         **(
-            {"oversize": change(112, 2**62, "q"), "negative": change(112, -1, "q"), "zero": change(112, 0, "q")}
+            {"oversize": change(144, 2**62, "q"), "negative": change(144, -1, "q"), "zero": change(144, 0, "q")}
             if op == 1
             else {}
         ),
@@ -163,7 +169,7 @@ def main() -> None:
             assert not path.exists() and retired.read_bytes() == originals[op - 1]
             cases = damaged(originals[op - 1], op)
             if mpi:
-                cases = {"orbital": cases["orbital"], "footer": cases["footer"]}
+                cases = {k: cases[k] for k in ("orbital", "footer", "policy", "internal", "pre-N3")}
             for case, data in cases.items():
                 path.write_bytes(data)
                 try:

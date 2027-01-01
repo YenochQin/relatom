@@ -10,7 +10,8 @@ contains
         q_projection_1,q_projection_2,w_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use numeric_constants,          only: zero, tenth, one, two, angular_tolerance
+        use numeric_constants,          only: zero, tenth, one, two, occupation_bias, quasispin_tolerance
+        use angular_screening, only: small_angular_term
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
         use jj_w_matrix_element_high_j, only: evaluate_high_j_w
         use quasispin_cg_zero_projection, only: evaluate_quasispin_cg_zero_projection
@@ -33,7 +34,7 @@ contains
             if(max0(bra_shell_codes(4),ket_shell_codes(4)) < 3) then
                 if(bra_shell_codes(1) < 300) call report_subshell_tensor_error(56)
                 if(ket_shell_codes(1) < 300) call report_subshell_tensor_error(56)
-                occupation_change_2=q_projection_2+q_projection_2+q_projection_2*angular_tolerance
+                occupation_change_2=q_projection_2+q_projection_2+q_projection_2*occupation_bias
                 if((ket_shell_codes(4)+occupation_change_2) > 2) call report_subshell_tensor_error(2)
                 call evaluate_high_j_w(w_angular_rank,q_projection_1,q_projection_2,bra_shell_codes,bra_shell_values, &
                     & ket_shell_codes, &
@@ -44,7 +45,7 @@ contains
                 stop
             end if
         else if(ket_shell_codes(3) > 9) then
-            occupation_change_2=q_projection_2+q_projection_2+q_projection_2*angular_tolerance
+            occupation_change_2=q_projection_2+q_projection_2+q_projection_2*occupation_bias
             if((ket_shell_codes(4)+occupation_change_2) > 2) call report_subshell_tensor_error(2)
             call evaluate_high_j_w(w_angular_rank,q_projection_1,q_projection_2,bra_shell_codes,bra_shell_values,ket_shell_codes, &
                 ket_shell_values,w_matrix_element)
@@ -53,21 +54,21 @@ contains
 
         ! The sum of the two quasispin projections fixes the net occupation change.
         combined_q_projection=q_projection_1+q_projection_2
-        if(abs(combined_q_projection) >= angular_tolerance) then
+        if(abs(combined_q_projection) >= quasispin_tolerance) then
             if(((w_angular_rank/2)*2) /= w_angular_rank)return
             net_q_projection=combined_q_projection+combined_q_projection*tenth
             if((bra_shell_codes(4)-ket_shell_codes(4)-2*net_q_projection) /= 0)return
             call evaluate_quasispin_cg_rank_one_unit_projection(ket_shell_values(1),ket_shell_values(3),combined_q_projection, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),matrix_element_factor)
-            if(abs(matrix_element_factor) < angular_tolerance)return
+            if(small_angular_term(matrix_element_factor))return
             call evaluate_jj_reduced_w(bra_shell_codes(3),bra_shell_codes(1),ket_shell_codes(1),1,w_angular_rank,reduced_w_element)
             w_matrix_element=matrix_element_factor*reduced_w_element/sqrt(two*bra_shell_values(1)+one)
         else if(bra_shell_codes(4) /= ket_shell_codes(4))then
             return
         else if(w_angular_rank == 0) then
             if(ket_shell_codes(1) /= bra_shell_codes(1))return
-            if(q_projection_1 < angular_tolerance) then
+            if(q_projection_1 < quasispin_tolerance) then
                 matrix_element_factor=real(ket_shell_codes(3)+1-ket_shell_codes(4), kind=real64)
             else
                 matrix_element_factor=-real(ket_shell_codes(4), kind=real64)
@@ -81,12 +82,12 @@ contains
             call evaluate_quasispin_cg_zero_projection(ket_shell_values(1),ket_shell_values(3),real_quasispin_rank, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),matrix_element_factor)
-            if(abs(matrix_element_factor) < angular_tolerance)return
+            if(small_angular_term(matrix_element_factor))return
             call evaluate_jj_reduced_w(bra_shell_codes(3),bra_shell_codes(1),ket_shell_codes(1),w_quasispin_rank,w_angular_rank, &
                 reduced_w_element)
             matrix_element_factor=matrix_element_factor*reduced_w_element
             w_matrix_element=matrix_element_factor/sqrt(two*two*bra_shell_values(1)+two)
-            if(q_projection_1 >= angular_tolerance)return
+            if(q_projection_1 >= quasispin_tolerance)return
             if(((w_angular_rank/2)*2) /= w_angular_rank)w_matrix_element=-w_matrix_element
         end if
         return

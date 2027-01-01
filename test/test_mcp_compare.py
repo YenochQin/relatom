@@ -161,7 +161,7 @@ def write_sparse_master(
     header = SPARSE_HEADER.pack(
         b"ANG-CSFS", basis.hex().encode(), SPARSE_HEADER.size, 88, capacity, order_kind, rank, rank_count, KEY, kmax,
         generation, len(blocks), csf_total, orbitals, electrons, core, SPARSE_HEADER.size, footer_start,
-        1.0e-10, 0, 1,
+        1.0e-12, 0, 2,
     )
     payload = header + b"".join(block_entries)
     for sparse, directory, data in regions:

@@ -1,6 +1,7 @@
-! ISO-1ANG and ISO-2ANG are independent, little-endian streams. See design-0034.
+! ISO-1AN2 and ISO-2AN2 are independent, little-endian streams. See design-0034.
 module open_isotope_shift_angular_cache_interface
     use iso_fortran_env, only: int32, int64, real64, error_unit, output_unit, iostat_end
+    use angular_screening, only: angular_identity
     use posix_services, only: check_target
     use iso_c_binding, only: c_null_char
     use binary_stream_codec, only: put_i64, check_native_input
@@ -18,9 +19,9 @@ module open_isotope_shift_angular_cache_interface
     public :: write_one_body_pair, write_sms_term, next_one_body_pair, next_sms_term, set_cache_abort_handler
 
     character(*), parameter :: suffix(2) = [".isotope.one-body.angular.cache", ".isotope.two-body.angular.cache"]
-    character(8), parameter :: magic(2) = ["ISO-1ANG","ISO-2ANG"]
+    character(8), parameter :: magic(2) = ["ISO-1AN2","ISO-2AN2"]
     character(8), parameter :: description(2) = ["One-body","Two-body"]
-    integer(int64), parameter :: head_bytes = 104, tail_bytes = 24
+    integer(int64), parameter :: head_bytes = 104 + 8*size(angular_identity), tail_bytes = 24
 
     type :: cache_cursor
         integer(int64) :: pairs = 0, terms = 0
@@ -78,14 +79,15 @@ contains
         character(64) :: basis
         type(stream_error) :: error
         integer(int32) :: fields(4)
-        integer(int64) :: cutoff,footer_start,bytes
+        integer(int64) :: cutoff,footer_start,bytes,rules(size(angular_identity))
         valid = .false.
         call check_native_input(unit,error)
         if (error%code /= 0) call fail_cache(op,error%message)
         inquire(unit=unit,size=bytes,iostat=status)
         if (status /= 0) return
-        read(unit,pos=1,iostat=status) signature,basis,fields,cutoff,footer_start
+        read(unit,pos=1,iostat=status) signature,basis,fields,cutoff,rules,footer_start
         if (status /= 0) return
+        if (any(rules /= angular_identity)) return
         valid = signature == magic(op) .and. footer_start == bytes-tail_bytes .and. all(fields == identity(op)) .and. &
             basis == loaded_csf_basis_id .and. cutoff == transfer(matrix_element_screening_cutoff,0_int64)
     end function
@@ -300,6 +302,7 @@ contains
             call out%append(loaded_csf_basis_id)
             call out%append(identity(op))
             call out%append(matrix_element_screening_cutoff)
+            call out%append(angular_identity)
             call out%append(0_int64)
             call check_writer(op,unit)
         end associate

@@ -25,18 +25,18 @@ contains
 
         cursor = column_cursor(unit,0_int64,0_int64)
         read(unit,iostat=status) mcp_integral_count, mcp_coefficient_count
-        if (status /= 0) call fail_file_io("Read BIO-COLS counts",status,"Truncated group")
+        if (status /= 0) call fail_file_io("Read BIO-COL2 counts",status,"Truncated group")
         if (mcp_integral_count < 0 .or. mcp_integral_count > int(orbital_index_radix,int64)**2 .or. &
-            mcp_coefficient_count < mcp_integral_count) call fail_file_io("Read BIO-COLS",1,"Invalid group counts")
+            mcp_coefficient_count < mcp_integral_count) call fail_file_io("Read BIO-COL2",1,"Invalid group counts")
         allocate(labels(mcp_integral_count),starts(0:mcp_integral_count), &
             next_pair(mcp_integral_count),source_shell(mcp_integral_count),stat=status)
-        if (status /= 0) call fail_file_io("Allocate BIO-COLS directory",status,"Insufficient storage")
+        if (status /= 0) call fail_file_io("Allocate BIO-COL2 directory",status,"Insufficient storage")
         read(unit,iostat=status) labels
         if (status == 0 .and. mod(mcp_integral_count,2_int64) /= 0) read(unit,iostat=status) pad
         if (status == 0) read(unit,iostat=status) starts
         if (status == 0) inquire(unit=unit,pos=cursor%payload,iostat=status)
         cursor%records = mcp_coefficient_count
-        if (status /= 0) call fail_file_io("Read BIO-COLS directory",status,"Invalid group")
+        if (status /= 0) call fail_file_io("Read BIO-COL2 directory",status,"Invalid group")
         head = 0
         ! Prepend in reverse order to preserve increasing packed labels for each target.
         do i = int(mcp_integral_count),1,-1
@@ -52,7 +52,7 @@ contains
         end do
         capacity = int(min(mcp_coefficient_count,int(segment_capacity(),int64)))
         allocate(bra(capacity),ket(capacity),weights(capacity),stat=status)
-        if (status /= 0) call fail_file_io("Allocate BIO-COLS window",status,"Insufficient storage")
+        if (status /= 0) call fail_file_io("Allocate BIO-COL2 window",status,"Insufficient storage")
         first = 1
         last = 0
         if (capacity > 0 .and. capacity == mcp_coefficient_count) call load_window(1_int64,int(capacity,int64))

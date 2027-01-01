@@ -10,7 +10,8 @@ contains
         ket_shell_codes,ket_shell_values,w_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, tenth, half, two, angular_tolerance
+        use numeric_constants,          only: zero, tenth, half, two
+        use angular_screening, only: keep_angular_term
         use jj_reduced_coefficients_9, only: last_opposite_parity_terms_two_j_9, first_opposite_parity_terms_two_j_9
         use jj_reduced_coefficients_11, only: last_opposite_parity_terms_high_j, first_opposite_parity_terms_high_j
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
@@ -84,10 +85,10 @@ contains
                     intermediate_shell_values(1)=real(intermediate_shell_codes(7), kind=real64)/two
                     call evaluate_jj_a_few_electrons(bra_shell_codes, intermediate_shell_codes, q_projection_1, &
                         bra_a_matrix_element)
-                    if(abs(bra_a_matrix_element) > angular_tolerance) then
+                    if(keep_angular_term(bra_a_matrix_element)) then
                         call evaluate_jj_a_few_electrons(intermediate_shell_codes, ket_shell_codes, q_projection_2, &
                             ket_a_matrix_element)
-                        if(abs(ket_a_matrix_element) > angular_tolerance) then
+                        if(keep_angular_term(ket_a_matrix_element)) then
                             bra_a_matrix_element=bra_a_matrix_element*ket_a_matrix_element
                             call wigner_6j_value(bra_shell_codes(3),bra_shell_codes(3),two_w_rank,ket_shell_codes(6), &
                                 & bra_shell_codes(6), &

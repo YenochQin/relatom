@@ -10,7 +10,8 @@ contains
         orbital_l_d,multipole_rank,coulomb_angular_factor)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only:  angular_tolerance, zero
+        use numeric_constants,          only:  zero
+        use angular_screening, only: small_angular_term
         use angular_triangle_and_parity, only: satisfies_angular_triangle_and_parity
         use reduced_angular_matrix_element, only: reduced_angular_element
         implicit none (type, external)
@@ -28,9 +29,9 @@ contains
         if(satisfies_angular_triangle_and_parity(orbital_l_b,orbital_l_d,multipole_rank) == 0)return
         harmonic_rank=(2*multipole_rank+1)/2
         coulomb_angular_factor=reduced_angular_element (abs_kappa_a,harmonic_rank,abs_kappa_c)
-        if(abs(coulomb_angular_factor) < angular_tolerance)return
+        if(small_angular_term(coulomb_angular_factor))return
         coulomb_angular_factor=coulomb_angular_factor*reduced_angular_element (abs_kappa_b,harmonic_rank,abs_kappa_d)
-        if(abs(coulomb_angular_factor) < angular_tolerance)return
+        if(small_angular_term(coulomb_angular_factor))return
         ! Combine the two reduced elements with the phase for this orbital ordering.
         twice_phase_exponent=orbital_l_c-2*multipole_rank-orbital_l_a+orbital_l_d-orbital_l_b
         if((twice_phase_exponent/4)*4 /= twice_phase_exponent)coulomb_angular_factor=-coulomb_angular_factor

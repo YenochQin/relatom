@@ -27,6 +27,7 @@
   `threshold`（有限非负数值）、`damping`、`threads`（至少一项线程环境设置）、`binding`、`filesystem`、
   `cache_state`（`cold` 或 `warm`）。同时记录实际观测到的线程环境变量。
 - `modes`：必须分别给出 `serial`、`mpi_single_rank`、`mpi_multi_rank`，不能省略或用 MPI 单 rank 代替串行。
+  - N3 按[文件契约](design-0034-cache-restart-mcp-names.md#final-identity)逐片核验 Final，在每个模式记录头部实际的 `angular_convention` 和 `angular_cutoff_bits`。用户填写的 `settings.threshold` 不能代替分片身份。
   - `serial`：`layout` 必须为 `ANG-CSFS`，不得提供 `mpi_launcher`，`ranks` 缺省或为 1；协议样本必须是串行
     `S.spin-angular`。
   - MPI 两个模式：`layout` 必须为 `ANG-CSFS`，提供 `mpi_launcher` 与 `ranks`（单 rank 为 1，多 rank 大于 1），

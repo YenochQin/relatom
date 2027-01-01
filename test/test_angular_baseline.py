@@ -120,7 +120,7 @@ class BaselineCaptureTests(unittest.TestCase):
                 "orbital_order": ["1s", "2s", "2p-", "2p"],
                 "asf": "even AS2",
                 "weights": "equal",
-                "threshold": 1.0e-10,
+                "threshold": 1.0e-12,
                 "damping": "default",
                 "threads": {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
                 "binding": "core 0,1",
@@ -178,6 +178,9 @@ class BaselineCaptureTests(unittest.TestCase):
         serial = manifest["modes"]["serial"]
         multi = manifest["modes"]["mpi_multi_rank"]
         self.assertEqual(serial["layout"], "ANG-CSFS")
+        for mode in manifest["modes"].values():
+            self.assertEqual(mode["angular_convention"], 2)
+            self.assertEqual(mode["angular_cutoff_bits"], "3d719799812dea11")
         self.assertEqual(serial["ranks"], 1)
         self.assertIsNone(serial["mpi_launcher"])
         self.assertEqual(multi["layout"], "ANG-CSFS")

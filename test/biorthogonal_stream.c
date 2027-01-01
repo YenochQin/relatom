@@ -1,4 +1,4 @@
-/* Independent reader for the BIO-COLS fixtures. No Fortran runtime or struct padding. */
+/* Independent reader for the BIO-COL2 fixtures. No Fortran runtime or struct padding. */
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
@@ -7,7 +7,7 @@
 
 static void require(int ok, const char *what) {
     if (!ok) {
-        fprintf(stderr, "Invalid BIO-COLS %s\n", what);
+        fprintf(stderr, "Invalid BIO-COL2 %s\n", what);
         exit(EXIT_FAILURE);
     }
 }
@@ -40,10 +40,10 @@ int main(int argc, char **argv) {
     require(file != NULL, "open");
     require(fseek(file, 0, SEEK_END) == 0, "seek");
     long bytes = ftell(file);
-    require(bytes >= 116 + 24 && fseek(file, 0, SEEK_SET) == 0, "length");
+    require(bytes >= 148 + 24 && fseek(file, 0, SEEK_SET) == 0, "length");
     char magic[8], basis[64];
     field(file, magic, sizeof magic);
-    require(memcmp(magic, "BIO-COLS", 8) == 0, "magic");
+    require(memcmp(magic, "BIO-COL2", 8) == 0, "magic");
     field(file, basis, sizeof basis);
     require(sizeof(double) == 8, "encoding");
     int side = integer(file);
@@ -55,6 +55,8 @@ int main(int argc, char **argv) {
     int radix = integer(file), csfs = integer(file), orbitals = integer(file);
     int ranks = integer(file), rank = integer(file), blocks = integer(file);
     int groups = integer(file), selected = integer(file);
+    require(wide(file) == 2 && wide(file) == 15, "angular rules");
+    require(wide(file) == 0 && wide(file) == INT64_C(0x3d719799812dea11), "cutoff bits");
     require(radix > orbitals && orbitals > 0 && ranks > rank && rank >= 0, "layout");
     require(blocks > 0 && blocks <= csfs && groups > 0 && groups <= orbitals && selected >= -1, "dimensions");
     require((int64_t)groups + selected <= bytes/4, "selection extent");

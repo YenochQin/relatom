@@ -84,8 +84,8 @@ def verify(binaries: Path, root: Path, mpiexec: str | None) -> None:
     for rank, shard in enumerate(shards):
         fields = records(shard)
         orbitals, = struct.unpack_from("<i", fields[1], 72)
-        assert struct.unpack_from("<4i", fields[5], 8) == (1, *cutoffs)
-        cursor = 7 + 2 * orbitals
+        assert struct.unpack_from("<4i", fields[6], 8) == (1, *cutoffs)
+        cursor = 8 + 2 * orbitals
         for block, cutoff in zip(blocks, cutoffs, strict=True):
             assert struct.unpack("<4i", fields[cursor]) == (len(block), cutoff, rank, len(shards))
             cursor += 1

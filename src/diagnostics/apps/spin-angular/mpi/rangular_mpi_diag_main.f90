@@ -1,4 +1,5 @@
 program rangular_mpi_diag_main
+    use config_file, only: report_angular_identity
     use angular_mpi_run
     use mpi_utilities, only: finish_mpi_application
     use mpi_state, only: mpi_rank
@@ -19,6 +20,7 @@ program rangular_mpi_diag_main
     type(report_options) :: reports
     integer(int64) :: program_start,started,wait_start
 
+    if (report_angular_identity()) stop
     call start_run(run)
     call read_report_options(reports)
     call open_rank_reports(run%input,reports,mpi_rank)

@@ -454,7 +454,8 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert repeat("orphan-hit").count("Angular data read from file:") == 2 * ranks
     assert not orphan.exists()
     intact = cache.read_bytes()
-    assert intact[:8] == b"BIO-COLS"
+    assert intact[:8] == b"BIO-COL2"
+    assert intact[116:148] == struct.pack("<2q2d", 2, 15, 0.0, 1e-12)
     fields = struct.unpack_from("<11i", intact, 72)
     assert fields[:3] == (1, 0, 0)
     radix = fields[3]
@@ -462,11 +463,17 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
     assert struct.unpack_from("<q", intact, len(intact) - 8)[0] == len(intact)
     # One block, one group, aligned labels and offsets, then three columns.
     block, group = struct.unpack_from("<qq", intact, len(intact) - 40)
-    assert (block, group) == (120, 128)
+    assert (block, group) == (152, 160)
     offset = group + 16
     first = (offset + 4 * (2 // ranks) + 7) & ~7
     assert len(intact) == first + 8 + (2 // ranks) * (8 + 16) + 40
     for tag, damaged in (
+        ("pre-n3", b"BIO-COLS" + intact[8:116] + intact[148:]),
+        ("old-policy", intact[:124] + struct.pack("<q", 13) + intact[132:]),
+        ("no-skip", intact[:124] + struct.pack("<q", 14) + intact[132:]),
+        ("internal", intact[:132] + struct.pack("<d", 1e-14) + intact[140:]),
+        ("negative-zero", intact[:132] + struct.pack("<d", -0.0) + intact[140:]),
+        ("old-final", intact[:140] + struct.pack("<d", 1e-10) + intact[148:]),
         ("old-layout", b"BIO-TRAN" + intact[8:]),
         ("bad-count", intact[:group+8] + struct.pack("<q", 2**62) + intact[group+16:]),
         ("bad-start", intact[:first] + struct.pack("<q", 1) + intact[first+8:]),
@@ -483,6 +490,12 @@ def check_caches(root: Path, binary: Path, launcher: list[str], reader: Path | N
             assert invalid.returncode == 1, (tag, invalid)
         assert repeat(tag).count("Rebuilding incompatible") == 1
         assert cache.read_bytes() == intact
+    right = cache.with_name("right.biorth.angular.cache")
+    current = right.read_bytes()
+    right.write_bytes(b"BIO-COLS" + current[8:116] + current[148:])
+    assert repeat("old-final-side").count("Rebuilding incompatible") == 1
+    assert right.read_bytes() == current and cache.read_bytes() == intact
+    assert all(path.read_bytes() == data for path, data in expected.items())
     label = struct.unpack_from("<i", intact, offset)[0]
     assert divmod(label, radix) in {(1, 2), (2, 1)}
     with cache.open("r+b") as stream:

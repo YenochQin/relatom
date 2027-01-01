@@ -12,7 +12,8 @@ contains
         subshell_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, tenth, angular_tolerance
+        use numeric_constants,          only: zero, tenth
+        use angular_screening, only: small_angular_term
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
         use quasispin_cg_rank_half, only: evaluate_quasispin_cg_rank_half
         use jj_reduced_cfp, only: evaluate_jj_reduced_cfp
@@ -44,17 +45,17 @@ contains
         if(bra_shell_codes_2(4) /= (ket_shell_codes_2(4)+occupation_change_2))return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_1(1),ket_shell_values_1(3),q_projection_1,bra_shell_values_1(1), &
             bra_shell_values_1(3),cg_product)
-        if(abs(cg_product) < angular_tolerance)return
+        if(small_angular_term(cg_product))return
         call evaluate_quasispin_cg_rank_half(ket_shell_values_2(1),ket_shell_values_2(3),q_projection_2,bra_shell_values_2(1), &
             bra_shell_values_2(3),second_cg_factor)
-        if(abs(second_cg_factor) < angular_tolerance)return
+        if(small_angular_term(second_cg_factor))return
         cg_product=cg_product*second_cg_factor
         call evaluate_jj_reduced_cfp(bra_shell_codes_1(3),bra_shell_codes_1(1),bra_shell_codes_1(7),bra_shell_codes_1(6), &
             ket_shell_codes_1(1),ket_shell_codes_1(7),ket_shell_codes_1(6),first_reduced_cfp)
-        if(abs(first_reduced_cfp) < angular_tolerance)return
+        if(small_angular_term(first_reduced_cfp))return
         call evaluate_jj_reduced_cfp(bra_shell_codes_2(3),bra_shell_codes_2(1),bra_shell_codes_2(7),bra_shell_codes_2(6), &
             ket_shell_codes_2(1),ket_shell_codes_2(7),ket_shell_codes_2(6),second_reduced_cfp)
-        if(abs(second_reduced_cfp) < angular_tolerance)return
+        if(small_angular_term(second_reduced_cfp))return
         subshell_matrix_element=cg_product*first_reduced_cfp*second_reduced_cfp/sqrt(real((bra_shell_codes_1(7)+1)* &
             (bra_shell_codes_2(7)+1), kind=real64))
         return

@@ -12,7 +12,7 @@
 
 [串行版本](../README.md) · [rtransition_mpi](../../transition/mpi/README.md)
 
-从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-COLS` 二进制流](../../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。读取器核对基组摘要、对齐的 64 位计数、块和组偏移表。旧缓存自动重建。
+从本侧 CSF 提取活跃子壳的整数占据，补偿前释放完整基组。仅非对角转移进入 [`BIO-COL2` 二进制流](../../../../docs/implemented/design-0034-cache-restart-mcp-names.md#bio-tran)。变换前预检左右两组的 Final 角规则、基组摘要、对齐的 64 位计数、块和组偏移表。旧缓存自动重建。
 每个 rank 只保存本地负责的行。有效分片代次冲突时整侧重建。空转移组仍执行占据补偿。缓存身份不符、记录截尾或含对角标签时，程序从本侧输入重新生成。
 
 每次对一个 κ 组排序，按标签从小到大写出。排序按原序散布索引，同一轨道对内的求和顺序与发射顺序一致。

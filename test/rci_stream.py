@@ -3,6 +3,8 @@
 import struct
 from pathlib import Path
 
+RULES = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 3, 1.0e-12)
+
 
 def records(path: Path) -> list[bytes]:
     fields: list[bytes] = []
@@ -20,9 +22,11 @@ def records(path: Path) -> list[bytes]:
             return prefix + take(8 * count + extra)
 
         signature = take(8)
-        assert signature in (b"RCI-SERL", b"RCI-DIST")
+        assert signature in (b"RCI-SER3", b"RCI-MPI3")
         identity = take(100)
         _, _, orbitals, blocks, _ = struct.unpack_from("<5i", identity, 64)
+        rules = take(48)
+        assert rules == RULES
         mass = take(16)
         model = counted(0)
         potential = counted(4)
@@ -31,6 +35,7 @@ def records(path: Path) -> list[bytes]:
             (
                 signature,
                 identity,
+                rules,
                 mass,
                 model,
                 potential,

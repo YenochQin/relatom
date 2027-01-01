@@ -43,7 +43,7 @@ def check_eigenpairs(work: Path, files: list[Path]) -> tuple[float, float]:
     for file in files:
         shard = records(work / file)
         orbitals = RESTART_BASIS.unpack(shard[1])[3]
-        matrix_header = 7 + 2 * orbitals
+        matrix_header = 8 + 2 * orbitals
         csfs, _, rank, ranks = struct.unpack("<4i", shard[matrix_header])
         assert csfs == order and ranks == len(files)
         rows = range(rank, order, ranks)
@@ -139,7 +139,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     for file in files:
         signature, identity, *_ = records(cold / file)
         digest, electrons, csfs, orbitals, blocks, cutoff, run_id = RESTART_BASIS.unpack(identity)
-        assert signature == (b"RCI-DIST" if launcher else b"RCI-SERL")
+        assert signature == (b"RCI-MPI3" if launcher else b"RCI-SER3")
         assert (electrons, csfs, orbitals, blocks, cutoff, digest) == (2, 4, 4, 1, -1, basis_id)
         assert any(run_id) == bool(launcher)
         run_ids.add(run_id)
@@ -179,7 +179,7 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     # Leave rank 0 complete in multi-rank tests. Exercise one or several workers.
     missing_ranks = (1, 3) if ranks == 4 else (ranks - 1,)
     orbital_count = RESTART_BASIS.unpack(records(partial / files[-1])[1])[3]
-    matrix_header = 7 + 2 * orbital_count
+    matrix_header = 8 + 2 * orbital_count
     for rank in missing_ranks:
         path = partial / files[rank]
         write_records(path, records(path)[:matrix_header])
@@ -267,10 +267,17 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
     cases = [
         ("missing", "cannot open restart file", None, b""),
         ("signature", "restart signature", 0, b"wrong-magi"),
-        ("short-current-signature", "restart signature", 0, b"RCI-DIS" if launcher else b"RCI-SER"),
-        ("wrong-layout", "restart signature", 0, b"RCI-SERL" if launcher else b"RCI-DIST"),
+        ("short-current-signature", "restart signature", 0, b"RCI-MPI" if launcher else b"RCI-SER"),
+        ("wrong-layout", "restart signature", 0, b"RCI-SER3" if launcher else b"RCI-MPI3"),
+        ("pre-n3", "restart signature", 0, b"RCI-DIST" if launcher else b"RCI-SERL"),
+        ("pre-n3-partial", "restart signature", 0, b"RCI-DIST" if launcher else b"RCI-SERL"),
+        ("short-rules", "restart numerical identity", 2, b""),
+        ("internal-cutoff", "numerical identity mismatch", 2, struct.pack("<d", 1e-14)),
+        ("no-skip", "numerical identity mismatch", 2, struct.pack("<q", 14)),
+        ("inclusive-boundary", "numerical identity mismatch", 2, struct.pack("<q", 13)),
+        ("matrix-cutoff", "numerical identity mismatch", 2, struct.pack("<d", 1e-6)),
         ("previous-stream", "restart signature", 0, b"CI-RST-M" if launcher else b"CI-RST-S"),
-        ("invalid-flag", "invalid Hamiltonian flags", 5, struct.pack("<i", -1)),
+        ("invalid-flag", "invalid Hamiltonian flags", 6, struct.pack("<i", -1)),
         ("legacy-stream", "restart signature", 0, b"ci-restart"),
         ("legacy-framed", "restart signature", 0, struct.pack("<i10si", 10, b"ci-restart", 10)),
         ("cutoff", "invalid self-energy cutoff", 1, struct.pack("<i", 9)),
@@ -278,12 +285,12 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         ("short-basis-digest", "RCI restart basis identity", 1, basis_id[:-1]),
         ("invalid-basis-digest", "invalid CSF basis digest", 1, b"?" * len(basis_id)),
         ("wrong-basis-digest", "basis digest differs", 1, reordered_id),
-        ("nuclear-count", "nuclear model parameter count", 3, struct.pack("<i", 3)),
-        ("negative-grid", "radial point count", 4, struct.pack("<i", -1)),
-        ("oversize-grid", "radial point count", 4, struct.pack("<i", 591)),
-        ("truncated-grid", "nuclear potential", 4, struct.pack("<i", 1)),
-        ("truncated-header", "radial grid", 6, b""),
-        ("orbital-tail", "radial point count for orbital 1", 7, struct.pack("<i", 591)),
+        ("nuclear-count", "nuclear model parameter count", 4, struct.pack("<i", 3)),
+        ("negative-grid", "radial point count", 5, struct.pack("<i", -1)),
+        ("oversize-grid", "radial point count", 5, struct.pack("<i", 591)),
+        ("truncated-grid", "nuclear potential", 5, struct.pack("<i", 1)),
+        ("truncated-header", "radial grid", 7, b""),
+        ("orbital-tail", "radial point count for orbital 1", 8, struct.pack("<i", 591)),
         ("block-header", "matrix block header", matrix_header, b"\x04"),
         ("matrix-count", "matrix row entry count", matrix_header + 1, struct.pack("<i", 0)),
         ("matrix-row", "matrix row,", matrix_header + 1, struct.pack("<i", 1)),
@@ -301,6 +308,19 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                     rows = [rows[0], payload]
                 elif label in ("short-current-signature", "matrix-row", "truncated-grid", "block-header"):
                     rows = rows[:index] + [payload]
+                elif label in ("pre-n3", "pre-n3-partial"):
+                    rows[0] = payload
+                    del rows[2]
+                    if label == "pre-n3-partial":
+                        rows.pop()
+                elif label in ("no-skip", "inclusive-boundary"):
+                    rows[2] = rows[2][:8] + payload + rows[2][16:]
+                elif label == "matrix-cutoff":
+                    rows[2] = rows[2][:-8] + payload
+                elif label == "short-rules":
+                    rows = rows[:2]
+                elif label == "internal-cutoff":
+                    rows[2] = rows[2][:16] + payload + rows[2][24:]
                 elif label == "cutoff":
                     rows[index] = rows[index][:80] + payload + rows[index][84:]
                 elif index == 1:
@@ -316,7 +336,10 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 else:
                     rows[index] = payload
                 write_records(path, rows)
+            original = path.read_bytes() if path.exists() else None
             run(command, bad, restart_config, (diagnostic, file.name, "Input I/O failure"))
+            if original is not None:
+                assert path.read_bytes() == original, label
             for other in files:
                 if other != file:
                     assert (bad / other).read_bytes() == (cold / other).read_bytes(), other

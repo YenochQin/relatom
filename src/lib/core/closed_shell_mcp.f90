@@ -1,5 +1,6 @@
 ! Generate angular coefficients for direct and exchange Coulomb terms involving closed subshells.
 module closed_shell_mcp
+    use angular_screening, only: small_closed_shell_weight
     use coulomb_terms, only: pair_terms,put_coulomb
     implicit none (type, external)
 
@@ -42,7 +43,6 @@ contains
         integer, optional, intent(in) :: output_rank
 
         ! Local declarations
-        real(real64), parameter :: coefficient_cutoff = 1.0e-10_real64
         logical :: rank_one_only
         integer :: first_orbital,second_orbital,swap_orbital,first_kappa,first_abs_kappa,first_occupation,maximum_rank, &
             & tensor_rank,second_kappa,second_abs_kappa,second_occupation,minimum_rank
@@ -76,7 +76,7 @@ contains
             do tensor_rank = 2, maximum_rank, 2
                 three_j_symbol = relativistic_three_j_value(first_kappa,tensor_rank,first_kappa)
                 mcp_coefficient = -occupation_factor*three_j_symbol*three_j_symbol
-                if (abs(mcp_coefficient) < coefficient_cutoff) cycle
+                if (small_closed_shell_weight(mcp_coefficient)) cycle
                 call put_coulomb (terms, first_orbital, second_orbital, first_orbital, &
                     & second_orbital, &
                     & tensor_rank, mcp_coefficient, output_rank)
@@ -101,7 +101,7 @@ contains
             do tensor_rank = minimum_rank, maximum_rank, 2
                 three_j_symbol = relativistic_three_j_value(first_kappa,tensor_rank,second_kappa)
                 mcp_coefficient = -occupation_factor*three_j_symbol*three_j_symbol
-                if (abs(mcp_coefficient) < coefficient_cutoff) cycle
+                if (small_closed_shell_weight(mcp_coefficient)) cycle
                 call put_coulomb (terms, first_orbital, second_orbital, second_orbital, &
                     & first_orbital, &
                     & tensor_rank, mcp_coefficient, output_rank)

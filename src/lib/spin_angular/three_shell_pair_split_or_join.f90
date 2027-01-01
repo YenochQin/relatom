@@ -15,7 +15,8 @@ contains
         output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: small_angular_term
         use csf_pair_angular_state,             only: bra_occupations, peel_orbital_indices, peel_orbital_count
         use orbital_csf_basis,           only: orbital_kappa
         use jj_tensor_coupling_tables, only: ket_shell_values_1, ket_shell_values_2, ket_shell_values_3, bra_shell_values_1, &
@@ -168,7 +169,7 @@ contains
                         & ket_shell_codes_3(5), &
                         ket_shell_codes_1(5),ket_shell_codes_2(5),multipole_rank,coulomb_angular_factor)
                 end if
-                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(small_angular_term(coulomb_angular_factor)) cycle
             end if
 
             ! Sum the 6j-transformed subshell factors over intermediate tensor ranks.
@@ -190,7 +191,7 @@ contains
                     bra_shell_values_3,ket_shell_codes_1,ket_shell_codes_2,ket_shell_codes_3,ket_shell_values_1,    &
                     ket_shell_values_2,ket_shell_values_3,coupled_rank,q_projection_1,q_projection_2, &
                     q_projection_3,q_projection_4,coupled_term)
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 call recouple_permuted_three_subshells(shell_position_a,shell_position_b,shell_position_c,two_orbital_j(1), &
                     & two_orbital_j(2), &
                     coupled_rank*2,1,coupling_allowed,recoupling_factor)
@@ -203,7 +204,7 @@ contains
                 if((phase_sum/4)*4 /= phase_sum)coupled_term=-coupled_term
                 angular_sum=angular_sum+coupled_term
             end do
-            if(abs(angular_sum) < angular_tolerance) cycle
+            if(small_angular_term(angular_sum)) cycle
             angular_sum=-angular_sum*real(permutation_sign, kind=real64)
             if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)

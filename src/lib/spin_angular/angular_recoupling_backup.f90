@@ -1,6 +1,6 @@
 module angular_recoupling_backup
     ! Module dependencies
-    use numeric_constants, only: eleven, angular_tolerance, four, half, one, seven, ten, tenth, three, two, zero
+    use numeric_constants, only: eleven, four, half, one, seven, ten, tenth, three, two, zero
     use grasp_parameters,   only:  max_orbitals
     implicit none (type, external)
 

@@ -10,7 +10,8 @@ contains
         total_angular_rank,q_projection_1,q_projection_2,q_projection_3,aw_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use numeric_constants,          only: zero, two, tenth, angular_tolerance
+        use numeric_constants,          only: zero, two, tenth
+        use angular_screening, only: small_angular_term
         use jj_intermediate_terms_ket_parity, only: select_ket_parity_intermediate_terms
         use wigner_6j_triangle_selection, only: allows_wigner_6j_triangles
         use quasispin_projection_selection, only: allows_quasispin_projection
@@ -79,14 +80,14 @@ contains
             call evaluate_quasispin_cg_rank_half(intermediate_shell_values(1),intermediate_shell_values(3),q_projection_1, &
                 & bra_shell_values(1), &
                 bra_shell_values(3),a_matrix_element_term)
-            if(abs(a_matrix_element_term) < angular_tolerance) cycle
+            if(small_angular_term(a_matrix_element_term)) cycle
             call evaluate_jj_reduced_cfp(bra_shell_codes(3),bra_shell_codes(1),bra_shell_codes(7),bra_shell_codes(6), &
                 intermediate_shell_codes(1),intermediate_shell_codes(7),intermediate_shell_codes(6),reduced_cfp)
-            if(abs(reduced_cfp) < angular_tolerance) cycle
+            if(small_angular_term(reduced_cfp)) cycle
             call evaluate_jj_w(intermediate_shell_codes,intermediate_shell_values,ket_shell_codes,ket_shell_values, &
                 w_angular_rank,q_projection_2,q_projection_3,w_matrix_element)
             a_matrix_element_term=a_matrix_element_term*w_matrix_element*reduced_cfp
-            if(abs(a_matrix_element_term) < angular_tolerance) cycle
+            if(small_angular_term(a_matrix_element_term)) cycle
             call wigner_6j_value(bra_shell_codes(3),two_w_rank,two_total_rank,ket_shell_codes(6),bra_shell_codes(6), &
                 intermediate_shell_codes(6),0,six_j_value)
             a_matrix_element_term=a_matrix_element_term*six_j_value/sqrt(real(bra_shell_codes(7)+1, kind=real64))

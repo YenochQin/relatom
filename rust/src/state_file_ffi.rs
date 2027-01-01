@@ -36,8 +36,19 @@ unsafe extern "C" fn grasp_file_sha256(path: *const c_char, digest: *mut u8) -> 
     0
 }
 
-const RCI_SERIAL: &[u8; 8] = b"RCI-SERL";
-const RCI_MPI: &[u8; 8] = b"RCI-DIST";
+const RCI_SERIAL: &[u8; 8] = b"RCI-SER3";
+const RCI_MPI: &[u8; 8] = b"RCI-MPI3";
+
+// Same six little-endian words as angular_screening::ci_identity. Never
+// normalize the numerical rules when comparing different MPI layouts.
+const RCI_RULES: [u64; 6] = [
+    2,
+    15,
+    0.0_f64.to_bits(),
+    1.0e-12_f64.to_bits(),
+    3,
+    1.0e-12_f64.to_bits(),
+];
 
 /// Canonicalize the execution layout only for the cross-run physics digest.
 fn rci_header_digest(mut file: File) -> io::Result<String> {
@@ -58,10 +69,21 @@ fn rci_header_digest(mut file: File) -> io::Result<String> {
             "CI restart layout and run ID disagree",
         ));
     }
+    let mut rules = [0; 48];
+    file.read_exact(&mut rules)?;
+    for (bytes, word) in rules.chunks_exact(8).zip(RCI_RULES) {
+        if bytes != word.to_le_bytes() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unsupported CI numerical identity",
+            ));
+        }
+    }
     identity[84..100].fill(0);
     let mut hash = Sha256::new();
     hash.update(RCI_SERIAL);
     hash.update(identity);
+    hash.update(rules);
     io::copy(&mut file, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
 }
@@ -254,6 +276,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cold-header");
         let mut identity = vec![0u8; 100];
+        for word in RCI_RULES {
+            identity.extend_from_slice(&word.to_le_bytes());
+        }
         let header = |signature: &[u8], identity: &[u8]| [signature, identity, b"radial"].concat();
         let canonical = header(RCI_SERIAL, &identity);
         fs::write(&path, &canonical).unwrap();
@@ -266,6 +291,14 @@ mod tests {
         assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_eq!(hash(), format!("{:x}", Sha256::digest(&canonical)));
+        for offset in [100, 108, 116, 123, 124, 132, 140] {
+            let mut wrong = identity.clone();
+            wrong[offset] ^= 1;
+            fs::write(&path, header(RCI_MPI, &wrong)).unwrap();
+            assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
+        }
+        fs::write(&path, header(RCI_MPI, &identity[..100])).unwrap();
+        assert!(rci_header_digest(File::open(&path).unwrap()).is_err());
         identity[80] = 5; // The physical self-energy cutoff precedes the nonce.
         fs::write(&path, header(RCI_MPI, &identity)).unwrap();
         assert_ne!(hash(), format!("{:x}", Sha256::digest(&canonical)));

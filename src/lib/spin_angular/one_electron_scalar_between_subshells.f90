@@ -10,7 +10,8 @@ contains
         & angular_coefficient)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: keep_angular_term
         use csf_pair_angular_state, only: peel_orbital_indices, bra_occupations
         use jj_tensor_coupling_tables, only: ket_shell_values_1, ket_shell_values_2, bra_shell_values_1, bra_shell_values_2, &
             ket_shell_codes_1, ket_shell_codes_2, bra_shell_codes_1, bra_shell_codes_2
@@ -52,7 +53,7 @@ contains
             & ket_shell_codes_1, &
             ket_shell_codes_2,ket_shell_values_1,ket_shell_values_2,q_projection_1,q_projection_2, &
             subshell_matrix_element)
-        if(abs(subshell_matrix_element) > angular_tolerance) then
+        if(keep_angular_term(subshell_matrix_element)) then
             call recouple_two_subshells(first_shell_position,last_shell_position,ket_shell_codes_2(3),1,coupling_allowed, &
                 recoupling_factor)
             angular_coefficient=subshell_matrix_element*recoupling_factor*sqrt(real(ket_shell_codes_1(3)+1, kind=real64))

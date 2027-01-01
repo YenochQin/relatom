@@ -13,7 +13,8 @@ contains
         output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: keep_angular_term, keep_angular_weight, small_angular_term
         use csf_pair_angular_state,             only: peel_orbital_indices, peel_orbital_count
         use orbital_csf_basis,           only: orbital_kappa
         use jj_tensor_coupling_tables, only: ket_shell_codes_1, ket_shell_codes_2, bra_shell_codes_1, bra_shell_codes_2
@@ -120,7 +121,7 @@ contains
                 call coulomb_angular_factor_value(abs_kappa_1,abs_kappa_1,abs_kappa_2,abs_kappa_2,ket_shell_codes_1(5), &
                     & ket_shell_codes_1(5), &
                     ket_shell_codes_2(5),ket_shell_codes_2(5),multipole_rank,coulomb_angular_factor)
-                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(small_angular_term(coulomb_angular_factor)) cycle
                 coulomb_angular_factor=-half*coulomb_angular_factor
             end if
 
@@ -137,7 +138,7 @@ contains
                         call evaluate_subshell_product_w_w(coupled_rank,coupled_rank,q_projection_1,q_projection_2, &
                             & q_projection_3,q_projection_4, &
                             coupled_term)
-                        if(abs(coupled_term) > angular_tolerance) then
+                        if(keep_angular_term(coupled_term)) then
                             call recouple_two_subshells(first_ordered_shell,last_ordered_shell,coupled_rank*2,1,coupling_allowed, &
                                 recoupling_factor)
                             coupled_term=coupled_term*recoupling_factor
@@ -160,7 +161,7 @@ contains
             if((orbital_phase_sum/4)*4 /= orbital_phase_sum)subshell_order_sign=-subshell_order_sign
             if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
-                if(abs(angular_coefficient) > angular_tolerance)call put_coulomb(terms,&
+                if(keep_angular_weight(angular_coefficient))call put_coulomb(terms,&
                     & orbital_a, &
                     orbital_a,orbital_b,orbital_b,multipole_rank,angular_coefficient, output_rank)
             else if (terms%interaction == 2) then

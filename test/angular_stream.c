@@ -66,7 +66,7 @@ static void side(struct block *blocks, int count) {
 static void transition(int multipole, int rank, int ranks, int strong) {
     tag("TRN--ANG");
     CHECK(index32() == 2);
-    CHECK(index32() == 1);
+    CHECK(index32() == 2);
     int radix = index32(), orbitals = index32(), ni = index32(), nf = index32();
     CHECK(orbitals > 0 && orbitals < radix && (int64_t)radix * orbitals + orbitals <= INT32_MAX);
     CHECK(ni > 0 && ni <= 10 && nf > 0 && nf <= 10);
@@ -77,7 +77,7 @@ static void transition(int multipole, int rank, int ranks, int strong) {
     CHECK(index32() == ranks);
     CHECK(index32() == rank);
     CHECK(coefficient() == 1.e-10);
-    CHECK(coefficient() == 1.e-8);
+    CHECK(field(8) == 0);  /* Final stores +0.0 for the internal cutoff. */
     basis();
     basis();
     CHECK(ftell(input) == 192);

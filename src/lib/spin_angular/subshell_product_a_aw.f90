@@ -11,7 +11,8 @@ contains
         q_projection_1,q_projection_2,q_projection_3,q_projection_4,subshell_matrix_element)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, tenth, half, angular_tolerance
+        use numeric_constants,          only: zero, tenth, half
+        use angular_screening, only: small_angular_term
         use subshell_tensor_diagnostics, only: report_subshell_tensor_error
         use quasispin_cg_rank_half, only: evaluate_quasispin_cg_rank_half
         use jj_reduced_cfp, only: evaluate_jj_reduced_cfp
@@ -50,14 +51,14 @@ contains
         two_w_rank=w_angular_rank*2
         call evaluate_quasispin_cg_rank_half(ket_shell_values_1(1),ket_shell_values_1(3),q_projection_1,bra_shell_values_1(1), &
             bra_shell_values_1(3),cg_factor)
-        if(abs(cg_factor) < angular_tolerance)return
+        if(small_angular_term(cg_factor))return
         call evaluate_jj_reduced_cfp(bra_shell_codes_1(3),bra_shell_codes_1(1),bra_shell_codes_1(7),bra_shell_codes_1(6), &
             ket_shell_codes_1(1),ket_shell_codes_1(7),ket_shell_codes_1(6),reduced_cfp)
-        if(abs(reduced_cfp) < angular_tolerance)return
+        if(small_angular_term(reduced_cfp))return
         three_operator_rank=half*real(bra_shell_codes_1(3), kind=real64)
         call evaluate_jj_aw(bra_shell_codes_2,bra_shell_values_2,ket_shell_codes_2,ket_shell_values_2,w_angular_rank, &
             three_operator_rank,q_projection_2,q_projection_3,q_projection_4,aw_matrix_element)
-        if(abs(aw_matrix_element) < angular_tolerance)return
+        if(small_angular_term(aw_matrix_element))return
         subshell_matrix_element=-cg_factor*aw_matrix_element*reduced_cfp/sqrt(real(bra_shell_codes_1(7)+1, kind=real64))
         return
     end subroutine evaluate_subshell_product_a_aw

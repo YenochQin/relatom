@@ -2,6 +2,7 @@
 module angular_sparse_storage
     use, intrinsic :: iso_fortran_env, only: int32, int64, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use angular_screening, only: angular_file_cutoff, current_convention => angular_convention
     use binary_stream_codec, only: put_i32, put_i64, put_f64, get_i32, get_i64, get_f64, &
         checked_add, checked_mul
     implicit none (type, external)
@@ -50,9 +51,9 @@ module angular_sparse_storage
         character(64) :: basis_sha256 = ''
         integer(int64) :: block_table_start = sparse_header_bytes
         integer(int64) :: footer_start = 0
-        real(real64) :: cutoff = 1.0e-10_real64
+        real(real64) :: cutoff = angular_file_cutoff
         integer(int32) :: interaction_flags = 0
-        integer(int32) :: angular_convention = 1
+        integer(int32) :: angular_convention = current_convention
     end type angular_sparse_header
 
     type :: angular_sparse_block
@@ -215,7 +216,7 @@ contains
             text = "interaction_flags combines conflicting modes"
             return
         end if
-        if (header%angular_convention /= 1) then
+        if (header%angular_convention /= current_convention) then
             text = "unsupported angular_convention"
             return
         end if
@@ -224,8 +225,8 @@ contains
             text = "cutoff must be finite and nonnegative"
             return
         end if
-        if (header%cutoff < 0.0_real64) then
-            text = "cutoff must be finite and nonnegative"
+        if (transfer(header%cutoff,0_int64) /= transfer(angular_file_cutoff,0_int64)) then
+            text = "Incompatible rank, dimensions, radix or cutoff: unexpected angular cutoff"
             return
         end if
         if (header%footer_start < 0_int64) then

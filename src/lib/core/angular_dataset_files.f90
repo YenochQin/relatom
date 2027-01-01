@@ -1,13 +1,12 @@
 ! Dataset envelope shared by the LBL producer and the solver reader.
 module angular_dataset_files
-    use iso_fortran_env, only: int64, real64
+    use angular_screening, only: angular_threshold => angular_file_cutoff
     use angular_sparse_storage
     use input_error_handling, only: fail_file_io
     use grasp_parameters, only: orbital_index_radix, max_orbitals
     implicit none (type, external)
     private
     public :: angular_file, angular_threshold, decode_mcp_label
-    real(real64), parameter :: angular_threshold = 1.0e-10_real64
 
     type :: angular_file
         type(angular_sparse_file) :: file
@@ -29,8 +28,7 @@ contains
         associate(h=>self%file%header)
             if (h%rank /= rank .or. h%rank_count /= ranks .or. h%orbital_radix /= orbital_index_radix .or. &
                 h%block_count > maximum_blocks .or. h%orbital_count > max_orbitals .or. &
-                h%csf_count >= huge(0) .or. h%electron_count > huge(0) .or. h%max_multipole_rank > 67 .or. &
-                transfer(h%cutoff,0_int64) /= transfer(angular_threshold,0_int64)) &
+                h%csf_count >= huge(0) .or. h%electron_count > huge(0) .or. h%max_multipole_rank > 67) &
                 call fail_file_io("Error [Input] Open "//path,0,"Incompatible rank, dimensions, radix or cutoff")
             self%basis_id = h%basis_sha256
         end associate

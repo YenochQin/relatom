@@ -7,6 +7,7 @@ add_library(relatom_base STATIC
     biorthogonal_orbital_sets.f90
     angular_coefficient_buffer_state.f90
     numeric_constants.f90
+    angular_screening.f90
     calculation_file_units.f90
     atomic_calculation_state.f90
     calculation_input_defaults.f90

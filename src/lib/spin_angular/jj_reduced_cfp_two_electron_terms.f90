@@ -9,7 +9,7 @@ contains
     subroutine evaluate_two_electron_reduced_cfp(two_electron_term_index,one_electron_term_index,two_orbital_j,reduced_cfp)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half, cg_denominator_guard
         use jj_subshell_term_decoding, only: decode_jj_subshell_term
         use quasispin_cg_rank_half, only: evaluate_quasispin_cg_rank_half
         implicit none (type, external)
@@ -33,7 +33,7 @@ contains
         bra_q_projection=-half*real(half*(two_orbital_j+1)-bra_occupation, kind=real64)
         ket_q_projection=-half*real(half*(two_orbital_j+1)-(bra_occupation-1), kind=real64)
         call evaluate_quasispin_cg_rank_half(ket_q,ket_q_projection,operator_q_projection,bra_q,bra_q_projection,cg_coefficient)
-        if(abs(cg_coefficient) < angular_tolerance) return
+        if(abs(cg_coefficient) < cg_denominator_guard) return
         normalization_squared=real(bra_occupation*(two_bra_q+1)*(two_bra_term_j+1), kind=real64)
         reduced_cfp=sqrt(normalization_squared)/cg_coefficient
         phase_exponent=-bra_occupation-1

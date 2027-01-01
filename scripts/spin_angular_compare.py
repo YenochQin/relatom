@@ -41,6 +41,8 @@ SPARSE_BLOCK_FIELDS = (
     "group_count", "contribution_count", "sparse_offset", "data_offset",
     "directory_offset", "block_end",
 )
+ANGULAR_CONVENTION = 2
+ANGULAR_CUTOFF = 1.0e-12
 SPARSE_HEADER = struct.Struct("<8s64s8i6q2q d2i".replace(" ", ""))
 SPARSE_BLOCK_ENTRY = struct.Struct("<2i2q4q4q")
 SPARSE_FOOTER = struct.Struct("<2q8s")
@@ -209,11 +211,11 @@ def read_sparse_master_shard(path: Path) -> SparseMasterShard:
                 or header["electron_count"] < 0 or header["core_subshell_count"] < 0
                 or header["core_subshell_count"] * 2 > header["electron_count"]):
             fail("invalid header counts")
-        if header["interaction_flags"] not in (0, 1, 2) or header["angular_convention"] != 1:
+        if header["interaction_flags"] not in (0, 1, 2) or header["angular_convention"] != ANGULAR_CONVENTION:
             fail("invalid interaction flags or angular convention")
         cutoff = header["cutoff"]
-        if not math.isfinite(cutoff) or cutoff < 0:
-            fail("invalid angular coefficient cutoff")
+        if cutoff != ANGULAR_CUTOFF:
+            fail("unexpected angular cutoff for Final")
         if header["footer_start"] != size - 24:
             fail("footer offset does not match file length")
         table_length = 88 * header["block_count"]

@@ -1,4 +1,5 @@
 program rmcdhf_mpi_main
+    use config_file, only: report_angular_identity
     use scf_job, only: job
     use scf_input, only: begin_job,open_basis,read_options,finish_job,open_summary_file,open_mixing_output
     use run_scf_iterations_mpi_interface, only: run_scf_iterations_mpi
@@ -9,6 +10,7 @@ program rmcdhf_mpi_main
     implicit none (type,external)
     type(job) :: run
 
+    if (report_angular_identity()) stop
     call begin_job(run)
     call read_mcp_options()
     if (mpi_rank==0) call run%check_output()

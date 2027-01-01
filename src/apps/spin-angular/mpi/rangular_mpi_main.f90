@@ -1,5 +1,6 @@
 ! Generate and publish one verified ANG-CSFS shard per MPI rank.
 program rangular_mpi_main
+    use config_file, only: report_angular_identity
     use angular_mpi_run
     use mpi_utilities, only: finish_mpi_application
     use mpi_state, only: mpi_rank
@@ -12,6 +13,7 @@ program rangular_mpi_main
     type(distributed_run) :: run
     integer :: block
 
+    if (report_angular_identity()) stop
     call start_run(run)
     call read_header(run)
     call prepare_generation(run)

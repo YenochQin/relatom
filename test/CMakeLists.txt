@@ -727,6 +727,30 @@ if(Python3_Interpreter_FOUND)
             --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(mcdhf_mcp_paths PROPERTIES PROCESSORS 2 TIMEOUT 180)
     endif()
+    add_executable(test.angular_screening plan0038/screening_probe.f90)
+    target_link_libraries_Fortran(test.angular_screening PRIVATE relatom_base)
+    add_test(NAME angular_screening COMMAND test.angular_screening Final)
+    foreach(fault IN ITEMS nan keep_nan infinity negative diagonal)
+        add_test(NAME angular_screening_${fault} COMMAND test.angular_screening Final ${fault})
+        set_tests_properties(angular_screening_${fault} PROPERTIES PASS_REGULAR_EXPRESSION "Nonfinite contribution")
+    endforeach()
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" AND UNIX)
+        add_test(NAME angular_screening_variants COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/plan0038/check_variants.py" "${CMAKE_Fortran_COMPILER}"
+            "${Fortran_MODULE_DIRECTORY_root}/relatom_base" $<TARGET_FILE:relatom_base>)
+        set_tests_properties(angular_screening_variants PROPERTIES TIMEOUT 60
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+    endif()
+    if(TARGET spin-angular)
+        add_test(NAME angular_screening_ni COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/plan0038/check_final.py" $<TARGET_FILE:spin-angular>)
+        set_tests_properties(angular_screening_ni PROPERTIES TIMEOUT 120
+            ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+    endif()
+    add_test(NAME ci_compare_runs COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_compare_rci_runs.py")
+    set_tests_properties(ci_compare_runs PROPERTIES SKIP_RETURN_CODE 77
+        ENVIRONMENT "TMPDIR=${PROJECT_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
     if(TARGET wfn-estimator AND TARGET ci-solver)
         add_test(NAME ci-solver_restart_serial COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_rci_restart.py"

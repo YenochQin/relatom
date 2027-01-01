@@ -2,6 +2,7 @@
 from itertools import combinations_with_replacement
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -62,10 +63,14 @@ def main(binary: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="angular-io-") as temporary:
         root = Path(temporary)
         path = root / "case.spin-angular"
-        for case in ("missing", "valid", "empty", "bad-magic", "rank", "flags", "position", "truncated"):
+        for case in ("missing", "valid", "empty", "bad-magic", "rank", "flags", "position", "old-cutoff", "old-convention", "truncated"):
             data = bytearray(fixture(case == "empty"))
             if case == "truncated":
                 data.pop()
+            elif case == "old-convention":
+                struct.pack_into("<i", data, 180, 1)
+            elif case == "old-cutoff":
+                struct.pack_into("<d", data, 168, 1.0e-10)
             elif case in ("bad-magic", "rank", "flags", "position"):
                 data[{"bad-magic": 0, "rank": 88, "flags": 176, "position": -80}[case]] ^= 8
             if case != "missing":
@@ -84,6 +89,10 @@ def main(binary: Path) -> None:
                 result = subprocess.run([binary, case], cwd=root, capture_output=True, text=True, timeout=15,
                                         env=os.environ | {"RELATOM_CONTRACTION_MIB": budget, "RELATOM_MEMORY_POLICY": "auto"})
                 log = result.stdout + result.stderr
+                if case == "old-convention":
+                    assert "unsupported angular_convention" in log, log
+                if case == "old-cutoff":
+                    assert "Incompatible rank, dimensions, radix or cutoff" in log, log
                 if valid:
                     assert result.returncode == 0 and "PASS sparse reader" in log, log
                     assert ("group table to on-demand" in log) == (budget == "0")

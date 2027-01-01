@@ -2,6 +2,7 @@
 ! calculations.
 ! Counter-transform the mixing coefficients so the initial and final atomic states are preserved.
 program biorthtransform_main
+    use biorthogonal_angular_cache, only: capture_cache_basis, validate_cache_pair
     use application_config, only: load_config, cfg_flag, cfg_source, cfg_text
     use terminal_output, only: startup_rule
     use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
@@ -89,14 +90,17 @@ program biorthtransform_main
     csf_basis_ids(1) = loaded_csf_basis_id
     ! Preserve the initial-state data before loading the final state.
     call copy_state_csf_data (1)
+    call capture_cache_basis(1, 1, 0)
     ! Load the final-state CSF descriptors.
     call load_merged_csf_basis (state_names(2), final_core_subshell_count,2)
     csf_basis_ids(2) = loaded_csf_basis_id
     ! Preserve the final-state data for the transformation.
     call copy_state_csf_data (2)
+    call capture_cache_basis(2, 1, 0)
     ! Group the initial and final orbitals by kappa.
     call prepare_biorthogonal_subshells (initial_core_subshell_count, final_core_subshell_count)
     call begin_biorthogonal_output(state_pair)
+    call validate_cache_pair(state_names)
     ! Read the initial and final radial orbital sets.
     call read_initial_radial_wavefunctions (state_names(1))
     call read_final_radial_wavefunctions (state_names(2))

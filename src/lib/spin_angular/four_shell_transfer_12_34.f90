@@ -14,7 +14,8 @@ contains
         shell_position_d,orbital_order_case,output_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use numeric_constants,          only: zero, half, angular_tolerance
+        use numeric_constants,          only: zero, half
+        use angular_screening, only: small_angular_term
         use csf_pair_angular_state,             only: bra_occupations, peel_orbital_indices, peel_orbital_count
         use orbital_csf_basis,           only: orbital_kappa
         use jj_tensor_coupling_tables, only: ket_shell_values_1, ket_shell_values_2, ket_shell_values_3, ket_shell_values_4, &
@@ -141,7 +142,7 @@ contains
             ket_shell_codes_3,ket_shell_codes_4,ket_shell_values_1,ket_shell_values_2,ket_shell_values_3, &
             ket_shell_values_4,q_projection_1,q_projection_2,q_projection_3,q_projection_4, &
             subshell_matrix_element)
-        if(abs(subshell_matrix_element) < angular_tolerance) return
+        if(small_angular_term(subshell_matrix_element)) return
         first_coupling_rank_weight=shared_tensor_rank_bounds(two_orbital_j(1),two_orbital_j(2),two_orbital_j(3),two_orbital_j(4), &
             two_rank_range_size)+1
         if(two_rank_range_size <= 0)return
@@ -204,7 +205,7 @@ contains
                         & ket_shell_codes_2(5), &
                         ket_shell_codes_3(5),ket_shell_codes_4(5),multipole_rank,coulomb_angular_factor)
                 end if
-                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(small_angular_term(coulomb_angular_factor)) cycle
             end if
 
             ! Sum the 6j-transformed subshell factors over intermediate tensor ranks.
@@ -217,12 +218,12 @@ contains
                 rank_table_position=coupled_rank+1
                 if(rank_table_position > 30) call report_rank_limit()
                 coupled_term=recoupling_by_rank(rank_table_position)
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 if(allows_wigner_6j_triangles(two_orbital_j(1),two_orbital_j(3),multipole_rank*2,two_orbital_j(4), &
                     & two_orbital_j(2), &
                     coupled_rank*2) == 0) cycle
                 coupled_term=coupled_term*subshell_matrix_element
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 call wigner_6j_value(two_orbital_j(1),two_orbital_j(3),multipole_rank*2,two_orbital_j(4),two_orbital_j(2), &
                     coupled_rank*2,0,six_j_value)
                 coupled_term=coupled_term*six_j_value*sqrt(real(two_coupled_rank_plus_one, kind=real64))
@@ -231,7 +232,7 @@ contains
                 if((phase_sum/4)*4 /= phase_sum)coupled_term=-coupled_term
                 angular_sum=angular_sum+coupled_term
             end do
-            if(abs(angular_sum) < angular_tolerance) cycle
+            if(small_angular_term(angular_sum)) cycle
             angular_sum=-angular_sum*real(permutation_sign, kind=real64)
             if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)
@@ -361,7 +362,7 @@ contains
                         & ket_shell_codes_2(5), &
                         ket_shell_codes_4(5),ket_shell_codes_3(5),multipole_rank,coulomb_angular_factor)
                 end if
-                if(abs(coulomb_angular_factor) < angular_tolerance) cycle
+                if(small_angular_term(coulomb_angular_factor)) cycle
             end if
             angular_sum=zero
             do two_coupled_rank_plus_one=first_coupling_rank_weight,last_coupling_rank_weight,2
@@ -372,9 +373,9 @@ contains
                 rank_table_position=coupled_rank+1
                 if(rank_table_position > 30) call report_rank_limit()
                 coupled_term=recoupling_by_rank(rank_table_position)
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 coupled_term=coupled_term*subshell_matrix_element
-                if(abs(coupled_term) < angular_tolerance) cycle
+                if(small_angular_term(coupled_term)) cycle
                 if(allows_wigner_6j_triangles(two_orbital_j(1),two_orbital_j(4),multipole_rank*2,two_orbital_j(3), &
                     & two_orbital_j(2), &
                     coupled_rank*2) == 0) cycle
@@ -387,7 +388,7 @@ contains
                 if((phase_sum/4)*4 /= phase_sum)coupled_term=-coupled_term
                 angular_sum=angular_sum+coupled_term
             end do
-            if(abs(angular_sum) < angular_tolerance) cycle
+            if(small_angular_term(angular_sum)) cycle
             angular_sum=angular_sum*real(permutation_sign, kind=real64)
             if (terms%interaction == 1) then
                 angular_coefficient=coulomb_angular_factor*angular_sum*real(subshell_order_sign, kind=real64)

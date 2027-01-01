@@ -11,7 +11,7 @@ def main() -> None:
     with TemporaryDirectory(dir=Path.cwd()) as directory:
         root = Path(directory)
         subprocess.run(command, check=True, cwd=root, timeout=30)
-        signature = b"RCI-DIST" if len(command) > 1 else b"RCI-SERL"
+        signature = b"RCI-MPI3" if len(command) > 1 else b"RCI-SER3"
         for mode, diagnostic in (
             ("fresh", "Breit group 1 offset overflow: entries=2861591051"),
             ("restart", "Breit group 1 offset overflow: entries=2861591051"),

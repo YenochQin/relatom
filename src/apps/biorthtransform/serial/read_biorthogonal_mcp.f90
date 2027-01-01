@@ -73,8 +73,8 @@ contains
             allocate(transformed_ci_workspace(block_rows*active_level_count), stat=storage_status)
             if (storage_status /= 0) error stop "read_biorthogonal_mcp: cannot allocate transformed_ci_workspace"
             read(biorthogonal_angular_unit,iostat=io_status) cached_rows
-            if (io_status /= 0) call fail_file_io("Read BIO-COLS block",io_status,"Truncated block header")
-            if (cached_rows /= block_rows) call fail_file_io("Read BIO-COLS",1,"Invalid block row count")
+            if (io_status /= 0) call fail_file_io("Read BIO-COL2 block",io_status,"Truncated block header")
+            if (cached_rows /= block_rows) call fail_file_io("Read BIO-COL2",1,"Invalid block row count")
             do rotation_group_index = 1,kappa_group_count
 
                 ! Advance the rotation offset even when this kappa has no orbitals for the current state.

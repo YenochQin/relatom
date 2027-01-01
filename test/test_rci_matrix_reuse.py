@@ -33,10 +33,10 @@ def matrices(work: Path, sizes: list[int]) -> tuple[list[np.ndarray], list[np.nd
     pattern = [np.zeros((n, n), dtype=bool) for n in sizes]
     for path in work.rglob("case.rci*.restart"):
         data = records(path)
-        assert data[0] == (b"RCI-DIST" if ".rank" in path.name else b"RCI-SERL")
+        assert data[0] == (b"RCI-MPI3" if ".rank" in path.name else b"RCI-SER3")
         _, electrons, csfs, orbitals, blocks, _, _ = struct.unpack("<64s5i16s", data[1])
         assert electrons > 0 and csfs == sum(sizes) and blocks == len(sizes)
-        index = 7 + 2 * orbitals
+        index = 8 + 2 * orbitals
         for b, n in enumerate(sizes):
             count, cutoff, rank, ranks = struct.unpack("<4i", data[index])
             assert n == count and n == cutoff
@@ -291,6 +291,31 @@ def run(root: Path, args: argparse.Namespace) -> None:
             full, log = solve("identity-reuse", old, 0, {"reuse_matrix": str(same)})
             counts(log, (20, 0))
             report["identity"] = compare_runs(source, full)
+            # A valid checksum cannot authorize an old or numerically incompatible package.
+            for label, start, payload, why in (
+                ("old-package", 0, b"GRCISUB1", "unsupported matrix package version"),
+                ("wrong-policy", 168, struct.pack("<q", 13), "numerical identity"),
+                ("wrong-internal", 176, struct.pack("<d", 1e-14), "numerical identity"),
+            ):
+                modified = shutil.copytree(same, root / label)
+                for f in modified.glob("block-*.bin"):
+                    data = bytearray(f.read_bytes())
+                    data[start:start+8] = payload
+                    f.write_bytes(data)
+                    f.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+                rerun, output = solve(label+"-cold", old, 0, {"reuse_matrix": str(modified)})
+                counts(output, (0, 20))
+                assert why in output, output
+                compare_runs(source, rerun)
+            stale_source = shutil.copytree(source, root / "stale-source")
+            receipt = stale_source / "case.rci.restart.source"
+            original = receipt.read_text()
+            receipt.write_text(original.replace("GRASP-RCI-DC-3", "GRASP-RCI-DC-2"))
+            prep("old-receipt", stale_source, old, old, negative="incompatible completed")
+            lines = original.splitlines()
+            lines[5] = "0"*96
+            receipt.write_text("\n".join(lines)+"\n")
+            prep("wrong-receipt", stale_source, old, old, negative="numerical identity")
             for label, blocks, roots, wanted in (
                 ("no-overlap", [[even[4]], [odd[0]]], ("1", "1"), (0, 2)),
                 ("removed-block", [[even[4], even[1], even[0]]], ("1-2",), (3, 3)),
@@ -455,7 +480,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             blockfile = altered / "block-1.bin"
             data = bytearray(blockfile.read_bytes())
             orbitals = struct.unpack("<64s5i16s", records(sealed / "case.rci.restart")[1])[3]
-            offset = struct.calcsize("<8s64s64s2d4i") + orbitals
+            offset = struct.calcsize("<8s64s64s2d2i48s64s2i") + orbitals
             (value,) = struct.unpack_from("<d", data, offset)
             struct.pack_into("<d", data, offset, value + 0.1)
             blockfile.write_bytes(data)
@@ -535,7 +560,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         left = records(file)
         right = records(corrected / file.relative_to(reference))
         # Independent MPI runs have distinct 128-bit IDs in the basis identity.
-        assert left[0] == right[0] == b"RCI-DIST"
+        assert left[0] == right[0] == b"RCI-MPI3"
         assert left[1][:84] == right[1][:84]
         assert left[1][84:] != right[1][84:]
         assert left[2:] == right[2:]

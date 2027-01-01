@@ -4,6 +4,7 @@ module transition_angular_cache
     use binary_stream_writer, only: stream_writer
     use binary_stream_codec, only: put_i32, put_f64, check_native_input, stream_error
     use input_error_handling, only: fail_file_io
+    use angular_screening, only: angular_convention, intermediate_cutoff
     use angular_cache_encoding, only: require_angular_cache_encoding
     use orbital_csf_basis, only: orbital_count
     use grasp_parameters, only: orbital_index_radix
@@ -16,7 +17,7 @@ module transition_angular_cache
     public :: open_cache, begin_cache, seal_cache, read_angular_block, cutoff
 
     ! Increment tensor_version if the angular conventions or selection rules change.
-    integer, parameter :: format_version = 2, tensor_version = 1
+    integer, parameter :: format_version = 2, tensor_version = angular_convention
     real(real64), parameter :: cutoff = 1.0e-10_real64
     character(8), parameter :: completion = "TRN-DONE"
     integer(int64), parameter :: trailer_bytes = 16
@@ -24,7 +25,6 @@ contains
     ! Build only from validated live metadata. Compare the complete encoding,
     ! including threshold bits, without trusting any on-disk dimension.
     function cache_identity(op, blocks, ranks, rank) result(header)
-        use numeric_constants, only: angular_tolerance
         use orbital_csf_basis, only: orbital_principal_n, orbital_kappa
         use map_merged_orbitals_interface, only: merged_to_initial_orbital_index, merged_to_final_orbital_index
         type(multipole), intent(in) :: op
@@ -39,7 +39,7 @@ contains
         next = 9
         call pack([format_version,tensor_version,orbital_index_radix,orbital_count,size(blocks%initial), &
             size(blocks%final),op%code,merge(1,0,op%different_j),ranks,rank])
-        header(49:64) = put_f64(cutoff)//put_f64(angular_tolerance)
+        header(49:64) = put_f64(cutoff)//put_f64(intermediate_cutoff)
         header(65:192) = transition_csf_basis_ids(1)//transition_csf_basis_ids(2)
         next = 193
         do i = 1,orbital_count

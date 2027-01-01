@@ -142,8 +142,8 @@ static int validate_header(const header_t *header, const uint8_t *bytes) {
         return fail("core electrons exceed electron count");
     if (header->interaction_flags < 0 || header->interaction_flags > 2)
         return fail("invalid interaction flags");
-    if (header->angular_convention != 1) return fail("invalid angular convention");
-    if (!isfinite(header->cutoff) || header->cutoff < 0.0) return fail("invalid cutoff");
+    if (header->angular_convention != 2) return fail("invalid angular convention");
+    if (!isfinite(header->cutoff) || header->cutoff != 1e-12) return fail("invalid cutoff");
     if (header->footer_start < 0) return fail("invalid footer offset");
     return 1;
 }

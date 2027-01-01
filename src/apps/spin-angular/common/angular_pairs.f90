@@ -2,6 +2,7 @@
 ! after the first retained contribution, even when T and several V terms survive.
 module angular_pairs
     use iso_fortran_env, only: int64, real64
+    use angular_screening, only: require_finite
     use angular_columns, only: sparse_columns
     use angular_window_writer, only: window_builder
     use angular_pair_operations, only: emit_term, reserve_position
@@ -19,6 +20,7 @@ contains
         integer(int64), intent(inout) :: counts(31:)
         real(real64), intent(in) :: value
 
+        call require_finite(value, "Angular T output", tiles%block,column,row)
         if (a /= b .and. abs(value) > angular_coefficient_cutoff) then
             call reserve_position(structure,tiles%block,column,row,position)
             call emit_term(tiles,structure,column,row,position,counts,31,a,b,0,0,value)
@@ -36,6 +38,7 @@ contains
 
         do i = 1, angular_coefficient_count
             value = angular_coefficients(i)
+            call require_finite(value, "Angular V output", tiles%block,column,row)
             if (.not. (abs(value) > angular_coefficient_cutoff)) cycle
             a = angular_coefficient_labels(1,i)
             b = angular_coefficient_labels(2,i)

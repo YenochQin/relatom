@@ -1,6 +1,8 @@
 ! Coordinate the MPI calculation of biorthogonal orbitals and transformed mixing coefficients.
 ! Counter-transform the mixing coefficients so the initial and final atomic states are preserved.
 program biorthtransform_mpi_main
+    use biorthogonal_angular_cache, only: capture_cache_basis, validate_cache_pair
+    use open_biorthogonal_angular_cache_interface, only: agree_generation
     use application_config, only: cfg_flag, cfg_source, cfg_text
     use, intrinsic :: iso_fortran_env, only: output_unit
     use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -113,17 +115,20 @@ program biorthtransform_mpi_main
     csf_basis_ids(1) = basis_pool%basis_ids(1)
     ! Preserve the initial-state data before loading the final state.
     call copy_state_csf_data (1)
+    call capture_cache_basis(1, mpi_process_count, mpi_rank)
     call basis_pool%release()
     ! Load the final-state CSF descriptors.
     call load_csf_basis_mpi(state_path_prefixes(2), final_core_subshell_count, basis_pool)
     csf_basis_ids(2) = basis_pool%basis_ids(1)
     ! Preserve the final-state data for the transformation.
     call copy_state_csf_data (2)
+    call capture_cache_basis(2, mpi_process_count, mpi_rank)
     call basis_pool%release()
     ! Group the initial and final orbitals by kappa.
     call prepare_biorthogonal_subshells (initial_core_subshell_count, final_core_subshell_count)
     if (mpi_rank == 0) call begin_biorthogonal_output(state_pair, abort_input_mpi)
     call mpi_barrier(mpi_comm_world, mpi_error_code)
+    call validate_cache_pair(state_names, agree_generation)
     ! Read the initial and final radial orbital sets.
     call read_initial_radial_wavefunctions (state_path_prefixes(1), abort_input_mpi, &
         report_progress=mpi_rank == 0)

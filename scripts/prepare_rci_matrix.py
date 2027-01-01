@@ -29,6 +29,9 @@ from basis_reuse import (
 from numpy.typing import NDArray
 from verify_rci_restart_matrix import (
     BLOCK_HEADER,
+    CI_IDENTITY,
+    CI_IDENTITY_TEXT,
+    MATRIX_CUTOFF,
     MIX_BLOCK,
     MIX_HEADER,
     MIX_LEVEL,
@@ -37,8 +40,8 @@ from verify_rci_restart_matrix import (
     RestartRecords,
 )
 
-CUTOFF = 1.0e-12
-# GRCISUB2 extends this header with flags, self-energy cutoff and the matched source block settings.
+CUTOFF = MATRIX_CUTOFF
+# GRCISUB4 extends this header with flags, self-energy cutoff and the matched source block settings.
 # Entries retain their stored diagonal convention; the target computes its own separated Breit shift.
 PACKAGE_HEADER = struct.Struct("<8s64s64s2d2i")
 ENTRY = struct.Struct("<id")
@@ -57,18 +60,18 @@ class Corrections:
     ) -> Corrections:
         raw = path.read_bytes()
         require(hashlib.sha256(raw).hexdigest() == checksum, f"correction settings checksum mismatch: {path}")
-        header = struct.Struct("<8s64sq4i")
-        magic, identity, batch, flags, cutoff, orbitals, blocks = header.unpack_from(raw)
+        header = struct.Struct("<8s64sq48s4i")
+        magic, identity, batch, rules, flags, cutoff, orbitals, blocks = header.unpack_from(raw)
         require(
             (magic, identity, batch, orbitals, blocks)
             == (
-                b"GRCIOPS1",
+                b"GRCIOPS2",
                 basis_id.encode(),
                 generation,
                 orbital_count,
                 block_count,
             )
-            and 0 < flags < 32,
+            and rules == CI_IDENTITY and 0 < flags < 32,
             "invalid source correction metadata",
         )
         require((0 <= cutoff <= 8) if flags & 16 else cutoff == 0, "unexpected self-energy cutoff")
@@ -115,15 +118,16 @@ class Receipt:
         lines = Path(str(restart) + ".source").read_text(encoding="ascii").splitlines()
         signature = lines[0] if lines else ""
         require(
-            len(lines) >= 6
-            and signature in ("GRASP-RCI-DC-2", "GRASP-RCI-CORR-2")
+            len(lines) >= 7
+            and signature in ("GRASP-RCI-DC-3", "GRASP-RCI-CORR-3")
             and lines[1] == basis_id
             and lines[-1] == "complete",
             f"incompatible completed RCI source for {restart}",
         )
-        corrected = signature == "GRASP-RCI-CORR-2"
+        corrected = signature == "GRASP-RCI-CORR-3"
         rank, ranks, generation = map(int, lines[2].split())
-        require(len(lines) == 6 + corrected + (rank == 0), f"incomplete source receipt for {restart}")
+        require(len(lines) == 7 + corrected + (rank == 0), f"incomplete source receipt for {restart}")
+        require(lines[5] == CI_IDENTITY_TEXT, f"incompatible source numerical identity for {restart}")
         mixing_digest = lines[-2] if rank == 0 else None
         if mixing_digest is not None:
             require(re.fullmatch("[a-f0-9]{64}", mixing_digest) is not None, "invalid mixing checksum")
@@ -137,12 +141,12 @@ class Receipt:
             f"invalid source receipt for {restart}",
         )
         corrections = (
-            Corrections.read(Path(str(restart) + ".settings"), lines[5], basis_id, orbitals, blocks, generation)
+            Corrections.read(Path(str(restart) + ".settings"), lines[6], basis_id, orbitals, blocks, generation)
             if corrected
             else Corrections()
         )
         return cls(
-            rank, ranks, generation, accuracy, lines[4], corrections, lines[5] if corrected else None,
+            rank, ranks, generation, accuracy, lines[4], corrections, lines[6] if corrected else None,
             mixing_digest,
         )
 
@@ -277,7 +281,8 @@ def expected_target_header(reader: RestartRecords, source: Basis, target: Basis,
     expected.update(RESTART_BASIS.pack(target.identifier.encode(), target.electrons, sum(b["length"] for b in target.blocks),
                               len(target.core + target.peel), len(target.blocks), receipt.restart_cutoff,
                               bytes(16)))
-    nuclear, source_options, radial = reader.read_settings(len(source.blocks), len(source.core + source.peel))
+    expected.update(CI_IDENTITY)
+    nuclear, source_options, radial = reader.read_settings(len(source.blocks), len(source.core + source.peel), check_finite=True)
     expected.update(nuclear)
     old_sizes = [b["length"] for b in source.blocks]
     new_sizes = [b["length"] for b in target.blocks]
@@ -358,6 +363,7 @@ def write_block(
     mask: NDArray[np.int8],
     target: Basis,
     target_header: str,
+    source_id: str,
     receipt: Receipt,
     source_block: int | None,
     database: sqlite3.Connection,
@@ -366,7 +372,7 @@ def write_block(
     with path.open("wb") as stream:
         stream.write(
             PACKAGE_HEADER.pack(
-                b"GRCISUB2" if receipt.corrections.flags else b"GRCISUB1",
+                b"GRCISUB4" if receipt.corrections.flags else b"GRCISUB3",
                 target.identifier.encode(),
                 target_header.encode(),
                 CUTOFF,
@@ -375,6 +381,8 @@ def write_block(
                 len(mask),
             )
         )
+        stream.write(CI_IDENTITY)
+        stream.write(source_id.encode("ascii"))
         settings = receipt.corrections
         if settings.flags:
             stream.write(struct.pack("<ii", settings.flags, settings.principal_cutoff))
@@ -453,7 +461,8 @@ def prepare(args: argparse.Namespace) -> None:
             target_header = headers.pop()
             for block, mask in enumerate(common):
                 write_block(
-                    stage, block, mask, target, target_header, first, source_for_target.get(block), database
+                    stage, block, mask, target, target_header, source.identifier, first,
+                    source_for_target.get(block), database
                 )
         finally:
             database.close()
@@ -469,6 +478,9 @@ def prepare(args: argparse.Namespace) -> None:
                     "source_generation": first.generation,
                     "source_restart_run_id": run_ids.pop().hex(),
                     "expected_target_header_sha256": target_header,
+                    "source_basis_sha256": source.identifier,
+                    "target_basis_sha256": target.identifier,
+                    "numerical_identity": CI_IDENTITY_TEXT,
                     "source_closed_shell_shifts_ha": shifts,
                     "correction_flags": first.corrections.flags,
                     "self_energy_principal_cutoff": first.corrections.principal_cutoff,
