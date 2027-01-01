@@ -172,6 +172,39 @@ def check_multiple_files(binary: Path, work: Path) -> None:
     ]
 
 
+def check_physical_roots(binary: Path, work: Path) -> None:
+    header = " Pos   J   Parity      Energy Total      Comp. of ASF\n"
+    for extension, source in (("mix", "mcdhf"), ("cimix", "ci")):
+        mixing = work / f"roots.{extension}"
+        labels = work / f"roots.{source}.lsj.labels"
+        # The second stored ASF is root 3. In the next block both roots are
+        # degenerate and stored in reverse order, so energy cannot disambiguate.
+        write_stream(mixing, 2, 4, [
+            block(1, 1, [1, 3], -10.0, [0.0, 1.0]),
+            block(3, -1, [2, 1], -8.0, [0.0, 0.0]),
+        ])
+        labels.write_text(
+            header + label(3, "0", "+", -9.0, "third") + label(1, "0", "+", -10.0, "first")
+            + label(1, "1", "-", -8.0, "odd_first") + label(2, "1", "-", -8.0, "odd_second"),
+            encoding="ascii",
+        )
+        result = run(binary, mixing)
+        assert [(row[1], row[7:]) for row in rows(result)] == [
+            ("1", ["first"]), ("3", ["third"]), ("2", ["odd_second"]), ("1", ["odd_first"]),
+        ]
+        exported = work / f"roots.{source}.level"
+        assert run(binary, "--output", exported, mixing).returncode == 0
+        assert exported.read_text() == table(result.stdout)
+
+        # Missing roots, mismatched energy and wrong parity must stay unlabelled.
+        labels.write_text(
+            header + label(2, "0", "+", -9.0, "not_stored") + label(3, "0", "+", -8.0, "wrong_energy")
+            + label(2, "1", "+", -8.0, "wrong_parity") + label(1, "1", "-", -8.0, "selected"),
+            encoding="ascii",
+        )
+        assert [row[7:] for row in rows(run(binary, mixing))] == [[], [], [], ["selected"]]
+
+
 def check_rounding_boundary(binary: Path, work: Path) -> None:
     mixing = work / "boundary.mix"
     gap = 9_999_999.999 / (2 * 109737.31568508)
@@ -334,6 +367,7 @@ def main() -> None:
         work = Path(directory)
         check_real_fixture(binary, data, work)
         check_multiple_files(binary, work)
+        check_physical_roots(binary, work)
         check_rounding_boundary(binary, work)
         check_output_conflicts(binary, work)
         check_degenerate_symmetries(binary, work)

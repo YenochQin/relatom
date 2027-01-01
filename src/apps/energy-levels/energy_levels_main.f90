@@ -303,7 +303,7 @@ contains
         character(len=4) :: label_total_j_text
         character :: label_parity_symbol
         real(real64) :: label_energy_hartree
-        integer :: label_input_unit, label_io_status, label_level_position, block_index, matched_level_index
+        integer :: label_input_unit, label_io_status, label_root, block_index, first, count, position
         logical :: label_file_exists
 
         inquire (file=label_file_path, exist=label_file_exists, iostat=label_io_status)
@@ -321,27 +321,35 @@ contains
             read (label_input_unit, '(A)', iostat=label_io_status) label_record
             if (label_io_status == iostat_end) exit
             if (label_io_status /= 0) call fail(label_file_path, 'cannot read LSJ label record')
-            ! An I3 position can overflow in the producer. That row has no usable ordinal.
+            ! An I3 root number can overflow in the producer.
             if (label_record(:3) == '' .or. label_record(:3) == '***') cycle
-            read (label_record, '(I3,1X,A4,5X,A1,8X,F16.9)', iostat=label_io_status) label_level_position, label_total_j_text, &
+            read (label_record, '(I3,1X,A4,5X,A1,8X,F16.9)', iostat=label_io_status) label_root, label_total_j_text, &
                 label_parity_symbol, label_energy_hartree
             if (label_io_status /= 0) call fail(label_file_path, 'invalid LSJ level fields')
-            if (label_level_position < 1 .or. .not. ieee_is_finite(label_energy_hartree)) call fail(label_file_path, &
+            if (label_root < 1 .or. .not. ieee_is_finite(label_energy_hartree)) call fail(label_file_path, &
                 'invalid LSJ position or energy')
             read (label_input_unit, '(A)', iostat=label_io_status) label_record
             if (label_io_status /= 0) call fail(label_file_path, 'cannot read leading LSJ component')
             if (label_record(:7) /= '' .or. len_trim(label_record) < lsj_label_start_column) call fail(label_file_path, &
                 'missing leading LSJ configuration')
 
-            ! Match the printed LSJ ordinal within each block, then check J, parity and total energy.
+            ! jj2lsj writes the physical root, even for sparse or reordered ASF selections.
             do block_index = 1, size(file_symmetry_blocks)
-                if (label_level_position > file_symmetry_blocks(block_index)%block_level_count) cycle
-                matched_level_index = file_symmetry_blocks(block_index)%first_level_index + label_level_position - 1
-                associate (matched_level => level_table(matched_level_index))
-                    if (matched_level%total_j_text /= adjustl(label_total_j_text) .or. matched_level%parity_symbol /= &
-                        label_parity_symbol) cycle
-                    if (abs(matched_level%energy_hartree - label_energy_hartree) >= label_energy_tolerance_hartree) cycle
-                    matched_level%leading_lsj_label = label_record(lsj_label_start_column:)
+                first = file_symmetry_blocks(block_index)%first_level_index
+                count = file_symmetry_blocks(block_index)%block_level_count
+                if (count == 0) cycle
+                if (level_table(first)%total_j_text /= adjustl(label_total_j_text) .or. &
+                    level_table(first)%parity_symbol /= label_parity_symbol) cycle
+                associate (levels => level_table(first:first+count-1))
+                    position = findloc(levels%root_position_in_symmetry_block, label_root, dim=1)
+                    if (position == 0) then
+                        ! Legacy ordinals are unambiguous only when the two numbering ranges are disjoint.
+                        if (label_root > count) cycle
+                        if (any(levels%root_position_in_symmetry_block <= count)) cycle
+                        position = label_root
+                    end if
+                    if (abs(levels(position)%energy_hartree - label_energy_hartree) >= label_energy_tolerance_hartree) cycle
+                    levels(position)%leading_lsj_label = label_record(lsj_label_start_column:)
                 end associate
                 exit
             end do

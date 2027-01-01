@@ -34,7 +34,9 @@ cmake --install build --component energy-levels
 最低能级的两列都为零，没有构型标签时也可直接读取这两列。
 
 `name.mcdhf.lsj.labels` 与 `name.mix` 配对，`name.ci.lsj.labels` 与 `name.cimix` 配对。标签与混合文件同目录。缺少标签文件时输出能级和量子数。
-构型列取 `jj2lsj` 或 `jj2lsj_omp` 所列的第一条构型，仅在对应混合文件内匹配块内序号、`J`、宇称及带符号总能量，容差为 `10⁻⁸` Hartree。
+构型列取 `jj2lsj` 或 `jj2lsj_omp` 所列的第一条构型。在对应混合文件内按 `J`、宇称和块内物理根号 `Pos` 匹配，再核对带符号总能量，容差为 `10⁻⁸` Hartree。
+例如块内只保存根 1、3 时，标签 `Pos = 3` 对应第二个已存 ASF，能级表仍输出 3。
+为兼容按存储序号写出的旧标签，仅当块内所有根号均大于该块已存 ASF 数量时，才允许用序号匹配。输出的 `Pos` 始终来自混合文件。
 某个能级缺少匹配标签时，构型列留空。标签位置字段为 `***` 时，该行没有可用于匹配的序号。
 
 CTest 的 `energy_levels_file_output` 使用 `data/test.mix` 和 `data/test.lsj.lbl` 校验能级表、文件导出和输出分流，
