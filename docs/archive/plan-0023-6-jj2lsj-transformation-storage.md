@@ -1,12 +1,16 @@
 # Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除
 
+**2027-01-02 已完成并归档。** 69 项检查全部完成。实施与回放记录见 `0f1d554`。[第 6 节](#6-验收与回退)以 GNU Fortran 16.2.1 的三种构建验收，保留 GNU Fortran 15.3.0 的历史链接失败记录，不再要求补测。
+
+[四套 Gd I 归档回放](#gd973-replay)中，40 个能级实例有 34 个的带符号 LS 展开发生变化，主标签和唯一标签分配均未改变。四套输入均不含 f⁸，f⁶ 的 $J_f=7$ 通道在筛选后未命中。本次未对 5.6–5.7 做真实负载配对计时。上述边界不阻塞归档。[四项暂缓方案](#deferred-work)各自保留重启条件。
+
 **2026-12-29 已冻结直接变换数值基线并移除 `jj2lsj_omp` 的变换系数磁盘缓存。** [第 3 节基线](#direct-baseline)、[第 4.1 节保留列索引](#retained-columns)、[第 4.2 节组态分组](#configuration-groups)、[第 4.3 节结构零判定](#structural-zeros)和[第 4.4 节共享行内核](#shared-row-kernel)已完成。[第 5.0 节](#f6-audit)已完成隔离核查、正式修正、合成回归及[四套 Gd I 归档回放](#gd973-replay)。[第 5.1 节](#intermediate-j)已移除全局中间角动量副本并通过逐位对照。[第 5.2 节](#compact-mixing)已按对称性块紧凑存放输入混合系数。[第 5.3a 节](#selected-ls-vectors)已仅为当前块所选根分配 LS 向量。[第 5.3b 节](#ranking-workspace)已按用途缩小排名工作区。[第 5.4 节](#unique-workspace)已按块分配唯一标签工作区。[第 5.5 节](#f-table-index)已为三张大 f 壳表建立只读索引。[第 5.6 节](#first-shell-reuse)已按块复用首壳因子并通过合成回归，真实负载收益待验证。[第 5.7 节](#nine-j-acceptance)已在行内复用通用 9j 数值，未缓存整个局部重耦合因子。零省略量完整展开、非零省略量筛选与提前停止、串行参考、OpenMP 行计算及既有标签和展开输出继续支持。取消缓存格式迁移、并行读写和以读回计时决定去留的任务。
 
 **[第 6 节合成验收](#6-验收与回退)通过。** `energy-levels` 在 `35fb48a` 修复了非连续根号的标签匹配，[原失败与复验结果](#sparse-root-mismatch)均已记录。第 5.0 节已回放四套 Gd I 输入，物性精度不在本次验收范围。
 
 **5.5 后的复核。** [TOML 选根复核](#toml-selection)确认旧 P0 非法样例已在当前入口被拒绝，[常驻回归](#toml-selection-tests)已通过。[P1 的 f 表索引失败处理和回退回归](#f-index-failures)已完成。[清理边界与零行块](#cleanup-zero-rows)已验收。[声明分组](#declaration-groups)和[缓冲含义与命名](#buffer-roles)已完成。[候选状态封装](#candidate-state)已通过验收。第 2–5 节中的交互问答和旧文件名保留为各版本的历史证据。
 
-初次评审基线为 RelAtom `e7bfd38`，移除前源码行号固定到该版本。2026-12-19 初稿基于 `6017756` 及当日工作树。沿用[母计划第 8.1 节](plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的配对验收和 [0023-1](../archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离枚举、运算顺序与内存策略的做法。各阶段独立对照，先完成移除，再评估每项直接变换优化。
+初次评审基线为 RelAtom `e7bfd38`，移除前源码行号固定到该版本。2026-12-19 初稿基于 `6017756` 及当日工作树。沿用[母计划第 8.1 节](../plans/plan-0023-fortran-performance-portability-and-angular-io.md#storage-batches)的配对验收和 [0023-1](plan-0023-1-spin-angular-mcdhf-sparse-storage.md) 分离枚举、运算顺序与内存策略的做法。各阶段独立对照，先完成移除，再评估每项直接变换优化。
 
 ## 1. 当前实现和必须保持的行为
 
@@ -18,7 +22,7 @@ a_{is}=\sum_{j:m_j=1}T_{ij}c_{js},\qquad
 W_s(k)=\sum_{i\le k}a_{is}^2.
 $$
 
-- [TOML 输入选项](../archive/plan-0041-relatom-toml-input.md#jj2lsj)默认选择全部能级，最大省略量 $p=1$（百分数），计算阈值 $\epsilon=0.005$，打印权重阈值 0.001。自定义 $p>0$ 时保留用户阈值及两项独立输出选择。$p=0$ 时关闭早停，计算阈值为 [angular_tolerance](../../src/lib/relatom_base/numeric_constants.f90#L21) 的平方，约 $10^{-16}$，强制写出 LS 基和带符号展开。零省略量仍有数值筛选。
+- [TOML 输入选项](plan-0041-relatom-toml-input.md#jj2lsj)默认选择全部能级，最大省略量 $p=1$（百分数），计算阈值 $\epsilon=0.005$，打印权重阈值 0.001。自定义 $p>0$ 时保留用户阈值及两项独立输出选择。$p=0$ 时关闭早停，计算阈值为 [angular_tolerance](../../src/lib/relatom_base/numeric_constants.f90#L21) 的平方，约 $10^{-16}$，强制写出 LS 基和带符号展开。零省略量仍有数值筛选。
 - [块控制器](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/src/apps/jj2lsj/jj2lsj_conversion.f90#L1909)跳过未选块，同块共用掩码。仅在[首个所选能级](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/src/apps/jj2lsj/jj2lsj_conversion.f90#L1987)调用一次变换。[行内核](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/src/apps/jj2lsj/jj2lsj_conversion.f90#L294)按原 jj 次序求出一个 $T_{ij}$ 后立即更新全部 $K$ 个振幅。保留这种复用，无需在内存或磁盘物化整张矩阵。
 - [按行提交](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/src/apps/jj2lsj/jj2lsj_conversion.f90#L250)时维持原 LS 枚举顺序。仅在启用早停且所有所选根均满足 $100W_s(k)+|p|>100$ 时停止，等号继续。保留原浮点表达式及比较方向。区分宇称不符的跳过行和有效的零振幅行。已算未提交的后续行不得改变累计权重、零尾部、停止行或标签。
 - [稳定排序](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/src/apps/jj2lsj/jj2lsj_postprocessing.f90#L42)保持原 LS 序范数、同权重次序和非有限数诊断。保留两种 d 壳标记约定、主成分、唯一标签及其摘要、MCDHF 与 CI 各自的[文件名与输出范围](../../src/apps/jj2lsj/README.md#可选输出)。不改变混合流基组校验、根编号、能量或物理模型。
@@ -258,7 +262,7 @@ GNU Fortran 16.2.1 Release、带边界检查 Debug、无 OpenMP Release 各通�
 | [5.4](#unique-workspace) | P2 | 唯一标签工作区按块动态分配 | 已完成文本、容量、内存及逐位回归 |
 | [5.5](#f-table-index) | P1 | 为 f⁵、f⁶、f⁷ 系数表建立只读范围索引 | 已完成穷举、缺键、粒子–空穴与回退检查 |
 | [5.5 后复核](#review-after-55) | 分项处理 | 输入正确性、回退覆盖、生命周期和代码规范 | [选根](#toml-selection-tests)、[f 表回退](#f-index-failures)和[清理边界与零行块](#cleanup-zero-rows)已验收。[声明分组](#declaration-groups)和[缓冲命名](#buffer-roles)已完成，[候选状态封装](#candidate-state)已验收 |
-| [5.6](#first-shell-reuse) | P1 | 块内复用首个非闭核壳的变换系数 | 已完成[合成验收](#first-shell-acceptance)，真实输入待验证 |
+| [5.6](#first-shell-reuse) | P1 | 块内复用首个非闭核壳的变换系数 | 已完成[合成验收](#first-shell-acceptance)，真实负载收益未测 |
 | [5.7](#local-recoupling) | P2，条件启动 | 统计剩余 9j 和局部重耦合成本 | [已验收](#nine-j-acceptance)通用 9j 数值复用，保留含零化简和原三角检查 |
 
 5.0 的查证不阻塞工作区分析。5.1–5.4 和 5.5–5.7 分开评价。每步只改一个因素，保留上一步及第 4.4 节的独立对照。P1 优先，P2 按实际负载选择。暂缓方案及重启条件见[本节末尾](#deferred-work)。
@@ -845,7 +849,7 @@ RelAtom `137aa1c`，仅扩展测试。[现有 CTest](../../test/jj2lsj/CMakeList
 
 #### 第 5 节共同验收
 
-- 所有容量与时间按程序阶段记录。区分显式分配、触页、虚拟地址峰值、峰值 RSS、线程私有合计和临时副本。区分建基与分组、变换行批、排序、标签重排的实际共存范围。遵守 [Plan 0024](plan-0024-adaptive-memory-management.md) 现有授权规则，不通过降低精度、减少所选根、修改阈值或恢复磁盘缓存获取收益。
+- 所有容量与时间按程序阶段记录。区分显式分配、触页、虚拟地址峰值、峰值 RSS、线程私有合计和临时副本。区分建基与分组、变换行批、排序、标签重排的实际共存范围。遵守 [Plan 0024](../plans/plan-0024-adaptive-memory-management.md) 现有授权规则，不通过降低精度、减少所选根、修改阈值或恢复磁盘缓存获取收益。
 - 对每项候选保留实现前后源码版本、构建、输入身份、日志、原始比较和回退说明。沿用[第 3.3 节](#direct-baseline)与[第 4.4 节](#shared-row-kernel)的独立参考及第 6 节验收。串行和 OpenMP 已共享行内核，仅二者相互一致不足以证明正确。除单独审定的 5.0 数值修正外，未解释的逐位差异阻止切换。
 - 现有小夹具没有覆盖大 f 表的全部通道，也不能代替多根、大块和实际内存压力下的证据。按目标负载分别报告收益和退化。未测项留空，负结果保留。真实计算、采样和作业提交仍需分别授权。
 
@@ -973,4 +977,4 @@ GNU Fortran 16.2.1、rcsfs 4.3.4、OpenBLAS 单线程。OpenMP Release、带 `-f
 
 ## 7. 历史实现
 
-2026-12-25 已完成 [LSJ-TRAN 无记录标记流及 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](../archive/plan-0036-shared-binary-stream-writer.md) 已接入公共写入和独占发布。这些记录描述移除前行为。旧版的创建冲突、损坏拒读及回放测试见[评审版本测试](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/test/jj2lsj/check.py#L290-L342)。保留历史证据，移除范围限于 jj–LSJ 磁盘缓存。
+2026-12-25 已完成 [LSJ-TRAN 无记录标记流及 C 读取验证](../implemented/design-0034-cache-restart-mcp-names.md#angular-streams)。[Plan 0036](plan-0036-shared-binary-stream-writer.md) 已接入公共写入和独占发布。这些记录描述移除前行为。旧版的创建冲突、损坏拒读及回放测试见[评审版本测试](https://github.com/YenochQin/relatom/blob/e7bfd38c9b0ca9e60d1d33857fa61f62a76ef77f/test/jj2lsj/check.py#L290-L342)。保留历史证据，移除范围限于 jj–LSJ 磁盘缓存。

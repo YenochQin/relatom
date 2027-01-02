@@ -28,7 +28,7 @@ env OMP_NUM_THREADS=8 OMP_DYNAMIC=FALSE JJ2LSJ_PROFILE=1 \
 CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不适用。
 能级编号为输入 mixing 数据中的全局编号。`total` 包括交互等待，应使用固定问答文件做性能对照。
 
-[Plan 0023-6 第 5.1 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)移除了全局中间角动量表。
+[Plan 0023-6 第 5.1 节](../archive/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)移除了全局中间角动量表。
 旧版的 `jcoup` 记录分配与填表耗时，新版不再输出该行。跨版本比较输入初始化时，旧版累加
 `csf_read_parse`、`jcoup` 和 `mix_read`，新版累加 `csf_read_parse` 和 `mix_read`。
 按需查询的开销分别计入调用它的 `transform` 和 `jj_stdout`。
@@ -36,10 +36,10 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 | phase | 范围或 items 含义 |
 | --- | --- |
 | `csf_read_parse` | CSF 文件读取和解析；items 为 jj-CSF 数 |
-| `mix_read` | 读取并校验块目录，分配[紧凑数组](../plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing)，加载全部根的能量和系数。items 为输入能级数 |
+| `mix_read` | 读取并校验块目录，分配[紧凑数组](../archive/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing)，加载全部根的能量和系数。items 为输入能级数 |
 | `mix_release` | 最后一个所选块完成后，解除所有块视图并释放混合系数数组。全程一次，独立于各块的 `release` |
 | `screen`、`ls_basis` | 筛选和 LS 基生成；items 分别为入选 jj-CSF 数、LS-CSF 数 |
-| `f5_index`、`f6_index`、`f7_index` | 首次尝试构建相应有效占据的[只读目录](../plans/plan-0023-6-jj2lsj-transformation-storage.md#f-table-index)。items 是目录数据字节数，失败回退时为 0。未尝试建表时无记录 |
+| `f5_index`、`f6_index`、`f7_index` | 首次尝试构建相应有效占据的[只读目录](../archive/plan-0023-6-jj2lsj-transformation-storage.md#f-table-index)。items 是目录数据字节数，失败回退时为 0。未尝试建表时无记录 |
 | `workspace`、`release` | 主要转换工作区分配、释放 |
 | `jj_rank` | 单个 ASF 的 jj 主要成分选择 |
 | `transform` | 一个 block 的全部 ASF 的 jj–LS 转换 |
@@ -79,7 +79,7 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 最后由[唯一标签模块](../../src/apps/jj2lsj/jj2lsj_unique_labels.f90)从 `.lsj.labels` 读回已舍入的数值。
 同块内严格按当前首项权重从大到小选择，并列时先选文件中靠前的能级。标签冲突时，
 下一可用组分移到首位，重新参与块内选择。最终保留获选项在首位，其余项恢复原相对次序。
-[第 5.4 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#unique-workspace)改为按块分配，写完即释放。
+[第 5.4 节](../archive/plan-0023-6-jj2lsj-transformation-storage.md#unique-workspace)改为按块分配，写完即释放。
 未请求唯一标签时不进入该阶段。
 
 并行排序和转换不重叠，也不建立嵌套线程组。多 ASF 排序沿用转换的最大线程组大小，
@@ -90,8 +90,8 @@ CSV 列为 `phase,block,level,items,seconds`；`block`、`level` 为 0 表示不
 额外持久排序存储约为 `sizeof(integer) × N_LS × 所选ASF数`，
 每个活动排序任务还需一份实数平方数组和整数临时索引。工作区在当前 block 结束时释放。
 
-[第 5.3a 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)保留全局能级编号，仅为当前块所选根分配 LS 向量。
-[第 5.3b 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)将 jj 和 LS 共用的值、索引数组长度定为
+[第 5.3a 节](../archive/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)保留全局能级编号，仅为当前块所选根分配 LS 向量。
+[第 5.3b 节](../archive/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)将 jj 和 LS 共用的值、索引数组长度定为
 `max(1000, N_LS+1)`，LS 权重数组长度为 `max(5, N_LS)`。jj 插入保留前 999 项，搬移可写至第 1,000 项。
 LS 收集覆盖全部有效行，终端固定读五项，缺少的权重和编号补零。入选标签直接使用排名索引的前缀。
 这些数组在各根间复用，和每根的归并排序索引分别计量。

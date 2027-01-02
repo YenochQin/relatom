@@ -19,7 +19,7 @@ and `n` for another generation. The expanded ordinary CSFs are checked in.
 The hand-written `d10.c` fixture has a single filled \(3d^{10}\) shell in the
 peel and checks the label in both Nielson–Koster and seniority notation.
 
-The [intermediate J regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)
+The [intermediate J regression](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#intermediate-j)
 uses a closed 1s core, 2p and 3p with opposite partners missing, and a final 4s.
 It swaps the partners, checks the printed jj couplings and signed LS components,
 and requires bitwise equality when unused 2s and 5s orbitals are added.
@@ -33,7 +33,7 @@ They need not be physical eigenstates or mutually orthogonal in truncated cases.
 
 `coefficients.f90` uses the production input reader, LS generator and conversion
 dispatcher and dumps every signed double, including the truncated zero tail.
-It uses the production [selected-root allocator](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)
+It uses the production [selected-root allocator](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#selected-ls-vectors)
 and checks that the metadata spans all levels and exactly the selected slots
 own vectors. The pointer tests cover sparse slots up to 1001, positive zero
 in every row, partial allocation, non-unit lower bounds and repeated release.
@@ -57,9 +57,9 @@ On GNU Fortran/Linux with linker support for `--wrap=malloc`, three more
 processes fail one real directory allocation each and rerun the exhaustive
 checks. The test verifies one diagnostic event per table, warning counts,
 directory sizes and first-match fallback. See the
-[acceptance record](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#f-index-failures).
+[acceptance record](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#f-index-failures).
 
-The [first-shell regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#first-shell-acceptance)
+The [first-shell regression](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#first-shell-acceptance)
 uses 4f⁶5p² and 4f⁸5p² at J=4. Each block has 602 rows and two dense
 synthetic vectors. The coefficient driver accepts `--direct-first` to keep
 the f-table index but disable first-shell reuse, and `--small-budget` to
@@ -73,15 +73,15 @@ status codes with direct evaluation, including a five-key collision in one
 four-way bucket. It checks thread ownership, the worker budget and invalidation
 on changes to rounding and underflow modes. In the multi-shell regression,
 `--direct-nine-j` retains the first-shell table and disables only the row
-workers' 9j tables. See the [5.7 results](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#nine-j-acceptance).
+workers' 9j tables. See the [5.7 results](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#nine-j-acceptance).
 
-The [ranking workspace regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)
+The [ranking workspace regression](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#ranking-workspace)
 uses 1,004 closed-shell configurations. Column 1,004 has the largest weight,
 including when only one column survives. The test independently sorts the jj
 and LS weights, checks display indices across the 999/1,000 insertion boundary,
 and requires zero weights and indices in unused LS display slots.
 
-The [shared row kernel](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)
+The [shared row kernel](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#shared-row-kernel)
 also runs on an 18-row two-root fixture. With a zero component cutoff and
 100% allowed omission, the second root is exactly at the boundary until its
 first nonzero entry. The test checks stops at 1, 8, 9, 16, 17 and 18 with
@@ -107,7 +107,7 @@ Two orthogonal mixtures near equal weight must produce distinct leading labels
 with the expected signed amplitudes in both label reports. This catches a
 repeated term even when other fixtures and the historical digest still pass.
 
-For [compact mixing](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing),
+For [compact mixing](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#compact-mixing),
 `--check-mixing` builds a rectangular reference for a small seven-block fixture.
 It checks global bounds, offsets, every coefficient bit (including negative zero),
 root identities, symmetries and energies. A directory-only case crosses 2³¹
@@ -125,7 +125,7 @@ to change the second [4f⁵5s](f5s.c) block from J=3 to J=20 in memory after
 validation. It checks the row kernel, deferred f⁵ preparation, rejection of an
 empty selected block before its output, and skipping an unselected block.
 The ranking fixture separately covers a nonempty basis below the print cutoff.
-See the [acceptance record](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#cleanup-zero-rows).
+See the [acceptance record](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#cleanup-zero-rows).
 
 The standalone [unique label tests](check_unique_io.py) compile the production
 [jj2lsj_unique_labels module](../../src/apps/jj2lsj/jj2lsj_unique_labels.f90)
@@ -157,7 +157,7 @@ ctest --test-dir "$build_dir" -V -R '^jj2lsj_' --output-on-failure
 The regression prints a SHA-256 digest of the concatenated scalar `coefficients.raw`
 files, including block headers and zero tails. The order is even, odd, f3, with
 default, full, omitted and selected for each fixture. Compare with the
-[frozen GNU baseline](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)
+[frozen GNU baseline](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)
 under matching build conditions. The digest is diagnostic across toolchains.
 
 Use `-DGRASP_JJ2LSJ_OPENMP=OFF` in a separate build to test the serial-only
@@ -202,7 +202,7 @@ The original executable is needed to compare against the old sorting algorithm.
 
 ## Downstream acceptance
 
-[Plan 0023-6 §6](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#6-验收与回退)
+[Plan 0023-6 §6](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#6-验收与回退)
 checks the labels from the production converter against the consumer programs.
 Run the following from the RelAtom root with a configured serial-app build.
 The script creates synthetic mixing streams and does not invoke an atomic solver.
@@ -222,7 +222,7 @@ cmake --build "$build_dir" --parallel 4 --target jj2lsj_omp energy-levels isotop
 
 The first invocation checks short and long state names, roots 1 and 2, isotope
 line pairs and both transition CSV variants. The second isolates the
-[nonconsecutive-root regression](../../docs/plans/plan-0023-6-jj2lsj-transformation-storage.md#sparse-root-mismatch).
+[nonconsecutive-root regression](../../docs/archive/plan-0023-6-jj2lsj-transformation-storage.md#sparse-root-mismatch).
 It requires roots 1 and 3 to retain their labels in the exported table.
 Both invocations should exit 0 with the physical-root matching fix in `35fb48a`.
 On a mismatch, compare `combined.level` with the two `*.lsj.labels` files

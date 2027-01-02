@@ -1,6 +1,6 @@
 # Evidence 0148 · jj2lsj 的 f⁶ 重复项与 f⁸ 粒子–空穴对应
 
-2026-12-29 · [Plan 0023-6 §5.0](../plans/plan-0023-6-jj2lsj-transformation-storage.md#f6-audit) · RelAtom `f383025`。本节完成源码、独立项分类及合成数值核查。第 1–5 节记录当时的隔离核查。正式表随后已修正，见[第 6 节](#production-fix)。当时未回放真实原子作业。后续四套 Gd I 归档回放见[第 7 节](#gd973-replay)。
+2026-12-29 · [Plan 0023-6 §5.0](../archive/plan-0023-6-jj2lsj-transformation-storage.md#f6-audit) · RelAtom `f383025`。本节完成源码、独立项分类及合成数值核查。第 1–5 节记录当时的隔离核查。正式表随后已修正，见[第 6 节](#production-fix)。当时未回放真实原子作业。后续四套 Gd I 归档回放见[第 7 节](#gd973-replay)。
 
 **结论。** [第 265、266 行](https://github.com/YenochQin/relatom/blob/f38302522a54568ed756e492d41094d602dcd702/src/apps/jj2lsj/ls_jj_subshell_terms.f90#L263-L268)重复使用 $w=3$，使 f⁶ 与 f⁸ 的 $^3I$ 第四项丢失。单壳 $J=5,6,7$ 各有两行逐位相同，每块缺一秩。保留第 265 行，仅将第 266 行的第二个字段从 3 改为 4，隔离副本恢复满秩和双向正交。无需更改系数表和粒子–空穴相位。此改动会改变部分数值结果，已作为独立的正确性修正验收。
 
@@ -122,7 +122,7 @@ $$
 
 ## 5. 复核和后续边界
 
-- 生成器 `rcsfs` 4.3.4，描述符 V3，输入 `CSF--MIX`。原版与候选分别通过 7 项 jj2lsj 回归和 3 项源码检查，均保留[第 3.3 节](../plans/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)标量摘要。另逐版回放第 4.4 节的 34 组夹具，停止行、34 份带符号原始展开和 94 份科学输出均与冻结版相同。该常规回归未覆盖本次缺陷，须另保留 f⁶/f⁸ 对照。没有运行 SCF、CI 或真实生产回放。
+- 生成器 `rcsfs` 4.3.4，描述符 V3，输入 `CSF--MIX`。原版与候选分别通过 7 项 jj2lsj 回归和 3 项源码检查，均保留[第 3.3 节](../archive/plan-0023-6-jj2lsj-transformation-storage.md#direct-baseline)标量摘要。另逐版回放第 4.4 节的 34 组夹具，停止行、34 份带符号原始展开和 94 份科学输出均与冻结版相同。该常规回归未覆盖本次缺陷，须另保留 f⁶/f⁸ 对照。没有运行 SCF、CI 或真实生产回放。
 - 文件 SHA-256 如下。原项表 `d86a18fa4bee8507c9e3cc6302bb2348e6b10fbe81a2b4c66470bb5d17b252ac`，候选项表 `4becead323045e1aad42b2987dc3f4e79b30be7095bec9994cc51ed0e984f949`，原 f⁶ 系数表 `1da07fd3d7f34b19b57db34e2f9577ca3271341fb2e73e288258d445e462dcc7`。上游 `jj2lsj_C.f90` 为 `64faf363ef5613c1f84d3bdd6f527d6c2f4cca304912e5722344ef68b631f211`，上游 `jj2lsj_data_2_C.f90` 为 `a9d903a30714f96813b9cd7215e976ad5c5960b87b839879edbced954b1d3942`。NIST 扫描本为 `91152e2ed01c5ca8fa95db991395f368a1af2c3e791719bd6ef7ae8b25d64916`。
 - 隔离记录中 `table-audit.json` 和 `table3.csv` 至 `table7.csv` 保存键与两套源码行号，`matrix.csv` 记录逐块差异与 SVD，`phase.csv`、`spectators.csv` 和 `w4.csv` 记录相位及互补列，`mixed.csv` 和 `tworoot.csv` 记录根级输出与退出状态。机器路径和计算产物不纳入源码库。
 - 本次修正范围限于该项号与独立回归。无有效标签时的退出状态仍须另行处理。对真实计算先按非相对论壳占据、可达的子壳 $J_f$、实际掩码和停止行确定暴露范围。多壳体系不能只按原子总 $J$ 排除。没有证据据此判定某个归档能级、能量、超精细常数或同位素位移发生了数值变化。

@@ -86,7 +86,6 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
 | [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成 D2 公共占据与耦合准备。保留逐多极生成路径，D3 联合生成、D4 收缩切换及后续验收待做。 |
-| [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](plans/plan-0023-6-jj2lsj-transformation-storage.md) | [首壳](plans/plan-0023-6-jj2lsj-transformation-storage.md#first-shell-acceptance)与 [9j](plans/plan-0023-6-jj2lsj-transformation-storage.md#nine-j-acceptance) 复用已完成。[非连续根号复验](plans/plan-0023-6-jj2lsj-transformation-storage.md#sparse-root-mismatch)通过，四套 Gd I 的 f⁶ 回放已完成。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |
@@ -278,6 +277,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0019 结项前完整研究记录](archive/design-0045-plan-0019-research-record.md) | 冻结 a4289cb 版本的公式、历史进度、候选判据、作业与参考文献。 |
 | [SCF 评价实施沿革](archive/design-0041-scf-implementation-history.md) | 原 Plan 0019 的阶段表、历史算例与实验结论。 |
 | [SCF 报告与配对清单草案](archive/design-0042-scf-report-proposals.md) | 保留旧接口设计，当前验收不依赖统一驱动。 |
+| [Plan 0023-6 · jj–LSJ 直接变换优化与磁盘缓存移除](archive/plan-0023-6-jj2lsj-transformation-storage.md) | 2027-01-02 结项。[首壳](archive/plan-0023-6-jj2lsj-transformation-storage.md#first-shell-acceptance)与 [9j](archive/plan-0023-6-jj2lsj-transformation-storage.md#nine-j-acceptance) 复用已完成。[非连续根号复验](archive/plan-0023-6-jj2lsj-transformation-storage.md#sparse-root-mismatch)通过，[四套 Gd I 的 f⁶ 回放](archive/plan-0023-6-jj2lsj-transformation-storage.md#gd973-replay)已完成。 |
 | [Plan 0023-1 · 串行与 MPI 自旋角系数生成、存储和 MCDHF 读取](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md) | 2026-12-29 GNU 单节点结项。Cd I AS6 性能、Zn-67 [同层恢复 3/3](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#slurm-results)和 [AS3 全算与复用求解](reviews/evidence-0132-angular-storage-closeout.md#job-214)通过。保留[厂商工具链暂缓条件](archive/plan-0023-1-spin-angular-mcdhf-sparse-storage.md#vendor-hold)与历史排序裁决。 |
 | [Plan 0023-5 · 同位素位移的一体与二体角系数](archive/plan-0023-5-isotope-angular-storage.md) | 已归档。当时移除旧名回退，保留 `RISANG01` 格式，暂缓性能迁移。现行格式见[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)。 |
 | [Plan 0023-4 · CI 稀疏 Hamiltonian、断点续算与磁盘 Davidson](archive/plan-0023-4-ci-restart-matrix-storage.md) | 已归档。带标记 Stream 通过 Zn 串行及 Zn、Cd MPI 续算和 Ge 大规模冷算。归档时的无标记流完成构建与合成验证。现行格式见[RCI 重启](implemented/design-0034-cache-restart-mcp-names.md#rci-restart)。CSR 暂缓。 |
