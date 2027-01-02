@@ -1,4 +1,5 @@
 module angular_mpi_block
+    use ci_cache_io, only: order_event, writing_order
     use iso_fortran_env, only: int64
     use mpi_f08, only: mpi_comm, mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
     use mpi_state, only: mpi_rank, mpi_process_count
@@ -37,6 +38,7 @@ contains
         retained_columns = 0
         if (reuse%block > 0) then
             retained_columns = reuse%dataset%file%blocks(reuse%block)%local_columns
+            if (writing_order) call order_event(index,reuse%block,-1,reuse%orbitals,0.0d0)
             call import_window_prefix(work%tiles,output,reuse,work%structure)
             work%position = work%structure%count
         end if

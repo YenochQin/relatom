@@ -1,5 +1,6 @@
 ! MPI run state. Rank zero owns input while each rank publishes its own shard.
 module angular_mpi_run
+    use ci_cache_io, only: set_angular_startup
     use iso_fortran_env, only: int64
     use application_config, only: cfg_text, cfg_flag
     use angular_arguments, only: resolve_files
@@ -55,6 +56,7 @@ contains
         call initialize_mpi_runtime_with_status(mpi_rank,mpi_process_count,processor_name,processor_name_length, &
             run%started,run%startup,run%permanent,scratch,"RANGULAR_MPI",banner=spin_angular_banner, &
             startup=spin_angular_startup,input_files=angular_startup_files(""),config_app="spin-angular")
+        call set_angular_startup(run%startup)
         call resolve_files(run%input)
         run%report = report_for_rank(mpi_rank,mpi_process_count)
         run%policy = read_sort_policy()

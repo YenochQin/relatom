@@ -19,7 +19,7 @@ module rci_matrix_reuse
     private
     public :: read_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
     public :: open_reuse_block, load_reuse_row, take_reused_element, finish_reuse_block, reuse_block
-    public :: record_reuse_self_energy
+    public :: record_reuse_self_energy, copy_proven_prefix
 
     type :: matrix_entry
         integer(int32) :: column
@@ -30,7 +30,9 @@ module rci_matrix_reuse
         logical :: report = .false.
         integer :: unit = -1, next_entry = 1
         integer(int64) :: data_position = 1, reused = 0, calculated = 0
-        integer(int8), allocatable :: common(:)
+        integer(int32), allocatable :: source_row(:)
+        integer :: row=0, prefix=0
+        integer(int64) :: skipped=0, merged=0, reversed=0
         integer(int64), allocatable :: offsets(:)
         type(matrix_entry), allocatable :: entries(:)
     end type
@@ -185,7 +187,9 @@ contains
         character(8) :: magic
         character(64) :: basis_id, expected_header
         integer :: unit, status
-        integer(int32) :: dimensions(2), options(2)
+        integer(int32) :: dimensions(2), options(2), source_block, source_size
+        integer :: i, mapped
+        integer(int8), allocatable :: seen(:)
         integer(int8) :: expected_shells(orbital_count)
         real(real64) :: expected_self_energy(orbital_count)
         integer(int64) :: bytes, payload_bytes, rules(size(ci_identity))
@@ -200,11 +204,11 @@ contains
         if (status /= 0) return
         reason = "target basis, block or matrix format differs"
         if (loaded_csf_basis_id /= basis_id .or. any(dimensions /= [index,order])) return
-        if (magic /= "GRCISUB3" .and. magic /= "GRCISUB4") then
+        if (magic /= "GRCISUB5" .and. magic /= "GRCISUB6") then
             reason = "unsupported matrix package version"
             return
         end if
-        if (magic /= merge("GRCISUB4","GRCISUB3",correction_flags /= 0)) then
+        if (magic /= merge("GRCISUB6","GRCISUB5",correction_flags /= 0)) then
             reason = "source and target Hamiltonian corrections differ"
             return
         end if
@@ -225,17 +229,35 @@ contains
         if (expected_header /= header_digest .or. transfer(cutoff,0_int64) /= transfer(hamiltonian_element_cutoff,0_int64) .or. &
             transfer(accuracy,0_int64) /= transfer(working_tolerance,0_int64)) return
         reason = "invalid matrix row directory"
-        allocate(cache%common(order),cache%offsets(0:order),stat=status)
+        read(unit,iostat=status) source_block,source_size
+        if (status/=0) return
+        if (source_block<0 .or. source_size<0 .or. ((source_block==0).neqv.(source_size==0))) return
+        allocate(cache%source_row(order),cache%offsets(0:order),stat=status)
         if (status /= 0) return
-        read(unit,iostat=status) cache%common, cache%offsets
+        read(unit,iostat=status) cache%source_row, cache%offsets
         if (status /= 0) return
         inquire(unit=unit,pos=cache%data_position,size=bytes)
         payload_bytes = bytes-cache%data_position+1
-        if (any(cache%common /= 0 .and. cache%common /= 1)) return
+        if (any(cache%source_row<0 .or. cache%source_row>source_size)) return
+        ! Injectivity is checked once per block, never by scanning the pair triangle.
+        allocate(seen(0:int(source_size,int64)/8),stat=status)
+        if (status/=0) return
+        seen=0
+        do i=1,order
+            mapped=cache%source_row(i)
+            if (mapped==0) cycle
+            if (btest(seen(mapped/8),mod(mapped,8))) return
+            seen(mapped/8)=ibset(seen(mapped/8),mod(mapped,8))
+            if (i/=cache%prefix+1) cycle
+            if (i>1) then
+                if (mapped<=cache%source_row(i-1)) cycle
+            end if
+            cache%prefix=i
+        end do
         if (cache%offsets(0) /= 0 .or. cache%offsets(order) /= payload_bytes/12 .or. mod(payload_bytes,12_int64) /= 0) return
         if (any(cache%offsets(1:) < cache%offsets(:order-1))) return
-        if (any((cache%offsets(1:) > cache%offsets(:order-1)) .neqv. (cache%common == 1))) return
-        if (.not. any(cache%common == 1)) then
+        if (any((cache%offsets(1:) > cache%offsets(:order-1)) .neqv. (cache%source_row > 0))) return
+        if (.not. any(cache%source_row > 0)) then
             reason = "no common CSF rows"
             return
         end if
@@ -256,7 +278,7 @@ contains
         integer :: status, i, previous, column
         loaded = .false.
         if (cache%unit == -1) return
-        if (cache%common(row) == 0) return
+        if (cache%source_row(row) == 0) return
         ! Only (1,1), owned by rank 0, generates the target block's separated Breit shift.
         if (row == 1 .and. include_transverse_interaction) return
         count = cache%offsets(row)-cache%offsets(row-1)
@@ -269,15 +291,43 @@ contains
                 do i = 1, size(cache%entries)
                     column = cache%entries(i)%column
                     if (column <= previous .or. column > row) exit
-                    if (cache%common(column) == 0 .or. .not. ieee_is_finite(cache%entries(i)%value)) exit
+                    if (cache%source_row(column)==0 .or. cache%source_row(column)>cache%source_row(row)) exit
+                    if (.not.ieee_is_finite(cache%entries(i)%value)) exit
                     previous = column
                 end do
                 loaded = previous == row .and. i > size(cache%entries)
             end if
         end if
+        cache%row = row
         cache%next_entry = 1
         if (.not. loaded) write(error_unit,'(a,i0)') "Invalid RCI submatrix row; recomputing row ",row
     end function
+
+    ! A validated row and a monotone prefix prove coverage including screened zeros.
+    subroutine copy_proven_prefix(cache,limit,count,partners,values)
+        type(reuse_block), intent(inout) :: cache
+        integer, intent(out) :: limit,count
+        integer, intent(inout) :: partners(:)
+        real(real64), intent(inout) :: values(:)
+        integer :: i
+        limit=min(cache%prefix,cache%row)
+        count=0
+        if (limit==0) return
+        if (cache%source_row(limit)>cache%source_row(cache%row)) then
+            limit=0
+            return
+        end if
+        do i=1,size(cache%entries)
+            if (cache%entries(i)%column>limit) exit
+            partners(i)=cache%entries(i)%column
+            values(i)=cache%entries(i)%value
+            count=i
+        end do
+        cache%next_entry=count+1
+        cache%reused=cache%reused+limit
+        cache%skipped=cache%skipped+limit
+        cache%merged=cache%merged+count
+    end subroutine
 
     ! A validated sparse row omits screened common pairs. Merge stored entries in target column order.
     logical function take_reused_element(cache, column, count, partners, values) result(taken)
@@ -285,7 +335,11 @@ contains
         integer, intent(in) :: column
         integer, intent(inout) :: count, partners(:)
         real(real64), intent(inout) :: values(:)
-        taken = cache%common(column) == 1
+        taken = cache%source_row(column)>0
+        if (cache%source_row(column)>cache%source_row(cache%row)) then
+            cache%reversed=cache%reversed+1
+            taken=.false.
+        end if
         if (.not. taken) return
         cache%reused = cache%reused+1
         if (cache%entries(cache%next_entry)%column == column) then
@@ -301,6 +355,8 @@ contains
         type(reuse_block), intent(inout) :: cache
         integer, intent(in) :: index, rank
         if (cache%unit /= -1) close(cache%unit)
+        if (cache%report) write(error_unit,'(a,5(1x,i0))') "CI_PREFIX block/rank/skipped/merged/reversed", &
+            index,rank,cache%skipped,cache%merged,cache%reversed
         if (cache%report) call report_pair_counts("RCI", index, rank, cache%reused, "computed_pairs", cache%calculated)
     end subroutine
 end module

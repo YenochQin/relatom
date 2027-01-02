@@ -180,7 +180,7 @@ Suite 串行和 MPI 共用以下布局。采用无标记 Stream，下表各字�
 
 **跨轮来源。** `.source` 首行是 `GRASP-RCI-DC-3` 或 `GRASP-RCI-CORR-3`。第 6 行在原始 restart 摘要之后写六个按序的 16 位大写十六进制字，连续 96 字符。带修正的 `.settings` 使用 `GRCIOPS2`，签名、基组摘要与代次之后写入同一 48 B，再写修正设置。准备器校验各文件身份、摘要、基组和物理头，旧来源须重新冷算、封存。
 
-[准备器](../../scripts/prepare_rci_matrix.py)写出的共同子矩阵块用 `GRCISUB3`（DC）或 `GRCISUB4`（含修正）。前 160 B 为签名、目标基组摘要、预期目标物理头摘要、矩阵截止、工作精度、块号和阶数。`[160,208)` 为 CI 身份，`[208,272)` 为来源基组摘要。之后保留原修正信息、掩码和行数据。块校验覆盖新字段。[求解器](../../src/apps/ci-solver/common/rci_matrix_reuse.f90)对不匹配的块报告原因并重算。此版仍执行原有共同子矩阵算法。
+[准备器](../../scripts/prepare_rci_matrix.py)写出的共同子矩阵块用 `GRCISUB5`（DC）或 `GRCISUB6`（含修正）。前 160 B 为签名、目标基组摘要、预期目标物理头摘要、矩阵截止、工作精度、块号和阶数。`[160,208)` 为 CI 身份，`[208,272)` 为来源基组摘要。之后依次是原修正信息、两个 int32（源块号与源阶数）、目标到源的 int32 行表、原 int64 偏移和行数据。行表以 1 起算，0 表示缺口。只保存方向一致的条目，方向翻转的缺列也须重算。块校验覆盖新字段。[求解器](../../src/apps/ci-solver/common/rci_matrix_reuse.f90)对不匹配的块报告原因并重算。旧版 3/4 不能表达原始方向，须重新准备。独立共享对象的版本与预算见 [Plan 0038](../plans/plan-0038-ci-isotope-restart.md#reuse-implementation)。
 
 自能截止 `−1` 表示不把自能加入哈密顿量，`0…8` 表示启用并只计入主量子数不超过截止值的轨道。对于 CSF `i`，写出的对角元已包含各轨道自能积分乘以该 CSF 占据数之和。完整矩阵重新对角化时直接使用这些值；从部分矩阵恢复时，组装器需要同一截止来生成余下行。普通续算恢复文件内的数值并检查用户选择的自能开关，MPI 还检查各分片的数值一致。跨基组复用检查目标作业的截止及实际轨道积分；改变设置会触发重算。[自能积分](../../src/apps/ci-solver/common/self_energy_integral_tabulation.f90) · [按 CSF 加权](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90) · [稀疏行写出](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90)
 

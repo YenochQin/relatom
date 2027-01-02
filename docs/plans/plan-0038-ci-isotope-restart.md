@@ -2,7 +2,7 @@
 
 **当前决定　Final 已通过 N3 迁移回归。** 共享角代数中的有限非零中间乘数和求和项全部参与计算，保留精确零提前退出。最终 T、V 和 Breit 权重仅保留 `abs(w) > 1e-12`。比较前检查有限性，矩阵元另按能量量纲判断。选择依据见[实测与误差分析](#n2-final-results)，接入过程见 [N2.5](#n2-final-pending)，当前文件边界见 [N3](#n3-identity)。
 
-**实施状态**　N0 比较器与 N1 职责分离已实施。N2 已在隔离副本完成[五块对照](../reviews/evidence-0161-ci-angular-screening.md)、[非对角 T 补充对照](../reviews/evidence-0162-ni-transfer-screening.md)和本页的 Final 对照。[N2.5 正式接入与回归](../reviews/evidence-0163-final-angular-integration.md)已完成指定的两套 Ni I 对照。[N3 迁移回归](../reviews/evidence-0164-final-numerical-identity.md)已冻结这两套 Ni I 的同布局独立冷算基线。A1–A7 尚未启动，尚无新复用路径的运行结果。
+**实施状态**　N0 比较器与 N1 职责分离已实施。N2 已在隔离副本完成[五块对照](../reviews/evidence-0161-ci-angular-screening.md)、[非对角 T 补充对照](../reviews/evidence-0162-ni-transfer-screening.md)和本页的 Final 对照。[N2.5 正式接入与回归](../reviews/evidence-0163-final-angular-integration.md)已完成指定的两套 Ni I 对照。[N3 迁移回归](../reviews/evidence-0164-final-numerical-identity.md)已冻结这两套 Ni I 的同布局独立冷算基线。[A1 计量与离线审计](../reviews/evidence-0165-ci-capacity-audit.md)已用两套输入复核计数。[A2 公共装配](#a2-assembly)与 [A3–A7 首版实现](#reuse-implementation)的基础、扩展两轮主回归各 8/8 通过。附加 CTest 首次通过 19 项，LBL 单项补跑通过，合计 **20/20**，见[证据 0166](../reviews/evidence-0166-plan-0038-ni-reuse.md#lbl-retry)。
 
 **基线与范围**　角阈值审计基线为 RelAtom `f5327ee`，N0–N2.5 复核及实验的源修订为 `137aa1c78b6d301ca6cb17e4dcda6befdcbdf66b`，实验还包含 N1 工作区改动及各组临时差异。R1–R14 记录复核项及扩展风险。实施顺序为 N0–N3、A1–A7，详见 [E 节](#e-实施顺序与验收)。[原草案](../archive/plan-0038-ci-isotope-restart-original.md)仅作历史参考。
 
@@ -17,9 +17,9 @@
 先封存原版可执行文件、编译与浮点选项、BLAS/MPI、输入和未格式化输出。每个目标在干净目录独立冷算两次，验证可重复性。N0 既是这个准备阶段的编号，也是 N2 表中未经改动的对照。若需额外诊断，先将带统计的副本与原版逐位对照，不以诊断副本替换原始证据。
 
 - **比较工具已实施。** [原读取器](../../scripts/verify_rci_restart_matrix.py#L158)提供逐行解码，保留[原单块 MPI 1 对 4 回归](../../scripts/verify_rci_restart_matrix.py#L349)和[小块稠密夹具](../../test/test_rci_matrix_reuse.py#L30)。[通用流式对照](../../scripts/compare_rci_runs.py#L231)与[独立小夹具](../../test/test_compare_rci_runs.py)已用于 N2。N3 已接入新格式。仅离线迁移审计可用 `--legacy-left` 比较旧版左侧与严格核验的 N3 右侧，旧版数值身份为空。
-- **比较契约。** 串行对串行、任意相同布局的 MPI 对 MPI，各自支持多块、任意目标根、全部修正组合及非零闭壳位移。按块、rank、本地行顺序校验归属、长度、列序、末列对角、有限性和 EOF。以整数位型逐项比较 binary64（含正负零），报告结构差异、首差、差异总数和最大 ULP。每次只保留当前行或分段，矩阵比较工作内存随最长行线性增长。残差按根分批流式计算。以 [rank 0 的闭壳位移和各 rank 对角和](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90#L114)为准，不能把每行重复记录的位移相加。全局能移逐位对照取同布局求解器记录，独立顺序求和只作诊断。
+- **比较契约。** 串行对串行、任意相同布局的 MPI 对 MPI，各自支持多块、任意目标根、全部修正组合及非零闭壳位移。按块、rank、本地行顺序校验归属、长度、列序、末列对角、有限性和 EOF。以整数位型逐项比较 binary64（含正负零），报告结构差异、首差、差异总数和最大 ULP。每次只保留当前行或分段，矩阵比较工作内存随最长行线性增长。残差按根分批流式计算。以 [rank 0 的闭壳位移和各 rank 对角和](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90#L52)为准，不能把每行重复记录的位移相加。全局能移逐位对照取同布局求解器记录，独立顺序求和只作诊断。
 - **先验证工具本身。** 小夹具交叉核对稠密结果。注入末位翻转、正负零、只改一列、非零位移、漏行、错 rank、混代和尾部截断，确认能定位差异。跨版本可读仅用于分析，不能授权程序续算。N0 留存历史统计异常，N2 的新增计数从一开始即采用 E1 的 64 位规则。
-- **MPI 范围。** [现有 CI](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90#L102)要求每块 CSF 数至少为 rank 数。正例覆盖恰好每 rank 一行、分配不均、某 rank 无命中、无新增项或已全部恢复。rank 数超过任一块行数应集体拒绝。空的复用记录流合法，不扩展求解器接受无 CSF 行的 rank。
+- **MPI 范围。** [现有 CI](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90#L93)要求每块 CSF 数至少为 rank 数。正例覆盖恰好每 rank 一行、分配不均、某 rank 无命中、无新增项或已全部恢复。rank 数超过任一块行数应集体拒绝。空的复用记录流合法，不扩展求解器接受无 CSF 行的 rank。
 
 ### N1. 按数学用途统一筛选
 
@@ -30,9 +30,9 @@
 | 用途 | 实施要求 |
 | --- | --- |
 | 内部角贡献 | `intermediate_cutoff = 0.0_real64`。对有限的 CG 乘数、CFP、子壳矩阵元、重耦合因子、中间和及 Coulomb、Breit 角因子，`small_angular_term` 仅在 `abs(x) == 0` 时跳过，`keep_angular_term` 在 `abs(x) > 0` 时继续。保留所有可表示的非零值，不用正数容差代替零。见[一电子转移](../../src/lib/spin_angular/one_electron_scalar_between_subshells.f90#L56)和[二电子求和](../../src/lib/spin_angular/spectator_transfer.f90#L229) |
-| 最终 T、V 和 Breit 权重 | 完成该权重的全部乘积、带符号求和及归一化后，以 `abs(w) > 1e-12` 保留，正负等值均舍弃。`emission_cutoff`、`angular_file_cutoff`、`closed_shell_cutoff` 和 `ci_angular_cutoff` 采用相同的值和严格边界。覆盖[生成端发射](../../src/lib/spin_angular/fixed_occupations.f90#L129)、[双电子转移](../../src/lib/spin_angular/two_electron_pair_transfer.f90#L164)、[CI Breit 收集器](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90#L17)、[角文件筛选](../../src/apps/spin-angular/common/angular_pairs.f90#L24)和[CI 装配](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L196)。移除沿途独立的 `1e-8`、`1e-10` 预筛，包括闭壳层 MCP 的[同亚壳层高阶项](../../src/lib/core/closed_shell_mcp.f90#L79)与[交换项](../../src/lib/core/closed_shell_mcp.f90#L104)。MCDHF 消费新 T/V 时不再按旧角阈值二次筛选 |
+| 最终 T、V 和 Breit 权重 | 完成该权重的全部乘积、带符号求和及归一化后，以 `abs(w) > 1e-12` 保留，正负等值均舍弃。`emission_cutoff`、`angular_file_cutoff`、`closed_shell_cutoff` 和 `ci_angular_cutoff` 采用相同的值和严格边界。覆盖[生成端发射](../../src/lib/spin_angular/fixed_occupations.f90#L129)、[双电子转移](../../src/lib/spin_angular/two_electron_pair_transfer.f90#L164)、[CI Breit 收集器](../../src/apps/ci-solver/common/collect_breit_angular_coefficient.f90#L17)、[角文件筛选](../../src/apps/spin-angular/common/angular_pairs.f90#L24)和[CI 装配](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L109)。移除沿途独立的 `1e-8`、`1e-10` 预筛，包括闭壳层 MCP 的[同亚壳层高阶项](../../src/lib/core/closed_shell_mcp.f90#L79)与[交换项](../../src/lib/core/closed_shell_mcp.f90#L104)。MCDHF 消费新 T/V 时不再按旧角阈值二次筛选 |
 | 数学分支和数值保护 | [准自旋投影](../../src/lib/spin_angular/quasispin_cg_rank_half.f90#L29)、[占据数整数转换](../../src/lib/spin_angular/jj_w_matrix_element.f90#L36)、[CG 分母保护](../../src/lib/spin_angular/jj_reduced_cfp_two_electron_terms.f90#L36)和 [6j 递推特殊分支](../../src/lib/spin_angular/wigner_6j_with_j_four.f90#L57)按用途独立管理，保持原保护值和比较语义。禁止全局替换原常量 |
-| 矩阵和其他程序 | 独立定义 `hamiltonian_element_cutoff = 1e-12` Hartree，[对角恒留，非对角收缩后严格大于阈值才保存](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L336)。[jj2lsj 零省略分支](../../src/apps/jj2lsj/jj2lsj_conversion.f90#L1593)独立保留原平方值（约 `1e-16`），避免降至 `1e-24`。性质收缩、径向积分、SCF 和求解器容差各自保持原约定 |
+| 矩阵和其他程序 | 独立定义 `hamiltonian_element_cutoff = 1e-12` Hartree，[对角恒留，非对角收缩后严格大于阈值才保存](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L279)。[jj2lsj 零省略分支](../../src/apps/jj2lsj/jj2lsj_conversion.f90#L1593)独立保留原平方值（约 `1e-16`），避免降至 `1e-24`。性质收缩、径向积分、SCF 和求解器容差各自保持原约定 |
 
 **数据兼容性。** N2.5 同步了已有数值字段。N3 已用[角约定和规则字](../implemented/design-0034-cache-restart-mcp-names.md#final-identity)绑定中间及最终筛选、边界和内核版本，矩阵另记独立截断。核对[分片写入](../../src/apps/spin-angular/common/angular_file_output.f90#L122)、[读取](../../src/lib/core/angular_dataset_files.f90#L33)、[LBL 准备](../../scripts/prepare_lbl_angular.py#L26)、[transition 缓存身份](../../src/apps/transition/common/transition_angular_cache.f90#L42)和 CI restart。旧矩阵即使标有 `1e-12` 也不能据此证明内部规则一致。禁止混用新旧规则补行。仅改变矩阵截断时，原始角缓存仍可有效。
 
@@ -112,12 +112,7 @@ N1.1 的 187 行只统计直接引用。下列消费者调用共享角内核，�
 | BIO-COL2 | [非对角转移](../../src/apps/biorthtransform/common/biorthogonal_transfers.f90#L23)依赖一体标量角核。[新头](../../src/apps/biorthtransform/common/biorthogonal_angular_cache.f90)已写入角身份。先对两侧基组与全部分片做预检，再开始变换。MPI 按侧核对代次 |
 | 读写联动 | 同步更新[文件契约](../implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)、[ISO 独立读者](../../test/ris4/isotope_stream.c)、[BIO 独立读者](../../test/biorthogonal_stream.c)及损坏夹具。每种缓存测旧版拒用、仅内部阈值不同、同为零值但短路语义不同、仅等值判断不同、同版重读与独立生成一致。按原策略重建或明确失败，禁止旧头原地改标 |
 
-**CI 两个入口已拆分。** 下表为 N1 工作区的源行，前四列判断角系数，矩阵列独立判断能量量纲的值。统计、报告和复用头分别核对两种阈值。
-
-| 装配文件 | 对角 T | 非对角 T | V | Breit | 矩阵 | 块阈值报告 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [串行](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90#L210) | 210 | 232 | 260 | 294 | 350 | 385 |
-| [MPI](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L196) | 196 | 218 | 246 | 280 | 336 | 363 |
+**CI 筛选入口。** A2 将串行和 MPI 的装配算术合入[公共行内核](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90)。[T](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L109)、[V](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L140) 和 [Breit](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L173) 使用角阈值，[非对角矩阵元](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L279) 独立使用能量阈值。[块报告](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L323)保留矩阵截止。
 
 **先验证有限性，再筛选。** 对 N1.1 的数值筛选、闭壳层、[角文件出口](../../src/apps/spin-angular/common/angular_pairs.f90#L24)、Breit 收集器、上述串行与 MPI 入口及缓存解码，用独立的 `ieee_is_finite` 检查拦截 NaN 和正负无穷。不能靠 `abs(x) > cutoff`、逻辑短路或最后一次写盘校验发现已经丢弃的 NaN。矩阵截断前、加入对角自能后及闭壳位移累计后均检查。失败报告块、rank、CSF 对、可用的轨道标签和阶段，协调 MPI 退出，不发布该代。注入非有限值覆盖提前返回、非对角被筛、对角恒留和读缓存路径，核对优化构建仍执行检查。
 
@@ -262,7 +257,7 @@ N12 与 Final 仅第 3 根能量相差 1 ULP。N14 与 Final 五根能量逐位�
 | --- | --- |
 | ANG-CSFS 与 LBL | [约定号](../../src/lib/core/angular_sparse_storage.f90#L219)为 2，角出口 `1e-12`，头仍为 184 B。生产读者、[LBL 准备器](../../scripts/prepare_lbl_angular.py#L106)与比较器拒用旧版。Workflows 核对生成脚本、辅助程序、生成器、实际求解器和每片头尾。程序不兼容时在清理前停止，旧层不能直接作为新层父前缀 |
 | 普通 restart | [串行 RCI-SER3 与 MPI RCI-MPI3](../../src/apps/ci-solver/common/rci_restart_records.f90#L120)在固定身份段后新增 48 B，保持块头、行载荷和恢复边界。无需 `.source`。旧版、未知规则或混代在恢复物理状态和补行前拒绝。MPI 还要先核对运行标识和自能截止 |
-| 来源与跨基组包 | [来源回执](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L138)升到第 3 版，修正表为 `GRCIOPS2`，[块包为 GRCISUB3/4](../../scripts/prepare_rci_matrix.py#L375)，绑定同一数值身份、修正设置、源与目标摘要。N3 只迁移原有功能，不声称旧算法支持严格翻转复用。A5 在独立的新包版本中增加 D1 的有向映射和例外字段，不得由旧 mask 猜测方向。保留完整物理头检查。[Rust 摘要](../../rust/src/state_file_ffi.rs#L43)与 Python、Fortran 同步调整长度、偏移和签名，跨运行规范化不得抹去数值身份。旧包缺字段时不进入严格复用，目标冷算并报告原因 |
+| 来源与跨基组包 | [来源回执](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L138)升到第 3 版，修正表为 `GRCIOPS2`，[N3 当时的块包为 GRCISUB3/4，A5 已升级为 5/6](../../scripts/prepare_rci_matrix.py#L375)，绑定同一数值身份、修正设置、源与目标摘要。N3 只迁移原有功能，不声称旧算法支持严格翻转复用。A5 在独立的新包版本中增加 D1 的有向映射和例外字段，不得由旧 mask 猜测方向。保留完整物理头检查。[Rust 摘要](../../rust/src/state_file_ffi.rs#L43)与 Python、Fortran 同步调整长度、偏移和签名，跨运行规范化不得抹去数值身份。旧包缺字段时不进入严格复用，目标冷算并报告原因 |
 | 其他缓存和测试 | 已按 N1.2–N1.3 迁移 ISO、BIO、TRN，保留专用出口。更新[当前精度断言](../../test/f2018/check_input_precision.py#L44)，保留[历史参照](../../test/f2018/check_input_precision.py#L77)及旧文件拒用夹具。Workflows 只有在本层角检查点完整匹配后才传 `--keep-angular`，失败时提示重建起始层 |
 
 **验收判据。** 同版续算须拒绝 N12、N14 等带正中间阈值的文件，也须拒绝零值相同但短路语义不同的 NoSkip 文件。加入 53 CSF 的同长度、同条数、不同权重反例。覆盖仅边界不同、旧版完整和截断矩阵、同版有效行边界补写、跨语言头摘要与跨轮准备。用升级后的 N0 工具逐位比较相同输入下迁移前后的 Final 冷算规范矩阵及求解结果。验证无缓存冷算和同版续算一致，旧代文件不被试读覆盖。N2 数值与 N3 迁移均通过后冻结 Final，才允许实施 A1。新 `.ci-order` 和 CI-INV01 在后续阶段直接采用该身份。
@@ -273,7 +268,7 @@ N12 与 Final 仅第 3 根能量相差 1 ULP。N14 与 Final 五根能量逐位�
 
 ## A. 复用边界与启动顺序
 
-A–D 的复用设计仅在 N3 冻结 Final 后实施。N2 实验文件一律排除在生产来源之外。C3 的兼容读取只适用于另有等价证据的历史角单元，不放宽普通续算、LBL 父前缀或整矩阵校验。下文的 Final 冷算均指使用已核验规则的目标独立冷算。保留现有两个程序和普通 restart。首版新共享路径针对全相互作用、无 prerun 的 CI。对 zero-first、依赖预跑权重的筛选以及跨 MPI 布局重分片，不作全覆盖承诺。未支持的区域按目标原计算路径处理，不能把未计算的部分解释为零。
+N3 已冻结两例 Final。A1 只计量，A2 整理直接路径，A3 起才接入新复用功能。N2 实验文件一律排除在生产来源之外。C3 的兼容读取只适用于另有等价证据的历史角单元，不放宽普通续算、LBL 父前缀或整矩阵校验。下文的 Final 冷算均指使用已核验规则的目标独立冷算。保留现有两个程序和普通 restart。首版新共享路径针对全相互作用、无 prerun 的 CI。对 zero-first、依赖预跑权重的筛选以及跨 MPI 布局重分片，不作全覆盖承诺。未支持的区域按目标原计算路径处理，不能把未计算的部分解释为零。
 
 | 能力 | 串行 | MPI |
 | --- | --- | --- |
@@ -281,24 +276,27 @@ A–D 的复用设计仅在 N3 冻结 Final 后实施。N2 实验文件一律排
 | B 固定轨道共享，D 单 J 映射 | 同一判定与收缩内核，单文件集 | 按目标行分配，同布局分片 |
 | C 自动导入 | 从启动目录读取 [`<conf>.spin-angular`](../../src/apps/spin-angular/README.md#L8) | 按 C1 解析 [`mpi_RRR.spin-angular`](../../src/lib/mpi/mpi_angular_shards.f90#L13) |
 
-两种模式的文件身份分别校验，单 rank MPI 仍属 MPI。上表是验收范围，不表示当前已有新功能。
+两种模式的文件身份分别校验，单 rank MPI 仍属 MPI。上表列出验收范围，当前代码边界和未验证项见[实施记录](#reuse-implementation)。
 
 1. **普通续算**沿用 [restart 分支](../../src/apps/ci-solver/mpi/connect_ci_restart_file.f90#L35)，恢复旧核、旧轨道及完整矩阵行。按 N3 校验新签名和数值身份，保留基组、运行标识、布局、完整记录边界和自能检查。只补同一规则下的缺行。不可用 `restart = true` 换核。
-2. **换核或改变 CSF**走[目标冷启动](../../manual/config.md#ci-solver)，独立读目标描述符、核、WFN、网格和修正选项。在 [Slater/Breit 制表](../../src/apps/ci-solver/mpi/rci_mpi_main.f90#L137)前只判定全局来源资格和完整预制表覆盖。逐块加载 CSF 后再决定局部复用。先按目标核质量确定[实际 NMS/SMS 开关](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90#L51)，不能等到制表后才发现依赖改变。未证实全覆盖的积分仍须正常准备。
+2. **换核或改变 CSF**走[目标冷启动](../../manual/config.md#ci-solver)，独立读目标描述符、核、WFN、网格和修正选项。在 [Slater/Breit 制表](../../src/apps/ci-solver/mpi/rci_mpi_main.f90#L142)前只判定全局来源资格和完整预制表覆盖。逐块加载 CSF 后再决定局部复用。先按目标核质量确定[实际 NMS/SMS 开关](../../src/apps/ci-solver/common/ci_config.f90#L26)，不能等到制表后才发现依赖改变。未证实全覆盖的积分仍须正常准备。
 3. **按覆盖范围选择来源**。先用 Final 数值身份与物理头均匹配且符合 D 节方向规则的共同子矩阵，再用 B 节独立验证的不变整对。已取到整对的区域不再访问角项。其余区域优先直接读可用 MCDHF 数据，再用自包含的 CI 缓存，最后只生成缺失单元。按目标行、列、算符与发射序号确保不重不漏。不得删除[既有物理头校验](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L212)中的核信息来允许换核。
 4. **目标求解**。沿用 Final 的原始加法顺序、矩阵截断与 N3 的 restart 行布局，重新统计能移并对角化。共享数据仅在装配时消费，磁盘 Davidson 不扫描共享记录。首轮及每个目标独立保存结果。
 
+<a id="a2-assembly"></a>
 ### 公共装配内核与积分生命周期（R1、R3）
 
-[串行入口](../../src/apps/ci-solver/serial/rci_main.f90#L115)与 [MPI 入口](../../src/apps/ci-solver/mpi/rci_mpi_main.f90#L129)先写头、绑定矩阵来源和制表，进入[分块求解](../../src/apps/ci-solver/mpi/solve_hamiltonian_blocks.f90#L90)后才重置按需表。直接在制表前灌入所有缓存会使部分恢复结果失效。A2 先用直接路径统一以下顺序并与冻结的 Final 比较，A3–A5 再逐层接入数据来源。
+**A2 交付时记录。** 当时按先改代码、后用已有数据验证的安排，在 `edd24e5` 后的 A1 工作区上实施。仅做源码和编译链接检查。未重算 Ni I，未运行本轮测试，也未取得相对 N3 的位型、性能或物理验收结论。保留 A1 的未验收项。
 
-1. **冻结物理状态。** 冷启动读取目标核、有效 WFN 和[请求开关](../../src/apps/ci-solver/common/ci_config.f90#L15)。将[核质量判定](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90#L51)前移到写头、摘要、来源绑定和报告之前，独立记录请求值与有效值。质量非正时沿现行规则关闭两项质量修正，不取倒数，不得把请求为开、实际为关的结果标为开启。非有限输入拒绝。普通续算使用经 N3 核验的旧状态，不走换核分支。
-2. **空表只初始化一次。** 分离[清空、VP 构造与质量开关](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90#L35)。在恢复前清空本次运行的按需表和统计。尤其 [Breit 重置](../../src/apps/ci-solver/common/breit_integral_tables.f90#L26)会释放 3–6 类表。恢复后不得再次调用原整段初始化，下一块继续使用本轮合法表。
+[串行入口](../../src/apps/ci-solver/serial/rci_main.f90#L115)与 [MPI 入口](../../src/apps/ci-solver/mpi/rci_mpi_main.f90#L129)现在都先确定有效质量修正，再写头和报告，清空积分状态后绑定已有矩阵来源，按原序制表并构造目标 VP。各块共用同一轮按需表。A2 当时未接入共享表。以下第 3、4 项的首版接入见 A4 实施记录。
+
+1. **冻结物理状态。** 冷启动读取核、WFN 和[请求开关](../../src/apps/ci-solver/common/ci_config.f90#L15)，在[质量判定](../../src/apps/ci-solver/common/ci_config.f90#L26)中确定实际 NMS/SMS。原配置键保留请求，`effective_normal_mass_shift` 和 `effective_specific_mass_shift` 报告实际开关。零质量关闭两项，不取倒数。核输入仍拒绝负质量。非有限质量、无法表示的倒数，以及续算头中非正质量却开启质量修正的矛盾组合均报错。普通续算只使用经 N3 核验的文件状态，其他设置不能用来换核。
+2. **空表只初始化一次。** [本轮开始](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90#L7)统一清空旧表、计数、容量和首查状态。预制表后仅重置临时 Bessel 核键及光子波数，保留径向积分表和统计，再从目标核[构造 VP](../../src/apps/ci-solver/common/prepare_correction_integral_tables.f90#L34)。分块求解不再重新初始化。
 3. **预制表集体决策。** Slater、Breit 1 和 2 分表恢复有序键、值、各阶偏移、维数及必要计数。首版只允许完整表命中。任何 rank 不具备完整表时所有 rank 放弃该表恢复，清掉部分状态后共同执行原制表和[归约](../../src/apps/ci-solver/mpi/tabulate_slater_integrals_mpi.f90#L29)。不得将已复制的完整表再次求和。此时尚未加载所有 CSF 块，不得靠预估的整对命中率跳过积分表。
 4. **按需表与目标核。** 恢复 Breit 3–6、[NMS 动能](../../src/apps/ci-solver/common/kinetic_energy_integral.f90#L39)和[有方向的 Vinti](../../src/apps/ci-solver/common/calculate_vinti_integral.f90#L36)时一起恢复有序键值、有效长度、容量及首查状态。空表须能首次分配，非空表须能继续插入，命中数与本轮新增数分开。单电子核势、VP 及其查表状态只从目标构造。逐块加载描述符后再验满壳分类、自能及具体行覆盖，任何晚发现的缺口都要有正常收缩路径。
-5. **同一套算术。** 公共过程负责有向 CSF 对的原序收缩、截断和行封口，串行与 MPI 外层保留分配、I/O 和归约。直接生成和导入的记录送入相同过程。不得为各来源复制数值循环。分别测试部分命中、首查、末项插入、跨块、仅一 rank 缺表及关闭质量项。
+5. **同一套算术。** [公共行装配](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L254)按有向 CSF 对处理。T 逐项累加单电子积分、NMS 和 VP。V 先用原标签算有方向的 SMS，再把局部标签副本送入 Slater 查表。保留 Breit 发射顺序、Final 阈值和 A1 计数。串行与 MPI 外层负责本地行分配、I/O、进度与归约。A3 导入时须沿用相同收缩过程。
 
-**对角和位移归属。** 当前[串行](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90#L345)与 [MPI](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L331)依赖“已装入的共同行包含完整对角”这一前提。新增逐对复用后，禁止用整行是否有命中决定自能。行封口须证明恰有一个末列对角，并区分以下情况。
+**对角和位移归属。** 只有当前对角元实际被已验证的共同子矩阵接管时，才跳过该行自能。[行封口](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L291)依据严格升序的遍历和缓存列校验，检查末列对角存在且唯一。闭壳 Breit 不进入对角和。启用 Breit 时[第一行仍由目标生成](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L261)，普通续算已恢复首行时保留旧位移。
 
 | 来源 | 目标动作 |
 | --- | --- |
@@ -308,7 +306,7 @@ A–D 的复用设计仅在 N3 冻结 Final 后实施。N2 实验文件一律排
 
 ### 配置职责与冷算隔离（R13）
 
-以下是拟议接口，尚不可用于现有输入。[当前解析器](../../rust/src/application_config.rs#L446)未接受这些新增键。A2 冻结接口，按功能阶段同步实现严格解析、默认值、广播、配置检查、脚本生成与文档，未实现选项不得静默生效。
+**本轮接口。** [配置解析器](../../rust/src/application_config.rs)严格检查策略、路径和非负预算。MPI 复用原配置分发。独立对照显式关闭两条路径，禁用矩阵来源和上游 LBL。[用户手册](../../manual/ci-solver.md#ci-reuse)列出选择方法。
 
 | 层次 | 计划契约 |
 | --- | --- |
@@ -337,12 +335,12 @@ A–D 的复用设计仅在 N3 冻结 Final 后实施。N2 实验文件一律排
 
 1. **在 Final 最终角筛选后、矩阵截断前分类。** 沿首次正常装配记录是否有实际参与的一电子 T，以及是否存在启用 SMS 的合格秩 1 V。含 T、含活动 SMS、所有对角、覆盖不全或有未识别算符的对均进入目标重装配。不得因源值为零、抵消、Vinti 乘积为零或低于矩阵阈值而升级为不变对。以实际开关绑定分类，关闭 SMS 时生成的分类不能用于开启 SMS 的目标。必须从完整的 Final 贡献流重建分类和例外，不能沿用旧规则下的筛零区间。
 2. **不变整对。** 对其余已证明仅含固定 Slater 和正类型 Breit 等不变量的对，沿原序从零累计。可按行窗保存非零列和值，配套记录已完整遍历的范围及需重装配的例外。只有完整覆盖且截断规则相同的区域，缺列才可解释为原规则下的零。未覆盖、损坏与筛除必须可区分。负类型闭壳 Breit 公共位移仍由目标独立按原序累计一次，不混入整对值。无第一轮角来源的已复用行不得伪造分类。
-3. **目标重装配。** [单电子项](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L181)按轨道依次累加目标核势相关积分、NMS、VP。每个合格的秩 1 项先用目标质量和两个有方向的 Vinti 积分做 SMS，再加对应 Slater，随后逐项加入 Breit。保留自能与闭壳位移的原舍入位置。源核筛掉的对在目标上仍可进入矩阵，反向亦然。
+3. **目标重装配。** [单电子项](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L97)按轨道依次累加目标核势相关积分、NMS、VP。每个合格的秩 1 项先用目标质量和两个有方向的 Vinti 积分做 SMS，再加对应 Slater，随后逐项加入 Breit。保留自能与闭壳位移的原舍入位置。源核筛掉的对在目标上仍可进入矩阵，反向亦然。
 4. **严禁把部分和当作原序操作数。** 对含目标核依赖项的对，整体双电子部分在实数算术中不变也不能保证重分组后逐位一致。不得将 T、SMS 加到预合并的 Slater/Breit 和上。读取可用项，按 C2 还原原序后收缩。只有证明原表达式、乘加收缩和舍入点相同才可保存逐项不变操作数。超预算时减少持久化并直接重算不可用单元，不能牺牲精度。
 
 ### B3. 独立文件、并发和留存
 
-以下是拟议协议。令 R 为 CI 解析后的绝对临时根，串行使用启动目录。持久根 K 默认取 `R/ci-shared-v1`，独立 scratch 的作业由工作流传递同一绝对 K。使用 `K/<依赖摘要>/<代次>/` 保存清单和分片，签名 `CI-INV01`。部署前检查该目录不在任何整树清理范围内。若与 MCDHF 可清理根重合或嵌套，改用经验证的独立持久目录并记录解析结果，否则禁写共享数据。共享数据不得存入 rank 续算目录或附加到普通 `.restart`，N3 的强制身份字段独立于共享载荷。
+以下是设计目标，实际发布单元见[实施记录](#reuse-implementation)。令 R 为 CI 解析后的绝对临时根，串行使用启动目录。持久根 K 默认取 `R/ci-shared-v1`，独立 scratch 的作业由工作流传递同一绝对 K。使用 `K/<依赖摘要>/<代次>/` 保存清单和分片，签名 `CI-INV01`。部署前检查该目录不在任何整树清理范围内。若与 MCDHF 可清理根重合或嵌套，改用经验证的独立持久目录并记录解析结果，否则禁写共享数据。共享数据不得存入 rank 续算目录或附加到普通 `.restart`，N3 的强制身份字段独立于共享载荷。
 
 - 清单区分纯角、径向表、整对三种依赖键。角记录绑定 Final 规则身份，整对记录另绑定矩阵截断，纯径向表按 B1 核对实际依赖。记录格式版本、源和目标映射依据、有效修正、覆盖、rank 布局、字节数、分片摘要和共同代次。每个可独立消费的区域有自己的索引与完备性证明。外部角文件引用另记其代次、摘要和区间。MCDHF 文件被覆盖时只撤销依赖它的覆盖，仍可读取自包含的 Breit、径向表或不变整对。缺少主载荷的补充索引本身不能提供数值。
 - 同一 MPI scratch 沿用 Workflows 的 `ci-solver_standard_mpi.sh` 的 `.ci-solver.lock` 排他规则，争用即返回明确错误，禁止两个作业同时写该目录。缓存按键单写，写者持锁在同一文件系统写新代 `.part`，所有 rank 封存、校验后最后原子发布清单指针。读者固定已发布代次，不跟随写入切换。独立作业目录可并发只读同一已发布代次。清理需取得独占使用权，不能删除在读代次或他人暂存。中断留旧代有效，禁止部分发布。
@@ -407,28 +405,28 @@ A1 以独立 Final 原始发射流作参照，按文件能力、块和通道统�
 1. **共用一份映射。** 沿用[已验证身份匹配](../../scripts/prepare_rci_matrix.py#L223)，对齐有序轨道、占据、seniority、子壳层和累计耦合、相位、J 和宇称。以 1 起算的 `target_to_source(i)` 记录源行，0 表示新增。核对摘要、单射、完整交集和上下界。显式区分全池 0 起索引，不得把全池首行当作缺失。重复身份或映射存疑的区域回到目标生成。映射本身用 int32 时占 `4n` B，需检查行号上界，另计反向表、排序与跨 rank 缓冲。
 2. **前缀优先。** 前 m 行均命中且尾部均未命中时直接分前缀与新增区。只有同序、同布局、窗口兼容才整窗复制。若工作流提供离散交集，复用同一张行表判定两端均命中，无需重排目标描述符或建立全对表。例如全池编号 `[0,5,10,15]` 到 `[0,3,10,15,20]` 对应行表 `[1,0,3,4,0]`。不因非前缀放弃已验证的保序对。
 3. **逐对检查方向。** 对目标下三角 `i > j`，两端命中且源行号也满足 `map(i) > map(j)` 才能继续检查原序复用资格。逆序对在新严格路径中按目标 bra/ket 重算，包括通过现有共同子矩阵导入的候选。不得仅凭厄米性转置矩阵值，或直接沿用源稀疏缺列。按 D1 在准备端排除翻转，读取端校验方向并同步推进游标。对角按本行身份及闭壳规则另验。已有[容差测试](../../test/test_rci_matrix_reuse.py#L120)不证明逐位等价。
-4. **计数与失效。** 完整下三角有 `m(m+1)/2` 个共同候选对，涉及新增行的有 `m(n-m)+(n-m)(n-m+1)/2` 对。源 `[A,B,C,D,E]` 到目标 `[D,B,E,F]` 映射 `[4,2,5,0]`，6 个共同候选中 1 对翻转，另有 4 个新增对。扣除翻转、缺项及物理限制后才统计实际复用。只在相同物理头下用旧共同子矩阵。换核按 B，换 WFN 仅用兼容角项。重新核对[满壳层分类](../../src/apps/ci-solver/mpi/ci_assembly.f90#L81)，变化时拒用旧块总矩阵及相关 Breit 分解。保留[首对角例外](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L247)。按目标分配传送记录，所有目标根仍在完整目标空间求解。
+4. **计数与失效。** 完整下三角有 `m(m+1)/2` 个共同候选对，涉及新增行的有 `m(n-m)+(n-m)(n-m+1)/2` 对。源 `[A,B,C,D,E]` 到目标 `[D,B,E,F]` 映射 `[4,2,5,0]`，6 个共同候选中 1 对翻转，另有 4 个新增对。扣除翻转、缺项及物理限制后才统计实际复用。只在相同物理头下用旧共同子矩阵。换核按 B，换 WFN 仅用兼容角项。重新核对[满壳层分类](../../src/apps/ci-solver/mpi/ci_assembly.f90#L79)，变化时拒用旧块总矩阵及相关 Breit 分解。保留[首对角例外](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L261)。按目标分配传送记录，所有目标根仍在完整目标空间求解。
 
 ### D1. 源身份、映射与稀疏游标（R2、R9）
 
 **来源证据。** 先独立校验 Final 数值身份和来源覆盖。行身份、方向和数值规则须分别成立，旧规则的缺列不得继承为目标零。[ANG-CSFS 头](../../src/lib/core/angular_sparse_storage.f90#L35)只有基组摘要、维数等元数据，不能反推出源 CSF 身份。相同摘要可用恒等映射。跨基组须保留并绑定源描述符、头与摘要，或具有等价验证能力的全池绑定和逐行身份清单。记录源代次、块号、目标摘要、映射方法和映射摘要。若仅剩分片且无可靠映射，拒用该跨基组来源。
 
 - [固定轨道准备器](../../scripts/prepare_rci_matrix.py#L226)要求两侧有序 core、peel 和电子数相同，适用于固定全池内选择。新增轨道时不得放宽其物理头检查。纯角项另按 [LBL 轨道映射](../../src/apps/spin-angular/mpi/angular_parent_input.f90#L61)证明补空壳、耦合、相位、轨道顺序和块身份兼容，重编码标签。证据不足的范围重算。
-- 当前准备器[把行列转回目标下三角](../../scripts/prepare_rci_matrix.py#L341)，[写出的 mask 和 offsets](../../scripts/prepare_rci_matrix.py#L384)不能恢复原方向。新版包必须在转置前保留源块及源行，写入有向行表和覆盖例外，并把它们纳入完整性校验。首版在准备端剔除翻转条目。即使源中没有存储相应列，仍由映射判为翻转待算。不能把删除后的空位当成已筛零。
+- N3 准备器曾把行列转回目标下三角。A5 [剔除翻转](../../scripts/prepare_rci_matrix.py#L349)，[写出有向映射](../../scripts/prepare_rci_matrix.py#L396)。新版包必须在转置前保留源块及源行，写入有向行表和覆盖例外，并把它们纳入完整性校验。首版在准备端剔除翻转条目。即使源中没有存储相应列，仍由映射判为翻转待算。不能把删除后的空位当成已筛零。
 - **四种状态。** 对每个目标位置区分有值可读、完整覆盖且已筛除、方向翻转或不兼容、未覆盖或新增。后两者交给下一合格来源或目标重算。状态从行表、已证区间和例外流推得，不分配全对状态表。每个来源独立核验方向。
-- [现有游标](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L271)只在列号相等时前进。按目标列单调合并，已被其他来源接管或明确拒用的存储项也必须消费一次，检查行末恰好耗尽。遇到未解释的滞后列、重复列或残余记录，丢弃该行临时结果并回退，不能提交部分行或重复计入能移。若包不能表达这些例外，整行退出该来源。
+- [现行读取器](../../src/apps/ci-solver/common/rci_matrix_reuse.f90)预检整行并消耗已证前缀，随后按方向检查剩余列。按目标列单调合并，已被其他来源接管或明确拒用的存储项也必须消费一次，检查行末恰好耗尽。遇到未解释的滞后列、重复列或残余记录，丢弃该行临时结果并回退，不能提交部分行或重复计入能移。若包不能表达这些例外，整行退出该来源。
 
 回归采用目标到源映射 `[1,4,2,3]`，目标第 4 行含列 1、2、3、4，只有第 2 列翻转，分别构造源中有值和缺列两例。第 3 列和末列对角均须正常消费。另测对角重算、首对角 Breit、开启自能与多来源重叠，逐项验证列、值、游标及位移。
 
 ### D2. 完整覆盖区跳过候选枚举（A6）
 
-[串行](../../src/apps/ci-solver/serial/assemble_hamiltonian_block.f90#L152)和 [MPI](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L138)现有内层循环仍遍历下三角。A5 先验证逐对基准。A6 将可证完整的保序前缀按行合并已存条目、重装配例外与未覆盖区间，只对新增区和缺口走常规枚举。例外必须在源矩阵截断前取得。没有完整证明的离散或重排区域仍走 A5，不能为证明覆盖而先扫描整个共同三角再宣称已跳过。
+[串行和 MPI 共用的内层循环](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L306)已为有证明的前缀和不变整对增加稀疏遍历。A5 先验证逐对基准。A6 将可证完整的保序前缀按行合并已存条目、重装配例外与未覆盖区间，只对新增区和缺口走常规枚举。例外必须在源矩阵截断前取得。没有完整证明的离散或重排区域仍走 A5，不能为证明覆盖而先扫描整个共同三角再宣称已跳过。
 
 分别记录逐对访问数、直接跳过的区间长度、合并条目数、例外数和耗时。完整前缀的工作量目标随行数、存储项数和例外数增长，新增区域另计。验收空例外、全例外、超长行和多来源重叠，要求 A5、A6 与独立 Final 冷算的规范矩阵逐位相同。
 
 ## E. 实施顺序与验收
 
-**当前进度为 N3，两例 Final 基线已冻结。下一阶段为 A1，尚未实施。** N0–N3、A1–A7 是交付顺序，A–D 是设计章节。每阶段单独保留变更、对照输入、测量、差异和未通过项。前置条件未满足时不以后一阶段的端到端结果替代。
+**两例 Ni I 的两轮主回归通过。附加 CTest 经 LBL 补跑后合计 20/20 通过，详见[证据 0166](../reviews/evidence-0166-plan-0038-ni-reuse.md#lbl-retry)。** N0–N3、A1–A7 是交付顺序，A–D 是设计章节。每阶段单独保留变更、对照输入、测量、差异和未通过项。前置条件未满足时不以后一阶段的端到端结果替代。
 
 | 阶段 | 交付与通过条件 |
 | --- | --- |
@@ -436,17 +434,40 @@ A1 以独立 Final 原始发射流作参照，按文件能力、块和通道统�
 | N1　职责分离 | 已分离角贡献、矩阵阈值与独立保护，保留有限输入的旧判断行为 |
 | N2　Final 数值验收 | [N2.5](#n2-final-pending) 已接入并完成两例回归，见[验证结果](../reviews/evidence-0163-final-angular-integration.md)。继续隔离旧数据，保留高 J、强相消和敏感 Breit 通道的适用范围限制 |
 | N3　数值身份迁移 | [已完成](#n3-identity)。新旧隔离、跨语言摘要、现有跨轮准备、缓存、工作流与普通续算回归见[证据 0164](../reviews/evidence-0164-final-numerical-identity.md)。冻结两套指定输入的独立冷算基线，其他模型需自行冷算 |
-| A1　容量与成本 | 按 E1 在独立 Final 冷算内旁路计数，实测各通道记录数、截断例外与恢复率，先决定每种数据是否值得持久化，不能先全量落盘再评估 |
-| A2　公共收缩内核 | 按 A 节统一原序收缩、对角和位移归属、初始化顺序与配置边界。直接路径关闭所有共享，与 N3 冻结的 Final 独立冷算结果逐位一致。先测混合来源夹具和错误回退 |
+| A1　容量与成本 | [代码与离线证据](../reviews/evidence-0165-ci-capacity-audit.md)已就绪，两例计数与文件大小已核对。仍缺大规模峰值和分阶段 I/O 数据。暂不默认持久化 |
+| A2　公共收缩内核 | [已接入直接路径](#a2-assembly)。两轮 16 组对 N3 同布局的直接冷算均逐位一致，质量开关、表重置、混合来源对角和普通续算夹具通过，见[证据 0166](../reviews/evidence-0166-plan-0038-ni-reuse.md)。 |
 | A3　MCDHF 直接导入 | 先交付 B3/B4 中索引所需的发布、锁和校验。用 53 CSF 验证等长旧分片不能冒充 Final，直接导入时重建省略的直接单极项。测显式根、标准父子根、同一路径别名、冲突双根、无分片、旧规则、混代、缺片、被替换、有无独立索引、重复标签、SMS 方向及闭壳缺项。用调用计数证明命中项未重算。测默认及启用索引时的生成峰值、MCDHF 每轮读量和 LBL 同规则全算对照 |
 | A4　同位素不变量 | 复用 A3 的文件协议，由 Final 原序流判定 T 和活动 SMS 的依赖，分别测试整对、仅径向表、仅角项和组合路径。验证无 MCDHF 产物、主载荷覆盖、零预算、缺空间、超长行、跨代冲突、并发读写、同目录换核留存和清理隔离。A→B、A→C、B→A、A→B→C 及重复目标分别对照独立 Final 冷算 |
 | A5　单 J 映射 | 先核验 Final 规则身份、D1 的映射格式和游标，保留逐对遍历作 A6 参照。覆盖空交集、全交集、仅删除、仅新增、离散源、离散目标、前缀重排、反向对含 SMS、跨 rank、非法映射和满壳层变化。分别统计共同、方向翻转、重算及真实命中。覆盖同时换核和部分 MCDHF 命中 |
 | A6　稀疏遍历 | 按 D2 只跳过已证完整区域，逐行核对 A5 与独立 Final 冷算，测真实访问次数、内存和端到端收益 |
 | A7　端到端 | 按 E2 与同布局 Final 独立冷算分层对照，在小夹具上另报原始角权重和求解结果的位差。回归[普通 restart](../../test/test_rci_restart.py)、[跨基组](../../test/test_rci_matrix_reuse.py)和[失败重试](../../test/test_cross_basis_retry.py)。求解与下游验收不能用文件校验替代 |
 
+<a id="reuse-implementation"></a>
+### A3–A7 实施记录与未验收边界
+
+**2027-01-02 补跑通过。** 原包漏编 `mcdhf_mpi_diag`。用户在原构建目录补编后单独重跑 `spin-angular_lbl_reuse`，耗时 112.81 s。1、2 rank 下 AS2 和 AS3 分别复用 12、21 对，均与全算一致。混代和缺片均被拒用，重建后可继续复用。双 rank 的两种窗宽全算与 LBL 复用三路均固定执行两轮，逐 rank 的 SCF 轨迹以及 MIX、WFN 文件逐字节一致。该结果补齐普通 LBL 回归，多代 CI 顺序索引继承仍需单独验证。
+
+**用户回传结果。** [证据 0166](../reviews/evidence-0166-plan-0038-ni-reuse.md)记录 284 份逐位比较、32 组核参数控制、实际缓存占用、分路径计时、LBL 首次失败及补跑结果。表中保留交付时的实现和核验计划。
+
+**版本和交付。** 基于 `13c0bb2` 及 A1、A2 工作区。本轮按用户要求连续改造，最后交付测试包。只进行编译链接、静态检查和归档核验，未执行新代码的算例、故障注入或 CTest。N3 仍是唯一已冻结的同环境数值基线，不能把以下实现当作实测命中率、速度或正确性结论。
+
+| 阶段 | 本轮接入 | 仍需核对 |
+| --- | --- | --- |
+| A3 | [主分片校验与窗口读取](../../rust/src/ci_store/angular.rs)和[顺序记录](../../src/lib/core/ci_cache_io.f90)。发布主分片后额外顺序读一遍，每 1 MiB 生成一项 SHA-256，写同名 `.ci-proof`。原生成序记录方向，另存主载荷省略的直接单极权重。按列覆盖，LBL 用已验证父块及轨道映射重编码并复制，缺父索引的旧列回退。CI 在实际读取时验证数据页，同一主分片内按位置、标签和同键出现次序取值，单转移 T 用占据差恢复方向，非索引 V 正常生成，闭壳对角尾项由目标补齐 | 旧分片没有发布时的校验信息，须重建才能直接导入。普通 LBL 分片及固定两轮 SCF 对照已通过，仍需单测多代 `.ci-order` 继承、缺口及中断。主分片发布额外读取、索引全读和窗口排序的成本仍待测 |
+| A4 | [共享对象](../../rust/src/ci_store.rs)按同一有序基组、布局、内核和构建绑定。纯角键不依赖 WFN，整对及径向键保留实际径向数据、网格、Z、算符和精度，去掉目标质量、核模型及势。整对例外保留列号，目标从零重新收缩。整对、角项及[径向表](../../src/apps/ci-solver/common/ci_radial_cache.f90)独立启用。预制表在所有 rank 同意前不安装，原始 Vinti、动能和 Breit 3–6 按需表保留方向。目标核势与 VP 不共享 | 独立键、逐文件锁和原子替换，尚无整批跨文件事务。完整对象读入先验摘要，依赖本地或共享 POSIX 文件系统语义。尚需验证异常写入、并发、换核与不同文件系统 |
+| A5 | [准备器](../../scripts/prepare_rci_matrix.py)生成 GRCISUB5/6，写 1 起算源行、0 缺口及源块尺寸，剔除翻转，包括由缺列暗示的零。单 J 另写 `CI-MAP01`，可供同一有序轨道表的跨基组角导入，按目标方向读取对应源 rank。旧物理头检查保留 | 重排下可能反复扫描源窗口。不同轨道表、不同角分片进程数和未认证映射不直接导入。跨基组不直接继承另一基组的整对和径向快照 |
+| A6 | [保序前缀合并](../../src/apps/ci-solver/common/rci_matrix_reuse.f90)与[不变行例外游标](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90)跳过已认证的筛零区。其余离散区域逐对判断。整行结构验证失败回退，合并末尾出现无法解释的残余记录时中止 | 必须核对计数与长行内存。装配跳过不等于所有底层读取也被消除 |
+| A7 | [手动验收驱动](../../test/plan0038/accept_reuse.py)和[构建入口](../../test/plan0038/run_package.py)。包含 1042、53 CSF 的既有输入和 N3 指纹对应结果，按同布局比较两次直接冷算、导入、缓存和下游性质，检查实际读取计数。扩展组包含换核、缺片、错代、零预算和交错计时。另有续算、共同行映射与失败恢复回归 | 两轮主回归各 8/8 通过，附加 CTest 合计 20/20 通过。未穷举 E2 的所有故障、长行和跨布局组合。CPU、编译器及数学库改变时应单列历史基线差异 |
+
+**存储约束。** 当前协议按独立可验证对象发布，`CI-INV01` 包含 32 B 依赖键、8 B 长度和 32 B 内容摘要。写入前在持久根下锁定增长，核算已有文件和暂存，按上限预留。无预算只读。整对流每行 12 B 头、每个值或重装配例外 12 B。原序角流每行 16 B 头、每项 36 B。可选方向索引每项或列标记 28 B。A1 的 8 B 索引与紧凑记录属于早期估算，不能直接用于本版容量承诺。主分片校验文件独立于可选缓存预算。大窗超过 4,194,304 条时保留单转移 T，停止该片的索引 V 读取。其他维度及单行暂存受读取器上限约束，尚未完成 Plan 0024 全量内存归账。默认不写共享对象和顺序索引。
+
 ### E1. A1 的容量与盈亏计算
 
-**计数先于容量判断（R6）。** 只用冻结的 Final 在目标模型上重新计量。53 CSF 例的 208 B 增量不能外推到大作业，旧分片的项数或字节量不能替代新测量。[局部计数](../../src/apps/ci-solver/mpi/assemble_hamiltonian_block.f90#L82)、[块统计](../../src/lib/relatom_base/sparse_hamiltonian_storage.f90#L19)和 [MPI 求和](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90#L47)仍有默认整数路径，[历史 Ni I 报告](../archive/plan-0008-cross-basis-csf-pair-reuse.md#L130)已出现负数。N0 记录其限制，N2 诊断与 A1 正式计量从局部累加、乘法操作数、块和跨块总数到 MPI 匹配类型、输出与解析全程使用有溢出检查的 int64。不得先用默认整数计算再转换。区分全局总和与求解器选路用的最大 rank 值，不改变原选路。用合成分片计数跨越 32 位上限，验证求和、最大值、格式化及超界报错，无需构造巨型矩阵。
+**A1 工作区进度。** [证据 0165](../reviews/evidence-0165-ci-capacity-audit.md)核对 N3 的 8 组矩阵与 N2.5 的 4 组串行发射记录。1042 和 53 CSF 的已存不变整对候选占 E 的 53.30% 和 1.37%。以理想索引估算的主分片贡献覆盖上限为 9.12% 和 13.43%。不据此推断实际加速。正式版使用 64 位计数，诊断版可选择按行观测，分析入口见[工具说明](../../scripts/README.md#ci-capacity)。
+
+**下一步。** [证据 0166](../reviews/evidence-0166-plan-0038-ni-reuse.md)中，单独复用径向表在 16 组同核对照中均快于冷算，优先对该路径做独立写入成本和交错计时评估。整对复用在 1042 例有收益，在 53 例没有稳定收益。保持现有默认策略，真实换核收益和回本次数待测。
+
+**计数先于容量判断（R6）。** 只用冻结的 Final 在目标模型上重新计量。53 CSF 例的 208 B 增量不能外推到大作业，旧分片的项数或字节量不能替代新测量。[局部计数](../../src/apps/ci-solver/common/ci_assembly_counts.f90#L24)、[块统计](../../src/apps/ci-solver/common/ci_assembly_counts.f90)和 [MPI 汇总](../../src/apps/ci-solver/mpi/assemble_ci_matrix_from_restart.f90)已替换原默认整数统计路径，[历史 Ni I 报告](../archive/plan-0008-cross-basis-csf-pair-reuse.md#L130)已出现负数。N0 记录其限制，N2 诊断与 A1 正式计量从局部累加、乘法操作数、块和跨块总数到 MPI 匹配类型、输出与解析全程使用有溢出检查的 int64。不得先用默认整数计算再转换。区分全局总和与求解器选路用的最大 rank 值，不改变原选路。用合成分片计数跨越 32 位上限，验证求和、最大值、格式化及超界报错，无需构造巨型矩阵。
 
 [Cd AS6 作业 177 清单](../reviews/evidence-0131-angular-windowed-csc.md#132-cd-as6-同层回放)给出 48 片共 803,050,126,440 B、64,751,478,273 条贡献，含目录等平均约 12.40 B/条。若每条额外写 4 或 8 B，净增约 241.22 或 482.44 GiB，尚未计新目录、对齐和暂存。这是旧 T/V 规模的敏感性分析，不是 Final 或 CI 实测。[开壳](../../src/lib/spin_angular/fixed_occupations.f90#L352)与[闭壳](../../src/apps/ci-solver/common/accumulate_closed_shell_breit.f90#L141)的部分交换路径每阶可发射 3+4 条 Breit 候选，不能当作全局保留倍率。[Ni I AS2 的 T/V 条数比](plan-0023-fortran-performance-portability-and-angular-io.md#11-固定输入和工作量)约 0.071%，不等于受核影响的 CSF 对比例。[Ni I 第 3 轮](../archive/plan-0008-cross-basis-csf-pair-reuse.md#2026-12-02--ni-i-真实-ml-第-23-轮8-rank-xfs-对照)是另一基组，未开质量项。现有记录不能证明 Breit 达到 2–5 TiB 或缓存可缩小一至两个数量级。
 

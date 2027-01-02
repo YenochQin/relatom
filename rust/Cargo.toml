@@ -16,6 +16,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+libc = "0.2"
 anyhow = "1.0.100"
 arrow-array = "59.0.0"
 arrow-schema = "59.0.0"

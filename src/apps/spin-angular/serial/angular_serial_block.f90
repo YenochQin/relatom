@@ -1,4 +1,5 @@
 module angular_serial_block
+    use ci_cache_io, only: order_event, writing_order
     use iso_fortran_env, only: int64, real64
     use angular_generation, only: angular_block, begin_generation, generate_column, skip_pair, finish_window, patch_block
     use angular_output, only: angular_writer
@@ -52,6 +53,7 @@ contains
         integer :: row,previous,orbital_a,orbital_b
         real(real64) :: scalar
         associate(tiles=>work%tiles,structure=>work%structure,position=>work%position)
+            if (writing_order) call order_event(output%block,column,0,[0],0.0_real64)
             do row = 1, column
                 if (skip_pair(output%block,column,row)) cycle
                 previous = position

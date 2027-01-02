@@ -6,6 +6,9 @@ add_library(rci_common STATIC
     rci_csf_cutoffs.f90
     hamiltonian_correction_flags.f90
     ci_config.f90
+    ci_hamiltonian_rows.f90
+    ci_shared.f90
+    ci_radial_cache.f90
     breit_bessel_workspace.f90
     breit_frequency_scale.f90
     accumulate_closed_shell_breit.f90
@@ -30,6 +33,8 @@ add_library(rci_common STATIC
     calculate_vacuum_polarization_integral.f90
     calculate_vinti_integral.f90
     ci_restart_units.f90
+    ci_assembly_counts.f90
+    ci_row_output.f90
     ci_report.f90
     radial_integral_cache.f90
     coulomb_integral_table.f90

@@ -39,7 +39,7 @@ contains
         integer, intent(in) :: mpi_rank
         integer, intent(in) :: mpi_process_count
         integer, intent(out) :: restart_header_status
-        real(real64)  :: inverse_nuclear_mass
+        real(real64), intent(in) :: inverse_nuclear_mass
         real(real64), intent(inout) :: closed_shell_breit_shift
         real(real64) :: csf_self_energies(*)
 
@@ -61,8 +61,7 @@ contains
             first_unrestored_csf_index = rows%restored*mpi_process_count + mpi_rank + 1
             ! Assemble the remaining rows of this symmetry block.
             call assemble_hamiltonian_block(mpi_rank, mpi_process_count, symmetry_block_index, block_cutoff, &
-                closed_shell_breit_shift, first_unrestored_csf_index, &
-                & stored_matrix_element_count, inverse_nuclear_mass, &
+                closed_shell_breit_shift, first_unrestored_csf_index, inverse_nuclear_mass, &
                 csf_self_energies)
         else
             block_stored_element_count = stored_matrix_element_count

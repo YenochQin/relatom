@@ -6,7 +6,7 @@ module ci_report
     use terminal_output, only: write_field
     implicit none (type, external)
     private
-    public :: report_ci_input, report_ci_integrals, report_ci_solution, report_ci_output
+    public :: report_ci_input, report_ci_counts, report_ci_solution, report_ci_output
 contains
     subroutine report_ci_input(report,is_restart)
         use atomic_calculation_state, only: speed_of_light_au
@@ -19,12 +19,33 @@ contains
         call report%stage(stage_ci)
     end subroutine
 
-    subroutine report_ci_integrals(one_body, two_body)
-        integer, intent(in) :: one_body, two_body
-        character(64) :: text
+    subroutine report_ci_counts(counts,cutoff)
+        use ci_assembly_counts, only: n_counts,one_body,slater,t_terms,v_terms,breit_terms,core_terms, &
+            vp,kinetic,vinti,first_breit
+        use calculation_file_units, only: unit => summary_output_unit
+        use hamiltonian_correction_flags, only: include_transverse_interaction, include_vacuum_polarization, &
+            include_normal_mass_shift, include_specific_mass_shift
+        use iso_fortran_env, only: real64
+        integer(int64), intent(in) :: counts(n_counts)
+        real(real64), intent(in) :: cutoff
+        character(80) :: text
 
-        write(text, "(a,i0,a,i0)") "One-body = ", one_body, ", Slater = ", two_body
+        if (any(counts<0)) error stop "Negative CI assembly statistics"
+        write(text, "(a,i0,a,i0)") "One-body = ", counts(one_body), ", Slater = ", counts(slater)
         call write_field("Radial integrals", text)
+        write(unit,'("block_matrix_element_cutoff = ",es18.10e3)') cutoff
+        write(unit,'(a,i0)') "Dirac-Coulomb one-electron radial integrals: ",counts(one_body)
+        write(unit,'(a,i0)') "One-electron angular coefficients above the cutoff: ",counts(t_terms)
+        write(unit,'(a,i0)') "Coulomb two-electron radial integrals: ",counts(slater)
+        write(unit,'(a,i0)') "Two-electron angular coefficients above the cutoff: ",counts(v_terms)
+        if (include_transverse_interaction) then
+            write(unit,'(a,/,6(1x,i0))') "Transverse two-electron radial integrals by type:",counts(first_breit:)
+            write(unit,'(a,i0)') "Breit coefficients above the cutoff: ",counts(breit_terms)
+            write(unit,'(a,i0)') "Closed-shell Breit coefficients above the cutoff: ",counts(core_terms)
+        end if
+        if (include_vacuum_polarization) write(unit,'(a,i0)') "Vacuum polarisation integrals: ",counts(vp)
+        if (include_normal_mass_shift) write(unit,'(a,i0)') "Kinetic energy integrals: ",counts(kinetic)
+        if (include_specific_mass_shift) write(unit,'(a,i0)') "Vinti integrals: ",counts(vinti)
     end subroutine
 
     subroutine report_ci_solution(stored, roots, distributed, from_restart)

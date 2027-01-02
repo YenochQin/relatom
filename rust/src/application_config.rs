@@ -474,6 +474,25 @@ impl Fields<'_> {
             );
             if !zf {
                 self.text("reuse_matrix", "")?;
+                let source = self.choice("angular_source", "auto", &["auto", "off", "explicit"])?;
+                if source == "explicit" {
+                    self.required("angular_source_path")?;
+                    self.text("angular_source_path", "")?;
+                }
+                let policy = self.choice("shared_cache", "read", &["off", "read", "read_write"])?;
+                if policy != "off" {
+                    self.choice(
+                        "shared_cache_parts",
+                        "pairs",
+                        &["pairs", "radial", "angular", "all"],
+                    )?;
+                }
+                if policy != "off" || source != "off" {
+                    self.text("shared_cache_root", "")?;
+                }
+                if policy == "read_write" {
+                    self.int("shared_cache_max_bytes", 0, i64::MAX)?;
+                }
             }
         }
         Ok(())
@@ -619,6 +638,18 @@ impl Fields<'_> {
         match app {
             "spin-angular" => {
                 self.int("window_power", 1, 23)?;
+                if self.flag("write_ci_order", false)? {
+                    ensure!(
+                        !self
+                            .data
+                            .get("zero_first")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        "write_ci_order requires full interaction"
+                    );
+                    self.text("shared_cache_root", "")?;
+                    self.int("shared_cache_max_bytes", 0, i64::MAX)?;
+                }
                 self.default_for_report("window_power", 20);
                 let zf = self.flag("zero_first", false)?;
                 ensure!(
@@ -1071,7 +1102,13 @@ fn parse(
             packet.put("mpi_tmp", scratch);
         }
     }
-    for key in ["header", "csf_descriptors", "reuse_matrix"] {
+    for key in [
+        "header",
+        "csf_descriptors",
+        "reuse_matrix",
+        "angular_source_path",
+        "shared_cache_root",
+    ] {
         if let Some(Value::String(filename)) = data.get(key) {
             ensure!(filename.len() <= path, "{context}.{key}: path too long");
         }

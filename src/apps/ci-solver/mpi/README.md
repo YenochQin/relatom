@@ -85,7 +85,7 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 | [`accumulate_closed_shell_breit.f90`](../common/accumulate_closed_shell_breit.f90) | 对闭壳层轨道对枚举由角选择允许的张量／径向阶，通过共享 Breit 权重公式形成直接和交换系数，再以带符号的类型码登记闭核贡献。 |
 | [`assemble_ci_matrix.f90`](assemble_ci_matrix.f90) | 先检查块大小、变分截止和 rank 布局，扫描已写入的矩阵行并恢复对角和、非零计数与闭核 Breit 位移。从第一条缺行开始继续调用矩阵组装器。 |
 | [`assemble_ci_matrix_from_restart.f90`](assemble_ci_matrix_from_restart.f90) | 在新矩阵路径把积分计数归约给 rank 0，对每 rank 存储项数取最大值。对角能量求和后除以全块 CSF 数，加上广播的闭核 Breit 位移作为块能量偏移。 |
-| [`assemble_hamiltonian_block.f90`](assemble_hamiltonian_block.f90) | 遍历负责的下三角 CSF 行。把 Dirac–Coulomb 角系数与一体、Slater 径向积分相乘，按选项叠加 Breit、质量位移、真空极化和轨道自能，并筛选小非对角元。逐行写稀疏值、列号及闭核能量偏移。 |
+| [`assemble_hamiltonian_block.f90`](assemble_hamiltonian_block.f90) | 分配本地行并写出稀疏值、列号和闭壳位移。调用[公共行装配](../common/ci_hamiltonian_rows.f90)按原序收缩 T、V、Breit。仅命中完整对角时跳过该行的自能。 |
 | [`collect_breit_angular_coefficient.f90`](../common/collect_breit_angular_coefficient.f90) | 应用 Breit 系数阈值后按需扩容，将左、右轨道四元组、径向阶、积分类型和系数存入矩阵组装缓冲区。 |
 | [`diagonalize_hamiltonian_block.f90`](diagonalize_hamiltonian_block.f90) | 读取块的对角和稀疏记录并减去平均能量。根据矩阵大小与存储，选择 LAPACK `DSPEVX` 的打包直接求解，或以主子空间初猜和矩阵乘回调驱动 Davidson 迭代，再保存所选根。 |
 | [`ci_restart_rows.f90`](ci_restart_rows.f90) | 统一校验块头和磁盘记录，读错时由 MPI 作业整体退出。 |
@@ -127,7 +127,7 @@ J/宇称、CSF 数及选根数。`assembly complete` 仅表示矩阵组装完成
 | [`lookup_slater_integral.f90`](../common/lookup_slater_integral.f90) | 将两轨道对归一到规范次序，用多极阶偏移限定二分区间，从预制 Slater 表中读取对应径向积分。 |
 | [`mohr_self_energy_factor.f90`](../common/mohr_self_energy_factor.f90) | 按 $n$ 和 $\kappa$ 选取 Mohr 表的序列，以核电荷为自变量作 Aitken 插值得到无量纲因子。 |
 | [`one_electron_integral.f90`](../common/one_electron_integral.f90) | 把一体轨道对归一化并打包为有序键，命中返回缓存。缺项时计算 Dirac–Coulomb 一体积分并插入，必要时扩充表容量。 |
-| [`prepare_correction_integral_tables.f90`](../common/prepare_correction_integral_tables.f90) | 初始化各类积分的计数与首次查找标志，由核质量得到反质量因子。启用真空极化时先制备核密度和相应势数组。 |
+| [`prepare_correction_integral_tables.f90`](../common/prepare_correction_integral_tables.f90) | 在制表前清空按需表和统计。制表后清理临时 Bessel 状态并按目标核构造 VP，各块共用本轮积分表。 |
 | [`radial_density_ratio.f90`](../common/radial_density_ratio.f90) | 为同一 $n,\kappa$ 计算氢样参考轨道，在选定近核积分范围内分别累计数值及氢样轨道的 $P^2+Q^2$，返回两积分之比供自能缩放。 |
 | [`tabulate_breit_integrals_1.f90`](../common/tabulate_breit_integrals_1.f90) | 在第一类 Breit 角选择下按多极阶枚举轨道组合，建立各阶偏移并填入打包键和第 1 类径向积分值。 |
 | [`tabulate_breit_integrals_1_mpi.f90`](tabulate_breit_integrals_1_mpi.f90) | 分担第 1 类 Breit 积分表计算，MPI 全归约合并分派的打包键与实数结果。 |

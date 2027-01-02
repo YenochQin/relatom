@@ -49,6 +49,7 @@ add_library(core STATIC
     memory_settings.f90
     biorthogonal_state_files.f90
     state_file_services.f90
+    ci_cache_io.f90
     angular_sparse_storage.f90
     angular_index.f90
     angular_preload.f90

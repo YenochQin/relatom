@@ -11,7 +11,6 @@ contains
         use input_error_handling, only: abort_input, fail_input_io
         use orbital_csf_basis, only: orbital_count, orbital_l, orbital_two_j
         use hamiltonian_correction_flags, only: include_transverse_interaction
-        use breit_integral_tables, only: release_breit_tables
         procedure(abort_input), optional :: abort_handler
         integer :: group, n
         integer(int64) :: entries
@@ -28,7 +27,6 @@ contains
             call fail_input_io(0,-1,"Invalid CI orbital l",abort_handler)
         if (any(abs(2*orbital_l(:n)-orbital_two_j(:n)) /= 1)) &
             call fail_input_io(0,-1,"Inconsistent CI orbital l and 2j",abort_handler)
-        call release_breit_tables()
         if (.not. include_transverse_interaction) return
         do group = 1, 2
             entries = breit_table_size(group,orbital_l(:n),orbital_two_j(:n))

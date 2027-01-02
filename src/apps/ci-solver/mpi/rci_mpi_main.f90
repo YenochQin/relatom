@@ -10,9 +10,14 @@ program rci_mpi_main
     use mpi_state, only: mpi_reduce, mpi_sum, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
     use run_report, only: terminal_report
+    use ci_shared, only: start_shared, publish_shared
+    use ci_radial_cache, only: find_tables,install_tables,restore_local
+    use ci_cache_io, only: ci_angular_identity,ci_discard_angular
+    use ci_config, only: resolve_ci_mass
+    use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
     use ci_report, only: report_ci_input, report_ci_output
     use rci_restart_records, only: restart_written
-    use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
@@ -30,7 +35,7 @@ program rci_mpi_main
         save_matrix_source
     use calculation_state_files, only: rci_restart_path, ci_mixing_suffix
     use rci_matrix_reuse, only: resolve_matrix_reuse_directory
-    use mpi_state, only: mpi_integer8
+    use mpi_state, only: mpi_integer8,mpi_allreduce,mpi_logical,mpi_land,mpi_in_place
 
     ! Procedure interfaces
 
@@ -61,6 +66,9 @@ program rci_mpi_main
     implicit none (type, external)
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
+    real(real64) :: inverse_nuclear_mass
+    integer(int64) :: source_id(4),root_id(4)
+    logical :: agree_source
     integer(int64) :: matrix_generation
     integer :: updated_shards
     character(:), allocatable :: restart_template
@@ -70,6 +78,7 @@ program rci_mpi_main
     integer(int64) :: start_clock_count
     integer :: core_subshell_count, max_orbital_two_j
     logical :: use_default_settings
+    logical :: table_hits(0:2)
     logical :: is_restart
     character(state_name_length+1) :: state_name
     character(max_path_length) :: startup_directory, scratch_directory, permanent_directory
@@ -123,30 +132,55 @@ program rci_mpi_main
         call open_csf_blocks_mpi (descriptor_file_path, core_subshell_count, block_labels)
         if (mpi_rank == 0) call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, radial_file_path, is_restart)
+        call resolve_ci_mass(is_restart,inverse_nuclear_mass)
         call check_ci_integral_basis(abort_input_mpi)
         ! Validate the requested eigenpairs before writing mixing and restart records.
         call open_mixing_output_mpi (state_path_prefix, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         if (mpi_rank == 0) call report_ci_input(report,is_restart)
+        call reset_ci_tables()
         call bind_matrix_run(is_restart)
+        call start_shared(startup_directory,scratch_directory,"",mpi_rank,mpi_process_count,is_restart)
+        call ci_angular_identity(source_id)
+        root_id=source_id
+        call mpi_bcast(root_id,4,mpi_integer8,0,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI source identity")
+        agree_source=all(root_id==source_id)
+        call mpi_allreduce(mpi_in_place,agree_source,1,mpi_logical,mpi_land,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI source agreement")
+        if (.not.agree_source) then
+            if (cfg_text("angular_source")=="explicit") call fail_input_io_mpi(1,-1,"Inconsistent explicit angular set")
+            if (mpi_rank==0) write(output_unit,'(a)') "CI ignoring inconsistent angular source on all ranks"
+            call ci_discard_angular()
+        end if
         if (mpi_rank == 0)  call write_input_summary
         call initialize_log_factorial_table
 
         ! Compute each rank’s part of the Slater integrals and assemble the shared table.
 
-        call tabulate_slater_integrals_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
+        call find_tables(table_hits)
+        call mpi_allreduce(mpi_in_place,table_hits,3,mpi_logical,mpi_land,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI table coverage")
+        call install_tables(table_hits,max_orbital_two_j)
+        if (.not.table_hits(0)) &
+            call tabulate_slater_integrals_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
 
         ! Tabulate the two Breit integral groups when that interaction is enabled.
         if (include_transverse_interaction) then
+            if (.not.table_hits(1)) &
             call tabulate_breit_integrals_1_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
+            if (.not.table_hits(2)) &
             call tabulate_breit_integrals_2_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
         end if
 
+        call prepare_ci_contraction()
+        call restore_local()
         ! Proceed with the CI calculation
         if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
+        call solve_hamiltonian_blocks (block_labels, inverse_nuclear_mass, is_restart, options)
         if (mpi_rank == 0) call close_output(summary_output_unit, trim(state_path_prefix)//".cisum")
+        call publish_shared()
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation, source_written, settings_written)
 

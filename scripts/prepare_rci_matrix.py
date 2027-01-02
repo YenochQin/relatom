@@ -41,10 +41,9 @@ from verify_rci_restart_matrix import (
 )
 
 CUTOFF = MATRIX_CUTOFF
-# GRCISUB4 extends this header with flags, self-energy cutoff and the matched source block settings.
+# GRCISUB6 extends this header with flags, self-energy cutoff and the matched source block settings.
 # Entries retain their stored diagonal convention; the target computes its own separated Breit shift.
 PACKAGE_HEADER = struct.Struct("<8s64s64s2d2i")
-ENTRY = struct.Struct("<id")
 
 
 @dataclass(frozen=True)
@@ -82,11 +81,11 @@ class Corrections:
             shells = np.frombuffer(table, "i1", orbitals)
             energies = np.frombuffer(table, "<f8", orbitals, orbitals)
             require(
-                np.all((shells == 0) | (shells == 1)) and (flags & 1 or not shells.any()),
+                bool(np.all((shells == 0) | (shells == 1)) and (flags & 1 or not shells.any())),
                 "invalid Breit shell flags",
             )
             require(
-                np.isfinite(energies).all() and (flags & 16 or not energies.any()),
+                bool(np.isfinite(energies).all() and (flags & 16 or not energies.any())),
                 "invalid orbital self-energies",
             )
         return cls(flags, cutoff, tables)
@@ -220,7 +219,7 @@ def verify_source(descriptor: Path, mixing: Path, restarts: list[Path]) -> None:
 
 def matrix_mapping(
     match: dict[str, Any], source: Basis, target: Basis
-) -> tuple[dict[int, tuple[int, NDArray[np.int32]]], list[NDArray[np.int8]]]:
+) -> tuple[dict[int, tuple[int, NDArray[np.int32]]], list[NDArray[np.int32]]]:
     require(
         match["format"] == "rcsfs.basis-match.v1"
         and match["index_base"] == 0
@@ -231,7 +230,9 @@ def matrix_mapping(
         (source.core, source.peel, source.electrons) == (target.core, target.peel, target.electrons),
         "fixed-orbital reuse requires identical ordered core and peel tables and electron count",
     )
-    common = [np.zeros(b["length"], dtype=np.int8) for b in target.blocks]
+    require(all(0 < b["length"] <= np.iinfo(np.int32).max for b in source.blocks + target.blocks),
+            "CSF row outside int32")
+    common = [np.zeros(b["length"], dtype="<i4") for b in target.blocks]
     maps = {}
     seen_source: set[int] = set()
     seen_target: set[int] = set()
@@ -251,7 +252,7 @@ def matrix_mapping(
             )
             if old is not None and new is not None:
                 maps[old] = (new, np.arange(old_size + 1, dtype=np.int32))
-                common[new][:old_size] = 1
+                common[new][:old_size] = maps[old][1][1:]
             continue
         require(rows["kind"] == "rows", "expected exact or pool row identities")
         pairs = checked_common_rows(rows, old_size, new_size)
@@ -260,7 +261,7 @@ def matrix_mapping(
         target_row = np.zeros(old_size + 1, dtype=np.int32)
         for src, dst in pairs:
             target_row[src + 1] = dst + 1
-            common[new][dst] = 1
+            common[new][dst] = src + 1
         maps[old] = (new, target_row)
     require(
         len(seen_source) == len(source.blocks) and len(seen_target) == len(target.blocks),
@@ -331,7 +332,7 @@ def collect_shard(
                     shift = row_shift
                 require(row_shift == shift, "unexpected rank-local closed-shell Breit shift")
                 require(
-                    (np.abs(values[:-1]) > CUTOFF).all(), "unscreened off-diagonal entry in a sealed RCI source"
+                    bool((np.abs(values[:-1]) > CUTOFF).all()), "unscreened off-diagonal entry in a sealed RCI source"
                 )
                 if old not in maps:
                     continue
@@ -343,9 +344,9 @@ def collect_shard(
                 database.executemany(
                     "INSERT INTO elements VALUES (?,?,?,?)",
                     (
-                        (new, max(target_row, int(col)), min(target_row, int(col)), float(value))
+                        (new, target_row, int(col), struct.pack("<d", value))
                         for col, value in zip(columns, values, strict=True)
-                        if col
+                        if 0 < col <= target_row
                     ),
                 )
             shifts.append(shift)
@@ -360,7 +361,8 @@ def collect_shard(
 def write_block(
     stage: Path,
     block: int,
-    mask: NDArray[np.int8],
+    mask: NDArray[np.int32],
+    source_size: int,
     target: Basis,
     target_header: str,
     source_id: str,
@@ -372,7 +374,7 @@ def write_block(
     with path.open("wb") as stream:
         stream.write(
             PACKAGE_HEADER.pack(
-                b"GRCISUB4" if receipt.corrections.flags else b"GRCISUB3",
+                b"GRCISUB6" if receipt.corrections.flags else b"GRCISUB5",
                 target.identifier.encode(),
                 target_header.encode(),
                 CUTOFF,
@@ -389,6 +391,8 @@ def write_block(
             stream.write(
                 settings.blocks[source_block] if source_block is not None else bytes(len(settings.blocks[0]))
             )
+        # Source orientation remains mandatory even where the stored triangle has no entry.
+        stream.write(struct.pack("<ii", 0 if source_block is None else source_block+1, source_size))
         stream.write(mask.tobytes())
         offsets = np.zeros(len(mask) + 1, dtype="<i8")
         directory = stream.tell()
@@ -397,7 +401,7 @@ def write_block(
             "SELECT row,col,value FROM elements WHERE block=? ORDER BY row,col", (block,)
         ):
             offsets[row] += 1
-            stream.write(ENTRY.pack(column, value))
+            stream.write(struct.pack("<i", column) + value)
         require(np.array_equal(offsets[1:] > 0, mask.astype(bool)), "incomplete common principal submatrix")
         np.cumsum(offsets, out=offsets)
         stream.seek(directory)
@@ -416,10 +420,10 @@ def prepare(args: argparse.Namespace) -> None:
             match_sampled_rounds,
         )
 
-        match = match_sampled_rounds(
+        match: dict[str, Any] = dict(match_sampled_rounds(
             args.pool, args.source, args.source_indices, args.target, args.target_indices,
             source_header=args.source_header, target_header=args.target_header,
-        )
+        ))
     else:
         match = match_descriptors(
             args.source,
@@ -444,7 +448,7 @@ def prepare(args: argparse.Namespace) -> None:
         database = sqlite3.connect(Path(work) / "matrix.sqlite")
         try:
             database.execute(
-                "CREATE TABLE elements(block INTEGER,row INTEGER,col INTEGER,value REAL NOT NULL,"
+                "CREATE TABLE elements(block INTEGER,row INTEGER,col INTEGER,value BLOB NOT NULL,"
                 "PRIMARY KEY(block,row,col)) WITHOUT ROWID"
             )
             headers = set()
@@ -461,12 +465,20 @@ def prepare(args: argparse.Namespace) -> None:
             target_header = headers.pop()
             for block, mask in enumerate(common):
                 write_block(
-                    stage, block, mask, target, target_header, source.identifier, first,
+                    stage, block, mask, source.blocks[source_for_target[block]]["length"] if block in source_for_target else 0,
+                    target, target_header, source.identifier, first,
                     source_for_target.get(block), database
                 )
         finally:
             database.close()
-        counts = [int(mask.sum()) for mask in common]
+        if len(source.blocks) == len(target.blocks) == 1 and 0 in maps:
+            row_map = stage / "ci-map.bin"
+            with row_map.open("wb") as stream:
+                stream.write(struct.pack("<8s64s64sii", b"CI-MAP01", source.identifier.encode(),
+                                         target.identifier.encode(), source.blocks[0]["length"], len(common[0])))
+                stream.write(common[0].tobytes())
+            row_map.with_suffix(".sha256").write_text(digest(row_map) + "\n", encoding="ascii")
+        counts = [int(np.count_nonzero(mask)) for mask in common]
         (stage / "provenance.json").write_text(
             json.dumps(
                 {
@@ -487,6 +499,8 @@ def prepare(args: argparse.Namespace) -> None:
                     "matrix_cutoff": CUTOFF,
                     "working_tolerance": first.accuracy,
                     "common_rows_per_block": counts,
+                    "target_to_source_sha256": [hashlib.sha256(m.tobytes()).hexdigest() for m in common],
+                    "orientation": "strict-lower-triangle",
                 },
                 indent=2,
             )

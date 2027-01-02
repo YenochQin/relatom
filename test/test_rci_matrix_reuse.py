@@ -13,7 +13,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from mixing_stream import read_stream
@@ -74,6 +76,7 @@ def compare_runs(cold: Path, reused: Path, *, degenerate: bool = False) -> dict[
     for a, b, matrix, other, pattern, other_pattern in zip(left, right, h1, h2, p1, p2, strict=True):
         assert (a.two_j, a.parity, a.roots) == (b.two_j, b.parity, b.roots)
         assert np.array_equal(pattern, other_pattern)
+        assert matrix.tobytes() == other.tobytes(), "directed reuse changed a matrix bit"
         va, vb = [np.frombuffer(block.coefficients, "<f8").reshape(-1, block.csf_count) for block in (a, b)]
         assert all(np.isfinite(data).all() for data in (matrix, other, va, vb, a.energies, b.energies))
         overlap = va @ vb.T
@@ -153,10 +156,10 @@ def run(root: Path, args: argparse.Namespace) -> None:
         name: str,
         basis: Path,
         ranks: int,
-        options: dict[str, object],
+        options: Mapping[str, Any],
         *,
         wave: Path | None = None,
-        flags: dict[str, object] | None = None,
+        flags: Mapping[str, Any] | None = None,
         roots: tuple[str, ...] = ("1-2", "1-2"),
         restart: bool = False,
         nuclear_mass: float | None = None,
@@ -253,7 +256,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         package = prep(f"package-{source_ranks}", source, old, new)
         opts = {"reuse_matrix": "../" + package.name, "save_matrix_source": True}
         target, log = solve(f"reuse-{target_ranks}", new, target_ranks, opts)
-        counts(log, (12, 8))
+        counts(log, (9, 11))
         baseline = cold if not target_ranks else solve(f"full-{target_ranks}", new, target_ranks, {})[0]
         report[f"subset-{target_ranks}"] = compare_runs(baseline, target)
         solve(target.name, new, target_ranks, {}, restart=True)
@@ -261,7 +264,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         if not source_ranks:
             chained = prep("chained-package", target, new, old)
             chained_target, log = solve("chained-reuse", old, 0, {"reuse_matrix": str(chained)})
-            counts(log, (12, 8))
+            counts(log, (9, 11))
             report["chained"] = compare_runs(source, chained_target)
         if source_ranks:
             mixed = shutil.copytree(source, root / "mixed")
@@ -318,7 +321,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             prep("wrong-receipt", stale_source, old, old, negative="numerical identity")
             for label, blocks, roots, wanted in (
                 ("no-overlap", [[even[4]], [odd[0]]], ("1", "1"), (0, 2)),
-                ("removed-block", [[even[4], even[1], even[0]]], ("1-2",), (3, 3)),
+                ("removed-block", [[even[4], even[1], even[0]]], ("1-2",), (2, 4)),
             ):
                 basis = write_fixture(root / (label + "-basis"), [], peel, blocks)[0]
                 pkg = prep(label + "-package", source, old, basis)
@@ -334,7 +337,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
             with (broken / "block-1.bin").open("ab") as stream:
                 stream.write(b"x")
             fallback, log = solve("partial-fallback", new, 0, {"reuse_matrix": str(broken)})
-            counts(log, (6, 14))
+            counts(log, (4, 16))
             report["damaged"] = compare_runs(cold, fallback)
             bad = shutil.copytree(source, root / "bad-checksum")
             with (bad / "case.rci.restart").open("ab") as stream:
@@ -390,7 +393,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
     source, _ = solve("cluster-source", prior_basis, 0, {"save_matrix_source": True}, wave=wave, roots=("1-2",))
     pkg = prep("cluster-package", source, prior_basis, next_basis)
     cand, log = solve("cluster-target", next_basis, 0, {"reuse_matrix": str(pkg)}, wave=wave, roots=("1-2",))
-    counts(log, (6, 4))
+    counts(log, (3, 7))
     reference, _ = solve("cluster-full", next_basis, 0, {}, wave=wave, roots=("1-2",))
     report["degenerate"] = compare_runs(reference, cand, degenerate=True)
     for work in (reference, cand):
@@ -422,9 +425,23 @@ def run(root: Path, args: argparse.Namespace) -> None:
     pkg = prep("ni-package", source, prior, following)
     ni_opts = {"reuse_matrix": str(pkg)}
     target, log = solve("ni-target", following, 2, ni_opts, wave=ni_wave, roots=("1-2",))
-    counts(log, (10, 11))
+    counts(log, (7, 14))
     full, _ = solve("ni-full", following, 2, {}, wave=ni_wave, roots=("1-2",))
     report["ni"] = compare_runs(full, target)
+    # The first target row was last in the source. Screened missing
+    # columns are no more reusable than nonzero columns across a reversal.
+    row_map = (pkg / "ci-map.bin").read_bytes()
+    assert struct.unpack_from("<6i", row_map, 144) == (5, 0, 1, 0, 2, 4)
+    for defect, rowmap in (("repeat", (5,0,1,0,1,4)), ("bounds",(6,0,1,0,2,4))):
+        broken=shutil.copytree(pkg,root / ("bad-map-" + defect))
+        payload=broken / "block-1.bin"
+        raw=bytearray(payload.read_bytes())
+        struct.pack_into("<6i",raw,280,*rowmap)
+        payload.write_bytes(raw)
+        payload.with_suffix(".sha256").write_text(hashlib.sha256(raw).hexdigest()+"\n")
+        again, log=solve("map-"+defect,following,2,{"reuse_matrix":str(broken)},wave=ni_wave,roots=("1-2",))
+        counts(log,(0,21))
+        compare_runs(full,again)
     production = {"breit": True, "vacuum_polarization": True, "self_energy": True, "self_energy_max_n": 5}
     with_mass = dict(production, transverse_photon_frequency_scale=1e-6, normal_mass_shift=True,
                      specific_mass_shift=True, self_energy_max_n=3)
@@ -447,7 +464,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         target, log = solve(
             label + "-target", following, dst_ranks, opts, wave=ni_wave, flags=flags, roots=("1-2",)
         )
-        counts(log, (9, 12))
+        counts(log, (6, 15))
         reference, _ = solve(
             label + "-full", following, dst_ranks, {}, wave=ni_wave, flags=flags, roots=("1-2",)
         )
@@ -533,7 +550,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
                 flags=flags,
                 roots=("1-2",),
             )
-            counts(log, (9, 6))
+            counts(log, (6, 9))
             report["production-chained"] = compare_runs(sealed, chained)
 
     # Same operator and wavefunctions, but 4s is full only throughout the old singleton block.
@@ -574,7 +591,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
     )
     package = prep("mixed-core-package", mixed_source, mixed_basis, new)
     candidate, log = solve("mixed-core-target", new, 2, {"reuse_matrix": str(package)}, flags=production)
-    counts(log, (5, 15))
+    counts(log, (4, 16))
     assert "RCI recompute block 2: Breit common full-shell classification differs" in log
     full, _ = solve("mixed-core-full", new, 2, {}, flags=production)
     report["mixed-core"] = compare_runs(full, candidate)

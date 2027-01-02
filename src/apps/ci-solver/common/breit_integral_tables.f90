@@ -11,7 +11,7 @@ module breit_integral_tables
     private
     public :: breit_integral_counts, breit_integral_indices_1, breit_integral_indices_2
     public :: breit_integral_values_1, breit_integral_values_2, breit_key, cached_breit_integral
-    public :: release_breit_tables, reset_breit_cache, rank_slice_value
+    public :: release_breit_tables, reset_breit_cache, reset_breit_workspace, rank_slice_value
 
     ! Counts reported by the matrix builder are local cache misses, not replicated table sizes.
     integer :: breit_integral_counts(6) = 0
@@ -21,7 +21,7 @@ module breit_integral_tables
         integer(int64), allocatable :: keys(:)
         real(real64), allocatable :: values(:)
     end type integral_cache
-    type(integral_cache) :: cache(3:6)
+    type(integral_cache), public :: cache(3:6)
 contains
     subroutine reset_breit_cache()
         integer :: kind_index
@@ -30,9 +30,15 @@ contains
             if (allocated(cache(kind_index)%keys)) deallocate(cache(kind_index)%keys,cache(kind_index)%values)
         end do
         breit_integral_counts = 0
+        call reset_breit_workspace()
+    end subroutine reset_breit_cache
+
+    ! Pretabulation leaves transient frequency slots behind. Clear them
+    ! independently of the ordered type 3-6 tables and their counts.
+    subroutine reset_breit_workspace()
         breit_bessel_kernel_keys = 0
         breit_photon_wave_numbers = 0.0_real64
-    end subroutine reset_breit_cache
+    end subroutine reset_breit_workspace
 
     subroutine release_breit_tables()
         if (allocated(breit_integral_indices_1)) deallocate(breit_integral_indices_1,breit_integral_values_1)

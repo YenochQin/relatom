@@ -9,3 +9,5 @@ pub mod descriptor_schema;
 mod lbl_header;
 #[cfg(all(unix, feature = "state-file-ffi"))]
 mod state_file_ffi;
+#[cfg(all(unix, feature = "state-file-ffi"))]
+mod ci_store;

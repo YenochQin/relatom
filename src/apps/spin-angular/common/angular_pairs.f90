@@ -1,6 +1,7 @@
 ! A diagonal always owns a position. An off-diagonal pair owns one only
 ! after the first retained contribution, even when T and several V terms survive.
 module angular_pairs
+    use ci_cache_io, only: order_event, writing_order
     use iso_fortran_env, only: int64, real64
     use angular_screening, only: require_finite
     use angular_columns, only: sparse_columns
@@ -45,6 +46,7 @@ contains
             c = angular_coefficient_labels(3,i)
             d = angular_coefficient_labels(4,i)
             k = angular_coefficient_labels(5,i)
+            if (writing_order) call order_event(tiles%block,column,row,angular_coefficient_labels(1:5,i),value)
             ! MCDHF assembles direct monopoles independently.
             if (k == 0 .and. a == c .and. b == d) cycle
             if (position == previous) call reserve_position(structure,tiles%block,column,row,position)

@@ -3,6 +3,7 @@ module assemble_ci_matrix_interface
     use ci_assembly, only: restart_rows, read_rows, finish_rows
     use assemble_ci_matrix_from_restart_interface, only: assemble_ci_matrix_from_restart
     use sparse_hamiltonian_storage, only: stored_matrix_element_count
+    use ci_row_output, only: select_row_output, complete_row_output
     use ci_profile, only: ci_timer, report_ci_restart
     implicit none (type, external)
     private
@@ -15,7 +16,7 @@ contains
         integer, intent(in) :: mpi_rank
         integer, intent(in) :: mpi_process_count
         integer, intent(out) :: restart_header_status
-        real(real64)  :: inverse_nuclear_mass
+        real(real64), intent(in) :: inverse_nuclear_mass
         real(real64), intent(out) :: closed_shell_breit_shift
         real(real64) :: csf_self_energies(*)
 
@@ -25,12 +26,14 @@ contains
         integer(int64) :: saved_entries
 
         call timer%start(symmetry_block_index,mpi_rank)
+        call select_row_output()
         call read_rows(rows,symmetry_block_index,block_cutoff,mpi_rank,mpi_process_count,closed_shell_breit_shift)
         saved_entries = stored_matrix_element_count
         call timer%mark("restart_scan")
         call finish_rows(rows,inverse_nuclear_mass, symmetry_block_index, block_cutoff, mpi_rank, mpi_process_count, &
             & closed_shell_breit_shift, restart_header_status, csf_self_energies)
         call timer%mark("assemble_remaining")
+        call complete_row_output(symmetry_block_index,mpi_rank,mpi_process_count)
         call report_ci_restart(symmetry_block_index,mpi_rank,rows%status==0,rows%total,rows%restored, &
             stored_matrix_element_count,saved_entries)
         call timer%start(symmetry_block_index,mpi_rank)

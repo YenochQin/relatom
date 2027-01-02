@@ -13,7 +13,7 @@
 | `spin-angular`、`spin-angular_mpi` | [诊断工具](../apps/spin-angular/README.md#诊断与基准选项)用 `--timings FILE`、`--timing-detail`、`--presort-records FILE` 记录计时与排序前系数。串行的 `--reuse-stats FILE` 需要 `reuse_cache_mib` 为正。 |
 | `wfn-estimator` | 估算器与正式入口共用初猜和正交化路径，保留[节点跟踪](lib/core/radial_node_count.f90)。 |
 | `mcdhf`、`mcdhf_mpi` | [逐轮数据、快照、回放和保存态评价](../apps/mcdhf/README.md#停止模式和逐轮诊断)由独立入口安排。`detailed_scf = true` 开启详细输出，`stopping_mode` 独立生效。串行可用 `--timings FILE`，两版可用 `--spin-angular-verify`，MPI 还支持 `--spin-angular-trace`。 |
-| `ci-solver`、`ci-solver_mpi` | [CI 记录](apps/ci-solver/common/ci_profile.f90)跟踪存储和磁盘乘法。MPI 的 `RELATOM_DAVIDSON_CHECKS=1` 开启[矩阵乘积与子空间验证](lib/mpi/mpi_davidson_checks.f90)。正式求解仍检查真实残差与失败状态。 |
+| `ci-solver`、`ci-solver_mpi` | [CI 记录](apps/ci-solver/common/ci_profile.f90)跟踪存储和磁盘乘法。`RELATOM_CI_ROW_COUNTS=1` 在全相互作用独立冷算时启用[按行容量统计](../../scripts/README.md#ci-capacity)。MPI 的 `RELATOM_DAVIDSON_CHECKS=1` 开启[矩阵乘积与子空间验证](lib/mpi/mpi_davidson_checks.f90)。正式求解仍检查真实残差与失败状态。 |
 | `biorthtransform`、`biorthtransform_mpi` | `RELATOM_BIORTH_PROFILE` 选择[缓存、变换和向量记录](apps/biorthtransform/common/biorthogonal_profile.f90)。 |
 | `transition`、`transition_phase`、`transition_mpi` | 保留独立运行统计。串行入口另有[双正交重叠输出](apps/transition/serial/calculate_biorthogonal_overlap.f90)。 |
 | `hyperfine`、`gj`、`isotope`、`radial-density` 及各自的 MPI 版 | 保留内存记录及各程序独立的计时功能。各程序能接受的设置仍受[单层表](../../manual/config.md#光速网格和独立诊断)约束，MPI 性质程序仅接受默认径向设置。 |

@@ -412,6 +412,7 @@ contains
     ! including an incomplete count, must fail rather than be overwritten.
     subroutine scan_rci_matrix_block(unit, block, csfs, cutoff, rank, ranks, header_status, rows, last_shift, abort_handler)
         use sparse_hamiltonian_storage, only: stored_matrix_element_count
+        use ci_assembly_counts, only: count_sum
         use eigenstate_expansions, only: hamiltonian_energy_shift
         integer, intent(in) :: unit, block, csfs, cutoff, rank, ranks
         integer, intent(out) :: header_status, rows
@@ -447,7 +448,7 @@ contains
             consumed = consumed + row_bytes(entries)
             rows = rows + 1
             last_shift = shift
-            stored_matrix_element_count = stored_matrix_element_count + int(entries,int64)
+            stored_matrix_element_count = count_sum(stored_matrix_element_count,int(entries,int64))
             hamiltonian_energy_shift = hamiltonian_energy_shift + values(entries)
         end do
     end subroutine scan_rci_matrix_block

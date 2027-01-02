@@ -5,7 +5,7 @@ set(runtime_sources
     memory_budget memory_settings memory_snapshot
     angular_index angular_buffer_storage angular_term_storage angular_dataset_files angular_sparse_storage angular_window_format
     binary_stream_codec binary_stream_publish binary_stream_io binary_stream_output
-    config_file config_options application_config calculation_state_files csf_descriptor_c_bindings csf_descriptor_reader csf_progress
+    config_file config_options application_config ci_cache_io calculation_state_files csf_descriptor_c_bindings csf_descriptor_reader csf_progress
     integer_format log_factorial_table machine_limits memory_arithmetic memory_resources memory_policy_rules
     posix_services program_banners run_report run_timer terminal_output two_electron_csf_filter)
 list(TRANSFORM runtime_sources PREPEND "${PROJECT_SOURCE_DIR}/src/lib/core/")

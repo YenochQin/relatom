@@ -294,6 +294,27 @@ end
 `max_current_B` 和内核记录的 `reported_peak_B`。后者可能包括采样前的用量和同组其他进程。
 进程 `read_bytes` 的差值只覆盖可观测区间，无法归因到具体文件或求解阶段。诊断、独立采样和墙钟计时应分开执行。
 
+<a id="ci-capacity"></a>
+## CI 容量计量
+
+使用新版诊断时，须在全相互作用冷算的 `[ci-solver]` 显式设置 `shared_cache = "off"` 和 `angular_source = "off"`。
+
+[ci_capacity.py](ci_capacity.py) 只读核对同次 N3 冷算的 MIX 与完整 restart。以下示例在 RelAtom 根目录执行，`run` 指向已有结果，`python` 为工作区环境。MPI 把全部 rank 分片依次传给 `--restart`。
+
+```fish
+python scripts/ci_capacity.py --mix "$run/test.cimix" --restart "$run/test.rci.restart"
+```
+
+[独立诊断版](../src/diagnostics/README.md)可在启动前设置环境变量 `RELATOM_CI_ROW_COUNTS=1`。只适用于全相互作用独立冷算，禁用预跑、续算、矩阵来源读写。分别捕获各 rank 未添加前缀的标准错误，再按 rank 顺序用 `--rows` 传入每个日志。每块结束须有 `CI_BLOCK_V1`，每行须有 `CI_ROW_V1`。未给日志只核算现有矩阵。`radial_snapshot` 记录当前块结束时的表统计，不跨块累加同一张表。`shared_radial_B` 按每种完整预制表 160 B 头、每条 12 B 和每个阶偏移 4 B 估计一份共享副本。未写出这些表。
+
+可选 `--timing FIRST_EXTRA COLD REPLAY` 使用同一时间单位，返回严格回本的最小同位素数，无单次节省时为 null。`--resources FILE` 读取 JSON 的三个数组，每条代表同一时刻的独立存活量或一次传输。字段示例见[合成测试](../test/test_ci_capacity.py)。所有 `_B` 字段以字节计。
+
+- `memory` 包含 `rank`、窗口容量 `A` 与 `S`、`map_B`、`contract_B`、`long_row_B`、`index_B`。窗口按 `20A + 20S` 单列，报告每 rank 的最大同时存活量。
+- `storage` 包含 `mount`、`old_B`、`read_only_B`、`target_B`、`stage_B`、`sort_B` 和同口径 `budget_B`。旧代与在读代为同一文件时只计一次。若某一时刻超过预算，`fits` 为假。此判断不改变求解器授权。
+- `io` 包含 `direction`（`read` 或 `write`）、`logical_B`、`effective_Bps` 和可选的 `device_B`。以逻辑字节除以对应方向的有效带宽，未观测到设备量时保留 null。
+
+[小例审计](../test/plan0038/audit_capacity.py)单独接收 N3 串行结果目录和有独立来源证明的 N2.5 串行 trace 目录。它读取旧版原序记录并核对矩阵，不为生产续算提供数据。容量公式、口径和局限见[证据 0165](../docs/reviews/evidence-0165-ci-capacity-audit.md)。
+
 ## 跨基组 LBL 角系数复用
 
 同一次 `csfs-split` 的相邻层可以使用[生产入口的分层复用](../src/apps/spin-angular/mpi/README.md#全相互作用-lbl-复用)。
@@ -308,7 +329,7 @@ end
 
 `ci-solver` 和 `ci-solver_mpi` 可在两次固定轨道、全相互作用的 RCI 计算间复用共同 CSF 的主子矩阵。支持 Dirac–Coulomb、Breit、真空极化、正常与比质量位移，以及写入矩阵对角元的自能。源层使用 `[ci-solver]` 中的 `save_matrix_source = true`，正常完成冷启动后，每个普通 `.restart` 文件旁会出现 `.restart.source`。它记录基组、生成批次、rank 布局、筛选阈值、工作精度及分片 SHA-256。rank 0 的完成记录还绑定最终 `.cimix` 的 SHA-256。带修正的冷启动还写出 `.restart.settings`，记录各块的满壳层分类及实际逐轨道自能积分，其 SHA-256 写入完成记录。准备程序要求全部源分片及其配套文件。
 
-重启文件使用 8 字节签名（串行 `RCI-SER3`，MPI `RCI-MPI3`）和无长度标记的 Stream 布局。旧分片不能作为新来源，需用新求解器冷算并重新封存。准备器核对源分片的基组、自能截止、共同运行标识和 48 B Final 数值身份。核验签名与运行标识一致后，跨作业物理头摘要统一按 `RCI-SER3` 和全零运行标识计算，允许串行与 MPI 之间准备共同矩阵。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。`.source`、`.settings` 和 `GRCISUB3/4` 的[版本与字段](../docs/implemented/design-0034-cache-restart-mcp-names.md#rci-restart)须与求解器及 Rust 摘要库配套。
+重启文件使用 8 字节签名（串行 `RCI-SER3`，MPI `RCI-MPI3`）和无长度标记的 Stream 布局。旧分片不能作为新来源，需用新求解器冷算并重新封存。准备器核对源分片的基组、自能截止、共同运行标识和 48 B Final 数值身份。核验签名与运行标识一致后，跨作业物理头摘要统一按 `RCI-SER3` 和全零运行标识计算，允许串行与 MPI 之间准备共同矩阵。完成记录校验磁盘原始字节。重新冷启动并封存后，可为下一轮重新准备复用包。`.source`、`.settings` 和 `GRCISUB5/6` 的[版本与字段](../docs/implemented/design-0034-cache-restart-mcp-names.md#rci-restart)须与求解器及 Rust 摘要库配套。
 
 [compare_rci_runs.py](compare_rci_runs.py) 默认要求两侧都是 N3。仅在离线迁移审计时可用 `--legacy-left` 读取左侧旧签名，报告其数值身份为空，右侧仍须通过全部 Final 检查。该选项不用于续算、封存或准备复用包。
 

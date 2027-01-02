@@ -72,6 +72,10 @@ def check(fixture: bytes, launcher: list[str], program: Path) -> None:
             invoke(["--check-config"], "configuration for conf=as2", success=True)
         default.write_bytes(fixture.replace(b'mpi_tmp = "."', b'mpi_tmp = "unused scratch"'))
         invoke(["--check-config"], "configuration for conf=as2", success=True)
+        app = program.stem.removesuffix("_mpi")
+        if app in ("ci-solver","spin-angular"):
+            default.write_text(fixture.decode().replace(f"[{app}]",f"[{app}]\nshared_cache_max_bytes = -1",1))
+            invoke(["--check-config"],"shared_cache_max_bytes")
         invoke(["-c", custom.name, "--state", "obsolete"], "Usage:")
         invoke(["--help"], "relatom.toml", success=True)
 

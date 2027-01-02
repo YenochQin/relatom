@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -16,7 +17,7 @@ from pathlib import Path
 from mixing_stream import read_stream
 from native_fixture import descriptors
 from rci_stream import records, write_records
-from relatom_config import check_report, ci, estimate, write_config
+from relatom_config import check_report, ci, estimate, report_values, write_config
 from test_csf_descriptors import Record, Shell, text_record
 
 RESTART_BASIS = struct.Struct("<64s5i16s")
@@ -155,6 +156,34 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                 for row in range(reader.rank + 1, basis.csfs + 1, ranks):
                     reader.read_row(row)
                 assert not stream.read(1)
+    # Cold requests must be resolved before the restart header and receipt.
+    if not launcher or ranks == 2:
+        static = shutil.copytree(cold, root / "static-nucleus")
+        nucleus = static / "nucleus.nml"
+        text, replacements = re.subn(r"(?im)^(\s*nuclear_mass_u\s*=\s*)[^,\s]+", r"\g<1>0.0", nucleus.read_text())
+        assert replacements == 1
+        nucleus.write_text(text)
+        log = run(command, static, ci(normal_mass_shift=True, specific_mass_shift=True, save_matrix_source=True))
+        actual = report_values(log)
+        for key in ("normal_mass_shift", "specific_mass_shift"):
+            assert actual[key] is True and actual["effective_" + key] is False
+        for file in files:
+            rows = records(static / file)
+            assert struct.unpack_from("<d", rows[3], 8)[0] == 0.0
+            assert struct.unpack_from("<ii", rows[6], len(rows[6]) - 8) == (0, 0)
+            assert (static / (str(file) + ".source")).read_text().splitlines()[0] == "GRASP-RCI-DC-3"
+        before = (static / "case.cimix").read_bytes()
+        run(command, static, ci(restart=True))
+        assert (static / "case.cimix").read_bytes() == before
+        # Inconsistent legacy metadata must not authorize appending new rows.
+        for file in files:
+            rows = records(static / file)
+            rows[6] = rows[6][:-8] + struct.pack("<ii", 1, 0)
+            write_records(static / file, rows[:-1])
+        static_partial = [(static / f).read_bytes() for f in files]
+        run(command, static, ci(restart=True), ("saved mass shifts require positive nuclear mass",))
+        assert static_partial == [(static / f).read_bytes() for f in files]
+
     restart_config = ci(restart=True)
     warm = root / "warm"
     shutil.copytree(cold, warm)

@@ -15,7 +15,7 @@ program breit_table_limits
         release_breit_tables, breit_key
     use breit_table_layout, only: check_ci_integral_basis, breit_table_size
     use breit_rank_offsets, only: first_breit_integral_group_offsets, second_breit_integral_group_offsets
-    use prepare_correction_integral_tables_interface, only: prepare_correction_integral_tables
+    use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
     use lookup_breit_radial_integral_interface, only: lookup_breit_radial_integral
     use breit_radial_integral_1_interface, only: breit_radial_integral_1
     use breit_radial_integral_2_interface, only: breit_radial_integral_2
@@ -37,7 +37,7 @@ program breit_table_limits
 
     integer :: i, j, n, status, group, unit
     integer, parameter :: maxima(3) = [11,19,21], old_limits(3) = [114,100,90]
-    real(real64) :: x, initial, changed, fresh, inv
+    real(real64) :: x, initial, changed, fresh
     logical :: divided
     character(32) :: mode, path
 #ifndef CI_MPI
@@ -85,7 +85,6 @@ program breit_table_limits
         do n = old_limits(i)-1,old_limits(i)+1
             orbital_count = n
             call preflight()
-            call prepare_correction_integral_tables(maxima(i),inv)
         end do
     end do
     do n = 126,127
@@ -140,12 +139,12 @@ program breit_table_limits
     call breit_radial_integral_4(1,1,1,1,1,initial)
     orbitals%large_components(:,1) = orbitals%large_components(:,2)
     orbitals%large_components(:,2) = 0.5_real64*orbitals%large_components(:,1)
-    call prepare_correction_integral_tables(21,inv)
+    call reset_ci_tables()
     call breit_radial_integral_4(1,1,1,1,1,changed)
     call close_to(changed,4.0_real64*initial)
 
     ! Fill past the original allocation in sorted order and revisit both sides of the growth point.
-    call prepare_correction_integral_tables(21,inv)
+    call reset_ci_tables()
     do i = 4,104
         do j = 4,104
             call breit_radial_integral_4(i,i,j,j,1,changed)
@@ -163,7 +162,7 @@ program breit_table_limits
     call preflight()
     call breit_radial_integral_5(1,2,1,2,9,initial)
     orbital_energy_parameters(2) = 20.0_real64
-    call prepare_correction_integral_tables(21,inv)
+    call reset_ci_tables()
     call breit_radial_integral_5(1,2,1,2,9,changed)
     call release_breit_tables()
     fresh = lookup_breit_radial_integral(5,1,2,1,2,9)
@@ -184,7 +183,7 @@ program breit_table_limits
         call tabulate_breit_integrals_1(0,1,entries,j)
         call tabulate_breit_integrals_2(0,1,entries,j)
 #endif
-        call prepare_correction_integral_tables(j,inv)
+        call prepare_ci_contraction()
         call verify_slices(1,breit_integral_indices_1,first_breit_integral_group_offsets)
         call verify_slices(2,breit_integral_indices_2,second_breit_integral_group_offsets)
     end do
@@ -200,6 +199,7 @@ contains
 #else
         call check_ci_integral_basis()
 #endif
+        call reset_ci_tables()
     end subroutine preflight
 
     subroutine check_cached(kind_index,order)

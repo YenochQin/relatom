@@ -25,6 +25,19 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/ci-solver_mpi"
 后处理时选择 CI 混合系数模式，使用生成的 `name.cimix`
 和原来的 `name.wfn`。
 
+## 核质量与质量位移
+
+冷启动时，`normal_mass_shift`、`specific_mass_shift` 分别请求 NMS 和 SMS。核质量为零时两项均关闭。`[configurations]` 中的 `effective_normal_mass_shift` 和 `effective_specific_mass_shift` 是只读报告字段，矩阵头及来源回执使用生效值。普通续算直接恢复原核与原开关。若旧文件的质量非正但仍标有质量修正，请保留原件并在新目录冷算。
+
+<a id="ci-reuse"></a>
+## 冷算来源与独立对照
+
+仅全相互作用冷算可使用下列字段。`[ci-solver]` 的 `shared_cache` 为 `off`、`read`（默认）或 `read_write`。`shared_cache_parts` 可选 `pairs`（默认）、`angular`、`radial` 或 `all`。`angular_source` 独立取 `off`、`auto`（默认）或 `explicit`。只有显式模式须给出 `angular_source_path` 目录。串行查找本状态角文件，MPI 自动模式只检查计算临时根和它的 `mpi_tmp` 子目录。缺校验的旧分片不直接读取。冲突来源要求显式选择。
+
+`[spin-angular]` 的 `write_ci_order` 默认关闭。两侧用 `shared_cache_root` 指定相同的持久目录，默认在各自临时根的 `ci-shared-v1`。生成索引或允许 CI 写入时须配套给出正的 `shared_cache_max_bytes`，未给出或为零不会写可选对象。保留主分片和同目录的 `.ci-proof`。使用新的 Rust 库和配套程序。独立回归关闭角源及全部共享，禁用 restart、reuse_matrix、save_matrix_source、LBL 和索引。普通续算不设置新键。
+
+`CI_WORK` 记录直接对、不变对及生成调用数。`CI import` 区分实际读取项与直接单极补项。`CI_PREFIX` 记录跳过、合并和翻转。无数值验收前建议在隔离目录与同版直接冷算对照，详见[实施范围](../docs/plans/plan-0038-ci-isotope-restart.md#reuse-implementation)。
+
 ## 矩阵续算
 
 `[Output]` 列实际写出的混合、摘要及检查点。完整复用时检查点只列在输入中。

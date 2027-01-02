@@ -2,17 +2,16 @@ module ci_assembly
     use calculation_file_units, only: summary_output_unit
     use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
     use eigenstate_expansions, only: hamiltonian_energy_shift
-    use orbital_csf_basis, only: csf_count, orbital_count
+    use orbital_csf_basis, only: csf_count
     use ci_restart_units, only: restart_matrix_unit
     use sparse_hamiltonian_storage, only: stored_matrix_element_count, block_stored_element_count, block_assembly_csf_count
     use rci_matrix_reuse, only: reuse_block, open_reuse_block, finish_reuse_block
     use mpi_reuse_checksum, only: verify_mpi_block_rows
-    use hamiltonian_correction_flags, only: include_transverse_interaction
-    use breit_core_occupations, only: breit_core_orbital_occupations
-    use subshell_occupation_class, only: classify_subshell_occupation
+    use ci_hamiltonian_rows, only: classify_breit_core
     use rci_restart_records, only: scan_rci_matrix_block, write_matrix_header
 
     use mpi_io_errors, only: abort_input_mpi
+    use mpi_davidson_exchange, only: check_mpi
     use mpi_state, only: mpi_allreduce, mpi_bcast, mpi_comm_world, mpi_logical, mpi_lor
 
     use assemble_hamiltonian_block_interface, only: assemble_hamiltonian_block
@@ -48,13 +47,11 @@ contains
         integer, intent(in) :: mpi_process_count
         logical, intent(in) :: is_restart
         integer, intent(out) :: restart_header_status
-        real(real64)  :: inverse_nuclear_mass
+        real(real64), intent(in) :: inverse_nuclear_mass
         real(real64), intent(inout) :: closed_shell_breit_shift
         real(real64) :: csf_self_energies(*)
 
         integer :: first_unrestored_csf_index
-        integer :: core_orbital_index
-        integer :: occupation_csf_index
         type(reuse_block) :: cache
         integer :: mpi_return_code
         logical :: rank_has_saved_header, any_rank_has_saved_header, root_needs_assembly
@@ -70,6 +67,7 @@ contains
             ! Decide once per block, before ranks with complete shards skip the row loop.
             if (mpi_rank == 0) root_needs_assembly = rows%restored < rows%total
             call mpi_bcast(root_needs_assembly, 1, mpi_logical, 0, mpi_comm_world, mpi_return_code)
+            call check_mpi(mpi_return_code,"CI restart assembly status")
         end if
 
         ! The scan left us at the first unwritten record, including a clean EOF.
@@ -78,22 +76,14 @@ contains
                 mpi_process_count, abort_input_mpi)
         end if
 
-        if (include_transverse_interaction .and. rows%restored < rows%total) then
-            do core_orbital_index = 1, orbital_count
-                do occupation_csf_index = 1, csf_count
-                    if (classify_subshell_occupation(core_orbital_index,occupation_csf_index) <= 0) exit
-                end do
-                breit_core_orbital_occupations(core_orbital_index) = merge(1, 0, occupation_csf_index > csf_count)
-            end do
-        end if
+        if (rows%restored < rows%total) call classify_breit_core()
         ! All ranks enter package verification, including ranks with complete restart rows.
         call open_reuse_block(symmetry_block_index, csf_count, cache, verify_mpi_block_rows)
         if (rows%restored < rows%total) then
             first_unrestored_csf_index = rows%restored*mpi_process_count + mpi_rank + 1
             ! Assemble the remaining rows of this symmetry block.
             call assemble_hamiltonian_block(mpi_rank, mpi_process_count, symmetry_block_index, block_cutoff, &
-                closed_shell_breit_shift, first_unrestored_csf_index, &
-                & stored_matrix_element_count, inverse_nuclear_mass, &
+                closed_shell_breit_shift, first_unrestored_csf_index, inverse_nuclear_mass, &
                 csf_self_energies, cache, report_progress=mpi_rank == 0 .or. .not. root_needs_assembly)
         else
             block_stored_element_count = stored_matrix_element_count
@@ -106,6 +96,7 @@ contains
         rank_has_saved_header = rows%status == 0
         call mpi_allreduce(rank_has_saved_header, any_rank_has_saved_header, 1, mpi_logical, mpi_lor, mpi_comm_world, &
             & mpi_return_code)
+        call check_mpi(mpi_return_code,"CI restart header status")
         restart_header_status = merge(0, rows%status, any_rank_has_saved_header)
         if (mpi_rank == 0) then
             write (output_unit, "(a,i0,a,i0,a)") "Hamiltonian block ", symmetry_block_index, &

@@ -8,11 +8,13 @@ module solve_hamiltonian_blocks_interface
 contains
 
     ! Determine each ASF's symmetry and choose its eigenvector sign by the dominant CSF.
-    subroutine solve_hamiltonian_blocks (block_labels, max_orbital_two_j, is_restart, options)
+    subroutine solve_hamiltonian_blocks (block_labels, inverse_nuclear_mass, is_restart, options)
         ! Module dependencies
         use solver_memory, only: ci_assembly_plan, solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
         use solver_dimensions, only: davidson_options
+        use ci_shared, only: validate_shared
+        use ci_radial_cache, only: save_tables
         use ci_report, only: report_ci_solution
         use terminal_output, only: report_ci_block_start, report_ci_block_end
         use calculation_file_units, only: mixing_output_unit, summary_output_unit
@@ -21,8 +23,7 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64, int64, error_unit, output_unit
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use grasp_parameters,   only: max_orbitals
-        use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
-            include_vacuum_polarization
+        use hamiltonian_correction_flags, only: estimate_self_energy
         use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm, requested_level_indices
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
@@ -37,16 +38,9 @@ contains
         use rci_prerun_settings, only: prerun_stage
         use scf_previous_eigenvectors, only: previous_csf_mixing_coefficients
         use rci_csf_cutoffs, only: csf_cutoff_by_block
-        use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
-        use coulomb_integral_table, only: coulomb_integral_indices, coulomb_integral_count, coulomb_integral_values
-        use breit_integral_tables, only: release_breit_tables
-        use vacuum_polarization_integral_table, only: vacuum_polarization_integral_indices, &
-            vacuum_polarization_integral_count, vacuum_polarization_integral_values
-        use kinetic_energy_integral_table, only: kinetic_integral_indices, kinetic_integral_count, kinetic_integral_values
-        use vinti_integral_table, only: vinti_integral_indices, vinti_integral_count, vinti_integral_values
 
         ! Procedure interfaces
-        use prepare_correction_integral_tables_interface, only: prepare_correction_integral_tables
+        use prepare_correction_integral_tables_interface, only: release_ci_tables
 
         ! Module dependencies
         use mpi_csf_block_input, only: load_csf_block_mpi
@@ -73,21 +67,19 @@ contains
         ! Arguments
         type(davidson_options), intent(in) :: options
         character(*), intent(in) :: block_labels(:)
-        integer,  intent(in):: max_orbital_two_j
+        real(real64), intent(in) :: inverse_nuclear_mass
         logical, intent(in) :: is_restart
 
         ! Local declarations
         integer :: storage_status
         real(real64) :: orbital_self_energy_integrals(max_orbitals)
-        real(real64) :: inverse_nuclear_mass, closed_shell_breit_shift, energy_hartree, energy_wavenumber, energy_ev, &
+        real(real64) :: closed_shell_breit_shift, energy_hartree, energy_wavenumber, energy_ev, &
             & self_energy_shift
         real(real64), pointer :: csf_self_energies(:), orbital_occupation_weights(:), corrected_level_energies(:)
         integer(int64) :: max_rank_stored_element_count
         integer :: block_two_j_plus_one, block_parity_sign, barrier_status
         integer :: level_index, orbital_index
         integer :: restart_header_status, selected_level_offset, symmetry_block_index, csf_index, parity_label_index
-        ! Initialize the state shared by the symmetry blocks.
-        call prepare_correction_integral_tables (max_orbital_two_j, inverse_nuclear_mass)
 
         ! Loop over blocks
         selected_level_offset = 0
@@ -269,6 +261,10 @@ contains
                 block_labels(symmetry_block_index))
         end do
         ! Finalize the CI mixing stream and close the local restart file.
+        call save_tables()
+        call validate_shared()
+        call mpi_barrier(mpi_comm_world,barrier_status)
+        if (barrier_status /= mpi_success) call fail_input_io_mpi(barrier_status,-1,"Validate CI sources")
         if (mpi_rank == 0) call close_mixing_stream(mixing_output_unit, abort_input_mpi)
         call seal_restart(restart_matrix_unit,abort_input_mpi)
         if (.not.is_restart) then
@@ -305,75 +301,7 @@ contains
             write(error_unit,'(a)') "solve_hamiltonian_blocks: requested_level_indices is not allocated"
         end if
 
-        if (associated(local_slater_integral_values)) then
-            deallocate(local_slater_integral_values)
-        else
-            write(error_unit,'(a)') "solve_hamiltonian_blocks: local_slater_integral_values is not allocated"
-        end if
-        if (associated(local_slater_integral_indices)) then
-            deallocate(local_slater_integral_indices)
-        else
-            write(error_unit,'(a)') "solve_hamiltonian_blocks: local_slater_integral_indices is not allocated"
-        end if
-        ! Release the Dirac-Coulomb integral lists.
-        if (coulomb_integral_count > 0) then
-            if (allocated(coulomb_integral_indices)) then
-                deallocate(coulomb_integral_indices)
-            else
-                write(error_unit,'(a)') "solve_hamiltonian_blocks: coulomb_integral_indices is not allocated"
-            end if
-            if (allocated(coulomb_integral_values)) then
-                deallocate(coulomb_integral_values)
-            else
-                write(error_unit,'(a)') "solve_hamiltonian_blocks: coulomb_integral_values is not allocated"
-            end if
-        end if
-        call release_breit_tables()
-        ! Release the nuclear-motion integral lists.
-        if (include_normal_mass_shift) then
-            if (kinetic_integral_count > 0) then
-                if (allocated(kinetic_integral_indices)) then
-                    deallocate(kinetic_integral_indices)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: kinetic_integral_indices is not allocated"
-                end if
-                if (allocated(kinetic_integral_values)) then
-                    deallocate(kinetic_integral_values)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: kinetic_integral_values is not allocated"
-                end if
-            end if
-        end if
-        if (include_specific_mass_shift) then
-            if (vinti_integral_count > 0) then
-                if (allocated(vinti_integral_indices)) then
-                    deallocate(vinti_integral_indices)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vinti_integral_indices is not allocated"
-                end if
-                if (allocated(vinti_integral_values)) then
-                    deallocate(vinti_integral_values)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vinti_integral_values is not allocated"
-                end if
-            end if
-        end if
-        ! Release the vacuum-polarization integral list.
-        if (include_vacuum_polarization) then
-            if (vacuum_polarization_integral_count > 0) then
-                if (allocated(vacuum_polarization_integral_indices)) then
-                    deallocate(vacuum_polarization_integral_indices)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_indices is not allocated"
-                end if
-                if (allocated(vacuum_polarization_integral_values)) then
-                    deallocate(vacuum_polarization_integral_values)
-                else
-                    write(error_unit,'(a)') "solve_hamiltonian_blocks: vacuum_polarization_integral_values is not allocated"
-                end if
-            end if
-        end if
-
+        call release_ci_tables()
         deallocate(current_radial_orbitals)
 
         return

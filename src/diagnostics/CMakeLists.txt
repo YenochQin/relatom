@@ -153,6 +153,7 @@ add_observed(rci_common
     SOURCES
         apps/ci-solver/common/ci_mixing_output.f90
         apps/ci-solver/common/ci_profile.f90
+        apps/ci-solver/common/ci_row_output.f90
         apps/ci-solver/common/rci_disk_product.f90
     LIBRARIES spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 

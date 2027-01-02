@@ -14,7 +14,7 @@ contains
         integer, intent(in) :: mpi_process_count
         logical, intent(in) :: is_restart
         integer, intent(out) :: restart_header_status
-        real(real64)  :: inverse_nuclear_mass
+        real(real64), intent(in) :: inverse_nuclear_mass
         real(real64), intent(out) :: closed_shell_breit_shift
         real(real64) :: csf_self_energies(*)
 

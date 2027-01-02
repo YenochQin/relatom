@@ -7,9 +7,13 @@ program rci_main
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: startup_rule
     use run_report, only: terminal_report
+    use ci_shared, only: start_shared, publish_shared
+    use ci_radial_cache, only: find_tables,install_tables,restore_local
+    use ci_config, only: resolve_ci_mass
+    use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
     use ci_report, only: report_ci_input, report_ci_output
     use rci_restart_records, only: restart_written
-    use, intrinsic :: iso_fortran_env, only: int64, output_unit
+    use, intrinsic :: iso_fortran_env, only: int64, output_unit, real64
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_file_units, only: summary_output_unit
     use calculation_input_defaults, only: nondefault_options_flag
@@ -51,6 +55,7 @@ program rci_main
     implicit none (type, external)
     type(davidson_options) :: options
     integer, parameter :: maximum_input_symmetry_blocks = 50
+    real(real64) :: inverse_nuclear_mass
     integer(int64) :: matrix_generation
     type(terminal_report) :: report
     logical :: source_written, settings_written
@@ -58,6 +63,7 @@ program rci_main
     integer(int64) :: start_clock_count
     integer :: mpi_rank, mpi_process_count, core_subshell_count, integral_count, max_orbital_two_j
     logical :: use_default_settings
+    logical :: table_hits(0:2)
     logical :: is_restart
     character(state_name_length+1) :: state_name
     character(len(nucleus_data_filename)) :: nucleus_file_path
@@ -109,28 +115,39 @@ program rci_main
         ! Set up the state-specific restart file; determine if this is a restart.
         call report_symmetry_blocks(block_labels)
         call connect_ci_restart_file (state_name, nucleus_file_path, orbital_input_path(state_name), is_restart)
+        call resolve_ci_mass(is_restart,inverse_nuclear_mass)
         call check_ci_integral_basis()
         ! Validate the requested eigenpairs before writing mixing and restart records.
         call open_mixing_output (state_name, block_labels, options)
         if (.not. is_restart) call write_ci_restart_header()
         call report_ci_input(report,is_restart)
+        call reset_ci_tables()
         call bind_matrix_run(is_restart)
+        call start_shared(".",".",state_name,mpi_rank,mpi_process_count,is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
         ! Initialize the log-factorial table for angular algebra.
         call initialize_log_factorial_table
         ! Calculate all the needed Rk integrals
-        call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
+        call find_tables(table_hits)
+        call install_tables(table_hits,max_orbital_two_j)
+        if (.not.table_hits(0)) &
+            call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         ! Tabulate the two Breit integral groups when that interaction is enabled.
         if (include_transverse_interaction) then
+            if (.not.table_hits(1)) &
             call tabulate_breit_integrals_1 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
+            if (.not.table_hits(2)) &
             call tabulate_breit_integrals_2 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         end if
+        call prepare_ci_contraction()
+        call restore_local()
         ! Proceed with the CI calculation
         write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
-        call solve_hamiltonian_blocks (block_labels, max_orbital_two_j, options)
+        call solve_hamiltonian_blocks (block_labels, inverse_nuclear_mass, options)
         call close_output(summary_output_unit, trim(state_name)//".cisum")
+        call publish_shared()
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation, source_written, settings_written)
 

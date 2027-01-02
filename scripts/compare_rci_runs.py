@@ -130,6 +130,9 @@ class Shard(RestartRecords):
         )
         nuclear, options, radial = self.read_settings(nb, b.orbitals, check_finite=True)
         self.settings = hashlib.sha256(nuclear + options + radial).hexdigest()
+        self.first_order = bool(struct.unpack_from("<i", options, 8)[0])
+        self.breit = bool(struct.unpack_from("<i", options, 12 + 4 * nb)[0])
+        self.sms = bool(struct.unpack_from("<i", options, len(options) - 4)[0])
         self.cutoffs = struct.unpack_from(f"<{nb}i", options, 12)
         self.ranks = ranks
         pos = stream.tell()
@@ -219,7 +222,7 @@ class Differences:
 
 
 def solver_shifts(path: Path, blocks: list[Block]) -> Values:
-    """Read exact solver output from an instrumented copy, never rounded Average energy."""
+    """Read the exact shift record independently of the rounded Average energy."""
     records = re.findall(
         r"^CI_SHIFT_BITS +([0-9]+) +([\da-fA-F]{16}) *$", path.read_text(), re.MULTILINE
     )

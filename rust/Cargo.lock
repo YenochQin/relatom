@@ -402,6 +402,7 @@ dependencies = [
  "anyhow",
  "arrow-array",
  "arrow-schema",
+ "libc",
  "parquet",
  "serde_json",
  "sha2",
