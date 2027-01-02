@@ -26,15 +26,25 @@ module binary_stream_output
         end function
     end interface
 
+    abstract interface
+        subroutine stream_observer(offset,bytes)
+            import int64,int8
+            integer(int64), intent(in) :: offset
+            integer(int8), intent(in) :: bytes(:)
+        end subroutine
+    end interface
+
     integer, parameter :: default_capacity = 1048576
     type, extends(stream_channel) :: stream_writer
         private
         type(stream_publication) :: file
+        procedure(stream_observer), pointer, nopass :: observer => null()
         integer(int8), allocatable :: buffer(:)
         integer :: used = 0, unit = -1
         integer(int64) :: cursor = 0, extent = 0, limit = 0
         logical :: borrowed = .false., named = .false.
     contains
+        procedure :: observe
         procedure :: open_staged
         procedure :: open_scratch
         procedure :: attach
@@ -82,6 +92,14 @@ contains
         call fail_file_io(operation,writer%error%code,writer%error%path//": "//writer%error%message)
     end subroutine
 
+    ! Register after open. The callback sees only successfully stored byte
+    ! ranges, with the original zero-based offsets, including backpatches.
+    subroutine observe(self,callback)
+        class(stream_writer),intent(inout)::self
+        procedure(stream_observer)::callback
+        self%observer=>callback
+    end subroutine
+
     subroutine initialize(self, path, capacity)
         class(stream_writer), intent(inout) :: self
         character(*), intent(in) :: path
@@ -93,6 +111,7 @@ contains
             call self%fail("Open","Writer is still active")
             return
         end if
+        nullify(self%observer)
         self%stream_channel = stream_channel()
         self%file = stream_publication()
         self%file%path = path
@@ -253,6 +272,8 @@ contains
         class(stream_writer), intent(inout) :: self
         if (self%error%code /= 0 .or. self%used == 0) return
         call write_chunk(self%stream_channel,self%unit,self%cursor-self%used+1,self%buffer(:self%used),self%file%path,"Write")
+        if (self%error%code == 0 .and. associated(self%observer)) &
+            call self%observer(self%cursor-self%used,self%buffer(:self%used))
         if (self%error%code /= 0) call self%abort()
         self%used = 0
     end subroutine
@@ -364,6 +385,8 @@ contains
                 n = int(min(total-first+1,1048576_int64))
                 call write_chunk(self%stream_channel,self%unit,self%cursor+1,bytes(first:first+n-1), &
                     self%file%path,"Write bytes")
+                if (self%error%code == 0 .and. associated(self%observer)) &
+                    call self%observer(self%cursor,bytes(first:first+n-1))
                 if (self%error%code /= 0) then
                     call self%abort()
                     return

@@ -72,7 +72,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | 文档 | 范围与状态 |
 | --- | --- |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
-| [Plan 0038 · CI 跨同位素复用、MCDHF 角系数导入与单 J 共同前缀](plans/plan-0038-ci-isotope-restart.md) | [N3](plans/plan-0038-ci-isotope-restart.md#n3-identity) 与[首版](plans/plan-0038-ci-isotope-restart.md#reuse-implementation)已留证。[第二版专项补跑](plans/plan-0038-ci-isotope-restart.md#finish-53)后 442 份对照为 0 ULP，两套 Ni I 交错计时完成 8/8。 |
+| [Plan 0038 · CI 跨同位素复用、MCDHF 角系数导入与单 J 共同前缀](plans/plan-0038-ci-isotope-restart.md) | [A8–A10 第三版统一验收](plans/plan-0038-ci-isotope-restart.md#a8-a10-results)两套 Ni I 8/8，498 份对照为 0 ULP，CTest 21/21。A11、A12 待实施。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
@@ -96,6 +96,7 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0038 · A8–A10 第三版统一回归](reviews/evidence-0168-plan-0038-a8-a10.md) | 有效 P/Q 探针、资源预算和分页校验，192 次换核计时与第二版同布局对照。 |
 | [Plan 0038 · 第二版 Ni I 回归与开销](reviews/evidence-0167-plan-0038-followup.md) | CTest 20/20，Davidson 4/4。[八组汇总](reviews/evidence-0167-plan-0038-followup.md#finish-53)记录有效 Q 失效、192 次计时、建库和回放取舍。 |
 | [Plan 0038 · Ni I 两轮回归](reviews/evidence-0166-plan-0038-ni-reuse.md) | 两轮主回归各 8/8，32 组换核对照，缓存占用和计时。[LBL 补跑](reviews/evidence-0166-plan-0038-ni-reuse.md#lbl-retry)后附加 CTest 合计 20/20 通过。 |
 | [Plan 0038 · A1 容量计量](reviews/evidence-0165-ci-capacity-audit.md) | 64 位统计、合成分片和已有 Ni I 数据的候选容量及可恢复率。 |

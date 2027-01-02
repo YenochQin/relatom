@@ -205,7 +205,7 @@ program rci_mpi_main
         call publish_shared()
         call mpi_barrier(mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI cache preparation")
-        if (mpi_rank==0) call ci_batch_commit()
+        call ci_batch_commit()
         call mpi_barrier(mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI cache commit")
         call ci_stage(0,mpi_rank)

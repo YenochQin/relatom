@@ -1,6 +1,7 @@
 // Each process pins one view. The commit lock serializes only the final merge.
 // Readers and writers share a maintenance lease, so pruning never races a job.
 use super::files::{Hash, digest, hex};
+use super::{disk, resources::Grant};
 use anyhow::{Context, Result, ensure};
 use std::{
     cell::RefCell,
@@ -20,6 +21,8 @@ struct Batch {
     failed: bool,
     view: Entries,
     staged: Entries,
+    _claim: Option<disk::Claim>,
+    _workspace: Grant,
     _lease: Option<File>,
 }
 thread_local! {static ACTIVE:RefCell<Batch>=RefCell::new(Batch::default());}
@@ -72,6 +75,11 @@ fn current(root: &Path) -> Result<Entries> {
 fn write(path: &Path, items: &Entries) -> Result<()> {
     let bytes = serde_json::to_vec(items)?;
     ensure!(bytes.len() + 32 <= 64 << 20, "catalog too large");
+    let root = path
+        .parent()
+        .and_then(Path::parent)
+        .context("missing root")?;
+    disk::check_metadata(root, root, (32 + bytes.len()) as u64)?;
     let part = path.with_added_extension("part");
     let mut file = File::create_new(&part)?;
     file.write_all(&digest(&bytes))?;
@@ -106,6 +114,20 @@ pub fn start(root: &Path, rank: i32, ranks: i32, identity: &[u8], writable: bool
     if writable && ranks == 1 {
         File::open("/dev/urandom")?.read_exact(&mut token)?;
     }
+    let estimate = |path: &Path| -> Result<usize> {
+        if !path.try_exists()? {
+            return Ok(0);
+        }
+        let len = path.metadata()?.len();
+        ensure!(len <= 64 << 20, "oversized catalog");
+        Ok(len as usize * 6)
+    };
+    let _workspace = Grant::new(estimate(&root.join("CURRENT"))? + 65536)?;
+    let _claim = if writable {
+        Some(disk::Claim::open(root, &hex(&token), rank, ranks)?)
+    } else {
+        None
+    };
     let mut view = current(root)?;
     // A missing sibling invalidates its entire still-live transaction.
     let mut incomplete = std::collections::BTreeSet::new();
@@ -127,6 +149,8 @@ pub fn start(root: &Path, rank: i32, ranks: i32, identity: &[u8], writable: bool
         generation: hex(&token),
         view,
         writable,
+        _claim,
+        _workspace,
         _lease: Some(lease),
         ..Default::default()
     };
@@ -192,9 +216,17 @@ pub fn commit() -> Result<()> {
         }
         let guard = lock(&s.root.join(".commit.lock"))?;
         guard.lock()?;
+        let now = s.root.join("CURRENT");
+        let mut merge = Grant::new(if now.exists() {
+            usize::try_from(now.metadata()?.len())?.saturating_mul(6)
+        } else {
+            0
+        })?;
         let mut entries = current(&s.root)?;
         let mut added = 0;
         for r in 0..s.ranks {
+            let bytes = usize::try_from(s.ticket(r).metadata()?.len())?;
+            merge.resize(merge.bytes().saturating_add(bytes.saturating_mul(6)))?;
             for (key, item) in read(&s.ticket(r))? {
                 let path = s.root.join(&item.0);
                 ensure!(
@@ -238,4 +270,8 @@ pub fn identity() -> Hash {
             digest(&serde_json::to_vec(&s.view).unwrap())
         }
     })
+}
+
+pub fn release() {
+    ACTIVE.with_borrow_mut(|s| *s = Batch::default());
 }

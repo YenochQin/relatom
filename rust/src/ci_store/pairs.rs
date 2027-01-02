@@ -38,10 +38,13 @@ pub struct Shard {
     src: Snapshot,
     offsets: Vec<u64>,
     shells: [u8; 32],
+    _space: super::Grant,
 }
 impl Shard {
     pub fn open(mut src: Snapshot, rank: i32, map: &Mapped) -> Result<Self> {
-        let mut offsets = Vec::new();
+        let rows = (map.size as usize).div_ceil(map.ranks as usize);
+        let _space = super::Grant::new(8 * rows + 256)?;
+        let mut offsets = Vec::with_capacity(rows);
         let mut shells = [0; 32];
         src.read(&mut shells)?;
         for bra in (rank + 1..=map.size).step_by(map.ranks as usize) {
@@ -61,6 +64,7 @@ impl Shard {
             src,
             offsets,
             shells,
+            _space,
         })
     }
     pub fn load(&mut self, map: &Mapped, mask: [u8; 32], actions: &mut Vec<Action>) -> Result<()> {

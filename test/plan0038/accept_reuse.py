@@ -1,4 +1,4 @@
-"""Manual, isolated A7 acceptance on the two frozen Ni I cases. No scheduler submission."""
+"""Manual, isolated Plan 0038 acceptance on the two frozen Ni I cases. No scheduler submission."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 import tomllib
+import traceback
+from collections.abc import Callable
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -24,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from ci_cache_maintenance import inventory
 from ci_capacity import measure
 from compare_rci_runs import compare
+from verify_rci_restart_matrix import RestartRecords
 
 PROPERTIES = (
     "test.cihyperfine",
@@ -90,6 +93,83 @@ def edit_nucleus(text: str, variant: str) -> str:
         )
         check(k == 1, key)
     return text
+
+
+def verify_proof(shard: Path) -> None:
+    proof = shard.with_suffix(".ci-proof").read_bytes()
+    layout = proof[80:]
+    check(
+        proof[:8] == b"CI-INV01"
+        and len(layout) == struct.unpack_from("<Q", proof, 40)[0],
+        "receipt length",
+    )
+    check(hashlib.sha256(layout).digest() == proof[48:80], "receipt digest")
+    with shard.open("rb") as stream:
+        header = stream.read(184)
+        check(
+            proof[8:40] == hashlib.sha256(b"ANG-CSFS-proof-v1" + header).digest(),
+            "receipt binding",
+        )
+        stream.seek(0)
+        expected = bytearray(struct.pack("<Q", shard.stat().st_size))
+        while chunk := stream.read(1 << 20):
+            expected.extend(hashlib.sha256(chunk).digest())
+    check(layout == expected, f"post-patch proof mismatch: {shard}")
+
+
+def validate_catalog(root: Path) -> None:
+    manifest = (root / "CURRENT").read_bytes()
+    check(hashlib.sha256(manifest[32:]).digest() == manifest[:32], "catalog digest")
+    inventory(root)
+    for key, (name, size, signature) in json.loads(manifest[32:]).items():
+        with (root / name).open("rb") as stream:
+            head = stream.read(80)
+            check(
+                head[:8] == b"CI-INV02" and head[8:40].hex() == Path(key).stem,
+                "page format",
+            )
+            length = struct.unpack_from("<Q", head, 40)[0]
+            hashes = bytearray()
+            while length:
+                n = min(length, 256 * 1024)
+                chunk = stream.read(n)
+                check(len(chunk) == n, "truncated cache page")
+                hashes.extend(hashlib.sha256(chunk).digest())
+                length -= n
+            check(
+                stream.read() == hashes and stream.tell() == size, "page index mismatch"
+            )
+            check(hashlib.sha256(hashes).hexdigest() == signature, "page index digest")
+
+
+def installed(folder: Path, ranks: int, mpi: bool) -> tuple[str, str, str]:
+    """Hash the grid and all installed orbitals, plus separate 1s P/Q slices."""
+    paths = files(folder)
+    check(len(paths) == ranks, folder)
+    hashes = set()
+    for path in paths:
+        with path.open("rb") as stream:
+            header = stream.read(156)
+            check(header[:8] == (b"RCI-MPI3" if mpi else b"RCI-SER3"), path)
+            nw, nb = struct.unpack_from("<ii", header, 80)
+            nuclear, _, radial = RestartRecords(path, stream).read_settings(
+                nb, nw, check_finite=True
+            )
+            count = struct.unpack_from("<i", nuclear, 16)[0]
+            points = struct.unpack_from("<i", nuclear, 20 + 8 * count)[0]
+            start = 24 * (points + 11)
+            tail = struct.unpack_from("<i", radial, start + 24)[0]
+            start += 28
+            split = start + 8 * tail
+            hashes.add(
+                (
+                    hashlib.sha256(radial).hexdigest(),
+                    hashlib.sha256(radial[start:split]).hexdigest(),
+                    hashlib.sha256(radial[split : split + 8 * tail]).hexdigest(),
+                )
+            )
+    check(len(hashes) == 1, f"inconsistent installed orbitals: {folder}")
+    return hashes.pop()
 
 
 class Run:
@@ -180,6 +260,7 @@ class Run:
         *,
         diag: bool = False,
         negative: bool = False,
+        controls: dict[str, str] | None = None,
     ) -> str:
         mpi = self.mpi and app != "isotope-line-shift"
         name = app + ("_mpi" if mpi else "")
@@ -209,8 +290,9 @@ class Run:
         cmd = [*shlex.split(self.args.launcher), "-n", str(self.ranks)] if mpi else []
         env = dict(os.environ)
         env.pop("RELATOM_CI_ROW_COUNTS", None)
-        if app == "ci-solver" and not diag:
+        if app in ("ci-solver", "spin-angular") and not diag:
             env["RELATOM_CI_METRICS"] = "1"
+        env.update(controls or {})
         if diag:
             env["RELATOM_CI_ROW_COUNTS"] = "1"
         log = d / (name + ".log")
@@ -237,6 +319,19 @@ class Run:
         ]
         if metrics:
             (d / "stages.json").write_text(json.dumps(metrics, indent=2))
+        if not negative and app in ("ci-solver", "spin-angular") and not diag:
+            ledger = [
+                json.loads(line.split("CI_WORKSPACE ", 1)[1])
+                for line in result.splitlines()
+                if "CI_WORKSPACE " in line
+            ]
+            (d / "workspace.json").write_text(json.dumps(ledger, indent=2))
+            check(
+                len(ledger) == self.ranks
+                and {x["rank"] for x in ledger} == set(range(self.ranks))
+                and all(x["live"] == 0 and x["peak"] <= x["ceiling"] for x in ledger),
+                f"workspace accounting {d}",
+            )
         if negative:
             check(
                 status.returncode != 0
@@ -301,7 +396,18 @@ class Run:
             if ordered
             else ""
         )
-        self.app(folder, "spin-angular", option)
+        log = self.app(folder, "spin-angular", option)
+        proof_stats = re.findall(
+            r"CI_PROOF bytes=(\d+) observed=(\d+) reread=(\d+)", log
+        )
+        check(len(proof_stats) == self.ranks, "missing shard accounting")
+        (folder / "proof-stats.json").write_text(json.dumps(proof_stats))
+        for shard in folder.glob("*.spin-angular"):
+            verify_proof(shard)
+        check(
+            sum(int(x[2]) for x in proof_stats) < sum(int(x[0]) for x in proof_stats),
+            "full shard reread",
+        )
         check(
             len(list(folder.glob("*.ci-proof"))) == self.ranks, "missing angular proof"
         )
@@ -392,11 +498,41 @@ class Run:
                     log[-1500:],
                 )
         if self.args.extended:
-            self.extended(base, source)
-            self.faults(base)
-            self.benchmark(base)
+            self.section("controls", lambda: self.extended(base, source))
+            self.section("faults", lambda: self.faults(base))
+            self.section("resources", lambda: self.resources(base, source))
+            self.section("page-integrity", lambda: self.pages(base))
+            self.section("legacy-read", lambda: self.legacy(base))
+            self.section("frequency", self.frequency)
+            self.section("probe-P", lambda: self.probe(base, 1))
+            self.section("probe-Q", lambda: self.probe(base, 2))
+            self.section("benchmark", lambda: self.benchmark(base))
+            if self.args.workflows_root:
+                self.section("archive", lambda: self.archive_check(base))
         if self.errors:
             raise RuntimeError(self.errors)
+
+    def section(self, name: str, operation: Callable[[], None]) -> None:
+        original = self.wave, self.cache
+        status = "PASS"
+        try:
+            operation()
+        except (
+            ValueError,
+            RuntimeError,
+            OSError,
+            subprocess.SubprocessError,
+            struct.error,
+            KeyError,
+            IndexError,
+        ) as exc:
+            status = f"FAIL: {exc}"
+            self.errors.append(f"{name}: {exc}")
+            (self.root / f"{name}-failure.log").write_text(traceback.format_exc())
+        finally:
+            self.wave, self.cache = original
+        with (self.root / "sections.jsonl").open("a") as stream:
+            print(json.dumps({"section": name, "status": status}), file=stream)
 
     def extended(self, base: Path, source: Path) -> None:
         for isotope in ("B", "C", "D", "moment"):
@@ -569,13 +705,147 @@ class Run:
             "over-limit", self.configuration(None, "read_write", "radial", 4096), base
         )
         check((old / "CURRENT").read_bytes() == before, "changed prior generation")
-        damaged = self.root / "bad-catalog"
+        damaged = self.root / "truncated-catalog-cache"
         shutil.copytree(old, damaged)
         (damaged / "CURRENT").write_bytes(before[:-1])
         self.cache = damaged
         _, log = self.ci("bad-catalog", self.configuration(None, "read", "all"), base)
-        check("CI verified " not in log, "uncommitted objects visible")
+        check(
+            "CI verified " not in log and "bad catalog digest" in log,
+            "catalog rejection not confirmed",
+        )
         self.cache = old
+
+    def resources(self, base: Path, source: Path) -> None:
+        for name, controls in (
+            ("no-memory", {"RELATOM_CI_BUFFER_BYTES": "0"}),
+            ("disk-guard", {"RELATOM_CI_DISK_RESERVE_BYTES": str(2**63 - 1)}),
+            ("limited", {"RELATOM_CI_BUFFER_BYTES": str(16 << 20)}),
+        ):
+            self.cache = self.root / (name + "-cache")
+            folder = self.folder(name)
+            log = self.app(
+                folder,
+                "ci-solver",
+                self.configuration(None, "read_write", "radial"),
+                controls=controls,
+            )
+            compare_ci(base, folder, folder / "comparison.json")
+            ledger = json.loads((folder / "workspace.json").read_text())
+            if name == "limited":
+                check(
+                    (self.cache / "CURRENT").exists()
+                    and all(0 < x["peak"] <= 16 << 20 for x in ledger),
+                    "bounded publication",
+                )
+                limited = self.folder("limited-replay")
+                result = self.app(
+                    limited,
+                    "ci-solver",
+                    self.configuration(None, "read", "radial"),
+                    controls=controls,
+                )
+                compare_ci(base, limited, limited / "comparison.json")
+                check(
+                    result.count("CI radial Slater/Breit1/Breit2 hits T T T")
+                    == self.ranks,
+                    "bounded table restore",
+                )
+            else:
+                check(not (self.cache / "CURRENT").exists(), "unsafe publication")
+                if name == "no-memory":
+                    check(
+                        all(x["refusals"] > 0 and x["peak"] == 0 for x in ledger),
+                        "budget refusal not exercised",
+                    )
+                else:
+                    check("CI disk budget" in log, "missing reservation refusal")
+        self.cache = self.root / "persistent"
+        folder = self.folder("sliced-import")
+        log = self.app(
+            folder,
+            "ci-solver",
+            self.configuration(source),
+            controls={"RELATOM_CI_WINDOW_TERMS": "4096"},
+        )
+        compare_ci(base, folder, folder / "comparison.json")
+        stages = json.loads((folder / "stages.json").read_text())
+        if self.ranks <= 2:
+            check(
+                sum(x["window_slices"] for x in stages) > 0,
+                "missing window segmentation",
+            )
+        check("index=true" in log, "sliced import has no order evidence")
+
+    def legacy(self, base: Path) -> None:
+        # Encode authenticated INV01 objects with the current dependency
+        # keys. No object from a different executable is authorized.
+        source = self.cache
+        self.cache = self.root / "legacy-inv01"
+        self.cache.mkdir()
+        (self.cache / ".lease").touch()
+        manifest = (source / "CURRENT").read_bytes()
+        check(
+            hashlib.sha256(manifest[32:]).digest() == manifest[:32], "untrusted catalog"
+        )
+        entries = json.loads(manifest[32:])
+        keep = {}
+        for key, (name, _, _) in entries.items():
+            if not key.startswith(("tables/", "pairs/")):
+                continue
+            data = (source / name).read_bytes()
+            length = struct.unpack_from("<Q", data, 40)[0]
+            digest = hashlib.sha256(data[80 : 80 + length]).digest()
+            path = self.cache / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"CI-INV01" + data[8:48] + digest + data[80 : 80 + length])
+            keep[key] = [name, 80 + length, digest.hex()]
+        payload = json.dumps(keep, sort_keys=True).encode()
+        (self.cache / "CURRENT").write_bytes(hashlib.sha256(payload).digest() + payload)
+        _, log = self.ci("legacy-replay", self.configuration(None, "read", "all"), base)
+        check(
+            log.count("CI verified pairs ") == self.ranks
+            and log.count("CI radial Slater/Breit1/Breit2 hits T T T") == self.ranks,
+            "INV01 fallback did not restore the original tables",
+        )
+
+    def pages(self, base: Path) -> None:
+        validate_catalog(self.cache)
+        # A valid directory with a damaged, subsequently consumed page must
+        # fail before publishing. Corrupt only a private copy.
+        original = self.cache
+        self.cache = self.root / "damaged-page-cache"
+        shutil.copytree(original, self.cache)
+        victim = max(self.cache.glob("angular/*.bin"), key=lambda f: f.stat().st_size)
+        with victim.open("r+b") as f:
+            header = f.read(80)
+            length = struct.unpack_from("<Q", header, 40)[0]
+            check(
+                header[:8] == b"CI-INV02" and length > 8,
+                "expected paged angular payload",
+            )
+            f.seek(80 + min(length - 1, 262144 + 7))
+            old = f.read(1)
+            f.seek(-1, 1)
+            f.write(bytes([old[0] ^ 1]))
+        folder = self.folder("reject-page")
+        log = self.app(
+            folder,
+            "ci-solver",
+            self.configuration(None, "read", "angular"),
+            negative=length > 262144,
+        )
+        check("changed cache page" in log, "missing page failure evidence")
+        if length > 262144:
+            check(not (folder / "test.cimix").exists(), "damaged page published MIX")
+        else:
+            compare_ci(base, folder, folder / "comparison.json")
+        self.cache = original
+        self.ci(
+            "after-page-rejection", self.configuration(None, "read", "angular"), base
+        )
+
+    def frequency(self) -> None:
         ref, _ = self.ci("freq-cold", OFF)
         _, log = self.ci("freq-reuse", self.configuration(None, "read", "radial"), ref)
         check(
@@ -583,25 +853,75 @@ class Run:
             == self.ranks,
             "frequency invalidation",
         )
-        original = self.wave
-        for component in (1, 2):
-            raw = bytearray(original.read_bytes())
-            signature, count, width = struct.unpack_from("<8sii", raw)
-            check(signature == b"RAD--WFN", "unknown WFN")
-            points = struct.unpack_from("<i", raw, 24)[0]
-            raw[16 + 32 * count + 8 * (component * width + points // 2)] ^= 1
-            self.wave = self.root / f"changed-{component}.wfn"
-            self.wave.write_bytes(raw)
-            ref, _ = self.ci(f"bit-{component}-cold", OFF)
-            _, log = self.ci(
-                f"bit-{component}-reuse",
-                self.configuration(None, "read", "radial"),
-                ref,
+
+    def probe(self, base: Path, component: int) -> None:
+        original = self.wave.read_bytes()
+        sig, n, width, principal, kappa, points = struct.unpack_from("<8s5i", original)
+        check(
+            sig == b"RAD--WFN"
+            and (principal, kappa) == (1, -1)
+            and 4 <= points <= width,
+            "invalid first orbital",
+        )
+        reference = installed(base, self.ranks, self.mpi)
+        label = "PQ"[component - 1]
+        evidence: list[dict[str, Any]] = []
+        for j, (delta, bit) in enumerate(((0, 0), (1, 0), (-1, 0), (0, 5))):
+            node = points // 2 + delta
+            offset = 16 + 32 * n + 8 * (component * width + node)
+            raw = bytearray(original)
+            raw[offset] ^= 1 << bit
+            tag = (
+                f"bit-{component}"
+                if j == 0
+                else f"bit-{component}-node-{node + 1}-{bit}"
             )
-            check("CI verified tables " not in log, "changed radial orbital admitted")
-        self.wave = original
-        if self.args.workflows_root:
-            self.archive_check(base)
+            self.wave = self.root / (tag + ".wfn")
+            self.wave.write_bytes(raw)
+            ref, _ = self.ci(tag + "-cold", OFF)
+            current = installed(ref, self.ranks, self.mpi)
+            trial, log = self.ci(
+                tag + "-reuse", self.configuration(None, "read", "radial"), ref
+            )
+            check(
+                current == installed(trial, self.ranks, self.mpi),
+                "installed WFN differs between runs",
+            )
+            hits = log.count("CI verified tables ")
+            changed = current != reference
+            effective = current[component] != reference[component]
+            evidence.append(
+                {
+                    "case": tag,
+                    "node": node + 1,
+                    "byte": offset,
+                    "bit": bit,
+                    "reference": reference,
+                    "installed": current,
+                    "changed": changed,
+                    "component_changed": effective,
+                    "verified_tables": hits,
+                }
+            )
+            (self.root / f"probe-{label}.json").write_text(
+                json.dumps(evidence, indent=2)
+            )
+            if changed:
+                check(
+                    hits == 0
+                    and log.count("CI radial Slater/Breit1/Breit2 hits F F F")
+                    == self.ranks,
+                    f"changed installed {label} admitted",
+                )
+            else:
+                check(
+                    log.count("CI radial Slater/Breit1/Breit2 hits T T T")
+                    == self.ranks,
+                    "unchanged installed orbitals unexpectedly missed",
+                )
+            if effective:
+                return
+        raise ValueError(f"no effective {label} change in any probe")
 
     def archive_check(self, base: Path) -> None:
         helper = (

@@ -3,6 +3,10 @@
 // can be published. ABI callers own the argument buffers for each call.
 mod angular;
 mod catalog;
+mod disk;
+mod proof;
+mod resources;
+use resources::Grant;
 mod files;
 mod metrics;
 mod pairs;
@@ -44,10 +48,20 @@ struct Row {
     prefix: i32,
     mapped: bool,
     singleton: HashMap<i32, Term>,
+    terms_space: Grant,
+    index_space: Grant,
     directory: Vec<(i32, i32, u64, usize)>,
     end: u64,
 }
 impl Row {
+    fn charge_terms(&mut self, n: usize) -> bool {
+        let wanted = (512 * n).next_multiple_of(16384);
+        wanted <= self.terms_space.bytes() || self.terms_space.resize(wanted).is_ok()
+    }
+    fn charge_index(&mut self, n: usize) -> bool {
+        let wanted = (320 * n).next_multiple_of(16384);
+        wanted <= self.index_space.bytes() || self.index_space.resize(wanted).is_ok()
+    }
     fn needs(&self, j: i32) -> bool {
         if self.mapped {
             return self.mapped_actions.is_empty()
@@ -66,9 +80,9 @@ impl Row {
                     .is_some_and(|i| self.actions[i].col < 0))
     }
     fn clear_angular(&mut self) {
-        self.t.clear();
-        self.v.clear();
-        self.singleton.clear();
+        self.singleton = HashMap::new();
+        self.t = HashMap::new();
+        self.v = HashMap::new();
     }
     fn load(&mut self, src: &mut Snapshot, kind: i32, ket: i32, nw: i32) -> Result<()> {
         let Ok(i) = self
@@ -125,6 +139,11 @@ struct Store {
     budget: u64,
     radial: bool,
     radial_in: HashMap<i32, Snapshot>,
+    radial_grants: [Grant; 9],
+    pair_space: Grant,
+    directory_space: Grant,
+    operand_space: Grant,
+    write_space: Grant,
     radial_out: Vec<Sink>,
     hits: [u64; 5],
     loaded: [u64; 4],
@@ -159,15 +178,25 @@ unsafe extern "C" fn ci_order_begin(
     room: i64,
 ) -> i32 {
     guarded(|| {
-        metrics::set_room(room);
+        let src = unsafe { slice::from_raw_parts(header, 184) };
+        metrics::set_room(room, i32at(src, 88));
         let limit = if metrics::buffer() < 1024 * 1024 {
             0
         } else {
             limit
         };
-        let src = unsafe { slice::from_raw_parts(header, 184) };
-        set_budget(limit as u64);
+
         let root_path = Path::new(unsafe { text(root)? });
+        // Keep headroom for the primary shard set and its receipts on the same device.
+        let n = angular::u64at(src, 120);
+        let estimate = n
+            .saturating_mul(n.saturating_add(1))
+            .saturating_mul(16)
+            .saturating_add((ranks as u64).saturating_mul(2 << 20));
+        let main = Path::new(unsafe { text(path)? })
+            .parent()
+            .unwrap_or(Path::new("."));
+        disk::configure(limit as u64, disk::same_device(root_path, main, estimate));
         let ready = optional(catalog::start(
             root_path,
             i32at(src, 88),
@@ -193,6 +222,19 @@ unsafe extern "C" fn ci_order_begin(
         let active = writer.order.is_some();
         WRITER.with(|s| *s.borrow_mut() = Some(writer));
         Ok(active as i32)
+    })
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ci_order_bytes(offset: i64, bytes: *const u8, n: i64) {
+    if offset < 0 || n <= 0 || offset.checked_add(n).is_none() {
+        return;
+    }
+    WRITER.with_borrow_mut(|slot| {
+        if let Some(w) = slot {
+            w.proof.observe(offset as u64, unsafe {
+                slice::from_raw_parts(bytes, n as usize)
+            });
+        }
     })
 }
 #[unsafe(no_mangle)]
@@ -250,6 +292,13 @@ extern "C" fn ci_order_finish() -> i32 {
 #[unsafe(no_mangle)]
 extern "C" fn ci_batch_commit() {
     optional(catalog::commit());
+    catalog::release();
+    STORE.with_borrow_mut(|s| *s = Store::default());
+    if std::env::var_os("RELATOM_CI_METRICS").is_some() {
+        use std::io::Write;
+        let _ = std::io::stderr()
+            .write_all(format!("CI_WORKSPACE {}\n", resources::report()).as_bytes());
+    }
 }
 fn key(parts: &[&[u8]]) -> Hash {
     let mut h = Sha256::new();
@@ -289,12 +338,13 @@ impl Store {
         limit: i64,
         accuracy: f64,
         orbitals: &[u8],
+        native: [i64; 2],
     ) -> Result<(Self, i32)> {
         let mut s = Store {
             rank,
             ..Default::default()
         };
-        set_budget(u64::try_from(limit)?);
+
         let args: Vec<_> = args.split('\n').collect();
         let [
             header,
@@ -319,6 +369,22 @@ impl Store {
         } else {
             startup.join(root)
         };
+        let hdr = Path::new(header);
+        let native = disk::same_device(&s.root, hdr, native[0].try_into().unwrap_or(u64::MAX))
+            .saturating_add(disk::same_device(
+                &s.root,
+                startup,
+                native[1].try_into().unwrap_or(u64::MAX),
+            ));
+        disk::configure(u64::try_from(limit)?, native);
+        let len = usize::try_from(hdr.metadata()?.len())?;
+        let Some(_header_space) = optional(Grant::new(len.saturating_mul(2))) else {
+            ensure!(
+                source != "explicit",
+                "insufficient memory for explicit source"
+            );
+            return Ok((s, 0));
+        };
         let h = std::fs::read(header)?;
         ensure!(
             h.len() >= 184 && (&h[..8] == b"RCI-SER3" || &h[..8] == b"RCI-MPI3"),
@@ -328,6 +394,9 @@ impl Store {
         let basis = &h[8..72];
         let writing = policy == "read_write" && limit > 0;
         let ready = optional(catalog::start(&s.root, rank, ranks, &h[..108], writing)).is_some();
+        if !ready && writing {
+            optional(catalog::start(&s.root, rank, ranks, &h[..108], false));
+        }
         let limit = if ready { limit } else { 0 };
         if source != "off" {
             let roots = if source == "explicit" {
@@ -450,8 +519,10 @@ impl Store {
                 eprintln!("CI no shared write budget");
             }
             let single = if parts == "all" { budget / 3 } else { budget };
+            let n = usize::try_from(i32at(&h, 76))?;
             if (parts == "pairs" || parts == "all")
-                && usize::try_from(i32at(&h, 76))? <= metrics::buffer() / 64
+                && n <= metrics::buffer() / 64
+                && s.pair_space.resize(32 * n + 128).is_ok()
             {
                 (s.pairs, s.pair_out) = cache(
                     &s.root,
@@ -517,6 +588,9 @@ impl Store {
         Ok((s, mode))
     }
     fn row(&mut self, block: i32, bra: i32, n: i32, prefix: i32, shells: &[i32]) -> Result<i32> {
+        self.directory_space.resize(0)?;
+        self.operand_space.resize(0)?;
+        self.write_space.resize(0)?;
         self.row = Row {
             prefix,
             mapped: self.mapped.is_some(),
@@ -571,7 +645,10 @@ impl Store {
             );
             let mut at = src.tell() + 12 * count as u64;
             row.end = at.checked_add(bytes).context("raw row overflow")?;
-            if prefix == bra || count > metrics::buffer() / 96 {
+            if prefix == bra
+                || count > metrics::buffer() / 96
+                || self.directory_space.resize(48 * count + 128).is_err()
+            {
                 row.mask = 0;
                 metrics::add(1, bytes + 12 * count as u64);
             } else {
@@ -619,6 +696,8 @@ unsafe extern "C" fn ci_store_begin(
     n: *const i32,
     kappa: *const i32,
     room: i64,
+    matrix_bytes: i64,
+    result_bytes: i64,
 ) -> i32 {
     guarded(|| {
         ensure!((1..=radix).contains(&nw), "invalid orbitals");
@@ -628,7 +707,7 @@ unsafe extern "C" fn ci_store_begin(
                 orbitals.extend(v.to_le_bytes());
             }
         }
-        metrics::set_room(room);
+        metrics::set_room(room, rank);
         let budget = if metrics::buffer() < 1024 * 1024 {
             0
         } else {
@@ -642,6 +721,7 @@ unsafe extern "C" fn ci_store_begin(
             budget,
             accuracy,
             &orbitals,
+            [matrix_bytes, result_bytes],
         )?;
         STORE.with(|x| *x.borrow_mut() = s);
         Ok(mode)
@@ -735,6 +815,15 @@ unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) ->
                 {
                     return Ok(-2);
                 }
+                if let Ok(i) = row
+                    .directory
+                    .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
+                {
+                    let needed = row.directory[i].3 * 64 + 256;
+                    if needed > s.operand_space.bytes() && s.operand_space.resize(needed).is_err() {
+                        return Ok(-2);
+                    }
+                }
                 row.load(src, kind, ket, s.nw)?;
                 row.terms
                     .get(&(kind, ket))
@@ -767,7 +856,12 @@ unsafe extern "C" fn ci_store_term(kind: i32, ket: i32, labels: *const i32, v: f
             return;
         }
         let raw = &mut s.row.raw;
-        if raw.len() + 32 + 32 * s.row.directory.len() >= metrics::buffer() / 3
+        let needed = 2 * (raw.len() + 32 + 32 * s.row.directory.len()) + 512;
+        if needed > metrics::buffer() / 2
+            || (needed > s.write_space.bytes()
+                && s.write_space
+                    .resize(needed.next_multiple_of(65536))
+                    .is_err())
             || raw.len() as u64 + 36 > s.raw_out.as_ref().unwrap().remaining()
         {
             eprintln!("CI angular write cancelled: row or budget limit");
@@ -907,7 +1001,12 @@ unsafe extern "C" fn ci_table_size(kind: i32, n: *mut i64, d: *mut i64) -> i32 {
                     && src.len == 16 + count * stride + offsets * 4,
                 "bad table size"
             );
-            if kind >= 3 && count * stride > metrics::buffer() as u64 / 12 {
+            if kind >= 3
+                && (count * stride > metrics::buffer() as u64 / 12
+                    || s.radial_grants[kind as usize]
+                        .resize((count.max(2) * stride) as usize)
+                        .is_err())
+            {
                 eprintln!("CI skipping local table {kind} under memory pressure");
                 return Ok(0);
             }
@@ -975,6 +1074,7 @@ unsafe extern "C" fn ci_table_io(
                     }
                 }
                 data.done()?;
+                data.release_buffers();
             }
             Ok(0)
         })
@@ -1017,5 +1117,25 @@ extern "C" fn ci_discard_catalog() {
         s.shards.clear();
         s.radial = false;
         s.budget = 0;
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn ci_cache_pressure(room: i64) {
+    resources::tighten(room);
+}
+#[unsafe(no_mangle)]
+extern "C" fn ci_release_block() {
+    STORE.with_borrow_mut(|s| {
+        s.row = Row::default();
+        s.directory_space = Grant::default();
+        s.operand_space = Grant::default();
+        s.write_space = Grant::default();
+        if let Some(source) = s.angular.as_mut() {
+            source.release_block();
+        }
+        if let Some(mapped) = s.mapped.as_mut() {
+            mapped.release_block();
+        }
     })
 }

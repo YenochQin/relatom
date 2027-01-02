@@ -63,7 +63,7 @@ def inventory(root: Path, prune: bool = False) -> dict[str, object]:
             if not folder.exists():
                 continue
             pattern = (
-                HEX + r"\.(?:[0-9]+|ready)(?:\.part)?"
+                HEX + r"\.(?:[0-9]+(?:\.reserve)?|ready)(?:\.part)?"
                 if group == "stage"
                 else (
                     rf"(?:{HEX}-{HEX}\.(?:ci-order|bin)|{HEX}\.(?:ci-order|bin)\.part)"

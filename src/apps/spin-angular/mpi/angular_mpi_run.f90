@@ -117,7 +117,7 @@ contains
         call open_angular_shards(published,run%output%path,symmetry_block_count)
         call run%output%verify_publication(published)
         call wait_for_shards("Seal angular order receipts")
-        if (mpi_rank==0) call ci_batch_commit()
+        call ci_batch_commit()
     end subroutine
 
     subroutine finish_output(run)

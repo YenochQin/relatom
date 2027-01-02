@@ -9,7 +9,7 @@ module ci_shared
     implicit none (type,external)
     private
     public :: ci_mapped_pair, suppress_shared_terms
-    public :: discard_catalog
+    public :: discard_catalog,refresh_workspace
     public :: start_shared, validate_shared, publish_shared, open_shared_row, fetch_terms
     public :: ci_store_term, ci_store_pair, ci_store_end_row
     type, bind(c), public :: cached_term
@@ -26,6 +26,45 @@ module ci_shared
     logical:: suppressed=.false.
     integer(int64), public :: skipped_pairs=0, direct_pairs=0, generated(3)=0, singleton_v=0
 contains
+    ! Reuse the solver layout and the Plan 0024 per-rank headroom decision.
+    ! The restart bound includes all ranks sharing the mount. An overflow
+    ! disables optional publication without changing the solver's dimensions.
+    subroutine shared_limits(ranks,room,matrix_bytes,result_bytes)
+        use memory_settings, only: growth_room
+        use memory_budget, only: checked_add, checked_product, remaining, mib
+        use solver_memory, only: ci_assembly_plan, solver_requirements
+        use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block,symmetry_block_count
+        use orbital_csf_basis, only: orbital_count
+        integer,intent(in)::ranks
+        integer(int64),intent(out)::room,matrix_bytes,result_bytes
+        integer(int64)::mandatory,n,levels,block_bytes
+        integer::i
+        type(solver_requirements)::plan
+        mandatory=0
+        matrix_bytes=mib*ranks
+        result_bytes=mib
+        do i=1,symmetry_block_count
+            n=csf_counts_by_block(i)
+            levels=eigenvector_counts_by_block(i)
+            plan=ci_assembly_plan(int(n),int(levels),orbital_count,ranks>1)
+            block_bytes=checked_add(plan%peak(),plan%shared)
+            if (block_bytes<0) block_bytes=huge(mandatory)
+            mandatory=max(mandatory,block_bytes)
+            ! Header per shard, one shift and count per row, full lower triangle.
+            block_bytes=checked_add(16_int64*ranks+12*n,checked_product(6*n,n+1))
+            matrix_bytes=checked_add(matrix_bytes,block_bytes)
+            block_bytes=checked_add(4096_int64,checked_product(8*n+1024,levels))
+            result_bytes=checked_add(result_bytes,block_bytes)
+        end do
+        room=remaining(growth_room(shared_ranks=ranks),mandatory)
+    end subroutine
+
+    subroutine refresh_workspace(ranks)
+        use memory_settings, only: growth_room
+        integer,intent(in)::ranks
+        if (source_mode/=0) call ci_cache_pressure(growth_room(pressure=.true.,shared_ranks=ranks))
+    end subroutine
+
     subroutine start_shared(startup,scratch,conf,rank,ranks,restart)
         use ieee_arithmetic, only: ieee_get_rounding_mode,ieee_round_type,ieee_nearest,operator(==)
         use rci_restart_records, only: restart_header_path
@@ -33,7 +72,6 @@ contains
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
         use atomic_calculation_state, only: working_tolerance
         use grasp_parameters, only: orbital_index_radix
-        use memory_settings, only: growth_room
         use orbital_csf_basis, only: orbital_principal_n,orbital_kappa,orbital_count
         character(*),intent(in)::startup,scratch,conf
         integer,intent(in)::rank,ranks
@@ -41,7 +79,7 @@ contains
         character(:),allocatable :: source,policy,parts,text,mapping
         character,parameter:: nl=achar(10)
         type(ieee_round_type) :: rounding
-        integer(int64)::limit
+        integer(int64)::limit,room,matrix_bytes,result_bytes
 
         if (restart.or.use_first_order_csf_perturbation.or.prerun_stage/=0) return
         policy=cfg_text("shared_cache","read")
@@ -59,8 +97,9 @@ contains
         text=restart_header_path()//nl//trim(startup)//nl//trim(scratch)//nl//trim(conf)//nl//source//nl// &
             cfg_text("angular_source_path")//nl//policy//nl//parts//nl//cfg_text("shared_cache_root")//nl// &
             mapping//nl//compiler_version()//" "//compiler_options()
+        call shared_limits(ranks,room,matrix_bytes,result_bytes)
         source_mode=ci_store_begin(text//c_null_char,rank,ranks,orbital_index_radix,limit,working_tolerance, &
-            orbital_count,orbital_principal_n,orbital_kappa,growth_room(shared_ranks=ranks))
+            orbital_count,orbital_principal_n,orbital_kappa,room,matrix_bytes,result_bytes)
         if (source_mode<0) call config_error("angular_source","cannot establish verified CI sources")
         read_pairs=btest(source_mode,1)
         write_pairs=btest(source_mode,2)

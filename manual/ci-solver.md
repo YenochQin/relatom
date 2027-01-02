@@ -36,7 +36,11 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/ci-solver_mpi"
 
 `[spin-angular]` 的 `write_ci_order` 默认关闭。两侧用 `shared_cache_root` 指定相同的持久目录，默认在各自临时根的 `ci-shared-v1`。生成索引或允许 CI 写入时须配套给出正的 `shared_cache_max_bytes`，未给出或为零不会写可选对象。保留主分片和同目录的 `.ci-proof`。使用新的 Rust 库和配套程序。独立回归关闭角源及全部共享，禁用 restart、reuse_matrix、save_matrix_source、LBL 和索引。普通续算不设置新键。
 
-`CI_WORK` 记录直接对、不变对及生成调用数。`CI import` 区分实际读取项与直接单极补项。`CI_PREFIX` 记录跳过、合并和翻转。无数值验收前建议在隔离目录与同版直接冷算对照，详见[实施范围](../docs/plans/plan-0038-ci-isotope-restart.md#reuse-implementation)。
+`CI_WORK` 记录直接对、不变对及生成调用数。`CI import` 区分实际读取项与直接单极补项。`CI_PREFIX` 记录跳过、合并和翻转。无数值验收前建议在隔离目录与同版直接冷算对照，详见[实施范围](../docs/plans/plan-0038-ci-isotope-restart.md#a8-a10-implementation)。
+
+缓存占用由同一持久根下的作业协调。只有 `CURRENT` 引用的已封存对象可用。为计算结果和并发发布留出空间后，预算不足会取消可选写入。`.reserve` 是运行中持有文件锁的预留记录，不要手工删除。新写的整对、角项、方向索引和径向表按 256 KiB 校验，旧格式仅在构建、身份和完整摘要都匹配时接受。读到损坏页后不得发布部分结果。
+
+如需计量，在启动程序前设置 `RELATOM_CI_METRICS=1`。`CI_METRIC` 输出分阶段资源，`CI_WORKSPACE` 记录每个 rank 的额度、峰值、释放和拒绝，`CI_PROOF` 报告主角文件构造凭据时的观察字节和补读字节。`RELATOM_CI_BUFFER_BYTES` 只收紧可选工作空间，`RELATOM_CI_DISK_RESERVE_BYTES` 追加保留磁盘字节，`RELATOM_CI_WINDOW_TERMS` 限制单次窗口处理的贡献数，均使用非负十进制整数。通常无需设置。额度是对缓存工作区的约束，不是整个程序的内存或文件系统配额。
 
 ## 矩阵续算
 

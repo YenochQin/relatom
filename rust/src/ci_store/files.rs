@@ -1,6 +1,6 @@
 // Immutable readers, per-key nonblocking writer, staged publication and integrity.
 // Disk space and the byte budget are checked before extending a staged file.
-use super::{catalog, metrics};
+use super::{catalog, disk::reserve, metrics, resources::Grant};
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -17,65 +17,6 @@ pub fn digest(data: &[u8]) -> Hash {
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|n| format!("{n:02x}")).collect()
 }
-thread_local! {static BUDGET:std::cell::Cell<u64>=const{std::cell::Cell::new(0)};}
-pub fn set_budget(bytes: u64) {
-    BUDGET.set(bytes);
-}
-
-// Serialize growth across jobs sharing a root. Reserve in the file itself,
-// including unfinished generations. The writer lock guards stale .part cleanup.
-fn reserve(file: &File, root: &Path, next: u64, limit: u64) -> Result<u64> {
-    use std::os::fd::AsRawFd;
-    let lock = File::options()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(root.join(".allocation.lock"))?;
-    lock.lock()?;
-    let mut used = 0u64;
-    for dir in ["tables", "pairs", "angular", "order"] {
-        let path = root.join(dir);
-        if !path.exists() {
-            continue;
-        }
-        ensure!(!path.is_symlink(), "unsafe cache directory");
-        for entry in fs::read_dir(path)? {
-            let meta = entry?.metadata()?;
-            if meta.is_file() {
-                used = used
-                    .checked_add(meta.len().max(meta.blocks().saturating_mul(512)))
-                    .context("cache size overflow")?;
-            }
-        }
-    }
-    let old = file.metadata()?.len();
-    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    ensure!(
-        unsafe { libc::fstatvfs(file.as_raw_fd(), info.as_mut_ptr()) } == 0,
-        "cannot observe disk space"
-    );
-    let info = unsafe { info.assume_init() };
-    let free = info.f_bavail.saturating_mul(info.f_frsize);
-    let unit = info.f_frsize.max(1);
-    let available = BUDGET.get().saturating_sub(used).min(free) / unit * unit;
-    metrics::reservation(used, free);
-
-    let reserved = next
-        .next_multiple_of(1024 * 1024)
-        .min(limit)
-        .min(old.saturating_add(available));
-    ensure!(reserved >= next, "persistent root over budget");
-    // posix_fallocate refuses a short reservation before numerical output is published.
-    let code =
-        unsafe { libc::posix_fallocate(file.as_raw_fd(), old as i64, (reserved - old) as i64) };
-    ensure!(
-        code == 0,
-        "cannot reserve optional storage: {}",
-        std::io::Error::from_raw_os_error(code)
-    );
-    Ok(reserved)
-}
-
 #[derive(PartialEq, Eq)]
 pub struct Stamp(u64, u64, u64, i64, i64, i64, i64);
 pub fn stamp(m: fs::Metadata) -> Stamp {
@@ -124,6 +65,7 @@ pub struct Snapshot {
     hashes: Vec<Hash>,
     page: u64,
     buf: Vec<u8>,
+    workspace: Grant,
 }
 impl Snapshot {
     pub fn open(path: &Path, key: Hash) -> Result<Self> {
@@ -160,12 +102,16 @@ impl Snapshot {
                 && trailer <= metrics::buffer() as u64 / 4,
             "invalid size or insufficient page budget"
         );
+        // Account the page buffer and receipt before opening optional coverage.
+        let workspace = Grant::new(len.min(PAGE as u64) as usize + trailer as usize + 1024)?;
         let mut hashes = Vec::new();
         if paged {
             pin.file.seek(SeekFrom::Start(HEAD + len))?;
+            let _temporary = Grant::new(trailer as usize)?;
             let mut table = vec![0; trailer as usize];
             pin.file.read_exact(&mut table)?;
             ensure!(digest(&table) == b[48..], "corrupt digest directory");
+            metrics::add(0, trailer);
             hashes = table
                 .chunks_exact(32)
                 .map(|x| x.try_into().unwrap())
@@ -177,14 +123,27 @@ impl Snapshot {
             metrics::add(0, len);
         }
         pin.check()?;
-        Ok(Self {
+        let mut snapshot = Self {
             pin,
             len,
             pos: 0,
             hashes,
             page: u64::MAX,
             buf: Vec::new(),
-        })
+            workspace,
+        };
+        // A damaged header page is a preflight miss. Corruption discovered
+        // later, after consuming any part of a row, must abort publication.
+        if paged && len > 0 {
+            snapshot.read(&mut [0u8; 1])?;
+            snapshot.seek(0)?;
+        }
+        Ok(snapshot)
+    }
+    pub fn release_buffers(&mut self) {
+        self.hashes = Vec::new();
+        self.buf = Vec::new();
+        self.workspace = Grant::default();
     }
     pub fn tell(&self) -> u64 {
         self.pos
@@ -200,6 +159,24 @@ impl Snapshot {
             "short cache record"
         );
         while !out.is_empty() {
+            // Direct read into aligned caller storage avoids a second copy
+            // of full pages in large table transfers.
+            if self.pos % PAGE as u64 == 0 && out.len() >= PAGE {
+                let page = (self.pos / PAGE as u64) as usize;
+                self.pin.file.seek(SeekFrom::Start(HEAD + self.pos))?;
+                self.pin.file.read_exact(&mut out[..PAGE])?;
+                if !self.hashes.is_empty() {
+                    ensure!(
+                        digest(&out[..PAGE]) == self.hashes[page],
+                        "changed cache page"
+                    );
+                    metrics::add(0, PAGE as u64);
+                }
+                metrics::add(2, 1);
+                self.pos += PAGE as u64;
+                out = &mut out[PAGE..];
+                continue;
+            }
             let page = self.pos / PAGE as u64;
             let off = (self.pos % PAGE as u64) as usize;
             if self.page != page {
@@ -242,6 +219,7 @@ pub struct Sink {
     sealed: bool,
     written: u64,
     reserved: u64,
+    workspace: Grant,
     limit: u64,
 }
 impl Sink {
@@ -259,6 +237,7 @@ impl Sink {
     }
     pub fn new(path: &Path, key: Hash, limit: u64) -> Result<Self> {
         ensure!(limit >= HEAD, "no write budget");
+        let workspace = Grant::new(16384)?;
         let parent = path.parent().context("cache root missing")?;
         fs::create_dir_all(parent)?;
         ensure!(
@@ -291,12 +270,9 @@ impl Sink {
             key,
             h: Sha256::new(),
             pending: 0,
-            hashes: matches!(
-                parent.file_name().and_then(|v| v.to_str()),
-                Some("angular" | "order")
-            )
-            .then(Vec::new)
-            .filter(|_| reserved == 0),
+            // The native proof itself stays INV01 for compatibility.
+            hashes: (reserved != u64::MAX).then(Vec::new),
+            workspace,
             sealed: false,
             written: HEAD,
             reserved,
@@ -316,6 +292,12 @@ impl Sink {
                 .and_then(Path::parent)
                 .context("invalid root")?;
             self.reserved = reserve(self.out.get_ref(), root, next, self.limit)?;
+        }
+        if self.hashes.is_some() {
+            let need = 16384 + 64 * (next - HEAD).div_ceil(PAGE as u64) as usize;
+            if self.workspace.bytes() < need {
+                self.workspace.resize(need.next_multiple_of(4096))?;
+            }
         }
         self.out.write_all(b)?;
         if let Some(dir) = self.hashes.as_mut() {

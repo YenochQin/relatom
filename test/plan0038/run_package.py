@@ -26,6 +26,8 @@ EXTRA = [
     "spin-angular_mpi_diag",
 ]
 PROBES = [
+    "test.binary_writer",
+    "test.binary_reader",
     "test.ci_counts",
     "test.ci_counts_mpi",
     "test.ci_row_contract",
@@ -36,6 +38,7 @@ PROBES = [
     "test.f2018_rci_restart_position",
 ]
 CONTRACTS = [
+    "binary_stream_writer",
     "ci_capacity",
     "ci_compare_runs",
     "ci_counts",
@@ -347,7 +350,7 @@ def main() -> None:
         )
         (folder / "contracts.json").write_text(listing.stdout)
         names = {item["name"] for item in json.loads(listing.stdout)["tests"]}
-        if len(names) != 20 or not all(
+        if len(names) != 21 or not all(
             any(re.fullmatch(pattern, name) for name in names) for pattern in CONTRACTS
         ):
             print("Incomplete contract suite", sorted(names), file=sys.stderr)

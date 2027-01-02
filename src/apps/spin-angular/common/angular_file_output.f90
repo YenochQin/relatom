@@ -1,6 +1,6 @@
 ! One ANG-CSFS writer per process. Finish the block dictionary after all windows.
 module angular_file_output
-    use ci_cache_io, only: order_begin, order_finish
+    use ci_cache_io, only: order_begin, order_finish, observe_angular
     use iso_fortran_env, only: int64, real64, file_storage_size
     use binary_stream_writer, only: stream_writer, require_stream
     use angular_sparse_storage
@@ -131,6 +131,7 @@ contains
         call build_header_bytes(self%header,provisional)
         call order_begin(path,provisional,ranks)
         call self%open_stream()
+        call self%stream%observe(observe_angular)
         self%staging_path = self%stream%staging_path()
     end subroutine
 

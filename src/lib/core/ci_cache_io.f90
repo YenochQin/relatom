@@ -1,18 +1,31 @@
 ! C bindings shared by the angular producer and CI. An inactive writer never
 ! touches the main coefficient buffer or changes its record size.
 module ci_cache_io
-    use iso_c_binding, only: c_char,c_double,c_int,c_int64_t,c_null_char,c_ptr
+    use iso_c_binding, only: c_int8_t,c_char,c_double,c_int,c_int64_t,c_null_char,c_ptr
     use application_config, only: cfg_text,cfg_flag,config_error
     implicit none (type,external)
     private
+    public :: observe_angular
     public :: order_begin, order_finish, order_event, writing_order, cache_budget, set_angular_startup
     public :: ci_store_begin,ci_store_row,ci_store_get,ci_store_term,ci_store_pair,ci_store_end_row,ci_store_finish
     public :: ci_table_size,ci_table_io,ci_angular_identity,ci_discard_angular
     logical, protected :: writing_order=.false.
     character(:), allocatable :: startup
+    public :: ci_cache_pressure,ci_release_block
     public :: ci_catalog_identity,ci_discard_catalog
     public :: ci_batch_commit,ci_stage,ci_mapped_pair
     interface
+        subroutine ci_order_bytes(offset,bytes,n) bind(c)
+            import c_int64_t,c_int8_t
+            integer(c_int64_t),value::offset,n
+            integer(c_int8_t),intent(in)::bytes(*)
+        end subroutine
+        subroutine ci_release_block() bind(c)
+        end subroutine
+        subroutine ci_cache_pressure(room) bind(c)
+            import c_int64_t
+            integer(c_int64_t),value::room
+        end subroutine
         subroutine ci_batch_commit() bind(c)
         end subroutine
         subroutine ci_stage(phase,rank) bind(c)
@@ -34,14 +47,15 @@ module ci_cache_io
         integer(c_int) function ci_order_finish() bind(c)
             import c_int
         end function
-        integer(c_int) function ci_store_begin(config,rank,ranks,radix,budget,accuracy,nw,n,kappa,room) bind(c)
+        integer(c_int) function ci_store_begin(config,rank,ranks,radix,budget,accuracy,nw,n,kappa,room, &
+                matrix_bytes,result_bytes) bind(c)
             import c_int,c_char,c_double,c_int64_t
             character(c_char), intent(in) :: config(*)
             integer(c_int), value :: rank,ranks,radix,nw
             integer(c_int64_t), value :: budget
             real(c_double), value :: accuracy
             integer(c_int),intent(in):: n(*),kappa(*)
-            integer(c_int64_t),value::room
+            integer(c_int64_t),value::room,matrix_bytes,result_bytes
         end function
         integer(c_int) function ci_store_row(block,bra,n,prefix,shells,p,count) bind(c)
             import c_int,c_ptr
@@ -141,6 +155,12 @@ contains
         integer,intent(in)::block,bra,ket,p(:)
         real(c_double), intent(in)::v
         writing_order=ci_order_event(block,bra,ket,p,size(p),v)==1
+    end subroutine
+
+    subroutine observe_angular(offset,bytes)
+        integer(c_int64_t),intent(in)::offset
+        integer(c_int8_t),intent(in)::bytes(:)
+        call ci_order_bytes(offset,bytes,size(bytes,kind=c_int64_t))
     end subroutine
 
     subroutine order_finish()

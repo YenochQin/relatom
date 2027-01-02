@@ -12,8 +12,8 @@ contains
         ! Module dependencies
         use solver_memory, only: ci_assembly_plan, solver_requirements, check_serial_solver
         use solver_dimensions, only: davidson_options
-        use ci_cache_io, only: ci_stage
-        use ci_shared, only: validate_shared
+        use ci_cache_io, only: ci_stage,ci_release_block
+        use ci_shared, only: validate_shared,refresh_workspace
         use ci_radial_cache, only: save_tables
         use ci_report, only: report_ci_solution
         use terminal_output, only: report_ci_block_start, report_ci_block_end
@@ -147,11 +147,13 @@ contains
             end if
 
             ! The complete restart block is needed even without requested roots.
+            call refresh_workspace(mpi_process_count)
             call ci_stage(6,mpi_rank)
             call assemble_ci_matrix(inverse_nuclear_mass, symmetry_block_index, &
                 csf_cutoff_by_block(symmetry_block_index), mpi_rank, mpi_process_count, &
                 closed_shell_breit_shift, restart_header_status,csf_self_energies, &
                 max_rank_stored_element_count)
+            call ci_release_block()
             call ci_stage(10,mpi_rank)
             if (active_level_count > 0) then
                 ! Manage the prerun mixing coefficients.
