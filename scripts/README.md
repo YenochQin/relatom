@@ -297,7 +297,7 @@ end
 <a id="ci-capacity"></a>
 ## CI 容量计量
 
-使用新版诊断时，须在全相互作用冷算的 `[ci-solver]` 显式设置 `shared_cache = "off"` 和 `angular_source = "off"`。
+使用新版诊断时，须在全相互作用冷算的 `[ci-solver]` 显式设置 `shared_cache = "off"`。
 
 [ci_capacity.py](ci_capacity.py) 只读核对同次 N3 冷算的 MIX 与完整 restart。以下示例在 RelAtom 根目录执行，`run` 指向已有结果，`python` 为工作区环境。MPI 把全部 rank 分片依次传给 `--restart`。
 

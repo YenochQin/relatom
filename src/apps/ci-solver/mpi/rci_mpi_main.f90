@@ -18,7 +18,7 @@ program rci_mpi_main
     use breit_radial_powers, only: prepare_breit_powers
     use mpi_radial_grid_factors, only: agree_radial_capacity
     use ci_radial_cache, only: find_tables,install_tables,restore_local
-    use ci_cache_io, only: ci_angular_identity,ci_discard_angular,ci_catalog_identity
+    use ci_cache_io, only: ci_map_identity,ci_discard_map,ci_catalog_identity
     use ci_config, only: resolve_ci_mass
     use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
     use ci_report, only: report_ci_input, report_ci_output
@@ -146,7 +146,7 @@ program rci_mpi_main
         call reset_ci_tables()
         call bind_matrix_run(is_restart)
         call ci_stage(1,mpi_rank)
-        call start_shared(startup_directory,scratch_directory,"",mpi_rank,mpi_process_count,is_restart)
+        call start_shared(startup_directory,scratch_directory,mpi_rank,mpi_process_count,is_restart)
         ! A concurrent commit can occur between two ranks opening CURRENT.
         ! Use no shared objects when collective snapshots disagree.
         call ci_catalog_identity(source_id)
@@ -160,7 +160,7 @@ program rci_mpi_main
             if (mpi_rank==0) write(output_unit,'(a)') "CI ignoring inconsistent cache snapshots"
             call discard_catalog()
         end if
-        call ci_angular_identity(source_id)
+        call ci_map_identity(source_id)
         root_id=source_id
         call mpi_bcast(root_id,4,mpi_integer8,0,mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI source identity")
@@ -168,9 +168,8 @@ program rci_mpi_main
         call mpi_allreduce(mpi_in_place,agree_source,1,mpi_logical,mpi_land,mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI source agreement")
         if (.not.agree_source) then
-            if (cfg_text("angular_source")=="explicit") call fail_input_io_mpi(1,-1,"Inconsistent explicit angular set")
-            if (mpi_rank==0) write(output_unit,'(a)') "CI ignoring inconsistent angular source on all ranks"
-            call ci_discard_angular()
+            if (mpi_rank==0) write(output_unit,'(a)') "CI ignoring inconsistent CI map on all ranks"
+            call ci_discard_map()
         end if
         if (mpi_rank == 0)  call write_input_summary
         call initialize_log_factorial_table

@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 from mixing_stream import read_stream
 from rci_stream import records
-from relatom_config import angular, ci, estimate
+from relatom_config import ci, estimate
 from reuse_output import pair_counts
 from test_csf_descriptors import Record, Shell, write_fixture
 from test_rmcdhf_mcp_paths import execute
@@ -408,105 +408,79 @@ def run(root: Path, args: argparse.Namespace) -> None:
             section
         )
 
-    # Independent angular mapping. Same shells admit invariant values,
-    # added empty shells admit only ordered operands, including reversed-row gaps.
-    for label, old_peel in (("embed", peel[:4]), ("reorder", peel)):
-        parent = write_fixture(root / f"{label}-parent", [], old_peel, [even[:4]])[0]
-        child = write_fixture(
-            root / f"{label}-child", [], peel, [[even[i] for i in (0, 3, 1, 2, 4)]]
-        )[0]
-        storage = root / f"{label}-cache"
-        source_dir = root / f"{label}-shards"
-        install(source_dir, parent)
-        execute(
-            [
-                args.mpiexec,
-                args.numproc_flag,
-                "2",
-                str(args.binaries / "spin-angular_mpi"),
-            ],
-            source_dir,
-            angular(
-                write_ci_order=True,
-                shared_cache_root=str(storage),
-                shared_cache_max_bytes=67108864,
-            ),
-            name="source",
-        )
-        mapping = root / f"{label}-map"
-        subprocess.run(
-            [
-                sys.executable,
-                str(SUITE / "scripts/prepare_ci_angular_map.py"),
-                "--source",
-                str(parent),
-                "--source-header",
-                str(parent.with_name("csfs_header.toml")),
-                "--target",
-                str(child),
-                "--target-header",
-                str(child.with_name("csfs_header.toml")),
-                "--output",
-                str(mapping),
-                "--source-ranks",
-                "2",
-                "--rcsfs",
-                str(rcsfs),
-            ],
-            check=True,
-            cwd=root,
-        )
-        assert struct.unpack_from(
-            "<5i", (mapping / "ci-map.bin").read_bytes(), 144
-        ) == (1, 4, 2, 3, 0)
-        opts = {
-            "angular_source": "explicit",
-            "angular_source_path": str(source_dir),
-            "shared_cache_root": str(storage),
-            "angular_map": str(mapping),
-            "shared_cache": "read",
+    # Check directed CI snapshots on a reordered CSF intersection.
+    label, old_peel = "reorder", peel
+    parent = write_fixture(root / f"{label}-parent", [], old_peel, [even[:4]])[0]
+    child = write_fixture(
+        root / f"{label}-child", [], peel, [[even[i] for i in (0, 3, 1, 2, 4)]]
+    )[0]
+    storage = root / f"{label}-cache"
+    mapping = root / f"{label}-map"
+    subprocess.run(
+        [
+            sys.executable,
+            str(SUITE / "scripts/prepare_ci_angular_map.py"),
+            "--source",
+            str(parent),
+            "--source-header",
+            str(parent.with_name("csfs_header.toml")),
+            "--target",
+            str(child),
+            "--target-header",
+            str(child.with_name("csfs_header.toml")),
+            "--output",
+            str(mapping),
+            "--source-ranks",
+            "2",
+            "--rcsfs",
+            str(rcsfs),
+        ],
+        check=True,
+        cwd=root,
+    )
+    assert struct.unpack_from(
+        "<5i", (mapping / "ci-map.bin").read_bytes(), 144
+    ) == (1, 4, 2, 3, 0)
+    opts = {
+        "shared_cache_root": str(storage),
+        "angular_map": str(mapping),
+        "shared_cache": "read",
+        "shared_cache_parts": "all",
+    }
+    solve(
+        label + "-save",
+        parent,
+        2,
+        {
+            "shared_cache": "read_write",
             "shared_cache_parts": "all",
-        }
-        if label == "reorder":
-            solve(
-                label + "-save",
-                parent,
-                2,
-                {
-                    "angular_source": "off",
-                    "shared_cache": "read_write",
-                    "shared_cache_parts": "all",
-                    "shared_cache_max_bytes": 67108864,
-                    "shared_cache_root": str(storage),
-                },
-                roots=("1-2",),
+            "shared_cache_max_bytes": 67108864,
+            "shared_cache_root": str(storage),
+        },
+        roots=("1-2",),
+    )
+    ranks = 2
+    cold, _ = solve(
+        label + "-cold",
+        child,
+        ranks,
+        {"shared_cache": "off"},
+        roots=("1-2",),
+    )
+    candidate, log = solve(label + "-mapped", child, ranks, opts, roots=("1-2",))
+    compare_runs(cold, candidate)
+    assert (candidate / "case.cimix").read_bytes() == (
+        cold / "case.cimix"
+    ).read_bytes()
+    assert (
+        sum(
+            map(
+                int, re.findall(r"CI mapped invariant rank=\d+ hits=(\d+)", log)
             )
-        ranks = 2 if label == "reorder" else 1
-        cold, _ = solve(
-            label + "-cold",
-            child,
-            ranks,
-            {"angular_source": "off", "shared_cache": "off"},
-            roots=("1-2",),
         )
-        candidate, log = solve(label + "-mapped", child, ranks, opts, roots=("1-2",))
-        compare_runs(cold, candidate)
-        assert (candidate / "case.cimix").read_bytes() == (
-            cold / "case.cimix"
-        ).read_bytes()
-        assert "index=true" in log and "CI import rank=" in log, log
-        if label == "reorder":
-            assert (
-                sum(
-                    map(
-                        int, re.findall(r"CI mapped invariant rank=\d+ hits=(\d+)", log)
-                    )
-                )
-                > 0
-            ), log
-            assert "CI radial Slater/Breit1/Breit2 hits T" in log, log
-        else:
-            assert sum(map(int, re.findall(r" V=(\d+) Breit=", log))) > 0, log
+        > 0
+    ), log
+    assert "CI radial Slater/Breit1/Breit2 hits T" in log, log
 
     # Seven 0+ Ni I CSFs and the matching physical orbitals shipped with the Suite.
     ni = root / "ni"
@@ -692,7 +666,6 @@ def run(root: Path, args: argparse.Namespace) -> None:
         0,
         {
             **shared,
-            "angular_source": "off",
             "shared_cache": "read_write",
             "shared_cache_max_bytes": 67108864,
             "save_matrix_source": True,
@@ -706,7 +679,7 @@ def run(root: Path, args: argparse.Namespace) -> None:
         "shell-independent",
         following,
         0,
-        {"shared_cache": "off", "angular_source": "off"},
+        {"shared_cache": "off"},
         wave=ni_wave,
         flags=production,
         roots=("1-2",),
@@ -718,7 +691,6 @@ def run(root: Path, args: argparse.Namespace) -> None:
         {
             **shared,
             "shared_cache": "read",
-            "angular_source": "auto",
             "reuse_matrix": str(shell_map),
         },
         wave=ni_wave,

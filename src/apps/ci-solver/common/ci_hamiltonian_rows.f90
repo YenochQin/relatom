@@ -213,10 +213,6 @@ contains
 
     subroutine direct_pair(state,bra,ket,element,shift)
         use grasp_parameters, only: max_orbitals
-        use csf_quantum_queries, only: csf_occupation
-        use csf_pair_quantum_numbers, only: prepare_csf_pair_quantum_numbers
-        use two_electron_interactions, only: append_closed_terms
-        use coulomb_terms, only: pair_terms
         use angular_coefficient_buffer_state, only: angular_coefficient_count, angular_coefficient_labels, angular_coefficients
         use one_electron_scalar_coefficients, only: calculate_one_electron_scalar_coefficients
         use two_electron_angular_coefficients, only: calculate_two_electron_angular_coefficients
@@ -229,27 +225,17 @@ contains
         real(real64) :: shells(max_orbitals)
         integer :: a,b,i,n
         type(cached_term), pointer :: terms(:)
-        type(pair_terms) :: closed
         logical :: coulomb,breit
 
         element = 0.0_real64
         if (measure_rows.or.write_pairs) state%pair_terms = 0
         call select_interactions(bra,ket,coulomb,breit)
         if (coulomb) then
-            n=-2
-            if (.not.(import_scalar.and.bra==ket)) n=fetch_terms(1,ket,terms)
+            n=fetch_terms(1,ket,terms)
             if (n>=0) then
                 do i=1,n
                     a=terms(i)%labels(1)
                     b=terms(i)%labels(2)
-                    if (import_scalar) then
-                        if (csf_occupation(a,bra)<csf_occupation(a,ket)) then
-                            a=terms(i)%labels(2)
-                            b=terms(i)%labels(1)
-                        end if
-                        if (csf_occupation(a,bra)-csf_occupation(a,ket)/=1 .or. &
-                            csf_occupation(b,ket)-csf_occupation(b,bra)/=1) error stop "CI T orientation mismatch"
-                    end if
                     call contract_t(state,bra,ket,a,b,terms(i)%weight,element)
                 end do
             else
@@ -266,34 +252,11 @@ contains
                 end if
             end if
             n=fetch_terms(2,ket,terms)
-            if (n==-2.and.bra/=ket) then
-                if (fetch_terms(8,ket,terms)==1) then
-                    a=terms(1)%labels(1)
-                    b=terms(1)%labels(3)
-                    if (csf_occupation(a,bra)<csf_occupation(a,ket)) then
-                        a=terms(1)%labels(3)
-                        b=terms(1)%labels(1)
-                    end if
-                    if (csf_occupation(a,bra)-csf_occupation(a,ket)==2.and. &
-                        csf_occupation(b,ket)-csf_occupation(b,bra)==2) then
-                        call contract_v(state,bra,ket,[a,a,b,b,terms(1)%labels(5)],terms(1)%weight,element)
-                        singleton_v=singleton_v+1
-                        n=0
-                    end if
-                end if
-            end if
             angular_coefficient_count = 0
             if (n>=0) then
                 do i=1,n
                     call contract_v(state,bra,ket,terms(i)%labels(1:5),terms(i)%weight,element)
                 end do
-                ! MCDHF leaves the final core/core and peel/core sum to CI.
-                if (indexed_column.and.bra==ket) then
-                    call prepare_csf_pair_quantum_numbers(bra,ket)
-                    closed=pair_terms(1,bra,ket,0)
-                    call append_closed_terms(closed,calculate_closed_shell_mcp)
-                    angular_coefficient_count=closed%count
-                end if
             else
                 generated(2)=generated(2)+1
                 call calculate_two_electron_angular_coefficients(bra,ket,calculate_closed_shell_mcp,1,1)

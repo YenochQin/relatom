@@ -82,8 +82,6 @@ specific_mass_shift = true
 shared_cache = "{policy}"
 """
     )
-    if "angular_source =" not in extra:
-        text += 'angular_source = "off"\n'
     if parts != "off":
         text += f'shared_cache_parts = "{parts}"\n'
     if root:

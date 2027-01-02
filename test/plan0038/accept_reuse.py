@@ -34,7 +34,7 @@ PROPERTIES = (
     "test.ci.isotope-shift",
     "test.test.cifi",
 )
-OFF = 'angular_source = "off"\nshared_cache = "off"\n'
+OFF = 'shared_cache = "off"\n'
 LIMIT = 256 * 1024 * 1024
 
 
@@ -93,28 +93,6 @@ def edit_nucleus(text: str, variant: str) -> str:
         )
         check(k == 1, key)
     return text
-
-
-def verify_proof(shard: Path) -> None:
-    proof = shard.with_suffix(".ci-proof").read_bytes()
-    layout = proof[80:]
-    check(
-        proof[:8] == b"CI-INV01"
-        and len(layout) == struct.unpack_from("<Q", proof, 40)[0],
-        "receipt length",
-    )
-    check(hashlib.sha256(layout).digest() == proof[48:80], "receipt digest")
-    with shard.open("rb") as stream:
-        header = stream.read(184)
-        check(
-            proof[8:40] == hashlib.sha256(b"ANG-CSFS-proof-v1" + header).digest(),
-            "receipt binding",
-        )
-        stream.seek(0)
-        expected = bytearray(struct.pack("<Q", shard.stat().st_size))
-        while chunk := stream.read(1 << 20):
-            expected.extend(hashlib.sha256(chunk).digest())
-    check(layout == expected, f"post-patch proof mismatch: {shard}")
 
 
 def validate_catalog(root: Path) -> None:
@@ -290,7 +268,7 @@ class Run:
         cmd = [*shlex.split(self.args.launcher), "-n", str(self.ranks)] if mpi else []
         env = dict(os.environ)
         env.pop("RELATOM_CI_ROW_COUNTS", None)
-        if app in ("ci-solver", "spin-angular") and not diag:
+        if app == "ci-solver" and not diag:
             env["RELATOM_CI_METRICS"] = "1"
         env.update(controls or {})
         if diag:
@@ -319,7 +297,7 @@ class Run:
         ]
         if metrics:
             (d / "stages.json").write_text(json.dumps(metrics, indent=2))
-        if not negative and app in ("ci-solver", "spin-angular") and not diag:
+        if not negative and app == "ci-solver" and not diag:
             ledger = [
                 json.loads(line.split("CI_WORKSPACE ", 1)[1])
                 for line in result.splitlines()
@@ -349,24 +327,16 @@ class Run:
 
     def configuration(
         self,
-        source: Path | None = None,
         policy: str = "off",
         parts: str = "pairs",
         limit: int = LIMIT,
     ) -> str:
-        text = (
-            'angular_source = "off"\n'
-            if source is None
-            else 'angular_source = "explicit"\nangular_source_path = '
-            + json.dumps(str(source))
-            + "\n"
-        )
-        text += f'shared_cache = "{policy}"\n'
+        text = f'shared_cache = "{policy}"\n'
         if policy != "off":
             text += f'shared_cache_parts = "{parts}"\n'
         if policy == "read_write":
             text += f"shared_cache_max_bytes = {limit}\n"
-        if source or policy != "off":
+        if policy != "off":
             text += "shared_cache_root = " + json.dumps(str(self.cache)) + "\n"
         return text
 
@@ -385,34 +355,6 @@ class Run:
             compare_ci(ref, d, d / "comparison.json")
         return d, log
 
-    def source(self, ordered: bool) -> Path:
-        folder = self.folder("indexed" if ordered else "plain")
-        option = (
-            (
-                "write_ci_order = true\nshared_cache_root = "
-                + json.dumps(str(self.cache))
-                + f"\nshared_cache_max_bytes = {LIMIT}\n"
-            )
-            if ordered
-            else ""
-        )
-        log = self.app(folder, "spin-angular", option)
-        proof_stats = re.findall(
-            r"CI_PROOF bytes=(\d+) observed=(\d+) reread=(\d+)", log
-        )
-        check(len(proof_stats) == self.ranks, "missing shard accounting")
-        (folder / "proof-stats.json").write_text(json.dumps(proof_stats))
-        for shard in folder.glob("*.spin-angular"):
-            verify_proof(shard)
-        check(
-            sum(int(x[2]) for x in proof_stats) < sum(int(x[0]) for x in proof_stats),
-            "full shard reread",
-        )
-        check(
-            len(list(folder.glob("*.ci-proof"))) == self.ranks, "missing angular proof"
-        )
-        return folder
-
     def scf_chain(self, d: Path) -> None:
         shutil.copyfile(self.ref / "test.initial.wfn", d / "test.initial.wfn")
         (d / "test.wfn").unlink()
@@ -421,12 +363,10 @@ class Run:
         self.wave = d / "test.wfn"
 
     def cell(self) -> None:
-        plain = self.source(False)
-        source = self.source(True)
         if self.scf:
-            self.scf_chain(plain)
-            self.scf_chain(source)
-            same(plain, source, ("test.wfn", "test.mix"))
+            scf_run = self.folder("scf")
+            self.app(scf_run, "spin-angular")
+            self.scf_chain(scf_run)
         base, log = self.ci("cold-1", OFF)
         check("CI import rank=" not in log, "cold run accessed a source")
         self.ci("cold-2", OFF, base)
@@ -435,7 +375,7 @@ class Run:
             try:
                 compare_ci(self.ref, base, base / "n3.json")
                 if self.scf:
-                    same(self.ref, source, ("test.wfn", "test.mix"))
+                    same(self.ref, scf_run, ("test.wfn", "test.mix"))
                 if self.mode != "mpi":
                     same(self.ref, base, PROPERTIES)
             except (
@@ -461,27 +401,14 @@ class Run:
             logs.append(f)
         summary = measure(diag / "test.cimix", files(diag), logs)
         (diag / "capacity.json").write_text(json.dumps(summary, indent=2))
-        for label, d in [("plain", plain), ("indexed", source)]:
-            target, log = self.ci("import-" + label, self.configuration(d), base)
-            check(log.count("CI import rank=") == self.ranks, "missing import counters")
-            matches = re.findall(r" T=(\d+) V=(\d+) Breit=(\d+)", log)
-            check(len(matches) == self.ranks, "missing channel evidence")
-            actual = [sum(map(int, items)) for items in zip(*matches, strict=True)]
-            expected = [406, 30506, 0] if self.n == "53" else [0, 175107, 0]
-            if label == "plain":
-                expected[1] = 0
-            check(actual == expected, (actual, expected))
-            if label == "indexed":
-                self.properties(target)
-                same(base, target, PROPERTIES)
-        self.ci("save", self.configuration(None, "read_write", "all"), base)
+        self.ci("save", self.configuration("read_write", "all"), base)
         check(
             len(list(self.cache.glob("pairs/*.bin"))) == self.ranks,
             "missing sealed pair files",
         )
         for parts in ("pairs", "angular", "radial", "all"):
-            _, log = self.ci(
-                "replay-" + parts, self.configuration(None, "read", parts), base
+            replay, log = self.ci(
+                "replay-" + parts, self.configuration("read", parts), base
             )
             for item in (
                 ("pairs", "angular", "tables")
@@ -489,6 +416,9 @@ class Run:
                 else (("tables" if parts == "radial" else parts),)
             ):
                 check(f"CI verified {item} " in log, f"missing hit for {item}")
+            if parts == "angular":
+                self.properties(replay)
+                same(base, replay, PROPERTIES)
             if parts == "radial":
                 check(
                     len(
@@ -498,9 +428,9 @@ class Run:
                     log[-1500:],
                 )
         if self.args.extended:
-            self.section("controls", lambda: self.extended(base, source))
+            self.section("controls", lambda: self.extended(base))
             self.section("faults", lambda: self.faults(base))
-            self.section("resources", lambda: self.resources(base, source))
+            self.section("resources", lambda: self.resources(base))
             self.section("page-integrity", lambda: self.pages(base))
             self.section("legacy-read", lambda: self.legacy(base))
             self.section("frequency", self.frequency)
@@ -534,12 +464,12 @@ class Run:
         with (self.root / "sections.jsonl").open("a") as stream:
             print(json.dumps({"section": name, "status": status}), file=stream)
 
-    def extended(self, base: Path, source: Path) -> None:
+    def extended(self, base: Path) -> None:
         for isotope in ("B", "C", "D", "moment"):
             ref, _ = self.ci(isotope + "-cold", OFF, nucleus=isotope)
             trial, log = self.ci(
                 isotope + "-reuse",
-                self.configuration(source, "read", "all"),
+                self.configuration("read", "all"),
                 ref,
                 isotope,
             )
@@ -550,64 +480,7 @@ class Run:
             self.properties(ref)
             self.properties(trial)
             same(ref, trial, PROPERTIES)
-        self.ci("return-A", self.configuration(None, "read", "pairs"), base)
-        # Verify bounded auto-discovery, including an alias of the same root.
-        automatic = self.folder("auto")
-
-        def copy_set(src: Path, dst: Path) -> None:
-            dst.mkdir(exist_ok=True)
-            for f in src.iterdir():
-                if f.name.endswith((".spin-angular", ".ci-proof")):
-                    shutil.copyfile(f, dst / f.name)
-
-        settings = (
-            'angular_source = "auto"\nshared_cache = "off"\nshared_cache_root = '
-            + json.dumps(str(self.cache))
-            + "\n"
-        )
-        copy_set(source, automatic / "mpi_tmp" if self.mpi else automatic)
-        log = self.app(automatic, "ci-solver", settings)
-        check("CI angular candidate" in log, "auto source not selected")
-        compare_ci(base, automatic, automatic / "comparison.json")
-        if self.mpi:
-            conflict = self.folder("conflicting-roots")
-            copy_set(self.root / "plain", conflict)
-            copy_set(source, conflict / "mpi_tmp")
-            self.app(conflict, "ci-solver", settings, negative=True)
-            alias = self.folder("alias")
-            copy_set(source, alias)
-            (alias / "mpi_tmp").symlink_to(".", target_is_directory=True)
-            self.app(alias, "ci-solver", settings)
-            compare_ci(base, alias, alias / "comparison.json")
-        # A missing index must not disqualify a complete, verified scalar shard.
-        main_only = self.root / "main-only"
-        copy_set(source, main_only)
-        plain = self.configuration(main_only).replace(
-            json.dumps(str(self.cache)), json.dumps(str(self.root / "missing-index"))
-        )
-        _, log = self.ci("order-gap", plain, base)
-        check("index=false" in log, "order gap did not fall back to scalar coverage")
-        for variant in ("missing", "corrupt", "old"):
-            broken = self.root / ("angular-" + variant)
-            broken.mkdir()
-            for p in source.iterdir():
-                if p.name.endswith((".spin-angular", ".ci-proof")):
-                    shutil.copyfile(p, broken / p.name)
-            shard = next(broken.glob("*.spin-angular"))
-            if variant == "missing":
-                shard.unlink()
-            else:
-                with shard.open("r+b") as f:
-                    f.seek(180 if variant == "old" else 500)
-                    byte = f.read(1)
-                    f.seek(-1, 1)
-                    f.write(bytes([byte[0] ^ 1]))
-            self.app(
-                self.folder("reject-" + variant),
-                "ci-solver",
-                self.configuration(broken),
-                negative=True,
-            )
+        self.ci("return-A", self.configuration("read", "pairs"), base)
         # A corrupted optional file must never turn a fallback into a claimed hit.
         damaged = self.root / "damaged-cache"
         shutil.copytree(self.cache, damaged)
@@ -619,14 +492,12 @@ class Run:
             f.write(bytes([byte[0] ^ 1]))
         original = self.cache
         self.cache = damaged
-        _, report = self.ci(
-            "pair-checksum", self.configuration(None, "read", "pairs"), base
-        )
+        _, report = self.ci("pair-checksum", self.configuration("read", "pairs"), base)
         check("CI rejected" in report, "cache mutation not detected")
         self.cache = original
         old = self.cache
         self.cache = self.root / "no-budget"
-        self.ci("no-write", self.configuration(None, "read_write", limit=0), base)
+        self.ci("no-write", self.configuration("read_write", limit=0), base)
         check(not list(self.cache.rglob("*.bin")), "write without budget")
         self.cache = old
 
@@ -639,8 +510,8 @@ class Run:
         ref, _ = self.ci("cold", OFF)
         for tag, settings in (
             ("repeat", OFF),
-            ("save", self.configuration(None, "read_write", "all")),
-            ("replay", self.configuration(None, "read", "all")),
+            ("save", self.configuration("read_write", "all")),
+            ("replay", self.configuration("read", "all")),
         ):
             _, log = self.ci(tag, settings, ref)
             check(expected in log, f"missing {expected} branch in {tag}")
@@ -655,7 +526,7 @@ class Run:
         self.cache = self.root / "too-small"
         self.ci(
             "too-small",
-            self.configuration(None, "read_write", "all", 4096 * self.ranks),
+            self.configuration("read_write", "all", 4096 * self.ranks),
             base,
         )
         check(not (self.cache / "CURRENT").exists(), "partial publication")
@@ -664,14 +535,12 @@ class Run:
         held = next(old.glob("pairs/*.lock"))
         with (self.cache / "pairs" / held.name).open("wb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            self.ci(
-                "busy-writer", self.configuration(None, "read_write", "pairs"), base
-            )
+            self.ci("busy-writer", self.configuration("read_write", "pairs"), base)
             check(
                 not (self.cache / "CURRENT").exists(),
                 "contended rank published a partial set",
             )
-        self.ci("retry-writer", self.configuration(None, "read_write", "pairs"), base)
+        self.ci("retry-writer", self.configuration("read_write", "pairs"), base)
         check((self.cache / "CURRENT").is_file(), "writer retry did not publish")
         fake = self.cache / "stage" / ("a" * 64 + ".0.part")
         fake.write_bytes(b"abandoned")
@@ -691,32 +560,28 @@ class Run:
             not fake.exists() and foreign.read_bytes() == b"preserve", "unsafe cleanup"
         )
         (self.root / "cleanup.json").write_text(json.dumps(report, indent=2))
-        self.ci("after-prune", self.configuration(None, "read", "pairs"), base)
+        self.ci("after-prune", self.configuration("read", "pairs"), base)
         partial = shutil.copytree(self.cache, self.root / "partial")
         next(partial.glob("pairs/*.bin")).unlink()
         self.cache = partial
-        _, log = self.ci(
-            "partial-batch", self.configuration(None, "read", "pairs"), base
-        )
+        _, log = self.ci("partial-batch", self.configuration("read", "pairs"), base)
         check("CI verified pairs" not in log, "partial batch admitted")
         self.cache = old
         before = (old / "CURRENT").read_bytes()
-        self.ci(
-            "over-limit", self.configuration(None, "read_write", "radial", 4096), base
-        )
+        self.ci("over-limit", self.configuration("read_write", "radial", 4096), base)
         check((old / "CURRENT").read_bytes() == before, "changed prior generation")
         damaged = self.root / "truncated-catalog-cache"
         shutil.copytree(old, damaged)
         (damaged / "CURRENT").write_bytes(before[:-1])
         self.cache = damaged
-        _, log = self.ci("bad-catalog", self.configuration(None, "read", "all"), base)
+        _, log = self.ci("bad-catalog", self.configuration("read", "all"), base)
         check(
             "CI verified " not in log and "bad catalog digest" in log,
             "catalog rejection not confirmed",
         )
         self.cache = old
 
-    def resources(self, base: Path, source: Path) -> None:
+    def resources(self, base: Path) -> None:
         for name, controls in (
             ("no-memory", {"RELATOM_CI_BUFFER_BYTES": "0"}),
             ("disk-guard", {"RELATOM_CI_DISK_RESERVE_BYTES": str(2**63 - 1)}),
@@ -727,7 +592,7 @@ class Run:
             log = self.app(
                 folder,
                 "ci-solver",
-                self.configuration(None, "read_write", "radial"),
+                self.configuration("read_write", "radial"),
                 controls=controls,
             )
             compare_ci(base, folder, folder / "comparison.json")
@@ -742,7 +607,7 @@ class Run:
                 result = self.app(
                     limited,
                     "ci-solver",
-                    self.configuration(None, "read", "radial"),
+                    self.configuration("read", "radial"),
                     controls=controls,
                 )
                 compare_ci(base, limited, limited / "comparison.json")
@@ -761,21 +626,6 @@ class Run:
                 else:
                     check("CI disk budget" in log, "missing reservation refusal")
         self.cache = self.root / "persistent"
-        folder = self.folder("sliced-import")
-        log = self.app(
-            folder,
-            "ci-solver",
-            self.configuration(source),
-            controls={"RELATOM_CI_WINDOW_TERMS": "4096"},
-        )
-        compare_ci(base, folder, folder / "comparison.json")
-        stages = json.loads((folder / "stages.json").read_text())
-        if self.ranks <= 2:
-            check(
-                sum(x["window_slices"] for x in stages) > 0,
-                "missing window segmentation",
-            )
-        check("index=true" in log, "sliced import has no order evidence")
 
     def legacy(self, base: Path) -> None:
         # Encode authenticated INV01 objects with the current dependency
@@ -802,7 +652,7 @@ class Run:
             keep[key] = [name, 80 + length, digest.hex()]
         payload = json.dumps(keep, sort_keys=True).encode()
         (self.cache / "CURRENT").write_bytes(hashlib.sha256(payload).digest() + payload)
-        _, log = self.ci("legacy-replay", self.configuration(None, "read", "all"), base)
+        _, log = self.ci("legacy-replay", self.configuration("read", "all"), base)
         check(
             log.count("CI verified pairs ") == self.ranks
             and log.count("CI radial Slater/Breit1/Breit2 hits T T T") == self.ranks,
@@ -832,7 +682,7 @@ class Run:
         log = self.app(
             folder,
             "ci-solver",
-            self.configuration(None, "read", "angular"),
+            self.configuration("read", "angular"),
             negative=length > 262144,
         )
         check("changed cache page" in log, "missing page failure evidence")
@@ -841,13 +691,11 @@ class Run:
         else:
             compare_ci(base, folder, folder / "comparison.json")
         self.cache = original
-        self.ci(
-            "after-page-rejection", self.configuration(None, "read", "angular"), base
-        )
+        self.ci("after-page-rejection", self.configuration("read", "angular"), base)
 
     def frequency(self) -> None:
         ref, _ = self.ci("freq-cold", OFF)
-        _, log = self.ci("freq-reuse", self.configuration(None, "read", "radial"), ref)
+        _, log = self.ci("freq-reuse", self.configuration("read", "radial"), ref)
         check(
             len(re.findall(r"CI radial Slater/Breit1/Breit2 hits +T +F +F", log))
             == self.ranks,
@@ -881,7 +729,7 @@ class Run:
             ref, _ = self.ci(tag + "-cold", OFF)
             current = installed(ref, self.ranks, self.mpi)
             trial, log = self.ci(
-                tag + "-reuse", self.configuration(None, "read", "radial"), ref
+                tag + "-reuse", self.configuration("read", "radial"), ref
             )
             check(
                 current == installed(trial, self.ranks, self.mpi),
@@ -985,9 +833,7 @@ class Run:
                     settings = (
                         OFF
                         if kind == "cold"
-                        else self.configuration(
-                            None, policy, kind, self.args.cache_bytes
-                        )
+                        else self.configuration(policy, kind, self.args.cache_bytes)
                     )
                     name = f"timed-{cycle}-{phase}-{kind}"
                     folder, log = self.ci(

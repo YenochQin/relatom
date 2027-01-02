@@ -26,7 +26,7 @@ python3 run.py --a11 --jobs 4 --ranks 2 --threads 1 --repeats 3 --reader ./lib/l
 
 - `--a11` 从 53 CSF 固定轨道输入的 `test.c` 按行取子集。测试启动后才调用随包的 `rcsfs convert` 和 `match-csfs`，不改变原核和轨道数据。主来源为 48 行，三个目标排列各 49 行，另有较小的独立矩阵来源。所有计算均为单 J。MPI 进程数由 `--ranks` 指定，不能超过最小来源的 25 行。原套件的 MPIEXEC 夹具保持其布局。
 - 首先建立同核 A 和同时改变质量、半密度半径的合成目标 D 的独立冷算。参考遍历逐对判断，优化遍历按有序区间合并。同一目标的两条路径都与独立冷算比较，另做互比。换核与换基组叠加时检查所有能移、矩阵、原始 MIX 和选定下游性质。没有实验物理精度结论。
-- 覆盖离散交集、重排共同前缀、反序对在源中有值与缺列、旧首对角迁移、新增行、共同矩阵和角源重叠、两套不同交集、只有独立 CI 缓存、主分片缺方向索引、目标自身缓存、越界映射。`--contracts` 中的 `ci-solver_matrix_reuse` 另测满壳分类改变时的整对与 Breit 拒用。可在仅运行专项时附加 `--contracts`。
+- 覆盖离散交集、重排共同前缀、反序对在源中有值与缺列、旧首对角迁移、新增行、共同矩阵和 CI 快照重叠、两套不同交集、只有独立 CI 缓存、目标自身缓存、越界映射。`--contracts` 中的 `ci-solver_matrix_reuse` 另测满壳分类改变时的整对与 Breit 拒用。可在仅运行专项时附加 `--contracts`。
 - 同核多来源重叠和同时换核换基组两项按 `--repeats` 交替顺序计时，其他情形只做正确性对照。每个专项单元在 `runs/53/fixed` 或 `runs/53/mpi`，含 `sections.jsonl`、`*-timing.json`、源与目标描述符、映射和 `oracle*.json`。逐次保留 `traversal.json`、`stages.json`、`comparison.json`、`pairwise.json` 和日志，故障时保留 `*-failure.log`。`visits` 统计逐列判定次数，`spans` 为整段合并次数，`matrix`、`pairs` 和 `direct` 三者之和须等于目标下三角对数。`direct` 包含用角项重装配的对。`zeros` 统计整对缓存提供的筛零列。文件校验与准备耗时不等于装配时间，应分别比较。
 
 ## 分开运行
@@ -46,14 +46,14 @@ python3 run.py --jobs 4 --davidson disk --ranks 2 --threads 1
 
 - A8 把损坏缓存与测试输出分开。`probe-P.json`、`probe-Q.json` 保存原始节点和加载后的轨道摘要。若某位在插值后未改变有效轨道，继续选择相邻点。各检查组分别写入 `sections.jsonl`，任一失败最终返回非零，独立组仍继续。
 - A9 对照正常运行、零缓存预算、16 MiB 工作区上限及额外磁盘预留导致的拒绝，均与相同输入独立冷算逐位比较。测试使用环境变量收紧预算，不会填满文件系统。核对 `workspace.json` 的逐 rank 峰值、释放和拒绝，以及 `stages.json` 的空间观测。缓存工作区预留与 RSS 分列。
-- A10 对每份主分片独立重算页摘要，查看 `proof-stats.json` 的文件长度、写入观察量、补读量。独立复核 `CURRENT` 和分页对象，验证首轮保存、受限窗口、损坏页、旧版整文件摘要及重试。旧格式夹具只转换同一构建的授权对象。新增的第 21 项契约为 `binary_stream_writer`。
-- 默认参数应保留。请勿在外部设置 `RELATOM_CI_BUFFER_BYTES`、`RELATOM_CI_DISK_RESERVE_BYTES` 或 `RELATOM_CI_WINDOW_TERMS`，驱动仅在对应子进程内注入限制。保持 `lib` 与 `suite` 版本配套，旧版静态库缺少所需接口。若服务器有旧的 `RUST_READER_LIB`，运行时可以显式指定 `--reader ./lib/libcsf_descriptor.a`。
+- A10 独立复核 `CURRENT` 和 CI 分页对象，验证首轮保存、损坏页、旧版整文件摘要及重试。旧格式夹具只转换同一构建的授权对象。另测 `binary_stream_writer`。
+- 默认参数应保留。请勿在外部设置 `RELATOM_CI_BUFFER_BYTES`、`RELATOM_CI_DISK_RESERVE_BYTES`，驱动仅在对应子进程内注入限制。保持 `lib` 与 `suite` 版本配套，旧版静态库缺少所需接口。若服务器有旧的 `RUST_READER_LIB`，运行时可以显式指定 `--reader ./lib/libcsf_descriptor.a`。
 - 请完整保留 `work/full-*.json` 与四个分支的时间戳目录。被拒绝的损坏对象和负例日志是验收证据。大例、冷盘及实际并发压力属于后续 A12，本包不自动执行这些任务。
 
 ## 验收内容
 
 - 两套 Ni I 各做固定轨道和 SCF 初猜、串行和 MPI 共八组。SCF 核对 both 停止与完整 WFN、MIX。CI 比较两次独立冷算、首次写入、同核和换核回放的矩阵结构、数值、位移、向量及 MIX，并核对性质文件。N3 参考仅适用于同布局串行或双 rank。其他布局只比较当次同布局冷算。合成核参数只作失效和一致性检查。
-- 自动发现和显式角源、无索引和有索引计数、质量和核半径、频率、P/Q 单比特、缺片、损坏、预算、同键锁冲突、未提交代次与清理隔离分别留证。方向索引命中和无索引单项 `CI singleton V` 分列。`--contracts` 另核对单 J 交集、扩充轨道、反序与多代 LBL 索引和缺口。
+- 质量和核半径、频率、P/Q 单比特、损坏、预算、同键锁冲突、未提交代次与清理隔离分别留证。`--contracts` 另核对单 J 交集、反序与 MCDHF 多代 LBL。
 - 每轮轮换冷算、radial、pairs、all，各自首写到空目录，再从该目录回放。`timing.json` 给出墙钟样本、范围、中位数、首次增量、目标节省和严格回本核数。`trials.json` 汇总资源，逐次 `stages.json` 按 rank 记录 CPU、墙钟、峰值 RSS、逻辑和设备 I/O 以及页校验、跳过和解码。Linux 进程 I/O 会受页缓存、权限和文件系统影响。没有清空 OS 缓存。回本仅指 CI 自建共享对象，另看 `wall.json` 的 spin-angular 和 SCF 耗时。
 - 需要 Workflows 归档夹具时附加 `--workflows-root /path/to/relatom-workflows`，可用于 `--full` 或 `--extended`。它在独立副本顺序归档 A、D、A，检查已有结果被替换时拒绝覆盖。私有 Workflows 源码不随包分发，缺省跳过此项。
 - 查看各轮 `runs/summary.json`、`run.log`、`contracts.json`、`contracts.log` 和单例 `comparison.json`、`n3.json`、`capacity.json`。请保留首次失败和原始日志。锁及中断残留夹具不能代表多节点并发或真实掉电。

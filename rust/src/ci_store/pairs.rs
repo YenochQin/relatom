@@ -2,7 +2,7 @@
 // mandatory reconstruction. Only a fully bound, directed row licenses zeros.
 use super::{
     Action, Grant, Snapshot,
-    angular::{Mapped, i32at},
+    mapping::{Mapped, i32at},
     metrics,
 };
 use anyhow::{Context, Result, ensure};

@@ -69,12 +69,8 @@ pub struct Snapshot {
 }
 impl Snapshot {
     pub fn open(path: &Path, key: Hash) -> Result<Self> {
-        let receipt = if path.extension().is_some_and(|x| x == "ci-proof") {
-            None
-        } else {
-            Some(catalog::lookup(path).context("unpublished cache object")?)
-        };
-        let path = receipt.as_ref().map_or(path, |r| r.0.as_path());
+        let (object, total, h) = catalog::lookup(path).context("unpublished cache object")?;
+        let path = object.as_path();
         ensure!(
             !path.is_symlink() && !path.parent().unwrap().is_symlink(),
             "unsafe snapshot"
@@ -88,9 +84,7 @@ impl Snapshot {
             (paged || &b[..8] == b"CI-INV01") && b[8..40] == key,
             "invalid cache identity"
         );
-        if let Some((_, total, h)) = receipt {
-            ensure!(total == size && h == hex(&b[48..]), "catalog mismatch");
-        }
+        ensure!(total == size && h == hex(&b[48..]), "catalog mismatch");
         let len = u64::from_le_bytes(b[40..48].try_into()?);
         let trailer = if paged {
             len.div_ceil(PAGE as u64) * 32
@@ -259,11 +253,6 @@ impl Sink {
             fs::remove_file(&part)?;
         }
         let mut out = BufWriter::new(File::create_new(&part)?);
-        let reserved = if path.extension().is_some_and(|x| x == "ci-proof") {
-            u64::MAX
-        } else {
-            0
-        };
         out.write_all(&[0; HEAD as usize])?;
         Ok(Self {
             _lock: lock,
@@ -273,12 +262,11 @@ impl Sink {
             key,
             h: Sha256::new(),
             pending: 0,
-            // The native proof itself stays INV01 for compatibility.
-            hashes: (reserved != u64::MAX).then(Vec::new),
+            hashes: Some(Vec::new()),
             workspace,
             sealed: false,
             written: HEAD,
-            reserved,
+            reserved: 0,
             limit,
         })
     }
@@ -327,7 +315,7 @@ impl Sink {
     }
     pub fn finish(mut self) -> Result<()> {
         let payload = self.written - HEAD;
-        let paged = self.hashes.is_some();
+
         if let Some(mut hashes) = self.hashes.take() {
             if self.pending > 0 {
                 hashes.extend_from_slice(&self.h.finalize_reset());
@@ -338,8 +326,7 @@ impl Sink {
         self.out.flush()?;
         self.out.get_ref().set_len(self.written)?;
         self.out.rewind()?;
-        self.out
-            .write_all(if paged { b"CI-INV02" } else { b"CI-INV01" })?;
+        self.out.write_all(b"CI-INV02")?;
         self.out.write_all(&self.key)?;
         self.out.write_all(&payload.to_le_bytes())?;
         self.out.write_all(&checksum)?;
@@ -349,11 +336,7 @@ impl Sink {
             "short staged file"
         );
         self.out.get_ref().sync_all()?;
-        if self.reserved == u64::MAX {
-            fs::rename(&self.part, &self.path)?;
-        } else {
-            catalog::stage(&self.path, &self.part, self.written, checksum)?;
-        }
+        catalog::stage(&self.path, &self.part, self.written, checksum)?;
         self.sealed = true;
         eprintln!("CI sealed bytes={} {}", self.written, self.path.display());
         Ok(())
@@ -361,7 +344,7 @@ impl Sink {
 }
 impl Drop for Sink {
     fn drop(&mut self) {
-        if !self.sealed && self.reserved != u64::MAX {
+        if !self.sealed {
             catalog::fail();
         }
         let _ = fs::remove_file(&self.part);

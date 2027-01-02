@@ -17,8 +17,8 @@ contains
         if (flag=="0" .or. flag=="") return
         if (flag/="1") call config_error("RELATOM_CI_ROW_COUNTS","expected 0 or 1")
         measure_rows = .true.
-        if (cfg_text("shared_cache","read")/="off" .or. cfg_text("angular_source","auto")/="off") &
-            call config_error("RELATOM_CI_ROW_COUNTS","set shared_cache and angular_source to off")
+        if (cfg_text("shared_cache","read")/="off") &
+            call config_error("RELATOM_CI_ROW_COUNTS","set shared_cache to off")
         if (cfg_flag("restart") .or. cfg_flag("zero_first") .or. prerun_stage/=0 .or. &
             len(cfg_text("reuse_matrix"))>0 .or. cfg_flag("save_matrix_source")) &
             call config_error("RELATOM_CI_ROW_COUNTS","requires independent full cold assembly")

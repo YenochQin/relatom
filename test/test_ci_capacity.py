@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
 try:
@@ -16,8 +15,6 @@ except unittest.SkipTest:
     raise
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "plan0038"))
-from audit_capacity import take
 from ci_capacity import (
     CI_IDENTITY_TEXT,
     COUNTS,
@@ -170,7 +167,7 @@ class CapacityTest(unittest.TestCase):
                 1,
             )
 
-    def test_intersection_sms_subset_and_occurrences(self) -> None:
+    def test_intersection_sms_subset(self) -> None:
         values = dict.fromkeys(COUNTS, 0)
         values.update(
             with_T=1,
@@ -190,9 +187,6 @@ class CapacityTest(unittest.TestCase):
         values["SMS"] = 5
         with self.assertRaises(ValueError):
             row_metrics(2, 1, list(values.values()))
-        key = (1, 2, 1, 33, 42, b"x")
-        counter = Counter([key, key])
-        self.assertEqual([take(counter, key) for _ in range(3)], [True, True, False])
 
 
 if __name__ == "__main__":

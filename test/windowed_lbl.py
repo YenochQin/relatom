@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import csv
 import filecmp
-import hashlib
-import json
 import os
 import re
 import shutil
@@ -31,30 +29,6 @@ def block_table(path: Path) -> list[dict[str, int]]:
         header = dict(zip(HEADER_FIELDS, HEADER.unpack(stream.read(HEADER.size)), strict=True))
         return [dict(zip(BLOCK_FIELDS, BLOCK.unpack(stream.read(BLOCK.size)), strict=True))
                 for _ in range(header["block_count"])]
-
-
-def order_payload(shard: Path) -> bytes:
-    """Validate the committed receipt independently and return generation-free records."""
-    root = shard.parent / "ci-cache"
-    data = (root / "CURRENT").read_bytes()
-    assert hashlib.sha256(data[32:]).digest() == data[:32]
-    with shard.open("rb") as stream:
-        h = stream.read(184)
-    key = hashlib.sha256(b"ci-order-v2" + h[:160] + h[168:]).hexdigest()
-    name, size, checksum = json.loads(data[32:])["order/" + key + ".ci-order"]
-    assert isinstance(name, str) and Path(name).parent == Path("order")
-    raw = (root / name).read_bytes()
-    assert len(raw) == size and raw[:8] == b"CI-INV02" and raw[8:40].hex() == key
-    length = struct.unpack_from("<Q", raw, 40)[0]
-    payload = raw[80 : 80 + length]
-    page = 256 * 1024
-    hashes = b"".join(
-        hashlib.sha256(payload[i : i + page]).digest() for i in range(0, length, page)
-    )
-    assert hashes == raw[80 + length :] and hashlib.sha256(hashes).digest() == raw[
-        48:80
-    ] == bytes.fromhex(checksum)
-    return payload
 
 
 def check_chain(
@@ -92,8 +66,7 @@ def check_chain(
             if reuse and not error:
                 cmd = [*launcher, str(binaries / "diagnostics" / "spin-angular_mpi_diag"),
                        "--timings", str(work / f"{state}.csv")]
-            text = angular(state, reuse=reuse, write_ci_order=True, shared_cache_root="ci-cache",
-                           shared_cache_max_bytes=268435456)
+            text = angular(state, reuse=reuse)
             if k:
                 text += f"window_power = {k}\n"
             write_config(work, text)
@@ -153,8 +126,6 @@ def check_chain(
     def pairs(path: Path) -> int:
         return sum(b["csf_count"] * (b["csf_count"] + 1) // 2 for b in block_table(path))
 
-    gap=shutil.copytree(chain,root/"missing-index")
-    (gap/"ci-cache"/"CURRENT").rename(gap/"unpublished-catalog")
     for state in states[1:]:
         retained = pairs(chain / shards[0])
         records = sum(b["contribution_count"] for name in shards for b in block_table(chain / name))
@@ -178,13 +149,6 @@ def check_chain(
         full = shutil.copytree(template, root / f"full-{state}")
         launch(reference, state, 1 if power == 20 else 0, False)
         launch(full, state, power, False)
-        launch(gap,state,power,True)
-        missing=0
-        for name in shards:
-            assert order_payload(full/name)==order_payload(chain/name), (state,name,"inherited order")
-            assert without_generation(full/name)==without_generation(gap/name)
-            missing+=len(order_payload(full/name))-len(order_payload(gap/name))
-        assert missing>0,"unindexed parent acquired false coverage"
         for name in shards:
             compare_shard(reference / name, chain / name, power)
             assert without_generation(full / name) == without_generation(chain / name), (state, name)

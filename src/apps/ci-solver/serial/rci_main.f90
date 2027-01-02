@@ -126,7 +126,7 @@ program rci_main
         call reset_ci_tables()
         call bind_matrix_run(is_restart)
         call ci_stage(1,mpi_rank)
-        call start_shared(".",".",state_name,mpi_rank,mpi_process_count,is_restart)
+        call start_shared(".",".",mpi_rank,mpi_process_count,is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
         ! Initialize the log-factorial table for angular algebra.

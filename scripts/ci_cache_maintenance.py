@@ -34,8 +34,7 @@ def inventory(root: Path, prune: bool = False) -> dict[str, object]:
                     "pairs",
                     "angular",
                     "tables",
-                    "order",
-                } or not re.fullmatch(HEX + r"\.(bin|ci-order)", item):
+                } or not re.fullmatch(HEX + r"\.bin", item):
                     raise ValueError("unexpected object key")
                 if not re.fullmatch(group + "/" + HEX + "-" + re.escape(item), name):
                     raise ValueError("object name mismatch")
@@ -56,7 +55,7 @@ def inventory(root: Path, prune: bool = False) -> dict[str, object]:
                     raise ValueError(f"invalid object identity at {path}")
                 keep.add(path)
         stale = []
-        for group in ("pairs", "angular", "tables", "order", "stage"):
+        for group in ("pairs", "angular", "tables", "stage"):
             folder = root / group
             if folder.is_symlink():
                 raise ValueError(f"unsafe directory {folder}")
@@ -65,9 +64,7 @@ def inventory(root: Path, prune: bool = False) -> dict[str, object]:
             pattern = (
                 HEX + r"\.(?:[0-9]+(?:\.reserve)?|ready)(?:\.part)?"
                 if group == "stage"
-                else (
-                    rf"(?:{HEX}-{HEX}\.(?:ci-order|bin)|{HEX}\.(?:ci-order|bin)\.part)"
-                )
+                else (rf"(?:{HEX}-{HEX}\.bin|{HEX}\.bin\.part)")
             )
             for path in folder.iterdir():
                 if (

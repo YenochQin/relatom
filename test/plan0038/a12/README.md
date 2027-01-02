@@ -41,14 +41,14 @@ sbatch --nodes=1 --exclusive --ntasks=32 --cpus-per-task=1 job.py --stage produc
 | `ci` | Cd AS3 四块 189,662 CSF，分别验证 radial 和 pairs。每轮给每种策略分配新根，与 off 交错对照。 |
 | `properties` | 对 AS3 的 Cd113 冷算与 radial 换核结果运行 hyperfine、isotope 和 isotope-line-shift，逐字节比较四份报告。单独运行会补齐所需 CI。 |
 | `sparse` | AS3 的 J=3⁺ 真实行构成 36,000 行来源和三个同规模目标。每目标独立冷算，再交替执行 pairwise 和 sparse。Cd111 同核共同矩阵与整对重叠，Cd113 仅授权映射整对。制备共同矩阵使用原有校验工具及磁盘 SQLite，耗时另计。 |
-| `scf` | Cd114 AS3 从同一 initial.wfn 各做一次普通、附 CI 顺序索引的 spin-angular 和 MCDHF。要求两次均达到 both 且迭代轮数、WFN、MIX 一致。使用这次 SCF 的轨道对 Cd113 进行独立 CI 和两种角源导入。 |
+| `scf` | Cd114 AS3 从 initial.wfn 生成 MCDHF 角分片并优化到 both，记录迭代轮数、WFN 和 MIX 摘要。用本轮 WFN 做 Cd113 独立 CI。 |
 | `archive` | 在服务器已有的 Workflows `4a4edb5` 上按 Cd111 → Cd113 → Cd111 检查三次归档和输出被替换后的拒用。传 `--workflows-root` 指向包含 `relatom_script_generator/ci_generation.py` 的仓库根。不携带私有源码。缺少该参数时 production 将此项列为 pending。 |
 | `raw` | 可选，AS3 的 all 首写与换核重放。原始角项规模未知，单独给足预算，避免在主任务中隐式写入。 |
 | `as6` | 可选，824,343 CSF 单块，只做 Cd111 独立冷算，评估资源后再决定是否继续。 |
 | `as6-reuse` | 可选，复用上一步的对照记录，另做 Cd113 冷算、Cd111 radial 首写、Cd113 请求逐出和热重放。含基线共 5 次 CI。 |
 | `collect` | 不启动应用，只重新生成结果包。适用于超时、人工中断后或补跑结束。 |
 
-采用默认两轮时，production 的 Cd 部分有 68 次 CI（pilot 14，ci 20，sparse 31，scf 3），另有两套 SCF、两套性质链和独立故障小例。可改成分项提交，保持相同工作路径、MPI 布局和缓存设置。以下示例在已分配的单节点资源内运行，沿用前面设置的 `opts`。
+采用默认两轮时，production 的 Cd 部分有 66 次 CI（pilot 14，ci 20，sparse 31，scf 1），另有一套 SCF、两套性质链和独立故障小例。可改成分项提交，保持相同工作路径、MPI 布局和缓存设置。以下示例在已分配的单节点资源内运行，沿用前面设置的 `opts`。
 
 ```fish
 python3 run.py --stage pilot $opts
@@ -64,7 +64,7 @@ python3 run.py --stage archive $opts --workflows-root "$HOME/relatom-workflows"
 
 `--cache-gib` 是**每个新缓存根**的上限，既不是实际用量也不是整个目录的限额。不同策略、轮次和失败尝试均保留。工作盘还要存多份基线、主角分片、共同矩阵及 SQLite。目录容量、内存及作业时限请按节点实际条件配置。
 
-- 以 48 rank 为例，AS2、AS3、单个 36,000 行目标、AS6 的单次 Restart 保守上界约为 2.74、61.00、7.29、3797.29 GiB。AS3 的顺序索引首写另有约 536.12 GiB 的同盘主分片保护量。程序只在对应写入时评估该保护量，不能将它当成实际磁盘用量或整包总量。
+- 以 48 rank 为例，AS2、AS3、单个 36,000 行目标、AS6 的单次 Restart 保守上界约为 2.74、61.00、7.29、3797.29 GiB。程序只在对应写入时评估该保护量，不能将它当成实际磁盘用量或整包总量。
 - 若缓存与主文件同盘，建议 AS3 主包从有 TiB 级余量的节点开始，并在 pilot 后复核可用空间。AS6 同盘缓存首写需为主分片预留约 3.71 TiB，另需已存结果、缓存和持续增长的空间。分盘可以隔离写入，仍需检查两盘额度。AS6 历史约 362 GiB 的文件是旧角分片，不能据此预测本版 CI 或 all 容量。A12 不默认生成 AS6 角分片。
 - 如果安全检查拒绝发布或未实际命中，脚本保留失败，不能把冷算回退记成复用通过。修正资源条件或另设新目录后重试。若主包已在运行，请等待结束再使用同一工作目录。
 

@@ -27,7 +27,6 @@ from accept_reuse import (
     files,
     same,
     validate_catalog,
-    verify_proof,
 )
 from compare_rci_runs import Mix, shards
 
@@ -337,21 +336,11 @@ class Overlap(Run):
         parent = self.basis("parent", old)
         target = self.basis("target", order)
         second = self.basis("relocated", moved)
-        indexed = self.install("angular", parent)
-        self.app(
-            indexed,
-            "spin-angular",
-            "write_ci_order = true\nshared_cache_root = "
-            + json.dumps(str(self.cache))
-            + f"\nshared_cache_max_bytes = {self.args.cache_bytes}\n",
-        )
-        for f in indexed.glob("*.spin-angular"):
-            verify_proof(f)
         source = self.install("parent-save", parent)
         self.app(
             source,
             "ci-solver",
-            self.configuration(None, "read_write", "all", self.args.cache_bytes)
+            self.configuration("read_write", "all", self.args.cache_bytes)
             + "save_matrix_source = true\n",
         )
         validate_catalog(self.cache)
@@ -376,7 +365,7 @@ class Overlap(Run):
             refs[tag] = ref
         self.properties(refs["changed"])
         same_physics = "reuse_matrix = " + json.dumps(str(package)) + "\n"
-        combined = self.configuration(indexed, "read", "all") + same_physics
+        combined = self.configuration("read", "all") + same_physics
         self.section(
             "matrix",
             lambda: self.exercise(
@@ -417,22 +406,6 @@ class Overlap(Run):
                 repeats=self.args.repeats,
             ),
         )
-        auto = self.configuration(None, "read", "all").replace(
-            'angular_source = "off"', 'angular_source = "auto"'
-        )
-        self.section(
-            "cache-only",
-            lambda: self.exercise(
-                "cache-only",
-                target,
-                oracle,
-                "D",
-                refs["changed"],
-                auto + same_physics,
-                mapped=True,
-                snapshot=True,
-            ),
-        )
         self.section(
             "moved",
             lambda: self.exercise(
@@ -441,7 +414,7 @@ class Overlap(Run):
                 other,
                 "D",
                 refs["moved"],
-                self.configuration(None, "read", "all")
+                self.configuration("read", "all")
                 + "angular_map = "
                 + json.dumps(str(relocated))
                 + "\n",
@@ -469,7 +442,7 @@ class Overlap(Run):
                 proof,
                 "A",
                 ref,
-                self.configuration(indexed, "read", "all")
+                self.configuration("read", "all")
                 + "reuse_matrix = "
                 + json.dumps(str(pkg))
                 + "\n",
@@ -496,7 +469,7 @@ class Overlap(Run):
             )
             matrix_dir, proof = self.prepare(seed, target, ids, order, "-alternate")
             settings = (
-                self.configuration(indexed, "read", "all")
+                self.configuration("read", "all")
                 + "reuse_matrix = "
                 + json.dumps(str(matrix_dir))
                 + "\nangular_map = "
@@ -528,45 +501,20 @@ class Overlap(Run):
                 hashlib.sha256(data).hexdigest() + "\n"
             )
             opts = (
-                self.configuration(indexed, "read", "all")
+                self.configuration("read", "all")
                 + "angular_map = "
                 + json.dumps(str(bad))
                 + "\n"
             )
             out = self.install("reject-map", target)
-            log = self.app(out, "ci-solver", opts, negative=True)
+            log = self.app(out, "ci-solver", opts)
             check(
-                "invalid mapped CSF" in log and not (out / "test.cimix").exists(),
+                "invalid mapped CSF" in log and "CI mapped invariant" not in log,
                 "invalid mapping was not rejected",
             )
+            compare_ci(refs["same"], out, out / "comparison.json")
 
         self.section("reject-map", malformed)
-
-        # Main shards alone do not certify the complete V stream. Use a
-        # different root with only the CI batch, leaving original files intact.
-        def gaps() -> None:
-            previous = self.cache
-            self.cache = self.root / "no-index"
-            shutil.copytree(
-                previous, self.cache, ignore=shutil.ignore_patterns("*.ci-order")
-            )
-            self.exercise(
-                "no-index",
-                target,
-                oracle,
-                "D",
-                refs["changed"],
-                self.configuration(indexed, "read", "all") + same_physics,
-                mapped=True,
-                snapshot=True,
-            )
-            for path in self.root.glob("no-index-0-*/traversal.json"):
-                check(
-                    json.loads(path.read_text())["RAW"]["raw_v"] > 0,
-                    "missing V gap fill",
-                )
-
-        self.section("no-index", gaps)
 
         def exact() -> None:
             self.cache = self.root / "target-persistent"
@@ -574,7 +522,7 @@ class Overlap(Run):
                 "target-save",
                 target,
                 "A",
-                self.configuration(None, "read_write", "all", self.args.cache_bytes),
+                self.configuration("read_write", "all", self.args.cache_bytes),
                 "sparse",
                 refs["same"],
             )
@@ -584,7 +532,7 @@ class Overlap(Run):
                 oracle,
                 "A",
                 refs["same"],
-                self.configuration(indexed, "read", "all") + same_physics,
+                self.configuration("read", "all") + same_physics,
                 matrix=True,
             )
 

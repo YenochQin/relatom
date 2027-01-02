@@ -1,25 +1,15 @@
-! C bindings shared by the angular producer and CI. An inactive writer never
-! touches the main coefficient buffer or changes its record size.
 module ci_cache_io
-    use iso_c_binding, only: c_int8_t,c_char,c_double,c_int,c_int64_t,c_null_char,c_ptr
-    use application_config, only: cfg_text,cfg_flag,config_error
+    use iso_c_binding, only: c_char,c_double,c_int,c_int64_t,c_ptr
+    use application_config, only: cfg_text,config_error
     implicit none (type,external)
     private
-    public :: observe_angular
-    public :: order_begin, order_finish, order_event, writing_order, cache_budget, set_angular_startup
+    public :: cache_budget
     public :: ci_store_begin,ci_store_row,ci_store_get,ci_store_term,ci_store_pair,ci_store_end_row,ci_store_finish
-    public :: ci_table_size,ci_table_io,ci_angular_identity,ci_discard_angular
-    logical, protected :: writing_order=.false.
-    character(:), allocatable :: startup
+    public :: ci_table_size,ci_table_io,ci_map_identity,ci_discard_map
     public :: ci_cache_pressure,ci_release_block
     public :: ci_catalog_identity,ci_discard_catalog
     public :: ci_batch_commit,ci_stage,ci_range_space
     interface
-        subroutine ci_order_bytes(offset,bytes,n) bind(c)
-            import c_int64_t,c_int8_t
-            integer(c_int64_t),value::offset,n
-            integer(c_int8_t),intent(in)::bytes(*)
-        end subroutine
         subroutine ci_release_block() bind(c)
         end subroutine
         subroutine ci_cache_pressure(room) bind(c)
@@ -32,21 +22,6 @@ module ci_cache_io
             import c_int
             integer(c_int),value::phase,rank
         end subroutine
-        integer(c_int) function ci_order_begin(path,root,header,limit,ranks,room) bind(c)
-            import c_int,c_char,c_int64_t
-            character(c_char), intent(in) :: path(*),root(*),header(*)
-            integer(c_int64_t), value :: limit,room
-            integer(c_int), value :: ranks
-        end function
-        integer(c_int) function ci_order_event(block,bra,ket,p,n,v) bind(c)
-            import c_int,c_double
-            integer(c_int), value :: block,bra,ket,n
-            integer(c_int), intent(in) :: p(*)
-            real(c_double), value :: v
-        end function
-        integer(c_int) function ci_order_finish() bind(c)
-            import c_int
-        end function
         integer(c_int) function ci_store_begin(config,rank,ranks,radix,budget,accuracy,nw,n,kappa,room, &
                 matrix_bytes,result_bytes) bind(c)
             import c_int,c_char,c_double,c_int64_t
@@ -99,11 +74,11 @@ module ci_cache_io
         end subroutine
         subroutine ci_discard_catalog() bind(c)
         end subroutine
-        subroutine ci_angular_identity(id) bind(c)
+        subroutine ci_map_identity(id) bind(c)
             import c_int64_t
             integer(c_int64_t),intent(out)::id(*)
         end subroutine
-        subroutine ci_discard_angular() bind(c)
+        subroutine ci_discard_map() bind(c)
         end subroutine
         integer(c_int) function ci_table_size(kind,n,d) bind(c)
             import c_int,c_int64_t
@@ -125,46 +100,4 @@ contains
         read(text,*,iostat=status) limit
         if (status/=0) call config_error("shared_cache_max_bytes","invalid int64")
     end function
-
-    subroutine set_angular_startup(path)
-        character(*),intent(in)::path
-        startup=trim(path)
-    end subroutine
-
-    subroutine order_begin(path,header,ranks)
-        use memory_settings, only: growth_room
-        character(*),intent(in)::path,header
-        integer,intent(in)::ranks
-        character(:),allocatable :: root
-        integer(c_int64_t) :: limit
-        if (.not.allocated(startup)) startup="."
-        root=cfg_text("shared_cache_root")
-        if (root=="") then
-            root=path(:index(path,"/",back=.true.))//"ci-shared-v1"
-        else if (root(1:1)/="/") then
-            root=startup//"/"//root
-        end if
-        limit=0
-        if (cfg_flag("write_ci_order")) limit=cache_budget()
-        if (cfg_flag("write_ci_order").and.limit==0) write(*,'(a)') "CI order disabled: no write budget"
-        writing_order=ci_order_begin(path//c_null_char,root//c_null_char,header,limit,ranks, &
-            growth_room(shared_ranks=ranks))==1
-    end subroutine
-
-    subroutine order_event(block,bra,ket,p,v)
-        integer,intent(in)::block,bra,ket,p(:)
-        real(c_double), intent(in)::v
-        writing_order=ci_order_event(block,bra,ket,p,size(p),v)==1
-    end subroutine
-
-    subroutine observe_angular(offset,bytes)
-        integer(c_int64_t),intent(in)::offset
-        integer(c_int8_t),intent(in)::bytes(:)
-        call ci_order_bytes(offset,bytes,size(bytes,kind=c_int64_t))
-    end subroutine
-
-    subroutine order_finish()
-        if (ci_order_finish()/=0) write(*,'(a)') "No trusted CI receipt for this angular shard"
-        writing_order=.false.
-    end subroutine
-end module
+end module ci_cache_io

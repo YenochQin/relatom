@@ -475,11 +475,6 @@ impl Fields<'_> {
             if !zf {
                 self.text("reuse_matrix", "")?;
                 let mapping = self.text("angular_map", "")?;
-                let source = self.choice("angular_source", "auto", &["auto", "off", "explicit"])?;
-                if source == "explicit" {
-                    self.required("angular_source_path")?;
-                    self.text("angular_source_path", "")?;
-                }
                 let policy = self.choice("shared_cache", "read", &["off", "read", "read_write"])?;
                 let operands = if policy != "off" {
                     self.choice(
@@ -491,10 +486,10 @@ impl Fields<'_> {
                     false
                 };
                 ensure!(
-                    mapping.is_empty() || source != "off" || operands,
-                    "angular_map needs an angular source or directed CI operands"
+                    mapping.is_empty() || operands,
+                    "angular_map requires directed CI operands"
                 );
-                if policy != "off" || source != "off" {
+                if policy != "off" {
                     self.text("shared_cache_root", "")?;
                 }
                 if policy == "read_write" {
@@ -645,18 +640,6 @@ impl Fields<'_> {
         match app {
             "spin-angular" => {
                 self.int("window_power", 1, 23)?;
-                if self.flag("write_ci_order", false)? {
-                    ensure!(
-                        !self
-                            .data
-                            .get("zero_first")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                        "write_ci_order requires full interaction"
-                    );
-                    self.text("shared_cache_root", "")?;
-                    self.int("shared_cache_max_bytes", 0, i64::MAX)?;
-                }
                 self.default_for_report("window_power", 20);
                 let zf = self.flag("zero_first", false)?;
                 ensure!(
@@ -1114,7 +1097,6 @@ fn parse(
         "csf_descriptors",
         "reuse_matrix",
         "angular_map",
-        "angular_source_path",
         "shared_cache_root",
     ] {
         if let Some(Value::String(filename)) = data.get(key) {
@@ -1392,6 +1374,27 @@ mod tests {
     #[test]
     fn incompatible_options() {
         for (app, fields, key) in [
+            ("spin-angular", "write_ci_order=true", "write_ci_order"),
+            (
+                "spin-angular",
+                "shared_cache_root='cache'",
+                "shared_cache_root",
+            ),
+            (
+                "ci-solver",
+                "levels_by_block=['1']\nself_energy=false\nbreit=false\nvacuum_polarization=false\nangular_source='auto'",
+                "angular_source",
+            ),
+            (
+                "ci-solver",
+                "levels_by_block=['1']\nself_energy=false\nbreit=false\nvacuum_polarization=false\nangular_source_path='old'",
+                "angular_source_path",
+            ),
+            (
+                "ci-solver",
+                "levels_by_block=['1']\nself_energy=false\nbreit=false\nvacuum_polarization=false\nangular_map='map'\nshared_cache='off'",
+                "angular_map",
+            ),
             ("spin-angular", "zero_first=true\nreuse=true", "reuse"),
             ("spin-angular", "reuse=1", "reuse"),
             (

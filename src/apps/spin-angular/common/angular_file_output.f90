@@ -1,6 +1,5 @@
 ! One ANG-CSFS writer per process. Finish the block dictionary after all windows.
 module angular_file_output
-    use ci_cache_io, only: order_begin, order_finish, observe_angular
     use iso_fortran_env, only: int64, real64, file_storage_size
     use binary_stream_writer, only: stream_writer, require_stream
     use angular_sparse_storage
@@ -103,7 +102,6 @@ contains
         integer, intent(in) :: rank,ranks,core,kmax,electrons,orbitals,sizes(:),flags
         integer(int64), intent(in) :: generation
         character(512) :: message
-        character(:),allocatable :: provisional
         self%path = path
         if (file_storage_size /= 8 .or. storage_size(0) /= 32) call self%check(1,"Unsupported angular byte layout")
         if (kmax > 67) call self%check(1,"Unsupported multipole rank")
@@ -128,10 +126,7 @@ contains
             if (len_trim(message) /= 0) call self%check(1,message)
             self%next_position = 1+sparse_header_bytes+h%block_count*sparse_block_entry_bytes
         end associate
-        call build_header_bytes(self%header,provisional)
-        call order_begin(path,provisional,ranks)
         call self%open_stream()
-        call self%stream%observe(observe_angular)
         self%staging_path = self%stream%staging_path()
     end subroutine
 
@@ -224,7 +219,6 @@ contains
         class(file_writer), intent(inout) :: self
         call self%stream%publish()
         call require_stream(self%stream)
-        call order_finish()
     end subroutine
 
     ! The normal reader has already checked the block table, length and

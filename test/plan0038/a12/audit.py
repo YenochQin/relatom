@@ -136,7 +136,6 @@ def metrics(folder: Path, log: str, ranks: int, traversal: str) -> Row:
             "skipped_bytes",
             "ranges",
             "decoded",
-            "window_slices",
         )
     }
     out["rss_peak_kib"] = max(x["rss_peak_kib"] for x in stages)
@@ -271,30 +270,3 @@ def memory_sample(report: Row) -> None:
             report["sampled_driver_cgroup_peak"] = max(
                 report.get("sampled_driver_cgroup_peak", 0), value
             )
-
-
-def check_proofs(folder: Path, ranks: int, log: str) -> None:
-    stats = re.findall(r"CI_PROOF bytes=(\d+) observed=(\d+) reread=(\d+)", log)
-    sources = list(folder.glob("*.spin-angular"))
-    check(len(sources) == len(stats) == ranks, "missing proof or production statistics")
-    save(folder / "proof-stats.json", stats)
-    for src in sources:
-        proof = src.with_suffix(".ci-proof").read_bytes()
-        body = proof[80:]
-        check(
-            proof[:8] == b"CI-INV01"
-            and len(body) == struct.unpack_from("<Q", proof, 40)[0]
-            and hashlib.sha256(body).digest() == proof[48:80],
-            "proof header",
-        )
-        with src.open("rb") as stream:
-            check(
-                hashlib.sha256(b"ANG-CSFS-proof-v1" + stream.read(184)).digest()
-                == proof[8:40],
-                "proof binding",
-            )
-            stream.seek(0)
-            blocks = bytearray(struct.pack("<Q", src.stat().st_size))
-            while chunk := stream.read(1 << 20):
-                blocks.extend(hashlib.sha256(chunk).digest())
-        check(blocks == body, "post-patch shard digest")

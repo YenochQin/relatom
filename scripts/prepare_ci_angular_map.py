@@ -10,8 +10,13 @@ import struct
 import tempfile
 from pathlib import Path
 
-from basis_reuse import Basis, checked_common_rows, match_descriptors, require
-from prepare_lbl_angular import block_prefixes
+from basis_reuse import (
+    Basis,
+    checked_common_rows,
+    checked_range,
+    match_descriptors,
+    require,
+)
 
 
 def prepare(args: argparse.Namespace) -> None:
@@ -32,12 +37,32 @@ def prepare(args: argparse.Namespace) -> None:
         len(source.blocks) == len(target.blocks) == len(match["blocks"]) == 1,
         "one common J and parity required",
     )
-    block_prefixes(match, source, target)
+    require(
+        match["format"] == "rcsfs.basis-match.v1"
+        and match["index_base"] == 0
+        and match["method"] in ("lbl_prefix", "exact"),
+        "invalid basis match",
+    )
+    require(
+        source.core == target.core
+        and source.peel == target.peel
+        and source.electrons == target.electrons,
+        "CI snapshots require identical ordered shells and electron counts",
+    )
+    for side, basis in (("source", source), ("target", target)):
+        require(
+            checked_range(match["blocks"][0], side, basis, set()) == 0,
+            "missing common block",
+        )
     rows = match["blocks"][0]["rows"]
     old, new = source.blocks[0]["length"], target.blocks[0]["length"]
     require(0 < old <= 2147483647 and 0 < new <= 2147483647, "row number out of range")
     mapping = [0] * new
-    if rows["kind"] == "prefix":
+    if match["method"] == "lbl_prefix":
+        require(
+            rows["kind"] == "prefix" and rows["common_prefix_rows"] == old <= new,
+            "bad prefix",
+        )
         mapping[:old] = range(1, old + 1)
     else:
         require(rows["kind"] == "rows", "no verified intersection")
@@ -55,12 +80,7 @@ def prepare(args: argparse.Namespace) -> None:
             and [common[i] for i in indices] == basis.peel,
             "incompatible shell order",
         )
-    positions = {s: i for i, s in enumerate(target.core + target.peel, 1)}
-    orbitals = [positions.get(s, 0) for s in source.core + source.peel]
-    require(
-        0 not in orbitals and orbitals == sorted(set(orbitals)),
-        "source must embed in target without recoupling",
-    )
+    orbitals = list(range(1, 1 + len(source.core) + len(source.peel)))
     require(0 < args.source_ranks <= old, "invalid source layout")
     with tempfile.TemporaryDirectory(dir=args.output.parent, prefix=".ci-map-") as tmp:
         stage = Path(tmp) / "map"

@@ -53,12 +53,11 @@ fn read(path: &Path) -> Result<Entries> {
             .and_then(|x| x.split_once('-'))
             .context("invalid generation")?;
         let valid = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-        let suffix = if dir == "order" { ".ci-order" } else { ".bin" };
         ensure!(
-            matches!(dir, "pairs" | "angular" | "tables" | "order")
+            matches!(dir, "pairs" | "angular" | "tables")
                 && valid(token)
                 && valid(sig)
-                && key.strip_suffix(suffix).is_some_and(valid)
+                && key.strip_suffix(".bin").is_some_and(valid)
                 && object == key,
             "invalid object name"
         );

@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from audit import PACKAGE, SUITE, Row, catalog, check, check_proofs, save, sha
+from audit import PACKAGE, SUITE, Row, check, save, sha
 from driver import DATA, LEVELS, PREFIX, Run, install
 
 
@@ -210,18 +210,8 @@ def scf(run: Run) -> None:
         install(d, "as3", 114)
         (d / "test.wfn").unlink()
         shutil.copyfile(DATA / "as3/test.initial.wfn", d / "test.initial.wfn")
-        cache = run.cache / ("order-" + d.name)
-        cache.mkdir()
         text = PREFIX + "[spin-angular]\nzero_first = false\nreuse = false\n"
-        if indexed:
-            text += f"write_ci_order = true\nshared_cache_root = {json.dumps(str(cache))}\nshared_cache_max_bytes = {run.limit}\n"
-        log, ang = run.launch_app(d, "spin-angular", text, cache)
-        check_proofs(d, run.ranks, log)
-        if indexed:
-            check(
-                sum(k.startswith("order/") for k in catalog(cache)) == run.ranks,
-                "CI order publication",
-            )
+        _, ang = run.launch_app(d, "spin-angular", text)
         text = (
             PREFIX
             + f"""[mcdhf]
@@ -240,29 +230,11 @@ max_iterations = 1000
         return {
             "angular": ang,
             "scf": job,
-            "cache": str(cache),
             "identity": [reason[0], sha(d / "test.wfn"), sha(d / "test.mix")],
         }
 
-    indexed = False
     plain = run.step("scf-plain", execute)
-    indexed = True
-    ordered = run.step("scf-index", execute)
-    check(plain["identity"] == ordered["identity"], "SCF iterations/WFN/MIX mismatch")
-    wave = Path(ordered["dir"]) / "test.wfn"
-    cold = run.ci("scf-ci-cold", "as3", 113, wave=wave)
-    for name, source in [("plain", plain), ("index", ordered)]:
-        extra = (
-            'angular_source = "explicit"\nangular_source_path = '
-            + json.dumps(source["dir"])
-            + "\nshared_cache_root = "
-            + json.dumps(source["cache"])
-            + "\n"
-        )
-        row = run.ci("scf-ci-" + name, "as3", 113, cold, extra=extra, wave=wave)
-        check(row["imports"] and sum(row["imports"]) > 0, "no angular import")
-        if name == "index":
-            check(row["imports"][1] > 0, "no CI-order V")
+    run.ci("scf-ci-cold", "as3", 113, wave=Path(plain["dir"]) / "test.wfn")
 
 
 def properties(run: Run, base: Row, trial: Row) -> None:

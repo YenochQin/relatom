@@ -30,10 +30,6 @@ pub fn init(room: i64) {
 pub fn limit() -> usize {
     STATE.get().limit
 }
-pub fn available() -> usize {
-    let s = STATE.get();
-    s.limit.saturating_sub(s.live)
-}
 pub fn tighten(room: i64) {
     let mut s = STATE.get();
     if room != -2 {

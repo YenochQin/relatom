@@ -1,18 +1,17 @@
 // One process-local session. No CI state is shared between ranks in memory.
 // Every input is opened read-only; only complete, independently keyed objects
 // can be published. ABI callers own the argument buffers for each call.
-mod angular;
 mod catalog;
 mod disk;
-mod proof;
+mod mapping;
 mod resources;
 use resources::Grant;
 mod files;
 mod metrics;
 mod pairs;
-use angular::{Angular, Producer, i32at};
 use anyhow::{Context, Result, ensure};
 use files::*;
+use mapping::i32at;
 use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
@@ -36,34 +35,17 @@ struct Action {
 }
 #[derive(Default)]
 struct Row {
-    t: HashMap<i32, Term>,
-    v: HashMap<i32, Vec<Term>>,
-    scalar: bool,
-    ordered: bool,
     terms: Vec<Term>,
     actions: Vec<Action>,
     partial: bool,
-    filtered: u64,
     raw: Vec<u8>,
     raw_rank: Option<usize>,
     mask: i32,
     prefix: i32,
-    mapped: bool,
-    singleton: HashMap<i32, Term>,
-    terms_space: Grant,
-    index_space: Grant,
     directory: Vec<(i32, i32, u64, usize)>,
     end: u64,
 }
 impl Row {
-    fn charge_terms(&mut self, n: usize) -> bool {
-        let wanted = (512 * n).next_multiple_of(16384);
-        wanted <= self.terms_space.bytes() || self.terms_space.resize(wanted).is_ok()
-    }
-    fn charge_index(&mut self, n: usize) -> bool {
-        let wanted = (320 * n).next_multiple_of(16384);
-        wanted <= self.index_space.bytes() || self.index_space.resize(wanted).is_ok()
-    }
     fn needs(&self, j: i32) -> bool {
         j > self.prefix
             && (self.actions.is_empty()
@@ -72,11 +54,6 @@ impl Row {
                     .binary_search_by_key(&j, |a| a.col.abs())
                     .ok()
                     .is_some_and(|i| self.actions[i].col < 0))
-    }
-    fn clear_angular(&mut self) {
-        self.singleton = HashMap::new();
-        self.t = HashMap::new();
-        self.v = HashMap::new();
     }
     fn load(
         &mut self,
@@ -116,8 +93,7 @@ struct Store {
     root: PathBuf,
     physical: Hash,
     radial_keys: [Hash; 9],
-    angular: Option<Angular>,
-    mapped: Option<angular::Mapped>,
+    mapped: Option<mapping::Mapped>,
     rank: i32,
     nw: i32,
     pairs: Option<Snapshot>,
@@ -126,7 +102,6 @@ struct Store {
     pair_directory: Option<pairs::Directory>,
     range_space: [Grant; 2],
     same_matrix_map: Option<bool>,
-    filtered: u64,
     skipped_rows: u64,
     mapped_rows: u64,
     shell_rejected: u64,
@@ -152,10 +127,9 @@ struct Store {
     write_space: Grant,
     radial_out: Vec<Sink>,
     hits: [u64; 5],
-    loaded: [u64; 4],
+    loaded: [u64; 3],
 }
 thread_local! {
-    static WRITER:RefCell<Option<Producer>>=const{RefCell::new(None)};
     static STORE:RefCell<Store>=RefCell::new(Store::default());
 }
 fn guarded(f: impl FnOnce() -> Result<i32>) -> i32 {
@@ -174,127 +148,6 @@ fn guarded(f: impl FnOnce() -> Result<i32>) -> i32 {
 unsafe fn text<'a>(p: *const c_char) -> Result<&'a str> {
     Ok(unsafe { CStr::from_ptr(p) }.to_str()?)
 }
-#[unsafe(no_mangle)]
-unsafe extern "C" fn ci_order_begin(
-    path: *const c_char,
-    root: *const c_char,
-    header: *const u8,
-    limit: i64,
-    ranks: i32,
-    room: i64,
-) -> i32 {
-    guarded(|| {
-        let src = unsafe { slice::from_raw_parts(header, 184) };
-        metrics::set_room(room, i32at(src, 88));
-        let limit = if metrics::buffer() < 1024 * 1024 {
-            0
-        } else {
-            limit
-        };
-
-        let root_path = Path::new(unsafe { text(root)? });
-        // Keep headroom for the primary shard set and its receipts on the same device.
-        let n = angular::u64at(src, 120);
-        let estimate = n
-            .saturating_mul(n.saturating_add(1))
-            .saturating_mul(16)
-            .saturating_add((ranks as u64).saturating_mul(2 << 20));
-        let main = Path::new(unsafe { text(path)? })
-            .parent()
-            .unwrap_or(Path::new("."));
-        disk::configure(limit as u64, disk::same_device(root_path, main, estimate));
-        let ready = optional(catalog::start(
-            root_path,
-            i32at(src, 88),
-            ranks,
-            &src[..88]
-                .iter()
-                .chain(&src[92..112])
-                .copied()
-                .collect::<Vec<_>>(),
-            limit > 0,
-        ))
-        .is_some();
-        let writer = Producer::start(
-            unsafe { text(path)? }.into(),
-            Path::new(unsafe { text(root)? }),
-            if ready {
-                limit as u64 / ranks as u64
-            } else {
-                0
-            },
-            src,
-        );
-        let active = writer.order.is_some();
-        WRITER.with(|s| *s.borrow_mut() = Some(writer));
-        Ok(active as i32)
-    })
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn ci_order_bytes(offset: i64, bytes: *const u8, n: i64) {
-    if offset < 0 || n <= 0 || offset.checked_add(n).is_none() {
-        return;
-    }
-    WRITER.with_borrow_mut(|slot| {
-        if let Some(w) = slot {
-            w.proof.observe(offset as u64, unsafe {
-                slice::from_raw_parts(bytes, n as usize)
-            });
-        }
-    })
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn ci_order_event(
-    block: i32,
-    bra: i32,
-    ket: i32,
-    p: *const i32,
-    count: i32,
-    v: f64,
-) -> i32 {
-    guarded(|| {
-        WRITER.with_borrow_mut(|slot| {
-            let w = slot.as_mut().context("missing order writer")?;
-            if ket < 0 {
-                if let Err(e) = w.inherit(block, bra, unsafe {
-                    slice::from_raw_parts(p, count as usize)
-                }) {
-                    eprintln!("CI prefix order unavailable: {e:#}");
-                    w.order = None;
-                }
-            } else {
-                let mut b = [0u8; 28];
-                for (k, n) in [block, bra, ket].into_iter().enumerate() {
-                    b[4 * k..4 * k + 4].copy_from_slice(&n.to_le_bytes());
-                }
-                if ket > 0 {
-                    let labels = unsafe { slice::from_raw_parts(p, 5) };
-                    for j in 0..5 {
-                        b[12 + j] = u8::try_from(labels[j])?;
-                    }
-                    if labels[4] == 0 && labels[0] == labels[2] && labels[1] == labels[3] {
-                        b[17] = 1;
-                        b[20..].copy_from_slice(&v.to_le_bytes());
-                    }
-                }
-                w.push(&b);
-            }
-            Ok(w.order.is_some() as i32)
-        })
-    })
-}
-#[unsafe(no_mangle)]
-extern "C" fn ci_order_finish() -> i32 {
-    guarded(|| {
-        WRITER.with_borrow_mut(|w| {
-            let producer = w.take().context("missing order publication")?;
-            producer.seal()?;
-            optional(catalog::prepare());
-            Ok(0)
-        })
-    })
-}
-
 #[unsafe(no_mangle)]
 extern "C" fn ci_batch_commit() {
     optional(catalog::commit());
@@ -357,9 +210,6 @@ impl Store {
             header,
             startup,
             scratch,
-            conf,
-            source,
-            explicit,
             policy,
             parts,
             root,
@@ -386,10 +236,6 @@ impl Store {
         disk::configure(u64::try_from(limit)?, native);
         let len = usize::try_from(hdr.metadata()?.len())?;
         let Some(_header_space) = optional(Grant::new(len.saturating_mul(2))) else {
-            ensure!(
-                source != "explicit",
-                "insufficient memory for explicit source"
-            );
             return Ok((s, 0));
         };
         let h = std::fs::read(header)?;
@@ -405,47 +251,15 @@ impl Store {
             optional(catalog::start(&s.root, rank, ranks, &h[..108], false));
         }
         let limit = if ready { limit } else { 0 };
-        if source != "off" || !matrix_dir.is_empty() {
-            let roots = if source == "explicit" {
-                vec![startup.join(explicit)]
-            } else if conf.is_empty() {
-                vec![scratch.clone(), scratch.join("mpi_tmp")]
-            } else {
-                vec![startup.to_owned()]
-            };
-            if source != "off" {
-                s.angular =
-                    angular::discover(&roots, conf, rank, ranks, basis, radix, &s.root, false)?
-                        .pop();
-            }
-            // The map also licenses directed pair snapshots without a
-            // surviving ANG file. An explicit ANG request still requires one.
-            if !matrix_dir.is_empty() && startup.join(matrix_dir).join("ci-map.bin").is_file() {
-                s.mapped = optional(angular::Mapped::open(
-                    &startup.join(matrix_dir),
-                    &roots,
-                    conf,
-                    ranks,
-                    &h,
-                    radix,
-                    &s.root,
-                    source != "off" && s.angular.is_none(),
-                    source == "explicit" && s.angular.is_none(),
-                ));
-            }
-            ensure!(
-                source != "explicit"
-                    || s.angular.is_some()
-                    || s.mapped.as_ref().is_some_and(angular::Mapped::has_angular),
-                "explicit angular source unavailable"
-            );
+        if !matrix_dir.is_empty() && startup.join(matrix_dir).join("ci-map.bin").is_file() {
+            s.mapped = optional(mapping::Mapped::open(
+                &startup.join(matrix_dir),
+                ranks,
+                &h,
+                radix,
+            ));
         }
-        let mut mode =
-            if s.angular.is_some() || s.mapped.as_ref().is_some_and(angular::Mapped::has_angular) {
-                1
-            } else {
-                0
-            };
+        let mut mode = 0;
         if policy != "off" {
             let model = usize::try_from(i32at(&h, 172))?;
             ensure!(model <= 2, "invalid nuclear model");
@@ -560,8 +374,6 @@ impl Store {
                 }
                 if let Some(map) = s.mapped.as_ref().filter(|m| {
                     s.pairs.is_none()
-                        && m.ranks == ranks
-                        && m.identical_shells(s.nw)
                         && m.size as usize <= metrics::buffer() / 64
                         && s.pair_space
                             .resize(32 * n.max(m.size as usize) + 128)
@@ -627,11 +439,7 @@ impl Store {
                         s.raw = None;
                     }
                 }
-                if let Some(map) = s
-                    .mapped
-                    .as_ref()
-                    .filter(|m| s.raw.is_none() && m.ranks == ranks && m.identical_shells(s.nw))
-                {
+                if let Some(map) = s.mapped.as_ref().filter(|_| s.raw.is_none()) {
                     for r in 0..ranks {
                         let k = raw_key(&map.source_id, map.size, r);
                         let shard = cache(&s.root, "angular", k, 0)
@@ -667,16 +475,12 @@ impl Store {
         prefix: i32,
         shells: &[i32],
         matrix: &[i32],
-    ) -> Result<i32> {
+    ) -> Result<()> {
         self.directory_space.resize(0)?;
         self.operand_space.resize(0)?;
         self.write_space.resize(0)?;
         self.row = Row {
             prefix,
-            mapped: self
-                .mapped
-                .as_ref()
-                .is_some_and(angular::Mapped::has_angular),
             ..Default::default()
         };
         let row = &mut self.row;
@@ -740,9 +544,6 @@ impl Store {
                         self.shell_rejected += 1;
                     }
                 }
-                if map.has_angular() {
-                    map.row(bra, row, matrix)?;
-                }
             }
             if redundant && map.current > 0 {
                 self.skipped_rows += 1;
@@ -753,18 +554,11 @@ impl Store {
         } else {
             None
         };
-        let select = angular::Selection {
+        let select = mapping::Selection {
             bra,
             matrix,
-            inverse: None,
             partial,
         };
-        if prefix < bra {
-            if let Some(a) = self.angular.as_mut() {
-                a.row(block, bra, n, row, &select)?;
-            }
-        }
-        self.filtered += row.filtered;
         let mut end = None;
         let mut old_bra = bra;
         let mut allow_breit = true;
@@ -807,7 +601,7 @@ impl Store {
             let mut header = [0; 24];
             src.read(&mut header)?;
             let count = usize::try_from(i32at(&header, 12))?;
-            let bytes = angular::u64at(&header, 16);
+            let bytes = mapping::u64at(&header, 16);
             let mask = i32at(&header, 8);
             ensure!(
                 i32at(&header, 0) == block
@@ -851,15 +645,9 @@ impl Store {
                         Some(m) => m.target(j).filter(|x| *x <= bra),
                         None => Some(j),
                     };
-                    if let Some(col) = target.filter(|&col| {
-                        let imported = (!row.mapped
-                            || self
-                                .mapped
-                                .as_ref()
-                                .is_some_and(|m| m.column(col).is_some()))
-                            && ((kind == 1 && row.scalar) || (kind == 2 && row.ordered));
-                        row.mask & kind != 0 && !imported && select.needs(row, col)
-                    }) {
+                    if let Some(col) =
+                        target.filter(|&col| row.mask & kind != 0 && select.needs(row, col))
+                    {
                         row.directory.push((col, kind, at, len));
                     } else {
                         self.skipped_groups += 1;
@@ -876,9 +664,9 @@ impl Store {
             src.seek(row.end)?;
         }
         if self.raw_out.is_some() {
-            row.mask = 4 | if row.scalar { 0 } else { 1 } | if row.ordered { 0 } else { 2 };
+            row.mask = 7;
         }
-        Ok((if row.scalar { 1 } else { 0 }) | (if row.ordered { 2 } else { 0 }))
+        Ok(())
     }
 }
 #[unsafe(no_mangle)]
@@ -943,7 +731,7 @@ unsafe extern "C" fn ci_store_row(
                 bra > 0 && bra <= n && (extent == 0 || extent == n),
                 "bad coverage extent"
             );
-            let flags = s.row(
+            s.row(
                 block,
                 bra,
                 n,
@@ -962,9 +750,10 @@ unsafe extern "C" fn ci_store_row(
             unsafe {
                 *mapping = if s.row.partial
                     || (s.pairs.is_none()
-                        && s.mapped.as_ref().is_some_and(|m| {
-                            m.current > 0 && (m.has_angular() || s.row.raw_rank.is_some())
-                        })) {
+                        && s.mapped
+                            .as_ref()
+                            .is_some_and(|m| m.current > 0 && s.row.raw_rank.is_some()))
+                {
                     s.mapped.as_ref().unwrap().map[1..].as_ptr()
                 } else {
                     std::ptr::null()
@@ -972,7 +761,7 @@ unsafe extern "C" fn ci_store_row(
                 *out = s.row.actions.as_ptr();
                 *count = s.row.actions.len() as i32;
             }
-            Ok(flags)
+            Ok(0)
         })
     })
 }
@@ -992,72 +781,43 @@ unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) ->
     guarded(|| {
         STORE.with_borrow_mut(|s| {
             let row = &mut s.row;
-            let col = if row.mapped {
-                s.mapped.as_ref().and_then(|m| m.column(ket))
-            } else {
-                Some(ket)
-            };
-            if kind == 8 {
-                if let Some(t) = col.and_then(|j| row.singleton.get(&j)) {
-                    unsafe { *out = t };
-                    return Ok(1);
-                }
-                return Ok(-2);
-            }
-            let data: &[Term] = if kind == 1 && row.scalar && col.is_some() {
-                row.t
-                    .get(&col.unwrap())
-                    .map(slice::from_ref)
-                    .unwrap_or_default()
-            } else if kind == 2 && row.ordered && col.is_some() {
-                row.v
-                    .get(&col.unwrap())
-                    .map(Vec::as_slice)
-                    .unwrap_or_default()
-            } else if row.mask & kind != 0 && (s.raw.is_some() || row.raw_rank.is_some()) {
-                let src = if let Some(r) = row.raw_rank {
-                    // Absent groups license zero only on the directed
-                    // intersection, never on a reversed or new column.
-                    if s.mapped.as_ref().and_then(|m| m.column(ket)).is_none() {
-                        return Ok(-2);
-                    }
-                    &mut s.raw_shards[r].as_mut().context("missing raw owner")?.src
-                } else {
-                    s.raw.as_mut().context("missing raw snapshot")?
-                };
-                if let Ok(i) = row
-                    .directory
-                    .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
-                {
-                    let count = row.directory[i].3;
-                    let needed = count * 64 + 256;
-                    if count > metrics::buffer() / 64
-                        || (needed > s.operand_space.bytes()
-                            && s.operand_space.resize(needed).is_err())
+            let data: &[Term] =
+                if row.mask & kind != 0 && (s.raw.is_some() || row.raw_rank.is_some()) {
+                    let src = if let Some(r) = row.raw_rank {
+                        // Absent groups license zero only on the directed
+                        // intersection, never on a reversed or new column.
+                        if s.mapped.as_ref().and_then(|m| m.column(ket)).is_none() {
+                            return Ok(-2);
+                        }
+                        &mut s.raw_shards[r].as_mut().context("missing raw owner")?.src
+                    } else {
+                        s.raw.as_mut().context("missing raw snapshot")?
+                    };
+                    if let Ok(i) = row
+                        .directory
+                        .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
                     {
-                        return Ok(-2);
+                        let count = row.directory[i].3;
+                        let needed = count * 64 + 256;
+                        if count > metrics::buffer() / 64
+                            || (needed > s.operand_space.bytes()
+                                && s.operand_space.resize(needed).is_err())
+                        {
+                            return Ok(-2);
+                        }
+                        if row.raw_rank.is_some() {
+                            s.mapped_groups[kind.trailing_zeros() as usize] += 1;
+                        }
+                        row.load(src, kind, row.directory[i].2, count, s.nw)?;
+                        &row.terms
+                    } else {
+                        &[]
                     }
-                    if row.raw_rank.is_some() {
-                        s.mapped_groups[kind.trailing_zeros() as usize] += 1;
-                    }
-                    row.load(src, kind, row.directory[i].2, count, s.nw)?;
-                    &row.terms
                 } else {
-                    &[]
-                }
-            } else {
-                return Ok(-2);
-            };
+                    return Ok(-2);
+                };
             s.hits[kind as usize] += 1;
-            let extra = if kind == 2 && row.ordered && col.is_some() {
-                data.iter()
-                    .filter(|x| x.l[4] == 0 && x.l[0] == x.l[2] && x.l[1] == x.l[3])
-                    .count()
-            } else {
-                0
-            };
-            s.loaded[3] += extra as u64;
-            s.loaded[kind.trailing_zeros() as usize] += (data.len() - extra) as u64;
+            s.loaded[kind.trailing_zeros() as usize] += data.len() as u64;
             unsafe {
                 *out = data.as_ptr();
             }
@@ -1153,12 +913,6 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
     guarded(|| {
         STORE.with_borrow_mut(|s| {
             if publish == 0 {
-                if let Some(a) = s.angular.as_mut() {
-                    a.check()?;
-                }
-                if let Some(map) = s.mapped.as_mut() {
-                    map.check()?;
-                }
                 if let Some(p) = s.pairs.as_mut() {
                     if let Some(dir)=&s.pair_directory {dir.finish(p)?;}else{p.done()?;}
                 }
@@ -1170,14 +924,14 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
                 use std::io::Write;
                 let _=std::io::stderr().write_all(format!("CI_A11_RAW rank={} raw_t={} raw_v={} raw_breit={} guarded={} skipped_groups={}\n",
                     s.rank,s.mapped_groups[0],s.mapped_groups[1],s.mapped_groups[2],s.guarded_breit,s.skipped_groups).as_bytes());
-                let _=std::io::stderr().write_all(format!("CI_A11_IO rank={} mapped_rows={} redundant_rows={} filtered_terms={} shell_rejected={}\n",
-                    s.rank,s.mapped_rows,s.skipped_rows,s.filtered,s.shell_rejected).as_bytes());
+                let _=std::io::stderr().write_all(format!("CI_A11_IO rank={} mapped_rows={} redundant_rows={} shell_rejected={}\n",
+                    s.rank,s.mapped_rows,s.skipped_rows,s.shell_rejected).as_bytes());
                 for p in s.radial_in.values_mut() {
                     p.pin.check()?;
                 }
                 eprintln!(
-                    "CI import rank={} T_calls={} V_calls={} Breit_calls={} T={} V={} Breit={} supplemental={}",
-                    s.rank, s.hits[1], s.hits[2], s.hits[4], s.loaded[0], s.loaded[1], s.loaded[2],s.loaded[3]
+                    "CI import rank={} T_calls={} V_calls={} Breit_calls={} T={} V={} Breit={}",
+                    s.rank, s.hits[1], s.hits[2], s.hits[4], s.loaded[0], s.loaded[1], s.loaded[2]
                 );
             } else {
                 if let (Some(w),Some(dir))=(&mut s.pair_out,&s.pair_directory){
@@ -1225,8 +979,8 @@ unsafe extern "C" fn ci_table_size(kind: i32, n: *mut i64, d: *mut i64) -> i32 {
             let Some(mut src) = data else { return Ok(0) };
             let mut header = [0; 16];
             src.read(&mut header)?;
-            let count = angular::u64at(&header, 0);
-            let offsets = angular::u64at(&header, 8);
+            let count = mapping::u64at(&header, 0);
+            let offsets = mapping::u64at(&header, 8);
             let stride = if (3..=6).contains(&kind) { 16 } else { 12 };
             ensure!(
                 count < i32::MAX as u64
@@ -1315,14 +1069,10 @@ unsafe extern "C" fn ci_table_io(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn ci_angular_identity(id: *mut u8) {
+unsafe extern "C" fn ci_map_identity(id: *mut u8) {
     STORE.with_borrow(|s| {
         let target = unsafe { slice::from_raw_parts_mut(id, 32) };
-        if let (Some(angular), Some(mapped)) = (&s.angular, &s.mapped) {
-            target.copy_from_slice(&key(&[&angular.id, &mapped.id]));
-        } else if let Some(source) = &s.angular {
-            target.copy_from_slice(&source.id);
-        } else if let Some(mapped) = &s.mapped {
+        if let Some(mapped) = &s.mapped {
             target.copy_from_slice(&mapped.id);
         } else {
             target.fill(0);
@@ -1330,9 +1080,8 @@ unsafe extern "C" fn ci_angular_identity(id: *mut u8) {
     });
 }
 #[unsafe(no_mangle)]
-extern "C" fn ci_discard_angular() {
+extern "C" fn ci_discard_map() {
     STORE.with_borrow_mut(|s| {
-        s.angular = None;
         s.mapped = None;
         s.shards.clear();
         s.raw_shards.clear();
@@ -1371,11 +1120,5 @@ extern "C" fn ci_release_block() {
         s.directory_space = Grant::default();
         s.operand_space = Grant::default();
         s.write_space = Grant::default();
-        if let Some(source) = s.angular.as_mut() {
-            source.release_block();
-        }
-        if let Some(mapped) = s.mapped.as_mut() {
-            mapped.release_block();
-        }
     })
 }

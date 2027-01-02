@@ -84,7 +84,7 @@ fn room(root: &Path, file: &File, next: u64) -> Result<u64> {
     let mut claims = BTreeMap::<String, (u64, u64)>::new();
     let device = file.metadata()?.dev();
     ensure!(device == root.metadata()?.dev(), "split cache filesystems");
-    for dir in ["tables", "pairs", "angular", "order", "stage"] {
+    for dir in ["tables", "pairs", "angular", "stage"] {
         let path = root.join(dir);
         if !path.try_exists()? {
             continue;
