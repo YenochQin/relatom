@@ -44,6 +44,8 @@ contains
             allocate(transition_angular_coefficients(integral_capacity), stat=storage_status)
             call check_transition_allocation(storage_status)
         case (2)
+            if (integral_capacity < 1) &
+                call fail_file_io("Grow transition angular workspace",1,"Uninitialized transition angular workspace")
             if (integral_capacity > shiftr(huge(0),1)) &
                 call fail_file_io("Grow transition angular workspace",1,"Integer capacity exceeded")
             new_capacity = 2*integral_capacity
@@ -63,6 +65,7 @@ contains
             call move_alloc(resized_transition_angular_coefficients, transition_angular_coefficients)
             integral_capacity = new_capacity
         case (3)
+            integral_capacity = 0
             if (allocated(transition_bra_csf_indices)) then
                 deallocate(transition_bra_csf_indices)
             else

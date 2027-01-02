@@ -1,5 +1,6 @@
 /* Independent little-endian decoder for TRN--ANG v2 and the strong fixture.
  * Never read a padded C struct from disk. */
+#include <inttypes.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7,17 +8,24 @@
 #include <string.h>
 
 static FILE *input;
+static uint64_t consumed;
 
 #define CHECK(expr) do { if (!(expr)) { \
-    fprintf(stderr, "angular stream check failed at byte %ld: %s\n", ftell(input), #expr); \
+    fprintf(stderr, "angular stream check failed at byte %" PRIu64 ": %s\n", consumed, #expr); \
     exit(EXIT_FAILURE); \
 } } while (0)
+
+static int read_byte(void) {
+    int byte = fgetc(input);
+    CHECK(byte != EOF && consumed < UINT64_MAX);
+    ++consumed;
+    return byte;
+}
 
 static uint64_t field(unsigned width) {
     uint64_t value = 0;
     for (unsigned i = 0; i < width; ++i) {
-        int byte = fgetc(input);
-        CHECK(byte != EOF);
+        int byte = read_byte();
         value |= (uint64_t)byte << (8 * i);
     }
     return value;
@@ -37,15 +45,13 @@ static double coefficient(void) {
 }
 
 static void tag(const char *expected) {
-    char bytes[8];
-    CHECK(fread(bytes, 1, 8, input) == 8);
-    CHECK(memcmp(bytes, expected, 8) == 0);
+    for (int i = 0; i < 8; ++i) CHECK(read_byte() == expected[i]);
 }
 
 static void basis(void) {
     for (int i = 0; i < 64; ++i) {
-        int c = fgetc(input);
-        CHECK(c != EOF && c != 0 && strchr("0123456789abcdef", c));
+        int c = read_byte();
+        CHECK(c != 0 && strchr("0123456789abcdef", c));
     }
 }
 
@@ -80,7 +86,7 @@ static void transition(int multipole, int rank, int ranks, int strong) {
     CHECK(field(8) == 0);  /* Final stores +0.0 for the internal cutoff. */
     basis();
     basis();
-    CHECK(ftell(input) == 192);
+    CHECK(consumed == 192);
     if (strong) CHECK(orbitals == 4 && ni == 2 && nf == 1 && different == 0);
     int *left = calloc((size_t)orbitals + 1, sizeof *left);
     int *right = calloc((size_t)orbitals + 1, sizeof *right);
@@ -144,8 +150,8 @@ static void transition(int multipole, int rank, int ranks, int strong) {
     }
     free(left);
     free(right);
-    long bytes = ftell(input);
-    CHECK(field(8) == (uint64_t)bytes);
+    uint64_t bytes = consumed;
+    CHECK(field(8) == bytes);
     tag("TRN-DONE");
 }
 

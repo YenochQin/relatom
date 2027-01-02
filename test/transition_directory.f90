@@ -22,7 +22,11 @@ program transition_directory
     call parse_requests(repeat(" ",254)//"E9",codes,n)
     if (n /= 1 .or. codes(1) /= -9) error stop "last token"
     call parse_requests("E1;M1,M0",codes,n)
-    if (n /= 0) error stop "invalid suffix accepted"
+    if (n /= 0 .or. any(codes /= 0)) error stop "invalid suffix retained a prefix"
+    do i = 255,768
+        call parse_requests(repeat(" ",i-2)//"E1",codes,n)
+        if (n /= 1 .or. codes(1) /= -1) error stop "token on record boundary"
+    end do
     call parse_requests("E1;M1,E2",codes,n)
     call set_requests(codes(:n),[0,1,1])
 
@@ -58,6 +62,17 @@ program transition_directory
     csf_angular_codes(csf_parity_slot,:) = 1
     call get_command_argument(1,mode)
     select case (mode)
+    case ("empty")
+        initial_transition_block_count = 0
+    case ("excess")
+        final_transition_block_count = 11
+    case ("csfs")
+        final_csf_count = 0
+    case ("decreasing")
+        initial_cumulative_csf_counts(2) = -huge(0)
+    case ("truncated")
+        deallocate(right%block_directory)
+        allocate(right%block_directory(6,9))
     case ("interior")
         csf_angular_codes(csf_total_j_slot,2) = 5
     case ("partition")

@@ -49,6 +49,11 @@ contains
         type(mixing_file), intent(inout) :: initial, final
         type(block_directory), intent(out) :: blocks
 
+        if (initial_transition_block_count < 1 .or. initial_transition_block_count > size(initial_cumulative_csf_counts) .or. &
+            final_transition_block_count < 1 .or. final_transition_block_count > size(final_cumulative_csf_counts)) &
+            call fail_file_io("Transition basis",1,"Invalid transition block count")
+        if (min(initial_csf_count,final_csf_count) < 1) &
+            call fail_file_io("Transition basis",1,"Invalid transition CSF count")
         if (int(initial_csf_count,int64)+final_csf_count /= csf_count) &
             call fail_file_io("Transition basis",1,"Inconsistent merged CSF count")
         call check_side(initial,1,initial_electron_count,initial_orbital_count,initial_csf_count, &
@@ -65,20 +70,26 @@ contains
         integer, intent(in) :: side, electrons, orbitals, csfs, ends(:), offset
         type(transition_block), allocatable, intent(out) :: blocks(:)
         integer :: allocation_status
-        integer :: i, row, previous
+        integer :: i, row, previous, status
         character(*), parameter :: context(2) = [character(25) :: "Initial transition mix", "Final transition mix"]
 
         if (input%basis_id /= transition_csf_basis_ids(side) .or. input%electron_count /= electrons .or. &
             input%orbital_count /= orbitals .or. input%csf_count /= csfs .or. input%block_count /= size(ends)) &
             call fail_file_io(context(side),1,"Mixing dimensions or digest do not match the descriptor basis")
+        if (.not.allocated(input%block_directory)) call fail_file_io(context(side),1,"Invalid mixing block directory")
+        if (size(input%block_directory,1) /= 6 .or. size(input%block_directory,2) /= size(ends)) &
+            call fail_file_io(context(side),1,"Invalid mixing block directory")
         allocate(blocks(size(ends)),stat=allocation_status)
         if (allocation_status /= 0) call fail_file_io("Allocate side directory",allocation_status,"Insufficient memory")
         previous = 0
         input%current_block_index = 0
         do i = 1,size(ends)
             associate (b => blocks(i))
-                call next_mixing_block(input,b%index,b%csfs,b%levels,b%j_code,b%parity)
-                if (b%index /= i .or. b%csfs < 1 .or. b%levels < 1 .or. ends(i) > csfs .or. &
+                if (ends(i) <= previous .or. ends(i) > csfs) &
+                    call fail_file_io(context(side),1,"Invalid mixing block partition",i)
+                call next_mixing_block(input,b%index,b%csfs,b%levels,b%j_code,b%parity,status)
+                if (status /= 0) call fail_file_io(context(side),status,"Cannot read mixing block",i)
+                if (b%index /= i .or. b%csfs < 1 .or. b%levels < 1 .or. &
                     b%csfs /= ends(i)-previous) call fail_file_io(context(side),1,"Invalid mixing block partition")
                 ! Block-local rows 1:csfs map to inclusive merged rows first:last.
                 b%first = offset + previous + 1

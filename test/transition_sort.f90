@@ -1,6 +1,6 @@
 ! Decode the actual block stream against an independent ascending-key scan.
 program transition_sort
-    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+    use ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_negative_inf
     use iso_fortran_env, only: int64, real64
     use binary_stream_writer, only: stream_writer, require_stream
     use grasp_parameters, only: radix => orbital_index_radix
@@ -12,6 +12,8 @@ program transition_sort
     use map_merged_orbitals_interface, only: map_merged_orbitals
     use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
         emit_transition_pair, sort_transition_angular_coefficients
+    use transition_angular_generation, only: emit_tensor_pair
+    use transition_angular_cache, only: cutoff
     use application_config, only: load_config
     implicit none (type, external)
 
@@ -58,6 +60,8 @@ program transition_sort
     case ("length", "group", "zero", "partial")
         call check([keys(1),keys(2)])
     case ("")
+        call check_emission()
+        call check_denied_scatter()
         call check([integer ::])
         call check([0,0,0])
         call check([(keys(1),i=1,133)])
@@ -79,6 +83,82 @@ program transition_sort
     end select
     error stop "expected rejection"
 contains
+    subroutine check_emission()
+        integer :: slots, right, k
+        real(real64) :: above, below, invalid(3)
+
+        above = nearest(cutoff,1.0_real64)
+        below = nearest(cutoff,-1.0_real64)
+        invalid = [ieee_value(cutoff,ieee_quiet_nan),ieee_value(cutoff,ieee_positive_inf), &
+            ieee_value(cutoff,ieee_negative_inf)]
+        do slots = 0,1
+            do right = 1,2
+                do k = 1,3
+                    call check_term(slots,right,invalid(k),.true.,0)
+                end do
+                do k = -1,1,2
+                    call check_term(slots,right,k*below,.false.,0)
+                    call check_term(slots,right,k*cutoff,.false.,0)
+                    call check_term(slots,right,k*above,.false.,1)
+                end do
+            end do
+        end do
+    end subroutine
+
+    subroutine check_term(slots,right,value,invalid,expected)
+        integer, intent(in) :: slots,right,expected
+        real(real64), intent(in) :: value
+        logical, intent(in) :: invalid
+        type(transition_block_counts) :: counts
+        type(stream_writer) :: output,scratch
+        integer :: unit,groups,header(5),rows(2)
+        integer(int64) :: total,bits
+        real(real64) :: values(10)
+
+        call output%open_scratch()
+        call begin_transition_block(counts,output,slots)
+        values = 0.0_real64
+        if (invalid .and. right == 2) values(2) = 1.0_real64
+        values(merge(3,1,right == 2)) = value
+        call emit_tensor_pair(counts,scratch,4,5,6,7,2,right,values)
+        if (invalid) then
+            if (scratch%error%code == 0) error stop "Non-finite tensor accepted"
+            if (index(scratch%error%message,"Blocks 4 -> 5, rows 6 -> 7") == 0) error stop "Missing tensor coordinates"
+            if (scratch%handle() /= -1) error stop "Unexpected spill on rejection"
+        else
+            call require_stream(scratch)
+        end if
+        unit = -1
+        if (scratch%handle() /= -1) call scratch%release_unit(unit)
+        if ((unit /= -1) .neqv. (slots == 0 .and. expected == 1)) error stop "Unexpected tensor spill"
+        call sort_transition_angular_coefficients(counts,unit,output,total,4,5,groups)
+        if (unit /= -1) close(unit)
+        if (total /= expected .or. groups /= expected) error stop "Wrong emission count"
+        call output%release_unit(unit)
+        call require_stream(output)
+        if (expected == 1) then
+            read(unit,pos=1) header,rows,bits
+            if (header(4) /= merge(3*radix+3,2*radix+1,right == 2)) error stop "Tensor label"
+            if (any(rows /= [6,7]) .or. bits /= transfer(value,0_int64)) error stop "Tensor payload"
+        end if
+        close(unit)
+    end subroutine
+
+    subroutine check_denied_scatter()
+        type(transition_block_counts) :: counts
+        type(stream_writer) :: output,scratch
+        integer :: groups
+        integer(int64) :: total
+
+        call output%open_scratch()
+        call begin_transition_block(counts,output,1)
+        call emit_transition_pair(counts,scratch,1,1,[keys(1)],[1.0_real64])
+        call require_stream(scratch)
+        groups = -1
+        call sort_transition_angular_coefficients(counts,-1,output,total,1,1,groups,scatter_limit=15_int64)
+        if (output%error%code == 0 .or. groups /= 0 .or. total /= 1) error stop "Wrong denied scatter counts"
+    end subroutine
+
     subroutine check(labels,terms_per_pair,slots,spilled)
         integer, contiguous, intent(in) :: labels(:)
         integer, optional, intent(in) :: terms_per_pair,slots,spilled

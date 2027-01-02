@@ -184,13 +184,27 @@ add_test(NAME transition_bessel COMMAND test.transition_bessel)
 add_executable(test.transition_directory transition_directory.f90)
 target_link_libraries_Fortran(test.transition_directory PRIVATE transition_common core relatom_base)
 add_test(NAME transition_directory COMMAND test.transition_directory)
-foreach(case IN ITEMS interior partition count digest)
+foreach(case IN ITEMS interior partition count digest empty excess csfs decreasing truncated)
     add_test(NAME transition_directory_bad_${case} COMMAND test.transition_directory ${case})
 endforeach()
 set_tests_properties(transition_directory_bad_interior PROPERTIES PASS_REGULAR_EXPRESSION "Mixing block J mismatch")
 set_tests_properties(transition_directory_bad_partition PROPERTIES PASS_REGULAR_EXPRESSION "Invalid mixing block partition")
 set_tests_properties(transition_directory_bad_count transition_directory_bad_digest PROPERTIES
     PASS_REGULAR_EXPRESSION "Mixing dimensions or digest")
+
+set_tests_properties(transition_directory_bad_empty transition_directory_bad_excess PROPERTIES
+    PASS_REGULAR_EXPRESSION "Invalid transition block count")
+set_tests_properties(transition_directory_bad_csfs PROPERTIES PASS_REGULAR_EXPRESSION "Invalid transition CSF count")
+set_tests_properties(transition_directory_bad_decreasing PROPERTIES PASS_REGULAR_EXPRESSION "Invalid mixing block partition")
+set_tests_properties(transition_directory_bad_truncated PROPERTIES PASS_REGULAR_EXPRESSION "Invalid mixing block directory")
+
+add_executable(test.transition_boundaries transition_boundaries.f90)
+target_link_libraries_Fortran(test.transition_boundaries PRIVATE transition_common core relatom_base)
+foreach(case IN ITEMS capacity zero staging seal)
+    add_test(NAME transition_boundary_${case} COMMAND test.transition_boundaries ${case})
+endforeach()
+set_tests_properties(transition_boundary_zero PROPERTIES TIMEOUT 5
+    PASS_REGULAR_EXPRESSION "Uninitialized transition angular workspace")
 
 add_executable(test.transition_sort transition_sort.f90)
 target_link_libraries_Fortran(test.transition_sort PRIVATE transition_common core relatom_base)

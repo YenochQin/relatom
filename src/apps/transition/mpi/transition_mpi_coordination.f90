@@ -47,6 +47,7 @@ contains
         if (.not.advice%job_ready) then
             write(error_unit,'(*(g0))') stage," rank=",mpi_rank," code=",code," mandatory_B=",mandatory, &
                 " deficit_B=",advice%deficit," source=",trim(advice%source)
+            flush(error_unit)
             call discard_staging()
             ready = .false.
             call agree_stage(ready)

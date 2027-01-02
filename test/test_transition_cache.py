@@ -43,6 +43,24 @@ def directories(raw: bytes) -> list[tuple[int, int, list[tuple[int, int]]]]:
     return blocks
 
 
+def forbidden_group(raw: bytes) -> bytes:
+    """Insert one otherwise valid group in the Ni J=0 to J=0 E2 block."""
+    orbitals, ni, _, op, _, _, rank = struct.unpack_from("<7i", raw, 20)
+    side = 192 + 16 * orbitals
+    bra = struct.unpack_from("<3i", raw, side)
+    ket = struct.unpack_from("<3i", raw, side + 12 * ni)
+    row = max(rank, 0) + 1
+    assert op == 2 and bra[0] == ket[0] == 1 and bra[2] >= row and ket[2] >= 1
+    blocks = directories(raw)
+    start, end, entries = blocks[0]
+    assert not entries
+    donor = next(groups[0][0] for _, _, groups in blocks if groups)
+    label, = struct.unpack_from("<i", raw, donor)
+    group = struct.pack("<4id", label, 1, row, 1, 1.0)
+    body = replace_i32(raw[:end], start + 8, 1) + group + raw[end:-16]
+    return body + struct.pack("<q8s", len(body), b"TRN-DONE")
+
+
 def corruptions(raw: bytes) -> Iterator[tuple[str, bytes]]:
     """Use a correct footer even for structural changes to the payload."""
     for field, offset in (
@@ -161,6 +179,10 @@ def regression(work: Path, binary: Path, reader: Path, launcher: list[str]) -> N
 
     shard = files[-1]
     raw = shard.read_bytes()
+    peers = {p: p.stat().st_mtime_ns for p in m1_files + files[:-1]}
+    shard.write_bytes(forbidden_group(raw))
+    assert run("M1,E2", 2 * ranks - 1, rebuilds=1) == original
+    assert shard.read_bytes() == raw and all(p.stat().st_mtime_ns == stamp for p, stamp in peers.items())
     shard.unlink()
     assert run("M1,E2", 2 * ranks - 1, save=False) == original
     assert not shard.exists()

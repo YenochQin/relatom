@@ -211,6 +211,7 @@ contains
 
     subroutine seal_cache(output, unit, header)
         use input_error_handling, only: track_staging
+        use transition_coordination, only: close_transition_reader
         type(stream_writer), intent(inout) :: output
         integer, intent(out) :: unit
         character(*), intent(in) :: header
@@ -228,12 +229,16 @@ contains
         if (len(staging) > 0) then
             call track_staging(unit,staging,status)
             if (status /= 0) then
+                call close_transition_reader(unit)
                 call output%fail("Track sealed cache",staging,status)
                 return
             end if
         end if
         call check_envelope(unit,header,limit,ok)
-        if (.not.ok .or. bytes /= limit) call output%fail("Reopen transition cache","Invalid TRN--ANG header or trailer")
+        if (.not.ok .or. bytes /= limit) then
+            call close_transition_reader(unit)
+            call output%fail("Reopen transition cache","Invalid TRN--ANG header or trailer")
+        end if
     end subroutine seal_cache
 
     subroutine read_angular_block(run, bra, ket, process_layout)

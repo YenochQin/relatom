@@ -49,6 +49,7 @@ contains
         real(real64), contiguous, intent(in) :: coefficients(:)
         integer :: n, j, a, b
 
+        if (scratch%error%code /= 0) return
         n = size(labels)
         if (n < 1 .or. n > orbital_count .or. size(coefficients) /= n .or. min(bra,ket) < 1) then
             call scratch%fail("Emit transition pair","Invalid pair identity or length")
@@ -95,6 +96,8 @@ contains
         ! Consume this block's histogram without copying it or scanning the file.
         call move_alloc(counts%groups,groups)
         total = counts%total
+        ! Zero until the prefix pass. A later allocation failure retains the counted groups.
+        group_count = 0
         if (present(zero_labels)) zero_labels = counts%skipped
         if (total > huge(0)) call reject("Block exceeds transition offset capacity")
         if (present(scatter_limit)) then
@@ -109,7 +112,6 @@ contains
 
         ! Turn counts into disjoint, zero-based half-open ranges.
         prefix = 0
-        group_count = 0
         do a = 1, orbital_count
             do b = 1, orbital_count
                 associate (g => groups(b,a))

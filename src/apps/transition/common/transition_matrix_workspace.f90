@@ -8,7 +8,7 @@ module transition_matrix_workspace
 
     ! Module state
     integer :: transition_multipole_rank, transition_multipole_type
-    integer :: transition_coefficient_capacity
+    integer :: transition_coefficient_capacity = 0
     real(real64), allocatable :: transition_angular_coefficients(:)
     integer, allocatable :: transition_bra_csf_indices(:), transition_ket_csf_indices(:)
     integer :: transition_integral_count

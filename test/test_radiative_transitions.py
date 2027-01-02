@@ -682,6 +682,11 @@ def nickel(work: Path, binary: Path, launcher: list[str]) -> None:
         close(line.strength, element**2)
         if signed:
             close(line.element, element)
+    # The last TOML assignment must survive exact record boundaries without a newline.
+    prefix, assignment = transition_config(state, state, "M1", "E2").rstrip().rsplit("\n", 1)
+    for width in (256, 512, 768):
+        execute(binary, work, prefix + "\n" + assignment.rjust(width), launcher, native=True)
+        assert read_report(report, signed) == lines
     # Reject invalid ranks before computation, then preserve order and remove duplicates.
     for invalid in ("E0", "M0", "E10"):
         execute(binary, work, transition_config(state, state, "M1", invalid), launcher,

@@ -5,7 +5,7 @@ module transition_coordination
     use input_error_handling, only: discard_staging, fail_file_io, forget_staging
     implicit none (type, external)
     private
-    public :: agree_transition, grant_transition, checkpoint, plan_generation, plan_contraction
+    public :: close_transition_reader, agree_transition, grant_transition, checkpoint, plan_generation, plan_contraction
 
     abstract interface
         subroutine agree_transition(success)
@@ -22,6 +22,21 @@ module transition_coordination
         end subroutine
     end interface
 contains
+    ! Disarm cleanup before CLOSE can recycle the unit. Preserve the original failure.
+    subroutine close_transition_reader(reader)
+        integer, intent(inout) :: reader
+        integer :: status
+
+        if (reader == -1) return
+        call forget_staging(reader)
+        close(reader,iostat=status)
+        reader = -1
+        if (status /= 0) then
+            write(error_unit,'(a,i0)') "Close failed during transition cleanup, iostat=",status
+            flush(error_unit)
+        end if
+    end subroutine close_transition_reader
+
     ! No rank may leave a recoverable boundary before peers have discarded
     ! their private staging paths. Published targets are no longer owned.
     subroutine checkpoint(stage, writer, agree, reader)
@@ -30,19 +45,11 @@ contains
         procedure(agree_transition), optional :: agree
         integer, optional, intent(inout) :: reader
         logical :: success
-        integer :: status
 
         success = writer%error%code == 0
         if (present(agree)) call agree(success)
         if (success) return
-        if (present(reader)) then
-            if (reader /= -1) then
-                call forget_staging(reader)
-                close(reader,iostat=status)
-                if (status /= 0) write(error_unit,'(a,i0)') "Close failed during transition cleanup, iostat=",status
-                reader = -1
-            end if
-        end if
+        if (present(reader)) call close_transition_reader(reader)
         call writer%abort()
         if (writer%error%code /= 0) then
             associate (err => writer%error)
@@ -110,6 +117,8 @@ contains
         integer :: groups
 
         if (.not.present(grant)) return
+        if (transition_coefficient_capacity < 1) &
+            call fail_file_io("Transition contraction",1,"Uninitialized transition angular workspace")
         capacity = transition_coefficient_capacity
         do while (capacity < maxval(run%angular%terms))
             capacity = 2*capacity

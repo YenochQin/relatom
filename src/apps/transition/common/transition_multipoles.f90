@@ -17,7 +17,7 @@ contains
     subroutine parse_requests(record, codes, n)
         character(*), intent(in) :: record
         integer, intent(out) :: codes(max_requests), n
-        integer :: first, last, rank, code, used
+        integer :: first, last, rank, code, used, parsed(max_requests)
 
         n = 0
         used = 0
@@ -36,12 +36,13 @@ contains
             if (rank == 0) return
             code = rank*(-1)**rank
             if (record(first:first) == "M") code = -code
-            if (.not.any(codes(:used) == code)) then
+            if (.not.any(parsed(:used) == code)) then
                 used = used + 1
-                codes(used) = code
+                parsed(used) = code
             end if
             first = first + 3
         end do
+        codes(:used) = parsed(:used)
         n = used
     end subroutine parse_requests
 

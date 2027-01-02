@@ -21,29 +21,27 @@ contains
     ! All ranks received the same ordered requests. Verify the directory decisions
     ! in that order before any rank probes its own cache.
     subroutine confirm_multipoles(selection)
-        use mpi_f08, only: mpi_allreduce, mpi_min, mpi_max, mpi_success, mpi_integer
+        use mpi_f08, only: mpi_allreduce, mpi_min, mpi_max, mpi_integer
         use mpi_io_errors, only: fail_input_io_mpi
         integer, intent(in) :: selection(:)
         integer :: lowest(size(selection)), highest(size(selection)), status
 
         call mpi_allreduce(selection,lowest,size(selection),mpi_integer,mpi_min,mpi_comm_world,status)
-        if (status /= mpi_success) call fail_input_io_mpi(status,0,"Transition selection minimum")
+        call check_mpi_status(status,"Transition selection minimum")
         call mpi_allreduce(selection,highest,size(selection),mpi_integer,mpi_max,mpi_comm_world,status)
-        if (status /= mpi_success) call fail_input_io_mpi(status,0,"Transition selection maximum")
-        if (any(lowest /= highest)) call fail_input_io_mpi(1,0,"Inconsistent transition selections")
+        call check_mpi_status(status,"Transition selection maximum")
+        if (any(lowest /= highest)) call fail_input_io_mpi(1,-1,"Inconsistent transition selections")
     end subroutine confirm_multipoles
 
     subroutine collect_angular_sort_counts(counts)
-        use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_success, mpi_sum
-        use mpi_io_errors, only: fail_input_io_mpi
+        use mpi_f08, only: mpi_comm_world, mpi_integer8, mpi_reduce, mpi_sum
 
         integer(int64), intent(inout) :: counts(:)
         integer(int64) :: global_counts(size(counts))
         integer :: reduction_status
 
         call mpi_reduce(counts, global_counts, size(counts), mpi_integer8, mpi_sum, 0, mpi_comm_world, reduction_status)
-        if (reduction_status /= mpi_success) call fail_input_io_mpi(reduction_status, 0, &
-            "transition angular sort summary reduction")
+        call check_mpi_status(reduction_status,"transition angular sort summary reduction")
         if (mpi_rank == 0) counts = global_counts
     end subroutine collect_angular_sort_counts
 

@@ -47,6 +47,7 @@ contains
         real(real64), intent(in) :: coefficients(:)
         integer :: n, needed, first, j, status
 
+        if (scratch%error%code /= 0) return
         n = size(labels)
         needed = 3*(1+n)
         if (.not.allocated(self%words) .and. needed <= self%capacity) then
@@ -68,7 +69,7 @@ contains
                 call scratch%append([bra,ket,n])
                 call scratch%append(labels)
                 call scratch%append(coefficients)
-                self%on_disk = pair
+                if (scratch%error%code == 0) self%on_disk = pair
                 return
             end if
         end if

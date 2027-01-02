@@ -1,5 +1,6 @@
 module transition_angular_generation
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int64, real64
+    use sort_transition_angular_coefficients_interface, only: transition_block_counts, emit_transition_pair
     use binary_stream_writer, only: stream_writer
     use transition_angular_cache, only: read_angular_block, cutoff, open_cache, begin_cache, seal_cache
     use transition_coordination, only: agree_transition, grant_transition, checkpoint, plan_generation
@@ -8,6 +9,7 @@ module transition_angular_generation
 
     ! Module interface
     private
+    public :: emit_tensor_pair
     public :: prepare_angular_coefficients, read_angular_block, sum_angular_sort_counts
 
     abstract interface
@@ -19,17 +21,44 @@ module transition_angular_generation
     end interface
 contains
 
+    ! Stage a complete CSF pair only after checking every active tensor value.
+    ! A transfer uses just the first value. Equal occupations use orbital order.
+    subroutine emit_tensor_pair(counts,scratch,initial,final,bra,ket,left,right,values)
+        use ieee_arithmetic, only: ieee_is_finite
+        use grasp_parameters, only: orbital_index_radix, max_orbitals
+        use orbital_csf_basis, only: orbital_count
+        type(transition_block_counts), intent(inout) :: counts
+        type(stream_writer), intent(inout) :: scratch
+        integer, intent(in) :: initial,final,bra,ket,left,right
+        real(real64), intent(in) :: values(orbital_count)
+        integer :: labels(max_orbitals),n,j
+        real(real64) :: terms(max_orbitals)
+        character(128) :: message
+
+        n = 0
+        do j = 1,merge(orbital_count,1,left == right)
+            if (.not.ieee_is_finite(values(j))) then
+                write(message,'(a,i0,a,i0,a,i0,a,i0)') "Blocks ",initial," -> ",final,", rows ",bra," -> ",ket
+                call scratch%fail("Non-finite transition angular coefficient",trim(message))
+                return
+            end if
+            if (abs(values(j)) <= cutoff) cycle
+            n = n+1
+            labels(n) = merge(j*orbital_index_radix+j,left*orbital_index_radix+right,left == right)
+            terms(n) = values(j)
+        end do
+        if (n > 0) call emit_transition_pair(counts,scratch,bra,ket,labels(:n),terms(:n))
+    end subroutine emit_tensor_pair
+
     ! On a cache miss, generate angular records for every ordered block pair.
     ! Each MPI rank takes a cyclic subset of initial CSFs and pairs them with all final CSFs of that block.
     subroutine prepare_angular_coefficients(op, blocks, name, run, process_layout, reduce_angular_counts, agree, grant)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: output_unit
-        use, intrinsic :: iso_fortran_env, only: real64
         use csf_progress, only: csf_progress_reporter
-        use grasp_parameters,   only: orbital_index_radix, max_orbitals
+        use grasp_parameters, only: max_orbitals
         use transition_basis_blocks, only: block_directory, multipole_run
         use transition_multipoles, only: multipole
-        use orbital_csf_basis, only: orbital_count
         ! Procedure interfaces
         use calculation_input_defaults, only: angular_output_dump_flag
         use biorthogonal_state_files, only: report_cache_hits
@@ -37,8 +66,8 @@ contains
         use one_electron_tensor_coefficients, only: calculate_one_electron_tensor_coefficients
 
         ! Procedure interfaces
-        use sort_transition_angular_coefficients_interface, only: transition_block_counts, begin_transition_block, &
-            emit_transition_pair, sort_transition_angular_coefficients
+        use sort_transition_angular_coefficients_interface, only: begin_transition_block, &
+            sort_transition_angular_coefficients
         implicit none (type, external)
 
         ! Arguments
@@ -131,58 +160,24 @@ contains
 
         subroutine generate_block()
             type(csf_progress_reporter) :: progress
-            integer :: bra_csf_index, ket_csf_index, record_coefficient_count, orbital_index, ket_orbital_index
-            integer, allocatable :: record_integral_labels(:)
-            real(real64), allocatable :: record_angular_coefficients(:)
+            integer :: bra_csf_index, ket_csf_index, orbital_index, ket_orbital_index
             real(real64) :: shell_coefficients(max_orbitals)
 
             associate (bra => blocks%initial(initial_block_index), ket => blocks%final(final_block_index))
-                ! Buffer the orbital-pair contributions above the cutoff for one CSF pair at a time.
-                allocate(record_integral_labels(orbital_count),record_angular_coefficients(orbital_count),stat=storage_status)
-                if (storage_status /= 0) then
-                    call output%fail("Allocate transition scratch","Insufficient memory",storage_status)
-                    return
-                end if
-
                 do bra_csf_index = bra%first + max(0,process_rank),bra%last, process_count
                     if (process_rank <= 0) call progress%report(phase, initial_block_index, &
                         bra_csf_index - bra%first + 1, bra%csfs, &
                         distributed=present(process_layout), final_block_index=final_block_index)
                     do ket_csf_index = ket%first, ket%last
-                        record_coefficient_count = 0
-
-                        call calculate_one_electron_tensor_coefficients(op%rank,op%parity, &
-                            bra_csf_index,ket_csf_index, &
-                            & orbital_index,ket_orbital_index, &
-                            & shell_coefficients)
-                        if (orbital_index /= 0) then
-                            if (orbital_index == ket_orbital_index) then
-                                do orbital_index = 1, orbital_count
-                                    if (abs(shell_coefficients(orbital_index)) <= cutoff) cycle
-                                    record_coefficient_count = record_coefficient_count + 1
-                                    record_integral_labels(record_coefficient_count) = orbital_index*orbital_index_radix + &
-                                        orbital_index
-                                    record_angular_coefficients(record_coefficient_count) = shell_coefficients(orbital_index)
-                                end do
-                            else
-                                if (abs(shell_coefficients(1)) > cutoff) then
-                                    record_coefficient_count = record_coefficient_count + 1
-                                    record_integral_labels(record_coefficient_count) = orbital_index*orbital_index_radix + &
-                                        ket_orbital_index
-                                    record_angular_coefficients(record_coefficient_count) = shell_coefficients(1)
-                                end if
-                            end if
-                        end if
-                        if (record_coefficient_count <= 0) cycle
-                        ! Store one-based indices relative to each side's current block.
-                        call emit_transition_pair(counts,scratch,bra_csf_index-bra%first+1, &
-                            ket_csf_index-ket%first+1,record_integral_labels(:record_coefficient_count), &
-                            record_angular_coefficients(:record_coefficient_count))
+                        call calculate_one_electron_tensor_coefficients(op%rank,op%parity,bra_csf_index,ket_csf_index, &
+                            orbital_index,ket_orbital_index,shell_coefficients)
+                        if (orbital_index == 0) cycle
+                        call emit_tensor_pair(counts,scratch,initial_block_index,final_block_index, &
+                            bra_csf_index-bra%first+1,ket_csf_index-ket%first+1,orbital_index,ket_orbital_index,shell_coefficients)
                         call check_scratch()
                         if (output%error%code /= 0) return
                     end do
                 end do
-                deallocate(record_integral_labels,record_angular_coefficients)
             end associate
         end subroutine generate_block
 
