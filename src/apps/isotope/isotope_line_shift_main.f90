@@ -1,6 +1,8 @@
 ! Combine two ISOTOPE state reports and nuclear data into a line isotope shift.
 program isotope_line_shift_main
     use application_config, only: load_config, cfg_text, cfg_flag, cfg_real, cfg_item, cfg_source
+    use atomic_unit_conversions, only: mhz_per_ghz
+    use fermi_nucleus, only: surface_thickness, surface_diffuseness_from_thickness
     use terminal_output, only: startup_rule
     use run_report, only: terminal_report, stage_input, stage_configurations, stage_output
     ! Module dependencies
@@ -43,8 +45,15 @@ program isotope_line_shift_main
     real(real64) :: line_f0, line_f2, line_f4, line_f6, reference_f0, reference_f2, moment_linearity_per_mille
     real(real64) :: reference_linear_field_factor, reference_quadratic_field_factor, corrected_linearity_per_mille
 
-    real(real64), parameter :: hartree_to_wavenumber_cm = 219474.63136320_real64   ! CODATA 2018
-    real(real64), parameter :: mev_to_ghz = 241.798926_real64
+    ! Historical line-report conventions. Keep these rounded values and the direction of each conversion.
+    real(real64), parameter :: legacy_hartree_to_cm = 219474.63136320_real64   ! CODATA 2018
+    real(real64), parameter :: legacy_mev_to_ghz = 241.798926_real64
+    real(real64), parameter :: legacy_mass_ratio = 1822.888485_real64
+    real(real64), parameter :: legacy_contact_ghz = 4.9210908105e-3_real64
+    real(real64), parameter :: legacy_contact_mhz = 4.9210908105_real64
+    real(real64), parameter :: legacy_cm_to_ghz = 29.9792458_real64
+    real(real64), parameter :: legacy_cm_to_mhz = 29979.2458_real64
+    real(real64), parameter :: legacy_cm_to_mev = 0.12398419739_real64
     real(real64) :: ordered_inverse_mass_difference, ordered_delta_r2_fm2
     real(real64) :: nuclear_charge
 
@@ -240,22 +249,8 @@ program isotope_line_shift_main
         first_quadratic_field_factors(:first_state_level_count) = first_field_data(6,:first_state_level_count)
         second_quadratic_field_factors(:second_state_level_count) = second_field_data(6,:second_state_level_count)
     else
-        if(output_unit_name=="GHz") then
-            first_field_data(1,:first_state_level_count) = first_field_data(1,:first_state_level_count)*nuclear_charge* &
-                4.9210908105e-3_real64
-            second_field_data(1,:second_state_level_count) = second_field_data(1,:second_state_level_count)*nuclear_charge* &
-                4.9210908105e-3_real64
-        else if(output_unit_name=="MHz") then
-            first_field_data(1,:first_state_level_count) = first_field_data(1,:first_state_level_count)*nuclear_charge* &
-                4.9210908105_real64
-            second_field_data(1,:second_state_level_count) = second_field_data(1,:second_state_level_count)*nuclear_charge* &
-                4.9210908105_real64
-        else if(output_unit_name=="meV") then
-            first_field_data(1,:first_state_level_count) = first_field_data(1,:first_state_level_count)*nuclear_charge* &
-                4.9210908105e-3_real64/mev_to_ghz
-            second_field_data(1,:second_state_level_count) = second_field_data(1,:second_state_level_count)*nuclear_charge* &
-                4.9210908105e-3_real64/mev_to_ghz
-        end if
+        call scale_contact_density(first_field_data(1,:first_state_level_count), nuclear_charge, output_unit_name)
+        call scale_contact_density(second_field_data(1,:second_state_level_count), nuclear_charge, output_unit_name)
         first_linear_field_factors(:first_state_level_count) = first_field_data(1,:first_state_level_count)
         second_linear_field_factors(:second_state_level_count) = second_field_data(1,:second_state_level_count)
         first_quadratic_field_factors(:first_state_level_count) = 0.0_real64
@@ -312,7 +307,7 @@ program isotope_line_shift_main
         write(isotope_shift_output_unit,*) "LINE MASS SHIFT PARAMETERS"
         write(isotope_shift_output_unit,*)
         if(output_unit_name=="GHz") then
-            nms_scaling_factor = 29.9792458_real64/1822.888485_real64
+            nms_scaling_factor = legacy_cm_to_ghz/legacy_mass_ratio
             if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_ghz)
             else
@@ -320,7 +315,7 @@ program isotope_line_shift_main
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="MHz") then
-            nms_scaling_factor = 29979.2458_real64/1822.888485_real64
+            nms_scaling_factor = legacy_cm_to_mhz/legacy_mass_ratio
             if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_mhz)
             else
@@ -328,7 +323,7 @@ program isotope_line_shift_main
                     lower_level_heading(1:max_label_length+8)
             end if
         else if(output_unit_name=="meV") then
-            nms_scaling_factor = 0.12398419739_real64/1822.888485_real64
+            nms_scaling_factor = legacy_cm_to_mev/legacy_mass_ratio
             if(.not.use_lsj_labels) then
                 write(isotope_shift_output_unit,mass_heading_mev)
             else
@@ -354,8 +349,8 @@ program isotope_line_shift_main
                     end if
                 end do
                 if(first_energies_hartree(first_level_index)>second_energies_hartree(second_level_index)) then
-                    line_wavenumber_cm = (first_energies_hartree(first_level_index)- &
-                        second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(first_energies_hartree(first_level_index), &
+                        second_energies_hartree(second_level_index))
                     scaling_law_nms = -1.0_real64*line_wavenumber_cm*nms_scaling_factor
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
                         if(.not.use_lsj_labels) then
@@ -395,8 +390,8 @@ program isotope_line_shift_main
                         end if
                     end if
                 else
-                    line_wavenumber_cm = (second_energies_hartree(second_level_index)- &
-                        first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(second_energies_hartree(second_level_index), &
+                        first_energies_hartree(first_level_index))
                     scaling_law_nms = -1.0_real64*line_wavenumber_cm*nms_scaling_factor
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
                         if(.not.use_lsj_labels) then
@@ -481,8 +476,8 @@ program isotope_line_shift_main
                     end if
                 end do
                 if(first_energies_hartree(first_level_index)>second_energies_hartree(second_level_index)) then
-                    line_wavenumber_cm = (first_energies_hartree(first_level_index)- &
-                        second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(first_energies_hartree(first_level_index), &
+                        second_energies_hartree(second_level_index))
                     line_f0 = first_field_data(1,first_level_index)-second_field_data(1,second_level_index)
                     line_f2 = first_field_data(2,first_level_index)-second_field_data(2,second_level_index)
                     line_f4 = first_field_data(3,first_level_index)-second_field_data(3,second_level_index)
@@ -526,8 +521,8 @@ program isotope_line_shift_main
                         end if
                     end if
                 else
-                    line_wavenumber_cm = (second_energies_hartree(second_level_index)- &
-                        first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(second_energies_hartree(second_level_index), &
+                        first_energies_hartree(first_level_index))
                     line_f0 = second_field_data(1,second_level_index)-first_field_data(1,first_level_index)
                     line_f2 = second_field_data(2,second_level_index)-first_field_data(2,first_level_index)
                     line_f4 = second_field_data(3,second_level_index)-first_field_data(3,first_level_index)
@@ -616,8 +611,8 @@ program isotope_line_shift_main
                     end if
                 end do
                 if(first_energies_hartree(first_level_index)>second_energies_hartree(second_level_index)) then
-                    line_wavenumber_cm = (first_energies_hartree(first_level_index)- &
-                        second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(first_energies_hartree(first_level_index), &
+                        second_energies_hartree(second_level_index))
                     line_f0 = first_field_data(1,first_level_index)-second_field_data(1,second_level_index)
                     line_f2 = first_field_data(2,first_level_index)-second_field_data(2,second_level_index)
                     line_f4 = first_field_data(3,first_level_index)-second_field_data(3,second_level_index)
@@ -663,8 +658,8 @@ program isotope_line_shift_main
                         end if
                     end if
                 else
-                    line_wavenumber_cm = (second_energies_hartree(second_level_index)- &
-                        first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(second_energies_hartree(second_level_index), &
+                        first_energies_hartree(first_level_index))
                     line_f0 = second_field_data(1,second_level_index)-first_field_data(1,first_level_index)
                     line_f2 = second_field_data(2,second_level_index)-first_field_data(2,first_level_index)
                     line_f4 = second_field_data(3,second_level_index)-first_field_data(3,first_level_index)
@@ -779,8 +774,8 @@ program isotope_line_shift_main
                 end if
                 line_isotope_shift = line_mass_shift + line_field_shift
                 if(first_energies_hartree(first_level_index)>second_energies_hartree(second_level_index)) then
-                    line_wavenumber_cm = (first_energies_hartree(first_level_index)- &
-                        second_energies_hartree(second_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(first_energies_hartree(first_level_index), &
+                        second_energies_hartree(second_level_index))
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
                         if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) first_level_numbers(first_level_index), &
@@ -809,8 +804,8 @@ program isotope_line_shift_main
                         end if
                     end if
                 else
-                    line_wavenumber_cm = (second_energies_hartree(second_level_index)- &
-                        first_energies_hartree(first_level_index))*hartree_to_wavenumber_cm
+                    line_wavenumber_cm = line_wavenumber(second_energies_hartree(second_level_index), &
+                        first_energies_hartree(first_level_index))
                     if(first_state_name==second_state_name.and.second_level_index>first_level_index) then
                         if(.not.use_lsj_labels) then
                             write(isotope_shift_output_unit,shift_row_format) second_level_numbers(second_level_index), &
@@ -848,6 +843,28 @@ program isotope_line_shift_main
     call report%output("Line shifts", line_shift_report_path)
     call finish_run_timer (start_clock_count)
 contains
+    pure real(real64) function line_wavenumber(upper, lower)
+        real(real64), intent(in) :: upper, lower
+
+        line_wavenumber = (upper-lower)*legacy_hartree_to_cm
+    end function
+
+    ! The unfitted contact term retains the historical scales and meV division.
+    pure subroutine scale_contact_density(density, charge, unit)
+        real(real64), intent(inout) :: density(:)
+        real(real64), intent(in) :: charge
+        character(*), intent(in) :: unit
+
+        select case (unit)
+        case ("GHz")
+            density = density*charge*legacy_contact_ghz
+        case ("MHz")
+            density = density*charge*legacy_contact_mhz
+        case ("meV")
+            density = density*charge*legacy_contact_ghz/legacy_mev_to_ghz
+        end select
+    end subroutine
+
 
     subroutine input_failure(message)
         character(*), intent(in) :: message
@@ -912,7 +929,7 @@ contains
         fermi_skin_thickness_fm = 0.0_real64
         if (finite_nucleus) then
             fermi_half_density_radius_fm = reference_nucleus%fermi_half_density_radius_fm
-            fermi_skin_thickness_fm = reference_nucleus%fermi_diffuseness_fm*4.0_real64*log(3.0_real64)
+            fermi_skin_thickness_fm = surface_thickness(reference_nucleus%fermi_diffuseness_fm)
             call fermi_nuclear_distribution(fermi_half_density_radius_fm, fermi_skin_thickness_fm, &
                 0.0_real64, 0.0_real64, 0.0_real64, 1, reference_radial_moments)
         end if
@@ -1033,9 +1050,9 @@ contains
         case ("GHz")
             ghz_to_output = 1.0_real64
         case ("MHz")
-            ghz_to_output = 1000.0_real64
+            ghz_to_output = mhz_per_ghz
         case ("meV")
-            ghz_to_output = 1.0_real64/mev_to_ghz
+            ghz_to_output = 1.0_real64/legacy_mev_to_ghz
         case default
             call input_failure("unsupported output unit "//trim(output_unit_name))
         end select
@@ -1129,7 +1146,7 @@ contains
         call read_report_values(record,report_path,parameter_name,mass_terms_ghz_u)
         select case (adjustl(record(81:)))
         case ("(MHz u)")
-            mass_terms_ghz_u = mass_terms_ghz_u/1000.0_real64
+            mass_terms_ghz_u = mass_terms_ghz_u/mhz_per_ghz
         case ("(GHz u)")
         ! Already in GHz u.
         case default
@@ -1149,8 +1166,8 @@ contains
             hexadecapole_deformation
         real(real64) :: max_radius_fm, radial_step_fm, polar_step, computed_rms_radius_fm, input_radius_fm, rms_error_fm
 
-        ! Local constants
-        real(real64), parameter :: pi = 3.14159265359_real64
+        ! Keep the B0 nuclear-moment value separate from the full-precision pi.
+        real(real64), parameter :: legacy_moment_pi = 3.14159265359_real64
 
         ! Local declarations
         real(real64) :: weight_increment, radial_weight_integral, polar_increment, polar_integral
@@ -1159,7 +1176,7 @@ contains
         real(real64) :: deformed_radii_fm(0:2000), polar_angles(0:2000)
         real(real64), allocatable :: radii_fm(:), radial_density(:)
 
-        diffuseness_fm = skin_thickness_fm/(4.0_real64*log(3.0_real64))
+        diffuseness_fm = surface_diffuseness_from_thickness(skin_thickness_fm)
 
         max_radius_fm = 100.0_real64
         radial_step_fm = 0.01_real64
@@ -1178,7 +1195,8 @@ contains
             do radial_index=0, radial_interval_count
                 radii_fm(radial_index) = radial_step_fm*radial_index
                 if(abs(quadrupole_deformation)<0.001_real64.and.abs(hexadecapole_deformation)<0.001_real64) then
-                    radial_density(radial_index) = 4.0_real64*pi*(1.0_real64 + fermi_omega*radii_fm(radial_index)**2.0_real64/ &
+                    radial_density(radial_index) = 4.0_real64*legacy_moment_pi*(1.0_real64 + &
+                        fermi_omega*radii_fm(radial_index)**2.0_real64/ &
                         half_density_radius_fm**2.0_real64)/(1.0_real64+exp((radii_fm(radial_index)-half_density_radius_fm)/ &
                         diffuseness_fm))
                 end if
@@ -1186,13 +1204,13 @@ contains
 
             if(abs(quadrupole_deformation) > 0.0_real64.or.abs(hexadecapole_deformation) > 0.0_real64) then
                 polar_interval_count = 360
-                polar_step = pi/360.0_real64
+                polar_step = legacy_moment_pi/360.0_real64
                 do polar_index=0, polar_interval_count, 1
-                    polar_angles(polar_index) = polar_index*pi/360.0_real64
+                    polar_angles(polar_index) = polar_index*legacy_moment_pi/360.0_real64
                     deformed_radii_fm(polar_index) = half_density_radius_fm*(1.0_real64 + quadrupole_deformation* &
-                        sqrt(5.0_real64/(16.0_real64*pi))*(3.0_real64*(cos(polar_angles(polar_index)))**2.0_real64 - &
+                        sqrt(5.0_real64/(16.0_real64*legacy_moment_pi))*(3.0_real64*(cos(polar_angles(polar_index)))**2.0_real64 - &
                         & 1.0_real64) &
-                        + hexadecapole_deformation*3.0_real64/(16.0_real64*sqrt(pi))* &
+                        + hexadecapole_deformation*3.0_real64/(16.0_real64*sqrt(legacy_moment_pi))* &
                             (35.0_real64*(cos(polar_angles(polar_index)))**4.0_real64 - &
                         30.0_real64*(cos(polar_angles(polar_index)))**2.0_real64 + 3.0_real64))
                 end do
@@ -1213,7 +1231,7 @@ contains
                                 diffuseness_fm))*sin(polar_angles(polar_panel_index+1)))
                         polar_integral = polar_integral + polar_increment
                     end do
-                    radial_density(radial_index) = 2.0_real64*pi*polar_integral
+                    radial_density(radial_index) = 2.0_real64*legacy_moment_pi*polar_integral
                 end do
             end if
 

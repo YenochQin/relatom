@@ -11,8 +11,10 @@ contains
         & large_component, small_component, last_radial_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use coulomb_parameters, only: nuclear_coupling, coulomb_exponent
         use grasp_parameters, only: max_radial_points
-        use atomic_calculation_state ,          only: speed_of_light_au, working_tolerance
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: working_tolerance
         use radial_grid_state, only: radial_grid, radial_point_count
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         implicit none (type, external)
@@ -36,15 +38,15 @@ contains
         if (principal_n <= 0) error stop "Dirac orbital: invalid principal quantum number"
         if (kappa == 0 .or. kappa >= principal_n .or. kappa < -principal_n) error stop "Dirac orbital: invalid kappa"
         if (.not. ieee_is_finite(effective_nuclear_charge) .or. effective_nuclear_charge <= 0.0_real64 .or. &
-            effective_nuclear_charge > speed_of_light_au) error stop "Dirac orbital: invalid effective charge"
+            effective_nuclear_charge > relativity%speed_of_light_au) error stop "Dirac orbital: invalid effective charge"
         if (radial_point_count < 2 .or. radial_point_count > max_radial_points) error stop "Dirac orbital: invalid grid size"
 
         n = real(principal_n, real64)
         k = real(kappa, real64)
         order = principal_n - abs(kappa)
         t = real(order, real64)
-        alpha_z = effective_nuclear_charge/speed_of_light_au
-        gamma = sqrt(k*k - alpha_z**2)
+        alpha_z = nuclear_coupling(effective_nuclear_charge, relativity)
+        gamma = coulomb_exponent(k*k, alpha_z**2)
         b = 2.0_real64*gamma + 1.0_real64
         effective_n = sqrt((gamma+t)**2 + alpha_z**2)
         energy_ratio = (gamma+t)/effective_n

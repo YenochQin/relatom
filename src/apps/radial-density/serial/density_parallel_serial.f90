@@ -12,6 +12,10 @@ module density_parallel
     integer :: mpi_rank = 0, mpi_process_count = 1
     integer(int64), private :: start_clock_count
 contains
+    subroutine verify_relativity()
+        ! No other ranks to compare in a serial calculation.
+    end subroutine
+
     subroutine parallel_start
         use application_config, only: load_config
         call load_config("radial-density")

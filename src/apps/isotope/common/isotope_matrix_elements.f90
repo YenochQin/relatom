@@ -4,6 +4,7 @@ module isotope_matrix_elements
     use grasp_parameters, only: max_orbitals
     use numeric_constants, only: matrix_element_screening_cutoff => property_cutoff
     use orbital_csf_basis, only: orbital_count, orbital_kappa
+    use isotope_radial_factors, only: isotope_factors, prepare_isotope_factors
     use field_shift_radial_integral_interface, only: field_shift_radial_integral
     use weighted_radial_overlap, only: integrate_weighted_radial_overlap
     use field_shift_radial_integral_vector_interface, only: field_shift_radial_integral_vector
@@ -34,31 +35,32 @@ module isotope_matrix_elements
     public :: tabulate, local_one_body, local_sms
 contains
     subroutine tabulate(terms)
+        use radial_wavefunctions, only: orbitals => current_radial_orbitals
         type(isotope_terms), intent(inout) :: terms
         integer :: bra,ket
         real(real64) :: angular
+        type(isotope_factors) :: factors
+
+        if (orbital_count == 0) return
+        call prepare_isotope_factors(factors,maxval(orbitals%last_grid_index(:orbital_count)), &
+            merge(terms%points,0,terms%higher))
 
         do bra = 1,orbital_count
             do ket = 1,orbital_count
                 if (orbital_kappa(bra)==orbital_kappa(ket)) then
-                    terms%contact(bra,ket) = &
-                        & field_shift_radial_integral(bra,ket)
-                    if(terms%higher) then
-                        call field_shift_radial_integral_vector(bra,ket, &
-                            & terms%density, &
-                            & terms%points)
+                    terms%contact(bra,ket) = field_shift_radial_integral(bra,ket,factors%density_area)
+                    if (terms%higher) then
+                        call field_shift_radial_integral_vector(bra,ket,terms%density,terms%points,factors%density_area)
                     end if
-                    call normal_mass_shift_radial_integral(bra,ket, &
-                        & terms%nms(bra,ket), &
-                        & terms%leading(bra,ket))
+                    call normal_mass_shift_radial_integral(bra,ket,terms%nms(bra,ket),terms%leading(bra,ket),factors%mass)
                     terms%radius(bra,ket) = &
                         & integrate_weighted_radial_overlap(bra,ket,1)
                     terms%square(bra,ket) = &
                         & integrate_weighted_radial_overlap(bra,ket,2)
                     terms%inverse(bra,ket) = &
-                        & integrate_weighted_radial_overlap(bra,ket,-1)
+                        & integrate_weighted_radial_overlap(bra,ket,-1,factors%powers(:,-1))
                     terms%inverse_square(bra,ket) = &
-                        & integrate_weighted_radial_overlap(bra,ket,-2)
+                        & integrate_weighted_radial_overlap(bra,ket,-2,factors%powers(:,-2))
                 else
                     terms%contact(bra,ket) = 0.0_real64
                     terms%density(bra,ket,:) = 0.0_real64

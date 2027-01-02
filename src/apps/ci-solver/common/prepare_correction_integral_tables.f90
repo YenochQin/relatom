@@ -1,5 +1,6 @@
 ! One lifetime per pass, shared by every symmetry block.
 module prepare_correction_integral_tables_interface
+    use radial_grid_factors, only: release_radial_grid_factors
     implicit none (type, external)
     private
     public :: reset_ci_tables, prepare_ci_contraction, release_ci_tables
@@ -14,6 +15,7 @@ contains
             vacuum_polarization_integral_capacity
 
         ! Reset before any pretabulation or future restore, never at block entry.
+        call release_radial_grid_factors()
         call release_breit_tables()
         call clear_one_body_tables()
         local_counts = 0
@@ -34,6 +36,7 @@ contains
     subroutine prepare_ci_contraction()
         use breit_integral_tables, only: reset_breit_workspace
 
+        call release_radial_grid_factors()
         call reset_breit_workspace()
         call build_target_polarization()
     end subroutine
@@ -69,7 +72,9 @@ contains
         use distributed_slater_integrals, only: local_slater_integral_indices, local_slater_integral_values
         use breit_integral_tables, only: release_breit_tables
 
-        deallocate(local_slater_integral_values,local_slater_integral_indices)
+        call release_radial_grid_factors()
+        if (associated(local_slater_integral_values)) deallocate(local_slater_integral_values)
+        if (associated(local_slater_integral_indices)) deallocate(local_slater_integral_indices)
         call clear_one_body_tables()
         call release_breit_tables()
     end subroutine

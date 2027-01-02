@@ -7,11 +7,11 @@ module radial_config
 contains
     ! Use the final grid when the non-default radial options are visible.
     subroutine record_radial_config()
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         use radial_grid_state, only: radial_grid_scale, transformed_grid_step, asymptotic_grid_step, radial_point_count
 
         if (cfg_flag("default_settings",.true.)) return
-        call record_config("speed_of_light_au",speed_of_light_au)
+        call record_config("speed_of_light_au",relativity%speed_of_light_au)
         call record_config("grid.radial_grid_scale",radial_grid_scale)
         call record_config("grid.transformed_grid_step",transformed_grid_step)
         call record_config("grid.asymptotic_grid_step",asymptotic_grid_step)

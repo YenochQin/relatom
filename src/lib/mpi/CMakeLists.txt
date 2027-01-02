@@ -9,6 +9,8 @@ add_library(mpi_module STATIC
     mpi_shared_csf_descriptors.f90
     mpi_csf_basis_input.f90
     mpi_rmcdhf_csf_input.f90
+    mpi_radial_grid_factors.f90
+    mpi_relativity.f90
     mpi_io_errors.f90
     mpi_memory_budget.f90
     mpi_solver_memory.f90

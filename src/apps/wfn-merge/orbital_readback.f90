@@ -3,7 +3,9 @@
 module orbital_readback
     use iso_fortran_env, only: real64, int64
     use ieee_arithmetic, only: ieee_is_finite
-    use atomic_calculation_state, only: nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: relativity, initialize_relativity
+    use atomic_calculation_state, only: nuclear_charge, working_tolerance
+    use physical_constants, only: vacuum_speed_of_light_au
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count
     use orbital_csf_basis, only: orbital_count, orbital_principal_n, orbital_kappa, orbital_energy_parameters
     use radial_wavefunctions, only: radial_orbital_set, r => current_radial_orbitals
@@ -14,7 +16,6 @@ module orbital_readback
     use radial_node_count_settings, only: node_extremum_cutoff, relative_extremum_cutoff
     use weighted_radial_overlap, only: integrate_weighted_radial_overlap
     use hyperfine_radial_integral_interface, only: hyperfine_radial_integral
-    use physical_constants, only: initialize_physical_constants
     use binary_stream_writer, only: stream_writer
     use quality_report_format, only: num => integer_text, val => real_text, json_logical
     use orbital_merge_validation, only: merge_plan
@@ -95,12 +96,11 @@ contains
         failed = 0
         call load_stored_wavefunction(path,saved,problem)
         if (allocated(problem)) return
-        call initialize_physical_constants()
-        speed_of_light_au = vacuum_speed_of_light_au
+        call initialize_relativity(vacuum_speed_of_light_au)
         ! Projection already rebuilt the matching grid and quadrature weights.
         nuclear_charge = plan%grid%nuclear_charge
         nuclear_model_parameter_count = merge(0,2,plan%grid%family == "default_point_nucleus")
-        if (nuclear_model_parameter_count == 0 .and. nuclear_charge >= speed_of_light_au*minval(abs(saved%kappa))) then
+        if (nuclear_model_parameter_count == 0 .and. nuclear_charge >= relativity%speed_of_light_au*minval(abs(saved%kappa))) then
             problem = "Point grid gives an invalid production origin exponent"
             return
         end if

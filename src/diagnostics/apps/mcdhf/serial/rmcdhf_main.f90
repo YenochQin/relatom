@@ -3,7 +3,6 @@ program rmcdhf_main
     use scf_input, only: begin_job,open_basis,read_options,finish_job,open_summary_file,open_mixing_output
     use run_scf_iterations_interface, only: run_scf_iterations
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use angular_solver_input, only: angular_input
     use scf_snapshot, only: snapshot_session,sha256
     use scf_detail, only: select_detail,report_snapshots
@@ -49,7 +48,6 @@ program rmcdhf_main
         call run%check_output()
     end if
     call initialize_machine_constants()
-    call initialize_physical_constants()
     if (mpi_rank==0.and.snapshots%replay=="") call open_summary_file(run%summary)
     call open_basis(run)
     preload_started = solver_now()

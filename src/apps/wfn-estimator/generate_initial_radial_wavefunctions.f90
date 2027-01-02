@@ -12,7 +12,9 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use radial_node_count_settings, only: relative_extremum_cutoff
-        use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
+        use coulomb_parameters, only: squared_nuclear_coupling, orbital_origin_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
         use initial_orbital_selection, only: orbital_initialized
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use orbital_csf_basis, only: max_orbitals, orbital_count, orbital_kappa, orbital_origin_exponents, &
@@ -31,8 +33,9 @@ contains
         use estimate_hydrogenic_orbitals_interface, only: estimate_hydrogenic_orbitals
         implicit none (type, external)
 
-        integer :: storage_status, orbital_index, absolute_kappa
-        real(real64) :: nuclear_charge_ratio_squared, kappa_squared
+        integer :: storage_status, orbital_index
+        logical :: valid_origin
+        real(real64) :: coupling_squared
         ! The node counter ignores extrema below 5% of the sampled peak amplitude.
         relative_extremum_cutoff = 0.05_real64
         call build_thomas_fermi_potential
@@ -40,28 +43,21 @@ contains
         if (storage_status /= 0) error stop "generate_initial_radial_wavefunctions: cannot allocate radial orbital set"
 
         ! The point-nucleus origin exponent is sqrt(kappa**2 - (Z/c)**2).
-        nuclear_charge_ratio_squared = nuclear_charge/speed_of_light_au
-        nuclear_charge_ratio_squared = nuclear_charge_ratio_squared*nuclear_charge_ratio_squared
+        coupling_squared = squared_nuclear_coupling(nuclear_charge, relativity)
 
         do orbital_index = 1, orbital_count
             orbital_initialized(orbital_index) = .false.
             orbital_from_file(orbital_index) = .false.
             orbital_source_description(orbital_index) = " "
 
-            absolute_kappa = abs(orbital_kappa(orbital_index))
-            if (nuclear_model_parameter_count > 0) then
-                orbital_origin_exponents(orbital_index) = real(absolute_kappa, kind=real64)
-            else if (nuclear_model_parameter_count == 0) then
-                kappa_squared = real(absolute_kappa*absolute_kappa, kind=real64)
-                if (kappa_squared >= nuclear_charge_ratio_squared) then
-                    orbital_origin_exponents(orbital_index) = sqrt(kappa_squared - nuclear_charge_ratio_squared)
-                else
-                    write (error_unit, *) "generate_initial_radial_wavefunctions: Imaginary gamma parameter ", "for ", &
-                        orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), " orbital;"
-                    write (error_unit, '(1x,2a,es24.16e3,a)') "the point model for the nucleus ", &
-                        "is inappropriate for Z >", speed_of_light_au, "."
-                    stop
-                end if
+            call orbital_origin_exponent(orbital_kappa(orbital_index), nuclear_model_parameter_count /= 0, &
+                coupling_squared, orbital_origin_exponents(orbital_index), valid_origin)
+            if (.not. valid_origin) then
+                write (error_unit, *) "generate_initial_radial_wavefunctions: Imaginary gamma parameter ", "for ", &
+                    orbital_principal_n(orbital_index), orbital_symmetry_labels(orbital_index), " orbital;"
+                write (error_unit, '(1x,2a,es24.16e3,a)') "the point model for the nucleus ", &
+                    "is inappropriate for Z >", relativity%speed_of_light_au, "."
+                stop
             end if
         end do
         call estimate_round("",.false.)

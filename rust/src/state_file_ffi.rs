@@ -46,7 +46,7 @@ const RCI_RULES: [u64; 6] = [
     15,
     0.0_f64.to_bits(),
     1.0e-12_f64.to_bits(),
-    3,
+    7, // Matrix screening and Breit Z reciprocal normalization.
     1.0e-12_f64.to_bits(),
 ];
 

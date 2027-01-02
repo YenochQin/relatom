@@ -1,0 +1,7 @@
+! Fixed per-rank experimental budget, never a runtime memory grant.
+module scf_factor_config
+    use, intrinsic :: iso_fortran_env, only: int64
+    implicit none (type, external)
+    private
+    integer(int64), parameter, public :: scf_factor_limit = @RELATOM_SCF_FACTOR_BYTES@_int64
+end module scf_factor_config

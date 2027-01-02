@@ -1,6 +1,7 @@
 program check_biorthogonal_origin_exponents
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use atomic_calculation_state, only: nuclear_charge, speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: relativity, initialize_relativity
+    use atomic_calculation_state, only: nuclear_charge, working_tolerance
     use biorthogonal_final_wavefunction_input, only: read_final_radial_wavefunctions
     use biorthogonal_initial_wavefunction_input, only: read_initial_radial_wavefunctions
     use biorthogonal_orbital_sets, only: initial_orbital_count, final_orbital_count, initial_orbital_kappa, final_orbital_kappa, &
@@ -35,7 +36,7 @@ program check_biorthogonal_origin_exponents
     integer :: model, storage_status
 
     nuclear_charge = 20.0_real64
-    speed_of_light_au = 137.0_real64
+    call initialize_relativity(137.0_real64)
     working_tolerance = 1.0e-8_real64
     radial_point_count = 40
     radial_grid_scale = 0.01_real64
@@ -71,7 +72,7 @@ program check_biorthogonal_origin_exponents
     do model = 0, 2, 2
         nuclear_model_parameter_count = model
         expected = real(abs(kappa), real64)
-        if (model == 0) expected = sqrt(expected**2 - (nuclear_charge/speed_of_light_au)**2)
+        if (model == 0) expected = sqrt(expected**2 - (nuclear_charge/relativity%speed_of_light_au)**2)
         call read_initial_radial_wavefunctions("origin")
         expected_initial = initial_radial_orbitals
         call read_final_radial_wavefunctions("reverse")

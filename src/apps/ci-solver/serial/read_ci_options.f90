@@ -15,8 +15,9 @@ contains
         use rci_csf_block_reader, only: read_csf_zero_order_counts
         use grasp_parameters,   only: max_radial_points
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
-        use atomic_calculation_state,           only: vacuum_speed_of_light_au, speed_of_light_au, nuclear_charge, &
-            working_tolerance
+        use relativistic_parameters, only: initialize_relativity
+        use atomic_calculation_state, only: nuclear_charge, working_tolerance
+        use physical_constants, only: vacuum_speed_of_light_au
         use radial_grid_state, only: radial_point_count, &
             radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
@@ -36,7 +37,7 @@ contains
         ! Load the nuclear and isotope parameters for the CI Hamiltonian.
         call read_nucleus_data (nucleus_file_path)
         ! Allow the default speed of light to be overridden for this calculation.
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
         ! Select any first-order partition of the CSF basis.
         use_first_order_csf_perturbation = cfg_flag("zero_first")
 

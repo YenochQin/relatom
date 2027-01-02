@@ -27,6 +27,10 @@
 `davidson_profile = "compact"` 将额外列数设为 40。每根基础预算为 200。
 最高可选根号为块阶数与 2000 中的较小值。参见 [Zn I 奇宇称 AS2 对照](../../../docs/reviews/evidence-0054-zn-i-as2-mcdhf-davidson.md)。
 
+## 非对角积分实验
+
+[SCF 径向因子](common/scf_radial_factors.f90)可在网格与核势就绪后缓存两列，供[非对角积分](common/apply_off_diagonal_integrals.f90)读取。CMake 变量 `RELATOM_SCF_FACTOR_BYTES` 是独立实验构建每 rank 的字节上限，默认 0，不改变运行授权。空间只够一列时优先网格列，核势项继续直接除以工作光速。网格变化重建两列，光速或核势变化只刷新第二列。完整程序尚未显示稳定加速，见[联合阶段 7.2 验收](../../../docs/plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-2)。
+
 ## 阶段计时
 
 可选 `mcdhf_diag --timings NEW_FILE.csv` 在诊断时记录 SCF 迭代、乘子、轨道更新、Hamilton 矩阵装配/对角化、

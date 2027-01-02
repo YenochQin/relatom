@@ -3,6 +3,7 @@ add_library(transition_common STATIC
     transition_coordination.f90
     transition_bessel_workspace.f90
     transition_matrix_workspace.f90
+    transition_radial_factors.f90
     transition_multipoles.f90
     radiative_line_strengths.f90
     transition_angular_generation.f90

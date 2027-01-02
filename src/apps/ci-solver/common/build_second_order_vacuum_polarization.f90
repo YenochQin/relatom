@@ -12,7 +12,10 @@ contains
     subroutine build_second_order_vacuum_polarization
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: nuclear_charge, pi, machine_precision, vacuum_speed_of_light_au
+        use atomic_calculation_state, only: nuclear_charge, machine_precision
+        use qed_scaling, only: twice_vacuum_speed
+        use physical_constants, only: vacuum_speed_of_light_au
+        use mathematical_constants, only: pi
         use radial_grid_state, only: radial_point_count, radial_grid
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use nuclear_charge_distribution, only: zdist
@@ -29,12 +32,11 @@ contains
         integer :: source_grid_index
         real(real64) :: finite_nucleus_prefactor, finite_nucleus_potential_value
         integer :: point_nucleus_grid_index, target_grid_index
-        real(real64) :: epsi, twocv, point_nucleus_prefactor, point_nucleus_radius, point_kernel_argument, &
+        real(real64) :: epsi, point_nucleus_prefactor, point_nucleus_radius, point_kernel_argument, &
             point_nucleus_potential_value, target_radius, scaled_target_radius, scaled_source_radius, &
             kernel_radius_difference, kernel_radius_sum
         ! Overall initialization
         epsi = machine_precision*machine_precision
-        twocv = vacuum_speed_of_light_au + vacuum_speed_of_light_au
         ! Potential for a point nucleus: equation (1)
         ! This is also the asymptotic form for a finite nucleus.
         point_nucleus_prefactor = -(2.0_real64*nuclear_charge)/(3.0_real64*pi*vacuum_speed_of_light_au)
@@ -43,7 +45,7 @@ contains
         do
             point_nucleus_grid_index = point_nucleus_grid_index + 1
             point_nucleus_radius = radial_grid(point_nucleus_grid_index)
-            point_kernel_argument = twocv*point_nucleus_radius
+            point_kernel_argument = twice_vacuum_speed*point_nucleus_radius
             point_nucleus_potential_value = (point_nucleus_prefactor/point_nucleus_radius)*fullerton_rinker_k_function &
                 (point_kernel_argument,1)
             if (abs(point_nucleus_potential_value) >= epsi) then
@@ -63,10 +65,10 @@ contains
             do
                 target_grid_index = target_grid_index + 1
                 target_radius = radial_grid(target_grid_index)
-                scaled_target_radius = twocv*target_radius
+                scaled_target_radius = twice_vacuum_speed*target_radius
                 radial_workspace_a(1) = 0.0_real64
                 do source_grid_index = 2, integration_last_index
-                    scaled_source_radius = twocv*radial_grid(source_grid_index)
+                    scaled_source_radius = twice_vacuum_speed*radial_grid(source_grid_index)
                     kernel_radius_difference = abs(scaled_target_radius - scaled_source_radius)
                     kernel_radius_sum = scaled_target_radius + scaled_source_radius
                     radial_workspace_a(source_grid_index) = (fullerton_rinker_k_function(kernel_radius_difference, &

@@ -11,8 +11,9 @@ contains
     real(real64) function lookup_breit_radial_integral (breit_integral_type, orbital_a, orbital_b, orbital_c, orbital_d, &
         & multipole_rank)
         ! Module dependencies
-        use grasp_parameters,   only: orbital_index_radix
-        use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
+        use grasp_parameters, only: orbital_index_radix, max_orbitals
+        use breit_rank_offsets, only: valid_breit_order
+        use breit_bessel_cache_keys, only: kernel_matches
 
         ! Procedure interfaces
         use build_breit_bessel_kernels_interface, only: build_breit_bessel_kernels
@@ -38,6 +39,9 @@ contains
             & first_pair_upper_rank_key
         logical :: kernels_cached
 
+        if (.not.valid_breit_order(breit_integral_type,multipole_rank)) error stop "Invalid Breit radial order"
+        if (min(orbital_a,orbital_b,orbital_c,orbital_d) < 1 .or. &
+            max(orbital_a,orbital_b,orbital_c,orbital_d) > max_orbitals) error stop "Invalid Breit orbital"
         select case (breit_integral_type)
         case (2, 6)
             ! Types 2 and 6 use Bessel functions at k-1 and k+1.
@@ -50,14 +54,16 @@ contains
                     packed_orbital_pair = max(orbital_a,orbital_b) + orbital_index_radix*min(orbital_a,orbital_b)
                     first_pair_lower_rank_key = packed_orbital_pair + orbital_label_radix_squared*(multipole_rank - 1)
                     first_pair_upper_rank_key = packed_orbital_pair + orbital_label_radix_squared*(multipole_rank + 1)
-                    kernels_cached = (second_pair_lower_rank_key==breit_bessel_kernel_keys(1,2) .and. &
-                        second_pair_upper_rank_key==breit_bessel_kernel_keys(2,2) .and. &
-                        & first_pair_lower_rank_key==breit_bessel_kernel_keys(1,1)&
-                        .and. first_pair_upper_rank_key==breit_bessel_kernel_keys(2,1)) .or. &
-                        (second_pair_lower_rank_key==breit_bessel_kernel_keys(1,1) .and. &
-                            second_pair_upper_rank_key==breit_bessel_kernel_keys(2,1) .and. &
-                            & first_pair_lower_rank_key==breit_bessel_kernel_keys(1,2)&
-                        .and. first_pair_upper_rank_key==breit_bessel_kernel_keys(2,2))
+                    ! In reversed order both terms are consumed as before. For paired
+                    ! or exchanged orbitals both unordered pairs are identical.
+                    kernels_cached = (kernel_matches(1,2,second_pair_lower_rank_key,orbital_c,orbital_d) .and. &
+                        kernel_matches(2,2,second_pair_upper_rank_key,orbital_c,orbital_d) .and. &
+                        kernel_matches(1,1,first_pair_lower_rank_key,orbital_a,orbital_b) .and. &
+                        kernel_matches(2,1,first_pair_upper_rank_key,orbital_a,orbital_b)) .or. &
+                        (kernel_matches(1,1,second_pair_lower_rank_key,orbital_c,orbital_d) .and. &
+                        kernel_matches(2,1,second_pair_upper_rank_key,orbital_c,orbital_d) .and. &
+                        kernel_matches(1,2,first_pair_lower_rank_key,orbital_a,orbital_b) .and. &
+                        kernel_matches(2,2,first_pair_upper_rank_key,orbital_a,orbital_b))
                     if (.not. kernels_cached) then
                         call build_breit_bessel_kernels (orbital_c, orbital_d, 1, 2, multipole_rank - 1)
                         call build_breit_bessel_kernels (orbital_c, orbital_d, 2, 2, multipole_rank + 1)

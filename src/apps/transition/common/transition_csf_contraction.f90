@@ -9,7 +9,7 @@ contains
     ! Contract one level pair's angular records and radial elements with both CI expansion vectors.
     ! Return signed Coulomb and Babushkin amplitudes for electric transitions or the primary magnetic amplitude.
     subroutine contract_transition_amplitudes &
-        & (coulomb_or_magnetic_amplitude,babushkin_amplitude,initial_level_index,final_level_index)
+        & (coulomb_or_magnetic_amplitude,babushkin_amplitude,initial_level_index,final_level_index,factors)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,   only: orbital_index_radix
@@ -17,7 +17,8 @@ contains
         use eigenstate_expansions, only: final_csf_mixing_coefficients, initial_csf_mixing_coefficients
         use angular_symmetry_labels, only: format_j_label, parity_labels
         use orbital_csf_basis, only: orbital_l
-        use transition_matrix_workspace, only: transition_multipole_rank, transition_multipole_type, &
+        use transition_radial_factors, only: multipole_factors
+        use transition_matrix_workspace, only: transition_multipole_type, &
             transition_angular_coefficients, transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_integral_count, transition_integral_coefficient_offsets, packed_transition_integral_labels
         use level_symmetry_metadata, only: final_level_parity_signs, initial_level_parity_signs, final_level_two_j_plus_one, &
@@ -30,6 +31,7 @@ contains
         ! Arguments
         real(real64), intent(out) :: coulomb_or_magnetic_amplitude, babushkin_amplitude
         integer, intent(in) :: initial_level_index, final_level_index
+        type(multipole_factors), intent(in) :: factors
 
         ! Local constants
         real(real64), parameter :: eps = 1.0e-10_real64
@@ -62,10 +64,10 @@ contains
             last_coefficient_index = transition_integral_coefficient_offsets(integral_index+1)
             if (first_coefficient_index > last_coefficient_index) cycle
             if (mod(orbital_l(initial_orbital_index)+orbital_l(final_orbital_index)+transition_multipole_type+ &
-                transition_multipole_rank,2) /= 0) cycle
+                factors%rank,2) /= 0) cycle
             call single_particle_transition_element &
                 & (initial_orbital_index,final_orbital_index,coulomb_single_particle_element, &
-                    babushkin_single_particle_element,magnetic_single_particle_element)
+                    babushkin_single_particle_element,magnetic_single_particle_element,factors)
             do coefficient_index = first_coefficient_index,last_coefficient_index
                 initial_csf_index = transition_bra_csf_indices(coefficient_index)
                 final_csf_index = transition_ket_csf_indices(coefficient_index)

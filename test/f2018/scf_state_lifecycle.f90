@@ -24,6 +24,9 @@ program scf_state_lifecycle
     use scf_damping_factors, only: mixing_damping_factors
     use eol_level_blocks, only: level_block_indices
     use radial_grid_state, only: radial_point_count, asymptotic_grid_step, transformed_grid_step, radial_grid_scale
+    use grasp_parameters, only: max_radial_points, maximum_orbital_two_j
+    use radial_grid_state, only: radial_grid, radial_grid_derivative
+    use radial_quadrature_weights, only: endpoint_weight, odd_interior_weight, middle_weight
     use radial_grid_setup, only: initialize_radial_grid
     use radial_stencil_weights, only: initialize_radial_stencil_weights
     use radial_derivative_stencil, only: derivative_weights
@@ -74,7 +77,63 @@ program scf_state_lifecycle
         if (pass == 2 .and. all(warm == original)) error stop "grid change did not exercise cache"
         if (pass == 3 .and. any(warm /= original)) error stop "original grid did not reproduce"
     end do
+    call check_hartree_padding()
 contains
+    subroutine check_hartree_padding()
+        integer, parameter :: sizes(*) = [max_radial_points, points, points, max_radial_points]
+        integer, parameter :: ranks(*) = [0, 1, 2, 7, maximum_orbital_two_j]
+        integer :: grid, n, last, j, k, repeat, offset
+        real(real64) :: weights(0:3), expected, source
+
+        ! Prime the cache on a long grid, shrink it, change scale and grow it again.
+        transformed_grid_step = 0.01_real64
+        call initialize_radial_stencil_weights()
+        weights = [endpoint_weight, odd_interior_weight, middle_weight, odd_interior_weight]
+        do grid = 1, size(sizes)
+            n = sizes(grid)
+            radial_point_count = n
+            radial_grid_scale = merge(0.09_real64, 0.03_real64, grid == 3)
+            call initialize_radial_grid()
+            do j = 1, size(ranks)
+                k = ranks(j)
+                do last = n-4, n
+                    ! A single sample at the support end gives a known value on each quadrature chain.
+                    orbitals%last_grid_index(1) = last
+                    orbitals%large_components(:,1) = 0.0_real64
+                    orbitals%small_components(:,1) = 0.0_real64
+                    orbitals%large_components(last,1) = 1.0_real64
+                    source = radial_grid(last)**k*radial_grid_derivative(last)
+                    do repeat = 1, 2
+                        call evaluate_hartree_yz_functions(k, 1, 1)
+                        if (.not.all(ieee_is_finite(radial_workspace_b(:n)))) error stop "nonfinite Hartree Y"
+                        if (k == 0) then
+                            call check_value(radial_workspace_a(n), 1.0_real64)
+                            cycle
+                        end if
+                        ! Only physical Z samples are divided by r**k. Padding keeps the raw panel sums.
+                        do offset = 0, 3
+                            expected = weights(offset)*source
+                            if (last+offset <= n) expected = expected/radial_grid(last+offset)**k
+                            call check_value(radial_workspace_a(last+offset), expected)
+                        end do
+                        ! At the impulse the inner and outer panels each contribute one endpoint.
+                        call check_value(radial_workspace_b(last), 2.0_real64*endpoint_weight*radial_grid_derivative(last))
+                    end do
+                end do
+            end do
+        end do
+    end subroutine
+
+    subroutine check_value(actual, expected)
+        real(real64), intent(in) :: actual, expected
+
+        if (.not.ieee_is_finite(actual) .or. abs(actual-expected) > 16*epsilon(expected)*abs(expected)) then
+            write(*,*) "Hartree grid size, support, actual, expected:", radial_point_count, &
+                orbitals%last_grid_index(1), actual, expected
+            error stop "Hartree endpoint or padding mismatch"
+        end if
+    end subroutine
+
     subroutine check_scf_run(levels)
         integer, intent(in) :: levels
 

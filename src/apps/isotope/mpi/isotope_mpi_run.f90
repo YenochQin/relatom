@@ -1,5 +1,6 @@
 ! Calculate the electronic isotope-shift factors across MPI ranks.
 module isotope_mpi_run
+    use mpi_relativity, only: verify_relativity
     use application_config, only: cfg_flag
     use mpi_calculation_state, only: load_property_state
     use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -12,7 +13,6 @@ module isotope_mpi_run
     use mpi_state, only: mpi_process_count, mpi_rank, processor_name, processor_name_length
     use calculation_state_files, only: state_name_length
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use open_summary_file_interface, only: open_summary_file
     use mpi_csf_basis_input, only: load_csf_basis_mpi
     use mpi_nucleus_input, only: read_mpi_nucleus_data
@@ -55,10 +55,10 @@ contains
         logical :: higher_order
         integer :: mixing_level_ends(size(cumulative_csf_counts))
         call initialize_machine_constants
-        call initialize_physical_constants
         call load_csf_basis_mpi(job%state_name)
         call read_mpi_nucleus_data(nucleus_data_filename)
         call prepare_isotope_calculation(job%state_name)
+        call verify_relativity()
         call read_mixing_blocks(job%state_name, job%mixing_file_kind, mixing, abort_input_mpi, mixing_level_ends)
         if (mpi_rank == 0) call open_summary_file(job%state_name,job%mixing_file_kind)
         call initialize_log_factorial_table

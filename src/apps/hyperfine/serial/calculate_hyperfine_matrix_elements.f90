@@ -14,7 +14,7 @@ contains
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
         use grasp_parameters,   only: max_orbitals
-        use atomic_calculation_state, only: vacuum_speed_of_light_au
+        use lande_factors, only: calculate_lande_g_factor, inverse_j_norm
         use hyperfine_nuclear_factors, only: calculate_nuclear_factors
         use eigenstate_expansions, only: csf_mixing_coefficients
         use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
@@ -43,6 +43,8 @@ contains
         real(real64), parameter :: contribution_magnitude_cutoff = 1.0e-10_real64
 
         ! Local declarations
+        real(real64) :: total_g
+        integer :: diagonal_index
         integer :: storage_status
         type(csf_progress_reporter) :: progress
         integer :: lowest_two_f, highest_two_f, two_f, table_bra_orbital_index, table_ket_orbital_index, tensor_rank, &
@@ -275,7 +277,7 @@ contains
                 if (.not.(first_level_two_j_plus_one==second_level_two_j_plus_one .and. second_level_two_j_plus_one>1 .or. &
                 & first_level_two_j_plus_one>second_level_two_j_plus_one)) cycle
                 electronic_j = 0.5_real64*real(first_level_two_j_plus_one - 1, kind=real64)
-                inverse_angular_momentum_norm = sqrt(1.0_real64/(electronic_j*(electronic_j + 1.0_real64)))
+                inverse_angular_momentum_norm = inverse_j_norm(first_level_two_j_plus_one)
 
                 dipole_same_j_scale = magnetic_dipole_mhz_scale*inverse_angular_momentum_norm
 
@@ -318,18 +320,17 @@ contains
                 & reduced_hyperfine_elements(3,active_level_count*(first_report_level-1)+second_report_level)
                         ! Output diagonal hfs and g_j factors to file <name>.hyperfine or <name>.cihyperfine
                         if (first_report_level == second_report_level) then
-                            lande_g = vacuum_speed_of_light_au*inverse_angular_momentum_norm*reduced_magnetic_elements( &
-                                & active_level_count* &
-                & (first_report_level-1)+second_report_level)
-                            lande_g_correction = 0.001160_real64*inverse_angular_momentum_norm* &
-                & reduced_anomalous_elements(active_level_count*(first_report_level-1)+second_report_level)
+                            diagonal_index = active_level_count*(first_report_level-1)+second_report_level
+                            call calculate_lande_g_factor(first_level_two_j_plus_one, &
+                                reduced_magnetic_elements(diagonal_index), reduced_anomalous_elements(diagonal_index), &
+                                lande_g, lande_g_correction, total_g)
                             write (hyperfine_output_unit, '(1x,1i3,5x,2a,5es20.10e3)') active_level_indices(first_report_level), &
                                 format_j_label(first_level_two_j_plus_one), &
                                 & parity_labels((level_parity_signs(first_report_level)+3)/2), &
                                 dipole_same_j_scale*reduced_hyperfine_elements(1,active_level_count*(first_report_level-1)+ &
                 & second_report_level), quadrupole_same_j_scale*reduced_hyperfine_elements(3,active_level_count* &
                 & (first_report_level-1)+second_report_level), &
-                                lande_g, lande_g_correction, lande_g + lande_g_correction
+                                lande_g, lande_g_correction, total_g
                         end if
                     end if
                 ! Off diagonal (J,J-1) A and B factors

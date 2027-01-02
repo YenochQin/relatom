@@ -13,7 +13,9 @@ contains
         use mpi_io_errors, only: fail_input_io_mpi, abort_input_mpi
 
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: speed_of_light_au, nuclear_charge
+        use coulomb_parameters, only: squared_nuclear_coupling, orbital_origin_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_kappa, orbital_origin_exponents, &
             orbital_principal_n
@@ -31,9 +33,10 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: orbital_index, abs_orbital_kappa
+        integer :: orbital_index
         integer :: read_status, file_principal_n, file_kappa, file_grid_size
-        real(real64) :: squared_charge_to_light_speed_ratio, kappa_squared
+        logical :: valid_origin
+        real(real64) :: coupling_squared
         real(real64) :: file_energy_parameter, file_origin_coefficient
         real(real64), allocatable :: file_large_component(:), file_small_component(:), file_radial_grid(:)
         call allocate_radial_orbital_set(current_radial_orbitals, orbital_count, storage_status)
@@ -41,22 +44,15 @@ contains
             call fail_input_io_mpi(storage_status, wavefunction_input_unit, "Cannot allocate radial orbital set")
 
         ! Prepare the point-nucleus origin exponent. Finite nuclei use the absolute value of kappa.
-        squared_charge_to_light_speed_ratio = nuclear_charge / speed_of_light_au
-        squared_charge_to_light_speed_ratio = squared_charge_to_light_speed_ratio * squared_charge_to_light_speed_ratio
+        coupling_squared = squared_nuclear_coupling(nuclear_charge, relativity)
 
         do orbital_index = 1, orbital_count
             ! Initialize the negative-energy sentinel used by the (n, kappa) record matcher.
             orbital_energy_parameters(orbital_index) = -1.0_real64
-            abs_orbital_kappa = abs (orbital_kappa(orbital_index))
-            if (nuclear_model_parameter_count > 0) then
-                orbital_origin_exponents(orbital_index) = real(abs_orbital_kappa, kind=real64)
-            else if (nuclear_model_parameter_count == 0) then
-                kappa_squared = real(abs_orbital_kappa*abs_orbital_kappa, kind=real64)
-                if (kappa_squared >= squared_charge_to_light_speed_ratio) then
-                    orbital_origin_exponents(orbital_index) = sqrt (kappa_squared-squared_charge_to_light_speed_ratio)
-                else
-                    call finalize_mpi_runtime ("lodrwfmpi: Inappropriate gamma", mpi_rank)
-                end if
+            call orbital_origin_exponent(orbital_kappa(orbital_index), nuclear_model_parameter_count /= 0, &
+                coupling_squared, orbital_origin_exponents(orbital_index), valid_origin)
+            if (.not. valid_origin) then
+                call finalize_mpi_runtime ("lodrwfmpi: Inappropriate gamma", mpi_rank)
             end if
         end do
         if (mpi_rank == 0) then

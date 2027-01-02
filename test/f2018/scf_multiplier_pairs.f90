@@ -6,7 +6,8 @@ program test_multiplier_pairs
     use fixed_orbital_flags, only: is_orbital_fixed
     use scf_iteration_state, only: orbital_occupation_weights, first_multiplier_call
     use scf_orbital_order, only: orbital_update_order
-    use atomic_calculation_state, only: speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: relativity, initialize_relativity
+    use atomic_calculation_state, only: working_tolerance
     use orbital_lagrange_multipliers, only: lagrange_multiplier_count, lagrange_multiplier_values, lagrange_orbital_pair_labels
     use scf_multiplier_pairs, only: initialize_multiplier_pairs
     use apply_lagrange_constraints_interface, only: apply_lagrange_constraints
@@ -74,7 +75,7 @@ program test_multiplier_pairs
     orbital_update_order(:2) = [2,1]
     orbital_occupation_weights(:2) = [1.0_real64,2.0_real64]
     is_orbital_fixed(:2) = .false.
-    speed_of_light_au = 2
+    call initialize_relativity(2.0_real64)
     radial_grid(:4) = [0.0_real64,1.0_real64,2.0_real64,3.0_real64]
     call allocate_radial_orbital_set(current_radial_orbitals,2,status)
     if (status /= 0) error stop "Orbital allocation"
@@ -131,7 +132,7 @@ contains
         real(real64), intent(in) :: coefficient
         logical, intent(in) :: active
         real(real64) :: expected(4), tol
-        lagrange_multiplier_values(1) = coefficient*orbital_occupation_weights(a)*speed_of_light_au
+        lagrange_multiplier_values(1) = coefficient*orbital_occupation_weights(a)*relativity%speed_of_light_au
         large_exchange_source = 0
         small_exchange_source = 0
         call apply_lagrange_constraints(a,rank_count)

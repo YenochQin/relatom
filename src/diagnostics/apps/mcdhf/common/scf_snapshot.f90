@@ -5,8 +5,9 @@ module scf_snapshot
     use iso_c_binding, only: c_null_char
     use ieee_arithmetic, only: ieee_is_finite
     use state_file_services, only: file_sha256
+    use relativistic_parameters, only: relativity
     use atomic_calculation_state, only: selected_level_count, requested_level_indices, working_tolerance, nuclear_charge, &
-        speed_of_light_au, electron_count
+        electron_count
     use scf_iteration_state, only: level_average_weights, requested_level_weights
     use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, transformed_grid_step, &
         radial_grid_scale, asymptotic_grid_step
@@ -149,7 +150,7 @@ contains
             trim(stopping_mode),guarded_radial_updates,enforce_orbital_orthogonality
         if (correlation_phase=="overlap") line = trim(line)//" overlap"
         call record()
-        write(line,'(6es26.17e3)') nuclear_charge,speed_of_light_au,working_tolerance,radial_grid_scale, &
+        write(line,'(6es26.17e3)') nuclear_charge,relativity%speed_of_light_au,working_tolerance,radial_grid_scale, &
             transformed_grid_step,asymptotic_grid_step
         call record()
         write(line,'(i4,2es26.17e3)') nuclear_model_parameter_count,nuclear_model_parameters(:nuclear_model_parameter_count)

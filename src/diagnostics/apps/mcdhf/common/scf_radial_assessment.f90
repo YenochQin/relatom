@@ -5,7 +5,7 @@ module scf_radial_assessment
     use ieee_arithmetic, only: ieee_is_finite
     use radial_status, only: positive_finite
     use grasp_parameters, only: max_radial_points
-    use atomic_calculation_state, only: speed_of_light_au
+    use relativistic_parameters, only: relativity
     use radial_grid_state, only: radial_grid,radial_point_count,radial_grid_derivative,transformed_grid_step
     use radial_wavefunctions, only: orbitals => current_radial_orbitals
     use orbital_csf_basis, only: orbital_count,orbital_kappa,orbital_energy_parameters
@@ -67,7 +67,7 @@ contains
         exchange(:,1) = large_exchange_source(:last)
         exchange(:,2) = small_exchange_source(:last)
         call evaluate_radial_defects(radial_grid(:last),radial_grid_derivative(:last),transformed_grid_step, &
-            speed_of_light_au,orbital_kappa(index),binding,z,orbital_y_potential(:last),exchange,discrete,derivative)
+            relativity%speed_of_light_au,orbital_kappa(index),binding,z,orbital_y_potential(:last),exchange,discrete,derivative)
         call report_defect(index,source,"discrete",binding,discrete)
         call report_defect(index,source,"derivative",binding,derivative)
 

@@ -13,7 +13,7 @@ contains
         use radial_grid_state, only: radial_grid, radial_grid_derivative
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
-        use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
+        use isotope_radial_factors, only: recoil_scale
         use radial_quadrature, only: integrate_radial_grid
         implicit none (type, external)
 
@@ -34,7 +34,7 @@ contains
         end do
         ! Perform integration
         call integrate_radial_grid (mixed_component_integral)
-        specific_mass_shift_radial_integral_3 = mixed_component_integral*nuclear_charge/speed_of_light_au
+        specific_mass_shift_radial_integral_3 = recoil_scale(mixed_component_integral)
         return
     end function specific_mass_shift_radial_integral_3
 end module specific_mass_shift_radial_integral_3_interface

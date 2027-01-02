@@ -1,6 +1,8 @@
 ! Merge MCDHF or CI levels into an energy table with optional LSJ labels.
 program energy_levels_main
     ! Module dependencies
+    use physical_constants, only: rydberg_wavenumber_cm
+    use atomic_unit_conversions, only: hartree_to_wavenumber_cm
     use terminal_output, only: terminal_columns
     use run_report, only: terminal_report, stage_input, stage_results, stage_output
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -12,8 +14,6 @@ program energy_levels_main
     use program_banners, only: energy_levels_startup
     implicit none (type, external)
 
-    real(real64), parameter :: rydberg_wavenumber_cm = 109737.31568508_real64
-    real(real64), parameter :: hartree_to_wavenumber_cm = 2.0_real64*rydberg_wavenumber_cm
     real(real64), parameter :: label_energy_tolerance_hartree = 1.0e-8_real64
     character(len=*), parameter :: usage = 'Usage: energy-levels [--output FILE] [file1.mix file2.cimix ...]'
     integer, parameter :: lsj_label_start_column = 37, lsj_label_width = 164 ! jj2lsj_omp LSJ label layout

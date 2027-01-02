@@ -17,15 +17,15 @@ module radiative_line_strengths
 contains
     function calculate_radiative_line(initial_level_index, final_level_index, frequency, wavenumber_per_hartree, amplitude, &
         babushkin_amplitude) result(line)
-        use atomic_calculation_state, only: einstein_a_au_to_si, vacuum_speed_of_light_au
+        use atomic_unit_conversions, only: einstein_a_au_to_si, angstrom_per_cm
+        use physical_constants, only: vacuum_speed_of_light_au
+        use transition_radial_factors, only: odd_double_factorial
         use level_symmetry_metadata, only: initial_level_two_j_plus_one, final_level_two_j_plus_one
         use transition_matrix_workspace, only: transition_multipole_rank, transition_multipole_type
         use transition_output_cutoff, only: passes_rate_cutoff
         integer, intent(in) :: initial_level_index, final_level_index
         real(real64), intent(in) :: frequency, wavenumber_per_hartree, amplitude, babushkin_amplitude
         type(radiative_line) :: line
-        real(real64), parameter :: double_factorial(10) = [3.0_real64, 15.0_real64, 105.0_real64, 945.0_real64, &
-            10395.0_real64, 135135.0_real64, 2027025.0_real64, 34459425.0_real64, 654729075.0_real64, 13749310575.0_real64]
         integer :: multipole_rank, initial_weight, final_weight
         real(real64) :: weight_factor, omega_over_c, rate_factor, gf_factor, strength_factor, primary_au, babushkin_au
 
@@ -36,13 +36,13 @@ contains
         line%electric = transition_multipole_type == 0
         line%initial_upper = frequency > 0.0_real64
         line%wavenumber = abs(frequency) * wavenumber_per_hartree
-        line%vacuum_wavelength = 1.0e8_real64 / line%wavenumber
+        line%vacuum_wavelength = angstrom_per_cm / line%wavenumber
         weight_factor = real(initial_weight, real64) / (2*multipole_rank + 1)
         omega_over_c = frequency / vacuum_speed_of_light_au
         rate_factor = 2.0_real64 * omega_over_c * weight_factor / final_weight
         gf_factor = vacuum_speed_of_light_au * weight_factor / omega_over_c
-        strength_factor = vacuum_speed_of_light_au**(2*multipole_rank - 2) * multipole_rank * double_factorial(multipole_rank) &
-            **2 / &
+        strength_factor = vacuum_speed_of_light_au**(2*multipole_rank - 2) * multipole_rank * &
+            odd_double_factorial(multipole_rank)**2 / &
             ((2.0_real64*multipole_rank + 1.0_real64) * (multipole_rank + 1.0_real64) * abs(frequency)**(2*multipole_rank - 1))
 
         ! The primary slot holds Coulomb for electric lines and the magnetic result otherwise.

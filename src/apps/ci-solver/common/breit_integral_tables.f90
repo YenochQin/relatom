@@ -2,7 +2,9 @@
 module breit_integral_tables
     ! Module dependencies
     use, intrinsic :: iso_fortran_env, only: real64, int64
-    use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
+    use breit_kernel_cache, only: clear_kernel_cache, release_kernel_cache
+    use breit_rank_offsets, only: valid_breit_order
+    use breit_bessel_cache_keys, only: clear_kernel_keys
     use breit_bessel_workspace, only: breit_photon_wave_numbers
     use lookup_breit_radial_integral_interface, only: lookup_breit_radial_integral
     implicit none (type, external)
@@ -35,8 +37,15 @@ contains
 
     ! Pretabulation leaves transient frequency slots behind. Clear them
     ! independently of the ordered type 3-6 tables and their counts.
-    subroutine reset_breit_workspace()
-        breit_bessel_kernel_keys = 0
+    subroutine reset_breit_workspace(group)
+        integer, optional, intent(in) :: group
+
+        if (present(group)) then
+            call clear_kernel_cache(group)
+        else
+            call release_kernel_cache()
+        end if
+        call clear_kernel_keys()
         breit_photon_wave_numbers = 0.0_real64
     end subroutine reset_breit_workspace
 
@@ -88,7 +97,7 @@ contains
         integer :: low, high, mid, used, capacity
 
         if (group < 3 .or. group > 6) error stop "Invalid Breit cache group"
-        if (group == 6 .and. rank == 0) error stop "Breit group 6 requires a positive rank"
+        if (.not.valid_breit_order(group,rank)) error stop "Invalid Breit radial order"
         key = breit_key(orbital_count,a,b,c,d,rank)
         associate(table => cache(group))
             used = breit_integral_counts(group)

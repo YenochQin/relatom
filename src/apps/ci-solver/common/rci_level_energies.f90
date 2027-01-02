@@ -14,7 +14,7 @@ contains
         ! Module dependencies
         use calculation_file_units, only: summary_output_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm
+        use atomic_unit_conversions, only: hartree_to_ev, hartree_to_wavenumber_cm
         use angular_symmetry_labels, only: format_j_label, format_level_label, parity_labels
         implicit none (type, external)
 

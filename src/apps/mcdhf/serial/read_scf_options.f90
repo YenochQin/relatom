@@ -17,8 +17,9 @@ contains
         use grasp_parameters, only: max_radial_points
         use radial_node_count_settings, only: relative_extremum_cutoff
         use scf_damping_factors, only: orbital_damping_factors
-        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, &
-            vacuum_speed_of_light_au
+        use relativistic_parameters, only: initialize_relativity
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge
+        use physical_constants, only: vacuum_speed_of_light_au
         use radial_grid_state, only: transformed_grid_step, asymptotic_grid_step, radial_point_count, radial_grid_scale
         use orbital_inversion_flags, only: suppress_radial_inversion
         use angular_solver_input, only: mcp_diagonal_only
@@ -30,6 +31,8 @@ contains
         use nucleus_data_input, only: read_nucleus_data
         use radial_stencil_weights, only: initialize_radial_stencil_weights
         use radial_operations, only: initialize_radial_grid
+        use scf_factor_config, only: scf_factor_limit
+        use scf_radial_factors, only: prepare_scf_factors
         use radial_operations, only: calculate_nuclear_coulomb_potential
         use radial_wavefunction_input, only: read_radial_wavefunction_file
 
@@ -60,7 +63,7 @@ contains
         end if
         asymptotic_grid_step = 0.0_real64
         call apply_grid()
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
         working_tolerance = cfg_real("working_tolerance",transformed_grid_step**6)
         ! Initialize the radial integration and derivative stencils.
         call initialize_radial_stencil_weights
@@ -68,6 +71,7 @@ contains
         call initialize_radial_grid
         ! Tabulate the nuclear Coulomb potential multiplied by -r.
         call calculate_nuclear_coulomb_potential
+        if (scf_factor_limit > 0) call prepare_scf_factors(scf_factor_limit)
         ! Load the subshell radial wavefunction estimates
         call read_radial_wavefunction_file (radial_file_path)
         ! Set some defaults

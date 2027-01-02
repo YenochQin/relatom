@@ -14,7 +14,7 @@ module transition_strengths
     end interface
 contains
 
-    ! Traverse angular and mixing records in the same multipole and block-pair order.
+    ! Prepare all readers together, then contract in first-request order.
     subroutine calculate_oscillator_strengths(report, name, paths, signed_elements, process_layout, &
         reduce_amplitudes, report_directory, reduce_angular_counts, confirm, agree, grant)
         ! Module dependencies
@@ -113,15 +113,17 @@ contains
         ! All ranks contract their local coefficients. Only rank zero writes the shared CSV.
         if (report_here) call open_transition_csv(name, input_mixing_file_kind == 0, signed_elements, csv_path, report_directory)
         call check_transition_csv(agree)
+        call map_merged_orbitals
+        call prepare_angular_coefficients(requests,blocks,name,runs,process_layout,reduce_angular_counts,agree,grant)
+
         call resize_transition_integral_arrays (transition_bra_csf_indices, transition_ket_csf_indices, &
             transition_angular_coefficients, transition_coefficient_capacity, 1)
-        call map_merged_orbitals
         do k = 1,size(requests)
             if (runs(k)%selection /= active) cycle
+            ! Rebind even on a cache hit. The allowed table already includes the
+            ! operator parity and different-J option. Each angular read uses POS.
             transition_multipole_rank = requests(k)%rank
             transition_multipole_type = merge(0,1,requests(k)%electric)
-            call prepare_angular_coefficients(requests(k),blocks,name,runs(k),process_layout,reduce_angular_counts, &
-                agree,grant)
             call plan_contraction(requests(k)%code,blocks,runs(k),grant)
 
             ! Independent positional cursors, including for a shared same-state unit.
@@ -195,7 +197,7 @@ contains
             close(runs(k)%unit,iostat=status)
             call check_transition_csv(agree,status,runs(k)%path)
             runs(k)%unit = -1
-            deallocate(runs(k)%counts,runs(k)%angular)
+            deallocate(runs(k)%angular)
         end do
         call close_inputs()
         if (allocated(packed_transition_integral_labels)) &

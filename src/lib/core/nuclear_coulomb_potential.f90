@@ -9,7 +9,10 @@ contains
     subroutine calculate_nuclear_coulomb_potential
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state,           only: nuclear_charge, pi
+        use radial_grid_factors, only: invalidate_nuclear_potential, publish_nuclear_potential
+        use atomic_calculation_state, only: nuclear_charge
+        use fermi_nucleus, only: fermi_profile_t, fermi_profile
+        use mathematical_constants, only: pi_squared
         use radial_grid_state, only: radial_point_count, radial_grid
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use nuclear_potential_state,          only: negative_radius_times_potential, first_grid_index_beyond_fermi_c
@@ -17,33 +20,27 @@ contains
         implicit none (type, external)
 
         ! Local declarations
+        type(fermi_profile_t) :: profile
         integer :: radial_index
-        real(real64) :: half_density_radius, diffuseness, diffuseness_over_radius, twice_a_over_c, a_over_c_squared, &
-            & three_a_over_c_squared, a_over_c_cubed, radius_over_diffuseness, pi_squared, half_pi_squared_a_over_c_squared, &
-            interior_linear_factor, origin_inverse_square_sum, origin_inverse_cube_sum, six_a_over_c_cubed, &
+        real(real64) :: half_density_radius, diffuseness, twice_a_over_c, &
+            & three_a_over_c_squared, half_pi_squared_a_over_c_squared, &
+            interior_linear_factor, six_a_over_c_cubed, &
             & origin_series_correction, fermi_normalization, normalized_nuclear_charge, radius, radius_from_half_density, &
             & scaled_radius_offset, radius_over_half_density, &
             radius_inverse_square_sum, radius_inverse_cube_sum
         logical :: found_first_exterior_point
+        call invalidate_nuclear_potential()
         if (nuclear_model_parameter_count == 0) then
             negative_radius_times_potential(:radial_point_count) = nuclear_charge
         else if (nuclear_model_parameter_count == 2) then
-            half_density_radius = nuclear_model_parameters(1)
-            diffuseness = nuclear_model_parameters(2)
-            diffuseness_over_radius = diffuseness/half_density_radius
-            twice_a_over_c = 2.0_real64*diffuseness_over_radius
-            a_over_c_squared = diffuseness_over_radius*diffuseness_over_radius
-            three_a_over_c_squared = 3.0_real64*a_over_c_squared
-            a_over_c_cubed = a_over_c_squared*diffuseness_over_radius
-            radius_over_diffuseness = half_density_radius/diffuseness
-            pi_squared = pi*pi
-            half_pi_squared_a_over_c_squared = 0.5_real64*pi_squared*a_over_c_squared
+            profile = fermi_profile(nuclear_model_parameters(1), nuclear_model_parameters(2))
+            half_density_radius = profile%radius
+            diffuseness = profile%diffuseness
+            twice_a_over_c = 2.0_real64*profile%ratio
+            three_a_over_c_squared = 3.0_real64*profile%ratio_squared
+            half_pi_squared_a_over_c_squared = 0.5_real64*pi_squared*profile%ratio_squared
             interior_linear_factor = 1.5_real64 + half_pi_squared_a_over_c_squared
-            call evaluate_alternating_exponential_series ((-radius_over_diffuseness), origin_inverse_square_sum, &
-                & origin_inverse_cube_sum)
-            six_a_over_c_cubed = 6.0_real64*a_over_c_cubed
-            origin_series_correction = -six_a_over_c_cubed*origin_inverse_cube_sum
-            fermi_normalization = 1.0_real64 + a_over_c_squared*pi_squared + origin_series_correction
+            call profile%potential_normalization(six_a_over_c_cubed, origin_series_correction, fermi_normalization)
             normalized_nuclear_charge = nuclear_charge/fermi_normalization
             found_first_exterior_point = .false.
             do radial_index = 1, radial_point_count
@@ -72,5 +69,6 @@ contains
                 end if
             end do
         end if
+        call publish_nuclear_potential()
     end subroutine calculate_nuclear_coulomb_potential
 end module nuclear_coulomb_potential

@@ -6,7 +6,6 @@ program reader_paths
     use calculation_state_files, only: state_files,files_for_state
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count,nuclear_model_parameters
     use orbital_csf_basis, only: orbital_count,orbital_kappa,orbital_principal_n
-    use physical_constants, only: initialize_physical_constants
     use property_radial_grid, only: initialize_property_radial_grid
     use radial_header_table, only: radial_header,read_radial_header
     use radial_wavefunction_format, only: write_radial_orbitals
@@ -30,7 +29,6 @@ program reader_paths
     prefix = "serial"
 #endif
     nondefault_options_flag = 0
-    call initialize_physical_constants()
     nuclear_charge = 48.0_real64
     nuclear_model_parameter_count = 2
     nuclear_model_parameters = [1.0e-4_real64,1.0e-5_real64]

@@ -4,7 +4,7 @@ module orbital_multiplier_fields
     use radial_operations, only: integrate_one_electron_radial
     use orbital_multiplier, only: varied_pair_multiplier
     use grasp_parameters, only: max_radial_points
-    use atomic_calculation_state, only: speed_of_light_au
+    use relativistic_parameters, only: relativity
     use fixed_orbital_flags, only: is_orbital_fixed
     use radial_grid_state, only: radial_point_count, radial_derivative_over_radius
     use radial_potential, only: orbital_y_potential
@@ -58,7 +58,7 @@ contains
         radial_workspace_a(1)=0.0_real64
         do j=2,integration_last_index
             radial_workspace_a(j)=radial_derivative_over_radius(j)*((orbitals%large_components(j,fixed)*field%small(j) &
-                -orbitals%small_components(j,fixed)*field%large(j))*speed_of_light_au &
+                -orbitals%small_components(j,fixed)*field%large(j))*relativity%speed_of_light_au &
                 +(orbitals%large_components(j,fixed)*orbitals%large_components(j,k) &
                 +orbitals%small_components(j,fixed)*orbitals%small_components(j,k))*field%direct(j))
         end do

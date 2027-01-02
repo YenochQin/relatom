@@ -16,7 +16,6 @@ program biorthtransform_main
         begin_biorthogonal_output, complete_biorthogonal_output
     use csf_descriptor_reader, only: loaded_csf_basis_id
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
 
     use configure_radial_grid_interface, only: configure_radial_grid
@@ -63,8 +62,6 @@ program biorthtransform_main
     mixing_file_kind = merge(0,1,cfg_source())
     ! Initialize machine-dependent constants.
     call initialize_machine_constants
-    ! Initialize physical constants.
-    call initialize_physical_constants
     ! Read the nuclear parameters from nucleus.nml.
     call read_nucleus_data (nucleus_file_path)
     ! Choose the radial grid parameters.

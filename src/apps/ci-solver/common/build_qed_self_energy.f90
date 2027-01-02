@@ -12,7 +12,9 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_orbitals, max_radial_points
-        use atomic_calculation_state, only: nuclear_charge, pi, speed_of_light_au
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
+        use qed_scaling, only: self_energy_integral
         use eigenstate_expansions, only: csf_mixing_coefficients
         use orbital_csf_basis, only: orbital_count, csf_count, orbital_principal_n, orbital_kappa
         use radial_wavefunctions, only: max_orbitals, current_radial_orbitals
@@ -64,7 +66,8 @@ contains
                     effective_nuclear_charge)
                 scaled_self_energy = ratio*hydrogenic_self_energy_factor(principal_n,kappa,effective_nuclear_charge)/ &
                     real(principal_n**3, kind=real64)
-                self_energy_integrals(orbital_index) = scaled_self_energy*effective_nuclear_charge**4/(pi*speed_of_light_au**3)
+                self_energy_integrals(orbital_index) = self_energy_integral(scaled_self_energy, &
+                    effective_nuclear_charge, relativity)
 
             else
                 ! The self-energy for orbitals with principal quantum number

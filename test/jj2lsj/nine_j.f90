@@ -6,7 +6,6 @@ program test_nine_j
     use jj2lsj_nine_j, only: nine_j_table, prepare_nine_j, worker_table, evaluate_nine_j
     use wigner_9j, only: wigner_9j_value
     use log_factorial_table, only: initialize_log_factorial_table
-    use physical_constants, only: initialize_physical_constants
     implicit none (type, external)
 
     ! Five distinct allowed keys from the 4f6 5d2 fixture hash to the same bucket.
@@ -22,7 +21,6 @@ program test_nine_j
     integer :: status, i
     real(real64) :: value
 
-    call initialize_physical_constants
     call initialize_log_factorial_table
     bytes = storage_size(tables,kind=int64)/8
     call prepare_nine_j(tables,4,4*bytes-1)

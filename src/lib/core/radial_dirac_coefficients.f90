@@ -11,7 +11,8 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64
         use ieee_arithmetic, only: ieee_is_finite
         use radial_status, only: match_problem
-        use atomic_calculation_state, only: working_tolerance, speed_of_light_au
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: working_tolerance
         use radial_grid_state, only: radial_point_count, radial_grid_derivative, radial_derivative_over_radius, &
             transformed_grid_step
         use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
@@ -35,9 +36,9 @@ contains
         if (reason=="invalid_grid") return
         searching_for_match = .true.
         ! Store step-scaled off-diagonal coefficients for integration in the transformed coordinate.
-        negative_step_over_twice_c = -transformed_grid_step/(2.0_real64*speed_of_light_au)
+        negative_step_over_twice_c = -transformed_grid_step/relativity%twice_speed_of_light()
         binding_energy = orbital_energy_parameters(orbital_index)
-        twice_c_squared_minus_energy = 2.0_real64*speed_of_light_au*speed_of_light_au - binding_energy
+        twice_c_squared_minus_energy = relativity%twice_speed_of_light_squared() - binding_energy
         large_equation_coefficients(1) = 0.0_real64
         small_equation_coefficients(1) = 0.0_real64
         do radial_index = 2, radial_point_count

@@ -35,7 +35,6 @@ module hyperfine_run
     use run_timer, only: begin_run_timer, finish_run_timer
     use calculation_state_files, only: state_name_length
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
     use open_summary_file_interface, only: open_summary_file
     use csf_basis_loader, only: load_angular_csf_basis
@@ -72,8 +71,6 @@ contains
         type(calculation), intent(inout) :: job
         type(mixing_file) :: mixing
         call initialize_machine_constants
-        ! Initialize physical constants.
-        call initialize_physical_constants
         ! Open the diagonal and off-diagonal hyperfine reports.
         call open_summary_file (job%state_name, job%mixing_file_kind)
         ! Load the configuration state functions from the descriptor pair.

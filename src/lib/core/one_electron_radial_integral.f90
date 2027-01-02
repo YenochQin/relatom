@@ -9,7 +9,7 @@ contains
     real(real64) function integrate_one_electron_radial (bra_orbital, ket_orbital, potential_mode)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use atomic_calculation_state,           only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         use radial_grid_state, only: radial_grid_derivative, radial_derivative_over_radius, transformed_grid_step
         use nuclear_potential_state,          only: negative_radius_times_potential
         use orbital_csf_basis, only: orbital_kappa, orbital_principal_n, orbital_symmetry_labels
@@ -44,7 +44,7 @@ contains
                 & bra_orbital)*radial_workspace_b(radial_index)
         end do
         call integrate_radial_grid (derivative_term)
-        derivative_term = speed_of_light_au*derivative_term/transformed_grid_step
+        derivative_term = relativity%speed_of_light_au*derivative_term/transformed_grid_step
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
             radial_workspace_a(radial_index) = &
@@ -52,7 +52,7 @@ contains
                 & bra_orbital)*orbitals%small_components(radial_index,ket_orbital)
         end do
         call integrate_radial_grid (small_component_mass_term)
-        small_component_mass_term = -2.0_real64*speed_of_light_au*speed_of_light_au*small_component_mass_term
+        small_component_mass_term = -relativity%twice_speed_of_light_squared()*small_component_mass_term
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
             radial_workspace_a(radial_index) = &
@@ -61,7 +61,7 @@ contains
                 & orbitals%small_components(radial_index,bra_orbital)*orbitals%large_components(radial_index,ket_orbital))
         end do
         call integrate_radial_grid (kappa_term)
-        kappa_term = kappa_term*speed_of_light_au*real(orbital_kappa(ket_orbital), kind=real64)
+        kappa_term = kappa_term*relativity%speed_of_light_au*real(orbital_kappa(ket_orbital), kind=real64)
         ! Only mode zero includes the nuclear potential.
         if (potential_mode == 0) then
             radial_workspace_a(1) = 0.0_real64

@@ -13,7 +13,10 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
-        use atomic_calculation_state,           only: speed_of_light_au, vacuum_speed_of_light_au, nuclear_charge, working_tolerance
+        use relativistic_parameters, only: initialize_relativity
+        use mpi_relativity, only: verify_relativity
+        use atomic_calculation_state, only: nuclear_charge, working_tolerance
+        use physical_constants, only: vacuum_speed_of_light_au
         use radial_grid_state, only: radial_point_count, radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         implicit none (type, external)
@@ -34,7 +37,8 @@ contains
         ! Estimate the working tolerance from the radial grid step.
         working_tolerance = transformed_grid_step**6
 
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
+        call verify_relativity()
 
         return
     end subroutine configure_radial_grid

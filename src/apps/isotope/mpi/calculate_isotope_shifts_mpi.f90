@@ -15,8 +15,8 @@ contains
         use csf_progress, only: report_csf_completion
         use, intrinsic :: iso_fortran_env, only: real64, output_unit
         use grasp_parameters,    only: max_orbitals
-        use atomic_calculation_state, only: electron_mass_u, hartree_to_wavenumber_cm, nuclear_charge, &
-            speed_of_light_cm_per_s
+        use atomic_calculation_state, only: nuclear_charge
+        use isotope_mass_shift_report, only: write_mass_shift_row
         use radial_grid_state, only: radial_grid, radial_point_count
         use nuclear_model_parameters_state, only: nuclear_model_parameters, nuclear_model_parameter_count
         use selected_level_indices, only: active_level_indices, active_level_count
@@ -51,7 +51,6 @@ contains
         real(real64), pointer     :: contact_density_at_origin(:)
         real(real64), pointer     :: density_fit_residual_per_mille(:)
         type(isotope_terms), allocatable :: terms
-        real(real64) :: leading_sms_hz_u, leading_nms_hz_u
         integer :: level_index, cache_status
         logical :: write_cache_on_root
         integer :: one_body_cache_available_flag, two_body_cache_available_flag, write_cache_on_root_flag
@@ -136,11 +135,8 @@ contains
                     & parity_labels((level_parity_signs(level_index)+3)/2), &
                     leading_nms_by_level(level_index),(total_nms_by_level(level_index)-leading_nms_by_level(level_index)), &
                         & total_nms_by_level(level_index)
-                leading_nms_hz_u=leading_nms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s
-                write (summary_output_unit,'(20x,3es20.9e3,2x,"(GHz u)")') leading_nms_hz_u*(1.0e-9_real64), &
-                    (total_nms_by_level(level_index)-leading_nms_by_level(level_index))*electron_mass_u*hartree_to_wavenumber_cm* &
-                        & speed_of_light_cm_per_s*(1.0e-9_real64), &
-                    total_nms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*(1.0e-9_real64)
+                call write_mass_shift_row(summary_output_unit, leading_nms_by_level(level_index), &
+                    total_nms_by_level(level_index), specific=.false.)
             end do
 
             write (summary_output_unit,'(//" Level  J Parity  Specific mass shift parameter")')
@@ -151,22 +147,8 @@ contains
                     & parity_labels((level_parity_signs(level_index)+3)/2), &
                     leading_sms_by_level(level_index),total_sms_by_level(level_index)-leading_sms_by_level(level_index), &
                         & total_sms_by_level(level_index)
-                leading_sms_hz_u=leading_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s
-                if (abs(leading_sms_hz_u) <= (10**8)) then
-                    write (summary_output_unit,'(20x,3es20.9e3,2x,"(MHz u)")') leading_sms_hz_u*(1.0e-6_real64), &
-                        (total_sms_by_level(level_index)-leading_sms_by_level(level_index))*electron_mass_u* &
-                            & hartree_to_wavenumber_cm* &
-                            & speed_of_light_cm_per_s*(1.0e-6_real64), &
-                        total_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*( &
-                            & 1.0e-6_real64)
-                else
-                    write (summary_output_unit,'(20x,3es20.9e3,2x,"(GHz u)")') leading_sms_hz_u*(1.0e-9_real64), &
-                        (total_sms_by_level(level_index)-leading_sms_by_level(level_index))*electron_mass_u* &
-                            & hartree_to_wavenumber_cm* &
-                            & speed_of_light_cm_per_s*(1.0e-9_real64), &
-                        total_sms_by_level(level_index)*electron_mass_u*hartree_to_wavenumber_cm*speed_of_light_cm_per_s*( &
-                            & 1.0e-9_real64)
-                end if
+                call write_mass_shift_row(summary_output_unit, leading_sms_by_level(level_index), &
+                    total_sms_by_level(level_index), specific=.true.)
             end do
             if(compute_higher_order_field_shift) then
                 write (summary_output_unit,'(//" Level  J Parity  Electron density in atomic units"//24x,"Dens. (a.u.)")')

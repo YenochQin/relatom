@@ -15,7 +15,6 @@ module gj_run
     use read_hyperfine_options_interface, only: read_hyperfine_options
     use read_mixing_blocks_interface, only: read_mixing_blocks
     use calculation_state_files, only: state_name_length
-    use radial_operations, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
     use csf_basis_loader, only: load_angular_csf_basis
     use machine_constants, only: initialize_machine_constants
@@ -50,7 +49,6 @@ contains
         integer :: storage_status
         real(real64), pointer :: diagonal_magnetic_elements(:), diagonal_anomalous_elements(:)
         call initialize_machine_constants
-        call initialize_physical_constants
         call load_angular_csf_basis(job%state_name)
         call read_nucleus_data(nucleus_data_filename)
         call read_hyperfine_options(job%state_name)

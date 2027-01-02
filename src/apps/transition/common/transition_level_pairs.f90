@@ -13,7 +13,8 @@ module transition_level_pairs
     end interface
 contains
     subroutine process_transition_block(same_state, report_here, signed_elements, reduce_amplitudes)
-        use atomic_calculation_state, only: speed_of_light_au, hartree_to_wavenumber_cm
+        use transition_radial_factors, only: multipole_factors, prepare_multipole_factors
+        use atomic_unit_conversions, only: hartree_to_wavenumber_cm
         use build_transition_bessel_functions_interface, only: build_transition_bessel_functions
         use eigenstate_expansions, only: final_hamiltonian_energy_shift, initial_hamiltonian_energy_shift, &
             final_shifted_eigenvalues, initial_shifted_eigenvalues
@@ -27,9 +28,12 @@ contains
         integer :: initial_level_index, final_level_index, multipole_rank
         real(real64) :: frequency, energy_gap, primary_amplitude, babushkin_amplitude
         type(radiative_line) :: line
+        type(multipole_factors) :: factors
+        logical :: prepared
 
         multipole_rank = transition_multipole_rank
         if (multipole_rank <= 0) return
+        prepared = .false.
         ! The directory has already checked J, parity and the unequal-J option.
         do initial_level_index = 1, initial_level_count
             do final_level_index = 1, final_level_count
@@ -37,9 +41,15 @@ contains
                     initial_shifted_eigenvalues(initial_level_index) - initial_hamiltonian_energy_shift
                 ! Visit one orientation of each same-state pair and keep the signed frequency until reporting.
                 if (abs(energy_gap) <= 0.0_real64 .or. (same_state .and. energy_gap < 0.0_real64)) cycle
+                ! Defer setup for blocks with no eligible level pairs.
+                if (.not.prepared) then
+                    call prepare_multipole_factors(factors)
+                    prepared = .true.
+                end if
                 frequency = -energy_gap
-                call build_transition_bessel_functions(frequency/speed_of_light_au)
-                call contract_transition_amplitudes(primary_amplitude, babushkin_amplitude, initial_level_index, final_level_index)
+                call build_transition_bessel_functions(frequency/factors%light_speed,factors)
+                call contract_transition_amplitudes(primary_amplitude,babushkin_amplitude,initial_level_index, &
+                    final_level_index,factors)
                 ! Combine the signed contributions before forming rates or line strengths.
                 if (present(reduce_amplitudes)) call reduce_amplitudes(primary_amplitude, babushkin_amplitude)
                 if (.not. report_here) cycle

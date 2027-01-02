@@ -12,7 +12,7 @@ contains
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use radial_grid_state, only: radial_derivative_over_radius
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         integer, intent(in) :: a,b,processes
         real(real64), intent(in) :: qa,qb,ya(:),yb(:),xpa(:),xpb(:),xqa(:),xqb(:)
         real(real64) :: weight, kinetic, projection, sign_b
@@ -31,7 +31,7 @@ contains
             associate(p => orbitals%large_components, q => orbitals%small_components)
                 do i=2,integration_last_index
                     radial_workspace_a(i) = radial_derivative_over_radius(i)*( &
-                        (p(i,b)*xqa(i)-q(i,b)*xpa(i)+sign_b*p(i,a)*xqb(i)-sign_b*q(i,a)*xpb(i))*speed_of_light_au &
+                        (p(i,b)*xqa(i)-q(i,b)*xpa(i)+sign_b*p(i,a)*xqb(i)-sign_b*q(i,a)*xpb(i))*relativity%speed_of_light_au &
                         + (ya(i)+sign_b*yb(i))*(p(i,b)*p(i,a)+q(i,b)*q(i,a)))
                 end do
             end associate

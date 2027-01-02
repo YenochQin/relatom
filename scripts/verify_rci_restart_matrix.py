@@ -30,7 +30,8 @@ RESTART_BASIS = struct.Struct("<64s5i16s")
 # Exact little-endian words shared with angular_screening and the Rust digest.
 # Angular revision, policy, intermediate and final cutoff, matrix policy and cutoff.
 MATRIX_CUTOFF = 1.0e-12
-CI_IDENTITY = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 3, MATRIX_CUTOFF)
+# Bits 0 and 1 select matrix screening. Bit 2 selects Breit Z reciprocal multiplication.
+CI_IDENTITY = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 7, MATRIX_CUTOFF)
 CI_IDENTITY_TEXT = "".join(f"{word:016X}" for word in struct.unpack("<6Q", CI_IDENTITY))
 LEGACY_SERIAL = b"RCI-SERL"
 LEGACY_MPI = b"RCI-DIST"

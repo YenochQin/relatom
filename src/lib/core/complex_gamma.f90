@@ -9,7 +9,8 @@ contains
     subroutine complex_gamma_value(argument_real, argument_imaginary, gamma_real, gamma_imaginary)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use atomic_calculation_state, only: maximum_exp_argument, minimum_exp_argument, pi, machine_precision
+        use atomic_calculation_state, only: maximum_exp_argument, minimum_exp_argument, machine_precision
+        use mathematical_constants, only: pi, two_pi
         use nonnegative_atan2, only: nonnegative_angle
         implicit none (type, external)
 
@@ -31,7 +32,7 @@ contains
             inverse_square_real, inverse_square_imaginary, argument_power_real, argument_power_imaginary
         logical :: use_reflection_formula
 
-        half_log_two_pi = 0.5_real64*log(pi + pi)
+        half_log_two_pi = 0.5_real64*log(two_pi)
         if (argument_imaginary == 0.0_real64) then
             ! Reflect negative real arguments and reject values close to an integer pole.
             if (argument_real <= 0.0_real64) then

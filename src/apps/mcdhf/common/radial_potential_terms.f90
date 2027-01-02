@@ -1,7 +1,7 @@
 module radial_potential_terms
     use iso_fortran_env, only: real64
     use grasp_parameters, only: orbital_index_radix
-    use atomic_calculation_state, only: speed_of_light_au
+    use relativistic_parameters, only: relativity
     use radial_grid_state, only: radial_point_count
     use nuclear_potential_state, only: negative_radius_times_potential
     use radial_potential, only: orbital_y_potential
@@ -73,7 +73,7 @@ contains
             if (local_support) last=current_radial_orbitals%last_grid_index(source_orbital)
             call evaluate_hartree_yz_functions (multipole_rank, first_integral_orbital, second_integral_orbital)
             ! Accumulate contributions
-            exchange_coefficient = exchange_coefficient/speed_of_light_au
+            exchange_coefficient = exchange_coefficient/relativity%speed_of_light_au
             do radial_index = 1, last
                 weighted_radial_integral = exchange_coefficient*radial_workspace_b(radial_index)
                 large_exchange_source(radial_index) = large_exchange_source(radial_index) + &

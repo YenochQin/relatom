@@ -7,7 +7,7 @@ module radial_grid_setup
     public :: initialize_radial_grid, write_radial_grid_parameters, write_radial_grid_summary
 contains
     subroutine initialize_radial_grid
-        use hartree_yz_functions, only: invalidate_hartree_powers
+        use radial_grid_factors, only: invalidate_radial_grid, publish_radial_grid
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use atomic_calculation_state, only: machine_precision
@@ -21,7 +21,7 @@ contains
             & grid_step_ratio, previous_radius_estimate, radius_estimate, transformed_coordinate, shifted_radius_estimate, &
             & grid_equation_residual, &
             inverse_grid_equation_derivative, radius_correction
-        call invalidate_hartree_powers()
+        call invalidate_radial_grid()
         ! Add ten workspace samples beyond the active grid.
         grid_points_with_padding = radial_point_count + 10
         radial_grid(1) = 0.0_real64
@@ -65,6 +65,7 @@ contains
                 radial_derivative_over_radius(radial_index) = inverse_grid_equation_derivative/radius_estimate
             end do
         end if
+        call publish_radial_grid()
     end subroutine initialize_radial_grid
 
     subroutine write_radial_grid_parameters(report_unit)

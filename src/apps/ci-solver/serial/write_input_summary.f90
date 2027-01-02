@@ -14,8 +14,9 @@ contains
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
         use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
             include_transverse_interaction, include_vacuum_polarization
-        use atomic_calculation_state, only: electron_count, nuclear_mass_in_electron_masses, nuclear_charge, speed_of_light_au, &
-            selected_level_count, requested_level_indices
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: electron_count, nuclear_mass_in_electron_masses, nuclear_charge, selected_level_count, &
+            requested_level_indices
         use radial_grid_setup, only: write_radial_grid_summary
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use nuclear_potential_state, only: first_grid_index_beyond_fermi_c
@@ -81,7 +82,7 @@ contains
         end if
         ! Report the enabled Hamiltonian corrections.
         write (summary_output_unit, *)
-        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') speed_of_light_au
+        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') relativity%speed_of_light_au
         write (summary_output_unit, *)
         if (include_transverse_interaction .or. include_vacuum_polarization .or. include_normal_mass_shift .or. &
             include_specific_mass_shift) then

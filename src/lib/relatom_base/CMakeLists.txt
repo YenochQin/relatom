@@ -9,6 +9,11 @@ add_library(relatom_base STATIC
     numeric_constants.f90
     angular_screening.f90
     calculation_file_units.f90
+    mathematical_constants.f90
+    physical_constants.f90
+    atomic_unit_conversions.f90
+    relativistic_parameters.f90
+    coulomb_parameters.f90
     atomic_calculation_state.f90
     calculation_input_defaults.f90
     eigenstate_expansions.f90

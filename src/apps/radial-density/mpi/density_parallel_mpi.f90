@@ -6,6 +6,7 @@ module density_parallel
     use mpi_f08, only: mpi_comm_world, mpi_count_kind, &
         mpi_double_precision, mpi_in_place, mpi_reduce, mpi_success, mpi_sum
     use mpi_csf_basis_input, only: load_density_basis => load_csf_basis_mpi
+    use mpi_relativity, only: verify_relativity
     use mpi_element_counts, only: checked_mpi_count
     use mpi_nucleus_input, only: read_nucleus_data => read_mpi_nucleus_data
     use mpi_io_errors, only: density_abort => abort_input_mpi
@@ -19,7 +20,7 @@ module density_parallel
     private
     public :: mpi_rank, mpi_process_count, parallel_start, parallel_finish
     public :: collect_density, density_fail, density_abort
-    public :: load_density_basis, read_nucleus_data
+    public :: load_density_basis, read_nucleus_data, verify_relativity
 
     ! Module state
     character(*), parameter, public :: radial_density_program_name = "radial-density_mpi"

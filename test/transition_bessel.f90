@@ -1,7 +1,8 @@
 program transition_bessel
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use atomic_calculation_state, only: speed_of_light_au, vacuum_speed_of_light_au
+    use relativistic_parameters, only: initialize_relativity
+    use physical_constants, only: vacuum_speed_of_light_au
     use build_transition_bessel_functions_interface, only: build_transition_bessel_functions
     use radial_grid_state, only: radial_grid, radial_point_count
     use transition_bessel_workspace, only: values => transition_spherical_bessel_values
@@ -13,8 +14,8 @@ program transition_bessel
 
     radial_point_count = 4
     radial_grid(:4) = [0.0_real64, 0.2_real64, 0.8_real64, 0.9_real64]
-    vacuum_speed_of_light_au = 1.0_real64
-    speed_of_light_au = 1.25_real64
+    ! Exercise the same 1.25 ratio without overriding the vacuum reference.
+    call initialize_relativity(1.25_real64*vacuum_speed_of_light_au)
 
     ! A first magnetic call must not scale stale columns.
     values(:4,:) = 7.0_real64
@@ -25,7 +26,7 @@ program transition_bessel
     call check_value(values(4,2), 0.050945154668579684_real64*1.25_real64**2, "scaled M2")
 
     ! Only the final sample leaves the power series. Change its prior contents.
-    speed_of_light_au = vacuum_speed_of_light_au
+    call initialize_relativity(vacuum_speed_of_light_au)
     transition_multipole_rank = 1
     transition_multipole_type = 0
     do i = 1, 2

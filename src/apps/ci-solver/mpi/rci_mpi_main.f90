@@ -12,6 +12,11 @@ program rci_mpi_main
     use run_report, only: terminal_report
     use ci_cache_io, only: ci_batch_commit,ci_stage
     use ci_shared, only: start_shared, publish_shared, discard_catalog
+    use breit_power_config, only: breit_power_limit, breit_bessel_limit
+    use breit_kernel_cache, only: prepare_kernel_cache
+    use orbital_csf_basis, only: orbital_count
+    use breit_radial_powers, only: prepare_breit_powers
+    use mpi_radial_grid_factors, only: agree_radial_capacity
     use ci_radial_cache, only: find_tables,install_tables,restore_local
     use ci_cache_io, only: ci_angular_identity,ci_discard_angular,ci_catalog_identity
     use ci_config, only: resolve_ci_mass
@@ -43,7 +48,6 @@ program rci_mpi_main
 
     ! Module dependencies
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
 
     ! Procedure interfaces
     use open_summary_file_interface, only: open_summary_file
@@ -129,7 +133,6 @@ program rci_mpi_main
         ! Open the descriptor basis and restart matrix before setting up the requested eigenpairs.
 
         call initialize_machine_constants
-        call initialize_physical_constants
         if (mpi_rank == 0)  call open_summary_file (state_path_prefix)
         call open_csf_blocks_mpi (descriptor_file_path, core_subshell_count, block_labels)
         if (mpi_rank == 0) call report_symmetry_blocks(block_labels)
@@ -181,6 +184,11 @@ program rci_mpi_main
         call ci_stage(3,mpi_rank)
         call install_tables(table_hits,max_orbital_two_j)
         call ci_stage(4,mpi_rank)
+        ! Table coverage is now common. Only missing groups need temporary powers.
+        if (breit_power_limit > 0) call prepare_breit_powers(include_transverse_interaction, &
+            table_hits(1:2),breit_power_limit,agree_radial_capacity)
+        if (breit_bessel_limit > 0) call prepare_kernel_cache(include_transverse_interaction, &
+            table_hits(1:2),orbital_count,breit_bessel_limit,agree_radial_capacity)
         if (.not.table_hits(0)) &
             call tabulate_slater_integrals_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
 

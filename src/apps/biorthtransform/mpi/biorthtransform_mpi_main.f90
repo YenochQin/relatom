@@ -20,7 +20,6 @@ program biorthtransform_mpi_main
     use mpi_f08, only: mpi_success
     use mpi_io_errors, only: abort_input_mpi, fail_input_io_mpi
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use mpi_nucleus_input, only: read_mpi_nucleus_data
 
     use configure_radial_grid_interface, only: configure_radial_grid
@@ -78,8 +77,6 @@ program biorthtransform_mpi_main
     angular_output_dump_flag = merge(1,0,cfg_flag("dump_angular_data",.true.))
     mixing_file_kind = merge(0,1,cfg_source())
     call initialize_machine_constants
-    ! Initialize physical constants.
-    call initialize_physical_constants
     ! Read the nuclear parameters from nucleus.nml.
     call read_mpi_nucleus_data (nucleus_file_path)
     ! Choose the radial grid parameters.

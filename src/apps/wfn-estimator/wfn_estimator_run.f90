@@ -14,7 +14,6 @@ module wfn_estimator_run
     use calculation_state_files, only: state_files, state_name_length, files_for_state
 
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
 
     use open_summary_file_interface, only: open_summary_file
     use set_hydrogenic_screening_interface, only: set_hydrogenic_screening
@@ -62,7 +61,6 @@ contains
         type(calculation), intent(inout) :: job
         integer :: core_subshell_count
         call initialize_machine_constants
-        call initialize_physical_constants
         if (nondefault_options_flag /= 0) call open_summary_file(job%calculation_files%estimate_summary)
         call load_radial_header(job%header_path, core_subshell_count)
         call set_hydrogenic_screening (core_subshell_count)

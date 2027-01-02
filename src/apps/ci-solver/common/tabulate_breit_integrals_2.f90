@@ -10,10 +10,9 @@ contains
     ! Size the table from pair counts and then enumerate quartets once in label order.
     subroutine tabulate_breit_integrals_2 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         !  Module dependencies
-        use breit_integral_tables, only: breit_integral_indices_2, breit_integral_values_2
+        use breit_integral_tables, only: reset_breit_workspace, breit_integral_indices_2, breit_integral_values_2
         use orbital_csf_basis, only: orbital_two_j, orbital_count, orbital_l
         use breit_table_layout, only: breit_table_size
-        use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
         use breit_rank_offsets, only: maximum_breit_multipole_rank, second_breit_integral_group_offsets
 
         ! Procedure interfaces
@@ -51,7 +50,7 @@ contains
         ! Unassigned positions must stay zero for the MPI sum.
         breit_integral_indices_2 = 0
         breit_integral_values_2 = 0.0_real64
-        breit_bessel_kernel_keys = 0
+        call reset_breit_workspace(2)
         second_breit_integral_group_offsets = int(entries)+1
         second_breit_integral_group_offsets(0:1) = 1
         if (mpi_rank == 0) write(output_unit,'(a,i0,a)') "Computing ",entries," Breit integrals of type 2"

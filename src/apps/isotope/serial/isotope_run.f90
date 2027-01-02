@@ -13,7 +13,6 @@ module isotope_run
     use run_timer, only: begin_run_timer, finish_run_timer
     use calculation_state_files, only: state_name_length
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
     use open_summary_file_interface, only: open_summary_file
     use csf_basis_loader, only: load_angular_csf_basis
@@ -48,8 +47,6 @@ contains
         type(mixing_file) :: mixing
         logical :: higher_order
         call initialize_machine_constants
-        ! Initialize physical constants.
-        call initialize_physical_constants
         ! Load the configuration state functions from the descriptor pair.
         call load_angular_csf_basis(job%state_name)
         ! Prepare the radial grid and load the orbitals.

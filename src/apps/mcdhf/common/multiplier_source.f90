@@ -1,7 +1,8 @@
 module multiplier_source
     use iso_fortran_env, only: real64
     use grasp_parameters, only: orbital_index_radix
-    use atomic_calculation_state, only: working_tolerance,speed_of_light_au
+    use relativistic_parameters, only: relativity
+    use atomic_calculation_state, only: working_tolerance
     use radial_grid_state, only: radial_grid
     use orbital_lagrange_multipliers, only: lagrange_multiplier_values,lagrange_orbital_pair_labels,lagrange_multiplier_count
     use scf_radial_potentials, only: large_exchange_source,small_exchange_source
@@ -17,7 +18,7 @@ contains
         real(real64), intent(out) :: cutoff,normalization,rank_scale
         if (.not.positive_finite(orbital_occupation_weights(orbital_index))) error stop "Invalid multiplier occupation"
         cutoff = working_tolerance*0.01_real64
-        normalization = 1.0_real64/(orbital_occupation_weights(orbital_index)*speed_of_light_au)
+        normalization = 1.0_real64/(orbital_occupation_weights(orbital_index)*relativity%speed_of_light_au)
         ! Retain the previous multiplication order for every included source.
         rank_scale = normalization/mpi_process_count
     end subroutine

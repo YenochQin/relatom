@@ -1383,9 +1383,11 @@ Plan 0009 的 [core 批次](../archive/plan-0009-fortran-variable-naming.md#core
 | --- | --- | --- | --- |
 | `rmcdhf_descriptor_input` | `syma_c::jpgg` | `jpgg` | `packed_block_symmetries` |
 
-## [physical_constants.f90](../../src/lib/core/physical_constants.f90)
+## [physical_constants.f90](../../src/lib/relatom_base/physical_constants.f90)
 
 ### `physical_constants → setcon`
+
+固定量已迁入基础库。[单位换算](../../src/lib/relatom_base/atomic_unit_conversions.f90)也已移入基础库，见 [Plan 0042 阶段 3](../plans/plan-0042-physical-constants.md#stage-3)。
 
 保留 `reference_bohr_radius_cm`、`inverse_fine_structure_constant`、`reference_speed_of_light_cm_per_s`、`electron_charge_esu`、`electron_mass_g`、`reference_electron_mass_u`、`reference_proton_mass_u`、`reduced_planck_constant_erg_s`、`rydberg_energy_ev`、`rydberg_wavenumber_cm`。
 

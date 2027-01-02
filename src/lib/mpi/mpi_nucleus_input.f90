@@ -14,12 +14,14 @@ contains
         use atomic_calculation_state, only: nuclear_mass_in_electron_masses, nuclear_charge
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use isotope_properties, only: nuclear_spin, nuclear_magnetic_dipole_moment, nuclear_electric_quadrupole_moment
+        use radial_grid_factors, only: invalidate_nuclear_potential
         use nucleus_data_input, only: read_nucleus_data
         use mpi_io_errors, only: abort_input_mpi
         implicit none (type, external)
 
         ! Arguments
         character (len = *), intent(in) :: nucleus_file_path
+        if (mpi_rank /= 0) call invalidate_nuclear_potential()
         if (mpi_rank == 0) call read_nucleus_data (nucleus_file_path, abort_input_mpi)
 
         call mpi_bcast (nuclear_charge,1,mpi_double_precision,0,mpi_comm_world,mpi_error_code)

@@ -12,13 +12,14 @@ contains
         use, intrinsic :: iso_fortran_env, only: real64
         use orbital_csf_basis, only: orbital_count
         use breit_integral_tables, only: breit_key, rank_slice_value, breit_integral_indices_1, breit_integral_values_1
-        use breit_rank_offsets, only: first_breit_integral_group_offsets
+        use breit_rank_offsets, only: valid_breit_order, first_breit_integral_group_offsets
         implicit none (type, external)
 
         ! Arguments
         integer, intent(in) :: orbital_a, orbital_b, orbital_c, orbital_d, radial_integral_rank
         real(real64), intent(out) :: radial_integral_value
 
+        if (.not.valid_breit_order(1,radial_integral_rank)) error stop "Invalid Breit radial order"
         if (.not. allocated(breit_integral_indices_1)) error stop "Breit table 1 is not initialized"
         radial_integral_value = rank_slice_value(breit_integral_indices_1,breit_integral_values_1, &
             first_breit_integral_group_offsets,radial_integral_rank, &

@@ -44,6 +44,10 @@ call report%output("Summary", summary_path, written=summary_written)
 
 ### 变换网格
 
+[径向因子工作区](radial_grid_factors.f90)由控制线程在计算阶段边界管理。手工网格必须先调用 `invalidate_radial_grid()`，写完物理点、工作补点和步长后再调用 `publish_radial_grid()`。不要为了准备派生列而重新生成手工网格。核势单独失效和发布，直接恢复必须保留记录中的势。可选列只覆盖物理点 2 到 N，不含补点。
+
+`prepare_radial_grid_factors` 接收已核准的字节上限和共存占用。列构造器负责按原式填满整列，在计算不安全时拒绝发布。MPI 各进程须在同一边界传入 [agree_radial_capacity](../mpi/mpi_radial_grid_factors.f90)，先取最小容量再确认全员成功。生产入口目前统一请求零列，不做额外集合通信。未命中保留原式结果。工作区由 `release_radial_grid_factors()` 幂等释放。
+
 [`radial_grid_setup.f90`](radial_grid_setup.f90) 的 `initialize_radial_grid` 在等间隔变换坐标 $t_i=h(i-1)$ 上生成半径 $r_i$。$h$ 对应 `transformed_grid_step`，$h_p$ 对应 `asymptotic_grid_step`，$r_0$ 对应 `radial_grid_scale`。
 
 当 $h_p=0$ 时，
@@ -400,11 +404,11 @@ $$
 
 ## 物理常数换算
 
-[`physical_constants.f90`](physical_constants.f90) 用两倍 Rydberg 值给出 Hartree 到 eV 及 $\mathrm{cm}^{-1}$ 的换算。由 Bohr 半径的厘米值 $a_0$ 得 $1\,\mathrm{fm}=10^{-13}/a_0$ Bohr。Einstein 系数的换算因子在实现中为
+[基础库单位换算](../relatom_base/atomic_unit_conversions.f90) 用两倍 Rydberg 值给出 Hartree 到 eV 及 $\mathrm{cm}^{-1}$ 的换算。由 Bohr 半径的厘米值 $a_0$ 得 $1\,\mathrm{fm}=10^{-13}/a_0$ Bohr。Einstein 系数的换算因子在实现中为
 
 $$
 C_A=\frac{m_e}{\hbar}\left(\frac{e_{\rm esu}^{2}}{\hbar}\right)^2,\qquad
 C_B=\frac{10a_0^3}{\hbar}C_A ,
 $$
 
-其中输入为文件中的 CGS 常数。
+其中输入取自[基础库的物理常数](../relatom_base/physical_constants.f90)。调用方直接从 `atomic_unit_conversions` 导入所需常量或函数，无需调用初始化过程。

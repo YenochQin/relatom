@@ -10,12 +10,13 @@ contains
 
     integer function density_fit_point_count(active_radial_grid, nuclear_parameter_count, fermi_parameters) result(fit_point_count)
         use, intrinsic :: iso_fortran_env, only: real64
+        use fermi_nucleus, only: half_surface_thickness
         real(real64), intent(in) :: active_radial_grid(:), fermi_parameters(2)
         integer, intent(in) :: nuclear_parameter_count
         real(real64) :: fit_outer_radius
 
         if (nuclear_parameter_count /= 2) error stop "Higher order field shift requires a Fermi nucleus"
-        fit_outer_radius = fermi_parameters(1) + 2.0_real64*log(3.0_real64)*fermi_parameters(2)
+        fit_outer_radius = fermi_parameters(1) + half_surface_thickness(fermi_parameters(2))
         do fit_point_count = 2, size(active_radial_grid)
             if (active_radial_grid(fit_point_count-1) <= fit_outer_radius .and. fit_outer_radius < &
                 & active_radial_grid(fit_point_count)) then
@@ -32,7 +33,9 @@ contains
 
         !  Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state,            only: pi,femtometer_to_bohr,speed_of_light_cm_per_s,hartree_to_wavenumber_cm
+        use atomic_unit_conversions, only: bohr_to_fm, bohr_volume_fm3, hz_to_ghz, hartree_to_wavenumber_cm
+        use physical_constants, only: speed_of_light_cm_per_s
+        use mathematical_constants, only: pi
         use grasp_parameters,    only: radial_workspace_capacity
         implicit none (type, external)
 
@@ -51,14 +54,13 @@ contains
         real(real64) :: quadratic_moment_weights(4)
         real(real64)    :: interp_density_samples(3), interp_coefficients(3), normal_rhs(3)
         real(real64)    :: fermi_parameters_fm(2)
-        real(real64) :: interp_determinant, normal_matrix_determinant, bohr_to_fm, density_difference_scale, field_factor_conversion
+        real(real64) :: interp_determinant, normal_matrix_determinant, density_difference_scale, field_factor_conversion
         real(real64) :: linear_field_factor
         real(real64) :: quadratic_field_factor
         integer :: radial_index, first_fit_index, last_fit_index
         integer :: moment_index
 
-        bohr_to_fm = 1.0_real64/femtometer_to_bohr                ! Bohr radius in fm
-        field_factor_conversion = 1.0e-9_real64*speed_of_light_cm_per_s*hartree_to_wavenumber_cm*bohr_to_fm
+        field_factor_conversion = hz_to_ghz*speed_of_light_cm_per_s*hartree_to_wavenumber_cm*bohr_to_fm
         ! To get electronic factors in GHz
 
         ! COPY ARRAYS
@@ -118,11 +120,11 @@ contains
 
         ! Normalize the density relative to rho(0) and fit all samples in the selected interval.
 
-        density_difference_scale = -(fit_density_samples(last_fit_index)-density_at_origin)/bohr_to_fm**3.0_real64
+        density_difference_scale = -(fit_density_samples(last_fit_index)-density_at_origin)/bohr_volume_fm3
 
         do radial_index=first_fit_index,last_fit_index
             fit_radii(radial_index) = bohr_to_fm*fit_radii(radial_index)
-            fit_density_samples(radial_index) = (fit_density_samples(radial_index)-density_at_origin)/bohr_to_fm**3.0_real64
+            fit_density_samples(radial_index) = (fit_density_samples(radial_index)-density_at_origin)/bohr_volume_fm3
             fit_density_samples(radial_index) = fit_density_samples(radial_index)/density_difference_scale
             sample_weights(radial_index) = fit_radii(radial_index)
             ! WEIGHTS SET TO R(I) TO COMPENSATE FOR EXPONENTIAL GRID DENSITY
@@ -187,7 +189,7 @@ contains
         density_expansion_coefficients(4) = normal_matrix_inverse(3,1)*normal_rhs(1)+normal_matrix_inverse(3, &
             & 2)*normal_rhs(2)+normal_matrix_inverse(3,3)*normal_rhs(3)
 
-        density_expansion_coefficients(1) = density_at_origin/bohr_to_fm**3.0_real64
+        density_expansion_coefficients(1) = density_at_origin/bohr_volume_fm3
         density_expansion_coefficients(2) = density_expansion_coefficients(2)*density_difference_scale
         density_expansion_coefficients(3) = density_expansion_coefficients(3)*density_difference_scale
         density_expansion_coefficients(4) = density_expansion_coefficients(4)*density_difference_scale
@@ -202,9 +204,9 @@ contains
         relative_rms_per_mille = 0.0_real64
         do radial_index=first_fit_index,last_fit_index
             fit_density_samples(radial_index) = &
-                & fit_density_samples(radial_index)*bohr_to_fm**3.0_real64*density_difference_scale+density_at_origin
+                & fit_density_samples(radial_index)*bohr_volume_fm3*density_difference_scale+density_at_origin
             relative_rms_per_mille = relative_rms_per_mille + (fit_density_samples(radial_index)-density_at_origin &
-                -bohr_to_fm**3.0_real64*(density_expansion_coefficients(2)*fit_radii(radial_index) &
+                -bohr_volume_fm3*(density_expansion_coefficients(2)*fit_radii(radial_index) &
                     & **2.0_real64+density_expansion_coefficients(3)*fit_radii(radial_index)**4.0_real64 &
                 +density_expansion_coefficients(4)*fit_radii(radial_index)**6.0_real64))**2.0_real64
         end do

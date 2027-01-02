@@ -56,7 +56,7 @@ program screening_probe
         if (angular_convention /= 2) error stop "expected Final convention"
         if (any(angular_identity /= [2_int64,15_int64,0_int64,transfer(1.0e-12_real64,0_int64)])) &
             error stop "angular identity"
-        if (any(ci_identity(:4) /= angular_identity) .or. ci_identity(5) /= 3_int64 .or. &
+        if (any(ci_identity(:4) /= angular_identity) .or. ci_identity(5) /= 7_int64 .or. &
             ci_identity(6) /= transfer(hamiltonian_element_cutoff,0_int64)) error stop "CI identity"
     else
         if (angular_convention == 2) error stop "experimental convention collision"

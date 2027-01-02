@@ -4,7 +4,6 @@ program rmcdhf_mpi_main
     use scf_input, only: begin_job,open_basis,read_options,finish_job,open_summary_file,open_mixing_output
     use run_scf_iterations_mpi_interface, only: run_scf_iterations_mpi
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use mpi_state, only: mpi_rank
     use rmcdhf_mcp_io, only: read_mcp_options
     implicit none (type,external)
@@ -15,7 +14,6 @@ program rmcdhf_mpi_main
     call read_mcp_options()
     if (mpi_rank==0) call run%check_output()
     call initialize_machine_constants()
-    call initialize_physical_constants()
     if (mpi_rank==0) call open_summary_file(run%summary)
     call open_basis(run)
     call read_options(run)

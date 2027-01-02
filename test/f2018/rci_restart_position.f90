@@ -61,8 +61,15 @@ contains
     subroutine check_header_layout()
         use rci_restart_records, only: open_rci_restart_file, write_rci_restart_header, read_rci_restart_header, &
             seal_restart, publish_restart
+        use radial_grid_factors, only: invalidate_radial_grid, publish_radial_grid, grid_ready, potential_ready, grid_generation
+        use hartree_yz_functions, only: rank_cached, evaluate_hartree_yz_functions
+        use radial_stencil_weights, only: initialize_radial_stencil_weights
+        use atomic_calculation_state, only: working_tolerance
+        use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
+        use build_breit_bessel_kernels_interface, only: build_breit_bessel_kernels
         use csf_descriptor_reader, only: loaded_csf_basis_id
-        use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
+        use relativistic_parameters, only: relativity, initialize_relativity
+        use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses
         use orbital_csf_basis, only: orbital_count, csf_count, orbital_energy_parameters, orbital_origin_exponents
         use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
         use rci_csf_cutoffs, only: csf_cutoff_by_block
@@ -78,7 +85,7 @@ contains
         use breit_frequency_scale, only: transverse_photon_frequency_scale
         character(*), parameter :: path = "rci-header.test"
         integer(int64), parameter :: generation(2) = [7_int64,9_int64]
-        integer(int64) :: restored(2)
+        integer(int64) :: restored(2), old_grid
         integer :: file, io, model, count, header_status
         character(8) :: signature
         integer(int64) :: payload_size
@@ -101,7 +108,7 @@ contains
         radial_point_count = 15
         negative_radius_times_potential = 2
         first_grid_index_beyond_fermi_c = 1
-        speed_of_light_au = 137
+        call initialize_relativity(137.0_real64)
         transverse_photon_frequency_scale = 1
         radial_grid_scale = 1
         transformed_grid_step = 0.125_real64
@@ -160,12 +167,33 @@ contains
             include_normal_mass_shift = .not.enabled(4)
             include_specific_mass_shift = .not.enabled(5)
             call open_rci_restart_file(file,path,.true.,mpi=model /= 0)
+            call initialize_relativity(100.0_real64)
+            call invalidate_radial_grid()
+            radial_grid(2:radial_point_count) = 3
+            negative_radius_times_potential(:radial_point_count) = 99
+            call publish_radial_grid()
+            old_grid = grid_generation
+            working_tolerance = transformed_grid_step**6
+            call initialize_radial_stencil_weights()
+            orbitals%large_components(:4,1) = 0
+            orbitals%small_components(:4,1) = 0
+            call evaluate_hartree_yz_functions(0,1,1)
+            call evaluate_hartree_yz_functions(1,1,1)
+            call build_breit_bessel_kernels(1,1,1,1,1)
+            if (.not.all(rank_cached(0:1)) .or. all(breit_bessel_kernel_keys == 0)) error stop "restart warmup"
             if (model == 0) then
                 call read_rci_restart_header(file)
             else
                 call read_rci_restart_header(file,run_id=restored)
                 if (any(restored /= generation)) error stop "shard generation"
             end if
+            if (any(rank_cached) .or. any(breit_bessel_kernel_keys /= 0)) error stop "stale restart workspace"
+            if (.not.grid_ready .or. .not.potential_ready .or. grid_generation == old_grid) error stop "restart publication"
+            if (any(negative_radius_times_potential(:radial_point_count) /= 2)) error stop "saved potential overwritten"
+            if (any(radial_grid(2:radial_point_count) /= 1)) error stop "saved grid overwritten"
+            if (transfer(relativity%speed_of_light_au,0_int64) /= transfer(137.0_real64,0_int64) .or. &
+                transfer(relativity%inverse_speed_of_light_au(),0_int64) /= transfer(1.0_real64/137,0_int64)) &
+                error stop "restart light speed"
             if (any([use_first_order_csf_perturbation,include_transverse_interaction,include_vacuum_polarization, &
                 include_normal_mass_shift,include_specific_mass_shift] .neqv. enabled)) error stop "restart flag round trip"
             if (nuclear_model_parameter_count /= model .or. orbitals%last_grid_index(1) /= 5 .or. &

@@ -91,7 +91,7 @@ def execute(
                     counts = re.findall(r"^  Blocks \d+ -> \d+  coefficients = (\d+)$", block.split("\n\n")[0], re.MULTILINE)
                     assert counts and sum(map(int, counts)) == total, block
                 assert "  Manifest" not in files
-                suffix = ".transition.phase.csv" if binary.name == "transition_phase" else ".transition.csv"
+                suffix = ".transition.phase.csv" if binary.name.removesuffix("_diag") == "transition_phase" else ".transition.csv"
                 assert suffix in files, files
         else:
             if binary.name.startswith(("gj", "hyperfine", "isotope")):

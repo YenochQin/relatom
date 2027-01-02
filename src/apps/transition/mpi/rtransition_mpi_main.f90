@@ -8,7 +8,6 @@ program rtransition_mpi_main
     use nucleus_data_format, only: nucleus_data_filename
     use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
 
     ! Procedure interfaces
     use calculation_state_files, only: state_name_length
@@ -58,8 +57,6 @@ program rtransition_mpi_main
     angular_output_dump_flag = merge(1,0,cfg_flag("dump_angular_data",.true.))
     input_mixing_file_kind = merge(0,1,cfg_source())
     call initialize_machine_constants
-    ! Initialize physical constants.
-    call initialize_physical_constants
     ! Obtain the names of the initial and final state files
     state_names(1) = cfg_text("conf")
     state_names(2) = cfg_text("final_state")

@@ -11,6 +11,7 @@ program tensor_pair_test
     use csf_pair_quantum_numbers, only: prepare_csf_pair_quantum_numbers, prepare_one_electron_pair
     use one_electron_csf_filter, only: check_one_electron_csf_pair
     use one_electron_tensor_coefficients, only: calculate_one_electron_tensor_coefficients, calculate_one_electron_tensors
+    use one_electron_tensor_coefficients, only: calculate_selected_tensors
     use log_factorial_table, only: initialize_log_factorial_table
     implicit none (type, external)
     integer :: a, b
@@ -46,6 +47,9 @@ program tensor_pair_test
     call compare(1,3)
     call compare(3,1)
     call compare(4,4)
+    call selected(4,4,[3,1,2],1)
+    call selected(1,2,[1],1)
+    call selected(1,3,[1],1)
     call compare(5,5)
     call compare(6,6)
 
@@ -66,7 +70,23 @@ program tensor_pair_test
     call state(2,[0,1,0,0,0,0,0],[1,2,2,2,2,2,2])
     csf_angular_codes(csf_parity_slot,2) = -1
     call opposite_parity()
+    call selected(1,2,[1],-1)
 contains
+    subroutine selected(bra,ket,orders,parity)
+        integer, intent(in) :: bra,ket,orders(:),parity
+        integer :: left(size(orders)),right(size(orders)),i,l,r
+        real(real64) :: values(max_orbitals,size(orders)),single(max_orbitals)
+        logical :: coupled
+
+        call calculate_selected_tensors(orders,bra,ket,coupled,left,right,values)
+        if (.not.coupled) error stop "Valid occupation pair rejected"
+        do i = 1,size(orders)
+            call calculate_one_electron_tensor_coefficients(orders(i),parity,bra,ket,l,r,single)
+            if (left(i) /= l .or. right(i) /= r) error stop "Selected tensor orbitals"
+            if (any(transfer(values(:,i),[0_int64]) /= transfer(single,[0_int64]))) error stop "Selected tensor weights"
+        end do
+    end subroutine selected
+
     subroutine opposite_parity()
         real(real64) :: values(max_orbitals,3)
         integer :: left(3), right(3)
@@ -93,6 +113,8 @@ contains
         real(real64) :: values(max_orbitals,2)
 
         csf_subshell_occupations(:,3) = int(occupations,int8)
+        call calculate_selected_tensors([1,1],1,3,allowed,left,right,values)
+        if (allowed) error stop "Selected tensor accepted invalid occupations"
         if (check_one_electron_csf_pair(1,3) /= 0) error stop "invalid occupations"
         values = 1.0_real64
         call calculate_one_electron_tensors([1,1],[1,0],1,3,left,right,values)

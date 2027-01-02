@@ -8,6 +8,7 @@ module read_ci_restart_interface
 contains
 
     subroutine read_ci_restart
+        use mpi_relativity, only: verify_relativity
         use hamiltonian_correction_flags, only: estimate_self_energy
         use ci_restart_units, only: restart_matrix_unit
         use application_config, only: cfg_flag, config_error
@@ -18,6 +19,7 @@ contains
         integer(int64) :: restart_run_id(2)
 
         call read_rci_restart_header(restart_matrix_unit, abort_input_mpi, restart_run_id, verify_set)
+        call verify_relativity()
         if (cfg_flag("self_energy") .neqv. estimate_self_energy) &
             call config_error("self_energy","restart setting differs from saved matrix")
     end subroutine read_ci_restart

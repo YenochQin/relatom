@@ -9,16 +9,17 @@ contains
     ! Reduced one-electron multipole elements in the Brink and Satchler convention.
     ! The first and second merged indices refer to the initial and final radial orbital sets, respectively.
     subroutine single_particle_transition_element(first_orbital, second_orbital, coulomb_element, babushkin_element, &
-        & magnetic_element)
+        & magnetic_element,factors)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use transition_bessel_workspace, only: transition_spherical_bessel_values, cross_component_product_difference, &
             same_component_product_sum
         use map_merged_orbitals_interface, only: merged_to_final_orbital_index, merged_to_initial_orbital_index
-        use atomic_calculation_state, only: speed_of_light_au, vacuum_speed_of_light_au
+        use transition_radial_factors, only: multipole_factors
+        use physical_constants, only: vacuum_speed_of_light_au
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
         use orbital_csf_basis, only: orbital_kappa, orbital_two_j
-        use transition_matrix_workspace, only: transition_multipole_rank, transition_multipole_type
+        use transition_matrix_workspace, only: transition_multipole_type
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_a, radial_workspace_b
         use radial_wavefunctions, only: final_radial_orbitals, initial_radial_orbitals
         use relativistic_three_j, only: relativistic_three_j_value
@@ -27,12 +28,12 @@ contains
 
         ! Arguments
         integer, intent(in) :: first_orbital,second_orbital
+        type(multipole_factors), intent(in) :: factors
         real(real64), intent(out) :: coulomb_element, babushkin_element, magnetic_element
 
         ! Local declarations
-        integer :: initial_two_j, final_two_j, phase_exponent, initial_kappa, final_kappa, radial_index, upper_bessel_order, &
-            lower_bessel_order
-        real(real64) :: eps, gauge_correction, initial_two_j_real, final_two_j_real, angular_phase, angular_prefactor, &
+        integer :: initial_two_j, final_two_j, phase_exponent, initial_kappa, final_kappa, radial_index
+        real(real64) :: eps, gauge_correction, final_two_j_real, angular_phase, angular_prefactor, &
             multipole_rank_real, next_multipole_rank_real, initial_kappa_real, final_kappa_real, &
             upper_order_coulomb_scale, lower_order_coulomb_scale, upper_order_cross_sum_factor, &
                 & upper_order_cross_diff_factor, lower_order_cross_sum_factor, lower_order_cross_diff_factor, &
@@ -46,7 +47,6 @@ contains
         ! Apply the reduced angular factor and its phase to the radial terms.
         initial_two_j = orbital_two_j(first_orbital)
         final_two_j = orbital_two_j(second_orbital)
-        initial_two_j_real = real(initial_two_j, kind=real64)
         final_two_j_real = real(final_two_j, kind=real64)
         angular_phase = 1.0_real64
         phase_exponent = (initial_two_j + 1)/2 + final_two_j
@@ -54,8 +54,8 @@ contains
         initial_kappa = orbital_kappa(first_orbital)
         final_kappa = orbital_kappa(second_orbital)
         angular_prefactor = angular_phase*sqrt(final_two_j_real + 1.0_real64)*relativistic_three_j_value(final_kappa, &
-            transition_multipole_rank,initial_kappa)
-        multipole_rank_real = real(transition_multipole_rank, kind=real64)
+            factors%rank,initial_kappa)
+        multipole_rank_real = real(factors%rank, kind=real64)
         next_multipole_rank_real = multipole_rank_real + 1.0_real64
         initial_kappa_real = real(initial_kappa, kind=real64)
         final_kappa_real = real(final_kappa, kind=real64)
@@ -65,6 +65,7 @@ contains
         if (transition_multipole_type == 0) then
             if (abs(angular_prefactor) > eps) then
                 ! Form the cross-component sum and difference and the same-component sum for the electric gauges.
+                ! Preserve (x*c)/c0, including when c equals c0.
                 do radial_index = 1, radial_point_count
                     radial_workspace_b(radial_index) = initial_radial_orbitals%large_components(radial_index, &
                         merged_to_initial_orbital_index(first_orbital))*final_radial_orbitals%small_components(radial_index, &
@@ -76,21 +77,20 @@ contains
                         final_radial_orbitals%small_components(radial_index,merged_to_final_orbital_index(second_orbital)) - &
                         initial_radial_orbitals%small_components(radial_index,merged_to_initial_orbital_index(first_orbital))*&
                         final_radial_orbitals%large_components(radial_index,merged_to_final_orbital_index(second_orbital))
-                    radial_workspace_b(radial_index) = radial_workspace_b(radial_index)*speed_of_light_au/vacuum_speed_of_light_au
+                    radial_workspace_b(radial_index) = radial_workspace_b(radial_index)* &
+                        factors%light_speed/vacuum_speed_of_light_au
                     cross_component_product_difference(radial_index) = cross_component_product_difference(radial_index)* &
-                        speed_of_light_au/vacuum_speed_of_light_au
+                        factors%light_speed/vacuum_speed_of_light_au
                     same_component_product_sum(radial_index) = initial_radial_orbitals%large_components(radial_index, &
                         merged_to_initial_orbital_index(first_orbital))* &
                         final_radial_orbitals%large_components(radial_index,merged_to_final_orbital_index(second_orbital)) + &
                         initial_radial_orbitals%small_components(radial_index,merged_to_initial_orbital_index(first_orbital))*&
                         final_radial_orbitals%small_components(radial_index,merged_to_final_orbital_index(second_orbital))* &
-                            (speed_of_light_au/vacuum_speed_of_light_au)**2
+                            factors%speed_ratio_squared
                 end do
-                upper_bessel_order = transition_multipole_rank + 1
-                lower_bessel_order = transition_multipole_rank - 1
                 ! Calculate Coulomb coefficients
-                upper_order_coulomb_scale = sqrt(multipole_rank_real/next_multipole_rank_real)
-                lower_order_coulomb_scale = -sqrt(next_multipole_rank_real/multipole_rank_real)
+                upper_order_coulomb_scale = factors%upper_scale
+                lower_order_coulomb_scale = -factors%gauge_scale
                 upper_order_cross_sum_factor = upper_order_coulomb_scale*(initial_kappa_real - final_kappa_real)
                 upper_order_cross_diff_factor = upper_order_coulomb_scale*next_multipole_rank_real
                 lower_order_cross_sum_factor = lower_order_coulomb_scale*(initial_kappa_real - final_kappa_real)
@@ -125,7 +125,7 @@ contains
                 ! Print gauge dependent integrand if requested
                 call integrate_radial_grid (integrated_radial_value)
                 gauge_correction = angular_prefactor*integrated_radial_value
-                babushkin_element = coulomb_element + sqrt(next_multipole_rank_real/multipole_rank_real)*gauge_correction
+                babushkin_element = coulomb_element + factors%gauge_scale*gauge_correction
                 ! Print Coulomb and gauge dependent integrals if requested
                 ! Calculate the contibutions from various terms if requested
             end if
@@ -141,11 +141,11 @@ contains
                         final_radial_orbitals%large_components(radial_index,merged_to_final_orbital_index(second_orbital)))* &
                             transition_spherical_bessel_values(radial_index,2)* &
                             radial_grid_derivative(radial_index) &
-                        & *speed_of_light_au/vacuum_speed_of_light_au
+                        & *factors%light_speed/vacuum_speed_of_light_au
                 end do
                 call integrate_radial_grid (integrated_radial_value)
                 magnetic_element = -integrated_radial_value*(multipole_rank_real + next_multipole_rank_real)* &
-                    (initial_kappa_real + final_kappa_real)*angular_prefactor/sqrt(multipole_rank_real*next_multipole_rank_real)
+                    (initial_kappa_real + final_kappa_real)*angular_prefactor/factors%magnetic_denominator
             end if
         end if
     end subroutine single_particle_transition_element

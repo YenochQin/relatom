@@ -17,6 +17,7 @@ target_link_libraries_Fortran(test.core_quadrature PUBLIC relatom_base core)
 add_test(core_quadrature test.core_quadrature)
 
 add_executable(test.nms_radial ris4/nms_radial.f90
+    ../src/apps/isotope/common/isotope_radial_factors.f90
     ../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)
 target_link_libraries_Fortran(test.nms_radial PRIVATE core relatom_base)
 add_test(NAME nms_radial COMMAND test.nms_radial)
@@ -95,6 +96,11 @@ add_executable(test.isotope_fixed_groups ris4/isotope_fixed_groups_test.f90
     ../src/apps/isotope/common/field_shift_contraction.f90)
 target_link_libraries_Fortran(test.isotope_fixed_groups PRIVATE core relatom_base)
 add_test(NAME isotope_fixed_groups COMMAND test.isotope_fixed_groups)
+
+add_executable(test.isotope_mass_shift_units ris4/mass_shift_units.f90
+    ../src/apps/isotope/common/isotope_mass_shift_report.f90)
+target_link_libraries_Fortran(test.isotope_mass_shift_units PRIVATE relatom_base)
+add_test(NAME isotope_mass_shift_units COMMAND test.isotope_mass_shift_units)
 
 add_executable(test.sms_contraction ris4/sms_contraction_test.f90
     ../src/apps/isotope/common/isotope_shift_options.f90
@@ -1026,6 +1032,25 @@ if(Python3_Interpreter_FOUND)
             --reader $<TARGET_FILE:test.biorthogonal_stream>
             --mpiexec "${MPIEXEC_EXECUTABLE}")
         set_tests_properties(biorthogonal_states_mpi PROPERTIES TIMEOUT 180 PROCESSORS 2)
+    endif()
+    # Joint transition regression uses the diagnostic build for traversal counts.
+    foreach(variant IN ITEMS transition transition_phase transition_mpi)
+        if(TARGET ${variant} AND TARGET ${variant}_diag)
+            if(variant STREQUAL "transition_mpi")
+                if(NOT MPIEXEC_EXECUTABLE)
+                    continue()
+                endif()
+                set(joint_launcher --mpiexec "${MPIEXEC_EXECUTABLE}")
+            else()
+                set(joint_launcher)
+            endif()
+            add_test(NAME ${variant}_joint COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_transition_joint.py" "$<TARGET_FILE:${variant}>" ${joint_launcher})
+            set_tests_properties(${variant}_joint PROPERTIES TIMEOUT 120)
+        endif()
+    endforeach()
+    if(TEST transition_mpi_joint)
+        set_tests_properties(transition_mpi_joint PROPERTIES PROCESSORS 2 LABELS "f2018_mpi")
     endif()
     if(TARGET biorthtransform AND TARGET transition AND TARGET transition_phase)
         add_test(NAME transition_cache_serial COMMAND ${Python3_EXECUTABLE}

@@ -115,11 +115,13 @@ def failed_write(work: Path, binary: Path, launcher: list[str], limited: Path | 
     foreign = work / "other.angular.cache.part.foreign"
     foreign.write_bytes(b"unrelated")
     directories = [work / "000", work / "001"] if launcher else [work]
-    files = [d / "4.test.test.rtransition.e2.angular.cache" for d in directories]
+    # The small E8 stream fits the limit. A later E2 failure must also
+    # preserve E8, even if the peer has finished sealing all its shards.
+    files = [d / f"4.test.test.rtransition.{op}.angular.cache" for d in directories for op in ("e8", "e2")]
     for path in files:
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(b"old shard")
-    plan = config("test", "transition", source="mcdhf", final_state="test", multipoles=["E2"])
+    plan = config("test", "transition", source="mcdhf", final_state="test", multipoles=["E8", "E2"])
     if limited is not None:
         execute(limited, work, plan, launcher, native=True, failure="file size limit exceeded")
     else:

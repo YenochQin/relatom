@@ -74,7 +74,7 @@ contains
         use serial_angular_profile, only: profile_channel
         use solver_profile, only: solver_now
         use orbital_multiplier, only: varied_pair_multiplier
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: initialize_relativity
         use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
         use radial_grid_state, only: radial_derivative_over_radius
         use radial_quadrature_workspace, only: integration_last_index
@@ -89,7 +89,7 @@ contains
         current_radial_orbitals%large_components(2,:) = 1
         integration_last_index = 2
         radial_derivative_over_radius(2) = 1
-        speed_of_light_au = 1
+        call initialize_relativity(1.0_real64)
         zero = 0
         call reset_density_epochs(parallel=.true.)
         call measure_cache(needs)

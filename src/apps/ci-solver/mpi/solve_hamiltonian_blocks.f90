@@ -25,7 +25,8 @@ contains
         use mpi_shared_csf_descriptors, only: release_shared_csf
         use grasp_parameters,   only: max_orbitals
         use hamiltonian_correction_flags, only: estimate_self_energy
-        use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm, requested_level_indices
+        use atomic_calculation_state, only: requested_level_indices
+        use atomic_unit_conversions, only: hartree_to_ev, hartree_to_wavenumber_cm
         use eigenstate_expansions, only: hamiltonian_energy_shift, shifted_eigenvalues, csf_mixing_coefficients
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, eigenvector_counts_by_block, &
             highest_selected_level_by_block, symmetry_block_count

@@ -29,7 +29,8 @@ def check(cmake: str, build: Path, compiler: str) -> None:
             for module in [*modules, "unrelated"]:
                 (directory / f"{module}.mod").write_bytes(b"old interface")
         retired_runtime = {
-            "core": ("yes_no_input", "memory_ledger", "radial_ascii_plot", "solver_profile"),
+            "core": ("yes_no_input", "memory_ledger", "radial_ascii_plot", "solver_profile", "physical_constants",
+                     "physical_constants_initialization"),
             "rmcdhf_common": ("radial_equation_defects", "scf_snapshot", "scf_diagnostics"),
             "jj2lsj_conversion": ("jj2lsj_profile",),
             "biorthogonal_common": ("biorthogonal_profile",),
@@ -67,6 +68,10 @@ def check(cmake: str, build: Path, compiler: str) -> None:
             assert (lib / name / "unrelated.mod").read_bytes() == b"old interface"
         for module, owner in (
             ("grasp_parameters", "relatom_base"),
+            ("physical_constants", "relatom_base"),
+            ("mathematical_constants", "relatom_base"),
+            ("atomic_unit_conversions", "relatom_base"),
+            ("relativistic_parameters", "relatom_base"),
             ("radial_status", "core"),
             ("scf_stopping", "rmcdhf_common"),
             ("radial_trial_steps", "rmcdhf_common"),
@@ -82,10 +87,19 @@ def check(cmake: str, build: Path, compiler: str) -> None:
     use iso_fortran_env, only: real64
     use radial_wavefunctions, only: current_radial_orbitals, allocate_radial_orbital_set
     use grasp_parameters, only: max_radial_points
+    use physical_constants, only: vacuum_speed_of_light_au
+    use mathematical_constants, only: pi
+    use atomic_unit_conversions, only: hartree_to_wavenumber_cm
+    use relativistic_parameters, only: initialize_relativity, relativity
     use radial_status, only: match_problem
     use scf_stopping, only: scf_energy_test, energy_passed
     implicit none (type, external)
     integer :: status
+    real(real64), parameter :: reference(2) = [pi, vacuum_speed_of_light_au]
+    if (any(abs(reference-[acos(-1.0_real64), 137.035999139_real64]) > 0)) error stop "constants"
+    if (abs(hartree_to_wavenumber_cm-219474.63137016_real64) > 0) error stop "conversion"
+    call initialize_relativity(2.0_real64)
+    if (abs(relativity%inverse_speed_of_light_au()-0.5_real64) > 0) error stop "light speed"
     call allocate_radial_orbital_set(current_radial_orbitals, 1, status)
     if (status /= 0) error stop "allocation"
     if (size(current_radial_orbitals%large_components,1) /= max_radial_points) error stop "capacity"

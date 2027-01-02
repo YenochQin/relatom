@@ -1,7 +1,6 @@
 program nucleus_data_probe
-    use, intrinsic :: iso_fortran_env, only: real64
     use nucleus_data_input, only: read_nucleus_data
-    use atomic_calculation_state, only: electron_mass_u, femtometer_to_bohr, nuclear_charge, nuclear_mass_in_electron_masses
+    use atomic_calculation_state, only: nuclear_charge, nuclear_mass_in_electron_masses
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
     use isotope_properties, only: nuclear_spin, nuclear_magnetic_dipole_moment, nuclear_electric_quadrupole_moment
     implicit none (type, external)
@@ -13,8 +12,6 @@ program nucleus_data_probe
     allocate(character(path_length) :: path)
     call get_command_argument(1, path)
     call get_command_argument(2, mode)
-    electron_mass_u = 1.0_real64
-    femtometer_to_bohr = 1.0_real64
     if (mode == "exhaust") then
         ! The test process has a soft limit of at most 64 file descriptors.
         do i = 1, 64

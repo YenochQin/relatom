@@ -4,7 +4,7 @@
 
 ## 单电子解析对照
 
-取氢样 1s、2p₁/₂ 和 2p₃/₂，沿用 590 点网格及动能平衡小分量。用单电子径向积分和角因子独立计算 MHz 常数，用总角动量 F 的耦合系数计算 Hartree 矩阵元。在 I=1、磁矩 μ=1 核磁子、电四极矩 Q=1 barn 时，得到以下结果。[径向夹具](../../test/test_radiative_transitions.py) · [单位常数](../../src/lib/core/physical_constants.f90)
+取氢样 1s、2p₁/₂ 和 2p₃/₂，沿用 590 点网格及动能平衡小分量。用单电子径向积分和角因子独立计算 MHz 常数，用总角动量 F 的耦合系数计算 Hartree 矩阵元。在 I=1、磁矩 μ=1 核磁子、电四极矩 Q=1 barn 时，得到以下结果。[径向夹具](../../test/test_radiative_transitions.py) · [单位常数](../../src/lib/relatom_base/atomic_unit_conversions.f90)
 
 | 电子态或有序态对 | A（MHz） | B（MHz） |
 | --- | ---: | ---: |

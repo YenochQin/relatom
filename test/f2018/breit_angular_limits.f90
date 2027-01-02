@@ -10,7 +10,8 @@ program breit_angular_limits
     use breit_frequency_scale, only: transverse_photon_frequency_scale
     use orbital_csf_basis, only: orbital_energy_parameters
     use breit_bessel_workspace, only: breit_phi_minus_one, breit_psi_minus_one
-    use atomic_calculation_state, only: speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: relativity, initialize_relativity
+    use atomic_calculation_state, only: working_tolerance
     use radial_grid_state, only: radial_grid, radial_point_count
     implicit none (type, external)
 
@@ -49,10 +50,10 @@ program breit_angular_limits
         if (any(abs(weights(2:)) > 0.0_real64)) error stop "unexpected direct weight"
     end do
 
-    speed_of_light_au = 137.0_real64
+    call initialize_relativity(137.0_real64)
     working_tolerance = 1.0e-12_real64
     transverse_photon_frequency_scale = 1.0_real64
-    orbital_energy_parameters(1:2) = [0.0_real64,speed_of_light_au]
+    orbital_energy_parameters(1:2) = [0.0_real64,relativity%speed_of_light_au]
     radial_point_count = 8
     radial_grid(1) = 0.0_real64
     call get_command_argument(1,path)

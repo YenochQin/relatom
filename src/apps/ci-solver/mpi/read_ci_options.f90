@@ -15,8 +15,10 @@ contains
         use rci_csf_block_reader, only: read_csf_zero_order_counts
         use grasp_parameters,   only: max_radial_points
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
-        use atomic_calculation_state,           only: vacuum_speed_of_light_au, speed_of_light_au, nuclear_charge, &
-            working_tolerance
+        use relativistic_parameters, only: initialize_relativity
+        use mpi_relativity, only: verify_relativity
+        use atomic_calculation_state, only: nuclear_charge, working_tolerance
+        use physical_constants, only: vacuum_speed_of_light_au
         use radial_grid_state, only: radial_point_count, &
             radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use hamiltonian_symmetry_blocks, only: csf_counts_by_block, symmetry_block_count
@@ -37,7 +39,8 @@ contains
         ! Load the nuclear and isotope parameters for the CI Hamiltonian.
         if (mpi_rank == 0) write (output_unit, "(a)") "Reading nuclear data"
         call read_mpi_nucleus_data (nucleus_file_path)
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
+        call verify_relativity()
         use_first_order_csf_perturbation = cfg_flag("zero_first")
         if (mpi_rank == 0 .and. use_first_order_csf_perturbation) then
             call read_csf_zero_order_counts(csf_cutoff_by_block,input_status)

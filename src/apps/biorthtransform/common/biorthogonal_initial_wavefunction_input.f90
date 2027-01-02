@@ -18,7 +18,9 @@ contains
         use biorthogonal_orbital_sets, only: max_orbitals, initial_orbital_symmetry_labels, &
             initial_orbital_energy_parameters, initial_orbital_origin_exponents, initial_orbital_count, &
             initial_orbital_principal_n, initial_orbital_kappa
-        use atomic_calculation_state,           only: nuclear_charge, speed_of_light_au
+        use coulomb_parameters, only: squared_nuclear_coupling, orbital_origin_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use biorthogonal_subshell_layout,         only: kappa_group_count, initial_orbital_counts_by_group, &
             initial_orbitals_by_group
@@ -36,11 +38,12 @@ contains
         integer :: wavefunction_input_unit
         character(*), intent(in) :: state_name
         integer  :: basis_kappa(max_orbitals), basis_principal_n(max_orbitals)
-        integer :: orbital_index, absolute_kappa, io_status, &
+        integer :: orbital_index, io_status, &
             stored_principal_n, stored_kappa, stored_radial_point_count, preceding_group_orbital_count, basis_orbital_index, &
             group_ordered_orbital_index
         real(real64) :: basis_origin_exponents(max_orbitals)
-        real(real64) :: squared_nuclear_coupling, squared_kappa, stored_orbital_energy, stored_origin_parameter, interpolated_norm
+        logical :: valid_origin
+        real(real64) :: coupling_squared, stored_orbital_energy, stored_origin_parameter, interpolated_norm
         real(real64), allocatable :: stored_large_component(:), stored_small_component(:), stored_radial_grid(:)
         character  :: basis_symmetry_labels(max_orbitals)*2
         type(wavefunction_layout) :: layout
@@ -58,23 +61,16 @@ contains
         if (storage_status /= 0) error stop "read_initial_radial_wavefunctions: cannot allocate radial orbital set"
 
         ! The origin exponent is |kappa| for a finite nucleus and sqrt(kappa**2 - (Z/c)**2) for a point nucleus.
-        squared_nuclear_coupling = nuclear_charge/speed_of_light_au
-        squared_nuclear_coupling = squared_nuclear_coupling*squared_nuclear_coupling
+        coupling_squared = squared_nuclear_coupling(nuclear_charge, relativity)
         do orbital_index = 1, initial_orbital_count
-            absolute_kappa = abs(basis_kappa(orbital_index))
-            if (nuclear_model_parameter_count /= 0) then
-                basis_origin_exponents(orbital_index) = real(absolute_kappa, real64)
-                cycle
-            end if
-            squared_kappa = real(absolute_kappa*absolute_kappa, kind=real64)
-            if (squared_kappa >= squared_nuclear_coupling) then
-                basis_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
-            else
+            call orbital_origin_exponent(basis_kappa(orbital_index), nuclear_model_parameter_count /= 0, &
+                coupling_squared, basis_origin_exponents(orbital_index), valid_origin)
+            if (.not. valid_origin) then
                 write (error_unit, *) "read_initial_radial_wavefunctions: Imaginary gamma parameter"
                 write (error_unit, *) " for ", basis_principal_n(orbital_index), basis_symmetry_labels(orbital_index), &
                     " orbital; the"
                 write (error_unit, *) " point model for the nucleus"
-                write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
+                write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", relativity%speed_of_light_au, "."
                 stop
             end if
         end do

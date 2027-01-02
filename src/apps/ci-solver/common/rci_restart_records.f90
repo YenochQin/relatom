@@ -78,7 +78,8 @@ contains
     end subroutine
 
     subroutine write_rci_restart_header(unit, abort_handler, run_id)
-        use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses, speed_of_light_au
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: electron_count, nuclear_charge, nuclear_mass_in_electron_masses
         use orbital_csf_basis, only: csf_count, orbital_count, orbital_energy_parameters, orbital_origin_exponents
         use hamiltonian_symmetry_blocks, only: symmetry_block_count
         use qed_orbital_cutoffs, only: self_energy_max_principal_n
@@ -124,7 +125,7 @@ contains
         call matrix%append(radial_point_count)
         call matrix%append(negative_radius_times_potential(:radial_point_count))
         call matrix%append(first_grid_index_beyond_fermi_c)
-        call matrix%append(speed_of_light_au)
+        call matrix%append(relativity%speed_of_light_au)
         call matrix%append(use_first_order_csf_perturbation)
         call matrix%append(csf_cutoff_by_block(:symmetry_block_count))
         call matrix%append(include_transverse_interaction)
@@ -201,8 +202,9 @@ contains
         use hamiltonian_correction_flags, only: estimate_self_energy, include_normal_mass_shift, include_specific_mass_shift, &
             include_transverse_interaction, include_vacuum_polarization
         use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
-        use atomic_calculation_state, only: left_electron_count, electron_count, nuclear_charge, &
-            nuclear_mass_in_electron_masses, speed_of_light_au, working_tolerance
+        use relativistic_parameters, only: initialize_relativity, valid_light_speed
+        use atomic_calculation_state, only: left_electron_count, electron_count, nuclear_charge, nuclear_mass_in_electron_masses, &
+            working_tolerance
         use radial_grid_state, only: radial_point_count, radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
             radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
@@ -212,6 +214,8 @@ contains
         use breit_frequency_scale, only: transverse_photon_frequency_scale
         use hamiltonian_symmetry_blocks, only: symmetry_block_count, csf_counts_by_block
         use rci_csf_cutoffs, only: csf_cutoff_by_block
+        use radial_grid_factors, only: invalidate_radial_grid, publish_radial_grid, publish_nuclear_potential
+        use breit_integral_tables, only: reset_breit_workspace
         use radial_stencil_weights, only: initialize_radial_stencil_weights
 
         integer, intent(in) :: unit
@@ -220,6 +224,7 @@ contains
         procedure(verify_restart_set), optional :: verify_set
         integer(int64), optional, intent(out) :: run_id(2)
         integer(int64) :: rules(size(ci_identity))
+        real(real64) :: saved_light_speed
         integer :: saved_cutoff, saved_electrons
         integer(int64) :: file_run_id(2)
         integer(int32) :: flags(5)
@@ -248,6 +253,9 @@ contains
         ! MPI must agree before any rank restores physical state or scans rows.
         if (present(verify_set)) call verify_set(file_run_id,saved_cutoff)
         if (present(run_id)) run_id = file_run_id
+        ! This path restores arrays directly, bypassing grid and potential construction.
+        call invalidate_radial_grid()
+        call reset_breit_workspace()
         left_electron_count = saved_electrons
         self_energy_max_principal_n = saved_cutoff
         estimate_self_energy = saved_cutoff >= 0
@@ -267,9 +275,11 @@ contains
         read(unit,iostat=status) negative_radius_times_potential(:radial_point_count),first_grid_index_beyond_fermi_c
         if (status /= 0) call fail_input_io(status,unit,"RCI restart nuclear potential",abort_handler)
 
-        read(unit,iostat=status) speed_of_light_au,flags(1),csf_cutoff_by_block(:symmetry_block_count),flags(2), &
+        read(unit,iostat=status) saved_light_speed,flags(1),csf_cutoff_by_block(:symmetry_block_count),flags(2), &
             transverse_photon_frequency_scale,flags(3:5)
         if (status /= 0) call fail_input_io(status,unit,"RCI restart Hamiltonian options",abort_handler)
+        if (.not. valid_light_speed(saved_light_speed)) &
+            call fail_input_io(0,unit,"RCI restart invalid speed of light",abort_handler)
         if (any(flags < 0 .or. flags > 1)) call fail_input_io(0,unit,"RCI restart invalid Hamiltonian flags",abort_handler)
         use_first_order_csf_perturbation = flags(1) == 1
         include_transverse_interaction = flags(2) == 1
@@ -307,6 +317,9 @@ contains
             current_radial_orbitals%large_components(last_point+1:radial_point_count, orbital) = 0.0_real64
             current_radial_orbitals%small_components(last_point+1:radial_point_count, orbital) = 0.0_real64
         end do
+        call initialize_relativity(saved_light_speed)
+        call publish_radial_grid()
+        call publish_nuclear_potential()
     end subroutine read_rci_restart_header
 
     ! Four integers per block header. Each sparse row starts with its own entry count.

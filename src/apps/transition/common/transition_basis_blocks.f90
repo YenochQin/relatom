@@ -22,7 +22,7 @@ module transition_basis_blocks
         type(transition_block), allocatable :: initial(:), final(:)
     end type
 
-    ! Indexed in first-request order. Only the current multipole owns an open unit.
+    ! Indexed in first-request order. Each active multipole keeps its own sealed reader.
     integer, parameter :: active = 0, forbidden = 1, excluded_by_option = 2
     ! Zero-based, half-open bounds of one block in the final angular stream.
     type, public :: angular_block_index

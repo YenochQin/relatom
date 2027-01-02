@@ -15,7 +15,9 @@ contains
         use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,   only: max_radial_points
-        use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
+        use coulomb_parameters, only: squared_nuclear_coupling, orbital_origin_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use biorthogonal_orbital_sets, only: final_orbital_symmetry_labels, final_orbital_energy_parameters, &
             final_orbital_origin_exponents, final_orbital_count, final_orbital_principal_n, final_orbital_kappa
@@ -27,9 +29,10 @@ contains
         integer :: wavefunction_input_unit
         character(*), intent(in) :: orbital_path
         logical, intent(in) :: report_progress
-        integer :: orbital_index, absolute_kappa, io_status, stored_principal_n, stored_kappa, &
+        integer :: orbital_index, io_status, stored_principal_n, stored_kappa, &
             stored_radial_point_count
-        real(real64) :: squared_nuclear_coupling, squared_kappa, stored_orbital_energy, stored_origin_parameter
+        logical :: valid_origin
+        real(real64) :: coupling_squared, stored_orbital_energy, stored_origin_parameter
         real(real64), allocatable :: stored_large_component(:), stored_small_component(:), stored_radial_grid(:)
         type(wavefunction_layout) :: layout
         if (report_progress) write (output_unit, *) "Reading radial wavefunctions for the final state"
@@ -38,8 +41,7 @@ contains
         call allocate_radial_orbital_set(final_radial_orbitals, final_orbital_count, storage_status)
         if (storage_status /= 0) call fail_file_io("Read radial wavefunction",storage_status,"cannot allocate radial orbital set")
         ! Use |kappa| for the finite-nucleus origin exponent and sqrt(kappa**2 - (Z/c)**2) for a point nucleus.
-        squared_nuclear_coupling = nuclear_charge/speed_of_light_au
-        squared_nuclear_coupling = squared_nuclear_coupling*squared_nuclear_coupling
+        coupling_squared = squared_nuclear_coupling(nuclear_charge, relativity)
         if (report_progress) write (output_unit, "(a,i0,/,a)") "final_orbital_count = ", final_orbital_count, &
             "  kappa     n  Symmetry"
         do orbital_index = 1, final_orbital_count
@@ -47,21 +49,15 @@ contains
                 final_orbital_kappa(orbital_index), final_orbital_principal_n(orbital_index), &
                 final_orbital_symmetry_labels(orbital_index)
             final_orbital_energy_parameters(orbital_index) = -1.0_real64
-            absolute_kappa = abs(final_orbital_kappa(orbital_index))
-            if (nuclear_model_parameter_count > 0) then
-                final_orbital_origin_exponents(orbital_index) = real(absolute_kappa, kind=real64)
-            else if (nuclear_model_parameter_count == 0) then
-                squared_kappa = real(absolute_kappa*absolute_kappa, kind=real64)
-                if (squared_kappa >= squared_nuclear_coupling) then
-                    final_orbital_origin_exponents(orbital_index) = sqrt(squared_kappa - squared_nuclear_coupling)
-                else
-                    write (error_unit, *) "read_final_radial_wavefunctions: Imaginary gamma parameter"
-                    write (error_unit, *) " for ", final_orbital_principal_n(orbital_index), &
-                        final_orbital_symmetry_labels(orbital_index), " orbital; the"
-                    write (error_unit, *) " point model for the nucleus"
-                    write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", speed_of_light_au, "."
-                    call fail_file_io("Read radial wavefunction",1,"Imaginary gamma parameter")
-                end if
+            call orbital_origin_exponent(final_orbital_kappa(orbital_index), nuclear_model_parameter_count /= 0, &
+                coupling_squared, final_orbital_origin_exponents(orbital_index), valid_origin)
+            if (.not. valid_origin) then
+                write (error_unit, *) "read_final_radial_wavefunctions: Imaginary gamma parameter"
+                write (error_unit, *) " for ", final_orbital_principal_n(orbital_index), &
+                    final_orbital_symmetry_labels(orbital_index), " orbital; the"
+                write (error_unit, *) " point model for the nucleus"
+                write (error_unit, '(1x,a,1x,es0.16e3,a)') " is inappropriate for Z > ", relativity%speed_of_light_au, "."
+                call fail_file_io("Read radial wavefunction",1,"Imaginary gamma parameter")
             end if
         end do
         call read_wavefunction_header(wavefunction_input_unit, layout, io_status)

@@ -2,7 +2,8 @@
 ! interpolation and normalization, matching by key in a different basis order.
 program selection_readback
     use, intrinsic :: iso_fortran_env, only: int64, real64
-    use atomic_calculation_state, only: nuclear_charge, speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: initialize_relativity
+    use atomic_calculation_state, only: nuclear_charge, working_tolerance
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count
     use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_principal_n, orbital_energy_parameters
     use radial_grid_setup, only: initialize_radial_grid
@@ -17,7 +18,7 @@ program selection_readback
     real(real64) :: energy(3)
 
     nuclear_charge = 20.0_real64
-    speed_of_light_au = 137.0_real64
+    call initialize_relativity(137.0_real64)
     nuclear_model_parameter_count = 2
     working_tolerance = 1.0e-8_real64
     radial_point_count = 40

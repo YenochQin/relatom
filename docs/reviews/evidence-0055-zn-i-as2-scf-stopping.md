@@ -120,7 +120,7 @@ $\sum_i w_i|\Delta E_i|$ 为 1.81826e−7 Eh，最大单根变化为 7.77833e−
 ## 停止点对最终文件的影响
 
 以下改为比较两个端点。能量按终点减起点，间隔漂移取八根中任意两根能量差的最大绝对变化，
-即 $\max_i\Delta E_i-\min_i\Delta E_i$。波数换算沿用[程序常数](../../src/lib/core/physical_constants.f90)。
+即 $\max_i\Delta E_i-\min_i\Delta E_i$。波数换算沿用[程序常数](../../src/lib/relatom_base/atomic_unit_conversions.f90)。
 第 100 轮只作同一输入和同一算法下的数值参照，没有独立真值。
 
 | 起点→终点 | ΔEOL / Eh | 最大单根差 / Eh | 最大间隔差 / cm⁻¹ | 最大混合 L2 | 最大径向 L2 | 径向轨道 | 最大 ΔP 绝对值 | 最大 ΔQ 绝对值 |

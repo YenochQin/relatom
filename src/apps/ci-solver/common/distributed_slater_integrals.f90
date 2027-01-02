@@ -12,8 +12,8 @@ module distributed_slater_integrals
     end interface
 
     ! Module state
-    integer, pointer :: local_slater_integral_indices(:)
-    real(real64), pointer :: local_slater_integral_values(:)
+    integer, pointer :: local_slater_integral_indices(:) => null()
+    real(real64), pointer :: local_slater_integral_values(:) => null()
 
 contains
 

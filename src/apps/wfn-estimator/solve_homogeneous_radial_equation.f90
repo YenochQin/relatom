@@ -12,7 +12,9 @@ contains
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au
+        use coulomb_parameters, only: coupling_from_inverse, coulomb_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge
         use radial_grid_state, only: radial_point_count, radial_grid_derivative
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_kappa, orbital_principal_n
         use radial_potential, only: orbital_y_potential
@@ -39,7 +41,7 @@ contains
             target_node_count, relativistic_radial_quantum_number, computed_node_count
         character(32) :: match_reason
         integer :: matching_iteration_index, matching_grid_index, radial_equation_type, segment_start_grid_index, tail_grid_index
-        real(real64) :: radial_matching_tolerance, speed_of_light_squared, inverse_speed_of_light, &
+        real(real64) :: radial_matching_tolerance, speed_of_light_squared, twice_rest_energy, inverse_speed_of_light, &
             absolute_kappa_as_real, kappa_squared, charge_over_speed_of_light, coulomb_origin_exponent, &
             coulomb_energy_over_rest_energy, lower_binding_energy_bound, upper_binding_energy_bound, &
             orbital_energy_correction, trial_orbital_energy_parameter
@@ -61,14 +63,16 @@ contains
         end if
         target_node_count = principal_quantum_number - orbital_angular_momentum - 1
         ! Bracket the positive binding energy using the outer and near-nucleus Coulomb limits.
-        speed_of_light_squared = speed_of_light_au*speed_of_light_au
-        inverse_speed_of_light = 1.0_real64/speed_of_light_au
+        speed_of_light_squared = relativity%speed_of_light_squared()
+        twice_rest_energy = relativity%twice_speed_of_light_squared(square_first=.true.)
+        inverse_speed_of_light = relativity%inverse_speed_of_light_au()
         relativistic_radial_quantum_number = principal_quantum_number - absolute_kappa
         absolute_kappa_as_real = real(absolute_kappa, kind=real64)
         kappa_squared = absolute_kappa_as_real*absolute_kappa_as_real
-        charge_over_speed_of_light = orbital_y_potential(radial_point_count)*inverse_speed_of_light
+        charge_over_speed_of_light = coupling_from_inverse(orbital_y_potential(radial_point_count), inverse_speed_of_light)
         if (charge_over_speed_of_light < absolute_kappa_as_real) then
-            coulomb_origin_exponent = sqrt(kappa_squared - charge_over_speed_of_light*charge_over_speed_of_light)
+            coulomb_origin_exponent = coulomb_exponent(kappa_squared, &
+                charge_over_speed_of_light*charge_over_speed_of_light)
             coulomb_energy_over_rest_energy = 1.0_real64/sqrt(1.0_real64 + &
                 (charge_over_speed_of_light/(coulomb_origin_exponent + relativistic_radial_quantum_number + 0.5_real64))**2)
             lower_binding_energy_bound = (1.0_real64 - coulomb_energy_over_rest_energy)*speed_of_light_squared
@@ -76,9 +80,10 @@ contains
             lower_binding_energy_bound = 0.25_real64*speed_of_light_squared/real(principal_quantum_number* &
                 principal_quantum_number, kind=real64)
         end if
-        charge_over_speed_of_light = nuclear_charge*inverse_speed_of_light
+        charge_over_speed_of_light = coupling_from_inverse(nuclear_charge, inverse_speed_of_light)
         if (charge_over_speed_of_light < absolute_kappa_as_real) then
-            coulomb_origin_exponent = sqrt(kappa_squared - charge_over_speed_of_light*charge_over_speed_of_light)
+            coulomb_origin_exponent = coulomb_exponent(kappa_squared, &
+                charge_over_speed_of_light*charge_over_speed_of_light)
             coulomb_energy_over_rest_energy = 1.0_real64/sqrt(1.0_real64 + &
                 (charge_over_speed_of_light/(coulomb_origin_exponent + relativistic_radial_quantum_number))**2)
             orbital_energy_parameters(orbital_index) = (1.0_real64 - coulomb_energy_over_rest_energy)*speed_of_light_squared
@@ -86,12 +91,13 @@ contains
             orbital_energy_parameters(orbital_index) = speed_of_light_squared
         end if
         if (charge_over_speed_of_light < absolute_kappa_as_real) then
-            coulomb_origin_exponent = sqrt(kappa_squared - charge_over_speed_of_light*charge_over_speed_of_light)
+            coulomb_origin_exponent = coulomb_exponent(kappa_squared, &
+                charge_over_speed_of_light*charge_over_speed_of_light)
             coulomb_energy_over_rest_energy = 1.0_real64/sqrt(1.0_real64 + &
                 (charge_over_speed_of_light/(coulomb_origin_exponent + relativistic_radial_quantum_number - 0.5_real64))**2)
             upper_binding_energy_bound = (1.0_real64 - coulomb_energy_over_rest_energy)*speed_of_light_squared
         else
-            upper_binding_energy_bound = speed_of_light_squared + speed_of_light_squared
+            upper_binding_energy_bound = twice_rest_energy
         end if
         orbital_energy_correction = 0.0_real64
         solve_failed = .false.
@@ -113,7 +119,7 @@ contains
             ! The decaying bound-state tail requires a finite binding energy between 0 and 2c².
             if (.not.ieee_is_finite(orbital_energy_parameters(orbital_index)) .or. &
                 orbital_energy_parameters(orbital_index)<=0.0_real64 .or. orbital_energy_parameters(orbital_index) &
-                & >=2.0_real64*speed_of_light_squared) then
+                & >=twice_rest_energy) then
                 solve_failed = .true.
                 return
             end if
@@ -179,7 +185,8 @@ contains
                 return
             end if
             if (abs(small_component_matching_residual) > radial_matching_tolerance*abs(outward_small_at_match)) then
-                orbital_energy_correction = speed_of_light_au*orbitals%large_components(matching_grid_index,orbital_index)* &
+                orbital_energy_correction =  &
+                    relativity%speed_of_light_au*orbitals%large_components(matching_grid_index,orbital_index)* &
                     & small_component_matching_residual/radial_norm_squared
                 if (.not.ieee_is_finite(orbital_energy_correction)) then
                     solve_failed = .true.

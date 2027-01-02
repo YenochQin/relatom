@@ -16,12 +16,14 @@ module angular_screening
 
     ! Version 2 binds Final, including the emission order and kernel revision.
     ! Rule bits: exact-zero exit, strict final boundary, finite checks, original order.
-    ! Matrix bits: retain every diagonal, strict off-diagonal boundary (Hartree).
+    ! Matrix bits: retain every diagonal, strict off-diagonal boundary (Hartree),
+    ! and Breit Z normalization by the rounded reciprocal of r**k.
     integer, parameter, public :: angular_convention = 2
     integer(int64), parameter :: angular_policy = 15_int64
     integer(int64), parameter, public :: angular_identity(4) = [int(angular_convention,int64), angular_policy, &
         transfer(intermediate_cutoff,0_int64), transfer(emission_cutoff,0_int64)]
-    integer(int64), parameter, public :: ci_identity(6) = [angular_identity, 3_int64, &
+    integer(int64), parameter :: matrix_policy = 7_int64
+    integer(int64), parameter, public :: ci_identity(6) = [angular_identity, matrix_policy, &
         transfer(hamiltonian_element_cutoff,0_int64)]
 
     interface

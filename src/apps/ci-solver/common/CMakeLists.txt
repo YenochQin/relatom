@@ -2,7 +2,26 @@
 add_library(rci_breit_collector OBJECT collect_breit_angular_coefficient.f90)
 target_link_libraries_Fortran(rci_breit_collector PRIVATE breit_angular_support relatom_base)
 
+set(RELATOM_BREIT_POWER_BYTES "131072" CACHE STRING "Breit power and reciprocal cache bytes per rank (0 disables storage)")
+# CMake numeric comparisons lose precision at the int64 boundary.
+string(LENGTH "${RELATOM_BREIT_POWER_BYTES}" power_digits)
+if(NOT RELATOM_BREIT_POWER_BYTES MATCHES "^(0|[1-9][0-9]*)$" OR power_digits GREATER 19 OR
+   (power_digits EQUAL 19 AND RELATOM_BREIT_POWER_BYTES STRGREATER "9223372036854775807"))
+    message(FATAL_ERROR "RELATOM_BREIT_POWER_BYTES must be a nonnegative decimal int64 without leading zeros")
+endif()
+set(RELATOM_BREIT_BESSEL_BYTES "0" CACHE STRING "Experimental Breit kernel envelope bytes per rank (0 disables)")
+# CMake numeric comparisons lose precision at the int64 boundary.
+string(LENGTH "${RELATOM_BREIT_BESSEL_BYTES}" bessel_digits)
+if(NOT RELATOM_BREIT_BESSEL_BYTES MATCHES "^(0|[1-9][0-9]*)$" OR bessel_digits GREATER 19 OR
+   (bessel_digits EQUAL 19 AND RELATOM_BREIT_BESSEL_BYTES STRGREATER "9223372036854775807"))
+    message(FATAL_ERROR "RELATOM_BREIT_BESSEL_BYTES must be a nonnegative decimal int64 without leading zeros")
+endif()
+configure_file(breit_power_config.f90.in breit_power_config.f90 @ONLY)
+
 add_library(rci_common STATIC
+    "${CMAKE_CURRENT_BINARY_DIR}/breit_power_config.f90"
+    breit_radial_powers.f90
+    breit_kernel_cache.f90
     rci_csf_cutoffs.f90
     hamiltonian_correction_flags.f90
     ci_config.f90
@@ -27,6 +46,7 @@ add_library(rci_common STATIC
     build_breit_bessel_kernels.f90
     build_fourth_order_vacuum_polarization.f90
     build_nuclear_charge_distribution.f90
+    qed_scaling.f90
     build_qed_self_energy.f90
     build_second_order_vacuum_polarization.f90
     build_vacuum_polarization.f90

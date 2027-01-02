@@ -26,6 +26,12 @@ J/宇称、CSF 数及选根数，结束行在该块的能级和 QED 处理结束
 
 ## 构建
 
+[Breit 径向正逆幂缓存](common/breit_radial_powers.f90)按阶交错存放整数幂与其倒数。新建构建的 CMake 变量 `RELATOM_BREIT_POWER_BYTES` 默认每进程 131,072 B。已有构建保留缓存值。只为缺失的第 1、2 组预表按需分配，转入收缩时释放。逆幂命中时直接读列。设为 0 只关闭存储，仍按同一规则现场取倒数。见[实施和验收记录](../../../docs/plans/plan-0043-radial-kernels-and-reciprocals.md#breit-inverse-integration)。
+
+CI 矩阵规则标志已由 3 改为 7。重新构建时须同步使用新版 Rust 静态库和配套 Python 工具。旧检查点、来源矩阵及共同子矩阵需冷启动重建，不得改标。
+
+[有界 Bessel 核缓存](common/breit_kernel_cache.f90)用于独立预表实验。CMake 变量 `RELATOM_BREIT_BESSEL_BYTES` 默认 0。非零时从每进程上限中先扣除同时驻留的正逆幂表及管理开销，余量按完整核分配。不能据此增加正逆幂表额度。两组预表全命中时跳过，内存不足时所有 rank 共同退回原四槽。小容量下可能因频繁覆盖而变慢，见[阶段 7.3 验收](../../../docs/plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-3)。
+
 常规构建使用 Suite 的 CMake。使用旧 Makefile 时，`GRASP` 指向已有 Suite 静态库的构建目录或安装前缀。编译器 `FC` 和 `FC_MPI` 须与预编译的 Fortran 模块兼容，`LAPACK_LIBS` 指定相同的 LP64 BLAS/LAPACK 链接参数。Makefile 按构建目录的 `modules/` 或安装前缀的 `lib/` 查找模块。库的 `.mod` 更新会重新编译应用和收集器对象。
 
 两种构建方式都先链接 RCI 专用的 Breit 收集器，再链接共享静态库。[串行构建清单](serial/CMakeLists.txt) · [Makefile 共用规则](common/legacy-rci.mk)

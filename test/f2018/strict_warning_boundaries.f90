@@ -104,10 +104,8 @@ contains
 
     subroutine check_wigner_9j()
         use log_factorial_table, only: initialize_log_factorial_table
-        use physical_constants, only: initialize_physical_constants
         integer :: position, twice_j(9)
 
-        call initialize_physical_constants()
         call initialize_log_factorial_table()
         ! Exact 9j references. The first two products of doubled arguments are 2**36 and 2**32.
         twice_j = 16

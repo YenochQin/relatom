@@ -3,7 +3,9 @@ program hydrogenic_limits
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use grasp_parameters, only: max_orbitals
-    use atomic_calculation_state, only: nuclear_charge, electron_count, speed_of_light_au, working_tolerance, pi
+    use relativistic_parameters, only: initialize_relativity
+    use atomic_calculation_state, only: nuclear_charge, electron_count, working_tolerance
+    use mathematical_constants, only: pi
     use scf_iteration_state, only: minimum_radial_solver_iterations
     use machine_constants, only: initialize_machine_constants
     use radial_grid_state, only: radial_grid, radial_grid_derivative, radial_derivative_over_radius, &
@@ -33,10 +35,10 @@ program hydrogenic_limits
     character(len=1024) :: path
 
     call initialize_machine_constants()
-    pi = acos(-1.0_real64)
+    if (abs(pi-acos(-1.0_real64)) > 0.0_real64) error stop "unexpected pi"
     nuclear_charge = 1.0_real64
     electron_count = 1
-    speed_of_light_au = 137.035999_real64
+    call initialize_relativity(137.035999_real64)
     working_tolerance = 1.0e-12_real64
     minimum_radial_solver_iterations = 1
     radial_point_count = 590

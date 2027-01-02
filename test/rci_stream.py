@@ -3,7 +3,7 @@
 import struct
 from pathlib import Path
 
-RULES = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 3, 1.0e-12)
+RULES = struct.pack("<2q2dqd", 2, 15, 0.0, 1.0e-12, 7, 1.0e-12)
 
 
 def records(path: Path) -> list[bytes]:

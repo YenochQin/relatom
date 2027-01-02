@@ -71,8 +71,10 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 
 | 文档 | 范围与状态 |
 | --- | --- |
+| [Plan 0043 · 径向网格复用、Breit 核缓存与固定分母优化](plans/plan-0043-radial-kernels-and-reciprocals.md) | [S0 已验收](plans/plan-0043-radial-kernels-and-reciprocals.md#boundary)。修正 Hartree 正阶补点读取，完成满支撑、网格切换和下游回归。[阶段 6 基础设施已验收](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-6)。[阶段 7.1](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-1) 和[阶段 7.2](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-2) 已完成实验。[7.3 有界 Bessel 核](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-3) 已验收，Bessel 扩展缓存默认关闭。[7.4 已冻结 B2](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-7-4)，保留独立幂表。[联合阶段 8 已验收并冻结 B3](plans/plan-0043-radial-kernels-and-reciprocals.md#stage-8-acceptance)。CI 矩阵标志 7，旧检查点需冷启动重建。[M1–M6 缓存策略待评审](plans/plan-0043-radial-kernels-and-reciprocals.md#radial-policy)。 |
+| [Plan 0042 · 物理常数、单位换算与相对论派生量统一管理](plans/plan-0042-physical-constants.md) | [阶段 5 共享公式已验收，B1 已冻结](plans/plan-0042-physical-constants.md#stage-5)。5.1–5.3 各自相对修正版 B0 和阶段 4 均为 0 ULP。[阶段 7.4](plans/plan-0042-physical-constants.md#stage-7-4) 已通过三个基准的逐位对照，B2 已冻结。[联合阶段 8 已验收并冻结 B3](plans/plan-0042-physical-constants.md#stage-8-acceptance)。CI 矩阵标志 7，旧检查点需冷启动重建。 |
 | [Plan 0039 · wfn-merge 径向轨道重标号与正交合并](plans/plan-0039-wfn-merge.md) | [wfn-merge](../src/apps/wfn-merge/README.md) 已实现选择、预检、受保护合并和 V3 交接核验。Cd I 已完成 F、V 四模型小空间检验，完整 AS7 对照待服务器运行。 |
-| [Plan 0038 · CI 跨同位素复用、MCDHF 角系数导入与单 J 共同前缀](plans/plan-0038-ci-isotope-restart.md) | [A11 第四版验收](plans/plan-0038-ci-isotope-restart.md#a11-results)通过两套 Ni I 和单 J 专项，586 份对照为 0 ULP。[A12 主包](plans/plan-0038-ci-isotope-restart.md#a12-results)完成 56 份同输入对照，AS3 pairs 第二次回本，角源读放大及 AS6 压力项待跟进。 |
+| [Plan 0038 · CI 跨同位素复用、MCDHF 角系数导入与单 J 共同前缀](plans/plan-0038-ci-isotope-restart.md) | [A11 第四版验收](plans/plan-0038-ci-isotope-restart.md#a11-results)通过两套 Ni I 和单 J 专项，586 份对照为 0 ULP。[A12 主包](plans/plan-0038-ci-isotope-restart.md#a12-results)完成 56 份同输入对照，AS3 pairs 第二次回本，角源读放大及 AS6 压力项待跟进。[A9 径向预算交接待实施](plans/plan-0038-ci-isotope-restart.md#radial-handoff)。 |
 | [Plan 0029 · 离散能量变分、动能求积与 Slater 互易性](plans/plan-0029-scf-discrete-variation.md) | P2、P3b。分解固定 CI 的方向导数，检验同一离散泛函的方程一致性。 |
 | [Plan 0030 · 径向边界、高 κ 稳定性与正交约束](plans/plan-0030-scf-radial-boundaries.md) | P2、P3b。复核 5d 试解尺度、同 κ 旋转和高 κ 的起始与匹配。 |
 | [Plan 0031 · 停止后漂移、候选判据与在线复验](plans/plan-0031-scf-stopping-validation.md) | P1、P3a–P3c。区分首次双通过与后续失守，验证独立探针、重启和留出样本。 |
@@ -82,10 +84,10 @@ MCDHF 的生产设置和验收范围见[径向求解与同轮双收敛](implemen
 | [Plan 0035 · 跨体系数值与物理性质验收](plans/plan-0035-mcdhf-observable-validation.md) | P8。分开评估能级、HFS、同位素位移和跃迁，报告适用范围。 |
 | [Plan 0027 · 暂缓的 SCF 数值方法与调度试验](plans/plan-0027-deferred-scf-methods.md) | 仅保存 D3、D4、容差、约束 Newton 与轨道跳过的重启条件和试验设计。 |
 | [Plan 0025 · isotope_mpi 直接计算优化与同位素角缓存的 C 可读格式](plans/plan-0025-isotope-mpi-direct-calculation.md) | 阶段 G 已切换[一体与二体缓存](implemented/design-0034-cache-restart-mcp-names.md#isotope-stream)，通过独立 C 和串行、MPI 合成 I/O 回归。真实算例采用 Ge I VV2 多根验证和 P3 CV+VV AS5 偶宇称 e-RCI 性能测试。 |
-| [Plan 0024 · 按程序与阶段管理内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 分窗 CSC 已投产。[公共预算旁路对照](implemented/design-0048-adaptive-memory-management.md#budget-comparison)和[逐 rank 台账](implemented/design-0048-adaptive-memory-management.md#rank-ledger)已在 Cd AS6 单块核对，保留原授权。跨块、受限资源与选窗待验。见[历史实验去向](plans/plan-0024-adaptive-memory-management.md#8-排序与归并改进计划)。 |
+| [Plan 0024 · 按程序与阶段管理内存和 I/O](plans/plan-0024-adaptive-memory-management.md) | 分窗 CSC 已投产。[公共预算旁路对照](implemented/design-0048-adaptive-memory-management.md#budget-comparison)和[逐 rank 台账](implemented/design-0048-adaptive-memory-management.md#rank-ledger)已在 Cd AS6 单块核对，保留原授权。跨块、受限资源与选窗待验。见[历史实验去向](plans/plan-0024-adaptive-memory-management.md#8-排序与归并改进计划)。[径向缓存 M1–M6 待实施](plans/plan-0024-adaptive-memory-management.md#radial-memory)。 |
 | [Plan 0023 · Fortran 跨编译器性能可移植性与 MPI 角系数 I/O](plans/plan-0023-fortran-performance-portability-and-angular-io.md) | 待实施。以 Ni I 六份回传结果为基线，先验证 ifx 输出缓冲和 AOCC 写入行为，再评估临时通道批量读写、计算热点及下游数值一致性。 |
 | [Cd AS6 作业 176 的补算与分段读取核验](reviews/evidence-0133-cd-as6-scf-recovery.md) | 34 轮双收敛、收缩预算、读段覆盖率及与历史混合向量和径向轨道的逐位比较。 |
-| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成 D2 公共占据与耦合准备。保留逐多极生成路径，D3 联合生成、D4 收缩切换及后续验收待做。 |
+| [Plan 0023-3 · 跃迁角系数、带符号振幅与跃迁率](plans/plan-0023-3-transition-angular-storage.md) | 已完成 D3 联合生成和 D4 逐类型收缩，保留合并 CSV。分类型报告、下游适配和独立验收待做。 |
 | [Plan 0021 · 运行时正确性与大规模原子结构计算联合审计](plans/plan-0021-runtime-correctness-and-scaling.md) | 实施中。D1–D4 已修复，GNU、oneAPI、AOCC 的本机 Release 定向回归各通过 76 项。D5–D9 已完成本机合成回归和 Zn I 奇宇称 AS2 对照，直接解与初猜上限改为 2000。完整轨道自洽性、大体系和跨节点仍待验。 |
 | [Plan 0020 · 修复 MPI Davidson 基向量分叉](plans/plan-0020-mpi-davidson-consistency.md) | CI 三种存储路径与 MCDHF 已接入共用驱动。本机完成 1、2、4 rank 回归、跨库回放与 Zn I 对照，Ge I 的 48 rank 续算待验。 |
 | [Plan 0017 · 在 MCDHF 轨道优化中实现二阶微扰](plans/plan-0017-rsmbpt-csf-selection.md) | 草案。用当前轨道估计二阶关联贡献，动态选择 CSF 并反馈到 EOL 混合系数、轨道势与下一轮轨道优化。串行和 MPI 均待实现与验证。 |

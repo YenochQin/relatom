@@ -1,0 +1,8 @@
+! Fixed per-rank storage ceilings. Capacity does not select the Breit Z formula.
+module breit_power_config
+    use, intrinsic :: iso_fortran_env, only: int64
+    implicit none (type, external)
+    private
+    integer(int64), parameter, public :: breit_power_limit = @RELATOM_BREIT_POWER_BYTES@_int64
+    integer(int64), parameter, public :: breit_bessel_limit = @RELATOM_BREIT_BESSEL_BYTES@_int64
+end module breit_power_config

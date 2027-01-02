@@ -13,8 +13,7 @@ module radial_density_run
     use density_calculation, only: calculate_density
 
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
-    use density_parallel, only: load_density_basis, read_nucleus_data
+    use density_parallel, only: load_density_basis, read_nucleus_data, verify_relativity
 
     use read_radial_density_input_interface, only: read_radial_density_input
     use read_mixing_blocks_interface, only: read_mixing_blocks
@@ -59,11 +58,11 @@ contains
                 call density_fail("Density output already exists: "//trim(job%density_report_path), stage_output)
         end if
         call initialize_machine_constants
-        call initialize_physical_constants
         ! Load the common basis and initialize each rank's radial and angular state.
         call load_density_basis(job%state_name)
         call read_nucleus_data(nucleus_data_filename)
         call read_radial_density_input(job%state_name)
+        call verify_relativity()
         call read_mixing_blocks(job%state_name, job%mixing_file_kind, mixing)
         call initialize_log_factorial_table
         job%natural_path = natural_orbital_path(job%state_name, job%mixing_file_kind == 0)

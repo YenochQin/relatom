@@ -206,6 +206,9 @@ retire_fortran_modules("relatom_base"
     transition_matrix_workspace transition_off_diagonal_flags
 )
 
+# The fixed constants now have a single provider in relatom_base.
+retire_fortran_modules("core;observed/core_observed" physical_constants physical_constants_initialization)
+
 # Output-only modules now live in the non-installed diagnostic build.
 # Keep old target directories from shadowing the current interfaces.
 retire_fortran_modules("core" radial_ascii_plot yes_no_input energy_level_input)

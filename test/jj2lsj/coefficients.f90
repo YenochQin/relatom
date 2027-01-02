@@ -14,7 +14,6 @@ program coefficients
     use csf_basis_blocks, only: basis_block_count
     use read_mixing_blocks_interface, only: mixing_blocks, release_mixing_blocks
     use log_factorial_table, only: initialize_log_factorial_table
-    use physical_constants, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
     use, intrinsic :: iso_fortran_env, only: real64, int64
     implicit none (type, external)
@@ -39,7 +38,6 @@ program coefficients
     call read_toml("relatom.toml", "jj2lsj", .false., input, status)
     if (status/=0) error stop "Cannot read coefficient fixture"
     call install_config("jj2lsj", input)
-    call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
     allocate(levels(max_symmetry_blocks,max_selected_levels))

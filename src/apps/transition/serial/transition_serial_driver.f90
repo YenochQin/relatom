@@ -12,7 +12,6 @@ contains
         use nucleus_data_format, only: nucleus_data_filename
         use calculation_input_defaults, only: input_mixing_file_kind, nondefault_options_flag, angular_output_dump_flag
         use machine_constants, only: initialize_machine_constants
-        use radial_operations, only: initialize_physical_constants
 
         ! Procedure interfaces
         use calculation_state_files, only: state_name_length
@@ -62,7 +61,6 @@ contains
         angular_output_dump_flag = merge(1,0,cfg_flag("dump_angular_data",.true.))
         input_mixing_file_kind = merge(0,1,cfg_source())
         call initialize_machine_constants
-        call initialize_physical_constants
         name(1) = cfg_text("conf")
         name(2) = cfg_text("final_state")
         ! Load both descriptors and retain their identities for the ordered-pair manifest.

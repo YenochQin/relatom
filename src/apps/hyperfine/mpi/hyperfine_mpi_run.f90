@@ -1,5 +1,6 @@
 ! Calculate hyperfine and magnetic matrix elements across MPI ranks.
 module hyperfine_mpi_run
+    use mpi_relativity, only: verify_relativity
     use mpi_calculation_state, only: load_property_state
     use, intrinsic :: iso_fortran_env, only: int64
     use mixing_file_format, only: mixing_file
@@ -11,7 +12,6 @@ module hyperfine_mpi_run
     use mpi_state, only: mpi_process_count, mpi_rank, processor_name, processor_name_length
     use calculation_state_files, only: state_name_length
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
     use open_summary_file_interface, only: open_summary_file
     use mpi_csf_basis_input, only: load_csf_basis_mpi
     use mpi_nucleus_input, only: read_mpi_nucleus_data
@@ -50,7 +50,6 @@ contains
     subroutine prepare(job)
         type(calculation), intent(inout) :: job
         call initialize_machine_constants
-        call initialize_physical_constants
         if (mpi_rank == 0) call open_summary_file(job%state_name, job%mixing_file_kind)
     end subroutine prepare
 
@@ -63,6 +62,7 @@ contains
         type(calculation), intent(inout) :: job
         call read_mpi_nucleus_data(nucleus_data_filename)
         call read_hyperfine_options(job%state_name)
+        call verify_relativity()
     end subroutine read_options
 
     subroutine load_mixing(job)

@@ -4,8 +4,10 @@ install(TARGETS isotope-line-shift DESTINATION bin/)
 
 set(common_sources
     common/isotope_shift_options.f90
+    common/isotope_mass_shift_report.f90
     common/isotope_group_storage.f90
     common/isotope_sms_terms.f90
+    common/isotope_radial_factors.f90
     common/isotope_matrix_elements.f90
     common/isotope_fixed_groups.f90
     common/field_shift_contraction.f90

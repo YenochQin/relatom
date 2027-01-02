@@ -13,7 +13,10 @@ contains
     subroutine read_transition_options(pair, report)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au
+        use relativistic_parameters, only: initialize_relativity
+        use mpi_relativity, only: verify_relativity
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge
+        use physical_constants, only: vacuum_speed_of_light_au
         use grasp_parameters, only: max_radial_points
         use biorthogonal_state_files, only: biorthogonal_pair
         use run_report, only: terminal_report
@@ -40,7 +43,8 @@ contains
         type(biorthogonal_pair), intent(in) :: pair
         type(terminal_report), intent(inout) :: report
 
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
+        call verify_relativity()
         use_first_order_csf_perturbation = .false.
         first_order_csf_cutoff = 0
         ! Determine the multipolarity and parity of the transitions

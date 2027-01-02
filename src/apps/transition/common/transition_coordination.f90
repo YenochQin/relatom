@@ -1,11 +1,12 @@
-! Collective boundaries for one multipole. Serial callers omit both callbacks.
+! Joint generation has one grant and readiness vote. Contraction is per multipole.
 module transition_coordination
     use iso_fortran_env, only: int64, error_unit
     use binary_stream_writer, only: stream_writer
     use input_error_handling, only: discard_staging, fail_file_io, forget_staging
     implicit none (type, external)
     private
-    public :: close_transition_reader, agree_transition, grant_transition, checkpoint, plan_generation, plan_contraction
+    public :: checkpoint_shards, close_transition_reader
+    public :: agree_transition, grant_transition, checkpoint, plan_generation, plan_contraction
 
     abstract interface
         subroutine agree_transition(success)
@@ -37,67 +38,110 @@ contains
         end if
     end subroutine close_transition_reader
 
-    ! No rank may leave a recoverable boundary before peers have discarded
-    ! their private staging paths. Published targets are no longer owned.
-    subroutine checkpoint(stage, writer, agree, reader)
+    subroutine checkpoint(stage, writer, agree)
         character(*), intent(in) :: stage
         type(stream_writer), intent(inout) :: writer
         procedure(agree_transition), optional :: agree
-        integer, optional, intent(inout) :: reader
         logical :: success
 
         success = writer%error%code == 0
         if (present(agree)) call agree(success)
         if (success) return
-        if (present(reader)) call close_transition_reader(reader)
-        call writer%abort()
-        if (writer%error%code /= 0) then
-            associate (err => writer%error)
-                write(error_unit,'(6a,i0,2a)') trim(stage)," ",err%operation," ",err%path," iostat=",err%code," ",err%message
-            end associate
-            flush(error_unit)
-        end if
-        call discard_staging()
-        if (present(agree)) call agree(success)
-        call fail_file_io(stage,1,"Transition stage failed")
+        call abort_writer(stage,writer)
+        call fail_stage(stage,agree)
     end subroutine checkpoint
 
-    ! The grant is shared by the optional tail and the current block scatter.
-    ! Request a ceiling, not a mandatory allocation for the dense pair space.
-    subroutine plan_generation(code, blocks, run, ranks, rank, grant, slots, scatter_limit)
+    ! Local hit sets can differ. A peer's error invalidates every still-private
+    ! shard, including sealed readers of operators not yet published.
+    subroutine checkpoint_shards(stage,ops,runs,outputs,agree)
+        use transition_multipoles, only: multipole
+        use transition_basis_blocks, only: multipole_run
+        character(*), intent(in) :: stage
+        type(multipole), intent(in) :: ops(:)
+        type(multipole_run), intent(inout) :: runs(:)
+        type(stream_writer), intent(inout) :: outputs(:)
+        procedure(agree_transition), optional :: agree
+        logical :: success
+        integer :: k
+
+        success = all(outputs%error%code == 0)
+        if (present(agree)) call agree(success)
+        if (success) return
+        do k = 1,size(runs)
+            call close_transition_reader(runs(k)%unit)
+            call abort_writer(stage//" "//ops(k)%name,outputs(k))
+        end do
+        call fail_stage(stage,agree)
+    end subroutine checkpoint_shards
+
+    subroutine abort_writer(stage,writer)
+        character(*), intent(in) :: stage
+        type(stream_writer), intent(inout) :: writer
+
+        call writer%abort()
+        if (writer%error%code == 0) return
+        associate (err => writer%error)
+            write(error_unit,'(6a,i0,2a)') trim(stage)," ",err%operation," ",err%path," iostat=",err%code," ",err%message
+        end associate
+        flush(error_unit)
+    end subroutine abort_writer
+
+    subroutine fail_stage(stage,agree)
+        character(*), intent(in) :: stage
+        procedure(agree_transition), optional :: agree
+        logical :: success
+
+        call discard_staging()
+        success = .false.
+        if (present(agree)) call agree(success)
+        call fail_file_io(stage,1,"Transition stage failed")
+    end subroutine fail_stage
+
+    ! All missing streams coexist. Only the current block's eligible operators
+    ! hold histograms and tails, and the largest single scatter is reused.
+    subroutine plan_generation(blocks,runs,missing,ranks,rank,grant,slots,scatter_limit)
         use transition_basis_blocks, only: block_directory, multipole_run
         use transition_pair_staging, only: transition_batch_capacity, spill_buffer_bytes
         use orbital_csf_basis, only: orbital_count
+        use grasp_parameters, only: max_orbitals
         use memory_budget, only: mib
-        integer, intent(in) :: code, ranks, rank
         type(block_directory), intent(in) :: blocks
-        type(multipole_run), intent(in) :: run
+        type(multipole_run), intent(in) :: runs(:)
+        integer, intent(in) :: missing(:), ranks, rank
         procedure(grant_transition), optional :: grant
         integer, intent(out) :: slots
         integer(int64), intent(out) :: scatter_limit
-        integer :: i, f
+        integer :: i, f, k, concurrent, peak
         integer(int64) :: rows, pairs, required, demand, room
 
         slots = 0
         scatter_limit = huge(0_int64)
-        if (.not.run%local_hit) slots = transition_batch_capacity()
-        if (.not.present(grant)) return
-        required = 0
-        demand = 0
-        if (.not.run%local_hit) then
-            required = mib + spill_buffer_bytes + 16_int64*orbital_count**2 + 12_int64*orbital_count
-            pairs = 0
-            do i = 1,size(blocks%initial)
-                rows = (int(blocks%initial(i)%csfs,int64)+ranks-1-max(0,rank))/ranks
-                do f = 1,size(blocks%final)
-                    if (run%allowed(i,f)) pairs = max(pairs,rows*blocks%final(f)%csfs)
+        peak = 0
+        pairs = 0
+        do i = 1,size(blocks%initial)
+            rows = (int(blocks%initial(i)%csfs,int64)+ranks-1-max(0,rank))/ranks
+            if (rows == 0) cycle
+            do f = 1,size(blocks%final)
+                concurrent = 0
+                do k = 1,size(missing)
+                    if (runs(missing(k))%allowed(i,f)) concurrent = concurrent+1
                 end do
+                if (concurrent == 0) cycle
+                peak = max(peak,concurrent)
+                pairs = max(pairs,rows*blocks%final(f)%csfs)
             end do
-            if (pairs == 0) slots = 0
-            demand = 16_int64*min(int(huge(0),int64),min(int(huge(0),int64),pairs)*orbital_count)
+        end do
+        if (peak > 0) slots = transition_batch_capacity()
+        if (.not.present(grant)) return
+
+        required = size(missing,kind=int64)*mib
+        if (peak > 0) then
+            required = required + peak*(spill_buffer_bytes + 16_int64*orbital_count**2 + 8_int64*max_orbitals) &
+                + 12_int64*max_orbitals
         end if
-        call grant("transition-generation",code,required,demand+24_int64*slots,room)
-        ! Prefer spilling over reserving memory needed for an unknown scatter.
+        demand = 16_int64*min(int(huge(0),int64),min(int(huge(0),int64),pairs)*orbital_count)
+        ! Code zero denotes a joint grant, even on ranks with no missing shards.
+        call grant("transition-generation",0,required,demand+24_int64*slots,room)
         slots = int(min(int(slots,int64),max(0_int64,room-demand)/24))
         scatter_limit = room-24_int64*slots
     end subroutine plan_generation

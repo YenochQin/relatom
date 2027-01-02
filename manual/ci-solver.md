@@ -74,5 +74,5 @@ shared_cache_root = "ci-cache"
 串行检查点为 `name.rci.restart`。MPI 版在每个 rank 的工作目录保存
 `name.rci.rankRRR.restart`。保留原描述符及同一次运行产生的检查点，
 MPI 要求完整分片和原 rank 布局。续算时在表内设置 `restart = true`、与原矩阵一致的 `self_energy` 和所需的 `levels_by_block`。
-续算只接受 `RCI-SER3`（串行）或 `RCI-MPI3`（MPI），在恢复网格和矩阵前核对 [Final 角与矩阵规则](../docs/implemented/design-0034-cache-restart-mcp-names.md#final-identity)。普通续算无需 `.source`。旧检查点必须从原始输入冷启动重建。冷启动前请另存仍需保留的检查点。
+续算只接受 `RCI-SER3`（串行）或 `RCI-MPI3`（MPI），在恢复网格和矩阵前核对 [Final 角与矩阵规则](../docs/implemented/design-0034-cache-restart-mcp-names.md#final-identity)。普通续算无需 `.source`。Breit 逆幂接入后，所有 CI 作业采用矩阵规则标志 7。即使文件签名相同，也不能续用标志 3 的旧检查点或导入旧矩阵。旧检查点必须从原始输入冷启动重建。冷启动前请另存仍需保留的检查点。
 [检查点兼容性及恢复内容](../docs/implemented/design-0034-cache-restart-mcp-names.md#rci-重启文件的记录布局与取舍)

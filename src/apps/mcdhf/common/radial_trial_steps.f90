@@ -6,7 +6,7 @@ module radial_trial_steps
     use radial_status, only: radial_issue, binding_problem, positive_finite
     use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
     use grasp_parameters,    only: max_radial_points
-    use atomic_calculation_state, only: speed_of_light_au
+    use relativistic_parameters, only: relativity
     use scf_iteration_state, only: minimum_radial_solver_iterations
     use radial_grid_state, only: radial_grid_derivative
     use radial_dirac_workspace, only: trial_large_component, trial_small_component, trial_large_origin_parameter, &
@@ -54,7 +54,7 @@ contains
         trial%failed = .false.
         trial%iteration = 0
         trial%kappa = orbital_kappa(trial%k)
-        trial%ceiling = 2.0_real64*speed_of_light_au*speed_of_light_au
+        trial%ceiling = relativity%twice_speed_of_light_squared()
         trial%limit = max(minimum_radial_solver_iterations,3*orbital_principal_n(trial%k))
         call estimate_orbital_energy (trial%k)
         trial%old_energy = orbital_energy_parameters(trial%k)
@@ -244,7 +244,7 @@ contains
                 trial%failed = .true.
                 return
             end if
-            trial%correction = speed_of_light_au*trial_large_component(trial%match)* &
+            trial%correction = relativity%speed_of_light_au*trial_large_component(trial%match)* &
                 (trial%s_in - &
                 & trial%s_out)/dnorm
         end if

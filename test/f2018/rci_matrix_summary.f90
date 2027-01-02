@@ -5,7 +5,6 @@ program rci_matrix_summary
     use calculation_file_units, only: summary_output_unit
     use sparse_hamiltonian_storage, only: block_assembly_csf_count, block_stored_element_count
     use eigenstate_expansions, only: hamiltonian_energy_shift, csf_mixing_coefficients
-    use atomic_calculation_state, only: hartree_to_ev, hartree_to_wavenumber_cm
     use block_mean_energies, only: mean_energy_by_block
     use level_symmetry_metadata, only: packed_block_symmetries
     use eol_level_blocks, only: level_block_indices
@@ -40,8 +39,6 @@ program rci_matrix_summary
 
     ! Both applications print block-local root numbers through 4000.
     open(newunit=summary_output_unit,status="scratch",form="formatted")
-    hartree_to_ev = 1
-    hartree_to_wavenumber_cm = 1
     csf_count = 4000
     active_level_count = 2
     allocate(active_level_indices(2),source=[1,4000])

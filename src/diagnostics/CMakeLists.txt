@@ -170,6 +170,7 @@ add_observed(ci-solver_mpi
     LIBRARIES rci_common_observed mpi_module_observed davidson_eigensolver_observed spin_angular_observed breit_angular_support_observed core_observed relatom_base)
 
 add_observed(transition_common
+    SOURCES apps/transition/common/transition_group_output.f90
     LIBRARIES spin_angular_observed core_observed relatom_base)
 
 add_observed(transition_serial

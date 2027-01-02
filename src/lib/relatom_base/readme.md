@@ -6,7 +6,9 @@
 
 ## 常量、单位与共享状态
 
-- Core 的初始化例程写入 `atomic_calculation_state`。机器精度和指数范围来自 LAPACK 的 `DLAMCH`，物理常量例程按源码内的参考值初始化转换因子。Hartree 乘相应因子可转成 `cm⁻¹` 或 `eV`，Einstein A 系数从原子单位转成 `s⁻¹`。`vacuum_speed_of_light_au` 存真空值 $1/\alpha$，`speed_of_light_au` 存输入选定的计算值。 [机器常量](../core/machine_constants.f90) · [物理常量](../core/physical_constants.f90) · [共享计算状态](atomic_calculation_state.f90)
+- [物理常数](physical_constants.f90)和[数学常数](mathematical_constants.f90)提供编译期 real64 参数。`vacuum_speed_of_light_au` 是真空值 $1/\alpha_0$。[共享计算状态](atomic_calculation_state.f90)重导出原有只读名称。
+- [运行时相对论参数](relativistic_parameters.f90)由 `initialize_relativity(c)` 在输入或恢复完成后整体更新。调用方从该模块导入 `relativity`，读取 `relativity%speed_of_light_au` 或调用 `relativity%inverse_speed_of_light_au()` 等纯函数。外部不得改写实例。旧调用方须迁移原状态模块的光速读写并重编译。序列化只保存原始计算光速。
+- [机器常量](../core/machine_constants.f90)仍从 LAPACK 的 `DLAMCH` 取得。[单位换算](atomic_unit_conversions.f90)集中提供 Hartree、频率、长度、面积、体积、磁矩和 Einstein 系数的只读换算量。质量及约化磁矩的函数保留原输入相关乘除次序。外部程序须删除旧物理常数初始化调用，直接导入 `atomic_unit_conversions` 并重编译。
 - 核输入将质量从 u 转为电子质量，将 Fermi 半密度半径和弥散度从 fm 转为 Bohr。核自旋以 $\hbar$ 为单位，磁偶极矩用核磁子，电四极矩用 barn。核势数组在活动网格上保存 $-rV_{\rm nuc}$，点核对应常量 $Z$。 [核输入](../core/nucleus_data_input.f90) · [同位素属性](isotope_properties.f90) · [核势状态](nuclear_potential_state.f90)
 - 这些模块的状态属于各自进程。应用负责初始化和分配所需数组。活动径向网格包含原点，网格构造另填十个工作点。径向波函数按网格点和轨道索引，跃迁调用方为初、末态保留各自的数组。混合系数按根连续存放，能量恢复时将相应的平移量加到本征值上。 [径向网格](radial_grid_state.f90) · [径向波函数](radial_wavefunctions.f90) · [本征态展开](eigenstate_expansions.f90)
 

@@ -12,8 +12,9 @@ contains
         use calculation_file_units, only: summary_output_unit
 
         use, intrinsic :: iso_fortran_env, only: real64
+        use relativistic_parameters, only: relativity
         use atomic_calculation_state, only: electron_count, nuclear_mass_in_electron_masses, requested_level_indices, &
-            ionic_charge, selected_level_count, nuclear_charge, speed_of_light_au
+            ionic_charge, selected_level_count, nuclear_charge
         use scf_iteration_state, only: requested_level_weights
         use first_order_csf_cutoffs, only: first_order_csf_cutoff
         use radial_grid_setup, only: write_radial_grid_summary
@@ -70,7 +71,7 @@ contains
         end if
         ! Report the enabled Hamiltonian corrections.
         write (summary_output_unit, *)
-        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') speed_of_light_au
+        write (summary_output_unit, '("Speed of light = ",es20.12e3," atomic units.")') relativity%speed_of_light_au
         ! Report the radial grid parameters.
         write (summary_output_unit, *)
         call write_radial_grid_summary(summary_output_unit)

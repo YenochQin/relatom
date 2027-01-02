@@ -16,7 +16,6 @@ program jj2lsj_main
     use nucleus_data_input, only: read_nucleus_data
     use program_banners, only: jj2lsj_banner, jj2lsj_startup
     use run_timer, only: begin_run_timer, finish_run_timer
-    use radial_operations, only: initialize_physical_constants
     implicit none (type, external)
     integer(int64) :: start_clock_count
     call load_config("jj2lsj")
@@ -30,7 +29,6 @@ program jj2lsj_main
         ""
     write (output_unit, "(a)") startup_rule
     ! Initialize the log-factorial table for angular algebra.
-    call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data(nucleus_data_filename)
     call run_ls_coupling_conversion

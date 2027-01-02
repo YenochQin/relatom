@@ -154,7 +154,8 @@ contains
 
     subroutine check_integrators()
         use grasp_parameters, only: n=>max_radial_points
-        use atomic_calculation_state, only: speed_of_light_au, working_tolerance
+        use relativistic_parameters, only: relativity, initialize_relativity
+        use atomic_calculation_state, only: working_tolerance
         use radial_dirac_workspace, only: large_deferred_correction, small_deferred_correction
         use radial_grid_state, only: radial_point_count,transformed_grid_step,radial_derivative_over_radius, &
             radial_grid_derivative
@@ -177,7 +178,7 @@ contains
         h = 0.125_real64
         radial_point_count = n
         transformed_grid_step = h
-        speed_of_light_au = 5
+        call initialize_relativity(5.0_real64)
         working_tolerance = 1.0e-8_real64
         orbital_kappa(1) = 1
         orbital_energy_parameters(1) = 1
@@ -208,7 +209,7 @@ contains
         call integrate_radial_inward(1,match,z(:,1),z(:,2),last,failed,issue,.true.)
         if (failed) error stop "inward integration"
         if (match<5 .or. last<=match+3 .or. abs(z(last,2))>0) error stop "test domain"
-        call evaluate_radial_defects(r(:last),dr(:last),h,speed_of_light_au,1,1.0_real64,z(:last,:), &
+        call evaluate_radial_defects(r(:last),dr(:last),h,relativity%speed_of_light_au,1,1.0_real64,z(:last,:), &
             orbital_y_potential(:last),x(:last,:),intervals,centers)
         if (.not.intervals%available) error stop "missing production interior"
         ! The solve used zero deferred correction. Add back the independently

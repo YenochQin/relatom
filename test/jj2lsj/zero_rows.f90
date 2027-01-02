@@ -36,7 +36,6 @@ program zero_rows
     use jj2lsj_report, only: conversion_run
     use jj2lsj_profile, only: profile_start, profile_finish, profile_emit, profile_time
     use log_factorial_table, only: initialize_log_factorial_table
-    use physical_constants, only: initialize_physical_constants
     use nucleus_data_input, only: read_nucleus_data
     use iso_fortran_env, only: real64
     implicit none (type, external)
@@ -51,7 +50,6 @@ program zero_rows
     call get_environment_variable("TEST_MODE",mode)
     call load_config("jj2lsj")
     call profile_start()
-    call initialize_physical_constants
     call initialize_log_factorial_table
     call read_nucleus_data("nucleus.nml")
     if (mode == "kernel") then

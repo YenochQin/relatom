@@ -93,9 +93,63 @@ slots through initialization, correction, expansion and completion.
 
 `f2018_solver_dimensions` exercises one and several blocks with the
 zero-based MCP count table. The sentinel must stay outside the offset sums.
+[`f2018_library_modules`](library_modules.f90) checks 17 compile-time constants
+and 15 compile-time unit scales against corrected B0 values or their original
+expressions. It also checks the binary64 results of mass, mass shift and
+magnetic moment conversions with a non-unit input.
+
+[`f2018_relativity_state`](relativity_state.f90) switches between the vacuum
+speed and 137.0, compares five coefficients bit for bit, and probes the
+smallest subnormal, the largest finite value and adjacent values at cache
+boundaries. Initialization must leave overflow, underflow, invalid and
+divide-by-zero flags clear. The restart position test changes the current
+speed before restoring the saved speed and its reciprocal.
+
+[`f2018_shared_physics`](shared_physics.f90) checks the original Coulomb,
+Fermi, Landé and QED expressions at a working light speed of 137.0.
+It includes the point-nucleus equality and failure cases, a finite
+nucleus and zero angular momentum. The nuclear input tests cross point
+and finite charge distributions with static and finite masses. The MPI
+probe compares the raw inputs, normalization and sampled potential bits.
+
+[`f2018_radial_factors` and its MPI variant](radial_factor_lifecycle.F90)
+use raw input columns over points 2 through N. They check whole-column
+budgets, generation changes, preservation of fallback values, and release
+at SCF and CI boundaries. On GNU/Linux the test executable alone wraps
+malloc to fail one allocation on the last rank. Both ranks must discard
+their candidates. The Breit table test also rebuilds each group while the
+other remains installed. The restart test warms Hartree and Breit slots
+before restoring a different grid of the same length.
+
+[`f2018_scf_factor_cache` and its MPI variant](scf_factor_cache.F90)
+compare both exchange sources bit for bit for zero, one and two columns.
+The fixture changes the grid, speed and nuclear model, exercises unsafe
+unused inputs and checks that a potential refresh keeps the grid column.
+On GNU/Linux one rank also fails the allocation to test collective fallback.
+
+[`f2018_breit_kernel_cache` and its MPI variant](breit_kernel_cache_test.F90)
+compare both kernel arrays, the two frequencies and radial integrals with
+cold four-slot evaluations. The fixture covers reversed pairs, eviction,
+the two frequency thresholds, collective fallback and invalid derived orders.
+
+[`f2018_breit_powers`](breit_power_cache.f90) compares the original and cached
+integer powers and Hartree Z values bit for bit over two grids, including
+short and full support. It checks disabled, full-hit, one-column and unsafe
+range paths. The serial and MPI Breit table fixtures rebuild each missing
+group with cached powers and compare both groups against uncached tables.
+An endpoint impulse isolates the outer Hartree factor one point before
+the endpoint. It checks the rounded product `(r**k)*r` separately from
+the direct Breit power `r**(k+1)`. The fixture alternates which path
+warms first and checks that releasing the Breit table preserves Hartree state.
+
 `f2018_scf_state_lifecycle` checks 2→3→2 selected roots, zero and nonzero
 multiplier counts, preservation of the current inputs during history reset,
 and repeated cleanup of the selection, offsets and potential work arrays.
+It also switches between full and short grids, including a scale change at
+fixed length. A unit sample at each of the last five support endpoints checks
+the physical Hartree Y and Z values and the unscaled quadrature padding for
+positive ranks through the maximum supported rank. Rank zero retains its
+orthonormal limit.
 
 [Multiplier tests](scf_multiplier_pairs.f90) enumerate four-column update orders,
 occupations and frozen flags. They check packed labels, one-time selection, invalid

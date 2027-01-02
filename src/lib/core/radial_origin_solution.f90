@@ -11,9 +11,11 @@ contains
         direct_coefficient_count, direct_orbital_indices, direct_coefficients, large_exchange_source, small_exchange_source)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
+        use coulomb_parameters, only: coupling_from_inverse
         use grasp_parameters,   only: max_radial_points
         use radial_difference_coefficients, only: six_point_weights
-        use atomic_calculation_state,           only: speed_of_light_au, nuclear_charge, working_tolerance
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge, working_tolerance
         use radial_grid_state, only: radial_grid, radial_grid_derivative
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_kappa, orbital_origin_exponents
@@ -42,12 +44,12 @@ contains
         real(real64) :: inverse_speed_of_light, charge_over_c, origin_exponent, kappa_real, one_minus_origin_exponent, &
             one_minus_exponent_minus_kappa, one_minus_exponent_plus_kappa, large_origin_source_sum, small_origin_source_sum, &
             direct_orbital_origin_parameter, large_origin_value, small_origin_value, large_equation_sum, small_equation_sum, &
-            direct_coefficient, c_squared, twice_c_squared, binding_energy, twice_c_squared_minus_energy, radius, grid_derivative, &
+            direct_coefficient, twice_c_squared, binding_energy, twice_c_squared_minus_energy, radius, grid_derivative, &
             radius_times_derivative, potential_times_derivative
         integer :: direct_coefficient_index
         real(real64) :: origin_grid_derivative, exchange_source_scale, variational_source_scale, radius_power
-        inverse_speed_of_light = 1.0_real64/speed_of_light_au
-        charge_over_c = nuclear_charge*inverse_speed_of_light
+        inverse_speed_of_light = relativity%inverse_speed_of_light_au()
+        charge_over_c = coupling_from_inverse(nuclear_charge, inverse_speed_of_light)
         origin_exponent = orbital_origin_exponents(orbital_index)
         orbital_kappa_value = orbital_kappa(orbital_index)
         kappa_real = real(orbital_kappa_value, kind=real64)
@@ -143,8 +145,7 @@ contains
             end do
         end if
         small_component_origin_coefficient = small_component_values(1)
-        c_squared = speed_of_light_au*speed_of_light_au
-        twice_c_squared = c_squared + c_squared
+        twice_c_squared = relativity%twice_speed_of_light_squared(square_first=.true.)
         binding_energy = orbital_energy_parameters(orbital_index)
         twice_c_squared_minus_energy = twice_c_squared - binding_energy
         do radial_index = 1, 6

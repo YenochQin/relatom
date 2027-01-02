@@ -15,6 +15,8 @@ module one_electron_tensor_coefficients
     private
     public :: calculate_one_electron_tensor_coefficients, calculate_one_electron_tensors
 
+    public :: calculate_selected_tensors
+
     type :: tensor_pair
         integer :: bra_j = 0, ket_j = 0, parity = 0
         integer :: bra_position = 0, ket_position = 0
@@ -46,6 +48,26 @@ contains
             call evaluate_rank(pair,bra,ket,ranks(k),parities(k),bra_orbitals(k),ket_orbitals(k),coefficients(:,k))
         end do
     end subroutine calculate_one_electron_tensors
+
+    ! For symmetry-verified blocks only: the caller has applied total J,
+    ! parity and operator options to every rank. A rejected occupation pair
+    ! returns coupled=false; no orbital or coefficient column is then valid.
+    subroutine calculate_selected_tensors(ranks,bra,ket,coupled,left,right,values)
+        integer, intent(in) :: ranks(:),bra,ket
+        logical, intent(out) :: coupled
+        integer, intent(out) :: left(size(ranks)),right(size(ranks))
+        real(real64), intent(out) :: values(max_orbitals,size(ranks))
+        integer :: bra_position,ket_position,k
+
+        call prepare_one_electron_pair(bra,ket,bra_position,ket_position,coupled)
+        if (.not.coupled) return
+        do k = 1,size(ranks)
+            left(k) = 0
+            right(k) = 0
+            values(:,k) = zero
+            call evaluate_prepared(ranks(k),bra,ket,bra_position,ket_position,left(k),right(k),values(:,k))
+        end do
+    end subroutine calculate_selected_tensors
 
     subroutine evaluate_rank(pair,bra,ket,rank,parity,left,right,values)
         type(tensor_pair), intent(inout) :: pair

@@ -10,7 +10,9 @@ contains
     subroutine initialize_property_radial_grid
         use iso_fortran_env, only: real64
         use grasp_parameters, only: max_radial_points
-        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au
+        use relativistic_parameters, only: initialize_relativity
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge
+        use physical_constants, only: vacuum_speed_of_light_au
         use first_order_csf_cutoffs, only: first_order_csf_cutoff, use_first_order_csf_perturbation
         use radial_grid_state, only: radial_point_count, radial_grid_scale, transformed_grid_step, asymptotic_grid_step
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
@@ -18,7 +20,7 @@ contains
         use radial_operations, only: initialize_radial_grid
         implicit none (type, external)
 
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
         use_first_order_csf_perturbation = cfg_has("first_order_csf_cutoff")
         first_order_csf_cutoff = cfg_int("first_order_csf_cutoff")
         ! The point-nucleus default uses up to 220 points. Finite nuclei use the full grid capacity.

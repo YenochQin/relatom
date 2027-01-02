@@ -20,6 +20,11 @@ STATE_SOURCES = (
 # Compile the production module procedures and their USE dependencies in order.
 # The probe only needs their .mod files for procedure-pointer association.
 PROCEDURE_SOURCES = (
+    "lib/relatom_base/mathematical_constants.f90",
+    "lib/relatom_base/physical_constants.f90",
+    "lib/relatom_base/atomic_unit_conversions.f90",
+    "lib/relatom_base/relativistic_parameters.f90",
+    "lib/relatom_base/coulomb_parameters.f90",
     "lib/relatom_base/atomic_calculation_state.f90",
     "lib/relatom_base/orbital_csf_basis.f90",
     "apps/wfn-estimator/integrate_radial_tail.f90",

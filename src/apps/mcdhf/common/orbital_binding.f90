@@ -11,7 +11,7 @@ contains
     subroutine binding_terms(orbital_index,terms)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         use radial_grid_state, only: radial_grid_derivative, radial_derivative_over_radius, transformed_grid_step
         use orbital_csf_basis, only: orbital_kappa
         use scf_radial_potentials, only: large_exchange_source, small_exchange_source
@@ -39,7 +39,7 @@ contains
                 & orbital_index)*large_exchange_source(radial_index))*radial_derivative_over_radius(radial_index)
         end do
         call integrate_radial_grid (piece1)
-        piece1 = speed_of_light_au*piece1
+        piece1 = relativity%speed_of_light_au*piece1
         ! Direct term
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
@@ -55,7 +55,7 @@ contains
                 (radial_index)
         end do
         call integrate_radial_grid (piece3)
-        piece3 = 2.0_real64*speed_of_light_au*speed_of_light_au*piece3
+        piece3 = relativity%twice_speed_of_light_squared()*piece3
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
             radial_workspace_a(radial_index) = (orbitals%large_components(radial_index,orbital_index)*orbitals%small_components &
@@ -63,7 +63,7 @@ contains
                 & orbital_index))*radial_derivative_over_radius(radial_index)
         end do
         call integrate_radial_grid (piece4)
-        piece4 = -2.0_real64*real(orbital_kappa(orbital_index), kind=real64)*speed_of_light_au*piece4
+        piece4 = -2.0_real64*real(orbital_kappa(orbital_index), kind=real64)*relativity%speed_of_light_au*piece4
         call differentiate_radial_wavefunctions (orbital_index)
         radial_workspace_a(1) = 0.0_real64
         do radial_index = 2, integration_last_index
@@ -72,7 +72,7 @@ contains
                 orbitals%small_components(radial_index,orbital_index)*radial_workspace_a(radial_index)
         end do
         call integrate_radial_grid (piece5)
-        piece5 = speed_of_light_au*piece5/transformed_grid_step
+        piece5 = relativity%speed_of_light_au*piece5/transformed_grid_step
         terms = [piece1,piece2,piece3,piece4,piece5]
     end subroutine
 

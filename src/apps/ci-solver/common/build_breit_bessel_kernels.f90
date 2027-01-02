@@ -36,12 +36,15 @@ contains
     subroutine build_breit_bessel_kernels(orbital_a, orbital_b, rank_cache_slot, frequency_cache_slot, multipole_rank)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use grasp_parameters,   only: orbital_index_radix
+        use grasp_parameters, only: orbital_index_radix, max_orbitals
+        use breit_rank_offsets, only: maximum_breit_multipole_rank
+        use breit_kernel_cache, only: restore_kernel, store_kernel
         use breit_bessel_workspace, only: breit_phi_minus_one, breit_psi_minus_one, breit_photon_wave_numbers
-        use atomic_calculation_state, only: working_tolerance, speed_of_light_au
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: working_tolerance
         use radial_grid_state, only: radial_point_count, radial_grid
         use orbital_csf_basis, only: orbital_energy_parameters
-        use breit_bessel_cache_keys, only: breit_bessel_kernel_keys
+        use breit_bessel_cache_keys, only: kernel_matches, publish_kernel
         use breit_frequency_scale, only: transverse_photon_frequency_scale
         implicit none (type, external)
 
@@ -56,32 +59,41 @@ contains
         integer :: packed_kernel_key, cached_frequency_slot, cached_rank_slot, radial_index
         real(real64) :: photon_wave_number, epsi
 
+        if (multipole_rank < 0 .or. multipole_rank > maximum_breit_multipole_rank+1) error stop "Invalid Breit kernel order"
+        if (min(orbital_a,orbital_b) < 1 .or. max(orbital_a,orbital_b) > max_orbitals) error stop "Invalid Breit kernel pair"
+        if (min(rank_cache_slot,frequency_cache_slot) < 1 .or. max(rank_cache_slot,frequency_cache_slot) > 2) &
+            error stop "Invalid Breit kernel slot"
         epsi = sqrt(0.1_real64*working_tolerance)
         ! Key the four reusable slots by order and the unordered orbital pair.
         packed_kernel_key = max(orbital_a,orbital_b) + orbital_index_radix*(min(orbital_a,orbital_b) + orbital_index_radix* &
             multipole_rank)
-        if (packed_kernel_key == breit_bessel_kernel_keys(rank_cache_slot,frequency_cache_slot)) return
+        if (kernel_matches(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)) return
+        ! Reciprocal multiplication can cross the zero-kernel threshold and change the closed-shell shift.
         photon_wave_number = transverse_photon_frequency_scale* &
-            abs(orbital_energy_parameters(orbital_a)-orbital_energy_parameters(orbital_b))/speed_of_light_au
+            abs(orbital_energy_parameters(orbital_a)-orbital_energy_parameters(orbital_b))/relativity%speed_of_light_au
         breit_photon_wave_numbers(frequency_cache_slot) = photon_wave_number
         do cached_frequency_slot = 1, 2
             do cached_rank_slot = 1, 2
-                if (breit_bessel_kernel_keys(cached_rank_slot,cached_frequency_slot) /= packed_kernel_key) cycle
-                breit_bessel_kernel_keys(rank_cache_slot,frequency_cache_slot) = packed_kernel_key
+                if (.not.kernel_matches(cached_rank_slot,cached_frequency_slot,packed_kernel_key,orbital_a,orbital_b)) cycle
                 breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = &
                     breit_phi_minus_one(cached_rank_slot,cached_frequency_slot, &
                     :radial_point_count)
                 breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = &
                     breit_psi_minus_one(cached_rank_slot,cached_frequency_slot, &
                     :radial_point_count)
+                call publish_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)
                 return
             end do
         end do
-        breit_bessel_kernel_keys(rank_cache_slot,frequency_cache_slot) = packed_kernel_key
         if (photon_wave_number < epsi**2) then
             ! Normalized kernels minus one vanish in the zero-frequency limit.
             breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = 0.0_real64
             breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,:radial_point_count) = 0.0_real64
+            call publish_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)
+            return
+        end if
+        if (restore_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)) then
+            call publish_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)
             return
         end if
         do radial_index = 1, radial_point_count
@@ -89,6 +101,8 @@ contains
                 breit_phi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index), &
                 breit_psi_minus_one(rank_cache_slot,frequency_cache_slot,radial_index))
         end do
+        call store_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)
+        call publish_kernel(rank_cache_slot,frequency_cache_slot,packed_kernel_key,orbital_a,orbital_b)
     end subroutine build_breit_bessel_kernels
 
     pure subroutine normalized_kernels(order,x,phi,psi)

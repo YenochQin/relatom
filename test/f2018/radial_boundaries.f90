@@ -11,7 +11,8 @@ program radial_boundaries
     use radial_equation_coefficients, only: large_equation_coefficients, small_equation_coefficients
     use radial_dirac_workspace, only: large_radial_source, small_radial_source, trial_large_component, trial_small_component, &
         trial_orbital_last_grid_index, trial_large_origin_parameter
-    use atomic_calculation_state, only: working_tolerance,speed_of_light_au
+    use relativistic_parameters, only: initialize_relativity
+    use atomic_calculation_state, only: working_tolerance
     use orbital_csf_basis, only: orbital_kappa,orbital_count,orbital_energy_parameters
     use fixed_orbital_flags, only: is_orbital_fixed
     use scf_iteration_state, only: orbital_occupation_weights
@@ -70,7 +71,7 @@ contains
         character(32) :: reason
 
         radial_point_count = 12
-        speed_of_light_au = 5
+        call initialize_relativity(5.0_real64)
         transformed_grid_step = one
         radial_grid_derivative = one
         radial_derivative_over_radius = one

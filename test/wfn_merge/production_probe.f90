@@ -1,7 +1,8 @@
 ! Compare one selected synthetic merge with the normal serial load, without a solver.
 program production_probe
     use iso_fortran_env, only: real64
-    use atomic_calculation_state, only: nuclear_charge, speed_of_light_au, working_tolerance
+    use relativistic_parameters, only: initialize_relativity
+    use atomic_calculation_state, only: nuclear_charge, working_tolerance
     use nuclear_model_parameters_state, only: nuclear_model_parameter_count
     use orbital_csf_basis, only: orbital_count, orbital_kappa, orbital_principal_n
     use radial_grid_setup, only: initialize_radial_grid
@@ -19,7 +20,7 @@ program production_probe
     character(8) :: mode
 
     nuclear_charge = 48.0_real64
-    speed_of_light_au = 137.0_real64
+    call initialize_relativity(137.0_real64)
     nuclear_model_parameter_count = 2
     radial_point_count = max_radial_points
     radial_grid_scale = 2.0e-6_real64/nuclear_charge

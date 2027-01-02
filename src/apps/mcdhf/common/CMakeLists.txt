@@ -1,4 +1,15 @@
+set(RELATOM_SCF_FACTOR_BYTES "0" CACHE STRING "Experimental SCF factor bytes per rank (0 disables)")
+# CMake numeric comparisons lose precision at the int64 boundary.
+string(LENGTH "${RELATOM_SCF_FACTOR_BYTES}" factor_digits)
+if(NOT RELATOM_SCF_FACTOR_BYTES MATCHES "^(0|[1-9][0-9]*)$" OR factor_digits GREATER 19 OR
+   (factor_digits EQUAL 19 AND RELATOM_SCF_FACTOR_BYTES STRGREATER "9223372036854775807"))
+    message(FATAL_ERROR "RELATOM_SCF_FACTOR_BYTES must be a nonnegative decimal int64 without leading zeros")
+endif()
+configure_file(scf_factor_config.f90.in scf_factor_config.f90 @ONLY)
+
 add_library(rmcdhf_common STATIC
+    "${CMAKE_CURRENT_BINARY_DIR}/scf_factor_config.f90"
+    scf_radial_factors.f90
     scf_iteration_state.f90
     scf_damping_factors.f90
     eol_level_blocks.f90

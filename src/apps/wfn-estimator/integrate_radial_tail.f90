@@ -13,8 +13,10 @@ contains
         matching_grid_index, inward_start_grid_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
+        use coulomb_parameters, only: nuclear_coupling
         use grasp_parameters, only: max_radial_points
-        use atomic_calculation_state, only: working_tolerance, speed_of_light_au, maximum_exp_argument
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: working_tolerance, maximum_exp_argument
         use radial_grid_state, only: radial_point_count, radial_grid
         use orbital_csf_basis, only: orbital_energy_parameters, orbital_kappa
         use radial_potential, only: orbital_y_potential
@@ -38,8 +40,8 @@ contains
             small_component_term, tail_exponential_factor
         relative_series_tolerance = working_tolerance*0.1_real64
         orbital_energy_relative_to_rest = -orbital_energy_parameters(orbital_index)
-        energy_over_speed_of_light = orbital_energy_relative_to_rest/speed_of_light_au
-        energy_over_speed_of_light_squared = energy_over_speed_of_light/speed_of_light_au
+        energy_over_speed_of_light = orbital_energy_relative_to_rest/relativity%speed_of_light_au
+        energy_over_speed_of_light_squared = energy_over_speed_of_light/relativity%speed_of_light_au
         tail_decay_constant = sqrt((-orbital_energy_relative_to_rest*(2.0_real64 + energy_over_speed_of_light_squared)))
         kappa = real(orbital_kappa(orbital_index), kind=real64)
         ! Search beyond the matching radius for the decay threshold and reserve four outer samples for the inward stencil.
@@ -64,7 +66,7 @@ contains
         do radial_index = inward_start_grid_index, radial_point_count
             twice_scaled_radius = 2.0_real64*tail_decay_constant*radial_grid(radial_index)
             local_effective_charge = orbital_y_potential(radial_index)
-            local_coulomb_exponent_squared = kappa**2 - (local_effective_charge/speed_of_light_au)**2
+            local_coulomb_exponent_squared = kappa**2 - (nuclear_coupling(local_effective_charge, relativity))**2
             charge_over_decay_constant = local_effective_charge/tail_decay_constant
             tail_power_exponent = charge_over_decay_constant*(1.0_real64 + energy_over_speed_of_light_squared)
             kappa_minus_charge_over_decay = kappa - charge_over_decay_constant

@@ -3,7 +3,22 @@ module transition_budget_fixture
     use iso_fortran_env, only: int64
     implicit none (type, external)
     logical :: called = .false.
+    integer(int64) :: room, required, requested
+    integer :: grants = 0
 contains
+    subroutine generation_grant(stage,code,mandatory,demand,granted)
+        character(*), intent(in) :: stage
+        integer, intent(in) :: code
+        integer(int64), intent(in) :: mandatory,demand
+        integer(int64), intent(out) :: granted
+
+        if (stage /= "transition-generation" .or. code /= 0) error stop "Generation must use a joint grant"
+        grants = grants+1
+        required = mandatory
+        requested = demand
+        granted = min(room,demand)
+    end subroutine
+
     subroutine grant(stage,code,mandatory,demand,granted)
         character(*), intent(in) :: stage
         integer, intent(in) :: code
@@ -27,7 +42,7 @@ program transition_boundaries
     use transition_basis_blocks, only: block_directory, multipole_run
     use transition_coordination, only: plan_contraction
     use transition_matrix_workspace, only: transition_coefficient_capacity
-    use transition_budget_fixture, only: grant, called
+    use transition_budget_fixture, only: grant, called, generation_grant, room, required, requested, grants
     implicit none (type, external)
     character(16) :: mode
 
@@ -35,6 +50,7 @@ program transition_boundaries
     select case (mode)
     case ("capacity","zero")
         call check_capacity()
+        call check_generation_budget()
     case ("staging")
         call check_staging()
         call check_mixed_sizes()
@@ -57,6 +73,38 @@ contains
         transition_coefficient_capacity = merge(0,1,mode == "zero")
         call plan_contraction(1,blocks,run,grant)
         if (.not.called .or. mode == "zero") error stop "Invalid grant callback"
+    end subroutine
+
+    subroutine check_generation_budget()
+        use transition_coordination, only: plan_generation
+        use memory_budget, only: mib
+        use orbital_csf_basis, only: orbital_count
+        type(block_directory) :: blocks
+        type(multipole_run) :: runs(3)
+        integer :: slots,k
+        integer(int64) :: scatter,one
+
+        orbital_count = 2
+        allocate(blocks%initial(1),blocks%final(1))
+        blocks%initial%csfs = 1
+        blocks%final%csfs = 3
+        do k = 1,3
+            allocate(runs(k)%allowed(1,1),source=.true.)
+        end do
+        room = 96+24
+        call plan_generation(blocks,runs,[1],2,0,generation_grant,slots,scatter)
+        if (slots /= 1 .or. scatter /= 96) error stop "Single scatter reserve"
+        one = required
+        call plan_generation(blocks,runs,[1,3],2,0,generation_grant,slots,scatter)
+        if (required <= one+mib .or. requested /= 96+24*8192) error stop "Missing writer and histogram costs"
+        if (slots /= 1 .or. scatter /= 96) error stop "Tail charged per operator"
+        room = 95
+        call plan_generation(blocks,runs,[1,3],2,0,generation_grant,slots,scatter)
+        if (slots /= 0 .or. scatter /= 95) error stop "Must spill before refusing scatter"
+        call plan_generation(blocks,runs,[1,3],2,1,generation_grant,slots,scatter)
+        if (required /= 2*mib .or. requested /= 0) error stop "Empty rank needs only writers"
+        call plan_generation(blocks,runs,[integer ::],2,0,generation_grant,slots,scatter)
+        if (required /= 0 .or. requested /= 0 .or. grants /= 5) error stop "Hit rank must join zero grant"
     end subroutine
 
     subroutine check_staging()

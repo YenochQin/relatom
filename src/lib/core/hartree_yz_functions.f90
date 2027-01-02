@@ -7,7 +7,7 @@ module hartree_yz_functions
     private
     public :: evaluate_hartree_yz_functions, invalidate_hartree_powers
 
-    logical :: rank_cached(0:maximum_orbital_two_j) = .false.
+    logical, protected, public :: rank_cached(0:maximum_orbital_two_j) = .false.
 contains
     ! Grid construction changes every tensor rank, including the inverse radius at rank zero.
     subroutine invalidate_hartree_powers()
@@ -51,7 +51,6 @@ contains
         ! Each rank is built lazily after a grid change.
         if (tensor_rank < 0 .or. tensor_rank > maximum_tensor_rank) error stop "Hartree tensor rank outside supported range"
         if (.not.rank_cached(tensor_rank)) then
-            rank_cached(tensor_rank) = .true.
             if (tensor_rank > 0) then
                 radius_to_rank(2:radial_point_count,tensor_rank) = radial_grid(2:radial_point_count)**tensor_rank
                 inverse_radius_to_rank(2:radial_point_count,tensor_rank) = 1.0_real64/radius_to_rank(2:radial_point_count, &
@@ -64,6 +63,7 @@ contains
             else
                 inverse_radius(2:radial_point_count) = 1.0_real64/radial_grid(2:radial_point_count)
             end if
+            rank_cached(tensor_rank) = .true.
         end if
         integration_last_index = min(orbitals%last_grid_index(first_orbital),orbitals%last_grid_index(second_orbital))
         first_padding_index = integration_last_index + 1
@@ -120,6 +120,8 @@ contains
         if (tensor_rank == 0) then
             radial_workspace_a(first_asymptotic_index:radial_point_count) = inner_integral_limit
         else
+            ! The three extra quadrature samples provide the inner limit only.
+            last_quadrature_index = min(last_quadrature_index, radial_point_count)
             radial_workspace_a(2:last_quadrature_index) = &
                 & radial_workspace_a(2:last_quadrature_index)*inverse_radius_to_rank(2:last_quadrature_index,tensor_rank)
             radial_workspace_a(first_asymptotic_index:radial_point_count) = &

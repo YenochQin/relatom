@@ -12,6 +12,13 @@ from pathlib import Path
 FINITE_NUCLEUS = [2, 28, 57.919981762715999, 4.1774940282010959, 0.52338755531043146, 1, 1, 1]
 
 
+def atomic_units(fields: list[float]) -> list[float]:
+    # Independent B0 references. The namelist remains in u and fm.
+    model, charge, mass, radius, diffuseness, *moments = fields
+    fm_to_bohr = 1.0e-13 / 0.52917721067e-8
+    return [model, charge, mass / 5.48579909070e-4, radius * fm_to_bohr, diffuseness * fm_to_bohr, *moments]
+
+
 def check_serial(probe: Path, fixture: Path, generator: Path) -> None:
     with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix="nucleus data input ") as scratch:
         directory = Path(scratch)
@@ -19,7 +26,7 @@ def check_serial(probe: Path, fixture: Path, generator: Path) -> None:
         shutil.copyfile(fixture, path)
         env = os.environ | {"TMPDIR": scratch}
         normal = subprocess.run([probe, path], cwd=directory, env=env, text=True, capture_output=True, check=True)
-        assert [float(field) for field in normal.stdout.split()] == FINITE_NUCLEUS, normal.stdout
+        assert [float(field) for field in normal.stdout.split()] == atomic_units(FINITE_NUCLEUS), normal.stdout
 
         generated = directory / "nucleus.nml"
         positional = (
@@ -33,7 +40,12 @@ def check_serial(probe: Path, fixture: Path, generator: Path) -> None:
             assert f"Opening nucleus data file: {generated}" in result.stderr, result.stderr
 
         config = directory / "relatom.toml"
-        for expected in (FINITE_NUCLEUS, [0, 28, 0, 0, 0, 0, 0, 0]):
+        for expected in (
+            FINITE_NUCLEUS,
+            [2, 28, 0, *FINITE_NUCLEUS[3:]],
+            [0, 28, FINITE_NUCLEUS[2], 0, 0, 0, 0, 0],
+            [0, 28, 0, 0, 0, 0, 0, 0],
+        ):
             settings = {
                 "nuclear_charge": 28,
                 "nuclear_mass_number": 58 if expected[0] else 0,
@@ -61,7 +73,7 @@ def check_serial(probe: Path, fixture: Path, generator: Path) -> None:
             assert not list(directory.glob("*.log"))
             assert files.startswith("  Nuclear data      nucleus.nml\n")
             result = subprocess.run([probe, generated], cwd=directory, text=True, capture_output=True, check=True)
-            assert [float(field) for field in result.stdout.split()] == expected, result.stdout
+            assert [float(field) for field in result.stdout.split()] == atomic_units(expected), result.stdout
             original = generated.read_bytes()
             result = subprocess.run([generator], stdin=subprocess.DEVNULL, cwd=directory, text=True, capture_output=True, check=False)
             assert result.returncode > 0 and generated.read_bytes() == original, result.stderr
@@ -106,12 +118,14 @@ def check_mpi(command: list[str], fixture: Path) -> None:
         point_records = replace_field(point_records, "nuclear_mass_u", "0")
         for contents, expected in (
             (records, FINITE_NUCLEUS),
+            (replace_field(records, "nuclear_mass_u", "0"), [2, 28, 0, *FINITE_NUCLEUS[3:]]),
+            (replace_field(records, "nuclear_mass_number", "0"), [0, 28, FINITE_NUCLEUS[2], 0, 0, 1, 1, 1]),
             (point_records, [0, 28, 0, 0, 0, 1, 1, 1]),
         ):
             path.write_text("".join(contents))
             result = subprocess.run([*command, path], cwd=directory, capture_output=True, text=True, check=True)
             rank_data = sorted([float(field) for field in line.split()] for line in result.stdout.splitlines())
-            assert rank_data == [[0, *expected], [1, *expected]], result.stdout
+            assert rank_data == [[rank, *atomic_units(expected)] for rank in (0, 1)], result.stdout
 
         for contents, message in (
             (None, f"Opening nucleus data file: {path}"),

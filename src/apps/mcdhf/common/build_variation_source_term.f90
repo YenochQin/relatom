@@ -10,7 +10,7 @@ contains
     subroutine build_variation_source_term(orbital_index)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         use radial_grid_state, only: radial_point_count, radial_grid_derivative, transformed_grid_step
         use radial_dirac_workspace, only: large_radial_source, small_radial_source
         use radial_wavefunctions, only: current_radial_orbitals
@@ -23,7 +23,7 @@ contains
         integer :: radial_index
         real(real64) :: hhc
 
-        hhc = 0.5_real64*transformed_grid_step/speed_of_light_au
+        hhc = 0.5_real64*transformed_grid_step/relativity%speed_of_light_au
         ! Form the energy-variation source from the continuous trial spinor.
         do radial_index = 1, radial_point_count
             large_radial_source(radial_index) = -current_radial_orbitals%small_components(radial_index,orbital_index)*hhc* &

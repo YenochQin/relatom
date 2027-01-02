@@ -9,12 +9,12 @@ module ci_report
     public :: report_ci_input, report_ci_counts, report_ci_solution, report_ci_output
 contains
     subroutine report_ci_input(report,is_restart)
-        use atomic_calculation_state, only: speed_of_light_au
+        use relativistic_parameters, only: relativity
         type(terminal_report), intent(inout) :: report
         logical, intent(in) :: is_restart
 
         if (.not.is_restart.and..not.cfg_flag("default_settings",.true.)) &
-            call record_config("speed_of_light_au",speed_of_light_au)
+            call record_config("speed_of_light_au",relativity%speed_of_light_au)
         call report%stage(stage_configurations)
         call report%stage(stage_ci)
     end subroutine

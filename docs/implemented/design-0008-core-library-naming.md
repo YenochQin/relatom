@@ -70,7 +70,7 @@ GNU Fortran 15 的干净 Release 构建启用 MPI 和 OpenMP，110 项 CTest 全
 | `rint.f90` | `rint_i` | `weighted_radial_overlap` · [weighted_radial_overlap.f90](../../src/lib/core/weighted_radial_overlap.f90) |
 | `rinti.f90` | `rinti_i` | `one_electron_radial_integral` · [one_electron_radial_integral.f90](../../src/lib/core/one_electron_radial_integral.f90) |
 | `rmcdhf_descriptor_input.f90` | `rmcdhf_descriptor_input` | `rmcdhf_csf_input` · [rmcdhf_csf_input.f90](../../src/lib/core/rmcdhf_csf_input.f90) |
-| `setcon.f90` | `setcon_i` | `physical_constants` · [physical_constants.f90](../../src/lib/core/physical_constants.f90) |
+| `setcon.f90` | `setcon_i` | [固定量](../../src/lib/relatom_base/physical_constants.f90) · [单位换算](../../src/lib/relatom_base/atomic_unit_conversions.f90) |
 | `setcsla.f90` | `setcsla_i` | `csf_basis_loader` · [csf_basis_loader.f90](../../src/lib/core/csf_basis_loader.f90) |
 | `setiso.f90` | `setiso_i` | `nucleus_data_input` · [nucleus_data_input.f90](../../src/lib/core/nucleus_data_input.f90) |
 | `setj.f90` | `setj_i` | `angular_recoupling_tables` · angular_recoupling_tables.f90（已从应用库移除） |

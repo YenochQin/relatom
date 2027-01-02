@@ -88,6 +88,8 @@ add_library(core STATIC
     sparse_dot_and_scatter.f90
     radial_wavefunction_derivatives.f90
     alternating_exponential_series.f90
+    lande_factors.f90
+    fermi_nucleus.f90
     log_factorial_table.f90
     decimal_digit_check.f90
     subshell_label_selection.f90
@@ -118,12 +120,12 @@ add_library(core STATIC
     block_level_selection.f90
     nuclear_coulomb_potential.f90
     file_positioning.f90
+    radial_grid_factors.f90
     radial_grid_setup.f90
     property_radial_grid.f90
     property_report.f90
     one_electron_radial_integral.f90
     radial_operations.f90
-    physical_constants.f90
     csf_basis_loader.f90
     nucleus_data_input.f90
     machine_constants.f90

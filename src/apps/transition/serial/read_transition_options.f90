@@ -12,7 +12,9 @@ contains
     subroutine read_transition_options(nucleus_file_path, pair, report)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: working_tolerance, nuclear_charge, speed_of_light_au, vacuum_speed_of_light_au
+        use relativistic_parameters, only: initialize_relativity
+        use atomic_calculation_state, only: working_tolerance, nuclear_charge
+        use physical_constants, only: vacuum_speed_of_light_au
         use grasp_parameters, only: max_radial_points
         use biorthogonal_state_files, only: biorthogonal_pair
         use run_report, only: terminal_report
@@ -43,7 +45,7 @@ contains
         ! Read the nuclear parameters from nucleus.nml.
         call read_nucleus_data (nucleus_file_path)
         ! The vacuum speed of light is the default. Custom settings can override the working value.
-        speed_of_light_au = cfg_real("speed_of_light_au",vacuum_speed_of_light_au)
+        call initialize_relativity(cfg_real("speed_of_light_au",vacuum_speed_of_light_au))
         use_first_order_csf_perturbation = .false.
         first_order_csf_cutoff = 0
         call read_multipole_options

@@ -69,6 +69,7 @@ contains
     ! End one SCF run. Allocation, not the number of active entries in the
     ! last iteration, determines ownership. The caller owns the CSF data.
     subroutine release_scf_workspace(extended_optimal_level)
+        use radial_grid_factors, only: release_radial_grid_factors
         use eigenstate_expansions, only: shifted_eigenvalues, csf_mixing_coefficients
         use orbital_lagrange_multipliers, only: lagrange_multiplier_values, lagrange_orbital_pair_labels, &
             lagrange_multiplier_count
@@ -77,6 +78,7 @@ contains
             mixing_coefficient_storage_size
         logical, intent(in) :: extended_optimal_level
 
+        call release_radial_grid_factors()
         if (associated(level_average_weights)) deallocate(level_average_weights)
         if (associated(lagrange_orbital_pair_labels)) deallocate(lagrange_orbital_pair_labels)
         if (associated(lagrange_multiplier_values)) deallocate(lagrange_multiplier_values)

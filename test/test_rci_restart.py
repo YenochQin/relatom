@@ -259,6 +259,14 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         assert (resumed / "case.cimix").read_bytes() == original_mix
 
         if ranks == 2:
+            changed = shutil.copytree(qed, root / "mixed-light-speeds")
+            shard = changed / files[1]
+            rows = records(shard)
+            rows[6] = struct.pack("<d", 137.0) + rows[6][8:]
+            write_records(shard, rows)
+            run(command, changed, ci(restart=True, self_energy=True), ("Relativistic parameters differ across ranks",))
+            assert (changed / "case.cimix").read_bytes() == (qed / "case.cimix").read_bytes()
+
             # Both ranks enable self-energy and share a run ID, but disagree on the precise n cutoff.
             changed = shutil.copytree(qed, root / "mixed-cutoffs")
             shard = changed / files[1]
@@ -306,6 +314,8 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
         ("inclusive-boundary", "numerical identity mismatch", 2, struct.pack("<q", 13)),
         ("matrix-cutoff", "numerical identity mismatch", 2, struct.pack("<d", 1e-6)),
         ("previous-stream", "restart signature", 0, b"CI-RST-M" if launcher else b"CI-RST-S"),
+        ("zero-c", "invalid speed of light", 6, struct.pack("<d", 0.0)),
+        ("nan-c", "invalid speed of light", 6, struct.pack("<d", float("nan"))),
         ("invalid-flag", "invalid Hamiltonian flags", 6, struct.pack("<i", -1)),
         ("legacy-stream", "restart signature", 0, b"ci-restart"),
         ("legacy-framed", "restart signature", 0, struct.pack("<i10si", 10, b"ci-restart", 10)),
@@ -354,6 +364,8 @@ def exercise(root: Path, estimator: Path, rci: Path, launcher: list[str], ranks:
                     rows[index] = rows[index][:80] + payload + rows[index][84:]
                 elif index == 1:
                     rows[index] = payload + rows[index][64:]
+                elif label in ("zero-c", "nan-c"):
+                    rows[index] = payload + rows[index][8:]
                 elif label == "invalid-flag":
                     rows[index] = rows[index][:8] + payload + rows[index][12:]
                 elif label == "orbital-tail":

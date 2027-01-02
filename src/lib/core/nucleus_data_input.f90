@@ -11,7 +11,9 @@ module nucleus_data_input
 contains
 
     subroutine read_nucleus_data(nucleus_file_path, abort_handler)
-        use atomic_calculation_state, only: electron_mass_u, nuclear_mass_in_electron_masses, femtometer_to_bohr, nuclear_charge
+        use radial_grid_factors, only: invalidate_nuclear_potential
+        use atomic_calculation_state, only: nuclear_mass_in_electron_masses, nuclear_charge
+        use atomic_unit_conversions, only: femtometer_to_bohr, mass_u_to_electron_masses
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count, nuclear_model_parameters
         use isotope_properties, only: nuclear_spin, nuclear_magnetic_dipole_moment, nuclear_electric_quadrupole_moment
         character(*), intent(in) :: nucleus_file_path
@@ -19,11 +21,12 @@ contains
         type(nucleus_data) :: nuclear_parameters
 
         call load_nucleus_data(nucleus_file_path, nuclear_parameters, abort_handler)
+        call invalidate_nuclear_potential()
         nuclear_charge = nuclear_parameters%nuclear_charge
         ! Preserve zero as the static-nucleus selection. Convert positive masses from u to electron masses.
         nuclear_mass_in_electron_masses = 0.0_real64
         if (nuclear_parameters%nuclear_mass_u /= 0.0_real64) nuclear_mass_in_electron_masses = &
-            nuclear_parameters%nuclear_mass_u/electron_mass_u
+            mass_u_to_electron_masses(nuclear_parameters%nuclear_mass_u)
         nuclear_spin = nuclear_parameters%nuclear_spin
         nuclear_magnetic_dipole_moment = nuclear_parameters%nuclear_magnetic_dipole_moment
         nuclear_electric_quadrupole_moment = nuclear_parameters%nuclear_electric_quadrupole_moment

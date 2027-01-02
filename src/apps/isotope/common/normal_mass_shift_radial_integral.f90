@@ -1,19 +1,35 @@
 ! Compute the one-electron radial integral for the relativistic normal mass shift.
 module normal_mass_shift_radial_integral_interface
+    use isotope_radial_factors, only: mass_denominators, prepare_mass_denominators
     implicit none (type, external)
 
     ! Module interface
     private
     public :: normal_mass_shift_radial_integral
+    interface normal_mass_shift_radial_integral
+        module procedure single_nms_integral, tabulated_nms_integral
+    end interface
 contains
+    subroutine single_nms_integral(bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral)
+        use iso_fortran_env, only: real64
+        use radial_wavefunctions, only: orbitals => current_radial_orbitals
+        integer, intent(in) :: bra_orbital_index, ket_orbital_index
+        real(real64), intent(out) :: total_nms_integral, leading_nms_integral
+        type(mass_denominators) :: mass
 
-    subroutine normal_mass_shift_radial_integral (bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral)
+        call prepare_mass_denominators(mass,max(orbitals%last_grid_index(bra_orbital_index), &
+            orbitals%last_grid_index(ket_orbital_index)))
+        call tabulated_nms_integral(bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral,mass)
+    end subroutine
+
+    subroutine tabulated_nms_integral(bra_orbital_index,ket_orbital_index,total_nms_integral,leading_nms_integral,mass)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: error_unit
         use, intrinsic :: iso_fortran_env, only: real64
         use grasp_parameters,    only: radial_workspace_capacity
-        use atomic_calculation_state, only: nuclear_charge, speed_of_light_au
-        use radial_grid_state, only: radial_workspace_capacity, radial_grid, radial_grid_derivative, transformed_grid_step
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
+        use radial_grid_state, only: radial_workspace_capacity, radial_grid, radial_grid_derivative
         use radial_wavefunctions, only: orbitals => current_radial_orbitals
         use orbital_csf_basis, only: orbital_kappa, orbital_principal_n, orbital_symmetry_labels
         use radial_quadrature_workspace, only: integration_last_index, radial_workspace_capacity, radial_workspace_a, &
@@ -23,6 +39,7 @@ contains
         implicit none (type, external)
 
         ! Arguments
+        type(mass_denominators), intent(in) :: mass
         real(real64), intent(out) :: total_nms_integral, leading_nms_integral
         integer, intent(in) :: bra_orbital_index
         integer, intent(in) :: ket_orbital_index
@@ -87,7 +104,7 @@ contains
                 & ket_small_derivative(radial_index))/radial_grid_derivative(radial_index)
         end do
         call integrate_radial_grid (derivative_kinetic_term)
-        derivative_kinetic_term = derivative_kinetic_term/(transformed_grid_step*transformed_grid_step)
+        derivative_kinetic_term = derivative_kinetic_term/mass%step_squared
         large_l_factor = real(ket_large_l*(ket_large_l+1), kind=real64)
         small_l_factor = real(ket_small_l*(ket_small_l+1), kind=real64)
         radial_workspace_a(1) = 0.0_real64
@@ -96,7 +113,7 @@ contains
                 *(large_l_factor*orbitals%large_components(radial_index,bra_orbital_index)*orbitals%large_components(radial_index, &
                 & ket_orbital_index)+small_l_factor*orbitals%small_components(radial_index,bra_orbital_index)* &
                 & orbitals%small_components(radial_index,ket_orbital_index)) &
-                /(radial_grid(radial_index)*radial_grid(radial_index))
+                /mass%radius_squared(radial_index)
         end do
         call integrate_radial_grid (angular_kinetic_term)
         ! Pieces not involving derivatives
@@ -107,7 +124,7 @@ contains
                 ket_orbital_index)*bra_large_derivative(radial_index))/radial_grid(radial_index)
         end do
         call integrate_radial_grid (derivative_recoil_term)
-        derivative_recoil_term = -2.0_real64*nuclear_charge*derivative_recoil_term/(speed_of_light_au*transformed_grid_step)
+        derivative_recoil_term = -2.0_real64*nuclear_charge*derivative_recoil_term/mass%light_step
         if (ket_kappa /= 1) then
             radial_workspace_a(1) = 0.0_real64
             do radial_index = 2,integration_last_index
@@ -115,14 +132,15 @@ contains
                     * (orbitals%small_components(radial_index,bra_orbital_index)*orbitals%large_components(radial_index, &
                     & ket_orbital_index)+orbitals%large_components(radial_index,bra_orbital_index)* &
                     & orbitals%small_components(radial_index,ket_orbital_index)) &
-                    /(radial_grid(radial_index)*radial_grid(radial_index))
+                    /mass%radius_squared(radial_index)
             end do
             call integrate_radial_grid (angular_recoil_term)
-            angular_recoil_term = -angular_recoil_term*nuclear_charge*(real(ket_kappa, kind=real64)-1.0_real64)/speed_of_light_au
+            angular_recoil_term = -angular_recoil_term*nuclear_charge*(real(ket_kappa, kind=real64)-1.0_real64)/ &
+                relativity%speed_of_light_au
         else
             angular_recoil_term = 0.0_real64
         end if
         leading_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term)
         total_nms_integral = 0.5_real64*(derivative_kinetic_term+angular_kinetic_term+derivative_recoil_term+angular_recoil_term)
-    end subroutine normal_mass_shift_radial_integral
+    end subroutine tabulated_nms_integral
 end module normal_mass_shift_radial_integral_interface

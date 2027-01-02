@@ -9,6 +9,10 @@ program rci_main
     use run_report, only: terminal_report
     use ci_cache_io, only: ci_batch_commit,ci_stage
     use ci_shared, only: start_shared, publish_shared
+    use breit_power_config, only: breit_power_limit, breit_bessel_limit
+    use breit_kernel_cache, only: prepare_kernel_cache
+    use orbital_csf_basis, only: orbital_count
+    use breit_radial_powers, only: prepare_breit_powers
     use ci_radial_cache, only: find_tables,install_tables,restore_local
     use ci_config, only: resolve_ci_mass
     use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
@@ -31,7 +35,6 @@ program rci_main
 
     ! Module dependencies
     use machine_constants, only: initialize_machine_constants
-    use radial_operations, only: initialize_physical_constants
 
     ! Procedure interfaces
     use open_summary_file_interface, only: open_summary_file
@@ -106,8 +109,6 @@ program rci_main
 
         ! Initialize machine-dependent constants.
         call initialize_machine_constants
-        ! Initialize physical constants.
-        call initialize_physical_constants
         ! Open summary file
         call open_summary_file (state_name)
 
@@ -136,6 +137,11 @@ program rci_main
         call ci_stage(3,mpi_rank)
         call install_tables(table_hits,max_orbital_two_j)
         call ci_stage(4,mpi_rank)
+        ! Table coverage is now common. Only missing groups need temporary powers.
+        if (breit_power_limit > 0) call prepare_breit_powers(include_transverse_interaction, &
+            table_hits(1:2),breit_power_limit)
+        if (breit_bessel_limit > 0) call prepare_kernel_cache(include_transverse_interaction, &
+            table_hits(1:2),orbital_count,breit_bessel_limit)
         if (.not.table_hits(0)) &
             call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         ! Tabulate the two Breit integral groups when that interaction is enabled.

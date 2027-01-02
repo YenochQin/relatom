@@ -9,7 +9,7 @@ contains
     real(real64) function nonnegative_angle (y_coordinate, x_coordinate)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state, only: pi
+        use mathematical_constants, only: two_pi
         implicit none (type, external)
 
         ! Arguments
@@ -33,7 +33,7 @@ contains
             if (y_coordinate >= 0.0_real64) then
                 nonnegative_angle = atan2(y_coordinate,x_coordinate)
             else
-                nonnegative_angle = pi + pi + atan2(y_coordinate,x_coordinate)
+                nonnegative_angle = two_pi + atan2(y_coordinate,x_coordinate)
             end if
         end if
         return

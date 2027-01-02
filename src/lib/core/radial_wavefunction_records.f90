@@ -13,7 +13,9 @@ contains
             read_orbital_payload
         use, intrinsic :: iso_fortran_env, only: output_unit
         use, intrinsic :: iso_fortran_env, only: real64
-        use atomic_calculation_state,           only: speed_of_light_au, nuclear_charge
+        use coulomb_parameters, only: squared_nuclear_coupling, orbital_origin_exponent
+        use relativistic_parameters, only: relativity
+        use atomic_calculation_state, only: nuclear_charge
         use nuclear_model_parameters_state, only: nuclear_model_parameter_count
         use orbital_csf_basis, only: orbital_count, orbital_energy_parameters, orbital_kappa, orbital_origin_exponents, &
             orbital_principal_n
@@ -29,28 +31,22 @@ contains
 
         ! Local declarations
         integer :: storage_status
-        integer :: orbital_index, abs_orbital_kappa, read_status, file_principal_n, &
+        integer :: orbital_index, read_status, file_principal_n, &
             & file_kappa, file_grid_size
-        real(real64) :: charge_times_alpha_squared, kappa_squared, file_energy_parameter, file_origin_coefficient
+        logical :: valid_origin
+        real(real64) :: coupling_squared, file_energy_parameter, file_origin_coefficient
         real(real64), allocatable :: file_large_component(:), file_small_component(:), file_radial_grid(:)
         write (output_unit, *) "Reading radial wavefunctions"
         call allocate_radial_orbital_set(current_radial_orbitals, orbital_count, storage_status)
         if (storage_status /= 0) error stop "radial_wavefunction_records: cannot allocate radial orbital set"
 
-        charge_times_alpha_squared = nuclear_charge/speed_of_light_au
-        charge_times_alpha_squared = charge_times_alpha_squared*charge_times_alpha_squared
+        coupling_squared = squared_nuclear_coupling(nuclear_charge, relativity)
         do orbital_index = 1, orbital_count
             orbital_energy_parameters(orbital_index) = -1.0_real64
-            abs_orbital_kappa = abs(orbital_kappa(orbital_index))
-            if (nuclear_model_parameter_count > 0) then
-                orbital_origin_exponents(orbital_index) = real(abs_orbital_kappa, kind=real64)
-            else if (nuclear_model_parameter_count == 0) then
-                kappa_squared = real(abs_orbital_kappa*abs_orbital_kappa, kind=real64)
-                if (kappa_squared >= charge_times_alpha_squared) then
-                    orbital_origin_exponents(orbital_index) = sqrt(kappa_squared - charge_times_alpha_squared)
-                else
-                    stop "read_radial_wavefunction_records: Inappropriate gamma"
-                end if
+            call orbital_origin_exponent(orbital_kappa(orbital_index), nuclear_model_parameter_count /= 0, &
+                coupling_squared, orbital_origin_exponents(orbital_index), valid_origin)
+            if (.not. valid_origin) then
+                stop "read_radial_wavefunction_records: Inappropriate gamma"
             end if
         end do
         call begin_basis(wavefunction_input_unit, layout, read_status)

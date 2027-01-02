@@ -14,7 +14,8 @@ contains
     subroutine klarsfeld_maquet_self_energy_factor(principal_n, kappa, nuclear_charge, self_energy_factor)
         ! Module dependencies
         use, intrinsic :: iso_fortran_env, only: real64, error_unit
-        use atomic_calculation_state,           only: speed_of_light_au
+        use coulomb_parameters, only: nuclear_coupling
+        use relativistic_parameters, only: relativity
         implicit none (type, external)
 
         ! Arguments
@@ -77,7 +78,7 @@ contains
             self_energy_bracket = self_energy_bracket + c402/real((orbital_angular_momentum + 1)*(orbital_angular_momentum + &
                 orbital_angular_momentum + 1), kind=real64)
             if (kappa == (-1)) then
-                charge_times_fine_structure_constant = nuclear_charge/speed_of_light_au
+                charge_times_fine_structure_constant = nuclear_coupling(nuclear_charge, relativity)
                 log_charge_correction = log(charge_times_fine_structure_constant)
                 log_charge_correction = -(log_charge_correction + log_charge_correction)
                 self_energy_bracket = self_energy_bracket + log_charge_correction + c401
