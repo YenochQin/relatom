@@ -2,11 +2,13 @@
 
 **2027-01-02 · S0–S2 已完成本机工程验收，B3 已冻结。** [Hartree 补点修正和边界回归](#boundary)已进入正式工作树。[修正版 B0](plan-0042-physical-constants.md#corrected-b0)已冻结。[联合阶段 2 固定量迁移](plan-0042-physical-constants.md#stage-2)已完成。[阶段 3 单位换算](plan-0042-physical-constants.md#stage-3)已完成。[阶段 4 运行时光速](plan-0042-physical-constants.md#stage-4)已验收。[阶段 5 共享公式及 B1](plan-0042-physical-constants.md#stage-5)已验收。[联合阶段 6](#stage-6)已完成准备、失效、计量和回退。[阶段 7.1 正幂缓存](#stage-7-1)已扩展为正逆幂表。[阶段 7.2 两张 SCF 表](#stage-7-2)已完成逐位与性能验证，整体加速未证实，默认关闭。[7.3 有界 Bessel 核](#stage-7-3)已验收，默认关闭。[7.4 底层幂列评估与 B2 冻结](#stage-7-4)已完成。保留独立幂表。[8.1 逆幂直接读列](#breit-inverse-integration)已纳入 B3。[8.2](#stage-8-2)、[8.3](#stage-8-3)、[8.4](#stage-8-4) 和 [8.5](#stage-8-5) 已完成隔离实验，[8.6 Isotope](#stage-8-6) 和 [8.7 Transition](#stage-8-7) 已通过[联合验收并冻结 B3](#stage-8-acceptance)。
 
+**范围调整。** [原 S3 普通变量除法改乘法实验已取消](#scope-decisions)，未实施，未生成 B4。阶段 9 由 [0042](plan-0042-physical-constants.md#stage-9) 核查物理常数及其派生量。保留 B3 已接入的 8.1 正逆幂表及数值身份，保留全部隔离实验和未采用理由。
+
 **后续容量决策。** [M1–M6](#radial-policy) 尚未实施。建议在通过容量与性能验收后默认自动选择完整 Bessel 扩展区，SCF 两列暂时默认关闭。B3 配置和身份保持冻结。
 
-**审查基线**　原专项分析基于 RelAtom `13c0bb2` 加当时工作树，立项复核时 HEAD 为 `098566292ff8965aac624b0e7a027c684a0a86f5`。历史运行、按源码重建的计数和拟议实现分别列出。实施前记录实际源版本、未提交差异、工具链和输入标识，重新测量。下文 P0–P2 表示本计划内的评估优先级，实施批次用 S0–S4 表示。
+**审查基线**　原专项分析基于 RelAtom `13c0bb2` 加当时工作树，立项复核时 HEAD 为 `098566292ff8965aac624b0e7a027c684a0a86f5`。历史运行、按源码重建的计数和拟议实现分别列出。实施前记录实际源版本、未提交差异、工具链和输入标识，重新测量。下文 P0–P2 表示立项时的评估优先级，实施批次用 S0–S4 表示。
 
-**执行顺序。** 统一采用 [0042 联合阶段 0–11](plan-0042-physical-constants.md#joint-sequence)和 [B0–B4](plan-0042-physical-constants.md#joint-baselines)。本页负责阶段 0–1 的计数与边界核查、阶段 6–9 的缓存和算式实验、阶段 10 的生产接入。阶段 2–5 的结构迁移和阶段 11 的常数版本决策由 0042 负责。
+**执行顺序。** 统一采用 [0042 联合阶段 0–11](plan-0042-physical-constants.md#joint-sequence)和 [B0–B3](plan-0042-physical-constants.md#joint-baselines)。本页负责阶段 0–1 的计数与边界核查、阶段 6–8 的缓存和算式实验、阶段 10 的生产接入。阶段 2–5 的结构迁移、阶段 9 的常数核查和阶段 11 的常数版本决策由 0042 负责。
 
 <a id="dependencies"></a>
 ## 1. 依赖与职责
@@ -17,14 +19,14 @@
 | [Plan 0024 · 按程序与阶段管理内存和 I/O](plan-0024-adaptive-memory-management.md) | 遵循[现行资源口径](../implemented/design-0048-adaptive-memory-management.md)，按对象、阶段和 rank 核算。保留现行 50% 预留、授权规则和求解器默认 `report` | 在分配任何新增表之前核对共存峰值。B3 采用第 5.1 节的固定上限，动态授权须按 [0024 M1–M6](plan-0024-adaptive-memory-management.md#radial-memory)另审。首轮限 Linux 单节点，串行与 MPI 分开 |
 | [Plan 0038 · CI 复用与数值身份](plan-0038-ci-isotope-restart.md#n3-identity) | 沿用[现行文件契约](../implemented/design-0034-cache-restart-mcp-names.md#final-identity)与 [A3–A7 复用边界](plan-0038-ci-isotope-restart.md#reuse-implementation)。0043 只在本进程复用中间量，0038 决定跨运行数据能否使用并提供 [A9 预算与命中交接](plan-0038-ci-isotope-restart.md#radial-handoff) | S0 即区分命中状态。任何可能改变积分、角权重或矩阵位型的版本，在开放复用前必须能隔离新旧数值身份。不能隔离时仅做独立冷算实验，先解决版本边界再上线 |
 
-跨计划协作采用同一份测量记录。0042 的固定分母候选在这里安排实验，0042 保留共享接口与物理验收职责。S0–S3 不调整 SCF 停止条件、角筛选、CI 截断、物理常数、核模型、网格默认值或文件格式，不新增用户配置或跨作业缓存。执行计算或提交作业需另行授权。
+跨计划协作采用同一份测量记录。0042 负责共享接口与物理验收，0043 保留已完成的性能实验及其适用边界。S0–S2 不调整 SCF 停止条件、角筛选、CI 截断、物理常数、核模型、网格默认值或文件格式，不新增用户配置或跨作业缓存。执行计算或提交作业需另行授权。
 
 <a id="identity-gate"></a>
 ### 1.1 数值身份与生产准入
 
 **8.1 接入更新。** [直接读列](#breit-inverse-integration)已在第五个 CI 规则字中登记逆幂乘法。其余隔离实验仍按本节原约定管理。以下为实验时的规则和后续验收要求。
 
-**S2/S3 选择隔离实验。** S1 只复用原式结果，逐位回归通过且未改变现有规则后才可沿用旧身份。S2、S3 先用独立构建和空目录冷算，关闭普通续算、旧快照回放、跨运行缓存读写、LBL 继承和矩阵导入，不向生产目录发布任何实验产物。单次实验内部允许复用本次生成的中间量。S1 若出现位型差异，同样退回隔离实验。第 6 节中的混合命中、旧文件和恢复测试仅对兼容的 S1 或另行完成身份迁移的版本开放。隔离实验可用无旧文件依赖的合成夹具测试失效和拒绝路径。
+**算式变更的隔离要求。** S1 只复用原式结果，逐位回归通过且未改变现有规则后才可沿用旧身份。S2 及今后另立的算式实验先用独立构建和空目录冷算，关闭普通续算、旧快照回放、跨运行缓存读写、LBL 继承和矩阵导入，不向生产目录发布任何实验产物。单次实验内部允许复用本次生成的中间量。S1 若出现位型差异，同样退回隔离实验。第 6 节中的混合命中、旧文件和恢复测试仅对兼容的 S1 或另行完成身份迁移的版本开放。隔离实验可用无旧文件依赖的合成夹具测试失效和拒绝路径。
 
 [现有六字身份](../../src/lib/relatom_base/angular_screening.f90#L17-L25)包含角约定、角规则、两个角阈值、矩阵规则和矩阵截断，实验时尚未区分 Breit Z 的两种归一化规则。[普通恢复头](../../src/apps/ci-solver/common/rci_restart_records.f90#L120)及其[读取校验](../../src/apps/ci-solver/common/rci_restart_records.f90#L244-L247)、[来源回执与共同子矩阵](../../src/apps/ci-solver/common/rci_matrix_reuse.f90#L126-L218)不能靠 [Rust 共享对象的构建摘要](../../rust/src/ci_store.rs#L369-L443)隔离算式。改变构建触发部分缓存未命中，也不能证明旧矩阵行已被拒用。
 
@@ -97,7 +99,7 @@
 - **S1 先缓存正幂。** B2 使用原整数幂及原除法。保持 $k=0$ 直接路径、原点约定、四点补零、尾部常值和最终物理边界。复用 [Core Hartree Y/Z](../../src/lib/core/hartree_yz_functions.f90#L39-L67) 的思路。Core 的 $r^{k+1}$ 来自 $r^k r$，Breit 直接取整数幂，两条路径先保留各自舍入。核实实际最大阶及 $k+1$ 的额外列，不能照搬 Core 的上限。 [阶段 7.1](#stage-7-1)已给 Breit 独立有界正幂缓存，[7.4](#stage-7-4) 评估后保留独立底层列。Core 的四张二维表与一条逆半径数组按默认声明约 408,000 B/rank，属于既有容量，不等于实测驻留量。先统一网格范围和失效接口。只有幂生成路径、位型、阶界与内存收益均满足要求才合并存储；否则保留两种求值来源，避免用同一键覆盖不同舍入路径。
 - **S2 再缓存倒数。** [直接读列已接入正式源码](#breit-inverse-integration)。 对有效点按 $Q_k(i)=1/R_k(i)$ 构造，原来的数组除法改乘 $Q_k$。不以 $(1/r)^k$ 替代原幂定义。检查幂上溢、下溢、次正规数及倒数可用性，异常区间沿用原式。近原点及高阶是重点。
 - **容量估算。** 上述 Ni I 案例正幂 1–7，若每列仅生成一次，每种运算各需 $589×7=4,123$ 次。两组完整 590 点、7 列 binary64 表合计 66,080 B，约 64.5 KiB，未含对齐、元数据和副本。采用按需淘汰时记录真实重建次数。
-- **S2 同步评估有限频率项。** [该项](../../src/apps/ci-solver/common/transverse_radial_integral.f90#L78-L98)先复用 $1/r_i^2$。合并成 $r'_i/r_i^3$ 另作单变量实验。后续存在 $[(2k+1)/\omega]^2$ 放大，必须单列极小非零频率、分支边界两侧和强相消项。
+- **S2 有限频率项。** [8.2](#stage-8-2) 已评估[半径平方除法](../../src/apps/ci-solver/common/transverse_radial_integral.f90#L78-L98)及复合权重。小频率放大、相消和端到端计时见该节，B3 保留原式。
 
 ### 3.2 P0 · 有界 Breit Bessel 核复用
 
@@ -105,14 +107,14 @@
 
 1. S1 对照原四槽、按外层多极秩保留和固定容量淘汰。第二组需要 $k-1$ 与 $k+1$，覆盖换序命中和两个频率槽。零频仍走原清零分支。所有缓存未命中均能回到原核函数。命中需计入拷贝及查找成本，先保持调用方槽接口。
 2. 每键两条数组的载荷为 $2N×8$ B。590 点时 9,440 B，241 键约 2.17 MiB，属于第一组全存的示例，不是默认分配量。先利用按秩局部性，按额度减小容量直至原四槽。禁止无上限地为所有轨道对和阶数铺表。
-3. S2 测量消除重复生成后剩余的[小参数级数](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90#L157-L170)。按阶数和项号预计算 $1/\{i[2i\pm(2k+1)]\}$，保留符号、128 项上限和逐项停止判据。S3 仅在[允许的非零递推分支](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90#L115-L154)复用 $1/x$。分别验证 $x=0,1,k+1$ 及邻点、零阶、收敛项数和两类归一化核减一后的误差。波数中的 $1/c$ 单独对照。
+3. [8.3](#stage-8-3) 已评估小参数级数的分母倒数表，临界样本出现判停项数变化，保留原式。[非零递推分支](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90#L115-L154)取消复用 $1/x$ 的提案。按 [8.5](#stage-8-5) 保留波数除以 $c$ 的顺序。
 4. 不把两套频率门槛合并。Bessel 构造先按工作精度分支，transverse 积分另按绝对波数与 $10^{-10}$ 比较。用两套边界的正例、等号及邻点分别验收。
 
 **槽位协议。** 首版保留[两个频率槽、每槽两个阶位](../../src/apps/ci-solver/common/breit_bessel_workspace.f90#L7-L10)作为独立必需工作区。类型 2 非对角请求最多同时消费两对轨道各自的 $k-1,k+1$。新增缓存以一条核为一个条目，容量可为零。只把完整命中结果复制进指定原槽，缓存淘汰不得使四槽引用悬空。额外容量为 0、1、3、4 及以上均须能完成四槽请求，0 直接使用原路径。
 
 [lookup 入口](../../src/apps/ci-solver/common/lookup_breit_radial_integral.f90#L42-L99)与构核例程共同纳入改造。审计并分别计数类型 2 的整体 `kernels_cached` 正序和换序短路、同对与全同轨道、类型 1/5 路径中现有的 `orbital_c==orbital_b` 条件。不得仅改构核函数后假定所有请求都经过它。命中先验证请求对与阶位映射，再恢复两条数组及对应频率槽的波数，最后发布有效键。整体短路须验证完整槽组与消费顺序，同一频率槽的两个阶位必须对应同一波数。[transverse](../../src/apps/ci-solver/common/transverse_radial_integral.f90#L44-L86)读取的是频率槽。逐项对照同槽命中、换槽复制、换序短路、零频与非零频交替、两对不同频率和驱逐后重建的波数、有效数组、分支与最终积分。
 
-**阶数边界。** [当前容量定义](../../src/lib/relatom_base/cal_constants.f90#L12-L21)给出最大 $2j=21$。两组预表分别可能直接请求 22 阶或通过 $k+1$ 请求 22 阶。按构建参数推导上限，不沿用 Core 的 21 列。S2 级数系数表若覆盖 0–22 阶、两种符号和 128 项，binary64 载荷为 $23×2×128×8=47,104$ B/rank。用有符号 int64 检查项号、带符号分母、索引和字节乘积。表仅依赖阶界、算法和精度，建表阶段由控制线程生成、完成后只读发布，结束时释放。预算不足时逐阶生成或按第 5.1 节回退。
+**阶数边界。** [当前容量定义](../../src/lib/relatom_base/cal_constants.f90#L12-L21)给出最大 $2j=21$。两组预表分别可能直接请求 22 阶或通过 $k+1$ 请求 22 阶。按构建参数推导上限，不沿用 Core 的 21 列。[8.3](#stage-8-3) 的隔离实验设计中，级数系数表若覆盖 0–22 阶、两种符号和 128 项，binary64 载荷为 $23×2×128×8=47,104$ B/rank。用有符号 int64 检查项号、带符号分母、索引和字节乘积。表仅依赖阶界、算法和精度，建表阶段由控制线程生成、完成后只读发布，结束时释放。预算不足时逐阶生成或按第 5.1 节回退。
 
 [类型分派](../../src/apps/ci-solver/common/breit_radial_integral.f90#L53-L113)中[类型 3 发射](../../src/lib/spin_angular/spectator_transfer.f90#L197-L205)后走 Coulomb 的 $k$，不能因 transverse 的 $k-1$ 禁止其零阶。类型 2 从 1 起，[类型 6 发射](../../src/lib/spin_angular/fixed_occupations.f90#L350-L374)跳过最后一档并取下一阶，按需入口[已拒绝零阶](../../src/apps/ci-solver/common/breit_integral_tables.f90#L92-L103)。通用键上界不能证明每种类型的 $k+1$ 都可索引。对[原生与回放标签](../../src/apps/ci-solver/common/ci_hamiltonian_rows.f90#L178-L199)按类型核实实际发射范围，在形成缓存键或数组下标前检查所有派生阶，负幂次和越界请求显式拒绝，不能钳位。测试 0、1、21、22 及越界邻点，特别覆盖类型 6 输入 22 导出 23 的非法索引风险。
 
@@ -120,11 +122,22 @@
 
 [非对角积分](../../src/apps/mcdhf/common/apply_off_diagonal_integrals.f90#L42-L73)在每个直接系数的有效径向范围计算两项。调用来自轨道势[串行](../../src/apps/mcdhf/serial/build_orbital_potential.f90#L27)与 [MPI](../../src/apps/mcdhf/mpi/build_orbital_potential_mpi.f90#L35)，以及 Lagrange 乘子[串行](../../src/apps/mcdhf/serial/calculate_lagrange_multipliers.f90#L43)与 [MPI](../../src/apps/mcdhf/mpi/calculate_lagrange_multipliers_mpi.f90#L52)。S0 按实际末点累计 $2\sum_{调用}\sum_{直接系数}(N_{last}-1)$，不按全部 CSF 对推算。
 
-[7.2 实现](#stage-7-2)保留原分母和核势表达式，在依赖确定后各算一次。第一张表为 $1/[h(r'_i/r_i)]$，直接使用已有的 `radial_derivative_over_radius`；第二张表为 `negative_radius_times_potential(i)/speed_of_light_au`。网格变化重建两表，核势或光速变化只重建第二表。循环内取值，避免重复乘法和除法。590 点合计约 9.2 KiB。比较额外访存、两条交换源项、P/Q 和 SCF 完整墙钟。S2 再与仅乘 $1/c$ 的低存储方案对比。
+[7.2 实现](#stage-7-2)保留原分母和核势表达式，在依赖确定后各算一次。第一张表为 $1/[h(r'_i/r_i)]$，直接使用已有的 `radial_derivative_over_radius`；第二张表为 `negative_radius_times_potential(i)/speed_of_light_au`。网格变化重建两表，核势或光速变化只重建第二表。循环内取值，避免重复乘法和除法。590 点合计约 9.2 KiB。比较额外访存、两条交换源项、P/Q 和 SCF 完整墙钟。乘 $1/c$ 的隔离对照见 [8.5](#stage-8-5)，现行默认值和容量评审见[第 7 节](#radial-policy)。
 
-## 4. 后续候选与保留原式的范围
+<a id="scope-decisions"></a>
+<a id="4-后续候选与保留原式的范围"></a>
+## 4. 已有实验、取消项与保留原式的范围
 
-下表优先级表示先测什么。S0 按程序记录分母在多少次调用中不变、同值复用次数和阶段耗时，优先消除整个重复表达式。分母每次改变且只用一次时，先求倒数仍要执行除法，还会多一次乘法。
+**当前决定。** 普通变量按原公式求值。局部重复使用同一分母不足以立项。以后若代表性作业的性能分析定位到具体瓶颈，再单独评审，优先复用完整的重复计算。既有缓存的容量和使用策略见[第 7 节](#radial-policy)。
+
+| 原阶段 9 / S3 提案 | 处置与原因 |
+| --- | --- |
+| [Dirac 向外递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L56-L81) | 取消共用行列式倒数。保留 P、Q 两次除法、近零和非有限检查，避免改变后续递推和轨道试探路径 |
+| [Breit Bessel 非零递推](../../src/apps/ci-solver/common/build_breit_bessel_kernels.f90#L115-L154) | 取消逐点复用 $1/x$，保留递推、相消和分支边界。与已完成的 8.3 小参数级数实验分开 |
+| [WA](../../src/lib/spin_angular/jj_wa_matrix_element.f90#L89)、[WW](../../src/lib/spin_angular/jj_ww_scalar_matrix_element.f90#L71)、[Wigner 6j](../../src/lib/spin_angular/wigner_6j.f90) | 取消角归一化倒数及小表实验。保留选择规则、相位、精确零、筛选和角文件身份 |
+| [原点解](../../src/lib/core/radial_origin_solution.f90#L52)、[有效电荷](../../src/lib/core/dirac_coulomb_radial_orbital.f90#L48)、[自能对数](../../src/apps/ci-solver/common/klarsfeld_maquet_self_energy_factor.f90#L81) | 转入 [0042 常数核查](plan-0042-physical-constants.md#stage-9)。允许复用运行时光速倒数，保留临界根式和各入口的等号判定，不安排统一替换实验 |
+
+**历史候选清单。** 下表保留原评估思路和调用依据，不作为后续任务。8.1 正式接入见[第 6.16 节](#breit-inverse-integration)。[8.2](#stage-8-2)、[8.3](#stage-8-3)、[8.4](#stage-8-4)、[8.5](#stage-8-5) 未采用的替换不再排期，各节保留实测数据、限制及复评条件。[8.6](#stage-8-6) 和 [8.7](#stage-8-7) 的固定量复用保留在 B3。
 
 | 优先级与批次 | 调用点及频率依据 | 候选与验收重点 |
 | --- | --- | --- |
@@ -132,19 +145,16 @@
 | P1 · S2 | [Isotope 预表](../../src/apps/isotope/common/isotope_matrix_elements.f90#L36-L61)中同 κ 的有序轨道对数为 $\sum_\kappa n_\kappa^2$。[NMS](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)有多段径向循环，[SMS 第二项](../../src/apps/isotope/common/specific_mass_shift_radial_integral_2.f90)及[第三项](../../src/apps/isotope/common/specific_mass_shift_radial_integral_3.f90)另按角选择计数 | 比较 $1/r_i$、$1/r_i^2$、$1/r'_i$、$r'_i/r_i^2$。先替换单因子，再评估复合权重。对照逐轨道对原始项和最终 NMS、SMS |
 | P1 · S2 | 场移[标量](../../src/apps/isotope/common/field_shift_radial_integral.f90)和[向量](../../src/apps/isotope/common/field_shift_radial_integral_vector.f90)，[加权重叠](../../src/lib/core/weighted_radial_overlap.f90) | [8.6](#stage-8-6) 共用原密度分母，保留除法。预计算 $-1,-2$ 次整数幂。核对接触密度、径向矩、拟合及未拟合的场移 |
 | P1 · S2 | [Transition 单粒子元](../../src/apps/transition/common/single_particle_transition_element.f90)与 [Bessel 表](../../src/apps/transition/common/transition_bessel_table.f90) | [8.7](#stage-8-7) 按块复用光速缩放、四项级数分母、双阶乘和角归一化，保留原除法。倒数替换及默认光速省略缩放均未采用。检查弱线、两种规范、筛选集合。仅在热命中或多能级对测出价值后推广 |
-| P1 · S3 | [向外 Dirac 递推](../../src/apps/mcdhf/common/integrate_radial_outward.f90#L56-L81)每点两分量共用行列式，参考[初猜齐次解](../../src/apps/wfn-estimator/integrate_homogeneous_radial_segment.f90#L151) | 比较两次独立除法与一次倒数加两次乘法。保留近零、非有限保护。测递推依赖链耗时、匹配点、节点、内部试探次数、轨道能量修正和最终 SCF |
-| P1 · S3 | [WA](../../src/lib/spin_angular/jj_wa_matrix_element.f90#L89)、[WW](../../src/lib/spin_angular/jj_ww_scalar_matrix_element.f90#L71)及 Wigner 6j 解析分支 | 先计调用、不同整数参数和接近筛选阈值的贡献。仅对高重复的 $1/\sqrt n$ 或归一化组合试小表。不得改变整数选择规则、相位、精确零短路和角贡献出口。触及角数值身份时先按 0038 隔离 |
 | P2 · 按需 | [网格步长](../../src/lib/core/one_electron_radial_integral.f90#L47)、[Vinti](../../src/lib/core/vinti_radial_integral.f90#L42)、[核势](../../src/lib/core/nuclear_coulomb_potential.f90#L33-L53)及[核分布](../../src/apps/ci-solver/common/build_nuclear_charge_distribution.f90#L35-L55) | $1/h,1/h^2,1/(ch)$、Fermi 半径和弥散参数倒数多在积分外或初始化使用。只有测量显示成本明显时再做。单位、质量、核磁子等一次性换算归 0042 |
 | P2 · S0 后决定 | [初猜尾部](../../src/apps/wfn-estimator/integrate_radial_tail.f90#L41-L69)的 $E/c$、$E/c^2$ 及局部有效电荷除以 $c$ | 比较连续除法、连续乘 $q=1/c$ 与分别乘 $q,q_2=1/c^2$。能量项在循环外，单列调用数、衰减常数、尾部幂指数及 P/Q |
-| P2 · S3 候选 | [原点解](../../src/lib/core/radial_origin_solution.f90#L49)、[Dirac 有效电荷](../../src/lib/core/dirac_coulomb_radial_orbital.f90#L46)、[自能对数](../../src/apps/ci-solver/common/klarsfeld_maquet_self_energy_factor.f90#L80-L81) | 0042 提供耦合和指数接口，0043 对照 $Z/c$ 与 $Zq$。区分真实、渐近及有效电荷。核对根式临界点、等号、节点与回退分支 |
 | P2 · S0 后决定 | [逐级自能](../../src/apps/ci-solver/common/build_qed_self_energy.f90#L67-L70)、[积分表](../../src/apps/ci-solver/common/self_energy_integral_tabulation.f90#L44-L47)、[二阶](../../src/apps/ci-solver/common/build_second_order_vacuum_polarization.f90#L37-L69)和[四阶](../../src/apps/ci-solver/common/build_fourth_order_vacuum_polarization.f90#L39-L69)真空极化 | 单独计数自能的 $1/(πc^3)$ 与真空极化的 $c_0$ 前因子。低频时保留原式；高次幂只在模型局部检查后求值 |
 | P2 · S2 候选 | [NMS 末项](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)、[SMS 第二项](../../src/apps/isotope/common/specific_mass_shift_radial_integral_2.f90)和[第三项](../../src/apps/isotope/common/specific_mass_shift_radial_integral_3.f90) | 对 $1/(ch)$、$1/c$ 分别计数。与径向循环逆表拆开试验，检查修正项符号、相消及 NMS/SMS 总值 |
 
-**仅在 S0 计数。** [Transition 双阶乘](../../src/apps/transition/common/transition_bessel_table.f90)沿用 int64，覆盖 E9 的 21!! 和乘积边界；[渐近展开](../../src/apps/transition/common/transition_bessel_table.f90)统计每个非零参数的除法次数。按[轨道对遍历](../../src/apps/isotope/common/isotope_matrix_elements.f90#L36-L61)统计[重复微分](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)和相同径向乘积的次数、有效支撑与保存成本。若剩余阶段占比和重复率不足，记录暂缓理由。有收益证据后再决定是否纳入。
+**原 S0 计数范围。** [Transition 双阶乘](../../src/apps/transition/common/transition_bessel_table.f90)沿用 int64，覆盖 E9 的 21!! 和乘积边界；[渐近展开](../../src/apps/transition/common/transition_bessel_table.f90)统计每个非零参数的除法次数。按[轨道对遍历](../../src/apps/isotope/common/isotope_matrix_elements.f90#L36-L61)统计[重复微分](../../src/apps/isotope/common/normal_mass_shift_radial_integral.f90)和相同径向乘积的次数、有效支撑与保存成本。若剩余阶段占比和重复率不足，记录暂缓理由。有收益证据后再决定是否纳入。
 
-**倒数与乘积保护。** [positive_finite](../../src/lib/core/radial_status.f90#L34-L42)带下界时要求严格大于下界。向外递推检查的是 $|uei|>\mathrm{tiny}$，在 binary64 下已足以避免倒数上溢，负行列式也有效。极大分母仍可能产生次正规倒数。保留原始失败分支，合法输入先检查指数范围、符号以及两个分子分别乘以倒数时的范围，无法安全缩放时整对沿用原除法，保留结果有限性检查。不要先触发异常再判断。测试正负 tiny、两侧邻点、次正规数、极大分母、近溢出乘积和相消。轨道权重只要求正有限，逆值确有上溢风险；分别核对 $1/q_i$ 与 $0.5/q_i$ 的可用范围，危险区间保留原式。
+**原方案的边界分析（保留备查）。** [positive_finite](../../src/lib/core/radial_status.f90#L34-L42)带下界时要求严格大于下界。向外递推检查的是 $|uei|>\mathrm{tiny}$，在 binary64 下已足以避免倒数上溢，负行列式也有效。极大分母仍可能产生次正规倒数。保留原始失败分支，合法输入先检查指数范围、符号以及两个分子分别乘以倒数时的范围，无法安全缩放时整对沿用原除法，保留结果有限性检查。不要先触发异常再判断。测试正负 tiny、两侧邻点、次正规数、极大分母、近溢出乘积和相消。轨道权重只要求正有限，逆值确有上溢风险；分别核对 $1/q_i$ 与 $0.5/q_i$ 的可用范围，危险区间保留原式。
 
-**检查位置。** 光速在 0042 的构造入口检查，网格逆幂按列、核势按数组、权重按目标轨道、级数按阶检查。在进入循环前选择普通或特殊路径，记录回退次数与向量化效果。分子依赖当前点或递推历史时仍须保留必要的逐点保护，不能仅依据分母通过检查而放行。
+**原方案的检查位置（保留备查）。** 光速在 0042 的构造入口检查，网格逆幂按列、核势按数组、权重按目标轨道、级数按阶检查。在进入循环前选择普通或特殊路径，记录回退次数与向量化效果。分子依赖当前点或递推历史时仍须保留必要的逐点保护，不能仅依据分母通过检查而放行。
 
 **保留原式。** [Davidson 预条件](../../src/lib/davidson_eigensolver/davidson_eigensolver.f90#L102-L115)的分母随行、根和迭代变化，每个值通常只用一次。保留近零分支，不新增逆向量。[SCF 停止](../../src/apps/mcdhf/common/scf_stopping.f90#L62)、[试探能量](../../src/apps/mcdhf/common/update_trial_orbital_energy.f90#L58)、[根选择](../../src/apps/mcdhf/common/radial_trial_steps.f90#L439-L458)、[极端振幅归一化](../../src/apps/mcdhf/common/radial_trial_state.f90#L72-L94)与[原点积分回退](../../src/lib/core/radial_quadrature.f90#L39-L65)均保留原数值保护。诊断残差继续独立求值。整数除法、索引解包、内存上界和分片计数不参与浮点替换。
 
@@ -206,13 +216,13 @@
 | 7.2 / S1 · [已验证](#stage-7-2) | MCDHF 网格及核势两列逐位通过。内核回放有收益，完整程序收益未证实，默认关闭 |
 | 7.3 / S1 · [已验收](#stage-7-3) | 有界 Bessel 核。完整秩容量有收益，小容量版预表变慢，默认关闭 |
 | 7.4 / S1 · [已验收](#stage-7-4) | 保留 Core 与 Breit 独立幂列。相对 7.3、B1 和修正版 B0 均逐位一致，B2 已冻结 |
-| 8 / S2 · 倒数乘法 | [已验收并冻结 B3](#stage-8-acceptance)。采用 8.1、光速派生量管理和 8.6–8.7 的固定量复用。保留 8.2–8.5 的敏感除法。阶段 9 未开始 |
-| 9 / S3 · 敏感分支 | 沿用第 1.1 节隔离限制。仅在 S1、S2 基线清楚后评估行列式、剩余 Bessel 递推、临界电荷与角归一化。单独验证相消、近零、临界分支、规则身份和下游性质。记录 B4 对 B3、B0 的结果。无清晰收益或无法安全隔离时保留原式并注明重启条件 |
+| 8 / S2 · 倒数乘法 | [已验收并冻结 B3](#stage-8-acceptance)。采用 8.1、光速派生量管理和 8.6–8.7 的固定量复用。保留 8.2–8.5 的敏感除法。后续范围见第 4 节 |
+| 9 / S3 · 原算式实验已取消 | [普通变量保留原式](#scope-decisions)，无 B4 交付。阶段 9 的[常数核查](plan-0042-physical-constants.md#stage-9)由 0042 负责 |
 | 10 / S4 · 生产接入 | 按[第 6.3 节](#production)逐项批准或暂缓，冻结最终采用的组合。阶段 11 由 0042 另行评估常数版本 |
 
 ### 6.1 计时与计数
 
-- 按 [B0–B4](plan-0042-physical-constants.md#joint-baselines)比较，B1 对 B0 检查结构迁移，B2 对 B1 定位原式复用收益，B3 对 B2、B4 对 B3 分别评价两批优化，另对 B0 记录累计影响。分开保存带计数器的诊断版和无插桩正式版。检查优化报告、汇编、向量化、幂调用和实际除法，不启用全局 fast-math。
+- 按 [B0–B3](plan-0042-physical-constants.md#joint-baselines)比较，B1 对 B0 检查结构迁移，B2 对 B1 定位原式复用收益，B3 对 B2 评价阶段 8 增量，阶段 10 的实际组合与 B3 比较，另对 B0 记录累计影响。分开保存带计数器的诊断版和无插桩正式版。检查优化报告、汇编、向量化、幂调用和实际除法，不启用全局 fast-math。
 - 复用 [ci_stage](../../src/lib/core/ci_cache_io.f90#L14-L18)、[Rust 计量](../../rust/src/ci_store/metrics.rs)、`CI radial Slater/Breit1/Breit2 hits` 和 `CI restored Breit3:6/NMS/Vinti`。对照已有 0038 记录，只补缺失的内核计数，不重复累加嵌套阶段。
 - 按秩、积分类型和 rank 统计请求、零频、成功命中、跨槽复制、淘汰、整核重建、支撑点数与级数项数。区分逻辑标量次数、向量指令和实际时间。采样记录计数开销。对照缓存工作区构造和释放成本、复制字节、每次 SCF 的组数、迭代次数和总时间。
 - 固定硬件、构建选项、数学库、线程、布局、绑核、输入和缓存条件，交错重复运行，报告中位数、离散程度与配对差。仅对获准复用的版本区分禁用、首次写入、部分命中、全命中和普通 Restart。比较内核、阶段、最慢 rank、端到端墙钟和峰值内存。缓存命中跳过建表时单列额外开销，不将跨运行节时记入进程内优化。
@@ -229,18 +239,18 @@
 | 性质与角数据 | 固定 CSF、核输入、轨道与物理态，比较 HFS A/B、NMS/SMS 及修正、场移因子、同位素位移、两种跃迁规范和保留集合。角路径检查筛选前后权重、近阈值贡献与 LBL 复用；原始和态匹配后的结果分开报告 |
 | 生命周期 | 同点数不同网格、不同能量或光速、零容量、分配失败、缓存驱逐、命中与回退、重复恢复。核对输出、内存释放、文件身份及不兼容数据的拒绝路径 |
 | 自定义与极端光速 | 覆盖初猜、MCDHF、Breit 波数、QED、isotope 和 transition。对可计算输入验证 $c$ 与 $c_0$ 的使用、两套频率阈值和各项结果。极小及极大有限正值、平方或逆值不可用区间用构造器及内核夹具检查安全回退或合法拒绝，不要求非物理输入完整收敛 |
-| 角身份迁移 | S3 若改变角归一化的求值规则，S4 接入前按 [N3](plan-0038-ci-isotope-restart.md#n3-identity)先更新角约定。覆盖 ANG-CSFS、新旧 LBL 父子层、ISO-1AN2/ISO-2AN2、BIO-COL2、TRN--ANG。验证旧版拒用、混代与缺片、同版重建和复用对照，严禁只改旧文件标签 |
+| 角身份迁移 | 本轮不变更角身份。若将来独立项目改变角归一化的求值规则，生产接入前按 [N3](plan-0038-ci-isotope-restart.md#n3-identity)先更新角约定。覆盖 ANG-CSFS、新旧 LBL 父子层、ISO-1AN2/ISO-2AN2、BIO-COL2、TRN--ANG。验证旧版拒用、混代与缺片、同版重建和复用对照，严禁只改旧文件标签 |
 
-**判断原则。** 按 0042 第 6.1 节记录首差、差异数量、最大 ULP、绝对差和适用的相对差。对近零量与强抵消项重看绝对差和符号。S2、S3 允许可解释的末位变化，须同时有稳定效率收益和事先依据基线重复性、既有物理精度要求确定的分项判据。新异常、根或收敛状态改变、截断集合或矩阵结构变化、复用身份冲突均须暂停该项并追踪首次差异。不得用总能量一致替代性质验收。
+**判断原则。** 按 0042 第 6.1 节记录首差、差异数量、最大 ULP、绝对差和适用的相对差。对近零量与强抵消项重看绝对差和符号。S2 算式实验允许可解释的末位变化，须同时有稳定效率收益和事先依据基线重复性、既有物理精度要求确定的分项判据。新异常、根或收敛状态改变、截断集合或矩阵结构变化、复用身份冲突均须暂停该项并追踪首次差异。不得用总能量一致替代性质验收。
 
 <a id="production"></a>
 ### 6.3 阶段 10 · S4 生产接入与兼容性
 
 径向缓存的分项评审采用[第 7 节](#radial-policy)和 [0024 的 M1–M6](plan-0024-adaptive-memory-management.md#radial-memory)。B3 的工程验收不自动放行运行时授权。
 
-1. 每项登记原式、候选、测量依据、影响对象、批准范围及回退版本。分别决定采用、保留原式、暂缓或先迁移身份。通过逐位和资源验收的独立缓存可单独接入，无需等待其他实验。S1 复用不得改变求值规则；S2/S3 即便样本逐位一致也要审查算法变化。
+1. 每项登记原式、候选、测量依据、影响对象、批准范围及回退版本。分别决定采用、保留原式、暂缓或先迁移身份。通过逐位和资源验收的独立缓存可单独接入，无需等待其他实验。S1 复用不得改变求值规则；S2 即便样本逐位一致也要审查算法变化。
 2. **按对象迁移。** 纯显示变化核对输出与历史参考；SCF 路径核对快照版本、波函数来源与下游回归；CI 径向变化按[身份边界](#identity-gate)同步 Restart、修正回执、共同子矩阵和共享对象；角路径核对约定号、LBL 与各性质角流；性质算符只审查对应输出和依赖它的持久数据。未通过的对象继续隔离，不能借一次全局改标放行。
-3. [0038](plan-0038-ci-isotope-restart.md#n3-identity)确认受影响的版本、拒用和同版复用，[0024](plan-0024-adaptive-memory-management.md)核准实际生产容量与失败语义。保持算法决策先于写头。以实际选定组合重测独立冷算、允许的复用与恢复、低容量、峰值和下游性质。记录实际源码、构建及数据身份，不默认 B4 就是生产版。
+3. [0038](plan-0038-ci-isotope-restart.md#n3-identity)确认受影响的版本、拒用和同版复用，[0024](plan-0024-adaptive-memory-management.md)核准实际生产容量与失败语义。保持算法决策先于写头。以实际选定组合重测独立冷算、允许的复用与恢复、低容量、峰值和下游性质。记录实际源码、构建及数据身份，以实测组合建立生产对照。
 4. 将生产对照移交 [阶段 11](plan-0042-physical-constants.md#joint-sequence)。常数更新单独决策和验收，若影响身份则重新审查相关对象，不能与本阶段收益合并。
 
 **结项记录。** 逐项列出采用、保留原式或暂缓的决定和重启条件，附源修订、输入与结果索引、计数、计时、资源峰值、数值差异及未覆盖范围。同步回填 0042 的算式选择、0024 的实际共存峰值和 0038 的命中与身份结论。构建通过、运行复现、性能收益和物理准确度分别陈述。
@@ -958,7 +968,7 @@ B3 默认中位耗时分别为 1.030、1.741 s，B2 为 0.647、1.301 s。相同
 <a id="radial-policy"></a>
 ## 7. 径向缓存的默认策略与 M1–M6 验收
 
-**2027-01-02 · 待实施。** [Plan 0024 §9.1](plan-0024-adaptive-memory-management.md#radial-memory)负责授权和先后顺序，[Plan 0038](plan-0038-ci-isotope-restart.md#radial-handoff)负责提供可信的积分表命中、已有内存承诺和文件兼容边界。本节负责应用如何使用额度。M1 计量 → M2 共存模型 → M3 Bessel → M4 正逆幂 → M5 SCF → M6 组合决策。可独立于阶段 9 准备，未经批准保持现有默认值。
+**2027-01-02 · 待实施。** [Plan 0024 §9.1](plan-0024-adaptive-memory-management.md#radial-memory)负责授权和先后顺序，[Plan 0038](plan-0038-ci-isotope-restart.md#radial-handoff)负责提供可信的积分表命中、已有内存承诺和文件兼容边界。本节负责应用如何使用额度。M1 计量 → M2 共存模型 → M3 Bessel → M4 正逆幂 → M5 SCF → M6 组合决策。与 0042 的常数核查独立推进，未经批准保持现有默认值。
 
 | 对象 | B3 新建构建的上限 / rank | 建议及前提 |
 | --- | ---: | --- |
