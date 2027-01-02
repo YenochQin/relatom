@@ -10,9 +10,10 @@ program rci_mpi_main
     use mpi_state, only: mpi_reduce, mpi_sum, mpi_success
     use mpi_io_errors, only: fail_input_io_mpi
     use run_report, only: terminal_report
-    use ci_shared, only: start_shared, publish_shared
+    use ci_cache_io, only: ci_batch_commit,ci_stage
+    use ci_shared, only: start_shared, publish_shared, discard_catalog
     use ci_radial_cache, only: find_tables,install_tables,restore_local
-    use ci_cache_io, only: ci_angular_identity,ci_discard_angular
+    use ci_cache_io, only: ci_angular_identity,ci_discard_angular,ci_catalog_identity
     use ci_config, only: resolve_ci_mass
     use prepare_correction_integral_tables_interface, only: reset_ci_tables, prepare_ci_contraction
     use ci_report, only: report_ci_input, report_ci_output
@@ -35,6 +36,7 @@ program rci_mpi_main
         save_matrix_source
     use calculation_state_files, only: rci_restart_path, ci_mixing_suffix
     use rci_matrix_reuse, only: resolve_matrix_reuse_directory
+    use mpi_f08, only: mpi_barrier
     use mpi_state, only: mpi_integer8,mpi_allreduce,mpi_logical,mpi_land,mpi_in_place
 
     ! Procedure interfaces
@@ -140,7 +142,21 @@ program rci_mpi_main
         if (mpi_rank == 0) call report_ci_input(report,is_restart)
         call reset_ci_tables()
         call bind_matrix_run(is_restart)
+        call ci_stage(1,mpi_rank)
         call start_shared(startup_directory,scratch_directory,"",mpi_rank,mpi_process_count,is_restart)
+        ! A concurrent commit can occur between two ranks opening CURRENT.
+        ! Use no shared objects when collective snapshots disagree.
+        call ci_catalog_identity(source_id)
+        root_id=source_id
+        call mpi_bcast(root_id,4,mpi_integer8,0,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI catalog identity")
+        agree_source=all(root_id==source_id)
+        call mpi_allreduce(mpi_in_place,agree_source,1,mpi_logical,mpi_land,mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI catalog agreement")
+        if (.not.agree_source) then
+            if (mpi_rank==0) write(output_unit,'(a)') "CI ignoring inconsistent cache snapshots"
+            call discard_catalog()
+        end if
         call ci_angular_identity(source_id)
         root_id=source_id
         call mpi_bcast(root_id,4,mpi_integer8,0,mpi_comm_world,mpi_error_code)
@@ -158,10 +174,13 @@ program rci_mpi_main
 
         ! Compute each rank’s part of the Slater integrals and assemble the shared table.
 
+        call ci_stage(2,mpi_rank)
         call find_tables(table_hits)
         call mpi_allreduce(mpi_in_place,table_hits,3,mpi_logical,mpi_land,mpi_comm_world,mpi_error_code)
         if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI table coverage")
+        call ci_stage(3,mpi_rank)
         call install_tables(table_hits,max_orbital_two_j)
+        call ci_stage(4,mpi_rank)
         if (.not.table_hits(0)) &
             call tabulate_slater_integrals_mpi (mpi_rank, mpi_process_count, max_orbital_two_j)
 
@@ -174,13 +193,22 @@ program rci_mpi_main
         end if
 
         call prepare_ci_contraction()
+        call ci_stage(5,mpi_rank)
         call restore_local()
+        call ci_stage(10,mpi_rank)
         ! Proceed with the CI calculation
         if (mpi_rank == 0) write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (block_labels, inverse_nuclear_mass, is_restart, options)
         if (mpi_rank == 0) call close_output(summary_output_unit, trim(state_path_prefix)//".cisum")
+        call ci_stage(9,mpi_rank)
         call publish_shared()
+        call mpi_barrier(mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI cache preparation")
+        if (mpi_rank==0) call ci_batch_commit()
+        call mpi_barrier(mpi_comm_world,mpi_error_code)
+        if (mpi_error_code/=mpi_success) call fail_input_io_mpi(mpi_error_code,-1,"CI cache commit")
+        call ci_stage(0,mpi_rank)
         call seal_matrix_source(restart_file_path, trim(state_path_prefix)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation, source_written, settings_written)
 

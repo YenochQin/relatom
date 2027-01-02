@@ -13,6 +13,7 @@ contains
         use solver_memory, only: ci_assembly_plan, solver_requirements
         use mpi_solver_memory, only: check_mpi_solver
         use solver_dimensions, only: davidson_options
+        use ci_cache_io, only: ci_stage
         use ci_shared, only: validate_shared
         use ci_radial_cache, only: save_tables
         use ci_report, only: report_ci_solution
@@ -145,19 +146,23 @@ contains
             end if
 
             ! Write the complete restart block even when no eigenpairs were requested.
+            call ci_stage(6,mpi_rank)
             call assemble_ci_matrix(inverse_nuclear_mass, symmetry_block_index, &
                 csf_cutoff_by_block(symmetry_block_index), mpi_rank, mpi_process_count, &
                 & is_restart, closed_shell_breit_shift, restart_header_status, csf_self_energies, &
                 max_rank_stored_element_count)
+            call ci_stage(10,mpi_rank)
             if (active_level_count > 0) then
                 ! Manage the prerun mixing coefficients.
                 if (prerun_stage == 2) deallocate(previous_csf_mixing_coefficients)
 
+                call ci_stage(7,mpi_rank)
                 call diagonalize_hamiltonian_block (block_two_j_plus_one, block_parity_sign, max_rank_stored_element_count, &
                     options=options, &
                     per_rank_matrix_element_limit=268435456, block_index=symmetry_block_index)
                 if (prerun_stage == 1) call check_mpi_solver(solver_requirements(stage='ci_prerun', &
                     assembly=8_int64*csf_count*active_level_count),symmetry_block_index)
+                call ci_stage(10,mpi_rank)
                 if (mpi_rank == 0) then
                     ! Restore the closed-shell Breit shift for multi-CSF blocks. The one-CSF energy uses the block shift directly.
                     if (csf_count > 1) then
@@ -261,6 +266,7 @@ contains
                 block_labels(symmetry_block_index))
         end do
         ! Finalize the CI mixing stream and close the local restart file.
+        call ci_stage(8,mpi_rank)
         call save_tables()
         call validate_shared()
         call mpi_barrier(mpi_comm_world,barrier_status)

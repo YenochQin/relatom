@@ -265,6 +265,22 @@ contains
                 end if
             end if
             n=fetch_terms(2,ket,terms)
+            if (n==-2.and.bra/=ket) then
+                if (fetch_terms(8,ket,terms)==1) then
+                    a=terms(1)%labels(1)
+                    b=terms(1)%labels(3)
+                    if (csf_occupation(a,bra)<csf_occupation(a,ket)) then
+                        a=terms(1)%labels(3)
+                        b=terms(1)%labels(1)
+                    end if
+                    if (csf_occupation(a,bra)-csf_occupation(a,ket)==2.and. &
+                        csf_occupation(b,ket)-csf_occupation(b,bra)==2) then
+                        call contract_v(state,bra,ket,[a,a,b,b,terms(1)%labels(5)],terms(1)%weight,element)
+                        singleton_v=singleton_v+1
+                        n=0
+                    end if
+                end if
+            end if
             angular_coefficient_count = 0
             if (n>=0) then
                 do i=1,n
@@ -312,79 +328,111 @@ contains
         integer, intent(out) :: entries
         type(cached_action),pointer :: actions(:)
         integer :: ket,prefix,cursor,limit
-        integer(int64) :: next
+        integer(int64) :: next,prior(6),term_counts(4)
         logical :: dependent
         logical :: available,diagonal_reused,kept
         real(real64) :: element
 
+        term_counts=[state%nt,state%nv,state%nb,state%ncore]
+        prior=[cache%reused,cache%calculated,cache%merged,cache%skipped,cache%reversed,skipped_pairs]
         if (measure_rows) state%counts = ci_row_counts()
         entries = 0
         diagonal_reused = .false.
-        call open_shared_row(state%number,bra,csf_count,actions)
         available = load_reuse_row(cache,bra)
         prefix=0
         if (available) call copy_proven_prefix(cache,prefix,entries,matrix_partner_indices,hamiltonian_values)
+        call open_shared_row(state%number,bra,csf_count,prefix,actions)
         diagonal_reused=prefix==bra
-        cursor=1
-        limit=0
-        if (read_pairs) limit=size(actions)
-        next=int(prefix,int64)+1
-        do while(next<=bra)
-            ket=int(next)
-            if (read_pairs) then
-                do while (cursor<=limit)
-                    if (abs(actions(cursor)%column)>=ket) exit
-                    cursor=cursor+1
-                end do
-                if (cursor>limit) error stop "CI invariant cursor exhausted"
-                ! A missing column inside proven coverage is a screened zero.
-                if (.not.available) then
-                    skipped_pairs=skipped_pairs+abs(actions(cursor)%column)-int(ket,int64)
-                    ket=abs(actions(cursor)%column)
-                end if
-            end if
-            next=int(ket,int64)+1
-            if (use_first_order_csf_perturbation .and. ket>cutoff .and. ket/=bra) cycle
-            if (available) then
-                if (take_reused_element(cache,ket,entries,matrix_partner_indices,hamiltonian_values)) then
-                    if (ket==bra) diagonal_reused = .true.
-                    cycle
-                end if
-            end if
-            if (read_pairs) then
-                if (actions(cursor)%column/=-ket) then
-                    if (actions(cursor)%column==ket) then
-                        entries=entries+1
-                        matrix_partner_indices(entries)=ket
-                        hamiltonian_values(entries)=actions(cursor)%value
+        do
+            cursor=1
+            limit=0
+            if (read_pairs) limit=size(actions)
+            next=int(prefix,int64)+1
+            do while(next<=bra)
+                ket=int(next)
+                if (read_pairs) then
+                    do while (cursor<=limit)
+                        if (abs(actions(cursor)%column)>=ket) exit
+                        cursor=cursor+1
+                    end do
+                    if (cursor>limit) error stop "CI invariant cursor exhausted"
+                    ! A missing column inside proven coverage is a screened zero.
+                    if (.not.available) then
+                        skipped_pairs=skipped_pairs+abs(actions(cursor)%column)-int(ket,int64)
+                        ket=abs(actions(cursor)%column)
                     end if
-                    skipped_pairs=skipped_pairs+1
-                    cycle
                 end if
-            end if
-            direct_pairs=direct_pairs+1
-            if (cache%report) cache%calculated = cache%calculated+1
-            call direct_pair(state,bra,ket,element,shift)
-            kept = ket==bra .or. abs(element)>hamiltonian_element_cutoff
-            if (measure_rows) call state%counts%record_pair(state%pair_terms,ket==bra,kept,abs(element)>0.0_real64)
-            if (write_pairs) then
-                dependent=ket==bra.or.state%pair_terms(1)>0.or.state%pair_terms(3)>0.or.any(state%pair_terms(10:)>0)
-                if (dependent) then
-                    call ci_store_pair(-ket,0.0_real64)
-                else if (kept) then
-                    call ci_store_pair(ket,element)
+                next=int(ket,int64)+1
+                if (use_first_order_csf_perturbation .and. ket>cutoff .and. ket/=bra) cycle
+                if (available) then
+                    if (take_reused_element(cache,ket,entries,matrix_partner_indices,hamiltonian_values)) then
+                        if (ket==bra) diagonal_reused = .true.
+                        cycle
+                    end if
                 end if
-            end if
-            if (kept) then
-                entries = entries+1
-                hamiltonian_values(entries) = element
-                matrix_partner_indices(entries) = ket
-            end if
-        end do
+                if (read_pairs) then
+                    if (actions(cursor)%column/=-ket) then
+                        if (actions(cursor)%column==ket) then
+                            entries=entries+1
+                            matrix_partner_indices(entries)=ket
+                            hamiltonian_values(entries)=actions(cursor)%value
+                        end if
+                        skipped_pairs=skipped_pairs+1
+                        cycle
+                    end if
+                end if
+                if (btest(source_mode,6).and.ket<bra) then
+                    if (ci_mapped_pair(ket,element)==1) then
+                        if (abs(element)>hamiltonian_element_cutoff) then
+                            entries=entries+1
+                            matrix_partner_indices(entries)=ket
+                            hamiltonian_values(entries)=element
+                        end if
+                        skipped_pairs=skipped_pairs+1
+                        cycle
+                    end if
+                end if
+                direct_pairs=direct_pairs+1
+                if (cache%report) cache%calculated = cache%calculated+1
+                call direct_pair(state,bra,ket,element,shift)
+                kept = ket==bra .or. abs(element)>hamiltonian_element_cutoff
+                if (measure_rows) call state%counts%record_pair(state%pair_terms,ket==bra,kept,abs(element)>0.0_real64)
+                if (write_pairs) then
+                    dependent=ket==bra.or.state%pair_terms(1)>0.or.state%pair_terms(3)>0.or.any(state%pair_terms(10:)>0)
+                    if (dependent) then
+                        call ci_store_pair(-ket,0.0_real64)
+                    else if (kept) then
+                        call ci_store_pair(ket,element)
+                    end if
+                end if
+                if (kept) then
+                    entries = entries+1
+                    hamiltonian_values(entries) = element
+                    matrix_partner_indices(entries) = ket
+                end if
+            end do
 
-        if (available) then
-            if (cache%next_entry/=size(cache%entries)+1) error stop "CI submatrix cursor mismatch"
-        end if
+            if (.not.available) exit
+            if (cache%next_entry==size(cache%entries)+1) exit
+            ! No source may keep a partial sum. The first Breit diagonal is
+            ! always direct, so no separate energy shift has been accumulated.
+            cache%reused=prior(1)
+            cache%calculated=prior(2)
+            cache%merged=prior(3)
+            cache%skipped=prior(4)
+            cache%reversed=prior(5)
+            skipped_pairs=prior(6)
+            state%nt=term_counts(1)
+            state%nv=term_counts(2)
+            state%nb=term_counts(3)
+            state%ncore=term_counts(4)
+            call suppress_shared_terms()
+            if (measure_rows) state%counts=ci_row_counts()
+            available=.false.
+            diagonal_reused=.false.
+            prefix=0
+            entries=0
+        end do
         if (write_pairs.or.write_terms) call ci_store_end_row(state%number,bra)
         call finish_diagonal(state%number,bra,entries,diagonal_reused,self_energies(bra))
     end subroutine

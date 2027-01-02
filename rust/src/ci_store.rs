@@ -2,7 +2,10 @@
 // Every input is opened read-only; only complete, independently keyed objects
 // can be published. ABI callers own the argument buffers for each call.
 mod angular;
+mod catalog;
 mod files;
+mod metrics;
+mod pairs;
 use angular::{Angular, Producer, i32at};
 use anyhow::{Context, Result, ensure};
 use files::*;
@@ -35,18 +38,86 @@ struct Row {
     ordered: bool,
     terms: HashMap<(i32, i32), Vec<Term>>,
     actions: Vec<Action>,
+    mapped_actions: Vec<Action>,
     raw: Vec<u8>,
     mask: i32,
+    prefix: i32,
+    mapped: bool,
+    singleton: HashMap<i32, Term>,
+    directory: Vec<(i32, i32, u64, usize)>,
+    end: u64,
+}
+impl Row {
+    fn needs(&self, j: i32) -> bool {
+        if self.mapped {
+            return self.mapped_actions.is_empty()
+                || self
+                    .mapped_actions
+                    .binary_search_by_key(&j, |x| x.col.abs())
+                    .ok()
+                    .is_some_and(|k| self.mapped_actions[k].col < 0);
+        }
+        j > self.prefix
+            && (self.actions.is_empty()
+                || self
+                    .actions
+                    .binary_search_by_key(&j, |a| a.col.abs())
+                    .ok()
+                    .is_some_and(|i| self.actions[i].col < 0))
+    }
+    fn clear_angular(&mut self) {
+        self.t.clear();
+        self.v.clear();
+        self.singleton.clear();
+    }
+    fn load(&mut self, src: &mut Snapshot, kind: i32, ket: i32, nw: i32) -> Result<()> {
+        let Ok(i) = self
+            .directory
+            .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
+        else {
+            return Ok(());
+        };
+        let (_, _, at, count) = self.directory[i];
+        ensure!(count <= metrics::buffer() / 64, "raw group too large");
+        src.seek(at)?;
+        self.terms.clear();
+        let terms = self.terms.entry((kind, ket)).or_default();
+        for _ in 0..count {
+            let mut b = [0; 32];
+            src.read(&mut b)?;
+            let l = std::array::from_fn(|k| i32at(&b, 4 * k));
+            let v = f64::from_le_bytes(b[24..].try_into()?);
+            ensure!(
+                matches!((kind,l[5]),(1,9)|(2,0)|(4,-6..=-1|1..=6))
+                    && v.is_finite()
+                    && v.abs() > 1e-12
+                    && l[..if kind == 1 { 2 } else { 4 }]
+                        .iter()
+                        .all(|a| (1..=nw).contains(a)),
+                "invalid raw group"
+            );
+            terms.push(Term { l, v });
+        }
+        metrics::add(3, count as u64);
+        src.seek(self.end)?;
+        Ok(())
+    }
 }
 #[derive(Default)]
 struct Store {
     root: PathBuf,
     physical: Hash,
+    radial_keys: [Hash; 9],
     angular: Option<Angular>,
     mapped: Option<angular::Mapped>,
     rank: i32,
     nw: i32,
     pairs: Option<Snapshot>,
+    shards: Vec<Option<pairs::Shard>>,
+    mapped_hits: u64,
+    last_block: i32,
+    shell_mask: Hash,
+    breit: bool,
     pair_out: Option<Sink>,
     raw: Option<Snapshot>,
     raw_out: Option<Sink>,
@@ -85,14 +156,38 @@ unsafe extern "C" fn ci_order_begin(
     header: *const u8,
     limit: i64,
     ranks: i32,
+    room: i64,
 ) -> i32 {
     guarded(|| {
+        metrics::set_room(room);
+        let limit = if metrics::buffer() < 1024 * 1024 {
+            0
+        } else {
+            limit
+        };
         let src = unsafe { slice::from_raw_parts(header, 184) };
         set_budget(limit as u64);
+        let root_path = Path::new(unsafe { text(root)? });
+        let ready = optional(catalog::start(
+            root_path,
+            i32at(src, 88),
+            ranks,
+            &src[..88]
+                .iter()
+                .chain(&src[92..112])
+                .copied()
+                .collect::<Vec<_>>(),
+            limit > 0,
+        ))
+        .is_some();
         let writer = Producer::start(
             unsafe { text(path)? }.into(),
             Path::new(unsafe { text(root)? }),
-            limit as u64 / ranks as u64,
+            if ready {
+                limit as u64 / ranks as u64
+            } else {
+                0
+            },
             src,
         );
         let active = writer.order.is_some();
@@ -145,12 +240,17 @@ extern "C" fn ci_order_finish() -> i32 {
     guarded(|| {
         WRITER.with_borrow_mut(|w| {
             let producer = w.take().context("missing order publication")?;
-            angular::prove(&producer.path, producer.order)?;
+            producer.seal()?;
+            optional(catalog::prepare());
             Ok(0)
         })
     })
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn ci_batch_commit() {
+    optional(catalog::commit());
+}
 fn key(parts: &[&[u8]]) -> Hash {
     let mut h = Sha256::new();
     h.update(b"CI-INV01-Final-2");
@@ -162,7 +262,7 @@ fn key(parts: &[&[u8]]) -> Hash {
 }
 fn cache(root: &Path, prefix: &str, key: Hash, limit: u64) -> (Option<Snapshot>, Option<Sink>) {
     let path = root.join(prefix).join(format!("{}.bin", hex(&key)));
-    if path.exists() {
+    if catalog::lookup(&path).is_some() {
         match Snapshot::open(&path, key) {
             Ok(s) => {
                 eprintln!("CI verified {prefix} bytes={} {}", s.len, path.display());
@@ -176,7 +276,7 @@ fn cache(root: &Path, prefix: &str, key: Hash, limit: u64) -> (Option<Snapshot>,
         if limit == 0 {
             None
         } else {
-            optional(Sink::new(&path, key, limit))
+            optional(Sink::new(&path, key, limit).inspect_err(|_| catalog::fail()))
         },
     )
 }
@@ -188,6 +288,7 @@ impl Store {
         radix: i32,
         limit: i64,
         accuracy: f64,
+        orbitals: &[u8],
     ) -> Result<(Self, i32)> {
         let mut s = Store {
             rank,
@@ -225,6 +326,9 @@ impl Store {
         );
         s.nw = i32at(&h, 80);
         let basis = &h[8..72];
+        let writing = policy == "read_write" && limit > 0;
+        let ready = optional(catalog::start(&s.root, rank, ranks, &h[..108], writing)).is_some();
+        let limit = if ready { limit } else { 0 };
         if source != "off" {
             let roots = if source == "explicit" {
                 vec![startup.join(explicit)]
@@ -233,7 +337,8 @@ impl Store {
             } else {
                 vec![startup.to_owned()]
             };
-            s.angular = angular::discover(&roots, conf, rank, ranks, basis, radix, &s.root, false)?;
+            s.angular =
+                angular::discover(&roots, conf, rank, ranks, basis, radix, &s.root, false)?.pop();
             if s.angular.is_none()
                 && !matrix_dir.is_empty()
                 && startup.join(matrix_dir).join("ci-map.bin").is_file()
@@ -275,16 +380,67 @@ impl Store {
             std::io::copy(&mut executable, &mut executable_hash)?;
             let build = Hash::from(executable_hash.finalize());
             let angular_key = key(&[&h[..88], &h[108..140], &layout, fp.as_bytes(), &build]);
-            s.physical = key(&[
-                &h[..92],
+            let blocks = usize::try_from(i32at(&h, 84))?;
+            ensure!(physics.len() > 36 + 4 * blocks, "short correction header");
+            s.breit = i32at(physics, 12 + 4 * blocks) != 0;
+            // This path excludes first-order calculations. Unused CSF cutoffs
+            // must not make two identical orbital kernels appear different.
+            let kernel = key(&[
+                b"pairs-v2",
+                &h[..8],
+                &h[72..76],
+                &h[80..92],
                 &h[108..164],
                 &h[grid..grid + 4],
-                physics,
-                &layout,
+                &physics[..12],
+                &physics[12 + 4 * blocks..],
+                orbitals,
                 &accuracy.to_le_bytes(),
                 fp.as_bytes(),
                 &build,
             ]);
+            let pair_key = |id: &[u8], count: i32, r: i32| {
+                key(&[
+                    &kernel,
+                    id,
+                    &count.to_le_bytes(),
+                    &r.to_le_bytes(),
+                    &ranks.to_le_bytes(),
+                    &radix.to_le_bytes(),
+                ])
+            };
+            s.physical = pair_key(basis, i32at(&h, 76), rank);
+            // Table identity excludes CSF indices and all corrections unrelated
+            // to the integral. The grid and the exact WFN bytes are indivisible.
+            let end = 36 + 4 * blocks;
+            ensure!(
+                physics.len() > end && orbitals.len() == 8 * s.nw as usize,
+                "radial identity shape"
+            );
+            let base = key(&[
+                b"radial-v2",
+                &h[156..164],
+                &h[grid..grid + 4],
+                &physics[..8],
+                &physics[end..],
+                orbitals,
+                &ranks.to_le_bytes(),
+                &radix.to_le_bytes(),
+                &accuracy.to_le_bytes(),
+                fp.as_bytes(),
+                &build,
+            ]);
+            let frequency = &physics[16 + 4 * blocks..24 + 4 * blocks];
+            for (i, k) in s.radial_keys.iter_mut().enumerate() {
+                // Precomputed tables are replicated exactly; only rank zero publishes.
+                // A demand table is a local ordered subset and can still grow.
+                *k = key(&[
+                    &base,
+                    &[i as u8],
+                    if (1..=6).contains(&i) { frequency } else { &[] },
+                    if i <= 2 { &[] } else { &layout },
+                ]);
+            }
             let budget = if policy == "read_write" {
                 u64::try_from(limit)? / ranks as u64
             } else {
@@ -294,8 +450,32 @@ impl Store {
                 eprintln!("CI no shared write budget");
             }
             let single = if parts == "all" { budget / 3 } else { budget };
-            if parts == "pairs" || parts == "all" {
-                (s.pairs, s.pair_out) = cache(&s.root, "pairs", s.physical, single);
+            if (parts == "pairs" || parts == "all")
+                && usize::try_from(i32at(&h, 76))? <= metrics::buffer() / 64
+            {
+                (s.pairs, s.pair_out) = cache(
+                    &s.root,
+                    "pairs",
+                    s.physical,
+                    if s.mapped.is_none() { single } else { 0 },
+                );
+                if let Some(map) = s.mapped.as_ref().filter(|m| {
+                    s.pairs.is_none()
+                        && m.ranks == ranks
+                        && m.identical_shells(s.nw)
+                        && m.size as usize <= metrics::buffer() / 64
+                }) {
+                    for r in 0..ranks {
+                        let k = pair_key(&map.source_id, map.size, r);
+                        let shard = cache(&s.root, "pairs", k, 0)
+                            .0
+                            .and_then(|src| optional(pairs::Shard::open(src, r, map)));
+                        s.shards.push(shard);
+                    }
+                    if s.shards.iter().any(Option::is_some) {
+                        mode |= 64;
+                    }
+                }
                 if s.pairs.is_some() {
                     mode |= 2;
                 }
@@ -306,12 +486,16 @@ impl Store {
             if parts == "angular" || parts == "all" {
                 // Breit availability is part of angular coverage.
                 let nb = i32at(&h, 84) as usize;
-                let k = key(&[&angular_key, &physics[12 + 4 * nb..16 + 4 * nb]]);
+                let k = key(&[b"raw02", &angular_key, &physics[12 + 4 * nb..16 + 4 * nb]]);
                 (s.raw, s.raw_out) = cache(
                     &s.root,
                     "angular",
                     k,
-                    if s.pairs.is_some() { 0 } else { single },
+                    if s.pairs.is_some() || mode & 64 != 0 {
+                        0
+                    } else {
+                        single
+                    },
                 );
                 if s.raw.is_some() {
                     mode |= 8;
@@ -332,81 +516,90 @@ impl Store {
         );
         Ok((s, mode))
     }
-    fn row(&mut self, block: i32, bra: i32, n: i32) -> Result<i32> {
-        self.row = Row::default();
+    fn row(&mut self, block: i32, bra: i32, n: i32, prefix: i32, shells: &[i32]) -> Result<i32> {
+        self.row = Row {
+            prefix,
+            mapped: self.mapped.is_some(),
+            ..Default::default()
+        };
         let row = &mut self.row;
-        if let Some(a) = self.angular.as_mut() {
-            a.row(block, bra, n, row)?;
-        }
-        if let Some(map) = self.mapped.as_mut() {
-            map.row(bra, row)?;
+        if self.last_block != block {
+            if self.breit {
+                self.shell_mask = digest(&shells.iter().map(|&x| x as u8).collect::<Vec<_>>());
+            }
+            let mask = self.shell_mask;
+            self.last_block = block;
+            if let Some(src) = self.pairs.as_mut() {
+                let mut expected = [0; 32];
+                src.read(&mut expected)?;
+                ensure!(mask == expected, "inconsistent full-shell classification");
+            }
+            append(&mut self.pair_out, &mask);
         }
         if let Some(src) = self.pairs.as_mut() {
-            let mut head = [0; 12];
-            src.read(&mut head)?;
-            let count = i32at(&head, 8);
-            ensure!(
-                i32at(&head, 0) == block && i32at(&head, 4) == bra && count > 0 && count <= bra,
-                "invalid invariant row"
-            );
-            let mut last = 0;
-            for _ in 0..count {
-                let mut b = [0; 12];
-                src.read(&mut b)?;
-                let col = i32at(&b, 0);
-                let v = f64::from_le_bytes(b[4..].try_into()?);
-                let j = col.checked_abs().context("invalid column")?;
-                ensure!(
-                    j > last && j <= bra && v.is_finite() && (col < 0 || v.abs() > 1e-12),
-                    "bad invariant column"
-                );
-                row.actions.push(Action { v, col, pad: 0 });
-                last = j;
+            pairs::read(src, block, bra, &mut row.actions)?;
+        }
+        if prefix < bra {
+            if let Some(a) = self.angular.as_mut() {
+                a.row(block, bra, n, row)?;
             }
-            ensure!(
-                row.actions.last().unwrap().col == -bra,
-                "diagonal not marked for reconstruction"
-            );
+            if let Some(map) = self.mapped.as_mut() {
+                map.current = map.map[bra as usize];
+                if map.current > 0 {
+                    let r = ((map.current - 1) % map.ranks) as usize;
+                    if let Some(Some(shard)) = self.shards.get_mut(r) {
+                        shard.load(map, self.shell_mask, &mut row.mapped_actions)?;
+                    }
+                    map.row(bra, row)?;
+                }
+            }
         }
         if let Some(src) = self.raw.as_mut() {
-            let mut head = [0; 16];
-            src.read(&mut head)?;
-            let count = i32at(&head, 12);
+            let mut header = [0; 24];
+            src.read(&mut header)?;
+            let count = usize::try_from(i32at(&header, 12))?;
+            let bytes = angular::u64at(&header, 16);
+            row.mask = i32at(&header, 8);
             ensure!(
-                i32at(&head, 0) == block
-                    && i32at(&head, 4) == bra
-                    && (0..=4_000_000).contains(&count),
-                "bad raw row"
+                i32at(&header, 0) == block
+                    && i32at(&header, 4) == bra
+                    && (1..=7).contains(&row.mask)
+                    && count <= 3 * bra as usize
+                    && bytes % 32 == 0
+                    && bytes <= src.len,
+                "invalid raw directory"
             );
-            row.mask = i32at(&head, 8);
-            ensure!((1..=7).contains(&row.mask), "invalid angular coverage");
-            let mut prev = (0, 0);
-            for _ in 0..count {
-                let mut b = [0; 36];
-                src.read(&mut b)?;
-                let j = i32at(&b, 0);
-                let l: [i32; 6] = std::array::from_fn(|i| i32at(&b, 4 + i * 4));
-                let v = f64::from_le_bytes(b[28..].try_into()?);
-                let kind = match l[5] {
-                    9 => 1,
-                    0 => 2,
-                    -6..=-1 | 1..=6 => 4,
-                    _ => anyhow::bail!("bad operator"),
-                };
-                ensure!(
-                    (j, kind) >= prev
-                        && (1..=bra).contains(&j)
-                        && row.mask & kind != 0
-                        && v.is_finite()
-                        && v.abs() > 1e-12
-                        && l[..if kind == 1 { 2 } else { 4 }]
-                            .iter()
-                            .all(|a| (1..=self.nw).contains(a)),
-                    "invalid cached operand"
-                );
-                row.terms.entry((kind, j)).or_default().push(Term { l, v });
-                prev = (j, kind);
+            let mut at = src.tell() + 12 * count as u64;
+            row.end = at.checked_add(bytes).context("raw row overflow")?;
+            if prefix == bra || count > metrics::buffer() / 96 {
+                row.mask = 0;
+                metrics::add(1, bytes + 12 * count as u64);
+            } else {
+                let mut last = (0, 0);
+                for _ in 0..count {
+                    let mut d = [0; 12];
+                    src.read(&mut d)?;
+                    let (j, kind, n) = (i32at(&d, 0), i32at(&d, 4), usize::try_from(i32at(&d, 8))?);
+                    ensure!(
+                        (j, kind) > last
+                            && (1..=bra).contains(&j)
+                            && matches!(kind, 1 | 2 | 4)
+                            && kind & row.mask != 0
+                            && n > 0
+                            && n as u64 <= (row.end - at) / 32,
+                        "bad raw extent"
+                    );
+                    if row.mapped || row.needs(j) {
+                        row.directory.push((j, kind, at, n));
+                    } else {
+                        metrics::add(1, 32 * n as u64);
+                    }
+                    last = (j, kind);
+                    at += 32 * n as u64;
+                }
+                ensure!(at == row.end, "bad raw row length");
             }
+            src.seek(row.end)?;
         }
         if self.raw_out.is_some() {
             row.mask = 4 | if row.scalar { 0 } else { 1 } | if row.ordered { 0 } else { 2 };
@@ -422,8 +615,25 @@ unsafe extern "C" fn ci_store_begin(
     radix: i32,
     budget: i64,
     accuracy: f64,
+    nw: i32,
+    n: *const i32,
+    kappa: *const i32,
+    room: i64,
 ) -> i32 {
     guarded(|| {
+        ensure!((1..=radix).contains(&nw), "invalid orbitals");
+        let mut orbitals = Vec::new();
+        for p in [n, kappa] {
+            for v in unsafe { slice::from_raw_parts(p, nw as usize) } {
+                orbitals.extend(v.to_le_bytes());
+            }
+        }
+        metrics::set_room(room);
+        let budget = if metrics::buffer() < 1024 * 1024 {
+            0
+        } else {
+            budget
+        };
         let (s, mode) = Store::start(
             unsafe { text(config)? },
             rank,
@@ -431,6 +641,7 @@ unsafe extern "C" fn ci_store_begin(
             radix,
             budget,
             accuracy,
+            &orbitals,
         )?;
         STORE.with(|x| *x.borrow_mut() = s);
         Ok(mode)
@@ -441,12 +652,24 @@ unsafe extern "C" fn ci_store_row(
     block: i32,
     bra: i32,
     n: i32,
+    prefix: i32,
+    shells: *const i32,
     out: *mut *const Action,
     count: *mut i32,
 ) -> i32 {
     guarded(|| {
         STORE.with_borrow_mut(|s| {
-            let flags = s.row(block, bra, n)?;
+            let flags = s.row(
+                block,
+                bra,
+                n,
+                prefix,
+                if s.breit {
+                    unsafe { slice::from_raw_parts(shells, s.nw as usize) }
+                } else {
+                    &[]
+                },
+            )?;
             unsafe {
                 *out = s.row.actions.as_ptr();
                 *count = s.row.actions.len() as i32;
@@ -456,14 +679,43 @@ unsafe extern "C" fn ci_store_row(
     })
 }
 #[unsafe(no_mangle)]
+unsafe extern "C" fn ci_mapped_pair(ket: i32, out: *mut f64) -> i32 {
+    STORE.with_borrow_mut(|s| {
+        let Some(j) = s.mapped.as_ref().and_then(|map| map.column(ket)) else {
+            return 0;
+        };
+        let data = &s.row.mapped_actions;
+        if data.is_empty() {
+            return 0;
+        }
+        let value = match data.binary_search_by_key(&j, |a| a.col.abs()) {
+            Ok(i) if data[i].col < 0 => return 0,
+            Ok(i) => data[i].v,
+            Err(_) => 0.,
+        };
+        unsafe {
+            *out = value;
+        }
+        s.mapped_hits += 1;
+        1
+    })
+}
+#[unsafe(no_mangle)]
 unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) -> i32 {
     guarded(|| {
         STORE.with_borrow_mut(|s| {
-            let row = &s.row;
+            let row = &mut s.row;
             let col = match &s.mapped {
                 Some(map) => map.column(ket),
                 None => Some(ket),
             };
+            if kind == 8 {
+                if let Some(t) = col.and_then(|j| row.singleton.get(&j)) {
+                    unsafe { *out = t };
+                    return Ok(1);
+                }
+                return Ok(-2);
+            }
             let data: &[Term] = if kind == 1 && row.scalar && col.is_some() {
                 row.t
                     .get(&col.unwrap())
@@ -474,7 +726,16 @@ unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) ->
                     .get(&col.unwrap())
                     .map(Vec::as_slice)
                     .unwrap_or_default()
-            } else if s.raw.is_some() && row.mask & kind != 0 {
+            } else if let Some(src) = s.raw.as_mut().filter(|_| row.mask & kind != 0) {
+                if row
+                    .directory
+                    .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
+                    .ok()
+                    .is_some_and(|i| row.directory[i].3 > metrics::buffer() / 64)
+                {
+                    return Ok(-2);
+                }
+                row.load(src, kind, ket, s.nw)?;
                 row.terms
                     .get(&(kind, ket))
                     .map(Vec::as_slice)
@@ -506,14 +767,23 @@ unsafe extern "C" fn ci_store_term(kind: i32, ket: i32, labels: *const i32, v: f
             return;
         }
         let raw = &mut s.row.raw;
-        if raw.len() >= 4_000_000 * 36
+        if raw.len() + 32 + 32 * s.row.directory.len() >= metrics::buffer() / 3
             || raw.len() as u64 + 36 > s.raw_out.as_ref().unwrap().remaining()
         {
             eprintln!("CI angular write cancelled: row or budget limit");
             s.raw_out = None;
             return;
         }
-        raw.extend(ket.to_le_bytes());
+        if let Some(last) = s
+            .row
+            .directory
+            .last_mut()
+            .filter(|x| (x.0, x.1) == (ket, kind))
+        {
+            last.3 += 1;
+        } else {
+            s.row.directory.push((ket, kind, 0, 1));
+        }
         for x in unsafe { slice::from_raw_parts(labels, 6) } {
             raw.extend(x.to_le_bytes());
         }
@@ -549,8 +819,14 @@ extern "C" fn ci_store_end_row(block: i32, bra: i32) {
             }
         }
         if s.raw_out.is_some() {
-            for x in [block, bra, s.row.mask, (s.row.raw.len() / 36) as i32] {
+            for x in [block, bra, s.row.mask, s.row.directory.len() as i32] {
                 append(&mut s.raw_out, &x.to_le_bytes());
+            }
+            append(&mut s.raw_out, &(s.row.raw.len() as u64).to_le_bytes());
+            for &(ket, kind, _, count) in &s.row.directory {
+                for v in [ket, kind, count as i32] {
+                    append(&mut s.raw_out, &v.to_le_bytes());
+                }
             }
             append(&mut s.raw_out, &s.row.raw);
         }
@@ -573,6 +849,8 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
                 if let Some(p) = s.raw.as_mut() {
                     p.done()?;
                 }
+                for shard in s.shards.iter().flatten(){shard.check()?;}
+                eprintln!("CI mapped invariant rank={} hits={}",s.rank,s.mapped_hits);
                 for p in s.radial_in.values_mut() {
                     p.pin.check()?;
                 }
@@ -588,8 +866,9 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
                     .chain(s.raw_out.take())
                     .chain(s.radial_out.drain(..))
                 {
-                    optional(w.finish());
+                    if w.is_empty(){ w.cancel_empty(); }else{optional(w.finish());}
                 }
+                optional(catalog::prepare());
                 *s = Store::default();
             }
             Ok(0)
@@ -602,8 +881,17 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
 unsafe extern "C" fn ci_table_size(kind: i32, n: *mut i64, d: *mut i64) -> i32 {
     guarded(|| {
         STORE.with_borrow_mut(|s| {
-            let k = key(&[&s.physical, &kind.to_le_bytes()]);
-            let (data, out) = cache(&s.root, "tables", k, s.budget);
+            let k = s.radial_keys[kind as usize];
+            let (data, out) = cache(
+                &s.root,
+                "tables",
+                k,
+                if kind <= 2 && s.rank != 0 {
+                    0
+                } else {
+                    s.budget
+                },
+            );
             if let Some(w) = out {
                 s.radial_out.push(w);
             }
@@ -619,6 +907,10 @@ unsafe extern "C" fn ci_table_size(kind: i32, n: *mut i64, d: *mut i64) -> i32 {
                     && src.len == 16 + count * stride + offsets * 4,
                 "bad table size"
             );
+            if kind >= 3 && count * stride > metrics::buffer() as u64 / 12 {
+                eprintln!("CI skipping local table {kind} under memory pressure");
+                return Ok(0);
+            }
             unsafe {
                 *n = count as i64;
                 *d = offsets as i64;
@@ -645,7 +937,20 @@ unsafe extern "C" fn ci_table_io(
             let width = if (3..=6).contains(&kind) { 8 } else { 4 };
             let fields = [(indices, width * n), (values, 8 * n), (dir, d * 4)];
             if writing != 0 {
-                let k = key(&[&s.physical, &kind.to_le_bytes()]);
+                let k = s.radial_keys[kind as usize];
+                if kind >= 3
+                    && s.budget > 0
+                    && s.radial_in
+                        .get(&kind)
+                        .is_some_and(|src| src.len < 16 + (width + 8) as u64 * n as u64)
+                {
+                    let path = s.root.join("tables").join(format!("{}.bin", hex(&k)));
+                    if let Some(w) =
+                        optional(Sink::new(&path, k, s.budget).inspect_err(|_| catalog::fail()))
+                    {
+                        s.radial_out.push(w);
+                    }
+                }
                 if let Some(pos) = s.radial_out.iter().position(|w| w.matches(k)) {
                     let mut w = s.radial_out.remove(pos);
                     let r = (|| -> Result<()> {
@@ -695,4 +1000,22 @@ extern "C" fn ci_discard_angular() {
         s.angular = None;
         s.mapped = None;
     });
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ci_catalog_identity(id: *mut u8) {
+    unsafe { slice::from_raw_parts_mut(id, 32) }.copy_from_slice(&catalog::identity());
+}
+#[unsafe(no_mangle)]
+extern "C" fn ci_discard_catalog() {
+    catalog::fail();
+    STORE.with_borrow_mut(|s| {
+        s.pairs = None;
+        s.raw = None;
+        s.pair_out = None;
+        s.raw_out = None;
+        s.shards.clear();
+        s.radial = false;
+        s.budget = 0;
+    })
 }

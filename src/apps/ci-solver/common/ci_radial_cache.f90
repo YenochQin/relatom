@@ -146,5 +146,8 @@ contains
             call transfer_table(2,1,breit_integral_indices_2,breit_integral_values_2,second_breit_integral_group_offsets)
         end if
         call local_tables(1)
+        write(error_unit,'(a,6(1x,i0))') "CI added Breit3:6/NMS/Vinti", &
+            int([breit_integral_counts(3:6),kinetic_integral_count,vinti_integral_count],int64) - &
+            merge(lengths(3:),0_int64,found(3:))
     end subroutine
 end module

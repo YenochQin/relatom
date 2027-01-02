@@ -473,8 +473,17 @@ impl Fields<'_> {
                 "save_matrix_source: incompatible with zero_first"
             );
             if !zf {
-                self.text("reuse_matrix", "")?;
+                let matrix = self.text("reuse_matrix", "")?;
+                let mapping = self.text("angular_map", "")?;
+                ensure!(
+                    mapping.is_empty() || matrix.is_empty(),
+                    "angular_map and reuse_matrix are mutually exclusive"
+                );
                 let source = self.choice("angular_source", "auto", &["auto", "off", "explicit"])?;
+                ensure!(
+                    source != "off" || mapping.is_empty(),
+                    "angular_map requires angular_source"
+                );
                 if source == "explicit" {
                     self.required("angular_source_path")?;
                     self.text("angular_source_path", "")?;
@@ -1106,6 +1115,7 @@ fn parse(
         "header",
         "csf_descriptors",
         "reuse_matrix",
+        "angular_map",
         "angular_source_path",
         "shared_cache_root",
     ] {

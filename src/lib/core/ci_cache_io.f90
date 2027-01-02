@@ -10,11 +10,19 @@ module ci_cache_io
     public :: ci_table_size,ci_table_io,ci_angular_identity,ci_discard_angular
     logical, protected :: writing_order=.false.
     character(:), allocatable :: startup
+    public :: ci_catalog_identity,ci_discard_catalog
+    public :: ci_batch_commit,ci_stage,ci_mapped_pair
     interface
-        integer(c_int) function ci_order_begin(path,root,header,limit,ranks) bind(c)
+        subroutine ci_batch_commit() bind(c)
+        end subroutine
+        subroutine ci_stage(phase,rank) bind(c)
+            import c_int
+            integer(c_int),value::phase,rank
+        end subroutine
+        integer(c_int) function ci_order_begin(path,root,header,limit,ranks,room) bind(c)
             import c_int,c_char,c_int64_t
             character(c_char), intent(in) :: path(*),root(*),header(*)
-            integer(c_int64_t), value :: limit
+            integer(c_int64_t), value :: limit,room
             integer(c_int), value :: ranks
         end function
         integer(c_int) function ci_order_event(block,bra,ket,p,n,v) bind(c)
@@ -26,18 +34,26 @@ module ci_cache_io
         integer(c_int) function ci_order_finish() bind(c)
             import c_int
         end function
-        integer(c_int) function ci_store_begin(config,rank,ranks,radix,budget,accuracy) bind(c)
+        integer(c_int) function ci_store_begin(config,rank,ranks,radix,budget,accuracy,nw,n,kappa,room) bind(c)
             import c_int,c_char,c_double,c_int64_t
             character(c_char), intent(in) :: config(*)
-            integer(c_int), value :: rank,ranks,radix
+            integer(c_int), value :: rank,ranks,radix,nw
             integer(c_int64_t), value :: budget
             real(c_double), value :: accuracy
+            integer(c_int),intent(in):: n(*),kappa(*)
+            integer(c_int64_t),value::room
         end function
-        integer(c_int) function ci_store_row(block,bra,n,p,count) bind(c)
+        integer(c_int) function ci_store_row(block,bra,n,prefix,shells,p,count) bind(c)
             import c_int,c_ptr
-            integer(c_int), value :: block,bra,n
+            integer(c_int),intent(in)::shells(*)
+            integer(c_int), value :: block,bra,n,prefix
             type(c_ptr), intent(out) :: p
             integer(c_int), intent(out) :: count
+        end function
+        integer(c_int) function ci_mapped_pair(ket,v) bind(c)
+            import c_int,c_double
+            integer(c_int),value::ket
+            real(c_double),intent(out)::v
         end function
         integer(c_int) function ci_store_get(kind,ket,p) bind(c)
             import c_int,c_ptr
@@ -63,6 +79,12 @@ module ci_cache_io
             import c_int
             integer(c_int), value :: publish
         end function
+        subroutine ci_catalog_identity(id) bind(c)
+            import c_int64_t
+            integer(c_int64_t),intent(out)::id(*)
+        end subroutine
+        subroutine ci_discard_catalog() bind(c)
+        end subroutine
         subroutine ci_angular_identity(id) bind(c)
             import c_int64_t
             integer(c_int64_t),intent(out)::id(*)
@@ -96,6 +118,7 @@ contains
     end subroutine
 
     subroutine order_begin(path,header,ranks)
+        use memory_settings, only: growth_room
         character(*),intent(in)::path,header
         integer,intent(in)::ranks
         character(:),allocatable :: root
@@ -110,7 +133,8 @@ contains
         limit=0
         if (cfg_flag("write_ci_order")) limit=cache_budget()
         if (cfg_flag("write_ci_order").and.limit==0) write(*,'(a)') "CI order disabled: no write budget"
-        writing_order=ci_order_begin(path//c_null_char,root//c_null_char,header,limit,ranks)==1
+        writing_order=ci_order_begin(path//c_null_char,root//c_null_char,header,limit,ranks, &
+            growth_room(shared_ranks=ranks))==1
     end subroutine
 
     subroutine order_event(block,bra,ket,p,v)

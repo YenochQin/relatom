@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -12,11 +15,13 @@ import struct
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 from statistics import median
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from ci_cache_maintenance import inventory
 from ci_capacity import measure
 from compare_rci_runs import compare
 
@@ -60,11 +65,15 @@ def compare_ci(a: Path, b: Path, report: Path) -> None:
     check(comparison["bitwise_equal"], report)
     same(a, b, ("test.cimix",))
     for x, y in zip(files(a), files(b), strict=True):
-        left, right = x.read_bytes(), y.read_bytes()
-        check(
-            left[:92] == right[:92] and left[108:] == right[108:],
-            f"restart differs {x} vs {y}",
-        )
+        with x.open("rb") as left, y.open("rb") as right:
+            check(left.read(92) == right.read(92), f"restart header differs {x} vs {y}")
+            left.seek(108)
+            right.seek(108)
+            check(
+                hashlib.file_digest(left, "sha256").digest()
+                == hashlib.file_digest(right, "sha256").digest(),
+                f"restart differs {x} vs {y}",
+            )
 
 
 def edit_nucleus(text: str, variant: str) -> str:
@@ -98,15 +107,68 @@ class Run:
         self.times: dict[str, list[float]] = {}
         self.errors: list[str] = []
         self.wave = self.ref / "test.wfn"
+        self.prefix = "test"
+        self.input_text = ""
+        if args.input:
+            self.ref = args.input.resolve(strict=True)
+            config = self.ref / ("ci-solver_mpi.toml" if mpi else "ci-solver.toml")
+            self.input_text = config.read_text()
+            table = tomllib.loads(self.input_text)
+            self.prefix = table["conf"]
+            check(
+                re.fullmatch(r"[a-zA-Z0-9_-]+", self.prefix) is not None,
+                "invalid input conf",
+            )
+            check(
+                table.get("mpi_tmp", ".") == "."
+                and set(table) <= {"conf", "mpi_tmp", "ci-solver"},
+                "use a standalone local CI configuration",
+            )
+            settings = table["ci-solver"]
+            check(
+                not settings.get("restart")
+                and not settings.get("zero_first")
+                and not any(
+                    k.startswith(
+                        (
+                            "shared_cache",
+                            "angular_",
+                            "reuse_matrix",
+                            "save_matrix_source",
+                        )
+                    )
+                    for k in settings
+                ),
+                "provide a cold full CI input",
+            )
+            self.wave = self.ref / (self.prefix + ".wfn")
+            self.input_text, num = re.subn(
+                r"(?m)^conf\s*=.*$", 'conf = "test"', self.input_text
+            )
+            check(num == 1, "expected one top-level conf")
+            check(
+                tomllib.loads(self.input_text + '\nshared_cache="off"')["ci-solver"][
+                    "shared_cache"
+                ]
+                == "off",
+                "ci-solver must be the last TOML table",
+            )
 
     def folder(self, name: str, nucleus: str = "A") -> Path:
         d = self.root / name
         d.mkdir()
-        for f in ("test_desc.parquet", "test_header.toml", "test.c"):
-            shutil.copyfile(self.ref / f, d / f)
+        for suffix in ("_desc.parquet", "_header.toml"):
+            shutil.copyfile(self.ref / (self.prefix + suffix), d / ("test" + suffix))
+        if (self.ref / (self.prefix + ".c")).exists():
+            shutil.copyfile(self.ref / (self.prefix + ".c"), d / "test.c")
         (d / "nucleus.nml").write_text(
-            edit_nucleus((self.ref / "nucleus.nml").read_text(), nucleus)
+            edit_nucleus(
+                (self.ref / "nucleus.nml").read_text(),
+                "A" if nucleus == "target" else nucleus,
+            )
         )
+        if self.args.target_nucleus and nucleus == "target":
+            shutil.copyfile(self.args.target_nucleus, d / "nucleus.nml")
         shutil.copyfile(self.wave, d / "test.wfn")
         return d
 
@@ -134,12 +196,21 @@ class Run:
                 / ("mpiscf" if mpi else "scf")
                 / (name + ".toml")
             )
-        text = config.read_text().rstrip() + "\n" + extra
+        text = (self.input_text or config.read_text()).rstrip() + "\n" + extra
+        if d.name.startswith("freq-"):
+            text, num = re.subn(
+                r"(?m)^transverse_photon_frequency_scale\s*=.*$",
+                "transverse_photon_frequency_scale = 0.5",
+                text,
+            )
+            check(num == 1, "missing frequency control")
         (d / "relatom.toml").write_text(text)
         (d / (name + ".toml")).write_text(text)
         cmd = [*shlex.split(self.args.launcher), "-n", str(self.ranks)] if mpi else []
         env = dict(os.environ)
         env.pop("RELATOM_CI_ROW_COUNTS", None)
+        if app == "ci-solver" and not diag:
+            env["RELATOM_CI_METRICS"] = "1"
         if diag:
             env["RELATOM_CI_ROW_COUNTS"] = "1"
         log = d / (name + ".log")
@@ -159,6 +230,13 @@ class Run:
         elapsed = time.perf_counter() - start
         self.times.setdefault(d.name + "/" + name, []).append(elapsed)
         result = log.read_text(errors="replace")
+        metrics = [
+            json.loads(line.split("CI_METRIC ", 1)[1])
+            for line in result.splitlines()
+            if "CI_METRIC " in line
+        ]
+        if metrics:
+            (d / "stages.json").write_text(json.dumps(metrics, indent=2))
         if negative:
             check(
                 status.returncode != 0
@@ -315,6 +393,8 @@ class Run:
                 )
         if self.args.extended:
             self.extended(base, source)
+            self.faults(base)
+            self.benchmark(base)
         if self.errors:
             raise RuntimeError(self.errors)
 
@@ -413,28 +493,266 @@ class Run:
         self.ci("no-write", self.configuration(None, "read_write", limit=0), base)
         check(not list(self.cache.rglob("*.bin")), "write without budget")
         self.cache = old
-        for cycle in range(self.args.repeats):
-            for kind in ("cold", "pairs") if cycle % 2 == 0 else ("pairs", "cold"):
-                self.ci(
-                    f"timed-{cycle}-{kind}",
-                    OFF
-                    if kind == "cold"
-                    else self.configuration(None, "read", "pairs"),
-                    base,
+
+    def davidson(self) -> None:
+        expected = (
+            "in memory"
+            if self.args.solver_branch == "memory"
+            else ("stored on disc" if self.mpi else "on disk")
+        )
+        ref, _ = self.ci("cold", OFF)
+        for tag, settings in (
+            ("repeat", OFF),
+            ("save", self.configuration(None, "read_write", "all")),
+            ("replay", self.configuration(None, "read", "all")),
+        ):
+            _, log = self.ci(tag, settings, ref)
+            check(expected in log, f"missing {expected} branch in {tag}")
+            if tag == "replay":
+                check(
+                    "CI verified pairs " in log and "CI verified tables " in log,
+                    "no replay",
                 )
-        samples = {}
-        for kind in ("cold", "pairs"):
-            values = [
-                times[0]
-                for key, times in self.times.items()
-                if key.startswith("timed-") and ("-" + kind + "/") in key
-            ]
-            samples[kind] = {
-                "range": [min(values), max(values)],
-                "median_s": median(values),
-                "samples": values,
+
+    def faults(self, base: Path) -> None:
+        old = self.cache
+        self.cache = self.root / "too-small"
+        self.ci(
+            "too-small",
+            self.configuration(None, "read_write", "all", 4096 * self.ranks),
+            base,
+        )
+        check(not (self.cache / "CURRENT").exists(), "partial publication")
+        self.cache = self.root / "busy"
+        (self.cache / "pairs").mkdir(parents=True)
+        held = next(old.glob("pairs/*.lock"))
+        with (self.cache / "pairs" / held.name).open("wb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.ci(
+                "busy-writer", self.configuration(None, "read_write", "pairs"), base
+            )
+            check(
+                not (self.cache / "CURRENT").exists(),
+                "contended rank published a partial set",
+            )
+        self.ci("retry-writer", self.configuration(None, "read_write", "pairs"), base)
+        check((self.cache / "CURRENT").is_file(), "writer retry did not publish")
+        fake = self.cache / "stage" / ("a" * 64 + ".0.part")
+        fake.write_bytes(b"abandoned")
+        with (self.cache / ".lease").open("rb") as reader:
+            fcntl.flock(reader, fcntl.LOCK_SH)
+            try:
+                inventory(self.cache, True)
+            except BlockingIOError:
+                pass
+            else:
+                raise ValueError("maintenance ignored active reader")
+        check(fake.is_file(), "active reader lost a file")
+        foreign = self.cache / "unrelated"
+        foreign.write_bytes(b"preserve")
+        report = inventory(self.cache, True)
+        check(
+            not fake.exists() and foreign.read_bytes() == b"preserve", "unsafe cleanup"
+        )
+        (self.root / "cleanup.json").write_text(json.dumps(report, indent=2))
+        self.ci("after-prune", self.configuration(None, "read", "pairs"), base)
+        partial = shutil.copytree(self.cache, self.root / "partial")
+        next(partial.glob("pairs/*.bin")).unlink()
+        self.cache = partial
+        _, log = self.ci(
+            "partial-batch", self.configuration(None, "read", "pairs"), base
+        )
+        check("CI verified pairs" not in log, "partial batch admitted")
+        self.cache = old
+        before = (old / "CURRENT").read_bytes()
+        self.ci(
+            "over-limit", self.configuration(None, "read_write", "radial", 4096), base
+        )
+        check((old / "CURRENT").read_bytes() == before, "changed prior generation")
+        damaged = self.root / "bad-catalog"
+        shutil.copytree(old, damaged)
+        (damaged / "CURRENT").write_bytes(before[:-1])
+        self.cache = damaged
+        _, log = self.ci("bad-catalog", self.configuration(None, "read", "all"), base)
+        check("CI verified " not in log, "uncommitted objects visible")
+        self.cache = old
+        ref, _ = self.ci("freq-cold", OFF)
+        _, log = self.ci("freq-reuse", self.configuration(None, "read", "radial"), ref)
+        check(
+            len(re.findall(r"CI radial Slater/Breit1/Breit2 hits +T +F +F", log))
+            == self.ranks,
+            "frequency invalidation",
+        )
+        original = self.wave
+        for component in (1, 2):
+            raw = bytearray(original.read_bytes())
+            signature, count, width = struct.unpack_from("<8sii", raw)
+            check(signature == b"RAD--WFN", "unknown WFN")
+            points = struct.unpack_from("<i", raw, 24)[0]
+            raw[16 + 32 * count + 8 * (component * width + points // 2)] ^= 1
+            self.wave = self.root / f"changed-{component}.wfn"
+            self.wave.write_bytes(raw)
+            ref, _ = self.ci(f"bit-{component}-cold", OFF)
+            _, log = self.ci(
+                f"bit-{component}-reuse",
+                self.configuration(None, "read", "radial"),
+                ref,
+            )
+            check("CI verified tables " not in log, "changed radial orbital admitted")
+        self.wave = original
+        if self.args.workflows_root:
+            self.archive_check(base)
+
+    def archive_check(self, base: Path) -> None:
+        helper = (
+            self.args.workflows_root / "relatom_script_generator/ci_generation.py"
+        ).resolve(strict=True)
+        work = self.root / "in-place"
+        work.mkdir()
+
+        def call(action: str, success: bool = True) -> None:
+            with (work / "archive.log").open("ab") as stream:
+                proc = subprocess.run(
+                    [sys.executable, str(helper), action, "test", "run"],
+                    cwd=work,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    timeout=self.args.timeout,
+                    check=False,
+                )
+            check((proc.returncode == 0) == success, work / "archive.log")
+
+        call("check")
+        for source in (base, self.root / "D-reuse", base):
+            call("check")
+            for name in (
+                "test.wfn",
+                "test.cimix",
+                "test.cisum",
+                "test_desc.parquet",
+                "test_header.toml",
+                "nucleus.nml",
+                "relatom.toml",
+            ):
+                shutil.copyfile(source / name, work / name)
+            call("save")
+        call("check")
+        check(
+            len(list((work / "ci-generations/test").glob("*/manifest.json"))) == 3,
+            "missing archived generation",
+        )
+        (work / "test.cimix").write_bytes(b"unexpected replacement")
+        call("check", False)
+
+    def benchmark(self, base: Path) -> None:
+        # Each first write gets an independent, empty root. All strategies
+        # share identical target settings; comparison time is excluded.
+        target = (
+            "target" if self.args.target_nucleus else ("A" if self.args.input else "D")
+        )
+        other, _ = self.ci("benchmark-target", OFF, nucleus=target)
+        previous = self.cache
+        strategies = ["radial", "pairs", "all"]
+        samples: dict[str, list[float]] = {}
+        runs = []
+        for cycle in range(self.args.repeats):
+            kinds = ["cold", *strategies]
+            kinds = kinds[cycle % 4 :] + kinds[: cycle % 4]
+            for phase in ("first", "replay"):
+                for kind in kinds if phase == "first" else reversed(kinds):
+                    self.cache = self.root / f"snapshot-{cycle}-{kind}"
+                    policy = "read_write" if phase == "first" else "read"
+                    settings = (
+                        OFF
+                        if kind == "cold"
+                        else self.configuration(
+                            None, policy, kind, self.args.cache_bytes
+                        )
+                    )
+                    name = f"timed-{cycle}-{phase}-{kind}"
+                    folder, log = self.ci(
+                        name,
+                        settings,
+                        base if phase == "first" else other,
+                        "A" if phase == "first" else target,
+                    )
+                    seconds = next(
+                        v[0] for k, v in self.times.items() if k.startswith(name + "/")
+                    )
+                    stages = json.loads((folder / "stages.json").read_text())
+                    check(
+                        {x["rank"] for x in stages if x["stage"] == "assembly"}
+                        == set(range(self.ranks)),
+                        "incomplete assembly metrics",
+                    )
+                    item = {
+                        "run": name,
+                        "seconds": seconds,
+                        "bytes": sum(
+                            p.stat().st_size
+                            for p in self.cache.rglob("*")
+                            if p.is_file()
+                        ),
+                        "peak_kib": max(x["rss_peak_kib"] for x in stages),
+                        "stages": {
+                            key: sum(x[key] for x in stages)
+                            for key in (
+                                "cpu_ns",
+                                "logical_read",
+                                "logical_write",
+                                "device_read",
+                                "device_write",
+                                "ranges",
+                                "checked_bytes",
+                                "skipped_bytes",
+                                "decoded",
+                            )
+                        },
+                        "work": [
+                            line
+                            for line in log.splitlines()
+                            if "CI_WORK" in line
+                            or "CI added" in line
+                            or "CI import" in line
+                        ],
+                    }
+                    runs.append(item)
+                    (self.root / "trials.json").write_text(json.dumps(runs, indent=2))
+                    if kind != "cold":
+                        if phase == "first":
+                            check(
+                                "CI commit generation=" in log,
+                                f"{name}: missing commit or insufficient --cache-bytes",
+                            )
+                        else:
+                            for group in (
+                                ["tables", "pairs", "angular"]
+                                if kind == "all"
+                                else ["tables" if kind == "radial" else kind]
+                            ):
+                                check(
+                                    f"CI verified {group} " in log,
+                                    f"{name}: missing {group} hit",
+                                )
+                    samples.setdefault(phase + "-" + kind, []).append(seconds)
+        self.cache = previous
+        med = {k: median(v) for k, v in samples.items()}
+        summary: dict[str, Any] = {
+            k: {"median_s": med[k], "range": [min(v), max(v)], "samples": v}
+            for k, v in samples.items()
+        }
+        for kind in strategies:
+            extra = med["first-" + kind] - med["first-cold"]
+            saved = med["replay-cold"] - med["replay-" + kind]
+            summary[kind] = {
+                "first_extra_s": extra,
+                "saved_per_target_s": saved,
+                "replay_ratio": med["replay-" + kind] / med["replay-cold"],
+                "strict_break_even_total": max(2, math.floor(extra / saved) + 2)
+                if saved > 0
+                else None,
             }
-        (self.root / "timing.json").write_text(json.dumps(samples, indent=2))
+        (self.root / "timing.json").write_text(json.dumps(summary, indent=2))
 
 
 def main() -> None:
@@ -446,14 +764,25 @@ def main() -> None:
     ap.add_argument(
         "--cases", nargs="+", choices=("53", "1042"), default=["53", "1042"]
     )
-    ap.add_argument("--ranks", type=int, default=2)
-    ap.add_argument("--threads", type=int, default=1)
-    ap.add_argument("--launcher", default="mpiexec")
+    ap.add_argument("--solver-branch", choices=("memory", "disk"))
+    ap.add_argument("--workflows-root", type=Path)
+    ap.add_argument("--input", type=Path, help="external CI benchmark directory")
+    ap.add_argument("--target-nucleus", type=Path)
+    ap.add_argument("--cache-bytes", type=int, default=LIMIT)
+    ap.add_argument("--ranks", type=int, default=int(os.getenv("SLURM_NTASKS", "2")))
+    ap.add_argument(
+        "--threads", type=int, default=int(os.getenv("SLURM_CPUS_PER_TASK", "1"))
+    )
+    ap.add_argument(
+        "--launcher", default="srun" if os.getenv("SLURM_JOB_ID") else "mpiexec"
+    )
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--extended", action="store_true")
     ap.add_argument("--n3", action=argparse.BooleanOptionalAction, default=True)
     args = ap.parse_args()
+    if args.workflows_root and (args.input or not args.extended):
+        ap.error("--workflows-root requires the built-in --extended suite")
     for name in ("bin", "output", "reference"):
         setattr(args, name, getattr(args, name).resolve())
     check(
@@ -461,7 +790,8 @@ def main() -> None:
         "positive counts required",
     )
     check(
-        args.mode == "serial"
+        args.input is not None
+        or args.mode == "serial"
         or args.ranks <= min(map(int, args.cases))
         and args.ranks <= 81,
         "too many ranks for block",
@@ -470,13 +800,23 @@ def main() -> None:
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = str(args.threads)
     result: dict[str, Any] = {}
-    for n in args.cases:
+    if args.target_nucleus and not args.input:
+        ap.error("--target-nucleus requires --input")
+    if not 0 < args.cache_bytes < 2**63:
+        ap.error("invalid cache budget")
+    for n in ["external"] if args.input else args.cases:
         for parallel in [False, True] if args.mode == "both" else [args.mode == "mpi"]:
-            for scf in [False, True]:
+            for scf in [False] if args.input or args.solver_branch else [False, True]:
                 cell = Run(args, n, parallel, scf)
                 label = f"{n}/{cell.mode}"
                 try:
-                    cell.cell()
+                    if args.solver_branch:
+                        cell.davidson()
+                    elif args.input:
+                        base, _ = cell.ci("reference", OFF)
+                        cell.benchmark(base)
+                    else:
+                        cell.cell()
                     result[label] = "PASS"
                 except (
                     ValueError,

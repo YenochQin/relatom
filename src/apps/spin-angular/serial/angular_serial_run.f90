@@ -97,10 +97,12 @@ contains
     end subroutine
 
     subroutine verify(run)
+        use ci_cache_io, only: ci_batch_commit
         type(serial_run), intent(in) :: run
         type(angular_dataset) :: published
         call published%open(run%output%path,0,1,symmetry_block_count)
         call run%output%verify_publication(published)
+        call ci_batch_commit()
     end subroutine
 
     subroutine finish_output(run)

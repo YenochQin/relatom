@@ -7,6 +7,7 @@ program rci_main
     use block_level_selection, only: report_symmetry_blocks
     use terminal_output, only: startup_rule
     use run_report, only: terminal_report
+    use ci_cache_io, only: ci_batch_commit,ci_stage
     use ci_shared, only: start_shared, publish_shared
     use ci_radial_cache, only: find_tables,install_tables,restore_local
     use ci_config, only: resolve_ci_mass
@@ -123,14 +124,18 @@ program rci_main
         call report_ci_input(report,is_restart)
         call reset_ci_tables()
         call bind_matrix_run(is_restart)
+        call ci_stage(1,mpi_rank)
         call start_shared(".",".",state_name,mpi_rank,mpi_process_count,is_restart)
         ! Record the input settings in the calculation report.
         call write_input_summary
         ! Initialize the log-factorial table for angular algebra.
         call initialize_log_factorial_table
         ! Calculate all the needed Rk integrals
+        call ci_stage(2,mpi_rank)
         call find_tables(table_hits)
+        call ci_stage(3,mpi_rank)
         call install_tables(table_hits,max_orbital_two_j)
+        call ci_stage(4,mpi_rank)
         if (.not.table_hits(0)) &
             call tabulate_slater_integrals (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         ! Tabulate the two Breit integral groups when that interaction is enabled.
@@ -141,13 +146,18 @@ program rci_main
             call tabulate_breit_integrals_2 (mpi_rank, mpi_process_count, integral_count, max_orbital_two_j)
         end if
         call prepare_ci_contraction()
+        call ci_stage(5,mpi_rank)
         call restore_local()
+        call ci_stage(10,mpi_rank)
         ! Proceed with the CI calculation
         write (output_unit, "(a)") "Solving Hamiltonian blocks"
 
         call solve_hamiltonian_blocks (block_labels, inverse_nuclear_mass, options)
         call close_output(summary_output_unit, trim(state_name)//".cisum")
+        call ci_stage(9,mpi_rank)
         call publish_shared()
+        call ci_batch_commit()
+        call ci_stage(0,mpi_rank)
         call seal_matrix_source(restart_file_path, trim(state_name)//ci_mixing_suffix, mpi_rank, mpi_process_count, &
             & matrix_generation, source_written, settings_written)
 

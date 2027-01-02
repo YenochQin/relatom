@@ -1,6 +1,6 @@
 // Decode the native position-window stream in column order. The external
 // index contains direction and sequence, never a second copy of a main weight.
-use super::files::*;
+use super::{files::*, metrics};
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -35,7 +35,7 @@ fn order_path(root: &Path, key: Hash) -> PathBuf {
     root.join("order").join(format!("{}.ci-order", hex(&key)))
 }
 fn order_key(header: &[u8]) -> Hash {
-    digest(&[b"ci-order-v1".as_slice(), &header[..160], &header[168..]].concat())
+    digest(&[b"ci-order-v2".as_slice(), &header[..160], &header[168..]].concat())
 }
 const CHUNK: usize = 1024 * 1024;
 pub fn prove(path: &Path, order: Option<Sink>) -> Result<()> {
@@ -64,6 +64,8 @@ pub struct Producer {
     pub order: Option<Sink>,
     pub path: PathBuf,
     pub parent: Option<Index>,
+    offsets: Vec<u8>,
+    written: u64,
 }
 impl Producer {
     pub fn start(path: PathBuf, root: &Path, limit: u64, header: &[u8]) -> Self {
@@ -79,15 +81,29 @@ impl Producer {
         let order = if limit == 0 {
             None
         } else {
-            optional(Sink::new(&order_path(root, key), key, limit))
+            optional(
+                Sink::new(&order_path(root, key), key, limit)
+                    .inspect_err(|_| super::catalog::fail()),
+            )
         };
         Self {
             order,
             path,
             parent,
+            offsets: Vec::new(),
+            written: 0,
         }
     }
     pub fn push(&mut self, b: &[u8]) {
+        if self.order.is_some() && i32at(b, 8) == 0 {
+            if self.offsets.len() + 16 > metrics::buffer() / 4 {
+                self.order = None;
+                return;
+            }
+            self.offsets.extend(&b[..8]);
+            self.offsets.extend(self.written.to_le_bytes());
+        }
+        self.written += RECORD;
         if let Some(out) = self.order.as_mut() {
             if let Err(e) = out.put(b) {
                 eprintln!("CI order discarded: {e}");
@@ -95,31 +111,46 @@ impl Producer {
             }
         }
     }
-    pub fn inherit(&mut self, block: i32, parent: i32, map: &[i32]) -> Result<()> {
-        let Some(index) = self.parent.as_mut() else {
-            return Ok(());
-        };
-        let Some(range) = index.ranges.get(&parent).copied() else {
-            return Ok(());
-        };
-        let mut off = range.0;
-        while off < range.1 {
-            let mut record = index.record(off)?;
-            record[..4].copy_from_slice(&block.to_le_bytes());
-            if i32at(&record, 8) > 0 {
-                for x in &mut record[12..16] {
-                    *x = u8::try_from(
-                        *map.get((*x as usize).checked_sub(1).context("orbital zero")?)
-                            .context("parent orbital")?,
-                    )?;
-                }
+    pub fn seal(mut self) -> Result<()> {
+        if let Some(out) = self.order.as_mut() {
+            if optional(
+                out.put(&self.offsets)
+                    .and_then(|_| out.put(&(self.offsets.len() as u64).to_le_bytes())),
+            )
+            .is_none()
+            {
+                self.order = None;
             }
-            if let Some(out) = self.order.as_mut() {
-                out.put(&record)?;
-            }
-            off += RECORD;
         }
-        index.src.pin.check()
+        prove(&self.path, self.order)
+    }
+    pub fn inherit(&mut self, block: i32, parent: i32, map: &[i32]) -> Result<()> {
+        let Some(mut index) = self.parent.take() else {
+            return Ok(());
+        };
+        let range = index.columns.partition_point(|x| x.0 < parent)
+            ..index.columns.partition_point(|x| x.0 <= parent);
+        for k in range {
+            let (mut off, end) = index.range(k);
+            while off < end {
+                let mut record = index.record(off)?;
+                record[..4].copy_from_slice(&block.to_le_bytes());
+                if i32at(&record, 8) > 0 {
+                    for x in &mut record[12..16] {
+                        *x = u8::try_from(
+                            *map.get((*x as usize).checked_sub(1).context("orbital zero")?)
+                                .context("parent orbital")?,
+                        )?;
+                        ensure!(*x != 0, "missing inherited orbital");
+                    }
+                }
+                self.push(&record);
+                off += RECORD;
+            }
+        }
+        index.src.pin.check()?;
+        self.parent = Some(index);
+        Ok(())
     }
 }
 // Fixed record: block, column, row (zero starts covered column), a,b,c,d,k,
@@ -128,63 +159,89 @@ impl Producer {
 pub const RECORD: u64 = 28;
 pub struct Index {
     src: Snapshot,
-    ranges: HashMap<i32, (u64, u64)>,
-    pos: u64,
+    columns: Vec<(i32, i32, u64)>,
+    end: u64,
 }
 impl Index {
     fn open(root: &Path, header: &[u8]) -> Result<Self> {
         let key = order_key(header);
-        let src = Snapshot::open(&order_path(root, key), key)?;
-        ensure!(src.len % RECORD == 0, "truncated order index");
-        let mut index = Self {
-            src,
-            ranges: HashMap::new(),
-            pos: 0,
-        };
-        let mut offset = 0;
-        let mut prev = (0, 0, 0);
-        while offset < index.src.len {
-            let rec = index.record(offset)?;
-            let (b, i, j) = (i32at(&rec, 0), i32at(&rec, 4), i32at(&rec, 8));
+        let mut src = Snapshot::open(&order_path(root, key), key)?;
+        src.seek(src.len.checked_sub(8).context("short order table")?)?;
+        let mut bytes = [0; 16];
+        src.read(&mut bytes[..8])?;
+        let len = u64at(&bytes, 0);
+        ensure!(
+            len <= src.len - 8 && len % 16 == 0 && len <= metrics::buffer() as u64 / 4,
+            "bad order extent"
+        );
+        let end = src.len - 8 - len;
+        ensure!(
+            end % RECORD == 0 && (len == 0) == (end == 0),
+            "order length mismatch"
+        );
+        src.seek(end)?;
+        let mut columns = Vec::with_capacity((len / 16) as usize);
+        let mut last = (0, 0, 0);
+        for _ in 0..len / 16 {
+            src.read(&mut bytes)?;
+            let (b, i, off) = (i32at(&bytes, 0), i32at(&bytes, 4), u64at(&bytes, 8));
             ensure!(
                 b > 0
                     && i > 0
-                    && j >= 0
-                    && j <= i
-                    && (b, i, j) >= prev
-                    && ((b, i) == (prev.0, prev.1)) == (j != 0),
+                    && (b, i) > (last.0, last.1)
+                    && off % RECORD == 0
+                    && off < end
+                    && if columns.is_empty() {
+                        off == 0
+                    } else {
+                        off > last.2
+                    },
                 "invalid order coverage"
             );
-            index.ranges.entry(b).or_insert((offset, 0)).1 = offset + RECORD;
-            prev = (b, i, j);
-            offset += RECORD;
+            last = (b, i, off);
+            columns.push(last);
         }
-        Ok(index)
+        Ok(Self { src, columns, end })
+    }
+    fn range(&self, k: usize) -> (u64, u64) {
+        (
+            self.columns[k].2,
+            self.columns.get(k + 1).map_or(self.end, |x| x.2),
+        )
     }
     fn record(&mut self, off: u64) -> Result<[u8; 28]> {
-        let mut data = [0; 28];
-        let at = 80 + off;
-        if self.src.pin.file.stream_position()? != at {
-            self.src.pin.file.seek(SeekFrom::Start(at))?;
-        }
-        self.src.read(&mut data)?;
-        Ok(data)
+        self.src.seek(off)?;
+        let mut bytes = [0; 28];
+        self.src.read(&mut bytes)?;
+        Ok(bytes)
     }
-    fn column(&mut self, b: i32, i: i32) -> Result<Option<Vec<[u8; 28]>>> {
-        let mut v = Vec::new();
-        while self.pos < self.src.len {
-            let x = self.record(self.pos)?;
-            let k = (i32at(&x, 0), i32at(&x, 4));
-            if k > (b, i) {
-                break;
+    fn column(&mut self, b: i32, i: i32, row: &Row) -> Result<Option<Vec<[u8; 28]>>> {
+        let Ok(k) = self.columns.binary_search_by_key(&(b, i), |x| (x.0, x.1)) else {
+            return Ok(None);
+        };
+        let (mut off, end) = self.range(k);
+        let mut data = Vec::new();
+        let mut last = 0;
+        while off < end {
+            let x = self.record(off)?;
+            let j = i32at(&x, 8);
+            ensure!(
+                (i32at(&x, 0), i32at(&x, 4)) == (b, i)
+                    && j >= last
+                    && j <= i
+                    && (data.is_empty() == (j == 0)),
+                "invalid order column"
+            );
+            if j == 0 || row.needs(j) {
+                if data.len() >= metrics::buffer() / 256 {
+                    return Ok(None);
+                }
+                data.push(x);
             }
-            self.pos += RECORD;
-            if k == (b, i) {
-                ensure!(v.len() < 4_000_000, "order column too large");
-                v.push(x);
-            }
+            last = j;
+            off += RECORD;
         }
-        Ok((!v.is_empty()).then_some(v))
+        Ok(Some(data))
     }
 }
 
@@ -193,38 +250,60 @@ struct Checked {
     pin: Pin,
     chunks: Vec<Hash>,
     offset: u64,
-    page: u64,
-    bytes: Vec<u8>,
+    pages: std::collections::VecDeque<(u64, Vec<u8>)>,
+    capacity: usize,
     len: u64,
 }
 impl Checked {
-    fn get(&mut self, n: usize) -> Result<Vec<u8>> {
-        ensure!(
-            n <= 128 * 1024 * 1024 && self.offset <= self.len && n as u64 <= self.len - self.offset,
-            "invalid angular extent"
-        );
-        let mut v = Vec::with_capacity(n);
-        while v.len() < n {
-            let page = self.offset / CHUNK as u64;
-            if self.page != page {
+    fn page(&mut self, page: u64) -> Result<&[u8]> {
+        if self.pages.front().map(|p| p.0) != Some(page) {
+            let item = if let Some(idx) = self.pages.iter().position(|p| p.0 == page) {
+                self.pages.remove(idx).unwrap()
+            } else {
                 let at = page * CHUNK as u64;
-                self.bytes = read(
+                ensure!(at < self.len, "out of range page");
+                if self.pages.len() >= self.capacity {
+                    self.pages.pop_back();
+                }
+                let bytes = read(
                     &mut self.pin.file,
                     at,
                     (self.len - at).min(CHUNK as u64) as usize,
                 )?;
                 ensure!(
-                    digest(&self.bytes) == self.chunks[page as usize],
+                    digest(&bytes) == self.chunks[page as usize],
                     "angular chunk digest mismatch"
                 );
-                self.page = page;
-            }
+                metrics::add(0, bytes.len() as u64);
+                metrics::add(2, 1);
+                (page, bytes)
+            };
+            self.pages.push_front(item);
+        }
+        Ok(&self.pages[0].1)
+    }
+    fn value(&mut self, at: u64) -> Result<f64> {
+        ensure!(
+            at % 8 == 0 && at + 8 <= self.len,
+            "invalid angular value offset"
+        );
+        let p = self.page(at / CHUNK as u64)?;
+        Ok(f64::from_bits(u64at(p, (at % CHUNK as u64) as usize)))
+    }
+    fn get(&mut self, n: usize) -> Result<Vec<u8>> {
+        ensure!(
+            n <= 128 * 1024 * 1024 && self.offset <= self.len && n as u64 <= self.len - self.offset,
+            "invalid angular extent"
+        );
+        let mut result = Vec::with_capacity(n);
+        while result.len() < n {
             let start = (self.offset % CHUNK as u64) as usize;
-            let m = (n - v.len()).min(self.bytes.len() - start);
-            v.extend(&self.bytes[start..start + m]);
+            let page = self.page(self.offset / CHUNK as u64)?;
+            let m = (n - result.len()).min(page.len() - start);
+            result.extend_from_slice(&page[start..start + m]);
             self.offset += m as u64;
         }
-        Ok(v)
+        Ok(result)
     }
     fn padded(&mut self, n: usize) -> Result<Vec<u8>> {
         let mut bytes = self.get(n.next_multiple_of(8))?;
@@ -242,15 +321,17 @@ struct Block {
     ends: Vec<usize>,
     dict: Vec<(i32, i32, usize)>,
     base: usize,
-    pending: std::collections::VecDeque<(usize, i32, i32, f64)>,
+    pending: Vec<(usize, i32, i32, u64)>,
+    windows: Vec<u64>,
+    stop: usize,
+    complete: bool,
+    disabled: bool,
     rows: Vec<i32>,
     tail: u64,
     records: u64,
     expected: u64,
-    found: usize,
 }
 pub struct Angular {
-    next: i32,
     pub id: Hash,
     file: Checked,
     header: Vec<u8>,
@@ -309,8 +390,8 @@ fn inspect(
         chunks,
         len,
         offset: 0,
-        page: u64::MAX,
-        bytes: Vec::new(),
+        pages: Default::default(),
+        capacity: 1,
     };
     ensure!(src.get(184)? == h, "header changed");
     src.offset = len - 24;
@@ -330,7 +411,7 @@ pub fn discover(
     radix: i32,
     root: &Path,
     explicit: bool,
-) -> Result<Option<Angular>> {
+) -> Result<Vec<Angular>> {
     let mut sets = Vec::new();
     let mut seen = Vec::new();
     for dir in roots {
@@ -342,7 +423,7 @@ pub fn discover(
         }
         seen.push(dir.clone());
         let candidate = (|| -> Result<_> {
-            let mut local = None;
+            let mut local = Vec::new();
             let mut common = None;
             let mut id = Sha256::new();
             for k in 0..ranks {
@@ -375,10 +456,11 @@ pub fn discover(
                     common.get_or_insert(shared.clone()) == &shared,
                     "mixed angular generations"
                 );
-                if k == rank {
+                if k == rank || rank < 0 {
+                    let members = if rank < 0 { ranks as usize } else { 1 };
+                    f.capacity = (metrics::buffer() / 8 / CHUNK / members).clamp(1, 16);
                     let index = Index::open(root, &h).ok();
-                    local = Some(Angular {
-                        next: k + 1,
+                    local.push(Angular {
                         id: [0; 32],
                         file: f,
                         header: h,
@@ -389,10 +471,7 @@ pub fn discover(
                     });
                 }
             }
-            Ok((
-                local.context("missing local rank")?,
-                Hash::from(id.finalize()),
-            ))
+            Ok((local, Hash::from(id.finalize())))
         })();
         match candidate {
             Ok((angular, key)) => {
@@ -400,7 +479,7 @@ pub fn discover(
                     "CI angular candidate {} set={} index={}",
                     dir.display(),
                     hex(&key),
-                    angular.index.is_some()
+                    angular.iter().all(|x| x.index.is_some())
                 );
                 sets.push((angular, key));
             }
@@ -409,13 +488,17 @@ pub fn discover(
     }
     if sets.is_empty() {
         ensure!(!explicit, "explicit angular source unavailable");
-        return Ok(None);
+        return Ok(Vec::new());
     }
     ensure!(
         sets.iter().all(|v| v.1 == sets[0].1),
         "ambiguous angular source; select one explicit root"
     );
-    Ok(Some(sets.remove(0).0))
+    let (mut selected, id) = sets.remove(0);
+    for item in &mut selected {
+        item.id = id;
+    }
+    Ok(selected)
 }
 
 impl Angular {
@@ -447,6 +530,14 @@ impl Angular {
             expected: u64at(b, 48),
             ..Default::default()
         };
+        let width = 1usize << (i32at(&self.header, 84) - 100);
+        let nwin = u64at(b, 32).div_ceil(width as u64);
+        if nwin > metrics::buffer() as u64 / 64 || nc * 16 + ng * 32 > metrics::buffer() / 3 {
+            block.disabled = true;
+            self.block = block;
+            eprintln!("CI angular directory exceeds memory budget, direct block {number}");
+            return Ok(());
+        }
         self.file.offset = u64at(b, 56);
         let ends = self.file.padded(4 * (nc + 1))?;
         block.ends = (0..=nc).map(|j| i32at(&ends, 4 * j) as usize).collect();
@@ -484,18 +575,51 @@ impl Angular {
                 previous = label;
             }
         }
-        self.file.offset = u64at(b, 64);
+        // Window offsets are independent of row order. Validate all extents
+        // using only fixed headers before following a mapped column.
+        let width = 1usize << (i32at(&self.header, 84) - 100);
+        let cap = i32at(&self.header, 80) as usize;
+        let mut off = u64at(b, 64);
+        for base in (0..block.ends[nc]).step_by(width) {
+            block.windows.push(off);
+            self.file.offset = off;
+            let head = self.file.get(16)?;
+            let nr = usize::try_from(i32at(&head, 0))?;
+            let count = usize::try_from(i32at(&head, 4))?;
+            let field = i32at(&head, 12).unsigned_abs() as usize;
+            ensure!(
+                nr == width.min(block.ends[nc] - base) && field <= 2 * count,
+                "bad window size"
+            );
+            let chunk = |m: usize| (3 * m).next_multiple_of(8) + 8 * m;
+            off += 16
+                + ((nr * 4).next_multiple_of(8)
+                    + (field * 4).next_multiple_of(8)
+                    + count / cap * chunk(cap)
+                    + chunk(count % cap)) as u64;
+            ensure!(off <= block.tail, "bad window end");
+            block.records += count as u64;
+        }
+        ensure!(
+            off == block.tail && block.records == block.expected,
+            "incomplete angular block"
+        );
+        block.windows.push(off);
         self.block = block;
         Ok(())
     }
-    fn window(&mut self) -> Result<()> {
+    fn window(&mut self, start: usize, end: usize) -> Result<()> {
         let b = &mut self.block;
+        let width = 1usize << (i32at(&self.header, 84) - 100);
+        let wi = start / width;
+        b.base = wi * width;
+        self.file.offset = b.windows[wi];
         let h = self.file.get(16)?;
         let n = i32at(&h, 0) as usize;
         let count = i32at(&h, 4) as usize;
         let groups = i32at(&h, 8) as usize;
         let field = i32at(&h, 12);
-        let width = 1usize << (i32at(&self.header, 84) - 100);
+
         ensure!(
             n > 0
                 && n == width.min(*b.ends.last().unwrap() - b.base)
@@ -504,38 +628,61 @@ impl Angular {
                 && (groups..=groups * 2).contains(&(field.unsigned_abs() as usize)),
             "invalid or oversized window"
         );
-        let rows = self.file.padded(n * 4)?;
-        b.rows = (0..n).map(|i| i32at(&rows, i * 4)).collect();
-        let words = self.file.padded(field.unsigned_abs() as usize * 4)?;
-        let mut words = words
-            .chunks_exact(4)
-            .map(|x| u32::from_le_bytes(x.try_into().unwrap()) as usize);
-        // Keep scalar coverage even when an ordered vector window would
-        // exceed the bounded workspace. No V payload survives this downgrade.
-        if count > 4_194_304 && self.index.is_some() {
-            eprintln!("CI large angular window: retaining scalar coverage only");
-            self.index = None;
+        let limit = metrics::buffer() / 96;
+        let small = count <= limit && n <= limit;
+        let lo = if small { 0 } else { start - b.base };
+        let hi = if small { n } else { (end - b.base).min(n) };
+        if hi - lo > limit {
+            b.complete = false;
+            b.base += lo;
+            b.stop = b.base + hi - lo;
+            return Ok(());
         }
-        let mut terms = Vec::with_capacity(if self.index.is_some() { count } else { 0 });
+        let rows_at = self.file.offset;
+        self.file.offset += 4 * lo as u64;
+        let rows = self.file.get(4 * (hi - lo))?;
+        b.rows = rows.chunks_exact(4).map(|x| i32at(x, 0)).collect();
+        b.stop = b.base + hi;
+        b.base += lo;
+        b.complete = hi - lo <= limit;
+        b.pending.clear();
+        let words_at = rows_at + (n * 4).next_multiple_of(8) as u64;
+        let word_count = field.unsigned_abs() as usize;
+        self.file.offset = words_at + (word_count * 4).next_multiple_of(8) as u64;
+        let mut cursor = 0;
+        let mut words = Vec::new();
+        let mut word = |file: &mut Checked| -> Result<usize> {
+            ensure!(cursor < word_count, "short group directory");
+            if cursor % 16384 == 0 {
+                let pos = file.offset;
+                file.offset = words_at + cursor as u64 * 4;
+                words = file.get(4 * (word_count - cursor).min(16384))?;
+                file.offset = pos;
+            }
+            let w = i32at(&words, (cursor % 16384) * 4) as u32;
+            cursor += 1;
+            Ok(w as usize)
+        };
         let cap = i32at(&self.header, 80) as usize;
         let (mut left, mut prev, mut ng, mut last) = (0, 0, 0, 0);
         let mut group = (0, 0, 0);
         for j in (0..count).step_by(cap) {
             let len = cap.min(count - j);
             let pos = self.file.padded(len * 3)?;
-            let data = self.file.get(len * 8)?;
+            let at = self.file.offset;
+            self.file.offset += len as u64 * 8;
             for k in 0..len {
                 if left == 0 {
-                    let w = words.next().context("short window directory")?;
+                    let w = word(&mut self.file)?;
                     let slot = if field < 0 { w } else { w & 0x1fffff };
                     group = *b.dict.get(slot).context("invalid slot")?;
-                    ensure!(group.2 > prev && slot <= b.found + 1, "invalid group order");
-                    b.found = b.found.max(slot);
+                    ensure!(group.2 > prev, "invalid group order");
+
                     prev = group.2;
                     ng += 1;
                     last = 0;
                     left = if field < 0 || w >> 21 == 0 {
-                        words.next().context("missing extent")?
+                        word(&mut self.file)?
                     } else {
                         w >> 21
                     };
@@ -544,46 +691,75 @@ impl Angular {
                 let p = pos[k * 3] as usize
                     + (pos[k * 3 + 1] as usize) * 256
                     + (pos[k * 3 + 2] as usize) * 65536;
-                let v = f64::from_bits(u64at(&data, k * 8));
-                ensure!(
-                    p < n && p >= last && v.is_finite() && v.abs() > 1e-12,
-                    "invalid angular operand"
-                );
-                if group.0 == 31 || self.index.is_some() {
-                    terms.push((p, group.0, group.1, v));
+                ensure!(p < n && p >= last, "invalid angular position");
+                if p >= lo && p < hi && b.complete {
+                    if b.pending.len() >= limit {
+                        b.complete = false;
+                        b.pending.clear();
+                    } else {
+                        b.pending
+                            .push((p - lo, group.0, group.1, at + 8 * k as u64));
+                    }
                 }
                 left -= 1;
                 last = p;
             }
         }
         ensure!(
-            left == 0 && ng == groups && words.next().is_none() && self.file.offset <= b.tail,
+            left == 0
+                && ng == groups
+                && cursor == word_count
+                && self.file.offset == b.windows[wi + 1],
             "inconsistent window"
         );
-        terms.sort_by_key(|x| x.0);
-        b.pending = terms.into();
-        b.records += count as u64;
+        b.pending.sort_by_key(|x| x.0);
         Ok(())
     }
     pub fn row(&mut self, block: i32, i: i32, n: i32, row: &mut Row) -> Result<()> {
         if self.block.number != block {
             self.begin(block, n)?;
         }
+        if self.block.disabled {
+            return Ok(());
+        }
         let local = ((i - 1) / i32at(&self.header, 92)) as usize;
         let mut values: HashMap<(i32, i32, i32), std::collections::VecDeque<f64>> = HashMap::new();
         let mut previous = 0;
-        for p in self.block.ends[local]..self.block.ends[local + 1] {
-            if p == self.block.base + self.block.rows.len() {
-                self.block.base = p;
-                self.window()?;
+        let end = self.block.ends[local + 1];
+        let mut loaded = 0;
+        for p in self.block.ends[local]..end {
+            if p < self.block.base || p >= self.block.stop {
+                self.window(p, end)?;
             }
-            let b = &mut self.block;
+            let b = &self.block;
+            if !b.complete {
+                row.clear_angular();
+                return Ok(());
+            }
             let position = p - b.base;
             let j = b.rows[position];
             ensure!(j > previous && j <= i, "angular row order");
             previous = j;
-            while b.pending.front().is_some_and(|x| x.0 == position) {
-                let (_, unit, label, v) = b.pending.pop_front().unwrap();
+            let first = b.pending.partition_point(|x| x.0 < position);
+            let group =
+                &b.pending[first..first + b.pending[first..].partition_point(|x| x.0 == position)];
+            if !row.needs(j) {
+                metrics::add(1, group.len() as u64 * 8);
+                continue;
+            }
+            for &(_, unit, label, at) in group {
+                if unit != 31 && self.index.is_none() && (j == i || group.len() != 1) {
+                    metrics::add(1, 8);
+                    continue;
+                }
+                loaded += 1;
+                if loaded > metrics::buffer() / 256 {
+                    row.clear_angular();
+                    return Ok(());
+                }
+                let v = self.file.value(at)?;
+                ensure!(v.is_finite() && v.abs() > 1e-12, "invalid angular operand");
+                metrics::add(3, 1);
                 if unit == 31 {
                     let (a, c) = (label / self.radix, label % self.radix);
                     ensure!(
@@ -604,23 +780,34 @@ impl Angular {
                     );
                 } else if self.index.is_some() {
                     values.entry((j, unit, label)).or_default().push_back(v);
+                } else {
+                    // Only a singleton, identical transition pair can be
+                    // oriented without an index. CI must also prove delta q=2.
+                    let r = self.radix;
+                    let pair = label / (r * r);
+                    let (a, c) = (pair / r, pair % r);
+                    if pair == label % (r * r)
+                        && a > 0
+                        && c > a
+                        && c as u64 <= u64at(&self.header, 128)
+                    {
+                        row.singleton.insert(
+                            j,
+                            Term {
+                                l: [a, a, c, c, unit - 32, 0],
+                                v,
+                            },
+                        );
+                    }
                 }
             }
         }
         ensure!(previous == i, "missing angular diagonal");
-        if local + 2 == self.block.ends.len() {
-            ensure!(
-                self.file.offset == self.block.tail
-                    && self.block.records == self.block.expected
-                    && self.block.found + 1 == self.block.dict.len(),
-                "incomplete angular block"
-            );
-        }
         row.scalar = true;
         let Some(index) = self.index.as_mut() else {
             return Ok(());
         };
-        let Some(records) = index.column(block, i)? else {
+        let Some(records) = index.column(block, i, row)? else {
             return Ok(());
         };
         for rec in records.into_iter().skip(1) {
@@ -661,11 +848,14 @@ impl Angular {
 // A sealed single-J mapping produced with the same ordered core/peel tables.
 // It licenses angular operands only, never the source Hamiltonian.
 pub struct Mapped {
-    map: Vec<i32>,
-    size: i32,
+    pub map: Vec<i32>,
+    orbitals: Vec<i32>,
+    pub source_id: Vec<u8>,
+    pub ranks: i32,
+    pub size: i32,
     source: Vec<Angular>,
     pub id: Hash,
-    current: i32,
+    pub current: i32,
 }
 impl Mapped {
     pub fn open(
@@ -681,21 +871,53 @@ impl Mapped {
         let path = folder.join("ci-map.bin");
         let n = usize::try_from(i32at(target, 76))?;
         let mut f = File::open(&path)?;
+        let len = usize::try_from(f.metadata()?.len())?;
+        let tail = 144 + 4 * n;
         ensure!(
-            f.metadata()?.len() == (144 + 4 * n) as u64,
+            (tail..=tail + 8 + 4 * radix as usize).contains(&len) && len <= metrics::buffer() / 4,
             "map size mismatch"
         );
-        let data = read(&mut f, 0, 144 + 4 * n)?;
+        let data = read(&mut f, 0, len)?;
         let hash = digest(&data);
         ensure!(
             hex(&hash) == std::fs::read_to_string(path.with_extension("sha256"))?.trim()
-                && &data[..8] == b"CI-MAP01"
                 && data[72..136] == target[8..72]
                 && i32at(&data, 140) == n as i32,
             "wrong target map"
         );
+        let nw = i32at(target, 80);
+        let mut orbitals = vec![0];
+        let mut ranks = ranks;
+        if &data[..8] == b"CI-MAP02" {
+            ensure!(len >= tail + 8, "short shell map");
+            ranks = i32at(&data, tail);
+            let old = i32at(&data, tail + 4);
+            ensure!(
+                (1..=nw).contains(&old) && len == tail + 8 + 4 * old as usize,
+                "orbital count mismatch"
+            );
+            for x in (tail + 8..len).step_by(4) {
+                let j = i32at(&data, x);
+                ensure!(
+                    j > *orbitals.last().unwrap() && j <= nw,
+                    "orbital order mismatch"
+                );
+                orbitals.push(j);
+            }
+        } else {
+            ensure!(
+                &data[..8] == b"CI-MAP01" && len == tail,
+                "unknown map version"
+            );
+            orbitals.extend(1..=nw);
+        }
         let size = i32at(&data, 136);
-        ensure!(size > 0, "invalid source size");
+        ensure!(
+            size > 0
+                && (1..=size).contains(&ranks)
+                && ranks as usize <= metrics::buffer() / (2 * CHUNK),
+            "source map exceeds available workspace"
+        );
         let mut map = vec![0];
         let mut seen = std::collections::HashSet::new();
         for k in 0..n {
@@ -706,27 +928,23 @@ impl Mapped {
             );
             map.push(j);
         }
-        let mut source = Vec::new();
+        let source = discover(roots, name, -1, ranks, &data[8..72], radix, root, true)?;
         let mut id = Sha256::new();
         id.update(hash);
-        for rank in 0..ranks {
-            let a = discover(roots, name, rank, ranks, &data[8..72], radix, root, true)?
-                .context("missing angular source")?;
+        for a in &source {
             ensure!(
                 a.table.len() == 88
                     && u64at(&a.table, 8) == size as u64
-                    && u64at(&a.header, 128) == i32at(target, 80) as u64,
+                    && u64at(&a.header, 128) + 1 == orbitals.len() as u64,
                 "source shape mismatch"
             );
-            if let Some(first) = source.first() {
-                let first: &Angular = first;
-                ensure!(first.id == a.id, "generation changed");
-            }
             id.update(a.id);
-            source.push(a);
         }
         Ok(Self {
             map,
+            orbitals,
+            source_id: data[8..72].to_vec(),
+            ranks,
             size,
             source,
             current: 0,
@@ -738,6 +956,9 @@ impl Mapped {
             source.check()?;
         }
         Ok(())
+    }
+    pub fn identical_shells(&self, nw: i32) -> bool {
+        self.orbitals.iter().copied().eq(0..=nw)
     }
     pub fn column(&self, ket: i32) -> Option<i32> {
         let old = self.map[ket as usize];
@@ -751,20 +972,17 @@ impl Mapped {
         }
         let r = (old as usize - 1) % self.source.len();
         let src = &mut self.source[r];
-        if src.next > old {
-            src.block = Block::default();
-            src.next = r as i32 + 1;
-            if let Some(index) = src.index.as_mut() {
-                index.pos = 0;
+        src.row(1, old, self.size, row)?;
+        for t in row
+            .t
+            .values_mut()
+            .chain(row.v.values_mut().flatten())
+            .chain(row.singleton.values_mut())
+        {
+            for x in &mut t.l[..4] {
+                *x = *self.orbitals.get(*x as usize).context("unbound orbital")?;
             }
         }
-        // Rewind on a reversed traversal, never transpose a CSF pair.
-        while src.next < old {
-            src.row(1, src.next, self.size, &mut Row::default())?;
-            src.next += i32at(&src.header, 92);
-        }
-        src.row(1, old, self.size, row)?;
-        src.next += i32at(&src.header, 92);
         Ok(())
     }
 }

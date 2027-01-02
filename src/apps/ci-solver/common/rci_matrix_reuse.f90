@@ -341,6 +341,15 @@ contains
             taken=.false.
         end if
         if (.not. taken) return
+        if (cache%next_entry>size(cache%entries)) then
+            cache%next_entry=size(cache%entries)+2
+            taken=.false.
+            return
+        end if
+        if (cache%entries(cache%next_entry)%column<column) then
+            taken=.false.
+            return
+        end if
         cache%reused = cache%reused+1
         if (cache%entries(cache%next_entry)%column == column) then
             count = count+1

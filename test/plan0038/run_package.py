@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,6 +80,21 @@ def run(cmd: list[str], log: Path) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="extended regression, contracts and both isolated Davidson branches",
+    )
+    parser.add_argument(
+        "--workflows-root",
+        type=Path,
+        help="optional local checkout for the archive fixture",
+    )
+    parser.add_argument(
+        "--davidson",
+        choices=("memory", "disk"),
+        help="isolated 53-CSF solver branch build and regression",
+    )
     parser.add_argument("--build-only", action="store_true")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument(
@@ -102,6 +119,64 @@ def main() -> None:
         default=Path(os.getenv("RCSFS_TEST_CLI", ROOT / "lib/rcsfs")),
     )
     args, other = parser.parse_known_args()
+    if args.full:
+        if (
+            args.davidson
+            or args.build_only
+            or args.retry_lbl
+            or args.contracts
+            or any(
+                x.split("=")[0]
+                in {"--input", "--target-nucleus", "--cases", "--extended"}
+                for x in other
+            )
+        ):
+            parser.error("--full selects the built-in regression suites")
+        common = [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "--jobs",
+            str(args.jobs),
+            "--work",
+            str(args.work),
+            "--reader",
+            str(args.reader),
+            "--rcsfs",
+            str(args.rcsfs),
+            *other,
+        ]
+        if args.no_build:
+            common.append("--no-build")
+        main_args = ["--extended", "--contracts"]
+        if args.workflows_root:
+            main_args.extend(["--workflows-root", str(args.workflows_root)])
+        results = {}
+        args.work.mkdir(parents=True, exist_ok=True)
+        report = args.work / f"full-{time.time_ns()}.json"
+        for name, flags in (
+            ("main", main_args),
+            ("memory", ["--davidson", "memory"]),
+            ("disk", ["--davidson", "disk"]),
+        ):
+            print("Starting", name, flush=True)
+            results[name] = subprocess.run([*common, *flags], check=False).returncode
+            report.write_text(json.dumps(results, indent=2))
+        print("Exit codes:", report, flush=True)
+        raise SystemExit(int(any(results.values())))
+    if args.workflows_root:
+        other.extend(["--workflows-root", str(args.workflows_root)])
+
+    if args.davidson and (
+        args.retry_lbl
+        or args.contracts
+        or any(x.split("=")[0] in {"--input", "--extended", "--cases"} for x in other)
+    ):
+        parser.error("--davidson selects its own fixture and build")
+    if any(
+        x.split("=")[0] in {"--solver-branch", "--bin", "--output", "--reference"}
+        for x in other
+    ):
+        parser.error("reserved internal option")
     if args.jobs <= 0 or args.build_only and args.no_build:
         parser.error("choose a positive build parallelism and one build mode")
     if args.retry_lbl and (args.build_only or args.no_build or args.contracts or other):
@@ -114,6 +189,10 @@ def main() -> None:
             if hashlib.file_digest(f, "sha256").hexdigest() != sha:
                 raise SystemExit(f"Package checksum mismatch: {name}")
     work = args.work.resolve()
+    suite = SUITE
+    if args.davidson:
+        work = work / ("davidson-" + args.davidson)
+        suite = work / "suite"
     build = work / "build"
     work.mkdir(parents=True, exist_ok=True)
     folder = work / (time.strftime("%Y%m%d-%H%M%S") + "-" + str(os.getpid()))
@@ -165,11 +244,37 @@ def main() -> None:
                 folder / "contracts-lbl.log",
             )
         )
+    if args.davidson and not args.no_build:
+        # Change dispatch constants only in the private branch fixture.
+        shutil.copytree(SUITE, suite, dirs_exist_ok=True)
+
+        def substitute(path: Path, old: str, new: str) -> None:
+            text = path.read_text()
+            if text.count(old) != 1:
+                raise ValueError(f"unexpected branch fixture in {path}")
+            path.write_text(text.replace(old, new))
+
+        for option in ("direct_diagonalization_limit", "initial_submatrix_order"):
+            substitute(
+                suite / "src/lib/core/solver_dimensions.f90",
+                option + " = 2000",
+                option + " = 40",
+            )
+        if args.davidson == "disk":
+            for layout in ("serial", "mpi"):
+                substitute(
+                    suite
+                    / "src/apps/ci-solver"
+                    / layout
+                    / "solve_hamiltonian_blocks.f90",
+                    "limit=268435456",
+                    "limit=1",
+                )
     if not args.no_build:
         config = [
             "cmake",
             "-S",
-            str(SUITE),
+            str(suite),
             "-B",
             str(build),
             "-DCMAKE_BUILD_TYPE=Release",
@@ -185,6 +290,8 @@ def main() -> None:
             f"-DRCSFS_TEST_CLI={rcsfs}",
         ]
         targets = APP_TARGETS + [app + "_mpi" for app in APP_TARGETS] + EXTRA + PROBES
+        if args.davidson:
+            targets = ["ci-solver", "ci-solver_mpi"]
         if run(config, folder / "configure.log") or run(
             [
                 "cmake",
@@ -198,10 +305,16 @@ def main() -> None:
             folder / "build.log",
         ):
             raise SystemExit(f"Build failed with reader {reader}. See {folder}")
-    if (args.contracts or not args.no_build) and not os.access(lbl_diagnostic, os.X_OK):
+    if (
+        not args.davidson
+        and (args.contracts or not args.no_build)
+        and not os.access(lbl_diagnostic, os.X_OK)
+    ):
         raise SystemExit(f"Missing {lbl_diagnostic}. Rebuild before running contracts.")
     if args.build_only:
         return
+    if args.davidson:
+        other.extend(["--solver-branch", args.davidson, "--cases", "53"])
     status = run(
         [
             sys.executable,
@@ -217,6 +330,28 @@ def main() -> None:
         folder / "run.log",
     )
     if args.contracts:
+        # A missing fixture must not turn a smaller CTest selection into a pass.
+        expression = "^(" + "|".join(CONTRACTS) + ")$"
+        listing = subprocess.run(
+            [
+                "ctest",
+                "--test-dir",
+                str(build),
+                "--show-only=json-v1",
+                "-R",
+                expression,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        (folder / "contracts.json").write_text(listing.stdout)
+        names = {item["name"] for item in json.loads(listing.stdout)["tests"]}
+        if len(names) != 20 or not all(
+            any(re.fullmatch(pattern, name) for name in names) for pattern in CONTRACTS
+        ):
+            print("Incomplete contract suite", sorted(names), file=sys.stderr)
+            status = 1
         status = (
             run(
                 [
