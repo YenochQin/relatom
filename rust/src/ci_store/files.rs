@@ -232,6 +232,9 @@ impl Sink {
     pub fn matches(&self, k: Hash) -> bool {
         self.key == k
     }
+    pub fn payload_size(&self) -> u64 {
+        self.written - HEAD
+    }
     pub fn remaining(&self) -> u64 {
         self.limit - self.written
     }

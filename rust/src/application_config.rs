@@ -473,29 +473,27 @@ impl Fields<'_> {
                 "save_matrix_source: incompatible with zero_first"
             );
             if !zf {
-                let matrix = self.text("reuse_matrix", "")?;
+                self.text("reuse_matrix", "")?;
                 let mapping = self.text("angular_map", "")?;
-                ensure!(
-                    mapping.is_empty() || matrix.is_empty(),
-                    "angular_map and reuse_matrix are mutually exclusive"
-                );
                 let source = self.choice("angular_source", "auto", &["auto", "off", "explicit"])?;
-                ensure!(
-                    source != "off" || mapping.is_empty(),
-                    "angular_map requires angular_source"
-                );
                 if source == "explicit" {
                     self.required("angular_source_path")?;
                     self.text("angular_source_path", "")?;
                 }
                 let policy = self.choice("shared_cache", "read", &["off", "read", "read_write"])?;
-                if policy != "off" {
+                let operands = if policy != "off" {
                     self.choice(
                         "shared_cache_parts",
                         "pairs",
                         &["pairs", "radial", "angular", "all"],
-                    )?;
-                }
+                    )? != "radial"
+                } else {
+                    false
+                };
+                ensure!(
+                    mapping.is_empty() || source != "off" || operands,
+                    "angular_map needs an angular source or directed CI operands"
+                );
                 if policy != "off" || source != "off" {
                     self.text("shared_cache_root", "")?;
                 }

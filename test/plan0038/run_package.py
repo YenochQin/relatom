@@ -84,9 +84,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument(
+        "--a11", action="store_true", help="only the single-J multi-source regression"
+    )
+    parser.add_argument(
         "--full",
         action="store_true",
-        help="extended regression, contracts and both isolated Davidson branches",
+        help="extended regression, A11, contracts and both isolated Davidson branches",
     )
     parser.add_argument(
         "--workflows-root",
@@ -122,6 +125,17 @@ def main() -> None:
         default=Path(os.getenv("RCSFS_TEST_CLI", ROOT / "lib/rcsfs")),
     )
     args, other = parser.parse_known_args()
+    if args.a11 and (
+        args.full
+        or args.davidson
+        or args.retry_lbl
+        or args.workflows_root
+        or any(
+            x.split("=")[0] in {"--input", "--cases", "--extended", "--target-nucleus"}
+            for x in other
+        )
+    ):
+        parser.error("--a11 uses its own single-J fixtures")
     if args.full:
         if (
             args.davidson
@@ -158,6 +172,7 @@ def main() -> None:
         report = args.work / f"full-{time.time_ns()}.json"
         for name, flags in (
             ("main", main_args),
+            ("a11", ["--a11", "--no-build"]),
             ("memory", ["--davidson", "memory"]),
             ("disk", ["--davidson", "disk"]),
         ):
@@ -321,7 +336,11 @@ def main() -> None:
     status = run(
         [
             sys.executable,
-            str(SUITE / "test/plan0038/accept_reuse.py"),
+            str(
+                SUITE
+                / "test/plan0038"
+                / ("accept_a11.py" if args.a11 else "accept_reuse.py")
+            ),
             "--bin",
             str(build / "bin"),
             "--reference",

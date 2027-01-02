@@ -1,7 +1,7 @@
 ! Read the common principal submatrix of a completed full fixed-orbital RCI calculation.
 module rci_matrix_reuse
     use angular_screening, only: hamiltonian_element_cutoff, ci_identity
-    use application_config, only: cfg_text, cfg_flag
+    use application_config, only: cfg_text, cfg_flag, config_error
     use input_error_handling, only: fail_file_io
     use binary_stream_writer, only: stream_writer, require_stream
     use iso_c_binding, only: c_null_char
@@ -20,6 +20,15 @@ module rci_matrix_reuse
     public :: read_matrix_reuse_options, resolve_matrix_reuse_directory, bind_matrix_run, seal_matrix_source, save_matrix_source
     public :: open_reuse_block, load_reuse_row, take_reused_element, finish_reuse_block, reuse_block
     public :: record_reuse_self_energy, copy_proven_prefix
+    public :: prepare_ranges, covered_until, merge_span, directed_ranges
+
+    ! The first zero or source index above the source bra ends a proven
+    ! target interval. Zero at an internal node means it contains a hole.
+    type :: directed_ranges
+        integer(int32), allocatable :: maxima(:),gap_end(:)
+        integer(int64) :: width=0
+        logical :: attempted=.false.
+    end type
 
     type :: matrix_entry
         integer(int32) :: column
@@ -27,7 +36,10 @@ module rci_matrix_reuse
     end type
 
     type :: reuse_block
-        logical :: report = .false.
+        logical :: report = .false.,pairwise=.false.,trace=.false.
+        type(directed_ranges) :: matrix_ranges, pair_ranges
+        integer(int64) :: visits=0,spans=0,from_pairs=0,mapped_hits=0,flipped=0
+        integer(int64) :: direct=0,covered_zeros=0,retries=0,diagonal=0
         integer :: unit = -1, next_entry = 1
         integer(int64) :: data_position = 1, reused = 0, calculated = 0
         integer(int32), allocatable :: source_row(:)
@@ -159,6 +171,15 @@ contains
         logical :: valid
         character(24) :: number
         character(:), allocatable :: path, reason
+        character(16) :: traversal
+        integer :: status
+        call get_environment_variable("RELATOM_CI_TRAVERSAL",traversal,status=status)
+        if (status/=1) then
+            if (status/=0.or.(traversal/="pairwise".and.traversal/="sparse")) &
+                call config_error("RELATOM_CI_TRAVERSAL","expected sparse or pairwise")
+            cache%pairwise=traversal=="pairwise"
+            cache%trace=.true.
+        end if
         if (.not. allocated(directory)) return
         cache%report = len(directory) /= 0
         if (eligible .and. correction_flags /= 0) then
@@ -303,30 +324,127 @@ contains
         if (.not. loaded) write(error_unit,'(a,i0)') "Invalid RCI submatrix row; recomputing row ",row
     end function
 
+    ! One linear directory per validated map, independent of the number of
+    ! pairs. A denied allocation just selects the checked scalar path.
+    subroutine prepare_ranges(tree,mapping,ranks,slot,shared)
+        use memory_settings, only: growth_room
+        use ci_cache_io, only: ci_range_space
+        type(directed_ranges),intent(inout)::tree
+        integer(int32),intent(in)::mapping(:)
+        integer,intent(in)::ranks,slot
+        logical,intent(in)::shared
+        integer(int64)::width,node,bytes,room
+        integer::status
+        if (tree%attempted) return
+        tree%attempted=.true.
+        width=1
+        do while(width<size(mapping,kind=int64))
+            width=width*2
+        end do
+        bytes=8*width
+        if (slot==1.and.shared) bytes=bytes+4*size(mapping,kind=int64)
+        if (shared) then
+            if (ci_range_space(slot,bytes)==0) return
+        else
+            room=growth_room(pressure=.true.,shared_ranks=ranks)
+            if (bytes>min(room/8,268435456_int64)) return
+        end if
+        allocate(tree%maxima(2*width-1),stat=status)
+        if (status/=0) return
+        ! A secondary source can jump only within a continuous hole in
+        ! the primary matrix, without swallowing the next primary entry.
+        if (slot==1.and.shared) then
+            allocate(tree%gap_end(size(mapping)),stat=status)
+            if (status==0) then
+                do node=size(mapping,kind=int64),1,-1
+                    tree%gap_end(node)=int(node)
+                    if (mapping(node)/=0.or.node==size(mapping,kind=int64)) cycle
+                    if (mapping(node+1)==0) tree%gap_end(node)=tree%gap_end(node+1)
+                end do
+            end if
+        end if
+        tree%width=width
+        tree%maxima=0
+        tree%maxima(width:width+size(mapping)-1)=mapping
+        do node=width-1,1,-1
+            if (min(tree%maxima(2*node),tree%maxima(2*node+1))>0) &
+                tree%maxima(node)=max(tree%maxima(2*node),tree%maxima(2*node+1))
+        end do
+    end subroutine
+
+    ! Query a maximal run in O(log n), including reordered rows whose
+    ! individual directions are all valid. Never transpose a missing value.
+    integer function covered_until(tree,mapping,first,bra) result(last)
+        type(directed_ranges),intent(in)::tree
+        integer(int32),intent(in)::mapping(:)
+        integer,intent(in)::first,bra
+        integer(int64)::node
+        integer::source
+        source=mapping(bra)
+        last=first-1
+        if (mapping(first)==0.or.mapping(first)>source) return
+        last=first
+        if (.not.allocated(tree%maxima)) return
+        last=bra
+        node=tree%width+first-1
+        do
+            do while(mod(node,2_int64)==0)
+                node=node/2
+            end do
+            if (tree%maxima(node)==0.or.tree%maxima(node)>source) then
+                do while(node<tree%width)
+                    node=2*node
+                    if (tree%maxima(node)>0.and.tree%maxima(node)<=source) node=node+1
+                end do
+                last=int(min(int(bra,int64),node-tree%width))
+                return
+            end if
+            node=node+1
+            if (iand(node,node-1)==0) exit
+        end do
+    end function
+
+    subroutine merge_span(cache,first,last,count,partners,values)
+        type(reuse_block),intent(inout)::cache
+        integer,intent(in)::first,last
+        integer,intent(inout)::count,partners(:)
+        real(real64),intent(inout)::values(:)
+        integer::i,initial
+        initial=count
+        do i=cache%next_entry,size(cache%entries)
+            if (cache%entries(i)%column>last) exit
+            if (cache%entries(i)%column<first) then
+                ! Leave the cursor in the rejected state for row rollback.
+                cache%next_entry=size(cache%entries)+2
+                return
+            end if
+            count=count+1
+            partners(count)=cache%entries(i)%column
+            values(count)=cache%entries(i)%value
+        end do
+        cache%next_entry=i
+        cache%reused=cache%reused+(last-first+1)
+        cache%skipped=cache%skipped+(last-first+1)
+        cache%merged=cache%merged+(count-initial)
+        cache%spans=cache%spans+1
+    end subroutine
+
     ! A validated row and a monotone prefix prove coverage including screened zeros.
     subroutine copy_proven_prefix(cache,limit,count,partners,values)
         type(reuse_block), intent(inout) :: cache
         integer, intent(out) :: limit,count
         integer, intent(inout) :: partners(:)
         real(real64), intent(inout) :: values(:)
-        integer :: i
         limit=min(cache%prefix,cache%row)
+        if (limit<cache%row.and.allocated(cache%matrix_ranges%maxima)) &
+            limit=covered_until(cache%matrix_ranges,cache%source_row,1,cache%row)
         count=0
         if (limit==0) return
         if (cache%source_row(limit)>cache%source_row(cache%row)) then
             limit=0
             return
         end if
-        do i=1,size(cache%entries)
-            if (cache%entries(i)%column>limit) exit
-            partners(i)=cache%entries(i)%column
-            values(i)=cache%entries(i)%value
-            count=i
-        end do
-        cache%next_entry=count+1
-        cache%reused=cache%reused+limit
-        cache%skipped=cache%skipped+limit
-        cache%merged=cache%merged+count
+        call merge_span(cache,1,limit,count,partners,values)
     end subroutine
 
     ! A validated sparse row omits screened common pairs. Merge stored entries in target column order.
@@ -364,6 +482,14 @@ contains
         type(reuse_block), intent(inout) :: cache
         integer, intent(in) :: index, rank
         if (cache%unit /= -1) close(cache%unit)
+        if (cache%trace) then
+            write(error_unit,'(*(g0))') "CI_A11 block=",index," rank=",rank," pairwise=",cache%pairwise, &
+                " visits=",cache%visits," spans=",cache%spans," matrix=",cache%reused," merged=",cache%merged, &
+                " pairs=",cache%from_pairs," mapped=",cache%mapped_hits," zeros=",cache%covered_zeros, &
+                " flipped=",cache%flipped," matrix_flipped=",cache%reversed," direct=",cache%direct, &
+                " diagonal=",cache%diagonal," retries=",cache%retries
+        end if
+        if (cache%mapped_hits>0) write(error_unit,'(*(g0))') "CI mapped invariant rank=",rank," hits=",cache%mapped_hits
         if (cache%report) write(error_unit,'(a,5(1x,i0))') "CI_PREFIX block/rank/skipped/merged/reversed", &
             index,rank,cache%skipped,cache%merged,cache%reversed
         if (cache%report) call report_pair_counts("RCI", index, rank, cache%reused, "computed_pairs", cache%calculated)

@@ -13,7 +13,7 @@ module ci_cache_io
     character(:), allocatable :: startup
     public :: ci_cache_pressure,ci_release_block
     public :: ci_catalog_identity,ci_discard_catalog
-    public :: ci_batch_commit,ci_stage,ci_mapped_pair
+    public :: ci_batch_commit,ci_stage,ci_range_space
     interface
         subroutine ci_order_bytes(offset,bytes,n) bind(c)
             import c_int64_t,c_int8_t
@@ -57,17 +57,17 @@ module ci_cache_io
             integer(c_int),intent(in):: n(*),kappa(*)
             integer(c_int64_t),value::room,matrix_bytes,result_bytes
         end function
-        integer(c_int) function ci_store_row(block,bra,n,prefix,shells,p,count) bind(c)
+        integer(c_int) function ci_store_row(block,bra,n,prefix,shells,matrix,extent,p,count,map) bind(c)
             import c_int,c_ptr
-            integer(c_int),intent(in)::shells(*)
-            integer(c_int), value :: block,bra,n,prefix
-            type(c_ptr), intent(out) :: p
+            integer(c_int),intent(in)::shells(*),matrix(*)
+            integer(c_int), value :: block,bra,n,prefix,extent
+            type(c_ptr), intent(out) :: p,map
             integer(c_int), intent(out) :: count
         end function
-        integer(c_int) function ci_mapped_pair(ket,v) bind(c)
-            import c_int,c_double
-            integer(c_int),value::ket
-            real(c_double),intent(out)::v
+        integer(c_int) function ci_range_space(slot,bytes) bind(c)
+            import c_int,c_int64_t
+            integer(c_int),value::slot
+            integer(c_int64_t),value::bytes
         end function
         integer(c_int) function ci_store_get(kind,ket,p) bind(c)
             import c_int,c_ptr

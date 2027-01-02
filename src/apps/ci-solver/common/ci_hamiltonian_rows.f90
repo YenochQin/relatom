@@ -6,7 +6,8 @@ module ci_hamiltonian_rows
     use ci_assembly_counts, only: capture_counts, count_sum, channels, ci_row_counts
     use ci_shared
     use ci_row_output, only: measure_rows
-    use rci_matrix_reuse, only: reuse_block, load_reuse_row, take_reused_element, copy_proven_prefix
+    use rci_matrix_reuse, only: reuse_block, load_reuse_row, take_reused_element, copy_proven_prefix, &
+        prepare_ranges, covered_until, merge_span
     use hamiltonian_correction_flags, only: include_normal_mass_shift, estimate_self_energy, include_specific_mass_shift, &
         include_transverse_interaction, include_vacuum_polarization
     use first_order_csf_cutoffs, only: use_first_order_csf_perturbation
@@ -327,70 +328,116 @@ contains
         real(real64), intent(inout) :: shift
         integer, intent(out) :: entries
         type(cached_action),pointer :: actions(:)
-        integer :: ket,prefix,cursor,limit
-        integer(int64) :: next,prior(6),term_counts(4)
+        integer,pointer :: pair_map(:)
+        integer :: ket,prefix,cursor,limit,last,event,through,primary_end
+        integer(int64) :: next,prior(6),term_counts(4),before(9)
         logical :: dependent
-        logical :: available,diagonal_reused,kept
+        logical :: available,diagonal_reused,kept,eligible
         real(real64) :: element
 
         term_counts=[state%nt,state%nv,state%nb,state%ncore]
+        before=[cache%visits,cache%spans,cache%from_pairs,cache%mapped_hits,cache%flipped,cache%direct, &
+            cache%covered_zeros,cache%diagonal,direct_pairs]
         prior=[cache%reused,cache%calculated,cache%merged,cache%skipped,cache%reversed,skipped_pairs]
         if (measure_rows) state%counts = ci_row_counts()
         entries = 0
         diagonal_reused = .false.
         available = load_reuse_row(cache,bra)
         prefix=0
-        if (available) call copy_proven_prefix(cache,prefix,entries,matrix_partner_indices,hamiltonian_values)
-        call open_shared_row(state%number,bra,csf_count,prefix,actions)
+        if (available.and..not.cache%pairwise) then
+            if (cache%prefix<csf_count) call prepare_ranges(cache%matrix_ranges,cache%source_row,state%ranks,1,shared_rows)
+            call copy_proven_prefix(cache,prefix,entries,matrix_partner_indices,hamiltonian_values)
+            call open_shared_row(state%number,bra,csf_count,prefix,actions,pair_map,cache%source_row)
+        else
+            call open_shared_row(state%number,bra,csf_count,prefix,actions,pair_map)
+        end if
+        if (associated(pair_map).and.associated(actions).and..not.cache%pairwise) &
+            call prepare_ranges(cache%pair_ranges,pair_map,state%ranks,2,.true.)
         diagonal_reused=prefix==bra
         do
             cursor=1
             limit=0
-            if (read_pairs) limit=size(actions)
+            if (associated(actions)) limit=size(actions)
             next=int(prefix,int64)+1
+            through=prefix
             do while(next<=bra)
                 ket=int(next)
-                if (read_pairs) then
-                    do while (cursor<=limit)
-                        if (abs(actions(cursor)%column)>=ket) exit
-                        cursor=cursor+1
-                    end do
-                    if (cursor>limit) error stop "CI invariant cursor exhausted"
-                    ! A missing column inside proven coverage is a screened zero.
-                    if (.not.available) then
-                        skipped_pairs=skipped_pairs+abs(actions(cursor)%column)-int(ket,int64)
-                        ket=abs(actions(cursor)%column)
+                if (use_first_order_csf_perturbation.and.ket>cutoff.and.ket/=bra) then
+                    next=next+1
+                    cycle
+                end if
+                ! Merge only directed matrix spans. The cursor consumes all
+                ! stored entries in the span, including its diagonal if present.
+                if (available.and..not.cache%pairwise.and.allocated(cache%matrix_ranges%maxima)) then
+                    last=covered_until(cache%matrix_ranges,cache%source_row,ket,bra)
+                    if (last>=ket) then
+                        call merge_span(cache,ket,last,entries,matrix_partner_indices,hamiltonian_values)
+                        diagonal_reused=last==bra
+                        next=int(last,int64)+1
+                        cycle
                     end if
                 end if
                 next=int(ket,int64)+1
-                if (use_first_order_csf_perturbation .and. ket>cutoff .and. ket/=bra) cycle
+                if (cache%trace) cache%visits=cache%visits+1
                 if (available) then
+                    if (cache%trace.and.cache%source_row(ket)>cache%source_row(bra)) cache%flipped=cache%flipped+1
                     if (take_reused_element(cache,ket,entries,matrix_partner_indices,hamiltonian_values)) then
-                        if (ket==bra) diagonal_reused = .true.
+                        if (ket==bra) diagonal_reused=.true.
                         cycle
+                    end if
+                else if (associated(pair_map).and.cache%trace) then
+                    if (pair_map(ket)>pair_map(bra)) cache%flipped=cache%flipped+1
+                end if
+                if (limit>0) then
+                    eligible=.true.
+                    if (associated(pair_map)) then
+                        eligible=pair_map(ket)>0.and.pair_map(ket)<=pair_map(bra)
+                    end if
+                    if (eligible) then
+                        do while (cursor<=limit)
+                            if (abs(actions(cursor)%column)>=ket) exit
+                            cursor=cursor+1
+                        end do
+                        if (cursor>limit) error stop "CI invariant cursor exhausted"
+                        event=abs(actions(cursor)%column)
+                        primary_end=bra
+                        if (available) then
+                            primary_end=ket
+                            if (allocated(cache%matrix_ranges%gap_end)) primary_end=cache%matrix_ranges%gap_end(ket)
+                        end if
+                        if (.not.cache%pairwise.and.event>ket.and.primary_end>ket) then
+                            if (through<ket) then
+                                through=bra
+                                if (associated(pair_map)) through=covered_until(cache%pair_ranges,pair_map,ket,bra)
+                            end if
+                            ! A source gap proves zero only up to the next
+                            ! new or reversed target column, never across it.
+                            last=min(event-1,through,primary_end)
+                            skipped_pairs=skipped_pairs+(last-ket+1)
+                            cache%covered_zeros=cache%covered_zeros+(last-ket+1)
+                            cache%from_pairs=cache%from_pairs+(last-ket+1)
+                            if (associated(pair_map)) cache%mapped_hits=cache%mapped_hits+(last-ket+1)
+                            next=int(last,int64)+1
+                            cycle
+                        end if
+                        if (actions(cursor)%column/=-ket) then
+                            if (actions(cursor)%column==ket) then
+                                entries=entries+1
+                                matrix_partner_indices(entries)=ket
+                                hamiltonian_values(entries)=actions(cursor)%value
+                            else
+                                cache%covered_zeros=cache%covered_zeros+1
+                            end if
+                            skipped_pairs=skipped_pairs+1
+                            cache%from_pairs=cache%from_pairs+1
+                            if (associated(pair_map)) cache%mapped_hits=cache%mapped_hits+1
+                            cycle
+                        end if
                     end if
                 end if
-                if (read_pairs) then
-                    if (actions(cursor)%column/=-ket) then
-                        if (actions(cursor)%column==ket) then
-                            entries=entries+1
-                            matrix_partner_indices(entries)=ket
-                            hamiltonian_values(entries)=actions(cursor)%value
-                        end if
-                        skipped_pairs=skipped_pairs+1
-                        cycle
-                    end if
-                end if
-                if (btest(source_mode,6).and.ket<bra) then
-                    if (ci_mapped_pair(ket,element)==1) then
-                        if (abs(element)>hamiltonian_element_cutoff) then
-                            entries=entries+1
-                            matrix_partner_indices(entries)=ket
-                            hamiltonian_values(entries)=element
-                        end if
-                        skipped_pairs=skipped_pairs+1
-                        cycle
-                    end if
+                if (cache%trace) then
+                    cache%direct=cache%direct+1
+                    if (ket==bra) cache%diagonal=cache%diagonal+1
                 end if
                 direct_pairs=direct_pairs+1
                 if (cache%report) cache%calculated = cache%calculated+1
@@ -422,6 +469,17 @@ contains
             cache%skipped=prior(4)
             cache%reversed=prior(5)
             skipped_pairs=prior(6)
+            cache%visits=before(1)
+            cache%spans=before(2)
+            cache%from_pairs=before(3)
+            cache%mapped_hits=before(4)
+            cache%flipped=before(5)
+            cache%direct=before(6)
+            cache%covered_zeros=before(7)
+            cache%diagonal=before(8)
+            direct_pairs=before(9)
+            cache%retries=cache%retries+1
+            nullify(actions,pair_map)
             state%nt=term_counts(1)
             state%nv=term_counts(2)
             state%nb=term_counts(3)

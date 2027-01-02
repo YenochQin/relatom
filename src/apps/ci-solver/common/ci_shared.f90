@@ -8,7 +8,7 @@ module ci_shared
     use input_error_handling, only: fail_file_io
     implicit none (type,external)
     private
-    public :: ci_mapped_pair, suppress_shared_terms
+    public :: suppress_shared_terms
     public :: discard_catalog,refresh_workspace
     public :: start_shared, validate_shared, publish_shared, open_shared_row, fetch_terms
     public :: ci_store_term, ci_store_pair, ci_store_end_row
@@ -20,7 +20,7 @@ module ci_shared
         real(c_double) :: value
         integer(c_int) :: column,pad
     end type
-    logical, public, protected :: shared_rows=.false., read_pairs=.false.,write_pairs=.false., &
+    logical, public, protected :: shared_rows=.false., write_pairs=.false., &
         read_terms=.false.,write_terms=.false., radial_cache=.false., indexed_column=.false., import_scalar=.false.
     integer, public, protected :: source_mode=0
     logical:: suppressed=.false.
@@ -87,7 +87,7 @@ contains
         parts=cfg_text("shared_cache_parts","pairs")
         limit=cache_budget()
         mapping=cfg_text("angular_map")
-        if (len(mapping)==0) mapping=cfg_text("reuse_matrix")
+        if (len(mapping)==0.and.source/="off") mapping=cfg_text("reuse_matrix")
         ! A row assembled from a different matrix cannot certify complete
         ! angular coverage. Such runs may read validated sources only.
         if (len(cfg_text("reuse_matrix"))>0.and.parts/="radial") limit=0
@@ -101,18 +101,16 @@ contains
         source_mode=ci_store_begin(text//c_null_char,rank,ranks,orbital_index_radix,limit,working_tolerance, &
             orbital_count,orbital_principal_n,orbital_kappa,room,matrix_bytes,result_bytes)
         if (source_mode<0) call config_error("angular_source","cannot establish verified CI sources")
-        read_pairs=btest(source_mode,1)
         write_pairs=btest(source_mode,2)
         read_terms=btest(source_mode,0).or.btest(source_mode,3)
         write_terms=btest(source_mode,4)
         radial_cache=btest(source_mode,5)
-        shared_rows=iand(source_mode,31)/=0
+        shared_rows=iand(source_mode,95)/=0
     end subroutine
 
     subroutine discard_catalog()
         call ci_discard_catalog()
         source_mode=iand(source_mode,1)
-        read_pairs=.false.
         write_pairs=.false.
         write_terms=.false.
         radial_cache=.false.
@@ -120,22 +118,33 @@ contains
         shared_rows=read_terms
     end subroutine
 
-    subroutine open_shared_row(block,bra,n,prefix,actions)
+    subroutine open_shared_row(block,bra,n,prefix,actions,pair_map,matrix)
         use breit_core_occupations, only: breit_core_orbital_occupations
+        use iso_c_binding, only: c_associated
         integer,intent(in)::block,bra,n,prefix
         type(cached_action),pointer,intent(out)::actions(:)
-        type(c_ptr)::p
+        integer(c_int),pointer,intent(out)::pair_map(:)
+        integer(c_int),optional,contiguous,intent(in)::matrix(:)
+        type(c_ptr)::p,mapping
         integer::status,count
         suppressed=.false.
-        nullify(actions)
+        nullify(actions,pair_map)
         if (.not.shared_rows) return
-        status=ci_store_row(block,bra,n,prefix,breit_core_orbital_occupations,p,count)
+        if (present(matrix)) then
+            status=ci_store_row(block,bra,n,prefix,breit_core_orbital_occupations,matrix,n,p,count,mapping)
+        else
+            status=ci_store_row(block,bra,n,prefix,breit_core_orbital_occupations,[0],0,p,count,mapping)
+        end if
         if (status<0) call fail_file_io("CI shared row",1,"Invalid or changed source",block)
         import_scalar=btest(status,0)
         indexed_column=btest(status,1)
-        if (read_pairs) then
-            if (count<=0 .or. count>bra) call fail_file_io("CI invariant row",1,"Invalid coverage",block)
+        ! Rust owns these read-only views until the next row. A null view
+        ! means no proof, never a fully screened row.
+        if (c_associated(mapping)) call c_f_pointer(mapping,pair_map,[n])
+        if (count>0) then
+            if (count>bra) call fail_file_io("CI invariant row",1,"Invalid coverage",block)
             call c_f_pointer(p,actions,[count])
+            if (actions(count)%column/=-bra) call fail_file_io("CI invariant row",1,"Missing diagonal exception",block)
         end if
     end subroutine
 

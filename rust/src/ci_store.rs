@@ -40,10 +40,12 @@ struct Row {
     v: HashMap<i32, Vec<Term>>,
     scalar: bool,
     ordered: bool,
-    terms: HashMap<(i32, i32), Vec<Term>>,
+    terms: Vec<Term>,
     actions: Vec<Action>,
-    mapped_actions: Vec<Action>,
+    partial: bool,
+    filtered: u64,
     raw: Vec<u8>,
+    raw_rank: Option<usize>,
     mask: i32,
     prefix: i32,
     mapped: bool,
@@ -63,14 +65,6 @@ impl Row {
         wanted <= self.index_space.bytes() || self.index_space.resize(wanted).is_ok()
     }
     fn needs(&self, j: i32) -> bool {
-        if self.mapped {
-            return self.mapped_actions.is_empty()
-                || self
-                    .mapped_actions
-                    .binary_search_by_key(&j, |x| x.col.abs())
-                    .ok()
-                    .is_some_and(|k| self.mapped_actions[k].col < 0);
-        }
         j > self.prefix
             && (self.actions.is_empty()
                 || self
@@ -84,18 +78,18 @@ impl Row {
         self.t = HashMap::new();
         self.v = HashMap::new();
     }
-    fn load(&mut self, src: &mut Snapshot, kind: i32, ket: i32, nw: i32) -> Result<()> {
-        let Ok(i) = self
-            .directory
-            .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
-        else {
-            return Ok(());
-        };
-        let (_, _, at, count) = self.directory[i];
+    fn load(
+        &mut self,
+        src: &mut Snapshot,
+        kind: i32,
+        at: u64,
+        count: usize,
+        nw: i32,
+    ) -> Result<()> {
         ensure!(count <= metrics::buffer() / 64, "raw group too large");
         src.seek(at)?;
         self.terms.clear();
-        let terms = self.terms.entry((kind, ket)).or_default();
+        let terms = &mut self.terms;
         for _ in 0..count {
             let mut b = [0; 32];
             src.read(&mut b)?;
@@ -128,12 +122,24 @@ struct Store {
     nw: i32,
     pairs: Option<Snapshot>,
     shards: Vec<Option<pairs::Shard>>,
-    mapped_hits: u64,
+    ranks: i32,
+    pair_directory: Option<pairs::Directory>,
+    range_space: [Grant; 2],
+    same_matrix_map: Option<bool>,
+    filtered: u64,
+    skipped_rows: u64,
+    mapped_rows: u64,
+    shell_rejected: u64,
     last_block: i32,
     shell_mask: Hash,
     breit: bool,
     pair_out: Option<Sink>,
     raw: Option<Snapshot>,
+    raw_directory: Option<pairs::Directory>,
+    raw_shards: Vec<Option<pairs::Shard>>,
+    mapped_groups: [u64; 3],
+    skipped_groups: u64,
+    guarded_breit: u64,
     raw_out: Option<Sink>,
     row: Row,
     budget: u64,
@@ -342,6 +348,7 @@ impl Store {
     ) -> Result<(Self, i32)> {
         let mut s = Store {
             rank,
+            ranks,
             ..Default::default()
         };
 
@@ -398,7 +405,7 @@ impl Store {
             optional(catalog::start(&s.root, rank, ranks, &h[..108], false));
         }
         let limit = if ready { limit } else { 0 };
-        if source != "off" {
+        if source != "off" || !matrix_dir.is_empty() {
             let roots = if source == "explicit" {
                 vec![startup.join(explicit)]
             } else if conf.is_empty() {
@@ -406,12 +413,14 @@ impl Store {
             } else {
                 vec![startup.to_owned()]
             };
-            s.angular =
-                angular::discover(&roots, conf, rank, ranks, basis, radix, &s.root, false)?.pop();
-            if s.angular.is_none()
-                && !matrix_dir.is_empty()
-                && startup.join(matrix_dir).join("ci-map.bin").is_file()
-            {
+            if source != "off" {
+                s.angular =
+                    angular::discover(&roots, conf, rank, ranks, basis, radix, &s.root, false)?
+                        .pop();
+            }
+            // The map also licenses directed pair snapshots without a
+            // surviving ANG file. An explicit ANG request still requires one.
+            if !matrix_dir.is_empty() && startup.join(matrix_dir).join("ci-map.bin").is_file() {
                 s.mapped = optional(angular::Mapped::open(
                     &startup.join(matrix_dir),
                     &roots,
@@ -420,18 +429,23 @@ impl Store {
                     &h,
                     radix,
                     &s.root,
+                    source != "off" && s.angular.is_none(),
+                    source == "explicit" && s.angular.is_none(),
                 ));
             }
             ensure!(
-                source != "explicit" || s.angular.is_some() || s.mapped.is_some(),
+                source != "explicit"
+                    || s.angular.is_some()
+                    || s.mapped.as_ref().is_some_and(angular::Mapped::has_angular),
                 "explicit angular source unavailable"
             );
         }
-        let mut mode = if s.angular.is_some() || s.mapped.is_some() {
-            1
-        } else {
-            0
-        };
+        let mut mode =
+            if s.angular.is_some() || s.mapped.as_ref().is_some_and(angular::Mapped::has_angular) {
+                1
+            } else {
+                0
+            };
         if policy != "off" {
             let model = usize::try_from(i32at(&h, 172))?;
             ensure!(model <= 2, "invalid nuclear model");
@@ -448,14 +462,18 @@ impl Store {
             let mut executable_hash = Sha256::new();
             std::io::copy(&mut executable, &mut executable_hash)?;
             let build = Hash::from(executable_hash.finalize());
-            let angular_key = key(&[&h[..88], &h[108..140], &layout, fp.as_bytes(), &build]);
+
             let blocks = usize::try_from(i32at(&h, 84))?;
             ensure!(physics.len() > 36 + 4 * blocks, "short correction header");
             s.breit = i32at(physics, 12 + 4 * blocks) != 0;
             // This path excludes first-order calculations. Unused CSF cutoffs
             // must not make two identical orbital kernels appear different.
             let kernel = key(&[
-                b"pairs-v2",
+                if blocks == 1 {
+                    b"pairs-v3-offsets"
+                } else {
+                    b"pairs-v2"
+                },
                 &h[..8],
                 &h[72..76],
                 &h[80..92],
@@ -523,6 +541,10 @@ impl Store {
             if (parts == "pairs" || parts == "all")
                 && n <= metrics::buffer() / 64
                 && s.pair_space.resize(32 * n + 128).is_ok()
+                && (blocks != 1 || {
+                    s.pair_directory = optional(pairs::Directory::new(n as i32, rank, ranks));
+                    s.pair_directory.is_some()
+                })
             {
                 (s.pairs, s.pair_out) = cache(
                     &s.root,
@@ -530,17 +552,26 @@ impl Store {
                     s.physical,
                     if s.mapped.is_none() { single } else { 0 },
                 );
+                if let (Some(src), Some(dir)) = (&mut s.pairs, &mut s.pair_directory) {
+                    if let Err(e) = dir.load(src, rank, ranks, false) {
+                        eprintln!("CI rejected pair directory: {e:#}");
+                        s.pairs = None;
+                    }
+                }
                 if let Some(map) = s.mapped.as_ref().filter(|m| {
                     s.pairs.is_none()
                         && m.ranks == ranks
                         && m.identical_shells(s.nw)
                         && m.size as usize <= metrics::buffer() / 64
+                        && s.pair_space
+                            .resize(32 * n.max(m.size as usize) + 128)
+                            .is_ok()
                 }) {
                     for r in 0..ranks {
                         let k = pair_key(&map.source_id, map.size, r);
                         let shard = cache(&s.root, "pairs", k, 0)
                             .0
-                            .and_then(|src| optional(pairs::Shard::open(src, r, map)));
+                            .and_then(|src| optional(pairs::Shard::open(src, r, map, false)));
                         s.shards.push(shard);
                     }
                     if s.shards.iter().any(Option::is_some) {
@@ -554,21 +585,62 @@ impl Store {
                     mode |= 4;
                 }
             }
-            if parts == "angular" || parts == "all" {
-                // Breit availability is part of angular coverage.
-                let nb = i32at(&h, 84) as usize;
-                let k = key(&[b"raw02", &angular_key, &physics[12 + 4 * nb..16 + 4 * nb]]);
+            if (parts == "angular" || parts == "all")
+                && (blocks != 1 || {
+                    s.raw_directory = optional(pairs::Directory::new(n as i32, rank, ranks));
+                    s.raw_directory.is_some()
+                })
+            {
+                // Rebind the basis and owner, retaining numerical rules,
+                // orbital layout, build and the Breit coverage bit.
+                let raw_key = |id: &[u8], count: i32, r: i32| {
+                    let mut header = h[..88].to_vec();
+                    header[8..72].copy_from_slice(id);
+                    header[76..80].copy_from_slice(&count.to_le_bytes());
+                    let mut owner = layout.clone();
+                    owner[..4].copy_from_slice(&r.to_le_bytes());
+                    let angular_key = key(&[&header, &h[108..140], &owner, fp.as_bytes(), &build]);
+                    key(&[
+                        if blocks == 1 {
+                            b"raw03-offsets"
+                        } else {
+                            b"raw02"
+                        },
+                        &angular_key,
+                        &physics[12 + 4 * blocks..16 + 4 * blocks],
+                    ])
+                };
+                let k = raw_key(basis, n as i32, rank);
                 (s.raw, s.raw_out) = cache(
                     &s.root,
                     "angular",
                     k,
-                    if s.pairs.is_some() || mode & 64 != 0 {
+                    if s.pairs.is_some() || s.mapped.is_some() {
                         0
                     } else {
                         single
                     },
                 );
-                if s.raw.is_some() {
+                if let (Some(src), Some(dir)) = (&mut s.raw, &mut s.raw_directory) {
+                    if let Err(e) = dir.load(src, rank, ranks, true) {
+                        eprintln!("CI rejected raw directory: {e:#}");
+                        s.raw = None;
+                    }
+                }
+                if let Some(map) = s
+                    .mapped
+                    .as_ref()
+                    .filter(|m| s.raw.is_none() && m.ranks == ranks && m.identical_shells(s.nw))
+                {
+                    for r in 0..ranks {
+                        let k = raw_key(&map.source_id, map.size, r);
+                        let shard = cache(&s.root, "angular", k, 0)
+                            .0
+                            .and_then(|src| optional(pairs::Shard::open(src, r, map, true)));
+                        s.raw_shards.push(shard);
+                    }
+                }
+                if s.raw.is_some() || s.raw_shards.iter().any(Option::is_some) {
                     mode |= 8;
                 }
                 if s.raw_out.is_some() {
@@ -587,13 +659,24 @@ impl Store {
         );
         Ok((s, mode))
     }
-    fn row(&mut self, block: i32, bra: i32, n: i32, prefix: i32, shells: &[i32]) -> Result<i32> {
+    fn row(
+        &mut self,
+        block: i32,
+        bra: i32,
+        n: i32,
+        prefix: i32,
+        shells: &[i32],
+        matrix: &[i32],
+    ) -> Result<i32> {
         self.directory_space.resize(0)?;
         self.operand_space.resize(0)?;
         self.write_space.resize(0)?;
         self.row = Row {
             prefix,
-            mapped: self.mapped.is_some(),
+            mapped: self
+                .mapped
+                .as_ref()
+                .is_some_and(angular::Mapped::has_angular),
             ..Default::default()
         };
         let row = &mut self.row;
@@ -606,45 +689,142 @@ impl Store {
             if let Some(src) = self.pairs.as_mut() {
                 let mut expected = [0; 32];
                 src.read(&mut expected)?;
-                ensure!(mask == expected, "inconsistent full-shell classification");
+                ensure!(expected == mask, "inconsistent full-shell classification");
             }
             append(&mut self.pair_out, &mask);
+            if self.raw_directory.is_some() {
+                if let Some(src) = self.raw.as_mut() {
+                    let mut expected = [0; 32];
+                    src.read(&mut expected)?;
+                    ensure!(
+                        expected == mask,
+                        "inconsistent raw full-shell classification"
+                    );
+                }
+                append(&mut self.raw_out, &mask);
+            }
         }
         if let Some(src) = self.pairs.as_mut() {
-            pairs::read(src, block, bra, &mut row.actions)?;
-        }
-        if prefix < bra {
-            if let Some(a) = self.angular.as_mut() {
-                a.row(block, bra, n, row)?;
+            if let Some(dir) = &self.pair_directory {
+                dir.row(
+                    src,
+                    bra,
+                    self.rank,
+                    self.ranks,
+                    &mut row.actions,
+                    prefix == bra,
+                )?;
+            } else {
+                pairs::read(src, block, bra, &mut row.actions, prefix == bra)?;
             }
-            if let Some(map) = self.mapped.as_mut() {
-                map.current = map.map[bra as usize];
-                if map.current > 0 {
-                    let r = ((map.current - 1) % map.ranks) as usize;
-                    if let Some(Some(shard)) = self.shards.get_mut(r) {
-                        shard.load(map, self.shell_mask, &mut row.mapped_actions)?;
+        }
+        let mut redundant = false;
+        if let Some(map) = self.mapped.as_mut() {
+            ensure!(
+                block == 1 && map.map.len() == n as usize + 1,
+                "mapped target dimensions"
+            );
+            map.current = map.map[bra as usize];
+            if !matrix.is_empty() {
+                redundant = *self
+                    .same_matrix_map
+                    .get_or_insert_with(|| matrix == &map.map[1..]);
+            }
+            if map.current > 0 && prefix < bra && !redundant {
+                let r = ((map.current - 1) % map.ranks) as usize;
+                if let Some(Some(shard)) = self.shards.get_mut(r) {
+                    row.partial = shard.load(map, bra, self.shell_mask, &mut row.actions)?;
+                    if row.partial {
+                        self.mapped_rows += 1;
+                    } else {
+                        self.shell_rejected += 1;
                     }
-                    map.row(bra, row)?;
+                }
+                if map.has_angular() {
+                    map.row(bra, row, matrix)?;
                 }
             }
+            if redundant && map.current > 0 {
+                self.skipped_rows += 1;
+            }
         }
-        if let Some(src) = self.raw.as_mut() {
+        let partial = if row.partial {
+            self.mapped.as_ref().map(|m| m.map.as_slice())
+        } else {
+            None
+        };
+        let select = angular::Selection {
+            bra,
+            matrix,
+            inverse: None,
+            partial,
+        };
+        if prefix < bra {
+            if let Some(a) = self.angular.as_mut() {
+                a.row(block, bra, n, row, &select)?;
+            }
+        }
+        self.filtered += row.filtered;
+        let mut end = None;
+        let mut old_bra = bra;
+        let mut allow_breit = true;
+        let mut binding = None;
+        let input = if let Some(src) = self.raw.as_mut() {
+            if let Some(dir) = &self.raw_directory {
+                end = Some(dir.position(src, bra, self.rank, self.ranks, prefix == bra)?);
+            }
+            if prefix == bra && end.is_some() {
+                None
+            } else {
+                Some(src)
+            }
+        } else if let Some(map) = self
+            .mapped
+            .as_ref()
+            .filter(|m| m.current > 0 && prefix < bra && !redundant)
+        {
+            let r = ((map.current - 1) % map.ranks) as usize;
+            if let Some(Some(shard)) = self.raw_shards.get_mut(r) {
+                let (stop, same_shells) = shard.raw_row(map, self.shell_mask)?;
+                end = Some(stop);
+                old_bra = map.current;
+                row.raw_rank = Some(r);
+                binding = Some(map);
+                // Negative closed-shell records exist only at (1,1).
+                // Disallow the entire operator in a row if its role changes.
+                allow_breit = same_shells && ((bra == 1) == (old_bra == 1));
+                if self.breit && !allow_breit {
+                    self.guarded_breit += 1;
+                }
+                Some(&mut shard.src)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(src) = input {
             let mut header = [0; 24];
             src.read(&mut header)?;
             let count = usize::try_from(i32at(&header, 12))?;
             let bytes = angular::u64at(&header, 16);
-            row.mask = i32at(&header, 8);
+            let mask = i32at(&header, 8);
             ensure!(
                 i32at(&header, 0) == block
-                    && i32at(&header, 4) == bra
-                    && (1..=7).contains(&row.mask)
-                    && count <= 3 * bra as usize
+                    && i32at(&header, 4) == old_bra
+                    && (1..=7).contains(&mask)
+                    && count <= 3 * old_bra as usize
                     && bytes % 32 == 0
                     && bytes <= src.len,
                 "invalid raw directory"
             );
+            row.mask = if allow_breit { mask } else { mask & 3 };
             let mut at = src.tell() + 12 * count as u64;
             row.end = at.checked_add(bytes).context("raw row overflow")?;
+            ensure!(
+                end.is_none_or(|stop| stop == row.end),
+                "raw extent mismatch"
+            );
             if prefix == bra
                 || count > metrics::buffer() / 96
                 || self.directory_space.resize(48 * count + 128).is_err()
@@ -656,25 +836,42 @@ impl Store {
                 for _ in 0..count {
                     let mut d = [0; 12];
                     src.read(&mut d)?;
-                    let (j, kind, n) = (i32at(&d, 0), i32at(&d, 4), usize::try_from(i32at(&d, 8))?);
+                    let (j, kind, len) =
+                        (i32at(&d, 0), i32at(&d, 4), usize::try_from(i32at(&d, 8))?);
                     ensure!(
                         (j, kind) > last
-                            && (1..=bra).contains(&j)
+                            && (1..=old_bra).contains(&j)
                             && matches!(kind, 1 | 2 | 4)
-                            && kind & row.mask != 0
-                            && n > 0
-                            && n as u64 <= (row.end - at) / 32,
+                            && kind & mask != 0
+                            && len > 0
+                            && len as u64 <= (row.end - at) / 32,
                         "bad raw extent"
                     );
-                    if row.mapped || row.needs(j) {
-                        row.directory.push((j, kind, at, n));
+                    let target = match binding {
+                        Some(m) => m.target(j).filter(|x| *x <= bra),
+                        None => Some(j),
+                    };
+                    if let Some(col) = target.filter(|&col| {
+                        let imported = (!row.mapped
+                            || self
+                                .mapped
+                                .as_ref()
+                                .is_some_and(|m| m.column(col).is_some()))
+                            && ((kind == 1 && row.scalar) || (kind == 2 && row.ordered));
+                        row.mask & kind != 0 && !imported && select.needs(row, col)
+                    }) {
+                        row.directory.push((col, kind, at, len));
                     } else {
-                        metrics::add(1, 32 * n as u64);
+                        self.skipped_groups += 1;
+                        metrics::add(1, 32 * len as u64);
                     }
                     last = (j, kind);
-                    at += 32 * n as u64;
+                    at += 32 * len as u64;
                 }
                 ensure!(at == row.end, "bad raw row length");
+                if binding.is_some() {
+                    row.directory.sort_unstable_by_key(|x| (x.0, x.1));
+                }
             }
             src.seek(row.end)?;
         }
@@ -734,11 +931,18 @@ unsafe extern "C" fn ci_store_row(
     n: i32,
     prefix: i32,
     shells: *const i32,
+    matrix: *const i32,
+    extent: i32,
     out: *mut *const Action,
     count: *mut i32,
+    mapping: *mut *const i32,
 ) -> i32 {
     guarded(|| {
         STORE.with_borrow_mut(|s| {
+            ensure!(
+                bra > 0 && bra <= n && (extent == 0 || extent == n),
+                "bad coverage extent"
+            );
             let flags = s.row(
                 block,
                 bra,
@@ -749,8 +953,22 @@ unsafe extern "C" fn ci_store_row(
                 } else {
                     &[]
                 },
+                if extent == 0 {
+                    &[]
+                } else {
+                    unsafe { slice::from_raw_parts(matrix, n as usize) }
+                },
             )?;
             unsafe {
+                *mapping = if s.row.partial
+                    || (s.pairs.is_none()
+                        && s.mapped.as_ref().is_some_and(|m| {
+                            m.current > 0 && (m.has_angular() || s.row.raw_rank.is_some())
+                        })) {
+                    s.mapped.as_ref().unwrap().map[1..].as_ptr()
+                } else {
+                    std::ptr::null()
+                };
                 *out = s.row.actions.as_ptr();
                 *count = s.row.actions.len() as i32;
             }
@@ -759,25 +977,14 @@ unsafe extern "C" fn ci_store_row(
     })
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn ci_mapped_pair(ket: i32, out: *mut f64) -> i32 {
+extern "C" fn ci_range_space(slot: i32, bytes: i64) -> i32 {
+    if !(1..=2).contains(&slot) || bytes <= 0 {
+        return 0;
+    }
     STORE.with_borrow_mut(|s| {
-        let Some(j) = s.mapped.as_ref().and_then(|map| map.column(ket)) else {
-            return 0;
-        };
-        let data = &s.row.mapped_actions;
-        if data.is_empty() {
-            return 0;
-        }
-        let value = match data.binary_search_by_key(&j, |a| a.col.abs()) {
-            Ok(i) if data[i].col < 0 => return 0,
-            Ok(i) => data[i].v,
-            Err(_) => 0.,
-        };
-        unsafe {
-            *out = value;
-        }
-        s.mapped_hits += 1;
-        1
+        s.range_space[slot as usize - 1]
+            .resize(bytes as usize)
+            .is_ok() as i32
     })
 }
 #[unsafe(no_mangle)]
@@ -785,9 +992,10 @@ unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) ->
     guarded(|| {
         STORE.with_borrow_mut(|s| {
             let row = &mut s.row;
-            let col = match &s.mapped {
-                Some(map) => map.column(ket),
-                None => Some(ket),
+            let col = if row.mapped {
+                s.mapped.as_ref().and_then(|m| m.column(ket))
+            } else {
+                Some(ket)
             };
             if kind == 8 {
                 if let Some(t) = col.and_then(|j| row.singleton.get(&j)) {
@@ -806,29 +1014,37 @@ unsafe extern "C" fn ci_store_get(kind: i32, ket: i32, out: *mut *const Term) ->
                     .get(&col.unwrap())
                     .map(Vec::as_slice)
                     .unwrap_or_default()
-            } else if let Some(src) = s.raw.as_mut().filter(|_| row.mask & kind != 0) {
-                if row
-                    .directory
-                    .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
-                    .ok()
-                    .is_some_and(|i| row.directory[i].3 > metrics::buffer() / 64)
-                {
-                    return Ok(-2);
-                }
+            } else if row.mask & kind != 0 && (s.raw.is_some() || row.raw_rank.is_some()) {
+                let src = if let Some(r) = row.raw_rank {
+                    // Absent groups license zero only on the directed
+                    // intersection, never on a reversed or new column.
+                    if s.mapped.as_ref().and_then(|m| m.column(ket)).is_none() {
+                        return Ok(-2);
+                    }
+                    &mut s.raw_shards[r].as_mut().context("missing raw owner")?.src
+                } else {
+                    s.raw.as_mut().context("missing raw snapshot")?
+                };
                 if let Ok(i) = row
                     .directory
                     .binary_search_by_key(&(ket, kind), |x| (x.0, x.1))
                 {
-                    let needed = row.directory[i].3 * 64 + 256;
-                    if needed > s.operand_space.bytes() && s.operand_space.resize(needed).is_err() {
+                    let count = row.directory[i].3;
+                    let needed = count * 64 + 256;
+                    if count > metrics::buffer() / 64
+                        || (needed > s.operand_space.bytes()
+                            && s.operand_space.resize(needed).is_err())
+                    {
                         return Ok(-2);
                     }
+                    if row.raw_rank.is_some() {
+                        s.mapped_groups[kind.trailing_zeros() as usize] += 1;
+                    }
+                    row.load(src, kind, row.directory[i].2, count, s.nw)?;
+                    &row.terms
+                } else {
+                    &[]
                 }
-                row.load(src, kind, ket, s.nw)?;
-                row.terms
-                    .get(&(kind, ket))
-                    .map(Vec::as_slice)
-                    .unwrap_or_default()
             } else {
                 return Ok(-2);
             };
@@ -903,7 +1119,10 @@ extern "C" fn ci_store_pair(col: i32, v: f64) {
 #[unsafe(no_mangle)]
 extern "C" fn ci_store_end_row(block: i32, bra: i32) {
     STORE.with_borrow_mut(|s| {
-        if s.pair_out.is_some() {
+        if let Some(writer) = s.pair_out.as_ref() {
+            if let Some(dir) = s.pair_directory.as_mut() {
+                dir.record(writer);
+            }
             for x in [block, bra, s.row.actions.len() as i32] {
                 append(&mut s.pair_out, &x.to_le_bytes());
             }
@@ -912,7 +1131,10 @@ extern "C" fn ci_store_end_row(block: i32, bra: i32) {
                 append(&mut s.pair_out, &a.v.to_le_bytes());
             }
         }
-        if s.raw_out.is_some() {
+        if let Some(writer) = s.raw_out.as_ref() {
+            if let Some(dir) = s.raw_directory.as_mut() {
+                dir.record(writer);
+            }
             for x in [block, bra, s.row.mask, s.row.directory.len() as i32] {
                 append(&mut s.raw_out, &x.to_le_bytes());
             }
@@ -938,13 +1160,18 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
                     map.check()?;
                 }
                 if let Some(p) = s.pairs.as_mut() {
-                    p.done()?;
+                    if let Some(dir)=&s.pair_directory {dir.finish(p)?;}else{p.done()?;}
                 }
                 if let Some(p) = s.raw.as_mut() {
-                    p.done()?;
+                    if let Some(dir)=&s.raw_directory{dir.finish(p)?;}else{p.done()?;}
                 }
+                for shard in s.raw_shards.iter().flatten(){shard.check()?;}
                 for shard in s.shards.iter().flatten(){shard.check()?;}
-                eprintln!("CI mapped invariant rank={} hits={}",s.rank,s.mapped_hits);
+                use std::io::Write;
+                let _=std::io::stderr().write_all(format!("CI_A11_RAW rank={} raw_t={} raw_v={} raw_breit={} guarded={} skipped_groups={}\n",
+                    s.rank,s.mapped_groups[0],s.mapped_groups[1],s.mapped_groups[2],s.guarded_breit,s.skipped_groups).as_bytes());
+                let _=std::io::stderr().write_all(format!("CI_A11_IO rank={} mapped_rows={} redundant_rows={} filtered_terms={} shell_rejected={}\n",
+                    s.rank,s.mapped_rows,s.skipped_rows,s.filtered,s.shell_rejected).as_bytes());
                 for p in s.radial_in.values_mut() {
                     p.pin.check()?;
                 }
@@ -953,6 +1180,12 @@ extern "C" fn ci_store_finish(publish: i32) -> i32 {
                     s.rank, s.hits[1], s.hits[2], s.hits[4], s.loaded[0], s.loaded[1], s.loaded[2],s.loaded[3]
                 );
             } else {
+                if let (Some(w),Some(dir))=(&mut s.pair_out,&s.pair_directory){
+                    if optional(dir.append(w)).is_none(){s.pair_out=None;}
+                }
+                if let (Some(w),Some(dir))=(&mut s.raw_out,&s.raw_directory){
+                    if optional(dir.append(w)).is_none(){s.raw_out=None;}
+                }
                 for w in s
                     .pair_out
                     .take()
@@ -1085,7 +1318,9 @@ unsafe extern "C" fn ci_table_io(
 unsafe extern "C" fn ci_angular_identity(id: *mut u8) {
     STORE.with_borrow(|s| {
         let target = unsafe { slice::from_raw_parts_mut(id, 32) };
-        if let Some(source) = &s.angular {
+        if let (Some(angular), Some(mapped)) = (&s.angular, &s.mapped) {
+            target.copy_from_slice(&key(&[&angular.id, &mapped.id]));
+        } else if let Some(source) = &s.angular {
             target.copy_from_slice(&source.id);
         } else if let Some(mapped) = &s.mapped {
             target.copy_from_slice(&mapped.id);
@@ -1099,6 +1334,8 @@ extern "C" fn ci_discard_angular() {
     STORE.with_borrow_mut(|s| {
         s.angular = None;
         s.mapped = None;
+        s.shards.clear();
+        s.raw_shards.clear();
     });
 }
 
@@ -1115,6 +1352,7 @@ extern "C" fn ci_discard_catalog() {
         s.pair_out = None;
         s.raw_out = None;
         s.shards.clear();
+        s.raw_shards.clear();
         s.radial = false;
         s.budget = 0;
     })
@@ -1128,6 +1366,8 @@ extern "C" fn ci_cache_pressure(room: i64) {
 extern "C" fn ci_release_block() {
     STORE.with_borrow_mut(|s| {
         s.row = Row::default();
+        s.range_space = Default::default();
+        s.same_matrix_map = None;
         s.directory_space = Grant::default();
         s.operand_space = Grant::default();
         s.write_space = Grant::default();

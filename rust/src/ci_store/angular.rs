@@ -232,13 +232,20 @@ impl Index {
         self.src.read(&mut bytes)?;
         Ok(bytes)
     }
-    fn column(&mut self, b: i32, i: i32, row: &mut Row) -> Result<Option<Vec<[u8; 28]>>> {
+    fn column(
+        &mut self,
+        b: i32,
+        i: i32,
+        row: &mut Row,
+        select: &Selection<'_>,
+    ) -> Result<Option<Vec<[u8; 28]>>> {
         let Ok(k) = self.columns.binary_search_by_key(&(b, i), |x| (x.0, x.1)) else {
             return Ok(None);
         };
         let (mut off, end) = self.range(k);
         let mut data = Vec::new();
         let mut last = 0;
+        let mut wanted = true;
         while off < end {
             let x = self.record(off)?;
             let j = i32at(&x, 8);
@@ -249,7 +256,10 @@ impl Index {
                     && (data.is_empty() == (j == 0)),
                 "invalid order column"
             );
-            if j == 0 || row.needs(j) {
+            if j != last {
+                wanted = select.needs(row, j);
+            }
+            if wanted {
                 if data.len() >= metrics::buffer() / 512 || !row.charge_index(data.len() + 1) {
                     return Ok(None);
                 }
@@ -263,6 +273,50 @@ impl Index {
 }
 
 use super::{Row, Term};
+
+// All masking is in target coordinates. The external file and its
+// direction index must apply exactly the same predicate to duplicate terms.
+pub struct Selection<'a> {
+    pub bra: i32,
+    pub matrix: &'a [i32],
+    pub inverse: Option<&'a [(i32, i32)]>,
+    pub partial: Option<&'a [i32]>,
+}
+fn target(inverse: &[(i32, i32)], old: i32) -> Option<i32> {
+    inverse
+        .binary_search_by_key(&old, |p| p.0)
+        .ok()
+        .map(|i| inverse[i].1)
+}
+impl Selection<'_> {
+    pub fn covered(&self, j: i32) -> bool {
+        if self.matrix.is_empty() {
+            return false;
+        }
+        let old = self.matrix[j as usize - 1];
+        old > 0 && old <= self.matrix[self.bra as usize - 1]
+    }
+    pub fn needs(&self, row: &Row, j: i32) -> bool {
+        let col = match self.inverse {
+            Some(rev) => match target(rev, j) {
+                Some(t) if t <= self.bra => t,
+                _ => return false,
+            },
+            None => j,
+        };
+        if self.covered(col) {
+            return false;
+        }
+        if let Some(map) = self.partial {
+            let old = map[col as usize];
+            if old == 0 || old > map[self.bra as usize] {
+                return true;
+            }
+        }
+        row.needs(col)
+    }
+}
+
 struct Checked {
     pin: Pin,
     chunks: Vec<Hash>,
@@ -792,7 +846,14 @@ impl Angular {
         b.pending.sort_unstable_by_key(|x| (x.0, x.3));
         Ok(())
     }
-    pub fn row(&mut self, block: i32, i: i32, n: i32, row: &mut Row) -> Result<()> {
+    pub fn row(
+        &mut self,
+        block: i32,
+        i: i32,
+        n: i32,
+        row: &mut Row,
+        select: &Selection<'_>,
+    ) -> Result<()> {
         if self.block.number != block {
             self.begin(block, n)?;
         }
@@ -820,7 +881,8 @@ impl Angular {
             let first = b.pending.partition_point(|x| x.0 < position);
             let group =
                 &b.pending[first..first + b.pending[first..].partition_point(|x| x.0 == position)];
-            if !row.needs(j) {
+            if !select.needs(row, j) {
+                row.filtered += group.len() as u64;
                 metrics::add(1, group.len() as u64 * 8);
                 continue;
             }
@@ -884,7 +946,7 @@ impl Angular {
         let Some(index) = self.index.as_mut() else {
             return Ok(());
         };
-        let Some(records) = index.column(block, i, row)? else {
+        let Some(records) = index.column(block, i, row, select)? else {
             return Ok(());
         };
         for rec in records.into_iter().skip(1) {
@@ -926,6 +988,7 @@ impl Angular {
 // It licenses angular operands only, never the source Hamiltonian.
 pub struct Mapped {
     pub map: Vec<i32>,
+    inverse: Vec<(i32, i32)>,
     _space: Grant,
     orbitals: Vec<i32>,
     pub source_id: Vec<u8>,
@@ -944,6 +1007,8 @@ impl Mapped {
         target: &[u8],
         radix: i32,
         root: &Path,
+        want_angular: bool,
+        required: bool,
     ) -> Result<Self> {
         ensure!(i32at(target, 84) == 1, "mapping requires one target block");
         let path = folder.join("ci-map.bin");
@@ -955,12 +1020,13 @@ impl Mapped {
             (tail..=tail + 8 + 4 * radix as usize).contains(&len) && len <= metrics::buffer() / 4,
             "map size mismatch"
         );
-        let _temporary = Grant::new(len + 32 * n)?;
-        let _space = Grant::new(4 * (n + 1) + 4096)?;
+        let _temporary = Grant::new(len)?;
+        let _space = Grant::new(12 * (n + 1) + 4096)?;
         let data = read(&mut f, 0, len)?;
         let hash = digest(&data);
         ensure!(
             hex(&hash) == std::fs::read_to_string(path.with_extension("sha256"))?.trim()
+                && data[8..72].iter().all(|b| b.is_ascii_hexdigit())
                 && data[72..136] == target[8..72]
                 && i32at(&data, 140) == n as i32,
             "wrong target map"
@@ -993,22 +1059,31 @@ impl Mapped {
         }
         let size = i32at(&data, 136);
         ensure!(
-            size > 0
-                && (1..=size).contains(&ranks)
-                && ranks as usize <= metrics::buffer() / (2 * CHUNK),
+            size > 0 && (1..=size).contains(&ranks) && ranks as usize <= metrics::buffer() / 4096,
             "source map exceeds available workspace"
         );
-        let mut map = vec![0];
-        let mut seen = std::collections::HashSet::new();
+        let mut map = Vec::with_capacity(n + 1);
+        map.push(0);
+        let mut inverse = Vec::with_capacity(n);
         for k in 0..n {
             let j = i32at(&data, 144 + 4 * k);
-            ensure!(
-                j == 0 || (j > 0 && j <= size && seen.insert(j)),
-                "non-injective CI map"
-            );
+            ensure!((0..=size).contains(&j), "invalid mapped CSF");
+            if j > 0 {
+                inverse.push((j, k as i32 + 1));
+            }
             map.push(j);
         }
-        let source = discover(roots, name, -1, ranks, &data[8..72], radix, root, true)?;
+        inverse.sort_unstable();
+        ensure!(
+            !inverse.is_empty() && inverse.windows(2).all(|w| w[0].0 != w[1].0),
+            "empty or non-injective CI map"
+        );
+        let source = if want_angular && ranks as usize <= metrics::buffer() / (2 * CHUNK) {
+            discover(roots, name, -1, ranks, &data[8..72], radix, root, required)?
+        } else {
+            ensure!(!required, "explicit source exceeds map budget");
+            Vec::new()
+        };
         let mut id = Sha256::new();
         id.update(hash);
         for a in &source {
@@ -1022,6 +1097,7 @@ impl Mapped {
         }
         Ok(Self {
             map,
+            inverse,
             _space,
             orbitals,
             source_id: data[8..72].to_vec(),
@@ -1043,6 +1119,12 @@ impl Mapped {
             a.release_block();
         }
     }
+    pub fn has_angular(&self) -> bool {
+        !self.source.is_empty()
+    }
+    pub fn target(&self, old: i32) -> Option<i32> {
+        target(&self.inverse, old)
+    }
     pub fn identical_shells(&self, nw: i32) -> bool {
         self.orbitals.iter().copied().eq(0..=nw)
     }
@@ -1050,7 +1132,7 @@ impl Mapped {
         let old = self.map[ket as usize];
         (old > 0 && old <= self.current).then_some(old)
     }
-    pub fn row(&mut self, bra: i32, row: &mut Row) -> Result<()> {
+    pub fn row(&mut self, bra: i32, row: &mut Row, matrix: &[i32]) -> Result<()> {
         let old = self.map[bra as usize];
         self.current = old;
         if old == 0 {
@@ -1058,7 +1140,18 @@ impl Mapped {
         }
         let r = (old as usize - 1) % self.source.len();
         let src = &mut self.source[r];
-        src.row(1, old, self.size, row)?;
+        src.row(
+            1,
+            old,
+            self.size,
+            row,
+            &Selection {
+                bra,
+                matrix,
+                inverse: Some(&self.inverse),
+                partial: None,
+            },
+        )?;
         for t in row
             .t
             .values_mut()

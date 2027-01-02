@@ -42,6 +42,29 @@ mpiexec -n 2 "$RELATOM_BIN_DIR/ci-solver_mpi"
 
 如需计量，在启动程序前设置 `RELATOM_CI_METRICS=1`。`CI_METRIC` 输出分阶段资源，`CI_WORKSPACE` 记录每个 rank 的额度、峰值、释放和拒绝，`CI_PROOF` 报告主角文件构造凭据时的观察字节和补读字节。`RELATOM_CI_BUFFER_BYTES` 只收紧可选工作空间，`RELATOM_CI_DISK_RESERVE_BYTES` 追加保留磁盘字节，`RELATOM_CI_WINDOW_TERMS` 限制单次窗口处理的贡献数，均使用非负十进制整数。通常无需设置。额度是对缓存工作区的约束，不是整个程序的内存或文件系统配额。
 
+<a id="ci-directed-reuse"></a>
+## 单 J 有向交集与多来源复用
+
+使用 [prepare_rci_matrix.py](../scripts/prepare_rci_matrix.py) 封装同核、同 WFN 的共同子矩阵，`reuse_matrix` 指向包目录。单 J 包还提供 `ci-map.bin` 和摘要。仅需映射或扩充轨道时，使用 [prepare_ci_angular_map.py](../scripts/prepare_ci_angular_map.py) 和实际源 rank 数生成 `angular_map` 目录。下列字段示意需并入完整的全相互作用冷算配置。
+
+```toml
+[ci-solver]
+restart = false
+reuse_matrix = "common-matrix"
+angular_map = "operand-map"
+angular_source = "explicit"
+angular_source_path = "angular-shards"
+shared_cache = "read"
+shared_cache_parts = "all"
+shared_cache_root = "ci-cache"
+```
+
+两个目录可以相同或来自不同源，但必须对应同一目标。`reuse_matrix` 决定旧矩阵是否可用。`angular_map` 独立决定角分片和源 CI 缓存的有向交集。未显式指定后者且角源开启时，可沿用单 J 矩阵包内的映射。仅有 CI 快照时可指定 `angular_map` 并关闭 `angular_source`，同时开启共享读取，选择 `pairs`、`angular` 或 `all`。单独选择 `radial` 不消费行映射。显式原生角源仍要求完整、已验证的分片。
+
+整对和原始角项的跨基组快照要求有序轨道表相同、源与目标 rank 数相同及各自依赖键吻合。目标 rank 可按源行读取其他 rank 的快照。原生角分片的扩轨与跨布局导入仍需独立证明。换核不得沿用旧总矩阵，满壳分类改变时禁用旧整对和相关 Breit，首对角身份改变时重新生成相关行的 Breit。翻转对不能由同一来源的缺列推断为零。多块普通复用与 N3 restart 格式保持不变。本版单 J 快照增加行偏移目录，使用本版程序重新生成，不手工移植旧对象。
+
+默认启用稀疏遍历。排查时在启动前设置 `RELATOM_CI_TRAVERSAL=pairwise` 或 `RELATOM_CI_TRAVERSAL=sparse`，分别启用逐对参照或带计数的稀疏遍历。`CI_A11` 输出目标块和 rank 的覆盖、生成与游标重试统计。`CI_A11_IO` 和 `CI_A11_RAW` 给出冗余行、过滤记录、映射原始组和保护性拒用数量。详见 [A11](../docs/plans/plan-0038-ci-isotope-restart.md#a11-implementation)。
+
 ## 矩阵续算
 
 `[Output]` 列实际写出的混合、摘要及检查点。完整复用时检查点只列在输入中。

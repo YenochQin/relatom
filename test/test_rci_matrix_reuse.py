@@ -682,6 +682,56 @@ def run(root: Path, args: argparse.Namespace) -> None:
         assert left[1][84:] != right[1][84:]
         assert left[2:] == right[2:]
 
+    # The same guard applies to mapped invariant pairs and signed raw
+    # Breit records. The one common source row has a different full shell.
+    directory = root / "full-shell-cache"
+    shared = {"shared_cache_root": str(directory), "shared_cache_parts": "all"}
+    source, _ = solve(
+        "shell-seed",
+        singleton,
+        0,
+        {
+            **shared,
+            "angular_source": "off",
+            "shared_cache": "read_write",
+            "shared_cache_max_bytes": 67108864,
+            "save_matrix_source": True,
+        },
+        wave=ni_wave,
+        flags=production,
+        roots=("1",),
+    )
+    shell_map = prep("shell-map", source, singleton, following)
+    serial_ref, _ = solve(
+        "shell-independent",
+        following,
+        0,
+        {"shared_cache": "off", "angular_source": "off"},
+        wave=ni_wave,
+        flags=production,
+        roots=("1-2",),
+    )
+    candidate, log = solve(
+        "shell-guard",
+        following,
+        0,
+        {
+            **shared,
+            "shared_cache": "read",
+            "angular_source": "auto",
+            "reuse_matrix": str(shell_map),
+        },
+        wave=ni_wave,
+        flags=production,
+        roots=("1-2",),
+    )
+    assert "shell_rejected=1" in log and "guarded=1" in log, log
+    assert "Breit common full-shell classification differs" in log, log
+    report["mapped-shell-guard"] = compare_runs(serial_ref, candidate)
+    assert (serial_ref / "case.cimix").read_bytes() == (
+        candidate / "case.cimix"
+    ).read_bytes()
+
     # Only the even block loses its common full shell. The odd block still reuses five pairs.
     mixed_basis = write_fixture(
         root / "mixed-core-basis", [], peel, [[even[0]], [odd[i] for i in (1, 2, 3, 4)]]
